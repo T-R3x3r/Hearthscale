@@ -51,7 +51,7 @@ export interface WorkEntry {
   decision?: { decision: 'run' | 'refused'; by: DecisionBy; reason?: string };
   /** The share done of the job the call runs, while it runs. */
   progress?: number;
-  /** The helper a `delegate` call started. */
+  /** The helper a `spawn_agent` call started. */
   child?: Session;
   /** The cell of a program, or the process of a command, that ran on past
    *  its call's answer; its state and output are the program's or the

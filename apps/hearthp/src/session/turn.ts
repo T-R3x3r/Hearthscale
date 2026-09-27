@@ -34,6 +34,7 @@ import type {
   ProjectRecord,
   SkillRow,
   StopReason,
+  Structured,
   ToolCall,
   UserPart,
   Usage,
@@ -65,6 +66,7 @@ import {
 import { coreTools } from '../tools/index.ts';
 import { memoryTool } from '../tools/memory.ts';
 import { programTools } from '../tools/program.ts';
+import { finishTool } from './helpers.ts';
 import type { Processes } from '../harness/processes.ts';
 import type { Programs } from '../harness/programs.ts';
 import type { CoreTool } from '../tools/types.ts';
@@ -94,6 +96,32 @@ const MAX_RETRIES = 3;
 /** The same call this many times in a row is refused. */
 const LOOP_LIMIT = 3;
 
+/** How a helper's turn ended, in the words its parent reads. */
+const HELPER_ENDS: Partial<Record<StopReason, string>> = {
+  no_result: 'ended without a result',
+  cancelled: 'was stopped',
+  error: 'failed',
+  budget: 'reached its budget',
+};
+
+/** The tools that start and steer helpers, which a helper never gets. */
+const HELPER_TOOLS = new Set(['spawn_agent', 'message_agent', 'wait_agents', 'stop_agent']);
+
+/** The result schema a session answers through `finish`: its agent's, when
+ *  a helper's parent or an app started it. A person's own conversation
+ *  with the agent is asked for none. */
+function resultAsked(state: Loaded, agent: AgentDefinition): Record<string, unknown> | undefined {
+  const started = state.created.spawnedBy || state.created.startedBy?.kind === 'app';
+  return started ? agent.result : undefined;
+}
+
+/** The result a turn answered, if any; a later one replaces an earlier. */
+function resultOf(entries: Entry[], turn: string): Structured | undefined {
+  let result: Structured | undefined;
+  for (const e of entries) if (e.type === 'session.result' && e.turn === turn) result = e.result;
+  return result;
+}
+
 /** The calls that collect a program or a command, whose answer changes
  *  while it runs, so asking again with the same arguments is no loop. */
 const COLLECTING = new Set(['exec_wait', 'bash_wait']);
@@ -121,6 +149,8 @@ export interface TurnEnd {
   stopReason: StopReason;
   /** The last reply's text. */
   text: string;
+  /** The result the turn answered through `finish`. */
+  result?: Structured;
 }
 
 /** A dispatched call whose executor ended without an answer: the turn
@@ -364,10 +394,12 @@ export class TurnRunner {
     if (!this.active.has(sessionId)) {
       const state = await this.options.store.open(sessionId);
       if (!state?.lastTurn) throw new Error('this session has not run a turn');
+      const result = resultOf(state.entries, state.lastTurn.id);
       return {
         turn: state.lastTurn.id,
         stopReason: state.lastTurn.stopReason,
         text: lastReply(state.entries),
+        ...(result && { result }),
       };
     }
     return new Promise<TurnEnd>((resolve) => {
@@ -434,7 +466,10 @@ export class TurnRunner {
     if (typeof card === 'string') return card;
     const held = await this.readable(sessionId, state, agent, card, false);
     if (typeof held === 'string') return held;
-    const facts = this.turnFacts(state, new Date());
+    const facts = [
+      ...this.turnFacts(state, new Date()),
+      ...(await this.helperEnds(sessionId, state)),
+    ];
     const block = turnBlock(facts);
     const t = thresholdsOf(card.contextTokens, prefixTokens(held));
     const projection = this.compaction.project(
@@ -684,7 +719,10 @@ export class TurnRunner {
     const memoryRoot = roots.find((r) => r.kind === 'memory');
     const memory = memoryRoot ? ((await this.options.memory.index(memoryRoot.path)) ?? '') : '';
     const memoryKey = createHash('sha256').update(memory).digest('hex');
-    const names = agent.agent.tools ?? [];
+    // A helper starts no helpers of its own.
+    const names = (agent.agent.tools ?? []).filter(
+      (name) => !state.created.spawnedBy || !HELPER_TOOLS.has(name),
+    );
     // The listing exists only for an agent that names the bridge.
     const bridged = names.includes('tool_search');
     const listing = bridged
@@ -700,7 +738,7 @@ export class TurnRunner {
         processes: this.options.processes,
         jobs: this.options.jobs,
         models: this.options.models,
-        children: {
+        helpers: {
           store: this.options.store,
           apps: this.options.apps,
           turns: this,
@@ -723,8 +761,10 @@ export class TurnRunner {
           )
         : []),
     ];
+    const result = resultAsked(state, agent.agent);
     // A program's tools come last: their description names the others.
     const tools = [
+      ...(result ? [finishTool(result, this.options.store, (e) => this.emitEntry(e))] : []),
       ...carried,
       ...programTools(
         {
@@ -793,6 +833,34 @@ export class TurnRunner {
     return facts;
   }
 
+  /** One line per helper that ended while its parent had no turn running,
+   *  since the parent's previous turn ended. */
+  private async helperEnds(sessionId: string, state: Loaded): Promise<string[]> {
+    const previous = [...state.entries].reverse().find((e) => e.type === 'turn.finished');
+    if (!previous) return [];
+    const { store } = this.options;
+    const lines: string[] = [];
+    for (const helper of [
+      ...store.list({ spawnedBy: sessionId }),
+      ...store.list({ spawnedBy: sessionId, archived: true }),
+    ]) {
+      if (this.isRunning(helper.id)) continue;
+      const entries = (await store.entries(helper.id)) ?? [];
+      const end = [...entries].reverse().find((e) => e.type === 'turn.finished');
+      if (end?.type !== 'turn.finished' || end.at <= previous.at) continue;
+      const how =
+        end.stopReason === 'end_turn'
+          ? resultOf(entries, end.turn)
+            ? 'finished with a result'
+            : 'finished'
+          : (HELPER_ENDS[end.stopReason] ?? `ended: ${end.stopReason}`);
+      lines.push(
+        `Your helper ${helper.id} ("${helper.title}") ${how} since your previous turn; read it with wait_agents.`,
+      );
+    }
+    return lines;
+  }
+
   private async run(
     sessionId: string,
     turn: ActiveTurn,
@@ -819,7 +887,13 @@ export class TurnRunner {
       const waiters = this.waiters.get(sessionId);
       if (waiters) {
         this.waiters.delete(sessionId);
-        const end: TurnEnd = { turn: turnId, stopReason, text: lastReply(state.entries) };
+        const result = resultOf(state.entries, turnId);
+        const end: TurnEnd = {
+          turn: turnId,
+          stopReason,
+          text: lastReply(state.entries),
+          ...(result && { result }),
+        };
         for (const resolve of waiters) resolve(end);
       }
     };
@@ -880,7 +954,10 @@ export class TurnRunner {
       );
     }
 
-    const facts = this.turnFacts(state, new Date());
+    const facts = [
+      ...this.turnFacts(state, new Date()),
+      ...(await this.helperEnds(sessionId, state)),
+    ];
     if (memoryChanged) facts.push('Your memory index changed since your previous turn.');
     if (listingChanged) {
       const waiting = (name: string) =>
@@ -929,6 +1006,8 @@ export class TurnRunner {
     };
     this.options.dispatcher.enterTurn(sessionId, scope);
     let stopReason: StopReason = 'end_turn';
+    const asked = resultAsked(state, agent.agent) !== undefined;
+    let reminded = false;
     let recent: string[] = [];
     let overflows = 0;
     // A fold that failed is not tried again in the same turn: tier 1
@@ -943,6 +1022,7 @@ export class TurnRunner {
             stopReason = turn.stopWith ?? 'cancelled';
             break;
           }
+          if (resultOf(state.entries, turnId)) break;
         }
         batch = null;
         // A reply cut at its length limit ends the turn once its calls
@@ -1208,7 +1288,22 @@ export class TurnRunner {
           continue;
         }
         recent = [];
-        if (signal.aborted || turn.queue.length === 0) break;
+        if (signal.aborted) break;
+        // A session asked for a result is reminded once to answer it with
+        // finish; a second end without it has none.
+        if (turn.queue.length === 0 && asked && !resultOf(state.entries, turnId)) {
+          if (reminded) {
+            stopReason = 'no_result';
+            break;
+          }
+          reminded = true;
+          turn.queue.push({
+            parts: [{ kind: 'text', text: 'Call finish now with your result.' }],
+            by,
+          });
+          continue;
+        }
+        if (turn.queue.length === 0) break;
       }
     } catch (e) {
       if (e instanceof TurnInterrupted) {

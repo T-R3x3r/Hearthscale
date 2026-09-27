@@ -317,11 +317,7 @@ export class Programs {
 
   /** One tool call of a cell, through the dispatcher under its `exec`
    *  call, in the turn of its session that runs now or runs next. */
-  private async call(
-    cell: Cell,
-    name: string,
-    input: unknown,
-  ): Promise<{ text: string; structured?: unknown; assets: unknown[] }> {
+  private async call(cell: Cell, name: string, input: unknown): Promise<Record<string, unknown>> {
     if (cell.calls >= MAX_CALLS) {
       throw new Error(`refused: a program makes ${MAX_CALLS} calls at most`);
     }
@@ -370,9 +366,12 @@ export class Programs {
     const result = await work;
     if (result.isError) throw new Error(textOf(result.content) || `${name} failed`);
     // The text is what the model reads of the result: its structured
-    // object written out when no text carries it.
+    // object written out when no text carries it. The typed result's own
+    // fields stand beside text, structured and assets, which keep their
+    // meaning.
     const text = textOf(result.content);
     return {
+      ...result.structured,
       text: text || (result.structured ? JSON.stringify(result.structured) : ''),
       ...(result.structured && { structured: result.structured }),
       assets: result.content.flatMap((c) =>

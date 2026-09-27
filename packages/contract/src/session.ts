@@ -961,7 +961,9 @@ export type StopReason =
   | 'refused'
   | 'app_disabled'
   | 'app_update'
-  | 'interrupted';
+  | 'interrupted'
+  /** A session asked for a result ended its turn twice without one. */
+  | 'no_result';
 
 export type AgentStop =
   | 'end_turn'
@@ -1118,6 +1120,11 @@ export type Entry = EntryBase &
         startedBy?: PrincipalRef;
       }
     | { type: 'session.title'; title: string }
+    /** The result an agent answered through `finish` in a turn; a later
+     *  one replaces it. */
+    | { type: 'session.result'; turn: string; result: Structured }
+    /** A helper its parent closed: it takes no more messages from it. */
+    | { type: 'session.closed' }
     | {
         type: 'session.filing';
         project: string | null;

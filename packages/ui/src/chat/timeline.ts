@@ -396,7 +396,7 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
 const turnOf = (entry: TimelineEntry): string | null => ('turn' in entry ? entry.turn : null);
 
 const isDelegate = (entry: TimelineEntry) =>
-  entry.kind === 'work' && entry.work.name === 'delegate';
+  entry.kind === 'work' && entry.work.name === 'spawn_agent';
 
 /** A program or a command that runs on past its call's answer. */
 const runsOn = (entry: TimelineEntry) =>

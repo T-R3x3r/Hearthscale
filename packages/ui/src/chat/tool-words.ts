@@ -14,6 +14,8 @@ export interface WordContext {
   tools: ReadonlyMap<string, CapabilityEntry>;
   /** The names of the files the person attached, by asset id. */
   assetNames: ReadonlyMap<string, string>;
+  /** The titles of the conversation's helpers, by session id. */
+  helpers: ReadonlyMap<string, string>;
 }
 
 /** What a call's row wears: a role mark, or the icon of the app that owns
@@ -41,7 +43,31 @@ const VERBS: Record<string, Verb> = {
     action: 'run a program',
     role: 'code',
   },
-  delegate: { running: 'Handing off', done: 'Handed off', action: 'hand off', role: 'agent' },
+  spawn_agent: {
+    running: 'Starting a helper',
+    done: 'Started a helper',
+    action: 'start a helper',
+    role: 'agent',
+  },
+  message_agent: {
+    running: 'Messaging a helper',
+    done: 'Messaged a helper',
+    action: 'message a helper',
+    role: 'agent',
+  },
+  wait_agents: {
+    running: 'Waiting for helpers',
+    done: 'Helpers answered',
+    action: 'wait for helpers',
+    role: 'agent',
+  },
+  stop_agent: {
+    running: 'Stopping a helper',
+    done: 'Stopped a helper',
+    action: 'stop a helper',
+    role: 'agent',
+  },
+  finish: { running: 'Finishing', done: 'Finished with a result', action: 'finish', role: 'check' },
   tool_search: {
     running: 'Looking for a tool',
     done: 'Looked for a tool',
@@ -202,8 +228,21 @@ function subjectOf(name: string, args: Record<string, unknown>, ctx: WordContext
       return text(args.pattern);
     case 'bash':
       return commandProgram(text(args.command)) ?? 'a command';
-    case 'delegate':
-      return cut(text(args.title) || text(args.message), PROMPT_CHARS);
+    case 'spawn_agent':
+      return cut(text(args.title) || text(args.task), PROMPT_CHARS);
+    case 'message_agent':
+    case 'stop_agent':
+      return cut(ctx.helpers.get(text(args.agent_id)) ?? '', PROMPT_CHARS);
+    case 'wait_agents': {
+      const ids = Array.isArray(args.ids) ? args.ids : [];
+      return cut(
+        ids
+          .flatMap((id) => (typeof id === 'string' ? [ctx.helpers.get(id) ?? ''] : []))
+          .filter(Boolean)
+          .join(', '),
+        PROMPT_CHARS,
+      );
+    }
     case 'tool_search': {
       const queries = args.queries;
       return Array.isArray(queries) ? queries.filter((q) => typeof q === 'string').join(', ') : '';
@@ -308,6 +347,8 @@ type Action =
   | 'note'
   | 'search'
   | 'handoff'
+  | 'helper'
+  | 'result'
   | 'source'
   | 'other';
 
@@ -321,7 +362,11 @@ function actionOf(entry: WorkEntry, ctx: WordContext): { action: Action; source?
   if (name === 'generate') return { action: 'media' };
   if (name === 'memory') return { action: 'note' };
   if (name === 'find' || name === 'grep' || name === 'tool_search') return { action: 'search' };
-  if (name === 'delegate') return { action: 'handoff' };
+  if (name === 'spawn_agent') return { action: 'handoff' };
+  if (name === 'message_agent' || name === 'wait_agents' || name === 'stop_agent') {
+    return { action: 'helper' };
+  }
+  if (name === 'finish') return { action: 'result' };
   const tool = ctx.tools.get(name);
   if (tool) return { action: 'source', source: tool.sourceName };
   return { action: 'other' };
@@ -356,6 +401,8 @@ export function groupSentence(entries: WorkEntry[], ctx: WordContext): string {
   const notes = entries.filter((e) => actionOf(e, ctx).action === 'note');
   const searches = entries.filter((e) => actionOf(e, ctx).action === 'search').length;
   const handoffs = entries.filter((e) => actionOf(e, ctx).action === 'handoff').length;
+  const steered = entries.some((e) => actionOf(e, ctx).action === 'helper');
+  const resulted = entries.some((e) => actionOf(e, ctx).action === 'result');
   const sources = [
     ...new Set(
       entries.flatMap((e) => {
@@ -391,7 +438,9 @@ export function groupSentence(entries: WorkEntry[], ctx: WordContext): string {
     noteReads && 'read your notes',
     saved && `saved ${count(saved, 'a note', 'notes')}`,
     searches && `searched ${count(searches, 'once', 'times')}`,
-    handoffs && `handed off ${count(handoffs, 'a task', 'tasks')}`,
+    handoffs && `started ${count(handoffs, 'a helper', 'helpers')}`,
+    steered && 'worked with helpers',
+    resulted && 'finished with a result',
     sources.length > 0 && `used ${joined(sources)}`,
     others && `used ${count(others, 'a tool', 'tools')}`,
   ].filter((p): p is string => typeof p === 'string' && p.length > 0);

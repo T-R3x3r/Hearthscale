@@ -7,7 +7,7 @@ import type { Fence } from '../env/fence.ts';
 import type { Jobs } from '../models/jobs.ts';
 import type { ModelRegistry } from '../models/registry.ts';
 import type { Capabilities } from '../capabilities/index.ts';
-import { delegateTool, type ChildrenDeps } from '../session/children.ts';
+import { helperTools, type HelperDeps } from '../session/helpers.ts';
 import type { Processes } from '../harness/processes.ts';
 import { bashTools } from './bash.ts';
 import { bridgeTools, type Suggest } from './bridge.ts';
@@ -24,7 +24,7 @@ export interface CoreToolDeps {
   processes: Processes;
   jobs: Jobs;
   models: ModelRegistry;
-  children: ChildrenDeps;
+  helpers: HelperDeps;
   capabilities: Capabilities;
   suggest: Suggest;
 }
@@ -39,7 +39,7 @@ export function coreTools(names: readonly string[], deps: CoreToolDeps): CoreToo
     grepTool,
     ...bashTools(deps.fence, deps.processes),
     generateTool(deps.jobs, deps.models),
-    delegateTool(deps.children),
+    ...helperTools(deps.helpers),
     ...bridgeTools(deps.capabilities, deps.suggest),
   ];
   return all.filter((tool) => wanted.has(tool.definition.name));

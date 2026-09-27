@@ -4,7 +4,7 @@
  * on past its answer. The description of `exec` names the agent's own
  * tools with their signatures, so it stays the same for a conversation.
  */
-import { sampleArguments, signatureOf } from '../capabilities/schema-text.ts';
+import { sampleArguments, signatureOf, typeOf } from '../capabilities/schema-text.ts';
 import { NOT_FROM_PROGRAMS, type Programs } from '../harness/programs.ts';
 import { numberArg, stringArg, type CoreTool } from './types.ts';
 
@@ -52,12 +52,15 @@ function example(own: CoreTool[]): string[] {
 }
 
 function description(own: CoreTool[]): string {
-  const signatures = own.map((t) => signatureOf(t.definition.name, t.definition.parameters));
+  const signatures = own.map((t) => {
+    const output = t.declared?.output;
+    return `${signatureOf(t.definition.name, t.definition.parameters)}${output ? ` → ${typeOf(output)}` : ''}`;
+  });
   return [
     'Runs a JavaScript program that calls your tools and answers only what the program writes with text(). One program replaces a chain of calls: use it when a task needs many calls, results you only need a part of, or steps that depend on each other.',
-    "The program runs in a bare JavaScript engine, not in Node: there is no require, import, fs, process, console or timer. It reaches files, commands and everything else only through the global `tools`, one async function per tool: it takes one object of the tool's arguments and resolves to { text, structured, assets }, where text is the result as you would read it; a refused or failed call rejects with the reason. Top-level await works.",
+    "The program runs in a bare JavaScript engine, not in Node: there is no require, import, fs, process, console or timer. It reaches files, commands and everything else only through the global `tools`, one async function per tool: it takes one object of the tool's arguments and resolves to { text, structured, assets } with the fields of its typed result beside them: text is the result as you would read it, and structured the typed result of a tool that declares one; a refused or failed call rejects with the reason. Top-level await works.",
     'text(value) adds to the answer, picture(assetId) shows a picture, and store(key, value) and load(key) keep JSON values between programs of this conversation.',
-    `Your tools: ${signatures.join('; ')}. A tool of the listing, or one tool_search found, is tools["<its name>"].`,
+    `Your tools, with the type of their typed result after →: ${signatures.join('; ')}. A tool of the listing, or one tool_search found, is tools["<its name>"].`,
     'A program still running after yield_s seconds answers with its cell number and keeps running; collect it with exec_wait.',
     ...example(own),
   ].join('\n');

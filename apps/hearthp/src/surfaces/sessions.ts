@@ -379,8 +379,12 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     const origin = c.get('caller').scope === 'realm' ? 'realm' : 'user';
     if (event.type === 'user.interrupt') {
       const turn = turns.interrupt(id);
+      // The Stop of a conversation stops its helpers' running turns too.
+      const helpers = store.helpers(id).filter((h) => turns.interrupt(h.id)).length;
       const programs = await options.programs.stopSession(id, 'stopped by the person');
-      if (!turn && programs === 0) throw new Refusal('invalid', 'nothing is running');
+      if (!turn && helpers === 0 && programs === 0) {
+        throw new Refusal('invalid', 'nothing is running');
+      }
       return c.json({ interrupted: true });
     }
     if (event.type === 'user.budget') {

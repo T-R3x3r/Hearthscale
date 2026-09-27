@@ -172,7 +172,11 @@ export interface AppContext {
       model?: string;
     }): Promise<{ id: string }>;
     send(id: string, text: string): Promise<void>;
-    wait(id: string): Promise<{ turn: string; stopReason: string; text: string }>;
+    /** The session's last turn: how it ended, its last reply, and the
+     *  result its agent answered through `finish`. */
+    wait(
+      id: string,
+    ): Promise<{ turn: string; stopReason: string; text: string; result?: Structured }>;
     on(event: 'deleted', fn: (id: string) => void): () => void;
     on(
       event: 'finished',

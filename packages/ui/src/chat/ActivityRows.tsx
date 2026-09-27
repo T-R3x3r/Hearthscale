@@ -154,9 +154,16 @@ function WorkBody({ entry }: { entry: WorkEntry }) {
           </span>,
         );
       break;
-    case 'delegate':
+    case 'spawn_agent':
       blocks.push(
         <span key="task" className="hs-work-text">
+          {text(args.task)}
+        </span>,
+      );
+      break;
+    case 'message_agent':
+      blocks.push(
+        <span key="message" className="hs-work-text">
           {text(args.message)}
         </span>,
       );
@@ -172,7 +179,8 @@ function WorkBody({ entry }: { entry: WorkEntry }) {
     'grep',
     'generate',
     'memory',
-    'delegate',
+    'spawn_agent',
+    'message_agent',
   ].includes(entry.name);
   return (
     <div className="hs-work-body">
@@ -490,7 +498,7 @@ export function SpawnRow({ row }: { row: Extract<TimelineRow, { kind: 'spawn' }>
   const states = row.entries.map(helperState);
   const failedAny = states.some((s) => s.tone === 'bad');
   const label = row.live
-    ? `Handing off to ${n === 1 ? 'a helper' : `${n} helpers`}`
+    ? `Started ${n === 1 ? 'a helper' : `${n} helpers`}`
     : `${n === 1 ? 'The helper' : `${n} helpers`} finished`;
   return (
     <div ref={line} className="hs-spawn" data-failure={failedAny ? 'true' : undefined}>
@@ -510,7 +518,7 @@ export function SpawnRow({ row }: { row: Extract<TimelineRow, { kind: 'spawn' }>
           {row.entries.map((entry, i) => {
             const state = states[i]!;
             const child = entry.child;
-            const title = child?.title || text(entry.args.title) || text(entry.args.message);
+            const title = child?.title || text(entry.args.title) || text(entry.args.task);
             return (
               <button
                 key={entry.id}

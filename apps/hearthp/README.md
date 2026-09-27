@@ -32,7 +32,8 @@ src/
   session/     the JSONL session store and its index, the prompt, the model
                view of a session, the turn runner with its tool loop, roots,
                the asset store, compaction, the budgets of a session tree,
-               the children `delegate` starts, recovery at boot
+               the helpers an agent starts and steers and `finish`, recovery
+               at boot
   models/      the provider registry (this device's Server, paired Servers, Ollama,
                LM Studio, OpenAI-compatible endpoints), the cards per kind, one
                streaming completion, the jobs, the image describer
@@ -44,8 +45,8 @@ src/
                forks the app host, the per-app network relay, sandboxed runs,
                the fence over the sandbox runtime, terminals, git
   tools/       the core tools: read, write, edit, find, grep, bash and
-               bash_wait, exec and exec_wait, generate, delegate, and the
-               bridge (tool_search, tool_call)
+               bash_wait, exec and exec_wait, generate, and the bridge
+               (tool_search, tool_call); the helper tools live in session/
   capabilities/ the catalogue of what apps offer each other: app tools, views
                and skills, connector tools, and what Marketplace listings
                promise; the search and the per-session describes

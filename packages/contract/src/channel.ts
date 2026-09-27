@@ -166,9 +166,11 @@ export interface ChannelToCore {
   'readers.register': { params: { format: string }; result: null };
   'readers.unregister': { params: { format: string }; result: null };
   'sessions.send': { params: { id: string; text: string }; result: null };
+  /** The session's last turn: how it ended, its last reply, and the
+   *  result it answered through `finish`. */
   'sessions.wait': {
     params: { id: string };
-    result: { turn: string; stopReason: string; text: string };
+    result: { turn: string; stopReason: string; text: string; result?: Structured };
   };
   'apps.list': {
     params: Record<never, never>;

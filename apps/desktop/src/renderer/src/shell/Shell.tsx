@@ -273,8 +273,8 @@ export function Shell() {
   loadsRef.current = loads;
   const [levels, setLevels] = useState<LevelState | null>(null);
   const [asks, setAsks] = useState<Ask[]>([]);
-  /** The children the selected conversation delegated to, whose requests
-   *  name the helper they were raised in. */
+  /** The helpers the selected conversation started, whose requests name
+   *  the helper they were raised in. */
   const [children, setChildren] = useState<Session[]>([]);
   /** The own apps whose page placed its composer for requests to dock on. */
   const [anchored, setAnchored] = useState<Set<string>>(() => new Set());

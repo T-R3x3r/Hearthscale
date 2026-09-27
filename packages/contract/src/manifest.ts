@@ -30,7 +30,9 @@ const NETWORK_HOST_PATTERN =
   /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\d{1,5})?$/;
 
 /** The tools the core implements; an agent names the ones it gets, and an
- *  app's own tool may never take one of these names. */
+ *  app's own tool may never take one of these names. `finish` is never
+ *  named: an agent that declares a `result` gets it where one is asked of
+ *  it. */
 export const CORE_TOOL_NAMES = [
   'read',
   'write',
@@ -39,7 +41,11 @@ export const CORE_TOOL_NAMES = [
   'grep',
   'bash',
   'generate',
-  'delegate',
+  'spawn_agent',
+  'message_agent',
+  'wait_agents',
+  'stop_agent',
+  'finish',
   'memory',
   'tool_search',
   'tool_call',
@@ -235,6 +241,9 @@ const agentSchema = z.strictObject({
   roots: z.array(z.enum(AGENT_ROOTS)).optional(),
   budget: budgetSchema.optional(),
   projects: z.boolean().optional(),
+  /** The result a session of this agent answers through `finish`, when a
+   *  helper's parent or an app started it: an object schema. */
+  result: jsonSchema.optional(),
 });
 
 const toolSchema = z.strictObject({
@@ -413,12 +422,19 @@ function crossChecks(m: Manifest): string[] {
     agents.push([`agents.${name}`, block]);
   for (const [where, block] of agents) {
     for (const name of block.tools ?? []) {
-      if (!coreNames.has(name) && !own.has(name)) {
+      if (name === 'finish') {
+        problems.push(`"${where}.tools" names "finish", which an agent gets by declaring "result"`);
+      } else if (!coreNames.has(name) && !own.has(name)) {
         problems.push(
           `"${where}.tools" names "${name}", which is neither a core tool nor declared`,
         );
       }
     }
+    if (block.result !== undefined && block.result.type !== 'object') {
+      problems.push(`"${where}.result" is not an object schema`);
+    }
+    const result = block.result && schemaError(block.result);
+    if (result) problems.push(`"${where}.result" does not compile: ${result}`);
     if (block.projects && where !== 'agent') {
       problems.push(`"${where}.projects": only the default agent files sessions into projects`);
     }

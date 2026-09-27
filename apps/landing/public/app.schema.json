@@ -256,6 +256,13 @@
         },
         "projects": {
           "type": "boolean"
+        },
+        "result": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
         }
       },
       "required": [
@@ -408,6 +415,13 @@
           },
           "projects": {
             "type": "boolean"
+          },
+          "result": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
           }
         },
         "required": [

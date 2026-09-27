@@ -231,7 +231,7 @@ export function Chat(props: ChatProps) {
         setStreamText(text);
       }
       handsOff.current = all.some(
-        (e) => e.type === 'agent.message' && e.toolCalls?.some((c) => c.name === 'delegate'),
+        (e) => e.type === 'agent.message' && e.toolCalls?.some((c) => c.name === 'spawn_agent'),
       );
       if (handsOff.current) await loadChildren(id);
     },
@@ -342,7 +342,7 @@ export function Chat(props: ChatProps) {
           setStreamReasoning('');
           setPath(add);
           setTree(add);
-          if (entry.toolCalls?.some((c) => c.name === 'delegate') && session) {
+          if (entry.toolCalls?.some((c) => c.name === 'spawn_agent') && session) {
             handsOff.current = true;
             void loadChildren(session).catch(() => {});
           }
@@ -417,8 +417,12 @@ export function Chat(props: ChatProps) {
       for (const part of entry.parts)
         if (part.kind === 'asset') assetNames.set(part.asset, part.name);
     }
-    return { tools: new Map(catalogue.map((t) => [t.name, t])), assetNames };
-  }, [catalogue, path]);
+    return {
+      tools: new Map(catalogue.map((t) => [t.name, t])),
+      assetNames,
+      helpers: new Map(children.map((c) => [c.id, c.title])),
+    };
+  }, [catalogue, path, children]);
 
   const described = useMemo(() => {
     const out = new Map<string, Described>();
