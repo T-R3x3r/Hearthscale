@@ -110,7 +110,12 @@ test('Full access still fences a command: another account, no platform port, no 
     ]);
     await noCard(entries);
     const call = onlyCall(entries);
-    assert.deepEqual(decided(call), [['run', 'level', undefined]]);
+    const reason =
+      'refused: the fenced command tried to reach 127.0.0.1; Full access never widens the fence';
+    assert.deepEqual(decided(call), [
+      ['run', 'level', undefined],
+      ['refused', 'fence', reason],
+    ]);
     assert.equal(call.result.outcome, 'completed');
     const lines = textOf(call.result.content).split('\n');
     assert.ok(lines[0], 'whoami answered');
@@ -123,6 +128,8 @@ test('Full access still fences a command: another account, no platform port, no 
       'port:blocked',
       'keychain:blocked',
       'file:denied',
+      '',
+      `The sandbox kept this command from reaching 127.0.0.1. It ran to its end, so it may have changed files before that. ${reason}`,
       '',
       'Exit code 0.',
     ]);
@@ -149,7 +156,10 @@ test('Full access refuses in words a command that trips the fence, and never ask
       ['refused', 'fence', reason],
     ]);
     assert.equal(call.result.outcome, 'failed');
-    assert.ok(textOf(call.result.content).startsWith(reason), textOf(call.result.content));
+    assert.equal(
+      textOf(call.result.content),
+      `The sandbox kept this command from reaching 127.0.0.1. It ran to its end, so it may have changed files before that. ${reason}\n\nExit code 22.`,
+    );
   } finally {
     await daemon.client.levels.set(APP, null);
   }

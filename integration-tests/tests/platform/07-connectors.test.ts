@@ -488,7 +488,7 @@ test('attaching gives one app the tools as listed then, and detaching takes them
   assert.deepEqual(grants.bindings, [{ app: 'alpha', connector: 'echo' }]);
   assert.deepEqual(
     grants.pins.echo?.alpha,
-    Object.fromEntries(ECHO_TOOLS.map((t) => [t, sha256(ECHO_DESCRIPTIONS[t]!)])),
+    Object.fromEntries(ECHO_TOOLS.map((t) => [t, before.find((e) => e.name === `echo_${t}`)!.pin])),
   );
   const attached = await authority('connector.attached');
   assert.equal(attached.length, 1);
@@ -695,7 +695,7 @@ test('the model is offered what is attached: the listing in its prompt, and a tu
     lastUserOf(third).includes(`Echo server is now attached: ${ECHO_SIGNATURES.join(', ')}`),
     lastUserOf(third),
   );
-  assert.ok(systemOf(third).includes('"name":"echo_echo"'));
+  assert.ok(systemOf(third).includes(ECHO_DECLARATION));
 });
 
 test('Supervised asks before each connector call; Always allow pins the tool and a refusal is the reason', async () => {
@@ -725,6 +725,7 @@ test('Supervised asks before each connector call; Always allow pins the tool and
     tool: 'echo_echo',
     title: 'echo',
     source: 'echo',
+    sourceName: 'Echo server',
     arguments: '{"text":"ask first"}',
   });
   assert.deepEqual(ask.options, [
@@ -837,7 +838,7 @@ test('switching a connector off for one app holds its tools back and keeps the a
   ]);
   assert.equal(
     textOf(results(entries)[0]!.content),
-    'refused: there is no tool named "echo_echo"; find it with tool_search',
+    'refused: there is no tool named "echo_echo"',
   );
   assert.ok(
     !systemOf(model.turnRequests.at(-1)!).includes('echo_echo'),
@@ -911,8 +912,11 @@ test('a tool switched off reaches no app until it is switched on again', async (
   assert.equal(on?.off, false);
   const restored = await dataFile<GrantsFile>(daemon, 'connector-grants.json');
   assert.deepEqual(restored.off, {});
-  assert.equal(restored.pins.echo?.alpha?.note, sha256(ECHO_DESCRIPTIONS.note!));
-  assert.equal(restored.pins.echo?.beta?.note, sha256(ECHO_DESCRIPTIONS.note!));
+  const notePin = (await daemon.client.capabilities.list('alpha')).find(
+    (e) => e.name === 'echo_note',
+  )!.pin;
+  assert.equal(restored.pins.echo?.alpha?.note, notePin);
+  assert.equal(restored.pins.echo?.beta?.note, notePin);
   const took = (await authority('connector.tools')).slice(tookBefore);
   assert.deepEqual(
     took.map((e) => e.type === 'connector.tools' && [e.app, e.accepted, e.by.kind]),

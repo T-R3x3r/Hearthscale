@@ -703,12 +703,15 @@ test('a fenced write outside the roots raises a sandbox.violation card, and a de
     ],
   );
   assert.equal(call.result.outcome, 'failed');
-  assert.equal(textOf(call.result.content), NOT_ALLOWED);
+  assert.equal(
+    textOf(call.result.content),
+    `/usr/bin/bash: line 1: ${posix(target)}: Permission denied\n\nThe sandbox kept this command from writing to ${target}. It ran to its end, so it may have changed files before that. ${NOT_ALLOWED}\n\nExit code 1.`,
+  );
   assert.equal(existsSync(target), false, 'nothing was written');
   assert.equal(call.decisions[1]!.ask, ask.id, 'the decision names the card it came from');
 });
 
-test('always on a sandbox.violation card writes, and the next command there runs quietly', async () => {
+test('a command runs once: always on its sandbox.violation card grants the folder, and the next command there runs quietly', async () => {
   const folder = join(daemon.scratch, 'violation-always');
   await mkdir(folder, { recursive: true });
   const target = join(folder, 'new.txt');
@@ -738,8 +741,14 @@ test('always on a sandbox.violation card writes, and the next command there runs
     ],
   );
   assert.deepEqual(call.decisions[1]!.grant, grant);
-  assert.equal(call.result.outcome, 'completed');
-  assert.equal(await readFile(target, 'utf8'), 'hi\n');
+  assert.equal(call.result.outcome, 'failed');
+  assert.ok(
+    textOf(call.result.content).includes(
+      'The person allowed this for the rest of the conversation: run the command again if it still needs it.',
+    ),
+    textOf(call.result.content),
+  );
+  assert.equal(existsSync(target), false, 'the command ran once, before the answer');
 
   const next = join(folder, 'next.txt');
   const later = await runTurn(daemon, model, APP, [

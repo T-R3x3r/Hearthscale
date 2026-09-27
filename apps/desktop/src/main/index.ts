@@ -67,6 +67,11 @@ import { Updates } from './updates.ts';
 import { registerPreviews } from './previews.ts';
 import { build } from '../../package.json';
 
+// The log lines go to the console the client was started from; once that
+// console is gone, a write fails with EPIPE, and a log line is not worth
+// the client.
+for (const stream of [process.stdout, process.stderr]) stream.on('error', () => {});
+
 /** How long a sign-in's browser page may take to come back. */
 const OAUTH_WAIT_MS = 10 * 60_000;
 
