@@ -220,7 +220,7 @@ export async function startDaemon(options: StartOptions = {}): Promise<Daemon> {
   };
 
   const stop = async (stopOptions: { keep?: boolean } = {}) => {
-    if (child.exitCode === null) {
+    if (child.exitCode === null && child.signalCode === null) {
       const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
       await client.shutdown().catch(() => {});
       const timer = setTimeout(() => child.kill(), 30_000);

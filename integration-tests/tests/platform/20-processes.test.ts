@@ -5,11 +5,12 @@
  * ends it; what a command leaves running ends with it; a long output keeps
  * its head and tail and the whole capture as an asset; a command outlives
  * its turn, the row's Stop and the deletion of its conversation end it;
- * and a conversation runs eight at once.
+ * a conversation runs eight at once; and a daemon killed during a command
+ * leaves no process behind once it starts again, which records it lost.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startWithModel, type Daemon } from '../../lib/daemon.ts';
+import { startDaemon, startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { Reply, ScriptedModel } from '../../lib/model.ts';
 import { appWith, exchange, ofType, only, until } from '../../lib/sessions.ts';
 import type { Entry } from '../../../packages/contract/src/index.ts';
@@ -240,4 +241,18 @@ test('a conversation runs eight commands at once, and a ninth is refused', async
     (n) => n === 0,
     'every command of the deleted conversation to end',
   );
+});
+
+test('a daemon killed during a command leaves no process behind, and the next start records it lost', async () => {
+  const { session, entries } = await run(bash('sleep 600', { yield_s: 0.5 }), {
+    text: 'It runs on.',
+  });
+  const started = only(entries, 'process.started');
+  daemon.process.kill();
+  await daemon.stop({ keep: true });
+  daemon = await startDaemon({ dataRoot: daemon.dataRoot });
+  const after = await daemon.waitFor(session, (es) => ofType(es, 'process.ended').length === 1);
+  assert.equal(only(after, 'process.ended').outcome, 'lost');
+  assert.equal(alive(started.pid), false);
+  assert.deepEqual((await daemon.client.sessions.get(session)).processes, []);
 });
