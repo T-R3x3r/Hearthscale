@@ -38,6 +38,8 @@ export interface ChatSource {
   /** Every event the host receives; the chat keeps the ones of its session. */
   events(listener: (event: PlatformEvent) => void): () => void;
   post(session: string, event: SessionEvent): Promise<unknown>;
+  /** Stops one running program of the session. */
+  stopCell(session: string, cell: number): Promise<void>;
   leaf(session: string, to: string | null, expectedLeaf: string | null): Promise<unknown>;
   assetUrl: AssetUrl;
   /** The vision model reads a picture of the session again. */

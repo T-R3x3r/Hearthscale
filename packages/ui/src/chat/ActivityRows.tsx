@@ -7,6 +7,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { DecisionBy } from '@hearthscale/contract';
 import { AppIcon } from '../AppIcon.js';
+import { Button } from '../Button.js';
 import { ChatIcon } from '../chat-icons.js';
 import { Meter } from '../Meter.js';
 import { shineClass, useShine } from '../shine.js';
@@ -120,6 +121,13 @@ function WorkBody({ entry }: { entry: WorkEntry }) {
         </pre>,
       );
       break;
+    case 'exec':
+      blocks.push(
+        <pre key="code" className="hs-work-command">
+          {text(args.code)}
+        </pre>,
+      );
+      break;
     case 'read':
     case 'write':
     case 'edit':
@@ -156,6 +164,7 @@ function WorkBody({ entry }: { entry: WorkEntry }) {
   }
   const known = [
     'bash',
+    'exec',
     'read',
     'write',
     'edit',
@@ -197,9 +206,10 @@ function WorkBody({ entry }: { entry: WorkEntry }) {
 }
 
 /** One call: its mark, its words, how long it took on hover, how it ended,
- *  what it did when opened, and under it the calls made while it ran. */
+ *  what it did when opened, and under it the calls made while it ran. A
+ *  program that runs on past its answer shines and can be stopped. */
 export const WorkRow = memo(function WorkRow({ entry }: { entry: WorkEntry }) {
-  const { words, open, toggle } = useChat();
+  const { source, session, words, open, toggle } = useChat();
   const row = useRef<HTMLDivElement | null>(null);
   const { label, mark } = workLabel(entry, entry.status, words);
   const id = `call:${entry.id}`;
@@ -208,21 +218,38 @@ export const WorkRow = memo(function WorkRow({ entry }: { entry: WorkEntry }) {
   const took = entry.endedAt
     ? formatDuration(Date.parse(entry.endedAt) - Date.parse(entry.at))
     : null;
+  const cell = entry.status === 'running' ? entry.cell : undefined;
+  const line = (
+    <button
+      type="button"
+      className="hs-work-line hs-hovbox"
+      onClick={() => toggle(id, row.current)}
+    >
+      <WorkMarkIcon mark={entry.status === 'unknown' ? { role: 'alert' } : mark} />
+      <WorkLabel on={cell !== undefined}>{label}</WorkLabel>
+      {status && <StatusWord tone={status.tone}>{status.words}</StatusWord>}
+      <span className="hs-work-chevron" data-open={opened ? 'true' : 'false'}>
+        <ChevronRightGlyph size={11} />
+      </span>
+      {took && <span className="hs-work-time">{took}</span>}
+    </button>
+  );
   return (
-    <div ref={row} className="hs-work-row" data-status={entry.status}>
-      <button
-        type="button"
-        className="hs-work-line hs-hovbox"
-        onClick={() => toggle(id, row.current)}
-      >
-        <WorkMarkIcon mark={entry.status === 'unknown' ? { role: 'alert' } : mark} />
-        <WorkLabel on={false}>{label}</WorkLabel>
-        {status && <StatusWord tone={status.tone}>{status.words}</StatusWord>}
-        <span className="hs-work-chevron" data-open={opened ? 'true' : 'false'}>
-          <ChevronRightGlyph size={11} />
-        </span>
-        {took && <span className="hs-work-time">{took}</span>}
-      </button>
+    <div ref={row} className="hs-work-row" data-status={entry.status} data-cell={cell}>
+      {cell !== undefined && session ? (
+        <div className="hs-work-head">
+          {line}
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => void source.stopCell(session, cell).catch(() => {})}
+          >
+            Stop
+          </Button>
+        </div>
+      ) : (
+        line
+      )}
       {opened && <WorkBody entry={entry} />}
       {entry.nested.length > 0 && (
         <div className="hs-work-nested">

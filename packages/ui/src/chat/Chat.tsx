@@ -675,6 +675,15 @@ export function Chat(props: ChatProps) {
     const timer = setTimeout(() => setPill(true), 150);
     return () => clearTimeout(timer);
   }, [atEnd]);
+  /** Scrolls the first row a selector finds to the top of the view. */
+  const reveal = useCallback((selector: string) => {
+    const vp = viewportRef.current;
+    const el = vp?.querySelector(selector);
+    if (!vp || !el) return;
+    mode.current = 'free';
+    const top = el.getBoundingClientRect().top - vp.getBoundingClientRect().top + vp.scrollTop - 28;
+    vp.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  }, []);
   const toEnd = () => {
     mode.current = 'follow';
     const vp = viewportRef.current;
@@ -736,11 +745,34 @@ export function Chat(props: ChatProps) {
     () => children.filter((c) => c.status === 'running' || c.status === 'requires_action'),
     [children],
   );
-  const stopHelpers = () => {
+  /** The cells of the conversation's programs that run now. */
+  const programs = useMemo(() => {
+    const cells = new Set<number>();
+    for (const entry of tree) {
+      if (entry.type === 'cell.started') cells.add(entry.cell);
+      if (entry.type === 'cell.ended') cells.delete(entry.cell);
+    }
+    return [...cells];
+  }, [tree]);
+  const viewWork = () => {
+    const helper = helpers[0];
+    if (helper) {
+      props.onOpenSession?.(helper.id);
+      return;
+    }
+    reveal('[data-cell]');
+  };
+  const stopWork = () => {
     for (const child of helpers) {
       void source.post(child.id, { type: 'user.interrupt' }).catch(() => {});
     }
-    if (sessionId && live) void source.post(sessionId, { type: 'user.interrupt' }).catch(() => {});
+    if (!sessionId) return;
+    // A helper runs inside a call of the conversation's turn.
+    if (live && helpers.length > 0)
+      void source.post(sessionId, { type: 'user.interrupt' }).catch(() => {});
+    for (const cell of programs) {
+      void source.stopCell(sessionId, cell).catch(() => {});
+    }
   };
 
   const prompts = useMemo(
@@ -843,14 +875,7 @@ export function Chat(props: ChatProps) {
       }),
     [prompts, path],
   );
-  const jumpTo = useCallback((id: string) => {
-    const vp = viewportRef.current;
-    const el = vp?.querySelector(`[data-turn="${id}"]`);
-    if (!vp || !el) return;
-    mode.current = 'free';
-    const top = el.getBoundingClientRect().top - vp.getBoundingClientRect().top + vp.scrollTop - 28;
-    vp.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
-  }, []);
+  const jumpTo = useCallback((id: string) => reveal(`[data-turn="${id}"]`), [reveal]);
 
   const viewOf = (entry: WorkEntry): ReactNode => {
     const views = source.views;
@@ -1085,12 +1110,14 @@ export function Chat(props: ChatProps) {
                       prompts={promptTexts}
                       lastAnswer={lastAnswer}
                       helpers={helpers}
+                      programs={programs.length}
                       version={version}
                       dock={props.dock}
                       leading={props.composerLeading}
                       send={send}
                       interrupt={interrupt}
-                      stopHelpers={stopHelpers}
+                      viewWork={viewWork}
+                      stopWork={stopWork}
                     />
                   </div>
                 </div>

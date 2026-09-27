@@ -1,19 +1,25 @@
 /**
- * The drawers on the composer's top edge besides requests: the helpers at
- * work for this conversation, and an agent's proposal of something to
+ * The drawers on the composer's top edge besides requests: the work that
+ * runs for this conversation, and an agent's proposal of something to
  * install. Each is one row on the drawer seam.
  */
 import { Button } from '../Button.js';
 import { StatusWord } from '../StatusWord.js';
 
-/** The conversation's helpers while any runs, also after its own turn
- *  ended: View opens the first running one, Stop stops them all. */
-export function HelperBanner({
-  running,
+const counted = (n: number, one: string, many: string, doing: string) =>
+  n > 0 ? [`${n} ${n === 1 ? one : many} ${doing}`] : [];
+
+/** The conversation's running helpers and programs, also after its own
+ *  turn ended, one part per kind: View shows the first of them, Stop stops
+ *  them all. */
+export function WorkBanner({
+  helpers,
+  programs,
   onView,
   onStop,
 }: {
-  running: number;
+  helpers: number;
+  programs: number;
   onView: () => void;
   onStop: () => void;
 }) {
@@ -21,7 +27,10 @@ export function HelperBanner({
     <div className="hs-drawer" data-tone="info">
       <span className="hs-drawer-dot" aria-hidden="true" />
       <StatusWord tone="info" live>
-        {running === 1 ? 'A helper is working' : `${running} helpers working`}
+        {[
+          ...counted(helpers, 'helper', 'helpers', 'working'),
+          ...counted(programs, 'program', 'programs', 'running'),
+        ].join(', ')}
       </StatusWord>
       <span className="hs-drawer-fill" />
       <Button size="sm" variant="ghost" onClick={onView}>

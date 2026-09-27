@@ -101,14 +101,14 @@ function typeOf(schema: Schema): string {
 
 /** How a model calls a tool: `name(a: string, b?: number)`; a tool known
  *  only by its summary is its name. */
-function signatureOf(entry: CapabilityEntry): string {
-  if (!entry.parameters) return entry.name;
-  const properties = (entry.parameters.properties ?? {}) as Record<string, Schema>;
-  const required = new Set((entry.parameters.required as string[] | undefined) ?? []);
+export function signatureOf(name: string, parameters: Schema | undefined): string {
+  if (!parameters) return name;
+  const properties = (parameters.properties ?? {}) as Record<string, Schema>;
+  const required = new Set((parameters.required as string[] | undefined) ?? []);
   const params = Object.entries(properties).map(
-    ([name, schema]) => `${name}${required.has(name) ? '' : '?'}: ${typeOf(schema)}`,
+    ([key, schema]) => `${key}${required.has(key) ? '' : '?'}: ${typeOf(schema)}`,
   );
-  return `${entry.name}(${params.join(', ')})`;
+  return `${name}(${params.join(', ')})`;
 }
 
 /** A value of a property's type, for a written-out example call. */
@@ -129,12 +129,17 @@ function sampleOf(schema: Schema): unknown {
   }
 }
 
+/** A tool's required arguments, each with a value of its type, for a
+ *  written-out example call. */
+export function sampleArguments(parameters: Schema | undefined): Record<string, unknown> {
+  const properties = (parameters?.properties ?? {}) as Record<string, Schema>;
+  const required = (parameters?.required as string[] | undefined) ?? [];
+  return Object.fromEntries(required.map((name) => [name, sampleOf(properties[name] ?? {})]));
+}
+
 /** One call of a tool in words: its name and its arguments. */
 function exampleCall(entry: CapabilityEntry): string {
-  const properties = (entry.parameters?.properties ?? {}) as Record<string, Schema>;
-  const required = (entry.parameters?.required as string[] | undefined) ?? [];
-  const args = Object.fromEntries(required.map((name) => [name, sampleOf(properties[name] ?? {})]));
-  return `For example, call the tool ${entry.name} with the arguments ${JSON.stringify(args)}.`;
+  return `For example, call the tool ${entry.name} with the arguments ${JSON.stringify(sampleArguments(entry.parameters))}.`;
 }
 
 /** Whether the calling app can call an entry now. */
@@ -289,7 +294,7 @@ export class Capabilities {
   }
 
   private line(entry: CapabilityEntry, callerName: string): string {
-    return `${signatureOf(entry)}: ${firstSentence(entry.description)}${this.status(entry, callerName)}`;
+    return `${signatureOf(entry.name, entry.parameters)}: ${firstSentence(entry.description)}${this.status(entry, callerName)}`;
   }
 
   /** The sources of the catalogue, for a search that matched nothing. */
@@ -401,7 +406,7 @@ export class Capabilities {
         source: e.source,
         sourceName: e.sourceName,
         connector: e.id.startsWith('connector:'),
-        signature: signatureOf(e),
+        signature: signatureOf(e.name, e.parameters),
       }));
   }
 

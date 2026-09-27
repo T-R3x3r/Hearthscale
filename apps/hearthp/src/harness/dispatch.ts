@@ -197,12 +197,37 @@ export class Dispatcher {
    *  with, so a call made inside one finds it. */
   private readonly running = new Map<string, { invocation: Invocation; chain: PrincipalRef[] }>();
   private readonly scopes = new Map<string, TurnScope>();
+  /** Calls that wait for their session's next turn, by session. */
+  private readonly awaiting = new Map<string, ((scope: TurnScope) => void)[]>();
 
   constructor(private readonly options: DispatcherOptions) {}
 
   /** A turn starts lending its scope to the calls of its session. */
   enterTurn(session: string, scope: TurnScope): void {
     this.scopes.set(session, scope);
+    for (const wake of this.awaiting.get(session) ?? []) wake(scope);
+    this.awaiting.delete(session);
+  }
+
+  /** The scope of the session's running turn, or of its next one. */
+  turnOf(session: string, signal: AbortSignal): Promise<TurnScope> {
+    const scope = this.scopes.get(session);
+    if (scope) return Promise.resolve(scope);
+    return new Promise<TurnScope>((resolve, reject) => {
+      const wake = (next: TurnScope) => {
+        signal.removeEventListener('abort', stop);
+        resolve(next);
+      };
+      const stop = () => {
+        this.awaiting.set(
+          session,
+          (this.awaiting.get(session) ?? []).filter((w) => w !== wake),
+        );
+        reject(new Error('stopped'));
+      };
+      this.awaiting.set(session, [...(this.awaiting.get(session) ?? []), wake]);
+      signal.addEventListener('abort', stop, { once: true });
+    });
   }
 
   leaveTurn(session: string): void {

@@ -76,6 +76,7 @@ import type { Capabilities } from '../capabilities/index.ts';
 import type { Surface } from '../surface/surface.ts';
 import type { SurfaceResult } from '@hearthscale/contract';
 import type { Dispatcher } from '../harness/dispatch.ts';
+import type { Programs } from '../harness/programs.ts';
 
 /** How many frames one stream may queue before it is told to resync. */
 const STREAM_QUEUE_MAX = 256;
@@ -116,6 +117,7 @@ export interface ServerOptions {
   connectors: ConnectorSupervisor;
   capabilities: Capabilities;
   dispatcher: Dispatcher;
+  programs: Programs;
   market: Market;
   surface: Surface;
   /** The MCP Apps SDK's browser build, for the view documents. */
@@ -430,6 +432,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       roots: options.roots,
       assets: options.assets,
       projects: options.projects,
+      programs: options.programs,
     }),
   );
   app.route(

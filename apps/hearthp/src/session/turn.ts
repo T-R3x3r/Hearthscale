@@ -64,6 +64,8 @@ import {
 } from '../models/vision.ts';
 import { coreTools } from '../tools/index.ts';
 import { memoryTool } from '../tools/memory.ts';
+import { programTools } from '../tools/program.ts';
+import type { Programs } from '../harness/programs.ts';
 import type { CoreTool } from '../tools/types.ts';
 import type { AssetStore } from './assets.ts';
 import { EventBus } from './bus.ts';
@@ -146,6 +148,7 @@ export interface TurnOptions {
   memory: Memory;
   capabilities: Capabilities;
   dispatcher: Dispatcher;
+  programs: Programs;
 }
 
 export interface StartMessage {
@@ -671,7 +674,7 @@ export class TurnRunner {
     const bridge = bridged ? this.options.capabilities.callable(state.created.app) : [];
     const listingKey = createHash('sha256').update(listing.text).digest('hex');
     const manifest = this.options.apps.manifest(state.created.app);
-    const tools = [
+    const carried = [
       ...(memoryRoot?.mode === 'read-write' ? [memoryTool] : []),
       ...coreTools(names, {
         fence: this.options.fence,
@@ -699,6 +702,18 @@ export class TurnRunner {
             names.includes(t.definition.name),
           )
         : []),
+    ];
+    // A program's tools come last: their description names the others.
+    const tools = [
+      ...carried,
+      ...programTools(
+        {
+          programs: this.options.programs,
+          tools: () => carried,
+          found: (app) => this.options.capabilities.callable(app).map((c) => c.name),
+        },
+        carried,
+      ).filter((t) => names.includes(t.definition.name)),
     ];
     const rootsKey = createHash('sha256')
       .update(JSON.stringify(roots))

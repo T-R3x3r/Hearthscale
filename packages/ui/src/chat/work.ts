@@ -5,7 +5,14 @@
  * fold into the one record the transcript draws. A call a tool body or a
  * view made is a record under the call it ran under.
  */
-import type { Content, DecisionBy, Entry, Session, Structured } from '@hearthscale/contract';
+import type {
+  CellOutcome,
+  Content,
+  DecisionBy,
+  Entry,
+  Session,
+  Structured,
+} from '@hearthscale/contract';
 
 export type WorkStatus =
   'running' | 'waiting' | 'completed' | 'failed' | 'declined' | 'stopped' | 'skipped' | 'unknown';
@@ -46,6 +53,9 @@ export interface WorkEntry {
   progress?: number;
   /** The helper a `delegate` call started. */
   child?: Session;
+  /** The cell of a program that ran on past its call's answer; its state
+   *  and output are the program's. */
+  cell?: number;
   /** Compaction replaced the output in the model's view. */
   cleared: boolean;
   /** The calls made while this one ran, in the order they were made. */
@@ -68,6 +78,13 @@ export interface WorkLive {
 const CLEAR_CHARS = 1_000;
 
 const MEDIA = /^(image|audio|video)\//;
+
+const CELL_STATUS: Record<CellOutcome, WorkStatus> = {
+  finished: 'completed',
+  failed: 'failed',
+  stopped: 'stopped',
+  lost: 'unknown',
+};
 
 /** A result's text as the transcript shows it. */
 function resultText(content: Content[]): string {
@@ -137,7 +154,11 @@ export function workEntriesOf(path: Entry[], all: Entry[], live: WorkLive): Map<
   const decisions = new Map<string, Extract<Entry, { type: 'consent.decision' }>>();
   const open = new Map<string, string>();
   const under = new Map<string, Prepared[]>();
+  const cellStarts = new Map<string, number>();
+  const cellEnds = new Map<string, Extract<Entry, { type: 'cell.ended' }>>();
   for (const entry of all) {
+    if (entry.type === 'cell.started') cellStarts.set(entry.callId, entry.cell);
+    if (entry.type === 'cell.ended') cellEnds.set(entry.callId, entry);
     if (entry.type === 'consent.decision') decisions.set(entry.callId, entry);
     if (entry.type === 'ask.opened' && entry.ask.callId) open.set(entry.ask.id, entry.ask.callId);
     if (entry.type === 'ask.closed') open.delete(entry.ask);
@@ -162,21 +183,19 @@ export function workEntriesOf(path: Entry[], all: Entry[], live: WorkLive): Map<
   ): WorkEntry => {
     const result = results.get(call.id);
     const decision = decisions.get(call.id);
-    const status: WorkStatus = result
-      ? result.outcome === 'completed'
-        ? result.isError
-          ? 'failed'
-          : 'completed'
-        : result.outcome === 'cancelled'
-          ? 'stopped'
-          : result.outcome
-      : decision?.decision === 'refused'
-        ? 'declined'
-        : waiting.has(call.id)
-          ? 'waiting'
-          : settled.has(turn) && !nested
-            ? 'stopped'
-            : 'running';
+    const cell = cellStarts.get(call.id);
+    const cellEnd = cell === undefined ? undefined : cellEnds.get(call.id);
+    const status = ((): WorkStatus => {
+      if (cellEnd) return CELL_STATUS[cellEnd.outcome];
+      if (cell !== undefined) return 'running';
+      if (decision?.decision === 'refused') return 'declined';
+      if (result) {
+        if (result.outcome === 'completed') return result.isError ? 'failed' : 'completed';
+        return result.outcome === 'cancelled' ? 'stopped' : result.outcome;
+      }
+      if (waiting.has(call.id)) return 'waiting';
+      return settled.has(turn) && !nested ? 'stopped' : 'running';
+    })();
     const content = result?.content ?? [];
     const child = live.children.get(call.id);
     const progress = live.progress.get(call.id);
@@ -186,9 +205,15 @@ export function workEntriesOf(path: Entry[], all: Entry[], live: WorkLive): Map<
       name: call.name,
       args: parsed(call.arguments),
       at,
-      endedAt: result?.at ?? null,
+      endedAt: cell === undefined ? (result?.at ?? null) : (cellEnd?.at ?? null),
       status,
-      output: result ? resultText(content) : (live.outputs.get(call.id) ?? ''),
+      output: cellEnd
+        ? [cellEnd.output, cellEnd.error].filter(Boolean).join('\n')
+        : (cell !== undefined || !result) && live.outputs.has(call.id)
+          ? live.outputs.get(call.id)!
+          : result
+            ? resultText(content)
+            : '',
       content,
       ...(result?.structured && { structured: result.structured }),
       isError: result?.isError ?? false,
@@ -215,6 +240,7 @@ export function workEntriesOf(path: Entry[], all: Entry[], live: WorkLive): Map<
       }),
       ...(status === 'running' && progress !== undefined && { progress }),
       ...(child && { child }),
+      ...(cell !== undefined && { cell }),
       cleared: cleared.has(call.id),
       nested: (under.get(call.id) ?? []).map((p) =>
         record({ id: p.callId, name: p.name, arguments: p.arguments }, p.turn, p.at, true),
@@ -230,6 +256,17 @@ export function workEntriesOf(path: Entry[], all: Entry[], live: WorkLive): Map<
     }
   }
   return out;
+}
+
+/** The files a call and every call made under it changed, each once. */
+export function changedOf(entry: WorkEntry): string[] {
+  const out = new Set<string>();
+  const walk = (work: WorkEntry) => {
+    for (const path of work.changedFiles) out.add(path);
+    for (const inner of work.nested) walk(inner);
+  };
+  walk(entry);
+  return [...out];
 }
 
 /** A call's pictures and sounds with those of every call made under it,

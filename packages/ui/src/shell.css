@@ -2396,6 +2396,19 @@
   cursor: default;
 }
 
+/* A line with an action beside it, such as a running program's Stop. */
+.hs-work-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.hs-work-head > .hs-work-line {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .hs-work-mark {
   display: grid;
   place-items: center;
@@ -2500,6 +2513,7 @@
   color: var(--text);
 }
 
+.hs-work-command,
 .hs-work-output {
   max-height: 16rem;
   overflow: auto;

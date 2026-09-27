@@ -44,6 +44,8 @@ export const CORE_TOOL_NAMES = [
   'tool_search',
   'tool_describe',
   'tool_call',
+  'exec',
+  'exec_wait',
 ] as const;
 
 export type CoreToolName = (typeof CORE_TOOL_NAMES)[number];

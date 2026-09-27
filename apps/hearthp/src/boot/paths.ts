@@ -35,6 +35,11 @@ export function irohWorkerPath(): string {
   return join(dirname(hostScriptPath()), 'iroh-endpoint.cjs');
 }
 
+/** The program worker, beside the app host. */
+export function programWorkerPath(): string {
+  return join(dirname(hostScriptPath()), 'program-worker.mjs');
+}
+
 /** The connector host, beside the app host. */
 export function connectorHostPath(): string {
   return join(dirname(hostScriptPath()), 'connector-host.cjs');

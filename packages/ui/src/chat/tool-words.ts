@@ -35,6 +35,12 @@ const VERBS: Record<string, Verb> = {
   find: { running: 'Finding', done: 'Found', action: 'find', role: 'search' },
   grep: { running: 'Searching for', done: 'Searched for', action: 'search for', role: 'search' },
   bash: { running: 'Running', done: 'Ran', action: 'run', role: 'terminal' },
+  exec: {
+    running: 'Running a program',
+    done: 'Ran a program',
+    action: 'run a program',
+    role: 'code',
+  },
   delegate: { running: 'Handing off', done: 'Handed off', action: 'hand off', role: 'agent' },
   tool_search: {
     running: 'Looking for a tool',
@@ -300,7 +306,16 @@ export function progressLabel(
 
 /** What kind of work a call is, for the sentence a run folds into. */
 type Action =
-  'read' | 'change' | 'command' | 'media' | 'note' | 'search' | 'handoff' | 'source' | 'other';
+  | 'read'
+  | 'change'
+  | 'command'
+  | 'program'
+  | 'media'
+  | 'note'
+  | 'search'
+  | 'handoff'
+  | 'source'
+  | 'other';
 
 function actionOf(entry: WorkEntry, ctx: WordContext): { action: Action; source?: string } {
   const target = targetOf(entry);
@@ -308,6 +323,7 @@ function actionOf(entry: WorkEntry, ctx: WordContext): { action: Action; source?
   if (name === 'read') return { action: text(entry.args.root) === MEMORY_ROOT ? 'note' : 'read' };
   if (name === 'write' || name === 'edit') return { action: 'change' };
   if (name === 'bash') return { action: 'command' };
+  if (name === 'exec') return { action: 'program' };
   if (name === 'generate') return { action: 'media' };
   if (name === 'memory') return { action: 'note' };
   if (name === 'find' || name === 'grep' || name === 'tool_search') return { action: 'search' };
@@ -341,6 +357,7 @@ export function groupSentence(entries: WorkEntry[], ctx: WordContext): string {
       .filter((name) => name && !changedNames.has(name)),
   ).size;
   const commands = entries.filter((e) => actionOf(e, ctx).action === 'command').length;
+  const programs = entries.filter((e) => actionOf(e, ctx).action === 'program').length;
   const media = entries.filter((e) => actionOf(e, ctx).action === 'media');
   const notes = entries.filter((e) => actionOf(e, ctx).action === 'note');
   const searches = entries.filter((e) => actionOf(e, ctx).action === 'search').length;
@@ -375,6 +392,7 @@ export function groupSentence(entries: WorkEntry[], ctx: WordContext): string {
     changed && `changed ${count(changed, '1 file', 'files')}`,
     tried && `tried to change ${count(tried, '1 file', 'files')}`,
     commands && `ran ${count(commands, 'a command', 'commands')}`,
+    programs && `ran ${count(programs, 'a program', 'programs')}`,
     made.length > 0 && `made ${joined(made)}`,
     noteReads && 'read your notes',
     saved && `saved ${count(saved, 'a note', 'notes')}`,

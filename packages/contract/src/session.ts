@@ -1015,7 +1015,20 @@ export interface Session {
   spent: { tokens: number; rounds: number; reserved: number };
   roots: SessionRoot[];
   lastTurn?: { id: string; stopReason: StopReason };
+  /** The programs running now, each with the `exec` call that started
+   *  it. */
+  cells: SessionCell[];
 }
+
+/** A program of a session that runs now. */
+export interface SessionCell {
+  cell: number;
+  callId: string;
+}
+
+/** How a program ended: at its end, with an error or a limit, stopped, or
+ *  lost with a daemon that did not stop cleanly. */
+export type CellOutcome = 'finished' | 'failed' | 'stopped' | 'lost';
 
 /** A part of a user message. */
 export type UserPart =
@@ -1187,6 +1200,23 @@ export type Entry = EntryBase &
         usage?: Usage;
         reason?: string;
       }
+    | {
+        /** A program ran past its `exec` call's answer and keeps running. */
+        type: 'cell.started';
+        cell: number;
+        callId: string;
+        turn: string;
+      }
+    | {
+        type: 'cell.ended';
+        cell: number;
+        callId: string;
+        outcome: CellOutcome;
+        /** Why a program failed, in words. */
+        error?: string;
+        /** The tail of the program's output. */
+        output: string;
+      }
     | { type: 'ask.opened'; ask: Ask }
     | {
         type: 'ask.closed';
@@ -1299,6 +1329,7 @@ export interface UserMessageEvent {
   expectedLeaf?: string | null;
 }
 
+/** Stops the running turn and every program of the session. */
 export interface UserInterruptEvent {
   type: 'user.interrupt';
 }

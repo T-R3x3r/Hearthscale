@@ -43,15 +43,17 @@ src/
   env/         the environment provider interface, the process provider that
                forks the app host, the per-app network relay, sandboxed runs,
                the fence over the sandbox runtime, terminals, git
-  tools/       the core tools: read, write, edit, find, grep, bash, generate,
-               delegate, and the bridge (tool_search, tool_describe, tool_call)
+  tools/       the core tools: read, write, edit, find, grep, bash, exec and
+               exec_wait, generate, delegate, and the bridge (tool_search,
+               tool_describe, tool_call)
   capabilities/ the catalogue of what apps offer each other: app tools, views
                and skills, connector tools, and what Marketplace listings
                promise; the search and the per-session describes
   harness/     the dispatcher: the one path of every tool call, from a turn,
                a tool body, a view, a window or a backend, with the call it
                runs under, the schemas, the consent, the records and the
-               results
+               results; the programs `exec` runs, each a QuickJS cell on a
+               worker thread whose tool calls take that path
   connectors/  MCP connectors: an http server by address, or a JavaScript
                entry in <data>/connectors/<id>/ run by the connector host in
                its own environment; the pinned tools, the attachments per app,
@@ -81,7 +83,9 @@ bundle, under Node's permission model and inside the fence where the
 machine runs Node in it. `host/connector-host.cjs` is the same host for a
 stdio connector: it runs the connector's entry on the standard streams and
 relays them over the app channel. `host/iroh-endpoint.cjs` is the iroh
-dialer's worker. `build.mjs` copies the three to `dist/host/` and the design
+dialer's worker. `host/program-worker.mjs` runs one program cell: QuickJS
+compiled to WebAssembly, reaching nothing but the functions it is given.
+`build.mjs` copies the four to `dist/host/` and the design
 system's build to `dist/ui/` beside the bundle.
 
 In the workspace: `pnpm --filter hearthp cli <command>`, or

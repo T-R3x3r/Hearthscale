@@ -30,6 +30,7 @@ import { STORAGE_FLOOR_BYTES, freeBytes } from '../boot/storage.ts';
 import type { ModelRegistry } from '../models/registry.ts';
 import type { EventBus } from '../session/bus.ts';
 import type { SessionRecord, SessionStore } from '../session/store/store.ts';
+import type { Programs } from '../harness/programs.ts';
 import type { TurnRunner } from '../session/turn.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -47,6 +48,7 @@ export interface SessionRoutesOptions {
   assets: AssetStore;
   projects: ProjectStore;
   surface: Surface;
+  programs: Programs;
 }
 
 /** The parts of a posted message, checked: text, attachments the
@@ -217,6 +219,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
   const removeSession = async (id: string, by: PrincipalRef): Promise<void> => {
     for (const doomed of [id, ...store.helpers(id).map((s) => s.id)]) {
       await turns.stop(doomed);
+      await options.programs.forget(doomed);
       await store.delete(doomed);
       await options.assets.releaseAll({ kind: 'session', id: doomed });
       bus.emit({ type: 'session.deleted', id: doomed });
@@ -340,6 +343,18 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     });
   });
 
+  /** Stops one program of a session, from its row. */
+  app.post('/:id/cells/:cell/stop', async (c) => {
+    const id = c.req.param('id');
+    own(c, id);
+    const cell = options.programs.cellOf(id, Number(c.req.param('cell')));
+    if (!cell || cell.outcome) {
+      throw new Refusal('not-found', 'no such program runs in this conversation');
+    }
+    await options.programs.stop(cell, 'stopped by the person');
+    return c.json({ stopped: true });
+  });
+
   app.post('/:id/events', async (c) => {
     const id = c.req.param('id');
     const summary = own(c, id);
@@ -348,7 +363,9 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     const by: PrincipalRef = c.get('caller').principal;
     const origin = c.get('caller').scope === 'realm' ? 'realm' : 'user';
     if (event.type === 'user.interrupt') {
-      if (!turns.interrupt(id)) throw new Refusal('invalid', 'no turn is running');
+      const turn = turns.interrupt(id);
+      const programs = await options.programs.stopSession(id, 'stopped by the person');
+      if (!turn && programs === 0) throw new Refusal('invalid', 'nothing is running');
       return c.json({ interrupted: true });
     }
     if (event.type === 'user.budget') {

@@ -56,6 +56,7 @@ installer.
 | koffi                                                                                       | MIT                   |
 | Mermaid                                                                                     | MIT                   |
 | proxy-chain                                                                                 | Apache-2.0            |
+| QuickJS, through quickjs-emscripten-core and @jitl/quickjs-wasmfile-release-sync            | MIT                   |
 | node-pty                                                                                    | MIT                   |
 | ProseMirror (through @tiptap/pm)                                                            | MIT                   |
 | React and React DOM                                                                         | MIT                   |

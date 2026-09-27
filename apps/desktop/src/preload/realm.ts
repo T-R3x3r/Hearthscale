@@ -304,6 +304,7 @@ contextBridge.exposeInMainWorld('hearthscale', {
         return () => streamHooks.delete(fn);
       },
       post: (id: string, event: SessionEvent) => client.sessions.post(id, event),
+      stopCell: (id: string, cell: number) => client.sessions.stopCell(id, cell),
       leaf: (id: string, to: string | null, expectedLeaf: string | null) =>
         client.sessions.leaf(id, { to, expectedLeaf }),
       assetUrl,

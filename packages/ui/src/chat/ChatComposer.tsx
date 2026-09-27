@@ -49,7 +49,7 @@ import { COMMANDS, rank, type CommandContext } from './commands.js';
 import { Composer } from './Composer.js';
 import { ComposerMenu, type MenuRow } from './ComposerMenu.js';
 import { ContextRing, type ContextRingHandle } from './ContextRing.js';
-import { HelperBanner } from './Dock.js';
+import { WorkBanner } from './Dock.js';
 import type { EditorTrigger, PromptEditorHandle } from './editor.js';
 import { selectionBlock, Shelf, shelfKey, type ShelfItem } from './shelf.js';
 import { useChat } from './source.js';
@@ -72,6 +72,8 @@ export interface ChatComposerProps {
   lastAnswer: string | null;
   /** The conversation's helpers at work. */
   helpers: Session[];
+  /** How many of the conversation's programs run. */
+  programs: number;
   /** Moves whenever what the session holds or runs on may have changed,
    *  so the ring reads again. */
   version: number;
@@ -83,8 +85,10 @@ export interface ChatComposerProps {
   send(shown: string, build: (session: string) => Promise<UserPart[]>): Promise<boolean>;
   /** Stops the running turn; answers the steers it had not read. */
   interrupt(): string[];
-  /** Stops every helper at work. */
-  stopHelpers(): void;
+  /** Shows the first helper or program at work. */
+  viewWork(): void;
+  /** Stops every helper and program at work. */
+  stopWork(): void;
 }
 
 const FIND_LIMIT = 50;
@@ -400,7 +404,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
         : [],
     );
     const ready = !empty || p.shelf.some((i) => i.kind !== 'folder');
-    const running = p.helpers.length;
+    const running = p.helpers.length + p.programs;
 
     return (
       <Composer
@@ -429,10 +433,11 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
             <>
               {p.dock}
               {running > 0 && (
-                <HelperBanner
-                  running={running}
-                  onView={() => openSession?.(p.helpers[0]!.id)}
-                  onStop={p.stopHelpers}
+                <WorkBanner
+                  helpers={p.helpers.length}
+                  programs={p.programs}
+                  onView={p.viewWork}
+                  onStop={p.stopWork}
                 />
               )}
               {open && (rows.length > 0 || status) && (

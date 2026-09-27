@@ -58,6 +58,8 @@ export interface Loaded {
   /** The newest fold and the newest clearing watermark. */
   fold: Folded | null;
   cleared: Cleared | null;
+  /** The programs that run now: a started cell without its end, by cell. */
+  cells: Map<number, string>;
 }
 
 /** What the store remembers about a session for the process's life,
@@ -228,6 +230,7 @@ export class SessionStore {
       budget: state.budget,
       spent: state.spent,
       roots: state.roots,
+      cells: [...state.cells].map(([cell, callId]) => ({ cell, callId })),
     };
   }
 
@@ -466,6 +469,7 @@ function buildState(entries: Entry[], bytes: number): Loaded {
     descriptions: new Map(),
     fold: null,
     cleared: null,
+    cells: new Map(),
   };
   for (const entry of entries) {
     state.entries.push(entry);
@@ -548,6 +552,12 @@ function applyEntry(state: Loaded, entry: Entry): void {
     case 'compaction.cleared':
       state.cleared = entry;
       break;
+    case 'cell.started':
+      state.cells.set(entry.cell, entry.callId);
+      break;
+    case 'cell.ended':
+      state.cells.delete(entry.cell);
+      break;
     case 'user.message': {
       if (!state.preview) {
         const text = entry.parts
@@ -621,5 +631,6 @@ function toSession(row: SessionRow, reserved: number, held: boolean): SessionRec
     spent: { ...row.spent, reserved },
     roots: row.roots,
     ...(row.lastTurn && { lastTurn: row.lastTurn }),
+    cells: row.cells,
   };
 }

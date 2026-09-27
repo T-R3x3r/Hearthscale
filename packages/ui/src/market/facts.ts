@@ -46,6 +46,8 @@ const CORE_TOOL_WORDS: Record<CoreToolName, string> = {
   find: 'Finds files by name',
   grep: 'Searches inside files',
   bash: 'Runs commands in its sandbox',
+  exec: 'Runs programs that call its tools',
+  exec_wait: 'Collects programs that run on',
   generate: 'Generates pictures and media',
   delegate: 'Starts helper conversations',
   memory: 'Keeps notes between conversations',

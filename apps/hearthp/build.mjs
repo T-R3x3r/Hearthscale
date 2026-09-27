@@ -39,12 +39,17 @@ await build({
   },
 });
 
-// The app host and the iroh worker run outside the bundle, from `host/`
-// beside it, and the design system's build is served to realms from
-// `ui/` beside it.
+// The app host, the iroh worker and the program worker run outside the
+// bundle, from `host/` beside it, and the design system's build is served
+// to realms from `ui/` beside it.
 const dist = fileURLToPath(new URL('dist/', import.meta.url));
 mkdirSync(`${dist}host`, { recursive: true });
-for (const name of ['app-host.cjs', 'connector-host.cjs', 'iroh-endpoint.cjs']) {
+for (const name of [
+  'app-host.cjs',
+  'connector-host.cjs',
+  'iroh-endpoint.cjs',
+  'program-worker.mjs',
+]) {
   cpSync(fileURLToPath(new URL(`host/${name}`, import.meta.url)), `${dist}host/${name}`);
 }
 // Hearthscale's Windows sandbox helper, built from `apps/srt-win` into

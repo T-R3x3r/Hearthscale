@@ -124,6 +124,8 @@ export interface Client {
       body: { to: string | null; expectedLeaf?: string | null },
     ): Promise<{ leaf: string | null }>;
     patch(id: string, body: SessionPatch): Promise<Session>;
+    /** Stops one running program of the session. */
+    stopCell(id: string, cell: number): Promise<void>;
     delete(id: string): Promise<void>;
     deleteAll(app: string): Promise<number>;
     /** The prompt as the next turn will send it. */
@@ -457,6 +459,9 @@ export function connect(
       post: (id, event) => call('POST', `/sessions/${id}/events`, event),
       leaf: (id, body) => call('POST', `/sessions/${id}/leaf`, body),
       patch: (id, body) => call('PATCH', `/sessions/${id}`, body),
+      stopCell: async (id, cell) => {
+        await call('POST', `/sessions/${id}/cells/${cell}/stop`);
+      },
       delete: async (id) => {
         await call('DELETE', `/sessions/${id}`);
       },

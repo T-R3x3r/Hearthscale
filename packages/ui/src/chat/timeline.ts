@@ -8,7 +8,7 @@
  * pictures, sounds and views, and the helpers it started, never folds.
  */
 import type { Entry, UserPart } from '@hearthscale/contract';
-import { mediaOf, settledTurns, type MediaItem, type WorkEntry } from './work.js';
+import { changedOf, mediaOf, settledTurns, type MediaItem, type WorkEntry } from './work.js';
 import { formatDuration } from './tool-words.js';
 
 type UserMessage = Extract<Entry, { type: 'user.message' }>;
@@ -260,7 +260,11 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
         for (const call of entry.toolCalls ?? []) {
           const held = work.get(call.id);
           if (!held) continue;
-          out.push({ kind: 'work', id: call.id, at: entry.at, turn: entry.turn, work: held });
+          // The collection of a program has no row: the program's row
+          // shows its state and output.
+          if (held.name !== 'exec_wait') {
+            out.push({ kind: 'work', id: call.id, at: entry.at, turn: entry.turn, work: held });
+          }
           if (held.view) {
             out.push({
               kind: 'view',
@@ -286,9 +290,10 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
           }
           // Notes the memory tool keeps are the agent's own, not the
           // person's files.
-          if (held.changedFiles.length && held.name !== 'memory') {
+          const paths = changedOf(held);
+          if (paths.length && held.name !== 'memory') {
             const set = changed.get(entry.turn) ?? new Set<string>();
-            for (const path of held.changedFiles) set.add(path);
+            for (const path of paths) set.add(path);
             changed.set(entry.turn, set);
           }
         }
@@ -393,20 +398,27 @@ const turnOf = (entry: TimelineEntry): string | null => ('turn' in entry ? entry
 const isDelegate = (entry: TimelineEntry) =>
   entry.kind === 'work' && entry.work.name === 'delegate';
 
+/** A program that runs on past its call's answer. */
+const runsOn = (entry: TimelineEntry) =>
+  entry.kind === 'work' && entry.work.cell !== undefined && entry.work.status === 'running';
+
+/** A call with a row of its own, never part of a run or a group. */
+const standsAlone = (entry: TimelineEntry) => isDelegate(entry) || runsOn(entry);
+
 /** Reasoning and calls of one turn: the stuff of an activity group. */
 const isActivity = (entry: TimelineEntry): entry is ActivityEntry =>
-  entry.kind === 'reasoning' || (entry.kind === 'work' && !isDelegate(entry));
+  entry.kind === 'reasoning' || (entry.kind === 'work' && !standsAlone(entry));
 
 const failed = (work: WorkEntry) => work.status === 'failed' || work.status === 'declined';
 
-/** What never folds: what a call made for the person, its helpers, and
- *  what went wrong. */
+/** What never folds: what a call made for the person, its helpers, its
+ *  running programs, and what went wrong. */
 const neverFolds = (entry: TimelineEntry) =>
   entry.kind === 'media' ||
   entry.kind === 'view' ||
   entry.kind === 'changed-files' ||
   entry.kind === 'notice' ||
-  isDelegate(entry);
+  standsAlone(entry);
 
 interface TurnFold {
   turn: string;
@@ -477,7 +489,7 @@ export function timelineRowsOf(input: TimelineInput): TimelineRow[] {
   const liveCalls: Extract<TimelineEntry, { kind: 'work' }>[] = [];
   for (let i = entries.length - 1; i >= headerAt; i -= 1) {
     const entry = entries[i]!;
-    if (entry.kind !== 'work' || isDelegate(entry) || entry.turn !== liveTurn) break;
+    if (entry.kind !== 'work' || standsAlone(entry) || entry.turn !== liveTurn) break;
     liveCalls.unshift(entry);
     if (failed(entry.work)) break;
   }
@@ -623,13 +635,17 @@ export function timelineRowsOf(input: TimelineInput): TimelineRow[] {
         hasActivityRow ||= working && entry.turn === liveTurn && liveSpawn;
         continue;
       }
+      if (runsOn(entry)) {
+        rows.push({ kind: 'work', id: entry.id, entries: [entry.work], opened: false });
+        continue;
+      }
       const run = [entry.work];
       let cursor = i + 1;
       while (cursor < entries.length) {
         const next = entries[cursor]!;
         if (
           next.kind !== 'work' ||
-          isDelegate(next) ||
+          standsAlone(next) ||
           next.turn !== entry.turn ||
           liveIds.has(next.id) ||
           collapsed.has(next.id) ||
