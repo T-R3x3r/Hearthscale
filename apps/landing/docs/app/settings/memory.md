@@ -29,4 +29,4 @@ You can write notes for an app yourself, for its conversations outside projects.
 
 ## Switch memory off {#memory-switch}
 
-The switch at the top, **Agents keep notes between conversations**, turns memory off for every agent: no notes are read, and an attempt to save one is refused with the reason. The files stay where they are for when you switch it on again. Memory is on after a fresh install.
+The switch at the top, **Agents keep notes between conversations**, turns memory off for every agent: no notes are read, and agents have no memory tool to save one with. The files stay where they are for when you switch it on again. Memory is on after a fresh install.

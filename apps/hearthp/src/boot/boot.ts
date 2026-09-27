@@ -278,6 +278,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
         if (change === 'update' || change === 'review') await turns.endFor(id, 'app_update');
         if (change === 'disabled' || change === 'removed') await turns.endFor(id, 'app_disabled');
         if (change === 'removed') {
+          terminals.closeApp(id);
           await market.dropInstalled(id);
           // The connectors it was given are access, which goes with it.
           for (const { config } of connectors.list()) {
@@ -290,6 +291,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
         // which the fence stamps afresh at the next start.
         if (change === 'removed' || change === 'update') provider.forget(id);
         attachments.endRealmsOf(id);
+        attachments.endViewsOf(id);
       },
       releaseAssets: (id) => assets.releaseAll({ kind: 'app', id }),
     });

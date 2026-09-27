@@ -7,6 +7,19 @@ import type { Manifest } from '@hearthscale/contract';
 import type { CoreTool } from '../tools/types.ts';
 import type { HostSupervisor } from './hosts.ts';
 
+/** The view that renders one answer of a tool: the one the tool
+ *  declares, which the answer may name again. An answer that names
+ *  another view shows none, so a card never shows less than the result
+ *  renders through. */
+export function answerView(
+  named: string | undefined,
+  declared: string | undefined,
+  app: string,
+): { app: string; id: string } | undefined {
+  if (declared === undefined || (named !== undefined && named !== declared)) return undefined;
+  return { app, id: declared };
+}
+
 export function appTools(app: string, manifest: Manifest, hosts: HostSupervisor): CoreTool[] {
   return (manifest.tools ?? []).map((declared) => ({
     definition: {
@@ -29,7 +42,8 @@ export function appTools(app: string, manifest: Manifest, hosts: HostSupervisor)
         run.onUpdate,
       );
       if (answer.usage) run.charge(answer.usage);
-      return answer.content;
+      const view = answerView(answer.view, declared.view, app);
+      return view ? { content: answer.content, view } : answer.content;
     },
   }));
 }

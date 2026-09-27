@@ -10,18 +10,22 @@
  */
 import { copyFile, mkdir, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { dirname, join, relative, sep } from 'node:path';
-import type {
-  AgentDefinition,
-  MemoryFile,
-  MemoryStore,
-  PlatformEvent,
-  SessionRoot,
+import {
+  APP_ID_PATTERN,
+  type AgentDefinition,
+  type MemoryFile,
+  type MemoryStore,
+  type PlatformEvent,
+  type SessionRoot,
 } from '@hearthscale/contract';
 import { isInside } from '../tools/paths.ts';
 import { atomicWrite } from '../tools/write.ts';
 
 /** The folder previous versions live in, beside the files they were. */
 const PREVIOUS = '.previous';
+
+/** A store's scope: the app's user-wide notes, or one project's. */
+const SCOPE_PATTERN = /^(user|project-[0-9a-f-]+)$/;
 
 interface Settings {
   enabled: boolean;
@@ -101,13 +105,19 @@ export class Memory {
   }
 
   async setUserWide(app: string, on: boolean): Promise<void> {
+    const store = this.storePath(app, 'user');
     const rest = this.settings.userWide.filter((a) => a !== app);
     this.settings.userWide = on ? [...rest, app] : rest;
-    if (on) await mkdir(this.storePath(app, 'user'), { recursive: true });
+    if (on) await mkdir(store, { recursive: true });
     await this.save();
   }
 
+  /** The folder of one store. An app id or a scope that is not one names
+   *  no store, so no path leaves the roots folder. */
   storePath(app: string, scope: string): string {
+    if (!APP_ID_PATTERN.test(app) || !SCOPE_PATTERN.test(scope)) {
+      throw new Error(`no memory store ${app}/${scope}`);
+    }
     return join(this.rootsDir, app, scope);
   }
 
@@ -154,7 +164,7 @@ export class Memory {
     const parts = relative(this.rootsDir, path).split(sep);
     if (parts.length < 2) return null;
     const [app, scope] = parts as [string, string];
-    return { app, scope, path: this.storePath(app, scope) };
+    return { app, scope, path: join(this.rootsDir, app, scope) };
   }
 
   /** Keeps the current version of a file about to change, and says which
@@ -195,7 +205,7 @@ export class Memory {
         .map((d) => d.name)
         .sort();
       for (const scope of scopes) {
-        const path = this.storePath(app, scope);
+        const path = join(this.rootsDir, app, scope);
         out.push({
           app,
           scope,

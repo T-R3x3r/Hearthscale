@@ -283,6 +283,10 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     const caller = c.get('caller');
     const attachment = caller.attachment!;
     const realmApp = caller.scope === 'realm' ? caller.realm!.app : null;
+    // A stream lives as long as its token: an attachment that ended, or a
+    // realm whose app was switched off, hears nothing more.
+    const token = bearerOf(c)!;
+    const live = () => attachments.resolve(token) !== null;
     const visible = (event: PlatformEvent): boolean => {
       if (event.type === 'surface.command') return realmApp === null && event.to === attachment.id;
       if (realmApp === null) return true;
@@ -322,7 +326,12 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       let closed = false;
       let overflowed = false;
       const enqueue = (event: PlatformEvent) => {
-        if (closed || overflowed || !visible(event)) return;
+        if (closed) return;
+        if (!live()) {
+          stop();
+          return;
+        }
+        if (overflowed || !visible(event)) return;
         const last = queue.at(-1);
         if (
           event.type === 'text.delta' &&
@@ -345,14 +354,21 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       };
       const unsubscribe = bus.subscribe(enqueue);
       const streamClosed = realmApp === null ? attachments.streamOpened(attachment.id) : () => {};
-      const ping = setInterval(() => void stream.write(': ping\n\n'), 15_000);
-      stream.onAbort(() => {
+      const ping = setInterval(() => {
+        if (live()) void stream.write(': ping\n\n');
+        else stop();
+      }, 15_000);
+      let stopped = false;
+      function stop(): void {
         closed = true;
+        wake?.();
+        if (stopped) return;
+        stopped = true;
         clearInterval(ping);
         unsubscribe();
         streamClosed();
-        wake?.();
-      });
+      }
+      stream.onAbort(stop);
 
       let replayedTo = 0;
       if (after !== null && Number.isFinite(after) && realmApp === null) {
@@ -395,6 +411,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
         await stream.writeSSE({ data: JSON.stringify(next) });
         if (next.type === 'resync') break;
       }
+      stop();
     });
   });
 

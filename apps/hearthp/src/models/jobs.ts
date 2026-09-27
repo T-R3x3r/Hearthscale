@@ -96,8 +96,9 @@ export class Jobs {
     this.held.set(id, held);
     this.trim();
     this.moved(held);
+    const queued = structuredClone(job);
     void this.run(held, input, card);
-    return job;
+    return queued;
   }
 
   /** The job once it has ended, whichever way. */

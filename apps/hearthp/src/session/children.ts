@@ -9,7 +9,7 @@
  * delegates proposed in one message run at once under the loop's
  * concurrency rule.
  */
-import type { AgentDefinition, Content, PrincipalRef } from '@hearthscale/contract';
+import type { AgentDefinition, Content, Entry, PrincipalRef } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import { fenced } from './prompt.ts';
 import type { SessionStore } from './store/store.ts';
@@ -32,6 +32,8 @@ export interface ChildrenDeps {
   turns: ChildTurns;
   /** The named agents the session's app declares, by key. */
   agents: Record<string, AgentDefinition>;
+  /** Tells the attached surfaces about an entry the tool wrote. */
+  emitEntry(entry: Entry): void;
 }
 
 const DESCRIPTION =
@@ -116,10 +118,12 @@ export function delegateTool(deps: ChildrenDeps): CoreTool {
       });
       const title =
         typeof args.title === 'string' && args.title.trim() ? args.title.trim() : message;
-      await deps.store.append(
-        childId,
-        { type: 'session.title', title: title.slice(0, 200) },
-        { by, origin: 'agent' },
+      deps.emitEntry(
+        await deps.store.append(
+          childId,
+          { type: 'session.title', title: title.slice(0, 200) },
+          { by, origin: 'agent' },
+        ),
       );
       const context =
         typeof args.context === 'string' && args.context.trim() ? args.context.trim() : '';

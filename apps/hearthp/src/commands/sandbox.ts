@@ -4,6 +4,8 @@
  * account and its network fence. Runs alone; a running daemon on the same
  * root is asked for its own report instead of probing a second time.
  */
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { readDiscovery } from '../boot/discovery.ts';
 import { LocalLog } from '../boot/log.ts';
@@ -32,20 +34,27 @@ export async function sandbox(dataRoot: string, verb: string | undefined): Promi
       await attached.detach();
     }
   } else {
+    // With no daemon up, a listener of the command's own answers the port
+    // try in the platform's place, so the try reaches something outside
+    // the fence and proves the fence inside it.
+    const standIn = createServer((_request, response) => response.end('{}'));
+    await new Promise<void>((resolve) => standIn.listen(0, '127.0.0.1', resolve));
+    const port = (standIn.address() as AddressInfo).port;
     const fence = new Fence({
       dataRoot,
       denyRead: denyReadRoots(dataRoot),
       appsDir: join(dataRoot, 'apps'),
       appDataDir: join(dataRoot, 'app-data'),
       keychainService: platformService(dataRoot),
-      // With no daemon up, the port try proves nothing and stays untested.
-      daemonPort: () => 1,
+      daemonPort: () => port,
       log: new LocalLog(join(dataRoot, 'logs')),
     });
     try {
       report = await fence.probe();
     } finally {
       await fence.close();
+      standIn.closeAllConnections();
+      standIn.close();
     }
   }
   console.log(`keychain try: ${report.tries.keychain}, port try: ${report.tries.port}`);

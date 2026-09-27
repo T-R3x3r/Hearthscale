@@ -22,7 +22,7 @@ An app's settings page does the same from the other side: **Attach a connector**
 
 ## Review the tools {#tools}
 
-A connector's page lists its tools, and which apps use it. Each tool has a switch. A tool the server adds after the connection is made waits for you: **Review new tools** shows the additions on one card, and a tool stays out of every agent's reach until you accept it. A tool whose description or schema changes is presented again the same way.
+A connector's page lists its tools, and which apps use it. Each tool has a switch. A tool the server adds after the connection is made, or one whose description or schema changes, reaches each app at that app's permission level: **Full access** takes it at once, **Auto** sends it to the review, and **Supervised** waits for you, where **Review new tools** shows the additions on one card. Until an app takes the change, its agent cannot use those tools.
 
 An app finds a connector's tools by searching for them in a conversation, and an agent describes a tool before it calls it. At **Supervised**, a tool that changes something or reaches the network asks you before it runs; at the other levels nothing asks ([Permission levels](/docs/app/settings/permissions#level)).
 

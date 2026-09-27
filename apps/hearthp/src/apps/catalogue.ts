@@ -18,6 +18,7 @@ import {
   MANIFEST_API,
   consentFacts,
   isPlugin,
+  packageProblems,
   parseManifest,
   type AgentDefinition,
   type AppLeftover,
@@ -34,6 +35,7 @@ import type { GrantStore } from '../authority/grants.ts';
 import type { LevelStore } from '../authority/levels.ts';
 import type { AuthorityLog } from '../authority/log.ts';
 import type { LocalLog } from '../boot/log.ts';
+import { isInside } from '../tools/paths.ts';
 
 /** `<data>/apps.json`: the consent state per app, and the dev-links. */
 type PersistedState = Record<
@@ -297,23 +299,28 @@ export class AppCatalogue {
     }
     await this.persist();
     await this.options.authority.append(by, { type: 'app.enabled', app: id });
-    if (held.manifest.uses?.includes('sessions.create')) {
-      const grant: Grant = {
-        principal: { kind: 'app', id },
-        right: 'sessions.create',
-        subject: '*',
-        label: `${held.manifest.name} may start conversations in your other apps`,
-        createdAt: new Date().toISOString(),
-      };
-      if (await this.options.grants.add(grant)) {
-        await this.options.authority.append(by, { type: 'grant.added', grant });
-        this.options.emit({ type: 'grant.changed' });
-      }
-    }
+    await this.grantUses(id, held.manifest, by);
     await this.options.onEnabled(id);
     await this.options.log.write(`app:${id}`, 'info', 'enabled');
     this.emitChanged(id);
     return this.record(id)!;
+  }
+
+  /** The grants an app's `uses` stands for, minted when it is switched
+   *  on: the person accepted them with its consent facts. */
+  private async grantUses(id: string, manifest: Manifest, by: PrincipalRef): Promise<void> {
+    if (!manifest.uses?.includes('sessions.create')) return;
+    const grant: Grant = {
+      principal: { kind: 'app', id },
+      right: 'sessions.create',
+      subject: '*',
+      label: `${manifest.name} may start conversations in your other apps`,
+      createdAt: new Date().toISOString(),
+    };
+    if (await this.options.grants.add(grant)) {
+      await this.options.authority.append(by, { type: 'grant.added', grant });
+      this.options.emit({ type: 'grant.changed' });
+    }
   }
 
   /** Switches an app off; its facts and grants stay. */
@@ -356,10 +363,11 @@ export class AppCatalogue {
     const held = this.held.get(id);
     if (!held) throw new Error(`no app "${id}"`);
     await this.options.onChanged(id, 'removed');
-    if (held.dev) {
-      this.watchers.get(id)?.();
-      this.watchers.delete(id);
-    } else {
+    this.watchers.get(id)?.();
+    this.watchers.delete(id);
+    // Only a folder the catalogue installed is deleted; a dev-link's
+    // folder is the developer's own.
+    if (!held.dev && isInside(held.dir, this.options.appsDir)) {
       const doomed = `${held.dir}.deleting`;
       await rename(held.dir, doomed);
       await rm(doomed, { recursive: true, force: true });
@@ -424,14 +432,31 @@ export class AppCatalogue {
   /** Links a folder outside the apps folder as an app, enabled at once
    *  with its facts accepted; the card that let it in was answered before
    *  this is called. An installed app's id is never taken. */
+  /** Why a folder cannot be dev-linked, or null when it can; checked
+   *  before the person is asked, so no card asks about a folder that
+   *  cannot link. */
+  async devRefusal(rawPath: string): Promise<string | null> {
+    if (!this.options.dev) return 'the daemon was not started with --dev';
+    try {
+      const dir = resolve(rawPath);
+      const manifest = await readManifest(dir);
+      const existing = this.held.get(manifest.id);
+      if (existing && !existing.dev) {
+        return `"${manifest.id}" is an installed app; a dev-link cannot take its id`;
+      }
+      const problems = packageProblems(manifest, await folderFiles(dir));
+      return problems.length > 0 ? problems.join('; ') : null;
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+  }
+
   async devLink(rawPath: string, by: PrincipalRef): Promise<AppRecord> {
-    if (!this.options.dev) throw new Error('the daemon was not started with --dev');
+    const refusal = await this.devRefusal(rawPath);
+    if (refusal) throw new Error(refusal);
     const dir = resolve(rawPath);
     const manifest = await readManifest(dir);
     const existing = this.held.get(manifest.id);
-    if (existing && !existing.dev) {
-      throw new Error(`"${manifest.id}" is an installed app; a dev-link cannot take its id`);
-    }
     const previous = this.state[manifest.id]?.dev;
     const dev = {
       path: dir,
@@ -451,6 +476,7 @@ export class AppCatalogue {
       app: manifest.id,
       path: dir,
     });
+    await this.grantUses(manifest.id, manifest, by);
     await this.options.onEnabled(manifest.id);
     if (!this.watchers.has(manifest.id)) this.watch(dir, manifest.id);
     this.emitChanged(manifest.id);
@@ -517,6 +543,8 @@ export class AppCatalogue {
       if (manifest.id !== id) {
         throw new Error(`folder "${id}" does not match the manifest id "${manifest.id}"`);
       }
+      const problems = packageProblems(manifest, await folderFiles(dir));
+      if (problems.length > 0) throw new Error(problems.join('; '));
       const persisted = this.state[id];
       const signature = await folderSignatures(dir);
       const held: Held = {
@@ -586,6 +614,8 @@ export class AppCatalogue {
    *  folder is watched as a whole, a dev-link's folder on its own. */
   private watch(dir: string, devId: string | null): void {
     const pending = new Map<string, NodeJS.Timeout>();
+    let closed = false;
+    const live = () => !closed;
     let watcher;
     try {
       watcher = watch(dir, { recursive: true }, (_event, name) => {
@@ -594,30 +624,45 @@ export class AppCatalogue {
         clearTimeout(pending.get(folder));
         pending.set(
           folder,
-          setTimeout(() => void this.settle(folder, devId ? dir : join(dir, folder), pending), 300),
+          setTimeout(
+            () => void this.settle(folder, devId ? dir : join(dir, folder), pending, live),
+            300,
+          ),
         );
       });
     } catch {
       return;
     }
     watcher.unref?.();
-    if (devId) this.watchers.set(devId, () => watcher.close());
+    // A closed watcher's settles still in flight change nothing: the app
+    // they would scan again was removed.
+    if (devId) {
+      this.watchers.set(devId, () => {
+        closed = true;
+        watcher.close();
+        for (const timer of pending.values()) clearTimeout(timer);
+        pending.clear();
+      });
+    }
   }
 
   private async settle(
     id: string,
     dir: string,
     pending: Map<string, NodeJS.Timeout>,
+    live: () => boolean,
   ): Promise<void> {
     const before = await folderSignatures(dir);
     setTimeout(() => {
       void (async () => {
+        if (!live()) return;
         const now = await folderSignatures(dir);
+        if (!live()) return;
         if (before?.code !== now?.code || before?.text !== now?.text) {
           clearTimeout(pending.get(id));
           pending.set(
             id,
-            setTimeout(() => void this.settle(id, dir, pending), 300),
+            setTimeout(() => void this.settle(id, dir, pending, live), 300),
           );
           return;
         }

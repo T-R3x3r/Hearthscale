@@ -67,10 +67,19 @@ export type GateResult =
       ask?: string;
       grant?: Grant;
       answeredBy?: PrincipalRef;
-      /** A folder outside every root the call may reach for this call. */
-      outside?: { path: string; mode: SessionRoot['mode'] };
+      /** A root this call alone reaches: a folder outside every root, or
+       *  a read-only root the call writes into, made writable. */
+      widen?: SessionRoot;
     }
   | { run: false; decidedBy: DecisionBy; reason: string; review?: ReviewRecord; ask?: string };
+
+/** The read-only roots a call that was let through may write into. */
+const WIDENED_KINDS = new Set<SessionRoot['kind']>(['home', 'folder', 'file']);
+
+/** A folder outside every root, reached by one call. */
+function outsideRoot(path: string, mode: SessionRoot['mode']): SessionRoot {
+  return { handle: 'outside', path, mode, kind: 'folder' };
+}
 
 /** What a command must never do without a fence: read the keychain,
  *  reach the platform, or run the platform's own command. */
@@ -114,8 +123,6 @@ export class Ladder {
 
   async gate(input: GateInput): Promise<GateResult> {
     const { tool, app } = input;
-    const name = tool.definition.name;
-    const principal: PrincipalRef = { kind: 'app', id: app };
     let resolved: ReturnType<CoreTool['target']>;
     try {
       resolved = tool.target(input.args, input.roots);
@@ -125,8 +132,27 @@ export class Ladder {
     if (typeof resolved === 'string') return { run: false, decidedBy: 'floor', reason: resolved };
     const level = this.levelFor(app);
     if (resolved && 'outside' in resolved) return this.outside(input, resolved.outside, level);
+    const result = await this.inside(input, resolved, level);
+    // A read-only root a call is let write into is writable for that call
+    // alone; the memory tool keeps its notes, and a skill stays its app's.
+    const root = resolved?.root;
+    if (result.run && tool.mutating && root?.mode === 'read' && WIDENED_KINDS.has(root.kind)) {
+      return { ...result, widen: { ...root, mode: 'read-write' } };
+    }
+    return result;
+  }
+
+  /** A call inside the roots the session reaches, or one that names no
+   *  path. */
+  private async inside(
+    input: GateInput,
+    target: { root: SessionRoot; path: string } | null,
+    level: PermissionLevel,
+  ): Promise<GateResult> {
+    const { tool, app } = input;
+    const name = tool.definition.name;
+    const principal: PrincipalRef = { kind: 'app', id: app };
     if (level === 'bypass') return { run: true, decidedBy: 'level' };
-    const target = resolved;
     const path = target?.path;
     const command = name === 'bash' ? String(input.args.command ?? '') : null;
 
@@ -220,17 +246,17 @@ export class Ladder {
       });
     }
     if (path && (name === 'write' || name === 'edit')) {
-      const folder = target?.root.kind === 'folder' ? path : dirname(path);
+      const subject = target?.root.kind === 'file' ? path : dirname(path);
       options.push(
         {
           id: 'session',
-          label: `Read and write ${folder} for this session`,
-          grant: { principal, right: 'fs.write', subject: folder, scope: 'session' },
+          label: `Read and write ${subject} for this session`,
+          grant: { principal, right: 'fs.write', subject, scope: 'session' },
         },
         {
           id: 'always',
-          label: `Always read and write ${folder}`,
-          grant: { principal, right: 'fs.write', subject: folder, scope: 'always' },
+          label: `Always read and write ${subject}`,
+          grant: { principal, right: 'fs.write', subject, scope: 'always' },
         },
       );
     }
@@ -285,7 +311,7 @@ export class Ladder {
         : 'file';
     const folder = shape === 'folder' ? path : dirname(path);
     if (level === 'bypass')
-      return { run: true, decidedBy: 'level', outside: { path: folder, mode } };
+      return { run: true, decidedBy: 'level', widen: outsideRoot(folder, mode) };
     if (tool.mutating && isInsideAny(path, this.options.denyWrite)) {
       return {
         run: false,
@@ -296,7 +322,8 @@ export class Ladder {
     if (isInsideAny(path, this.options.denyRead)) {
       return { run: false, decidedBy: 'floor', reason: denyReadRefusal(path) };
     }
-    if (level === 'skip') return { run: true, decidedBy: 'level', outside: { path: folder, mode } };
+    if (level === 'skip')
+      return { run: true, decidedBy: 'level', widen: outsideRoot(folder, mode) };
     if (level === 'auto') {
       const verdict = await this.reviewed(
         input,
@@ -306,7 +333,7 @@ ${path}
 Arguments:
 ${input.argumentsText.slice(0, 1500)}`,
       );
-      return verdict.run ? { ...verdict, outside: { path: folder, mode } } : verdict;
+      return verdict.run ? { ...verdict, widen: outsideRoot(folder, mode) } : verdict;
     }
     const right = tool.mutating ? 'fs.write' : 'fs.read';
     const verb = tool.mutating ? 'read and write' : 'read';
@@ -345,7 +372,7 @@ ${input.argumentsText.slice(0, 1500)}`,
           signal: input.signal,
         });
     const answered = this.answered(resolution);
-    return answered.run ? { ...answered, outside: { path: folder, mode } } : answered;
+    return answered.run ? { ...answered, widen: outsideRoot(folder, mode) } : answered;
   }
 
   /** A fenced run tripped over paths or hosts: Supervised asks, and a yes

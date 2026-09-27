@@ -64,7 +64,7 @@ People pick a skill themselves with `/` in the composer. The menu lists the comp
 
 ## Budget
 
-`budget` bounds a turn: `tokens`, the most the turn may spend across rounds, and `rounds`, the most tool rounds. A turn that reaches its budget stops and says so. A conversation another app starts may narrow the budget further, never widen it.
+`budget` bounds a conversation and the helper conversations it starts: `tokens`, the most they may spend together, and `rounds`, the most requests to the model. The turn that reaches the budget stops and says so. A conversation another app starts may narrow the budget further, never widen it.
 
 ## Named agents
 

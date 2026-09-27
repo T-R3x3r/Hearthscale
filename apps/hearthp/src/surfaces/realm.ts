@@ -126,7 +126,7 @@ export function realmRoutes(options: RealmRoutesOptions): Hono {
     const id = c.req.param('id');
     const dir = APP_ID.test(id) ? apps.dir(id) : null;
     if (!dir) return c.json({ error: 'not-found', message: 'no such app' }, 404);
-    const name = decodeURIComponent(c.req.path.split('/ui/')[1] ?? '');
+    const name = decodeURIComponent(c.req.path.slice(`/apps/${id}/ui/`.length));
     const allowed =
       name === 'ui.js' ||
       name === 'ui.css' ||

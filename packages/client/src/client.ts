@@ -615,12 +615,7 @@ export function connect(
       find: (target, q, limit) => call('GET', `/fs/find${query({ ...target, q, limit })}`),
     },
     vcs: {
-      repo: async (path, app) => {
-        const answer = await transport.request('GET', `/vcs/repo${query({ path, app })}`);
-        if (answer.status === 404) return null;
-        checkAnswer(answer, '/vcs/repo');
-        return answer.body as VcsRepo;
-      },
+      repo: (path, app) => call('GET', `/vcs/repo${query({ path, app })}`),
       refs: (root, app) => call('GET', `/vcs/refs${query({ root, app })}`),
       diff: (q, app) => {
         const search = new URLSearchParams({ root: q.root, scope: q.scope, app });

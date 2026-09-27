@@ -78,6 +78,15 @@ export class ProjectStore {
     return found ? this.withFolder(found) : null;
   }
 
+  /** Why a session of this app's agent cannot be filed in the project, or
+   *  null when it can: a project holds its own app's sessions, and only
+   *  the default agent's. */
+  fileRefusal(project: string, app: string, agent: string): string | null {
+    if (this.get(project)?.app !== app) return 'no such project in this app';
+    if (agent !== 'agent') return 'only the default agent’s conversations are filed into projects';
+    return null;
+  }
+
   /** Names are unique per app without regard to case. */
   private taken(app: string, name: string, except?: string): boolean {
     const key = name.toLowerCase();

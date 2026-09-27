@@ -71,8 +71,9 @@ export interface OAuthRelayOptions {
   secrets: KeychainStore;
   asks: Asks;
   log: LocalLog;
-  /** A login landed: the connector reconnects with the fresh token. */
-  onAuthorized: (connectorId: string) => void;
+  /** A login the principal started landed at the issuer: the act is
+   *  logged and the connector reconnects with the fresh token. */
+  onAuthorized: (connectorId: string, issuer: string, by: PrincipalRef) => void;
   /** The server's own metadata rules out every grant this relay can run,
    *  so the connector's card carries the reason. */
   onRefused: (connectorId: string, reason: string) => void;
@@ -331,7 +332,16 @@ export class OAuthRelay {
         options: [{ id: 'yes', label: 'Done' }],
       })
       .catch(() => {});
-    void this.pollDevice(config.id, meta, clientId, device.device_code, scope, interval, deadline);
+    void this.pollDevice(
+      config.id,
+      meta,
+      clientId,
+      device.device_code,
+      scope,
+      interval,
+      deadline,
+      principal,
+    );
     return { kind: 'device', loginId, userCode: device.user_code, verificationUri };
   }
 
@@ -343,6 +353,7 @@ export class OAuthRelay {
     scope: string | undefined,
     intervalMs: number,
     deadline: number,
+    principal: PrincipalRef,
   ): Promise<void> {
     let wait = intervalMs;
     while (Date.now() < deadline) {
@@ -381,7 +392,7 @@ export class OAuthRelay {
           } satisfies StoredTokens),
         );
         await this.note(connectorId, 'the device grant landed');
-        this.options.onAuthorized(connectorId);
+        this.options.onAuthorized(connectorId, meta.issuer, principal);
         return;
       }
       if (grant.error === 'slow_down') wait += 5_000;
@@ -441,7 +452,7 @@ export class OAuthRelay {
       ...(login.scope && { scope: login.scope }),
     };
     this.options.secrets.set(tokenAccount(login.connector), JSON.stringify(tokens));
-    this.options.onAuthorized(login.connector);
+    this.options.onAuthorized(login.connector, login.issuer, login.principal);
     return login.connector;
   }
 }

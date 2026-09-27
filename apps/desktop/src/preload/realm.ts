@@ -25,7 +25,13 @@ import type {
   UserPart,
 } from '@hearthscale/contract';
 import type { ViewPlacement, ViewTarget } from '@hearthscale/ui';
-import { ClientError, connect, type ErrorCode, type Transport } from '@hearthscale/client';
+import {
+  ClientError,
+  checkAnswer,
+  connect,
+  type ErrorCode,
+  type Transport,
+} from '@hearthscale/client';
 import type { StreamOpened } from '../main/daemon.ts';
 import { attacher } from '../shared/attach.ts';
 import { wearAppearance } from './appearance.ts';
@@ -373,14 +379,12 @@ contextBridge.exposeInMainWorld('hearthscale', {
     put: async (bytes: Uint8Array, mediaType: string, name?: string) => {
       const path = `/assets${name ? `?name=${encodeURIComponent(name)}` : ''}`;
       const answer = await transport.upload(path, bytes, mediaType);
-      if (answer.status >= 300) {
-        const body = answer.body as { message?: string } | null;
-        throw new Error(body?.message ?? `the upload answered HTTP ${answer.status}`);
-      }
+      checkAnswer(answer, path);
       return (answer.body as { id: string }).id;
     },
     release: async (id: string) => {
-      await transport.request('POST', `/assets/${id}/release`);
+      const path = `/assets/${id}/release`;
+      checkAnswer(await transport.request('POST', path), path);
     },
   },
 
@@ -400,16 +404,14 @@ contextBridge.exposeInMainWorld('hearthscale', {
     },
     remote: {
       get: async (key: string): Promise<unknown> => {
-        const answer = await transport.request(
-          'GET',
-          `/apps/${appId}/store/${encodeURIComponent(key)}`,
-        );
+        const path = `/apps/${appId}/store/${encodeURIComponent(key)}`;
+        const answer = await transport.request('GET', path);
+        checkAnswer(answer, path);
         return (answer.body as { value?: unknown } | null)?.value ?? null;
       },
       set: async (key: string, value: unknown): Promise<void> => {
-        await transport.request('PUT', `/apps/${appId}/store/${encodeURIComponent(key)}`, {
-          value,
-        });
+        const path = `/apps/${appId}/store/${encodeURIComponent(key)}`;
+        checkAnswer(await transport.request('PUT', path, { value }), path);
       },
     },
   },
@@ -429,8 +431,11 @@ contextBridge.exposeInMainWorld('hearthscale', {
     stream: (id: string, onFrame: (frame: unknown) => void, onGone: () => void) => {
       const controller = new AbortController();
       void (async () => {
+        // A stream the daemon ends, or a terminal it no longer holds, is
+        // the shell gone.
         try {
           for await (const frame of client.terminals.stream(id, controller.signal)) onFrame(frame);
+          if (!controller.signal.aborted) onGone();
         } catch (e) {
           if (e instanceof ClientError && e.status === 404) onGone();
         }

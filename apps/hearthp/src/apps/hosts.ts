@@ -55,8 +55,6 @@ export interface Running {
   spec: EnvironmentSpec;
   activated: Promise<void>;
   calls: Map<string, RunningCall>;
-  /** The realms and other holders that keep the host up while idle. */
-  holds: Set<string>;
   idle: NodeJS.Timeout | null;
   stopping: boolean;
 }
@@ -73,6 +71,8 @@ export interface HostSupervisorOptions {
 
 export class HostSupervisor {
   private readonly running = new Map<string, Running>();
+  /** Per app, the holders that keep its host up while idle. */
+  private readonly holds = new Map<string, Set<string>>();
   private readonly starting = new Map<string, Promise<Running>>();
 
   constructor(private readonly options: HostSupervisorOptions) {}
@@ -126,7 +126,6 @@ export class HostSupervisor {
       spec,
       activated: Promise.resolve(),
       calls: new Map(),
-      holds: new Set(),
       idle: null,
       stopping: false,
     };
@@ -175,24 +174,27 @@ export class HostSupervisor {
     running.idle = null;
     const manifest = this.options.catalogue.manifest(running.app);
     if (manifest?.environment?.lifetime === 'service') return;
-    if (running.calls.size > 0 || running.holds.size > 0) return;
+    if (running.calls.size > 0 || (this.holds.get(running.app)?.size ?? 0) > 0) return;
     running.idle = setTimeout(() => void this.stop(running.app, 'idle'), IDLE_MS);
     running.idle.unref();
   }
 
-  /** Something that needs the host up while it lives: a realm. */
+  /** Something that needs the host up while it lives, such as a realm;
+   *  held before the host starts, it keeps the host that starts later. */
   hold(app: string, key: string): void {
+    const keys = this.holds.get(app) ?? new Set<string>();
+    keys.add(key);
+    this.holds.set(app, keys);
     const running = this.running.get(app);
-    if (!running) return;
-    running.holds.add(key);
-    this.armIdle(running);
+    if (running) this.armIdle(running);
   }
 
   unhold(app: string, key: string): void {
+    const keys = this.holds.get(app);
+    keys?.delete(key);
+    if (keys?.size === 0) this.holds.delete(app);
     const running = this.running.get(app);
-    if (!running) return;
-    running.holds.delete(key);
-    this.armIdle(running);
+    if (running) this.armIdle(running);
   }
 
   /** The executor instance a call to an app binds to, starting the host. */

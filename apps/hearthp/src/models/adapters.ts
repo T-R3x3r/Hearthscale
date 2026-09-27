@@ -147,7 +147,8 @@ export function place(baseUrl: string): ModelCard['location'] {
   } catch {
     return 'cloud';
   }
-  if (host === '127.0.0.1' || host === '::1' || host === 'localhost') return 'local';
+  if (host === 'localhost' || host === '::1' || /^(127\.|::ffff:7f[0-9a-f]{2}:)/.test(host))
+    return 'local';
   if (host.includes(':')) return /^(f[cd]|fe[89ab])/.test(host) ? 'lan' : 'cloud';
   if (/^(10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)) return 'lan';
   if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return 'cloud';

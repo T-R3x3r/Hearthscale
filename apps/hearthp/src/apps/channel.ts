@@ -7,7 +7,7 @@
  * by the app; the relay carries every byte out; a sandboxed run raises a
  * violation card at Supervised and is refused at Auto and Full access.
  */
-import { readFile, readdir, stat } from 'node:fs/promises';
+import { mkdir, readFile, readdir } from 'node:fs/promises';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import {
   MODEL_KINDS,
@@ -710,9 +710,8 @@ export function channelHandlers(deps: ChannelDeps) {
         const agent = deps.catalogue.agentOf(target, agentName);
         if (typeof agent === 'string') throw new Error(agent);
         const project = typeof p.project === 'string' && p.project ? p.project : null;
-        if (project && deps.projects.get(project)?.app !== target) {
-          throw new Error(`no project ${project} in ${target}`);
-        }
+        const refusal = project && deps.projects.fileRefusal(project, target, agentName);
+        if (refusal) throw new Error(refusal);
         const id = await deps.store.create({
           app: target,
           appVersion: agent.version,
@@ -944,6 +943,6 @@ export async function storeGet(dataDir: string, key: string): Promise<unknown> {
 export async function storeSet(dataDir: string, key: string, value: unknown): Promise<void> {
   const data = await readStore(dataDir);
   data[key] = value;
-  await stat(dataDir).catch(() => null);
+  await mkdir(dataDir, { recursive: true });
   await atomicWrite(join(dataDir, 'store.json'), `${JSON.stringify(data, null, 2)}\n`);
 }

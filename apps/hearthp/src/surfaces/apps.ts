@@ -67,6 +67,8 @@ export function appRoutes(options: AppRoutesOptions): Hono<{ Variables: Variable
     if (typeof body.path !== 'string' || !body.path.trim())
       throw new Refusal('invalid', 'path is required');
     const by: PrincipalRef = c.get('caller').principal;
+    const refusal = await apps.devRefusal(body.path);
+    if (refusal) throw new Refusal('refused', refusal);
     if (!apps.devLinked(body.path)) {
       const resolution = await options.asks.askOutside({
         kind: 'app.dev',
@@ -212,6 +214,7 @@ export function tokenRoutes(options: AppRoutesOptions): Hono<{ Variables: Variab
     const caller = c.get('caller');
     const realm = options.attachments.mintRealm(caller.attachment!.id, body.app, body.instance);
     if (!realm) throw new Refusal('unauthorized', 'the attachment has ended');
+    options.hosts.hold(body.app, realm.token);
     await options.authority.append(caller.principal, {
       type: 'token.minted',
       kind: 'realm',

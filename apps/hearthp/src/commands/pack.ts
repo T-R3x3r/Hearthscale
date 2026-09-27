@@ -25,6 +25,7 @@ import {
   parseConnectorManifest,
   parseManifest,
   parseThemeManifest,
+  type Manifest,
 } from '@hearthscale/contract';
 
 /** Every file under a folder, keyed by its path inside it. */
@@ -98,10 +99,15 @@ export function buildFolder(source: string, purpose: string): string {
 
 async function packApp(source: string, out: string): Promise<{ zip: string; tag: string }> {
   const built = buildFolder(source, 'pack');
-  await buildPackage(source, built);
-  const manifest = parseManifest(JSON.parse(await readFile(join(built, 'app.json'), 'utf8')));
-  const files = await filesUnder(built);
-  await rm(built, { recursive: true, force: true });
+  let manifest: Manifest;
+  let files: Record<string, Uint8Array>;
+  try {
+    await buildPackage(source, built);
+    manifest = parseManifest(JSON.parse(await readFile(join(built, 'app.json'), 'utf8')));
+    files = await filesUnder(built);
+  } finally {
+    await rm(built, { recursive: true, force: true });
+  }
   const problems = packageProblems(manifest, packageFilesOf(files));
   if (problems.length > 0) {
     throw new Error(`${source} does not pack:\n  ${problems.join('\n  ')}`);

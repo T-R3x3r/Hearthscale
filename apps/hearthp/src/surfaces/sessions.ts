@@ -196,19 +196,36 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     ownApp(c.get('caller'), summary.app);
     return summary;
   };
+  /** A project a session of this app's agent is filed in, checked. */
+  const checkProject = (project: unknown, appId: string, agentKey: string): string => {
+    if (typeof project !== 'string' || !project)
+      throw new Refusal('invalid', 'project names one of the app’s projects');
+    const refusal = options.projects.fileRefusal(project, appId, agentKey);
+    if (refusal) {
+      const own = options.projects.get(project)?.app === appId;
+      throw new Refusal(own ? 'invalid' : 'not-found', refusal);
+    }
+    return project;
+  };
   const surfaceOnly = (c: { get(key: 'caller'): Variables['caller'] }) => {
     if (c.get('caller').scope !== 'surface')
       throw new Refusal('scope', 'this route is not open to the realm scope');
   };
 
-  /** Deletes a session and the helpers it started. */
-  const removeSession = async (id: string): Promise<void> => {
+  /** Deletes a session, the helpers it started and the grants its tree
+   *  held. */
+  const removeSession = async (id: string, by: PrincipalRef): Promise<void> => {
     for (const doomed of [id, ...store.helpers(id).map((s) => s.id)]) {
       await turns.stop(doomed);
       await store.delete(doomed);
       await options.assets.releaseAll({ kind: 'session', id: doomed });
       bus.emit({ type: 'session.deleted', id: doomed });
     }
+    const dropped = await options.grants.dropSession(id);
+    for (const grant of dropped) {
+      await options.authority.append(by, { type: 'grant.revoked', grant });
+    }
+    if (dropped.length > 0) bus.emit({ type: 'grant.changed' });
   };
 
   app.use('/:id', async (c, next) => {
@@ -231,13 +248,11 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     };
     if (typeof body.app !== 'string' || !body.app) throw new Refusal('invalid', 'app is required');
     ownApp(c.get('caller'), body.app);
-    if (body.project !== undefined && (typeof body.project !== 'string' || !body.project))
-      throw new Refusal('invalid', 'project names one of the app’s projects');
-    if (typeof body.project === 'string' && options.projects.get(body.project)?.app !== body.app)
-      throw new Refusal('not-found', 'no such project in this app');
     if (body.agent !== undefined && (typeof body.agent !== 'string' || !body.agent))
       throw new Refusal('invalid', 'agent names one of the app’s agents');
     const agentKey = typeof body.agent === 'string' ? body.agent : 'agent';
+    const project =
+      body.project === undefined ? null : checkProject(body.project, body.app, agentKey);
     const agent = apps.agentOf(body.app, agentKey);
     if (typeof agent === 'string') throw new Refusal('refused', agent);
     const by = c.get('caller').principal;
@@ -250,10 +265,22 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
       appVersion: agent.version,
       agent: agentKey,
       budget,
-      ...(typeof body.project === 'string' && { project: body.project }),
+      ...(project && { project }),
       by,
       origin,
     });
+    // The files and skills a message names are checked against the new
+    // session's reach; a refused message takes the session with it.
+    let parts: UserPart[] | null = null;
+    if (body.message !== undefined) {
+      try {
+        parts = checkParts((body.message as { parts?: unknown })?.parts, id, options.assets);
+        await checkNamed(id, parts);
+      } catch (e) {
+        await removeSession(id, by);
+        throw e;
+      }
+    }
     if (typeof body.title === 'string' && body.title.trim()) {
       emitEntry(
         await store.append(
@@ -264,11 +291,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
       );
     }
     bus.emit({ type: 'session.changed', session: id });
-    if (body.message !== undefined) {
-      const parts = checkParts((body.message as { parts?: unknown })?.parts, id, options.assets);
-      await checkNamed(id, parts);
-      await turns.post(id, { parts, by, origin });
-    }
+    if (parts) await turns.post(id, { parts, by, origin });
     return c.json(presentId(id), 201);
   });
 
@@ -292,7 +315,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     const appId = c.req.query('app');
     if (!appId) throw new Refusal('invalid', 'app is required');
     const doomed = [...store.list({ app: appId }), ...store.list({ app: appId, archived: true })];
-    for (const row of doomed) await removeSession(row.id);
+    for (const row of doomed) await removeSession(row.id, c.get('caller').principal);
     return c.json({ deleted: doomed.length });
   });
 
@@ -546,29 +569,19 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     if (body.title === undefined && body.model === undefined && !filing) {
       throw new Refusal('invalid', 'nothing to change');
     }
-    if (body.title !== undefined) {
-      if (typeof body.title !== 'string' || !body.title.trim())
-        throw new Refusal('invalid', 'title is a non-empty string');
-      emitEntry(
-        await store.append(
-          id,
-          { type: 'session.title', title: body.title.trim().slice(0, 200) },
-          { by, origin: 'user' },
-        ),
-      );
+    // Every field is checked before any is written, so a refused patch
+    // changes nothing.
+    if (body.title !== undefined && (typeof body.title !== 'string' || !body.title.trim()))
+      throw new Refusal('invalid', 'title is a non-empty string');
+    if (
+      body.model !== undefined &&
+      body.model !== null &&
+      (typeof body.model !== 'string' || !models.card(body.model))
+    ) {
+      throw new Refusal('invalid', `no model "${String(body.model)}" in the catalogue`);
     }
-    if (body.model !== undefined) {
-      if (body.model !== null && (typeof body.model !== 'string' || !models.card(body.model))) {
-        throw new Refusal('invalid', `no model "${String(body.model)}" in the catalogue`);
-      }
-      emitEntry(
-        await store.append(
-          id,
-          { type: 'session.settings', model: body.model as string | null },
-          { by, origin: 'user' },
-        ),
-      );
-    }
+    let filed: { project: string | null; pinned: boolean; archived: boolean; rank: number } | null =
+      null;
     if (filing) {
       const project = body.project === undefined ? (summary.project ?? null) : body.project;
       const pinned = body.pinned === undefined ? summary.pinned : body.pinned;
@@ -583,12 +596,33 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
       ) {
         throw new Refusal('invalid', 'project, pinned, archived or rank has the wrong type');
       }
+      if (body.project !== undefined && project !== null) {
+        checkProject(project, summary.app, summary.agent);
+      }
+      filed = { project, pinned, archived, rank };
+    }
+    if (typeof body.title === 'string') {
       emitEntry(
         await store.append(
           id,
-          { type: 'session.filing', project, pinned, archived, rank },
+          { type: 'session.title', title: body.title.trim().slice(0, 200) },
           { by, origin: 'user' },
         ),
+      );
+    }
+    if (body.model !== undefined) {
+      emitEntry(
+        await store.append(
+          id,
+          { type: 'session.settings', model: body.model as string | null },
+          { by, origin: 'user' },
+        ),
+      );
+    }
+    if (filed) {
+      const { archived } = filed;
+      emitEntry(
+        await store.append(id, { type: 'session.filing', ...filed }, { by, origin: 'user' }),
       );
       // The helpers a session started follow it into the archive and out.
       if (archived !== summary.archived) {
@@ -619,7 +653,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     surfaceOnly(c);
     const id = c.req.param('id');
     if (!store.summary(id)) throw new Refusal('not-found', 'no such session');
-    await removeSession(id);
+    await removeSession(id, c.get('caller').principal);
     return c.json({ deleted: true });
   });
 

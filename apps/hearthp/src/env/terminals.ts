@@ -7,7 +7,8 @@
  *
  * One terminal belongs to one attachment: ids are the client's, so a
  * second attachment naming the same id is refused rather than sharing a
- * writer, and an attachment that ends takes its terminals with it.
+ * writer, and an attachment that ends takes its terminals with it, as an
+ * app that is removed takes the terminals opened for it.
  */
 import { basename, join } from 'node:path';
 import { spawn, type IPty } from 'node-pty';
@@ -35,7 +36,14 @@ interface Session {
   historyLines: number;
   pending: string;
   timer: NodeJS.Timeout | null;
-  listeners: Set<(frame: TerminalFrame) => void>;
+  listeners: Set<Listener>;
+}
+
+/** One stream of a terminal: its frames, and its end when the terminal
+ *  is closed under it. */
+interface Listener {
+  frame(frame: TerminalFrame): void;
+  closed(): void;
 }
 
 export type TerminalOpen =
@@ -137,9 +145,15 @@ export class Terminals {
     for (const [id, session] of this.sessions) if (session.surface === surface) this.close(id);
   }
 
+  /** Ends every terminal opened for an app. */
+  closeApp(app: string): void {
+    for (const [id, session] of this.sessions) if (session.app === app) this.close(id);
+  }
+
   /** Streams one terminal: the caller writes the snapshot frame itself,
-   *  then every frame this returns until it detaches. */
-  attach(id: string, listener: (frame: TerminalFrame) => void): (() => void) | null {
+   *  then every frame this hands the listener until it detaches, or until
+   *  the terminal is closed. */
+  attach(id: string, listener: Listener): (() => void) | null {
     const session = this.sessions.get(id);
     if (!session) return null;
     session.listeners.add(listener);
@@ -168,6 +182,7 @@ export class Terminals {
     if (!session) return false;
     this.sessions.delete(id);
     if (session.timer) clearTimeout(session.timer);
+    for (const listener of session.listeners) listener.closed();
     session.listeners.clear();
     if (session.status === 'running') session.pty.kill();
     return true;
@@ -215,7 +230,7 @@ export class Terminals {
   }
 
   private emit(session: Session, frame: TerminalFrame): void {
-    for (const listener of session.listeners) listener(frame);
+    for (const listener of session.listeners) listener.frame(frame);
   }
 }
 

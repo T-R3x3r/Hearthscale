@@ -109,7 +109,7 @@ The transcript shows the tool call. Open it to see the arguments and the result,
 
 Change the text the tool returns and save `backend.js`. The terminal prints `rebuilt` and the app's state. Your next message runs the new code.
 
-**Ctrl+C** stops watching. The app stays linked until the daemon restarts; run `hearthscale dev .` again after a restart.
+**Ctrl+C** stops watching. The app stays linked, and a daemon started with `--dev` links it again after a restart; run `hearthscale dev .` again to rebuild it on every change.
 
 ## If it does not work
 

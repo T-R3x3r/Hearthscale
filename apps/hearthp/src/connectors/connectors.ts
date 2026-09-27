@@ -26,7 +26,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import {
   ToolListChangedNotificationSchema,
@@ -58,8 +57,8 @@ import { insufficientScope, OAuthRelay, tokenAccount } from './oauth.ts';
 const BACKOFF_MIN_MS = 1_000;
 const BACKOFF_MAX_MS = 60_000;
 const BACKOFF_TRIES = 10;
-/** A connector that has never connected fails in seconds, not minutes:
- *  a bad entry or address does not fix itself. */
+/** A connector that has never connected fails in seconds, not minutes,
+ *  after this many starts: a bad entry or address does not fix itself. */
 const FIRST_CONNECT_TRIES = 3;
 const FIRST_CONNECT_DELAY_MS = 2_000;
 const CONNECT_TIMEOUT_MS = 30_000;
@@ -237,7 +236,10 @@ export class ConnectorSupervisor {
       secrets: options.secrets,
       asks: options.asks,
       log: options.log,
-      onAuthorized: (id) => void this.reconnect(id),
+      onAuthorized: (id, issuer, by) =>
+        void this.options.authority
+          .append(by, { type: 'connector.login', connector: id, issuer })
+          .then(() => this.reconnect(id)),
       onRefused: (id, reason) => this.setState(id, 'failed', reason),
     });
   }
@@ -522,10 +524,13 @@ export class ConnectorSupervisor {
     } catch (e) {
       if (epoch !== r.epoch) return;
       await this.teardown(r);
-      if (e instanceof UnauthorizedError || is401(e)) {
+      if (is401(e)) {
         this.setState(id, 'needs_auth');
         return;
       }
+      // A refusal for a missing scope already parked the connector for a
+      // sign-in, with the scope's words.
+      if (r.state === 'needs_auth') return;
       const reason = e instanceof Error ? e.message : String(e);
       if (reason.startsWith('unavailable:')) {
         this.setState(id, 'unavailable', reason.slice('unavailable:'.length).trim());
@@ -588,28 +593,16 @@ export class ConnectorSupervisor {
       'info',
       `connecting to ${config.transport.url}${Object.keys(headers).length ? ` with ${Object.keys(headers).join(', ')}` : ''}`,
     );
-    // The token reaches the transport through the SDK's own provider, so
-    // a refresh lands on the live connection; the relay owns every login,
-    // so the SDK never redirects anywhere.
+    // The relay owns every sign-in and refresh: each request carries the
+    // token it holds now, so a refresh lands on the live connection, and a
+    // 401 parks the connector for a sign-in.
     return new StreamableHTTPClientTransport(url, {
       requestInit: { headers },
-      authProvider: {
-        redirectUrl: undefined,
-        clientMetadata: { redirect_uris: [], token_endpoint_auth_method: 'none' },
-        clientInformation: () => (config.clientId ? { client_id: config.clientId } : undefined),
-        tokens: async () => {
-          const token = await relay.accessToken(id);
-          return token ? { access_token: token, token_type: 'bearer' } : undefined;
-        },
-        saveTokens: () => {},
-        redirectToAuthorization: () => {
-          throw new UnauthorizedError('the connector needs a sign-in');
-        },
-        saveCodeVerifier: () => {},
-        codeVerifier: () => '',
-      },
       fetch: async (input, init) => {
-        const res = await fetch(input, init);
+        const token = await relay.accessToken(id);
+        const sent = new Headers(init?.headers);
+        if (token) sent.set('authorization', `Bearer ${token}`);
+        const res = await fetch(input, { ...init, headers: sent });
         const refusal = insufficientScope(res);
         if (refusal) this.setState(id, 'needs_auth', refusal);
         return res;
@@ -621,7 +614,9 @@ export class ConnectorSupervisor {
     const r = this.runtimes.get(id);
     if (!r) return;
     const firstConnect = !r.everConnected;
-    const budget = firstConnect ? FIRST_CONNECT_TRIES : BACKOFF_TRIES;
+    // The first connect's budget counts its first start; a lost
+    // connection's counts the reconnects after it.
+    const budget = firstConnect ? FIRST_CONNECT_TRIES - 1 : BACKOFF_TRIES;
     if (r.retries >= budget) {
       this.setState(
         id,

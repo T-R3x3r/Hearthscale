@@ -9,12 +9,12 @@ Open **Marketplace** at the bottom of Hearthscale's sidebar, or browse the [Mark
 
 Choose a kind at the top of the store:
 
-| Kind      | Use it for                                            |
-| --------- | ----------------------------------------------------- |
-| App       | An assistant, workspace, main view or panels.         |
-| Plugin    | Tools that other apps can attach through a connector. |
-| Connector | A service integration listed by Hearthscale.          |
-| Theme     | Styles, colourways, icons or fonts.                   |
+| Kind      | Use it for                                                 |
+| --------- | ---------------------------------------------------------- |
+| App       | An assistant, workspace, main view or panels.              |
+| Plugin    | Tools and panels for your apps, with no window of its own. |
+| Connector | A service integration listed by Hearthscale.               |
+| Theme     | Styles, colourways, icons or fonts.                        |
 
 Filter apps and plugins by category, or search names and descriptions. Sort by name, newest listing or most recent release.
 

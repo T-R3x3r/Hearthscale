@@ -53,7 +53,7 @@ export function memoryRoutes(options: MemoryRoutesOptions): Hono<{ Variables: Va
       const u = body.userWide as { app?: unknown; on?: unknown };
       if (typeof u?.app !== 'string' || typeof u.on !== 'boolean')
         throw new Refusal('invalid', 'userWide is { app, on }');
-      await memory.setUserWide(u.app, u.on);
+      await failing(() => memory.setUserWide(u.app as string, u.on as boolean));
       await authority.append(by, { type: 'memory.userWide', app: u.app, on: u.on });
     }
     return c.json({ enabled: memory.enabled(), userWide: memory.userWide() });

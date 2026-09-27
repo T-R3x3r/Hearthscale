@@ -12,6 +12,7 @@
  * bound queue, because one `dir /s` would overflow the event bus for
  * every surface.
  */
+import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
@@ -60,6 +61,7 @@ export function terminalRoutes(options: TerminalRoutesOptions): Hono<{ Variables
   const bound = (c: { get(key: 'caller'): Variables['caller'] }, id: string): void => {
     const snapshot = terminals.snapshot(id);
     if (!snapshot) throw new Refusal('not-found', 'no such terminal');
+    ownApp(c.get('caller'), snapshot.app);
     if (terminals.holderOf(id) !== holder(c)) {
       throw new Refusal('terminal.bound', 'This terminal is open in another window.');
     }
@@ -151,6 +153,20 @@ export function terminalRoutes(options: TerminalRoutesOptions): Hono<{ Variables
     const rows = body.rows as number;
     if (cols < 1 || rows < 1) throw new Refusal('invalid', 'cols and rows must be positive');
     const cwd = resolve(body.cwd);
+    const existing = terminals.snapshot(body.id);
+    if (existing) ownApp(caller, existing.app);
+    if (existing && existing.app !== body.app) {
+      throw new Refusal('invalid', 'this terminal belongs to another app');
+    }
+    if (
+      !existing &&
+      !(await stat(cwd).then(
+        (s) => s.isDirectory(),
+        () => false,
+      ))
+    ) {
+      throw new Refusal('invalid', `${cwd} is not a folder`);
+    }
     let shell: string;
     try {
       shell = shellPath();
@@ -181,23 +197,32 @@ export function terminalRoutes(options: TerminalRoutesOptions): Hono<{ Variables
       const queue: TerminalFrame[] = [{ type: 'snapshot', snapshot: opening }];
       let wake: (() => void) | null = null;
       let closed = false;
-      const detach = terminals.attach(id, (frame) => {
-        if (closed) return;
-        if (queue.length >= QUEUE_MAX) {
-          // The bound: the oldest output goes, the snapshot and an exit never do.
-          const at = queue.findIndex((f) => f.type === 'output');
-          if (at >= 0) queue.splice(at, 1);
-        }
-        queue.push(frame);
-        wake?.();
+      const detach = terminals.attach(id, {
+        frame: (frame) => {
+          if (closed) return;
+          if (queue.length >= QUEUE_MAX) {
+            // The bound: the oldest output goes, the snapshot and an exit never do.
+            const at = queue.findIndex((f) => f.type === 'output');
+            if (at >= 0) queue.splice(at, 1);
+          }
+          queue.push(frame);
+          wake?.();
+        },
+        // A terminal closed under the stream ends it; the client reads the
+        // end as the shell gone.
+        closed: () => {
+          closed = true;
+          wake?.();
+        },
       });
       const ping = setInterval(() => void stream.write(': ping\n\n'), 15_000);
-      stream.onAbort(() => {
+      const stop = () => {
         closed = true;
         clearInterval(ping);
         detach?.();
         wake?.();
-      });
+      };
+      stream.onAbort(stop);
       while (!closed) {
         const next = queue.shift();
         if (next === undefined) {
@@ -209,6 +234,7 @@ export function terminalRoutes(options: TerminalRoutesOptions): Hono<{ Variables
         }
         await stream.writeSSE({ data: JSON.stringify(next) });
       }
+      stop();
     });
   });
 

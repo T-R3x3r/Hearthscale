@@ -11,9 +11,10 @@ hearthscale stop                                     ask the daemon to drain and
 hearthscale doctor                                   the daemon, its attachments, the apps, the models, the engine
 hearthscale authority                                follow the authority log
 hearthscale model role <kind> [card]                 the cards of a kind; set the role
+hearthscale level [app] [level] [--confirm]          the permission levels; set one, bypass after --confirm
 hearthscale account [link|unlink|cancel]             the account link and the account's computers
 hearthscale connector login <id>                     sign an http connector in from a computer with no window
-hearthscale chat <text>                              one turn on a fresh session, streamed
+hearthscale chat <text>                              one completion on the chat model, streamed
 hearthscale dev [dir]                                build a project outside it, dev-link the build, rebuild on change
 hearthscale logs [app]                               follow the daemon's local log
 hearthscale pack [dir]                               the release zips, the tag and the consent facts

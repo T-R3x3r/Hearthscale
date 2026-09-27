@@ -70,11 +70,14 @@ export async function dev(dataRoot: string, source: string): Promise<void> {
       return;
     await cp(join(source, 'views'), join(built, 'views'), { recursive: true }).catch(() => {});
   };
-  await build();
+  // A build or a link that fails ends the command.
   try {
+    await build();
     const record = await client.apps.dev(built);
     console.log(`linked ${record.id}@${record.revision} from ${built}`);
   } catch (e) {
+    controller.abort();
+    await attached.detach();
     if (e instanceof ClientError) throw new Error(`the daemon refused the link: ${e.message}`);
     throw e;
   }

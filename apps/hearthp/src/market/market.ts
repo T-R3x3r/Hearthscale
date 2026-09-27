@@ -22,6 +22,7 @@ import {
   assetAllowed,
   isLoopbackUrl,
   isPlugin,
+  packageProblems,
   parseConnectorManifest,
   parseManifest,
   type ConnectorConfig,
@@ -278,7 +279,12 @@ export class Market {
           if (manifest.api !== entry.api) {
             throw new Error(`market.mismatch: the package is built for api ${manifest.api}`);
           }
-          const facts = await consentFacts(manifest, await packageFiles(unpacked));
+          const files = await packageFiles(unpacked);
+          const problems = packageProblems(manifest, files);
+          if (problems.length > 0) {
+            throw new Error(`market.mismatch: the package is incomplete: ${problems.join('; ')}`);
+          }
+          const facts = await consentFacts(manifest, files);
           if (facts.join('\n') !== entry.facts.join('\n')) {
             throw new Error(
               'market.mismatch: the package’s consent facts are not the ones the listing published',

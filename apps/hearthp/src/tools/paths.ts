@@ -48,16 +48,15 @@ export function inOneFile(file: string, path: string): string | null {
   return path === '' || path === '.' || named ? resolve(file) : null;
 }
 
-/** The path a link or junction under `path` leads to, when it leaves
- *  `root`; null when every segment stays inside. A path that does not
- *  exist yet is checked through its nearest existing ancestor. */
-export async function escapesThroughLink(path: string, root: string): Promise<string | null> {
+/** The real path a link or junction on the way to `path` leads to, or
+ *  null when the path is its own real path. A path that does not exist
+ *  yet is checked through its nearest existing ancestor. */
+export async function linkTarget(path: string): Promise<string | null> {
   let probe = resolve(path);
   for (;;) {
     try {
       const real = await realpath(probe);
-      const rootReal = await realpath(root).catch(() => resolve(root));
-      return isInside(real, rootReal) ? null : real;
+      return samePath(real, probe) ? null : real;
     } catch {
       const parent = resolve(probe, '..');
       if (parent === probe) return null;

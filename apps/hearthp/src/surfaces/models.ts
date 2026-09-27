@@ -62,6 +62,16 @@ async function relayed(res: Response) {
   });
 }
 
+/** A request to this computer's Server; one that does not answer is
+ *  refused in words. */
+async function fromServer(request: Promise<Response | string>): Promise<Response | string> {
+  try {
+    return await request;
+  } catch {
+    throw new Refusal('unavailable', 'the Server on this computer does not answer');
+  }
+}
+
 export function modelRoutes(options: ModelRoutesOptions): Hono<{ Variables: Variables }> {
   const { models, jobs, store } = options;
   const app = new Hono<{ Variables: Variables }>();
@@ -94,8 +104,10 @@ export function modelRoutes(options: ModelRoutesOptions): Hono<{ Variables: Vari
   // This device's library as the Server itself holds it: every row in
   // every state, and the tier this machine's memory earns.
   app.get('/device', scoped('surface'), async (c) => {
-    const res = await send(models.local(), '/control/models', { signal: c.req.raw.signal });
-    return relayed(res);
+    const res = await fromServer(
+      send(models.local(), '/control/models', { signal: c.req.raw.signal }),
+    );
+    return relayed(res as Response);
   });
 
   app.put('/roles/:kind', scoped('surface'), async (c) => {
@@ -126,7 +138,7 @@ export function modelRoutes(options: ModelRoutesOptions): Hono<{ Variables: Vari
     const body = (await c.req.json().catch(() => ({}))) as { card?: unknown };
     if (typeof body.card !== 'string' || !body.card)
       throw new Refusal('invalid', 'card is required');
-    const started = await models.pull(body.card);
+    const started = await fromServer(models.pull(body.card));
     if (typeof started === 'string') throw new Refusal('refused', started);
     return relayed(started);
   });

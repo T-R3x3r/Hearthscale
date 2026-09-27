@@ -18,7 +18,7 @@ Ordinary results need no view: text, JSON and assets show in the transcript on t
 ]
 ```
 
-`entry` is a JavaScript module under `views/`; `sizes` lists the display modes the view declares: `inline` under the tool call, `panel` as a tab of the right panel, `fullscreen` over the conversation's window. The view opens only in a mode it declares. `title` names the view's tab in the right panel, its bar over the conversation and its frame. A tool names the view that renders its result with `view`; the tool's body can also answer `{ content, view }` to name it per call. A package with views needs an `environment`.
+`entry` is a JavaScript module under `views/`; `sizes` lists the display modes the view declares: `inline` under the tool call, `panel` as a tab of the right panel, `fullscreen` over the conversation's window. The view opens only in a mode it declares. `title` names the view's tab in the right panel, its bar over the conversation and its frame. A tool names the view that renders its results with `view`. A body that answers `{ content, view }` names that same view; an answer that names another view shows none. A package with views needs an `environment`.
 
 ## Write the entry
 

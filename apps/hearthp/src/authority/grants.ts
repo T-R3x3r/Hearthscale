@@ -15,7 +15,7 @@ import {
   type PrincipalRef,
   type Right,
 } from '@hearthscale/contract';
-import { escapesThroughLink, isInside, isInsideAny } from '../tools/paths.ts';
+import { isInside, isInsideAny, linkTarget } from '../tools/paths.ts';
 
 const FILE_RIGHTS = new Set<Right>(['fs.read', 'fs.write']);
 
@@ -100,7 +100,7 @@ export class GrantStore {
     if (isInsideAny(subject, this.options.denyRead)) {
       return `${subject} is inside a folder that holds credentials or a browser profile`;
     }
-    const target = await escapesThroughLink(subject, subject);
+    const target = await linkTarget(subject);
     if (target) return `${subject} resolves through a link to ${target}`;
     return null;
   }
@@ -124,11 +124,14 @@ export class GrantStore {
     return removed!;
   }
 
-  /** Drops every grant a session's tree held, when that session goes. */
-  async dropSession(session: string): Promise<void> {
-    const before = this.grants.length;
+  /** Drops every grant a session's tree held, when that session goes;
+   *  answers the grants it dropped. */
+  async dropSession(session: string): Promise<Grant[]> {
+    const dropped = this.grants.filter((g) => g.session === session);
+    if (dropped.length === 0) return [];
     this.grants = this.grants.filter((g) => g.session !== session);
-    if (this.grants.length !== before) await this.save();
+    await this.save();
+    return dropped;
   }
 
   private async save(): Promise<void> {

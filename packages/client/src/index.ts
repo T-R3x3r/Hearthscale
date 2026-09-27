@@ -10,5 +10,12 @@ export {
   type ConnectorLogin,
   type SessionPatch,
 } from './client.ts';
-export { ClientError, httpTransport, sseFrames, type Answer, type Transport } from './transport.ts';
+export {
+  ClientError,
+  checkAnswer,
+  httpTransport,
+  sseFrames,
+  type Answer,
+  type Transport,
+} from './transport.ts';
 export type * from '@hearthscale/contract';

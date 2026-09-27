@@ -1079,9 +1079,12 @@ export function Shell() {
       terminalStream: (id, onFrame, onGone) => {
         const controller = new AbortController();
         void (async () => {
+          // A stream the daemon ends, or a terminal it no longer holds, is
+          // the shell gone.
           try {
             for await (const frame of client.terminals.stream(id, controller.signal))
               onFrame(frame);
+            if (!controller.signal.aborted) onGone();
           } catch (e) {
             if (e instanceof ClientError && e.status === 404) onGone();
           }

@@ -200,7 +200,7 @@ export async function* streamChat(
     done: true,
     ...(complete.length && { toolCalls: complete }),
     ...(usage && { usage }),
-    stop: complete.length ? 'tool_calls' : (stop ?? 'end_turn'),
+    stop: stop === 'length' ? 'length' : complete.length ? 'tool_calls' : (stop ?? 'end_turn'),
   };
 }
 

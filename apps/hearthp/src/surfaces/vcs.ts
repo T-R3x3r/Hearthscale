@@ -35,10 +35,7 @@ export function vcsRoutes(reach: Reach): Hono<{ Variables: Variables }> {
   app.get('/repo', async (c) => {
     const path = folder(c, 'path');
     try {
-      const head = await repoAt(path, c.req.raw.signal);
-      return head
-        ? c.json(head)
-        : c.json({ error: 'not-a-repo', message: 'This folder is not in a git repository.' }, 404);
+      return c.json(await repoAt(path, c.req.raw.signal));
     } catch (e) {
       throw new Refusal('invalid', e instanceof Error ? e.message : String(e));
     }

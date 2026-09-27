@@ -239,6 +239,13 @@ const OVERFLOW_STEPS = 2;
  *  full window. */
 const FULL_WINDOW_SLACK = 16;
 
+/** What a fold's summary must keep: the agent's own focus, then the one
+ *  the person gave for this fold. */
+function foldFocus(agent: AgentDefinition, person?: string): { focus?: string } {
+  const focus = [agent.compaction?.focus, person].filter(Boolean).join('\n');
+  return focus ? { focus } : {};
+}
+
 export class TurnRunner {
   private readonly active = new Map<string, ActiveTurn>();
   private readonly prefixes = new Map<string, HeldPrefix>();
@@ -408,7 +415,8 @@ export class TurnRunner {
     if (typeof agent === 'string') return agent;
     const card = this.options.models.resolve(state.created.app, agent.agent, state.model);
     if (typeof card === 'string') return card;
-    const held = await this.hold(sessionId, state, agent, card, false);
+    const held = await this.readable(sessionId, state, agent, card, false);
+    if (typeof held === 'string') return held;
     const facts = this.turnFacts(state, new Date());
     const block = turnBlock(facts);
     const t = thresholdsOf(card.contextTokens, prefixTokens(held));
@@ -629,6 +637,22 @@ export class TurnRunner {
     return [project?.instructions.trim() ?? '', agents.trim()].filter(Boolean).join('\n\n');
   }
 
+  /** The prefix, or the words for an app whose files could not be read,
+   *  such as a prompt file that is gone. */
+  private async readable(
+    sessionId: string,
+    state: Loaded,
+    agent: { agent: AgentDefinition; version: string; revision: string },
+    card: ResolvedCard,
+    keep: boolean,
+  ): Promise<HeldPrefix | string> {
+    try {
+      return await this.hold(sessionId, state, agent, card, keep);
+    } catch (e) {
+      return `the app's files could not be read: ${e instanceof Error ? e.message : String(e)}`;
+    }
+  }
+
   /** The prefix for a definition, rebuilt when the revision, the card, its
    *  window or the roots differ from the one held. A turn keeps what it
    *  builds, so the next turn compares against what it sent; a look at the
@@ -666,6 +690,7 @@ export class TurnRunner {
           apps: this.options.apps,
           turns: this,
           agents: manifest?.agents ?? {},
+          emitEntry: (entry) => this.emitEntry(entry),
         },
         capabilities: this.options.capabilities,
         suggest: (run, source, name) =>
@@ -800,7 +825,9 @@ export class TurnRunner {
     // The definition the turn runs under is recorded before the turn that
     // uses it, so a fold or a restart rebuilds the same prefix.
     const heldBefore = this.prefixes.get(sessionId);
-    let held = await this.hold(sessionId, state, agent, card);
+    const first = await this.readable(sessionId, state, agent, card, true);
+    if (typeof first === 'string') return refuse(first);
+    let held = first;
     const memoryChanged = heldBefore !== undefined && heldBefore.memoryKey !== held.memoryKey;
     const listingChanged = heldBefore !== undefined && heldBefore.listingKey !== held.listingKey;
     const definition = state.definition;
@@ -920,6 +947,7 @@ export class TurnRunner {
           foldFailed = !(
             await this.compaction.fold(sessionId, state, card, t, signal, {
               history: built.history,
+              ...foldFocus(agent.agent),
             })
           ).folded;
           built = await view();
@@ -1000,6 +1028,7 @@ export class TurnRunner {
             await this.compaction.fold(sessionId, state, card, t, signal, {
               minimum: true,
               history: built.history,
+              ...foldFocus(agent.agent),
             });
           continue;
         }
@@ -1111,18 +1140,20 @@ export class TurnRunner {
                 deferredRefusal = `refused: there is no tool named "${call.name}"; find it with tool_search`;
               } else tool = deferredTool(this.options.calls, deferred, appId);
             }
-            await store.append(
-              sessionId,
-              {
-                type: 'call.prepared',
-                callId: call.id,
-                turn: turnId,
-                name: call.name,
-                arguments: call.arguments,
-                context,
-                ...(deferred?.pin && { pin: deferred.pin }),
-              },
-              { by, origin, fsync: true },
+            this.emitEntry(
+              await store.append(
+                sessionId,
+                {
+                  type: 'call.prepared',
+                  callId: call.id,
+                  turn: turnId,
+                  name: call.name,
+                  arguments: call.arguments,
+                  context,
+                  ...(deferred?.pin && { pin: deferred.pin }),
+                },
+                { by, origin, fsync: true },
+              ),
             );
             const refusal = looping
               ? `refused: the same call ${LOOP_LIMIT} times in a row`
@@ -1425,19 +1456,10 @@ export class TurnRunner {
     const read: string[] = [];
     let usage: Usage | null = null;
     const cwd = await this.options.roots.ensureWorkspace(appId);
-    // A folder the ladder let through for this call joins the roots the
-    // body resolves against, under the absolute path the model named.
-    const reach = gate.outside
-      ? [
-          ...roots,
-          {
-            handle: 'outside',
-            path: gate.outside.path,
-            mode: gate.outside.mode,
-            kind: 'folder' as const,
-          },
-        ]
-      : roots;
+    // A root the ladder widened for this call stands in for the root of
+    // the same handle, and comes first among roots of equal depth.
+    const widen = gate.widen;
+    const reach = widen ? [widen, ...roots.filter((r) => r.handle !== widen.handle)] : roots;
     const run: ToolRun = {
       context: {
         principal: { kind: 'app', id: appId },
@@ -1524,6 +1546,7 @@ export class TurnRunner {
               callId: call.callId,
               decision: verdict.run ? 'run' : 'refused',
               decidedBy: verdict.decidedBy,
+              ...(verdict.ask && { ask: verdict.ask }),
               ...(verdict.run && verdict.grant && { grant: verdict.grant }),
               ...(!verdict.run && { reason: verdict.reason }),
             },
@@ -1607,7 +1630,8 @@ export class TurnRunner {
     if (typeof agent === 'string') return { folded: false, reason: agent };
     const card = models.resolve(state.created.app, agent.agent, state.model);
     if (typeof card === 'string') return { folded: false, reason: card };
-    const held = await this.hold(sessionId, state, agent, card, false);
+    const held = await this.readable(sessionId, state, agent, card, false);
+    if (typeof held === 'string') return { folded: false, reason: held };
     const t = thresholdsOf(card.contextTokens, prefixTokens(held));
     const path = await store.leafPath(sessionId);
     const projection = this.compaction.project(state.fold, state.cleared, path, t.usable);
@@ -1616,7 +1640,7 @@ export class TurnRunner {
     return this.compaction.fold(sessionId, state, card, t, signal, {
       minimum: true,
       history,
-      ...(focus && { focus }),
+      ...foldFocus(agent.agent, focus),
     });
   }
 
@@ -1688,10 +1712,12 @@ export class TurnRunner {
         if (!due) return;
         writtenAt = Date.now();
         writtenLen = text.length;
-        await store.append(
-          sessionId,
-          { type: 'agent.part', turn: turnId, partId, text },
-          { by: { kind: 'core' }, origin: 'user' },
+        this.emitEntry(
+          await store.append(
+            sessionId,
+            { type: 'agent.part', turn: turnId, partId, text },
+            { by: { kind: 'core' }, origin: 'user' },
+          ),
         );
       };
       let usage: Usage | undefined;
@@ -1771,7 +1797,14 @@ export class TurnRunner {
         reasoning,
         toolCalls: toolCalls.filter((c) => c.name),
         ...(usage && { usage }),
-        stop: toolCalls.length > 0 ? 'tool_calls' : stop === 'tool_calls' ? 'end_turn' : stop,
+        stop:
+          stop === 'length'
+            ? 'length'
+            : toolCalls.length > 0
+              ? 'tool_calls'
+              : stop === 'tool_calls'
+                ? 'end_turn'
+                : stop,
       };
     }
   }

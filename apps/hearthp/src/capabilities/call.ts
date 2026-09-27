@@ -20,6 +20,7 @@ import type {
 } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { HostSupervisor } from '../apps/hosts.ts';
+import { answerView } from '../apps/tools.ts';
 import type { GrantStore } from '../authority/grants.ts';
 import type { LevelStore } from '../authority/levels.ts';
 import type { ConnectorSupervisor } from '../connectors/connectors.ts';
@@ -110,7 +111,12 @@ export async function callCapability(
     chain: [...call.chain, ...(provider ? [provider] : [])],
     call: randomUUID(),
   };
-  const result = await runCapability(deps, entry, call.input, context, call.signal);
+  let result: Awaited<ReturnType<typeof runCapability>>;
+  try {
+    result = await runCapability(deps, entry, call.input, context, call.signal);
+  } catch (e) {
+    return { content: [], refusal: e instanceof Error ? e.message : String(e) };
+  }
   if (result.isError) {
     return {
       content: [],
@@ -257,12 +263,7 @@ async function runCapability(
       );
     }
   }
-  // A view rides only when it is the one the tool declares, so a card
-  // never shows less than the result renders through.
-  const view =
-    answer.view !== undefined && answer.view === declared.view
-      ? { app: provider, id: declared.view }
-      : undefined;
+  const view = answerView(answer.view, declared.view, provider);
   return { content: answer.content, isError: false, ...(view && { view }) };
 }
 
