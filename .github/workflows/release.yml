@@ -131,6 +131,13 @@ jobs:
 
       - run: pnpm --filter @hearthscale/ui build
 
+      # The platform's build copies the Windows sandbox helper beside its
+      # bundle, so the helper precedes it.
+      - name: The Windows sandbox helper
+        if: runner.os == 'Windows'
+        working-directory: apps/srt-win
+        run: cargo build --release
+
       - run: pnpm --filter hearthp build
 
       - run: pnpm --filter @hearthscale/desktop build
@@ -197,7 +204,8 @@ jobs:
             Windows)
               res="build-output/win-unpacked/resources"
               own=(tray.ico app.asar.unpacked/node_modules/@number0/iroh-win32-x64-msvc inference/hearthd.exe
-                   'inference/Hearthscale Server.exe' ../bin/hearthscale.cmd)
+                   'inference/Hearthscale Server.exe' ../bin/hearthscale.cmd
+                   app.asar.unpacked/hearthp/sandbox/srt-win.exe)
               programs=()
               ;;
             Linux)

@@ -227,7 +227,7 @@ export function channelHandlers(deps: ChannelDeps) {
       return call ? call.deadline.hold(asked) : asked;
     };
 
-    /** A fenced run tripped over paths or hosts, at the level of the app
+    /** A fenced run was kept from paths or hosts, at the level of the app
      *  the call started in, or this app's outside a call: Supervised asks,
      *  the other levels refuse with the reason and never widen the fence. */
     const violation = async (
@@ -446,8 +446,11 @@ export function channelHandlers(deps: ChannelDeps) {
         return null;
       },
 
-      // One program under the quiet tier; what it trips over goes to the
-      // card, and a yes widens the app's consented tier for the rerun.
+      // One program under the fence, run once to its end, writing the
+      // app's read-write mounts and what the person allowed in the
+      // conversation the call runs in, or for this app outside any. What
+      // the fence kept it from goes to the card when it ends; a yes allows
+      // it to the later programs of the same scope.
       'exec.run': async (p, call) => {
         needs('exec');
         mutating(call);
@@ -464,32 +467,32 @@ export function channelHandlers(deps: ChannelDeps) {
         const controller = new AbortController();
         const onOutput = (output: string) =>
           emit({ name: 'exec.output', data: { run: id, output } });
+        const scope = call?.context.authoritySession
+          ? `session:${call.context.authoritySession}`
+          : `app:${app}`;
         const done = (async () => {
-          const first = await running.env.run({
+          const { outcome, violations } = await running.env.run({
             argv: p.argv,
             cwd,
             wallMs,
             signal: controller.signal,
             onOutput,
+            allowed: deps.fence.approvedIn(scope),
           });
-          const tripped = first.violations.paths.length > 0 || first.violations.hosts.length > 0;
-          if (!tripped || first.outcome.aborted) {
-            return { exitCode: first.outcome.code ?? -1, output: first.outcome.output };
-          }
+          const kept = violations.paths.length > 0 || violations.hosts.length > 0;
+          if (!kept || outcome.aborted)
+            return { exitCode: outcome.code ?? -1, output: outcome.output };
           const refused = await violation(call, p.argv.join(' '), {
-            ...(first.violations.paths.length && { paths: first.violations.paths }),
-            ...(first.violations.hosts.length && { hosts: first.violations.hosts }),
+            ...(violations.paths.length && { paths: violations.paths }),
+            ...(violations.hosts.length && { hosts: violations.hosts }),
           });
-          if (refused) throw new Error(refused);
-          deps.fence.approve(app, first.violations.paths, first.violations.hosts);
-          const second = await running.env.runConsented({
-            argv: p.argv,
-            cwd,
-            wallMs,
-            signal: controller.signal,
-            onOutput,
-          });
-          return { exitCode: second.code ?? -1, output: second.output };
+          if (!refused) deps.fence.approve(scope, violations.paths, violations.hosts);
+          const what = [
+            ...violations.paths.map((path) => `writing to ${path}`),
+            ...violations.hosts.map((host) => `reaching ${host}`),
+          ].join(', ');
+          const note = `The sandbox kept this program from ${what}. It ran to its end, so it may have changed files before that. ${refused ?? 'The person allowed this for the later programs: run it again if it still needs it.'}`;
+          return { exitCode: outcome.code ?? -1, output: `${outcome.output}\n\n${note}`.trim() };
         })();
         runs.set(id, { done, controller });
         void done.catch(() => {});

@@ -11,7 +11,8 @@
 // `createRequire` under a name of its own: esbuild does not parse the
 // banner, so a bundled module importing that same name would declare it
 // twice and the file would no longer parse.
-import { cpSync, mkdirSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -45,6 +46,18 @@ const dist = fileURLToPath(new URL('dist/', import.meta.url));
 mkdirSync(`${dist}host`, { recursive: true });
 for (const name of ['app-host.cjs', 'connector-host.cjs', 'iroh-endpoint.cjs']) {
   cpSync(fileURLToPath(new URL(`host/${name}`, import.meta.url)), `${dist}host/${name}`);
+}
+// Hearthscale's Windows sandbox helper, built from `apps/srt-win` into
+// its Cargo target folder, travels beside the bundle; a build without it
+// has a fence that reports the helper missing.
+if (process.platform === 'win32') {
+  const target =
+    process.env.CARGO_TARGET_DIR ?? join(process.env.LOCALAPPDATA, 'hearthscale-srtwin-target');
+  const helper = join(target, 'release', 'srt-win.exe');
+  if (existsSync(helper)) {
+    mkdirSync(`${dist}sandbox`, { recursive: true });
+    cpSync(helper, `${dist}sandbox/srt-win.exe`);
+  }
 }
 cpSync(fileURLToPath(new URL('../../packages/ui/dist/', import.meta.url)), `${dist}ui`, {
   recursive: true,

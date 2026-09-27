@@ -142,6 +142,9 @@ apps/
     shell/       The Tauri shell (tray, dashboard); shell/ui is the pnpm member.
   installer/   The Windows bootstrapper — its own Cargo workspace; `ui` is
                the pnpm member.
+  srt-win/     The Windows sandbox helper — its own Cargo workspace. It runs
+               each fenced process as a sandbox account; `hearthp`'s build
+               copies it beside the bundle.
   api/         Express — the cloud service: sign-in and the account, the
                device directory and link approval, the Marketplace's
                registry, scan, verified builds and catalogue, the enterprise
@@ -173,9 +176,9 @@ have already cost a day. A stale note is worse than none.
 
 ## Commands
 
-**Three workspaces.** pnpm covers `apps/*`, `apps/inference/shell/ui`,
-`apps/installer/ui` and `packages/*`. `apps/inference` and
-`apps/installer` are **separate Cargo workspaces** that no pnpm command
+**Four workspaces.** pnpm covers `apps/*`, `apps/inference/shell/ui`,
+`apps/installer/ui` and `packages/*`. `apps/inference`, `apps/installer`
+and `apps/srt-win` are **separate Cargo workspaces** that no pnpm command
 touches.
 
 ```
@@ -194,7 +197,12 @@ cd apps/inference
 CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-target" cargo check --workspace
 cd apps/installer
 CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-installer-target" cargo check
+cd apps/srt-win
+CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-srtwin-target" cargo build --release
 ```
+
+On Windows the fence needs the sandbox helper: build it before
+`pnpm --filter hearthp build`, which copies it beside the bundle.
 
 The daemon runs inside the Server shell, so a daemon change needs a release
 build of `hearthscale-server` copied into `apps/desktop/resources/inference`

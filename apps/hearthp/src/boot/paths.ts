@@ -21,6 +21,15 @@ export function hostScriptPath(): string {
     : join(dirname(here), '..', '..', 'host', 'app-host.cjs');
 }
 
+/** Hearthscale's Windows sandbox helper, built from `apps/srt-win` and
+ *  copied beside the bundle by the build; the workspace's sources read the
+ *  built bundle's copy. */
+export function sandboxHelperPath(): string {
+  return bundled
+    ? join(dirname(here), 'sandbox', 'srt-win.exe')
+    : join(dirname(here), '..', '..', 'dist', 'sandbox', 'srt-win.exe');
+}
+
 /** The iroh dialer's worker, beside the app host. */
 export function irohWorkerPath(): string {
   return join(dirname(hostScriptPath()), 'iroh-endpoint.cjs');

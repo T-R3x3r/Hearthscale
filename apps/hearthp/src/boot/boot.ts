@@ -287,9 +287,6 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
           }
         }
         await hosts.stop(id, change);
-        // A removed or replaced folder is a new folder under the same path,
-        // which the fence stamps afresh at the next start.
-        if (change === 'removed' || change === 'update') provider.forget(id);
         attachments.endRealmsOf(id);
         attachments.endViewsOf(id);
       },

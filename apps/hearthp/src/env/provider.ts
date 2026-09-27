@@ -46,9 +46,12 @@ export interface RunInEnvironment {
   wallMs: number;
   signal: AbortSignal;
   onOutput?: (output: string) => void;
+  /** What the person allowed the program's scope beyond the app's own
+   *  folders: folders to write and hosts to reach. */
+  allowed: { paths: string[]; hosts: string[] };
 }
 
-/** A sandboxed run's outcome, with what its fence tripped over. */
+/** A sandboxed run's outcome, with what its fence kept it from. */
 export interface RunResult {
   outcome: RunOutcome;
   violations: { paths: string[]; hosts: string[] };
@@ -63,10 +66,8 @@ export interface Environment {
   channel: JsonChannel;
   /** Resolves when the host process has ended, with its exit code. */
   ended: Promise<number | null>;
-  /** One program under the quiet tier of the fence. */
+  /** One program under the fence, run once to its end. */
   run(input: RunInEnvironment): Promise<RunResult>;
-  /** The same program after a violation card widened the app's tier. */
-  runConsented(input: RunInEnvironment): Promise<RunOutcome>;
   /** Asks the host to dispose, then ends the process. */
   stop(reason: string): Promise<void>;
 }
@@ -75,8 +76,4 @@ export interface EnvironmentProvider {
   kind: EnvironmentKind;
   enforces(): Enforcement;
   start(spec: EnvironmentSpec): Promise<Environment>;
-  /** The folders an app's environments were granted are forgotten: a
-   *  folder deleted and made again under the same path carries no grant,
-   *  so the next start stamps it afresh. */
-  forget(app: string): void;
 }

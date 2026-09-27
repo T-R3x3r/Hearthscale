@@ -1,18 +1,20 @@
 /**
  * The `bash` tool: a shell command in the session's working folder,
- * always mutating. It writes the session's read-write roots in either
- * tier of the fence. When the fence is what let the call run, it runs
- * quietly first, and a violation or the wall raises the
- * `sandbox.violation` card before the consented run starts over; a call
- * the level, the judge, the review or the person let run goes straight to
- * the consented tier, still fenced, and a violation there is refused in
- * words. Without a fence, or at Bypass all permissions, the command runs
- * with the person's own access. The answer is the tail of the output with
- * the exit in words; a clipped capture is kept whole as an asset.
+ * always mutating. Under the fence it runs once, to its end, and writes
+ * the session's read-write roots, the app's own data and what the person
+ * allowed in this conversation, and reaches only the hosts the person
+ * allowed in it. What the fence kept it from is found when it ends: at
+ * Supervised a card asks, and a yes allows it for the later commands of
+ * the conversation; the other levels refuse in words. Either way the
+ * answer says what the command was kept from and that it may have changed
+ * files before that. Without a fence, or at Bypass all permissions, the
+ * command runs with the person's own access. The answer is the tail of
+ * the output with the exit in words; a clipped capture is kept whole as
+ * an asset.
  */
+import { join } from 'node:path';
 import type { Content } from '@hearthscale/contract';
-import type { Fence } from '../env/fence.ts';
-import { QUIET_WALL_MS } from '../env/fence.ts';
+import type { Fence, Violations } from '../env/fence.ts';
 import { findBash, run, type RunOutcome } from '../env/runs.ts';
 import {
   outputCap,
@@ -73,6 +75,15 @@ const ON_WINDOWS =
     ? ' The shell is bash on Windows: use bash commands such as rm, cp and ls, not cmd commands such as del or dir, and write Windows paths with forward slashes (C:/Users/…) or in quotes.'
     : '';
 
+/** What the fence kept a command from, and what that means. */
+function keptWords(kept: Violations): string {
+  const what = [
+    ...kept.paths.map((p) => `writing to ${p}`),
+    ...kept.hosts.map((h) => `reaching ${h}`),
+  ].join(', ');
+  return `The sandbox kept this command from ${what}. It ran to its end, so it may have changed files before that.`;
+}
+
 export function bashTool(fence: Fence | null): CoreTool {
   return {
     title: 'Run a command',
@@ -116,81 +127,47 @@ export function bashTool(fence: Fence | null): CoreTool {
         });
         return answer(outcome, command, timeoutS, ctx);
       }
-      const own = ctx.roots.filter((r) => r.mode === 'read-write').map((r) => r.path);
-      // A run the level, the judge, the review or the person let through
-      // reports what the fence refused; a rerun after a card only answers.
-      const consented = async (report: boolean) => {
-        const wrap = await fence.wrap(command, {
-          cwd: ctx.cwd,
-          app: ctx.app,
-          tier: 'consented',
-          own,
-        });
-        const outcome = await run({ ...base, argv: wrap.argv, env: { ...wrap.env, ...SHELL_ENV } });
-        if (!report || outcome.code === 0 || outcome.aborted || outcome.timedOut)
-          return answer(outcome, command, timeoutS, ctx);
-        const tripped = fence.violationsFor(
-          wrap.commandId,
-          outcome.stderr,
-          ctx.cwd,
-          fence.ownOf(ctx.app, 'consented', own),
-        );
-        if (tripped.paths.length === 0 && tripped.hosts.length === 0)
-          return answer(outcome, command, timeoutS, ctx);
-        const verdict = await ctx.violation({
-          ...(tripped.paths.length && { paths: tripped.paths }),
-          ...(tripped.hosts.length && { hosts: tripped.hosts }),
-          stderr: tripped.lines.join('\n'),
-        });
-        const words = verdict.allowed ? '' : verdict.reason;
-        return answer(
-          { ...outcome, output: `${outcome.output}\n\n${words}`.trim() },
-          command,
-          timeoutS,
-          ctx,
-        );
-      };
-      if (ctx.decidedBy !== 'fence') return consented(true);
-
-      const quietWrap = await fence.wrap(command, {
+      const scope = `session:${ctx.context.authoritySession ?? ctx.context.session}`;
+      const allowed = fence.approvedIn(scope);
+      const fenced = await fence.wrap(command, {
         cwd: ctx.cwd,
-        app: ctx.app,
-        tier: 'quiet',
-        own,
+        label: `bash ${ctx.app}`,
+        ...(ctx.onUpdate && { onWait: ctx.onUpdate }),
+        policy: {
+          write: [
+            join(fence.appDataDir, ctx.app),
+            ...ctx.roots.filter((r) => r.mode === 'read-write').map((r) => r.path),
+            ...allowed.paths,
+          ],
+          read: ctx.roots.map((r) => r.path),
+          hosts: allowed.hosts,
+        },
       });
-      const quiet = await run({
-        ...base,
-        argv: quietWrap.argv,
-        env: { ...quietWrap.env, ...SHELL_ENV },
-        wallMs: QUIET_WALL_MS,
-      });
-      if (!quiet.wallTimedOut && !quiet.aborted && quiet.code === 0)
-        return answer(quiet, command, timeoutS, ctx);
-      if (quiet.aborted || quiet.timedOut) return answer(quiet, command, timeoutS, ctx);
-
-      let facts: { paths?: string[]; hosts?: string[]; notPreChecked?: true; stderr?: string };
-      if (quiet.wallTimedOut) {
-        facts = { notPreChecked: true };
-      } else {
-        const violations = fence.violationsFor(
-          quietWrap.commandId,
-          quiet.stderr,
-          ctx.cwd,
-          fence.ownOf(ctx.app, 'quiet', own),
-        );
-        if (violations.paths.length === 0 && violations.hosts.length === 0) {
-          return answer(quiet, command, timeoutS, ctx);
-        }
-        facts = {
-          ...(violations.paths.length && { paths: violations.paths }),
-          ...(violations.hosts.length && { hosts: violations.hosts }),
-          stderr: violations.lines.join('\n'),
-        };
+      let outcome: RunOutcome;
+      try {
+        outcome = await run({ ...base, argv: fenced.argv, env: { ...fenced.env, ...SHELL_ENV } });
+      } finally {
+        await fenced.release();
       }
-      const verdict = await ctx.violation(facts);
-      if (!verdict.allowed) throw new Error(verdict.reason);
-      fence.approve(ctx.app, facts.paths ?? [], facts.hosts ?? []);
-      return consented(false);
+      const kept = fenced.violations(outcome.stderr);
+      if ((kept.paths.length === 0 && kept.hosts.length === 0) || outcome.aborted) {
+        return answer(outcome, command, timeoutS, ctx);
+      }
+      const verdict = await ctx.violation({
+        ...(kept.paths.length && { paths: kept.paths }),
+        ...(kept.hosts.length && { hosts: kept.hosts }),
+        stderr: kept.lines.join('\n'),
+      });
+      if (verdict.allowed) fence.approve(scope, kept.paths, kept.hosts);
+      const then = verdict.allowed
+        ? 'The person allowed this for the rest of the conversation: run the command again if it still needs it.'
+        : verdict.reason;
+      return answer(
+        { ...outcome, output: `${outcome.output}\n\n${keptWords(kept)} ${then}`.trim() },
+        command,
+        timeoutS,
+        ctx,
+      );
     },
   };
 }

@@ -75,7 +75,7 @@ It prints the daemon, the sandbox, the attached windows, the environment, every 
 
 ```text
 daemon http://127.0.0.1:63499: api 2, seq 3009, 0 running
-fence: enforced, keychain blocked, port blocked, Enforced through a dedicated sandbox account, filesystem ACLs and a network fence: a fenced command cannot read the keychain or reach the platform. App backends run inside it.
+fence: enforced, keychain blocked, port blocked, Enforced through sandbox accounts of their own, file permissions and a network fence: a fenced command cannot read the keychain or reach the platform, and each one keeps the folders and hosts it started with. App backends run inside it.
 attachment 439347e4-3966-49b7-aac3-6d2bf43b2150: commands true
 environment process: files true, network true, children true, listen false
 ash@5.1.0: enabled, available

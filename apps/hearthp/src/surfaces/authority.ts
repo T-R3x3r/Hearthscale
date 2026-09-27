@@ -18,7 +18,8 @@ import { LEVEL_LABELS, isPermissionLevel, type LevelStore } from '../authority/l
 import { Refusal, scoped, type Variables } from '../authority/principals.ts';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { Asks } from '../consent/asks.ts';
-import { setupWindowsSandbox, type Fence } from '../env/fence.ts';
+import type { Fence } from '../env/fence.ts';
+import { setupWindowsSandbox } from '../env/fence-windows.ts';
 import type { ModelRegistry } from '../models/registry.ts';
 import type { EventBus } from '../session/bus.ts';
 

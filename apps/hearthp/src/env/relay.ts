@@ -9,13 +9,13 @@
  * exchange. No protocol parser lives here. One local log line names each
  * handle by its id, destination and local port.
  */
-import { lookup } from 'node:dns/promises';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { connect as netConnect, type Socket } from 'node:net';
 import { connect as tlsConnect, type TLSSocket } from 'node:tls';
 import type { ChannelEvent, FetchAnswer, FetchParams } from '@hearthscale/contract';
 import type { LocalLog } from '../boot/log.ts';
+import { allows, resolveAllowed } from './hosts.ts';
 
 /** The most a fetched body may hold. */
 const FETCH_BODY_MAX = 32 * 1024 * 1024;
@@ -36,53 +36,6 @@ interface Handle {
   closed: boolean;
 }
 
-/** Whether an address is loopback, link-local or private. */
-function isPrivateAddress(address: string): boolean {
-  if (address.includes(':')) {
-    const lower = address.toLowerCase();
-    return (
-      lower === '::1' ||
-      lower === '::' ||
-      lower.startsWith('fe80:') ||
-      lower.startsWith('fc') ||
-      lower.startsWith('fd') ||
-      lower.startsWith('::ffff:127.') ||
-      lower.startsWith('::ffff:10.') ||
-      lower.startsWith('::ffff:192.168.') ||
-      lower.startsWith('::ffff:169.254.')
-    );
-  }
-  const [a, b] = address.split('.').map(Number);
-  return (
-    a === 127 ||
-    a === 10 ||
-    a === 0 ||
-    (a === 172 && b! >= 16 && b! <= 31) ||
-    (a === 192 && b === 168) ||
-    (a === 169 && b === 254) ||
-    (a === 100 && b! >= 64 && b! <= 127)
-  );
-}
-
-/** Whether one allowlist entry, `host[:port]` or `*.domain[:port]`,
- *  covers a host and port. */
-function covers(entry: string, host: string, port: number): boolean {
-  const at = entry.lastIndexOf(':');
-  const entryHost = at === -1 ? entry : entry.slice(0, at);
-  const entryPort = at === -1 ? null : Number(entry.slice(at + 1));
-  if (entryPort !== null && entryPort !== port) return false;
-  const h = host.toLowerCase();
-  const e = entryHost.toLowerCase();
-  if (e.startsWith('*.')) return h.endsWith(e.slice(1)) && h.length > e.length - 1;
-  return h === e;
-}
-
-/** Whether the allowlist names the host literally, port aside. */
-function named(host: string, allow: string[]): boolean {
-  const h = host.toLowerCase();
-  return allow.some((entry) => entry.replace(/:\d+$/, '').toLowerCase() === h);
-}
-
 export class Relay {
   private readonly handles = new Map<string, Handle>();
   private next = 1;
@@ -91,25 +44,7 @@ export class Relay {
 
   /** The reason a host is refused for an app, or null. */
   private refusal(host: string, port: number, allow: string[]): string | null {
-    if (!allow.some((entry) => covers(entry, host, port))) {
-      return `${host}:${port} is not a host this app may reach`;
-    }
-    return null;
-  }
-
-  /** Resolves a host and refuses a private or loopback target, unless
-   *  the allowlist names that host itself. */
-  private async resolve(
-    host: string,
-    allow: string[],
-  ): Promise<{ address: string; family: 4 | 6 }> {
-    const found = await lookup(host).catch((e: unknown) => {
-      throw new Error(`${host} does not resolve: ${e instanceof Error ? e.message : String(e)}`);
-    });
-    if (isPrivateAddress(found.address) && !named(host, allow)) {
-      throw new Error(`${host} resolves to a private address, which this app may not reach`);
-    }
-    return { address: found.address, family: found.family as 4 | 6 };
+    return allows(allow, host, port) ? null : `${host}:${port} is not a host this app may reach`;
   }
 
   /** One HTTP request, executed here with the resolved address pinned,
@@ -131,7 +66,7 @@ export class Relay {
       const port = url.port ? Number(url.port) : url.protocol === 'https:' ? 443 : 80;
       const refused = this.refusal(url.hostname, port, allow);
       if (refused) throw new Error(refused);
-      const { address, family } = await this.resolve(url.hostname, allow);
+      const { address, family } = await resolveAllowed(url.hostname, allow);
       const answer = await new Promise<{
         status: number;
         headers: Record<string, string>;
@@ -212,7 +147,7 @@ export class Relay {
   ): Promise<{ conn: string; state: 'plain' | 'tls' }> {
     const refused = this.refusal(target.host, target.port, allow);
     if (refused) throw new Error(refused);
-    const { address, family } = await this.resolve(target.host, allow);
+    const { address, family } = await resolveAllowed(target.host, allow);
     const id = `c${this.next++}`;
     const failed = (e: Error) => new Error(`${target.host}:${target.port}: ${e.message}`);
     // The plain socket dials the pinned address; a TLS stream wraps it

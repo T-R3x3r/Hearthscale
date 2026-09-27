@@ -382,16 +382,17 @@ ${input.argumentsText.slice(0, 1500)}`,
     return answered.run ? { ...answered, widen: outsideRoot(folder, mode) } : answered;
   }
 
-  /** A fenced run tripped over paths or hosts: Supervised asks, and a yes
-   *  widens that app's consented tier, for now or as a durable grant of
-   *  the folder; the other levels refuse in words and never widen it. */
+  /** A fenced run was kept from paths or hosts: Supervised asks, and a
+   *  yes allows them to the later commands of the conversation, or as a
+   *  durable grant of the folder; the other levels refuse in words and
+   *  never widen the fence. */
   async violation(
     input: Pick<
       GateInput,
       'app' | 'session' | 'authoritySession' | 'turn' | 'callId' | 'origin' | 'signal'
     >,
     command: string,
-    facts: { paths?: string[]; hosts?: string[]; notPreChecked?: true; stderr?: string },
+    facts: { paths?: string[]; hosts?: string[]; stderr?: string },
   ): Promise<GateResult> {
     const level = this.levelFor(input.app);
     if (level !== 'manual') {
@@ -480,13 +481,12 @@ ${input.argumentsText.slice(0, 1500)}`,
 /** A fenced run's refusal in words, at a level that never widens the
  *  fence. */
 export function fenceRefusal(
-  facts: { paths?: string[]; hosts?: string[]; notPreChecked?: true },
+  facts: { paths?: string[]; hosts?: string[] },
   level: PermissionLevel,
 ): string {
   const what = [
     ...(facts.paths ?? []).map((p) => `write to ${p}`),
     ...(facts.hosts ?? []).map((h) => `reach ${h}`),
-    ...(facts.notPreChecked ? ['run longer than the fence pre-checks'] : []),
   ].join(', ');
   return `refused: the fenced command tried to ${what}; ${LEVEL_LABELS[level]} never widens the fence`;
 }

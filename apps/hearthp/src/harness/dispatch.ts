@@ -493,7 +493,7 @@ export class Dispatcher {
     const reach = widen ? [widen, ...roots.filter((r) => r.handle !== widen.handle)] : roots;
     const kept: Kept = { wrote: [], read: [], usage: null };
     const cwd = await this.options.roots.ensureWorkspace(invocation.app);
-    const run = this.runOf(invocation, args, context, { reach, cwd, gate, scope, kept });
+    const run = this.runOf(invocation, args, context, { reach, cwd, scope, kept });
     this.running.set(invocation.id, { invocation, chain });
     let settled: Settled;
     try {
@@ -794,7 +794,6 @@ export class Dispatcher {
     at: {
       reach: SessionRoot[];
       cwd: string;
-      gate: Extract<GateResult, { run: true }>;
       scope: TurnScope | null;
       kept: Kept;
     },
@@ -810,7 +809,6 @@ export class Dispatcher {
       contextTokens: scope?.contextTokens ?? OUTSIDE_CONTEXT_TOKENS,
       denyRead: this.options.denyRead,
       app: invocation.app,
-      decidedBy: at.gate.decidedBy,
       level: ladder.levelFor(invocation.app),
       cwd: at.cwd,
       ...(session && {

@@ -12,6 +12,7 @@ full.
 | ------------------------------------ | ------------------------------------------- | --------------------------------------- |
 | Electron (with Chromium and Node.js) | `Hearthscale.exe` and the runtime beside it | MIT; Chromium BSD-3-Clause; Node.js MIT |
 | Tauri                                | `Hearthscale Server.exe`, the installer     | MIT OR Apache-2.0                       |
+| srt-win, the Windows sandbox helper  | `srt-win.exe` beside the platform's bundle  | Apache-2.0                              |
 
 ## Programs the Server downloads on first use
 
@@ -42,7 +43,9 @@ installer.
 | @number0/iroh                                                                               | MIT OR Apache-2.0     |
 | @paper-design/shaders-react                                                                 | Apache-2.0            |
 | @tauri-apps/api                                                                             | Apache-2.0 OR MIT     |
+| @pondwader/socks5-server                                                                    | MIT                   |
 | @tiptap/core, @tiptap/pm, @tiptap/react, @tiptap/starter-kit                                | MIT                   |
+| Ajv, ajv-formats                                                                            | MIT                   |
 | @xterm/xterm, @xterm/addon-fit, @xterm/addon-web-links                                      | MIT                   |
 | DOMPurify                                                                                   | MPL-2.0 OR Apache-2.0 |
 | electron-updater                                                                            | MIT                   |
@@ -52,6 +55,7 @@ installer.
 | input-otp                                                                                   | MIT                   |
 | koffi                                                                                       | MIT                   |
 | Mermaid                                                                                     | MIT                   |
+| proxy-chain                                                                                 | Apache-2.0            |
 | node-pty                                                                                    | MIT                   |
 | ProseMirror (through @tiptap/pm)                                                            | MIT                   |
 | React and React DOM                                                                         | MIT                   |
@@ -76,14 +80,16 @@ installer.
 | node-postgres (pg)                           | MIT        |
 | Zod                                          | MIT        |
 
-## Rust crates in the Server, its shell and the installer
+## Rust crates in the Server, its shell, the installer and the sandbox helper
 
-| Crate                                                                                                                                                                                               | Licence           |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
-| anyhow, base64, bzip2, clap, flate2, fs4, futures-util, hex, iroh, iroh-mdns-address-lookup, keyring, rand, reqwest, serde, serde_json, sha1, sha2, tar, tempfile, unicode-width, ureq, windows-sys | MIT OR Apache-2.0 |
-| axum, crossterm, data-encoding, http-body-util, hyper, hyper-util, inquire, open, ratatui, rfd, tokio, tower-http, tracing, tracing-subscriber, winreg, zip                                         | MIT               |
-| arboard                                                                                                                                                                                             | MIT OR Apache-2.0 |
-| tauri, tauri-plugin-single-instance                                                                                                                                                                 | Apache-2.0 OR MIT |
+| Crate                                                                                                                                                                                               | Licence                   |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| anyhow, base64, bzip2, clap, flate2, fs4, futures-util, hex, iroh, iroh-mdns-address-lookup, keyring, rand, reqwest, serde, serde_json, sha1, sha2, tar, tempfile, unicode-width, ureq, windows-sys | MIT OR Apache-2.0         |
+| axum, crossterm, data-encoding, http-body-util, hyper, hyper-util, inquire, open, ratatui, rfd, tokio, tower-http, tracing, tracing-subscriber, winreg, zip                                         | MIT                       |
+| arboard                                                                                                                                                                                             | MIT OR Apache-2.0         |
+| tauri, tauri-plugin-single-instance                                                                                                                                                                 | Apache-2.0 OR MIT         |
+| windows                                                                                                                                                                                             | MIT OR Apache-2.0         |
+| rusqlite, with SQLite built in                                                                                                                                                                      | MIT; SQLite public domain |
 
 ## Fonts and icons
 
@@ -96,6 +102,13 @@ installer.
 | Simple Icons (vendor logos)  | CC0-1.0; each logo its owner's mark                  |
 
 ## Notices that travel with copied material
+
+### Anthropic
+
+`apps/srt-win` is derived from srt-win of Anthropic's sandbox-runtime,
+Copyright 2025 Anthropic, and is used under the Apache License 2.0, whose text
+is `apps/srt-win/LICENSE`. Its files are modified; each says so in its first
+lines.
 
 ### T3 Tools Inc.
 

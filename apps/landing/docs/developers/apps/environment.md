@@ -29,7 +29,7 @@ environment process: files true, network true, children true, listen false
 | `children`  | A program the backend runs stays inside the same fence.                                       |
 | `listen`    | The backend may open a listening port. No release enforces it, so no manifest may rely on it. |
 
-On Windows the fence is a dedicated sandbox account with filesystem rules and a network fence, provisioned by one elevated step at install; on macOS and Linux it is the operating system's sandbox. A computer where the fence is not set up runs backends unfenced, and the settings page says so.
+On Windows the fence runs each process as a sandbox account of its own, with file permissions and a network fence, provisioned by one elevated step at install; on macOS and Linux it is the operating system's sandbox. A computer where the fence is not set up runs backends unfenced, and the settings page says so.
 
 ## Network
 

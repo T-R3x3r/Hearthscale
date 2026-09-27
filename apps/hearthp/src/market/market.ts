@@ -220,7 +220,7 @@ export class Market {
               throw new Error('market.mismatch: the folder names another entry than the listing');
             }
           },
-          () => this.options.connectors.release(entry.id),
+          () => this.options.connectors.disconnect(entry.id),
         );
         const manifest = parseConnectorManifest(
           JSON.parse(await readFile(join(folder, 'connector.json'), 'utf8')),

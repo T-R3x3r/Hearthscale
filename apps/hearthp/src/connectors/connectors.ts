@@ -463,7 +463,6 @@ export class ConnectorSupervisor {
     await this.saveRegistry();
     for (const ref of Object.values(r.config.envSecrets ?? {})) this.options.secrets.delete(ref);
     this.options.secrets.delete(tokenAccount(id));
-    this.options.provider.forget(id);
     await rm(this.folderOf(id), { recursive: true, force: true });
     await this.options.authority.append(by, { type: 'connector.removed', connector: id });
     this.options.emit({ type: 'connector.changed', connector: id });
@@ -678,13 +677,6 @@ export class ConnectorSupervisor {
       await this.saveRegistry();
     }
     this.setState(id, 'disabled');
-  }
-
-  /** Stops the connector before its folder is replaced: the new folder
-   *  under the same path is stamped afresh at the next start. */
-  async release(id: string): Promise<void> {
-    await this.disconnect(id);
-    this.options.provider.forget(id);
   }
 
   /** Forgets the stored tokens; the next connect reports `needs_auth`. */

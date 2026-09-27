@@ -197,8 +197,6 @@ export interface AskFacts {
   paths?: string[];
   hosts?: string[];
   stderr?: string;
-  /** The quiet run outlived its wall, so nothing was pre-checked. */
-  notPreChecked?: true;
   /** What a backend wants a folder for, on a `root` card it raised. */
   purpose?: string;
   /** On a `root` card: whether it is about a folder or one file. */

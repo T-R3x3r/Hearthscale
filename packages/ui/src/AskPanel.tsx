@@ -111,7 +111,7 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
           {[...(facts.paths ?? []), ...(facts.hosts ?? [])].map((what) => (
             <Data key={what}>{what}</Data>
           ))}
-          {facts.notPreChecked ? ', and it ran longer than the sandbox checks ahead.' : '.'}
+          . It ran to its end, so it may have changed files before that.
         </>
       );
     case 'connector.tools':

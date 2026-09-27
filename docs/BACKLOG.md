@@ -115,10 +115,6 @@ it is missing. Nothing here is scheduled.
   platform's iroh dialer does not, and no surface lists a nearby Server.
 - **A per-session permission level; a level shown per turn in the
   transcript.** The level is the app's, for every conversation of it.
-- **One sandbox account per app on Windows.** Every fenced run shares the
-  one sandbox account, so the denies a command stamps for its own run also
-  bind another app's run for as long as the command lasts. App hosts stamp
-  none and are held to their folders by Node's permission model.
 - **Node under the Windows sandbox account.** A stdio connector runs on the
   platform's own Node inside the fence where the fence can run it; on this
   machine the sandbox account cannot execute Node from the install tree, so
@@ -135,9 +131,6 @@ it is missing. Nothing here is scheduled.
   folder the person picks becomes a grant, the grant a mount, and a new
   mount restarts the host, so the calling body never sees the answer; the
   restarted host lists the mount instead.
-- **The fence's network policy is one per machine.** An app's host and a
-  consented shell run of another app that overlap in time share the hosts
-  the later one stamped, because the sandbox runtime holds one policy.
 - **An optional string property in a tool schema breaks the runtime's
   tool-call JSON.** The Server's llama.cpp build (prism b10709) samples a
   curly or single quote in place of the closing quote of an optional

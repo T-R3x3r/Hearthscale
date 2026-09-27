@@ -10,7 +10,8 @@ import { join } from 'node:path';
 import { readDiscovery } from '../boot/discovery.ts';
 import { LocalLog } from '../boot/log.ts';
 import { platformService } from '../boot/secrets.ts';
-import { Fence, setupWindowsSandbox } from '../env/fence.ts';
+import { Fence } from '../env/fence.ts';
+import { setupWindowsSandbox } from '../env/fence-windows.ts';
 import { denyReadRoots } from '../tools/deny-read.ts';
 import { attach } from './daemon.ts';
 

@@ -29,8 +29,7 @@ import type {
   RunInEnvironment,
   RunResult,
 } from './provider.ts';
-import { QUIET_WALL_MS } from './fence.ts';
-import { run, shellQuote, type RunOutcome } from './runs.ts';
+import { run, shellQuote } from './runs.ts';
 
 /** How long a host has to open its channel. */
 const READY_MS = 15_000;
@@ -138,9 +137,6 @@ function killTree(child: ChildProcess): void {
 }
 
 export class ProcessProvider implements EnvironmentProvider {
-  /** The folders each app's starts granted the fence, by app id. */
-  private readonly granted = new Map<string, Set<string>>();
-
   readonly kind = 'process' as const;
 
   constructor(private readonly options: ProcessProviderOptions) {}
@@ -161,13 +157,6 @@ export class ProcessProvider implements EnvironmentProvider {
     };
   }
 
-  forget(app: string): void {
-    const dirs = this.granted.get(app);
-    if (!dirs) return;
-    this.granted.delete(app);
-    this.options.fence.forget([...dirs]);
-  }
-
   async start(spec: EnvironmentSpec): Promise<Environment> {
     const { fence, log } = this.options;
     const hostPath = spec.host ?? this.options.hostPath;
@@ -186,9 +175,6 @@ export class ProcessProvider implements EnvironmentProvider {
     const real = async (p: string) => realpath(p).catch(() => p);
     const readable = [dirname(hostPath), spec.appDir, spec.appDataDir, ...(spec.readable ?? [])];
     const writable = [spec.appDataDir];
-    const granted = this.granted.get(spec.app) ?? new Set<string>();
-    for (const dir of [spec.appDir, spec.appDataDir, ...(spec.readable ?? [])]) granted.add(dir);
-    this.granted.set(spec.app, granted);
     for (const mount of spec.mounts) {
       readable.push(mount.path);
       if (mount.mode === 'read-write') writable.push(mount.path);
@@ -275,24 +261,38 @@ export class ProcessProvider implements EnvironmentProvider {
       return { child, since, ended };
     };
 
-    // The fence starts the host from the sandbox account's own profile
-    // and forwards no environment, so the host's variables ride inside
-    // the command line it runs.
-    const { child, since, ended } = fence.hostable()
-      ? await fence.startHost(
-          [
-            ...Object.entries(env).map(([key, value]) => `${key}=${shellQuote(value)}`),
-            ...plain.map(shellQuote),
-          ].join(' '),
-          {
-            app: spec.app,
-            read: [dirname(process.execPath), ...readable],
+    // The fence forwards no environment, so the host's variables ride
+    // inside the command line it runs. Its policy is fixed for its life
+    // and ends with it.
+    let launched: Awaited<ReturnType<typeof launchHost>>;
+    if (fence.hostable()) {
+      const fenced = await fence.wrap(
+        [
+          ...Object.entries(env).map(([key, value]) => `${key}=${shellQuote(value)}`),
+          ...plain.map(shellQuote),
+        ].join(' '),
+        {
+          cwd: spec.appDataDir,
+          label: `host ${spec.app}`,
+          host: true,
+          policy: {
             write: writable,
+            read: [dirname(process.execPath), ...readable],
             hosts: spec.network,
           },
-          launchHost,
-        )
-      : await launchHost({ argv: plain, env: {} });
+        },
+      );
+      try {
+        launched = await launchHost({ argv: fenced.argv, env: fenced.env });
+      } catch (e) {
+        await fenced.release();
+        throw e;
+      }
+      void launched.ended.then(() => fenced.release());
+    } else {
+      launched = await launchHost({ argv: plain, env: {} });
+    }
+    const { child, since, ended } = launched;
     const socket = await new Promise<Socket>((resolve, reject) => {
       const s = connect(channelPath, () => resolve(s));
       s.once('error', reject);
@@ -304,24 +304,37 @@ export class ProcessProvider implements EnvironmentProvider {
       socket.destroy();
     });
 
-    // A program writes the app's read-write mounts in either tier.
+    // A program writes the app's own data and read-write mounts, and
+    // reads its package and every mount.
     const own = spec.mounts.filter((m) => m.mode === 'read-write').map((m) => m.path);
-    const runIn = async (
-      input: RunInEnvironment,
-      tier: 'quiet' | 'consented',
-    ): Promise<{ outcome: RunOutcome; commandId: string }> => {
-      const command = input.argv.map(shellQuote).join(' ');
-      const wrapped = await fence.wrap(command, { cwd: input.cwd, app: spec.app, tier, own });
-      const outcome = await run({
-        argv: wrapped.argv,
-        env: wrapped.env,
+    const runIn = async (input: RunInEnvironment): Promise<RunResult> => {
+      const fenced = await fence.wrap(input.argv.map(shellQuote).join(' '), {
         cwd: input.cwd,
-        wallMs: tier === 'quiet' ? Math.min(input.wallMs, QUIET_WALL_MS) : input.wallMs,
-        maxBytes: RUN_OUTPUT_BYTES,
-        signal: input.signal,
-        ...(input.onOutput && { onUpdate: input.onOutput }),
+        label: `exec ${spec.app}`,
+        ...(input.onOutput && { onWait: input.onOutput }),
+        policy: {
+          write: [spec.appDataDir, ...own, ...input.allowed.paths],
+          read: [spec.appDir, ...spec.mounts.map((m) => m.path)],
+          hosts: input.allowed.hosts,
+        },
       });
-      return { outcome, commandId: wrapped.commandId };
+      try {
+        const outcome = await run({
+          argv: fenced.argv,
+          env: fenced.env,
+          cwd: input.cwd,
+          wallMs: input.wallMs,
+          maxBytes: RUN_OUTPUT_BYTES,
+          signal: input.signal,
+          ...(input.onOutput && { onUpdate: input.onOutput }),
+        });
+        const violations = outcome.aborted
+          ? { paths: [], hosts: [] }
+          : fenced.violations(outcome.stderr);
+        return { outcome, violations: { paths: violations.paths, hosts: violations.hosts } };
+      } finally {
+        await fenced.release();
+      }
     };
 
     return {
@@ -331,21 +344,7 @@ export class ProcessProvider implements EnvironmentProvider {
       since,
       channel,
       ended,
-      run: async (input): Promise<RunResult> => {
-        const { outcome, commandId } = await runIn(input, 'quiet');
-        const violations: RunResult['violations'] =
-          outcome.code === 0 || outcome.aborted
-            ? { paths: [], hosts: [] }
-            : fence.violationsFor(
-                commandId,
-                outcome.stderr,
-                input.cwd,
-                fence.ownOf(spec.app, 'quiet', own),
-              );
-        if (outcome.wallTimedOut) violations.paths.push(input.cwd);
-        return { outcome, violations };
-      },
-      runConsented: async (input) => (await runIn(input, 'consented')).outcome,
+      run: runIn,
       stop: async (reason) => {
         if (child.exitCode !== null) return;
         await channel.request('dispose', { reason }, 2_000).catch(() => {});

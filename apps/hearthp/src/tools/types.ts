@@ -7,7 +7,6 @@
 import type {
   CallContext,
   Content,
-  DecisionBy,
   PermissionLevel,
   PrincipalRef,
   SessionRoot,
@@ -47,9 +46,6 @@ export interface ToolRun {
   keepPrevious(path: string): Promise<void>;
   /** The app the call runs for. */
   app: string;
-  /** What let the call run: a body that pre-checks under a fence does so
-   *  only when the fence itself is the decision. */
-  decidedBy: DecisionBy;
   /** The level the call runs at. */
   level: PermissionLevel;
   /** The folder a shell command starts in. */
@@ -60,7 +56,6 @@ export interface ToolRun {
   violation(facts: {
     paths?: string[];
     hosts?: string[];
-    notPreChecked?: true;
     stderr?: string;
   }): Promise<{ allowed: true } | { allowed: false; reason: string }>;
 }
