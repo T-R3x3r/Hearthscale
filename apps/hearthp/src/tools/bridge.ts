@@ -1,12 +1,13 @@
 /**
- * The bridge: the three tools through which an agent reaches every
- * deferred tool, so the `tools` array a model sees stays fixed. Search
- * and describe read the catalogue and never ask; `tool_call` is expanded
- * by the loop into calls on the underlying tools, so this file holds
- * only its definition.
+ * The bridge: the two tools through which an agent reaches every deferred
+ * tool, so the `tools` array a model sees stays fixed. Search reads the
+ * catalogue, never asks, and answers each match's whole definition, so a
+ * found tool can be called at once; `tool_call` is expanded by the loop
+ * into calls on the underlying tools, so this file holds only its
+ * definition.
  */
 import type { Capabilities } from '../capabilities/index.ts';
-import { text, type CoreTool, type ToolRun } from './types.ts';
+import type { CoreTool, ToolRun } from './types.ts';
 
 /** Offers the person a package the calling turn found tools of. */
 export type Suggest = (run: ToolRun, source: string, name: string) => void;
@@ -18,7 +19,7 @@ export function bridgeTools(capabilities: Capabilities, suggest: Suggest): CoreT
       definition: {
         name: 'tool_search',
         description:
-          'Finds tools beyond the ones listed here by what they do: each with its signature and one line, five by default. Call one with tool_call; load its full schema with tool_describe when the signature does not say enough.',
+          "Finds tools beyond the ones listed here by what they do, five by default, and answers each one's whole definition: its description, its input and the type of its result. Call a found tool at once with tool_call.",
         parameters: {
           type: 'object',
           properties: {
@@ -45,34 +46,10 @@ export function bridgeTools(capabilities: Capabilities, suggest: Suggest): CoreT
         const limit = typeof args.limit === 'number' ? args.limit : undefined;
         const answer = capabilities.search(run.app, queries, limit);
         for (const found of answer.suggest) suggest(run, found.source, found.name);
-        return text(answer.text);
-      },
-    },
-    {
-      title: 'Load tools',
-      definition: {
-        name: 'tool_describe',
-        description:
-          'Loads the full schema of tools found with tool_search. Load only what you will call.',
-        parameters: {
-          type: 'object',
-          properties: {
-            names: { type: 'array', items: { type: 'string' }, description: 'The tool names' },
-          },
-          required: ['names'],
-        },
-      },
-      mutating: false,
-      outbound: false,
-      target: () => null,
-      async body(args, run) {
-        const names = Array.isArray(args.names)
-          ? args.names.filter((n): n is string => typeof n === 'string' && n.trim() !== '')
-          : typeof args.names === 'string'
-            ? [args.names]
-            : [];
-        if (names.length === 0) throw new Error('"names" names at least one tool');
-        return text(capabilities.describe(run.app, run.context.session ?? '', names));
+        return {
+          content: [{ kind: 'text', text: answer.text }],
+          structured: { found: answer.found },
+        };
       },
     },
     {

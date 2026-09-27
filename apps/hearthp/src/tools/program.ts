@@ -4,26 +4,13 @@
  * on past its answer. The description of `exec` names the agent's own
  * tools with their signatures, so it stays the same for a conversation.
  */
-import { sampleArguments, signatureOf } from '../capabilities/index.ts';
-import type { Programs } from '../harness/programs.ts';
+import { sampleArguments, signatureOf } from '../capabilities/schema-text.ts';
+import { NOT_FROM_PROGRAMS, type Programs } from '../harness/programs.ts';
 import { numberArg, stringArg, type CoreTool } from './types.ts';
 
 const YIELD_DEFAULT_S = 10;
 const YIELD_MAX_S = 30;
 const OUTPUT_DEFAULT = 10_000;
-
-/** The tools a program never calls: itself, its collection, the question
- *  to the person, the typed end and the bridge, whose tools a program
- *  calls by name. */
-export const NOT_FROM_PROGRAMS = new Set([
-  'exec',
-  'exec_wait',
-  'ask',
-  'finish',
-  'tool_search',
-  'tool_call',
-  'tool_describe',
-]);
 
 export interface ProgramToolDeps {
   programs: Programs;

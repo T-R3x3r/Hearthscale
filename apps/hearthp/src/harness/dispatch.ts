@@ -39,6 +39,7 @@ import { HostLost, type HostSupervisor } from '../apps/hosts.ts';
 import { appTool } from '../apps/tools.ts';
 import type { GrantStore } from '../authority/grants.ts';
 import type { Capabilities } from '../capabilities/index.ts';
+import { declarationOf } from '../capabilities/schema-text.ts';
 import type { ConnectorSupervisor } from '../connectors/connectors.ts';
 import type { Asks } from '../consent/asks.ts';
 import { reviewRuns, unreviewed, type GateResult, type Ladder } from '../consent/ladder.ts';
@@ -432,11 +433,13 @@ export class Dispatcher {
     if (tool.declared) {
       const problem = schemaProblem(tool.definition.parameters, args);
       if (problem) {
+        const definition = declarationOf({
+          ...tool.definition,
+          ...(tool.declared.output && { output: tool.declared.output }),
+        });
         return this.settle(
           invocation,
-          failed(
-            `refused: ${problem}. ${tool.definition.name} takes: ${JSON.stringify(tool.definition.parameters)}`,
-          ),
+          failed(`refused: ${problem}. Its definition as it is now:\n${definition}`),
         );
       }
     }

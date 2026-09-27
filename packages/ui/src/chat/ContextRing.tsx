@@ -3,8 +3,8 @@
  * arc in the muted ink, in the bad hue above nine tenths. A press opens
  * the share used in words, one sentence on compaction, the Compact action
  * and its answer, and behind Details what the summary must keep, the token
- * count, the prompt's layers and tools, what the session spent and the
- * prefix hash.
+ * count, the prompt's layers and tools, the tools the conversation found,
+ * what the session spent and the prefix hash.
  */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { HarnessView } from '@hearthscale/contract';
@@ -161,6 +161,9 @@ export const ContextRing = forwardRef<ContextRingHandle, ContextRingProps>(funct
                   Spent {num(view.spent.tokens)} tokens in {num(view.spent.rounds)} requests
                 </span>
                 <span className="hs-ring-fact">Prefix {view.prefixHash.slice(0, 16)}</span>
+                {view.deferred.found.length > 0 && (
+                  <span className="hs-ring-fact">Found {view.deferred.found.join(', ')}</span>
+                )}
                 {view.layers.map((l) => (
                   <div key={l.name} className="hs-ring-layer">
                     <button

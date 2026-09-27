@@ -18,7 +18,7 @@
     },
     "api": {
       "type": "number",
-      "const": 3
+      "const": 4
     },
     "description": {
       "type": "string",

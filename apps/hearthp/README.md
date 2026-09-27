@@ -45,7 +45,7 @@ src/
                the fence over the sandbox runtime, terminals, git
   tools/       the core tools: read, write, edit, find, grep, bash, exec and
                exec_wait, generate, delegate, and the bridge (tool_search,
-               tool_describe, tool_call)
+               tool_call)
   capabilities/ the catalogue of what apps offer each other: app tools, views
                and skills, connector tools, and what Marketplace listings
                promise; the search and the per-session describes

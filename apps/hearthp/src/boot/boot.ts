@@ -479,7 +479,6 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
           }
         }
         if (event.type === 'session.deleted') {
-          capabilities.forget(event.id);
           for (const running of hosts.list())
             hosts.event(running.app, 'session.deleted', { id: event.id });
         }

@@ -39,6 +39,18 @@ const TICK_MS = 250;
 
 const CORE: PrincipalRef = { kind: 'core' };
 
+/** The tools a program never calls: itself, its collection, the question
+ *  to the person, the typed end and the bridge, whose tools a program
+ *  calls by name. */
+export const NOT_FROM_PROGRAMS = new Set([
+  'exec',
+  'exec_wait',
+  'ask',
+  'finish',
+  'tool_search',
+  'tool_call',
+]);
+
 type Piece =
   | { kind: 'text'; text: string }
   | { kind: 'asset'; asset: string; mediaType: string; name?: string };
@@ -314,6 +326,11 @@ export class Programs {
       throw new Error(`refused: a program makes ${MAX_CALLS} calls at most`);
     }
     cell.calls += 1;
+    if (NOT_FROM_PROGRAMS.has(name)) {
+      throw new Error(
+        `refused: a program cannot call ${name}; it calls a tool by its own name, as tools["<name>"]`,
+      );
+    }
     const args =
       input && typeof input === 'object' && !Array.isArray(input)
         ? (input as Record<string, unknown>)

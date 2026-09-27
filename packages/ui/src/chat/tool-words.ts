@@ -144,8 +144,7 @@ function commandProgram(command: string, depth = 0): string | null {
   return null;
 }
 
-/** The tool a bus call reaches: `tool_call`'s first call, the first tool
- *  `tool_describe` asks about. */
+/** The tool a bus call reaches: `tool_call`'s first call. */
 function targetOf(entry: WorkEntry): { name: string; args: Record<string, unknown> } | null {
   if (entry.name === 'tool_call') {
     const calls = entry.args.calls;
@@ -156,11 +155,6 @@ function targetOf(entry: WorkEntry): { name: string; args: Record<string, unknow
       name: first.name,
       args: args && typeof args === 'object' ? (args as Record<string, unknown>) : {},
     };
-  }
-  if (entry.name === 'tool_describe') {
-    const names = entry.args.names;
-    const name = Array.isArray(names) ? names[0] : null;
-    return typeof name === 'string' ? { name, args: {} } : null;
   }
   return null;
 }
@@ -219,15 +213,7 @@ export function workLabel(
 ): { label: string; mark: WorkMark } {
   const { name, args } = entry;
   const target = targetOf(entry as WorkEntry);
-  if (target) {
-    const inner = workLabel({ name: target.name, args: target.args }, status, ctx);
-    return name === 'tool_describe'
-      ? {
-          label: `${status === 'running' ? 'Reading about' : 'Read about'} ${ctx.tools.get(target.name)?.title ?? 'a tool'}`,
-          mark: inner.mark,
-        }
-      : inner;
-  }
+  if (target) return workLabel({ name: target.name, args: target.args }, status, ctx);
   if (name === 'read' && text(args.root) === MEMORY_ROOT) {
     return {
       label: status === 'running' ? 'Reading your notes' : 'Read your notes',

@@ -179,16 +179,29 @@ interface HeldPrefix {
 }
 
 /** What changed among the bridge tools since the previous turn, one line
- *  per source: what became callable with its signatures, and what can no
- *  longer be called; one plain line for a change of the listing alone. */
-function bridgeChanges(before: Callable[], now: Callable[]): string[] {
+ *  per source: what became callable with its signatures, what changed and
+ *  waits for the person to accept it, and what can no longer be called;
+ *  one plain line for a change of the listing alone. */
+function bridgeChanges(
+  before: Callable[],
+  now: Callable[],
+  waiting: (name: string) => boolean,
+): string[] {
   const gained = now.filter((t) => !before.some((b) => b.name === t.name));
-  const lost = before.filter((t) => !now.some((n) => n.name === t.name));
+  const gone = before.filter((t) => !now.some((n) => n.name === t.name));
+  const held = gone.filter((t) => waiting(t.name));
+  const lost = gone.filter((t) => !waiting(t.name));
   const lines: string[] = [];
   for (const source of new Set(gained.map((t) => t.source))) {
     const tools = gained.filter((t) => t.source === source);
     lines.push(
       `${tools[0]!.sourceName} is now ${tools[0]!.connector ? 'attached' : 'enabled'}: ${tools.map((t) => t.signature).join(', ')}`,
+    );
+  }
+  for (const source of new Set(held.map((t) => t.source))) {
+    const tools = held.filter((t) => t.source === source);
+    lines.push(
+      `${tools[0]!.sourceName} changed ${tools.map((t) => t.name).join(', ')}, which waits for the person to accept the change`,
     );
   }
   for (const source of new Set(lost.map((t) => t.source))) {
@@ -436,7 +449,7 @@ export class TurnRunner {
         tokens: held.prefix.layers.find((l) => l.name === 'deferred')?.tokens ?? 0,
         eager: held.prefix.toolCosts.length,
         deferred: held.deferredCount,
-        loaded: this.options.capabilities.loaded(sessionId),
+        found: foundTools((await this.options.store.entries(sessionId)) ?? []),
       },
       turnBlock: block,
       prefixHash: held.prefix.hash,
@@ -862,7 +875,11 @@ export class TurnRunner {
 
     const facts = this.turnFacts(state, new Date());
     if (memoryChanged) facts.push('Your memory index changed since your previous turn.');
-    if (listingChanged) facts.push(...bridgeChanges(heldBefore.bridge, held.bridge));
+    if (listingChanged) {
+      const waiting = (name: string) =>
+        this.options.capabilities.resolve(state.created.app, name)?.state === 'pending';
+      facts.push(...bridgeChanges(heldBefore.bridge, held.bridge, waiting));
+    }
     let batch: Pending[] | null = null;
     if (resumeTurn === null) {
       this.emitEntry(
@@ -1309,37 +1326,27 @@ export class TurnRunner {
       for (const call of batch) await settle(call);
       return signal.aborted ? 'cancelled' : 'settled';
     }
-    // A describe is a barrier: the calls after it in the message wait
-    // for it, so a schema loaded and a call on it in one message run in
-    // that order.
-    const groups: Pending[][] = [[]];
-    for (const call of batch) {
-      groups.at(-1)!.push(call);
-      if (call.name === 'tool_describe') groups.push([]);
-    }
     // Reads next to each other run together; a writer waits for the calls
     // before it, and the calls after it wait for the writer.
-    for (const group of groups) {
-      let readers: Pending[] = [];
-      for (const call of group) {
-        if (!isWriter(call)) {
-          readers.push(call);
-          continue;
-        }
-        await Promise.all(readers.map(settle));
-        readers = [];
-        await settle(call);
+    let readers: Pending[] = [];
+    for (const call of batch) {
+      if (!isWriter(call)) {
+        readers.push(call);
+        continue;
       }
       await Promise.all(readers.map(settle));
+      readers = [];
+      await settle(call);
     }
+    await Promise.all(readers.map(settle));
     return signal.aborted ? 'cancelled' : 'settled';
   }
 
   /** One call of the batch through the dispatcher. A call through the
    *  bridge is looked up again, so a connector that reconnected or an app
-   *  enabled since the call was prepared counts, and a call against a
-   *  schema the session described before it changed is refused. A call
-   *  whose executor ended without an answer ends the turn. */
+   *  enabled since the call was prepared counts, and the dispatcher checks
+   *  it against the schema as it is now. A call whose executor ended
+   *  without an answer ends the turn. */
   private async runCall(
     sessionId: string,
     state: Loaded,
@@ -1347,7 +1354,7 @@ export class TurnRunner {
     call: Pending,
     signal: AbortSignal,
   ): Promise<void> {
-    const { dispatcher, capabilities } = this.options;
+    const { dispatcher } = this.options;
     const invocation = this.invocationOf(sessionId, state, turnId, call.callId, signal);
     if (signal.aborted) {
       await dispatcher.settle(invocation, skipped());
@@ -1364,19 +1371,6 @@ export class TurnRunner {
         await dispatcher.settle(invocation, failed(now));
         return;
       }
-      const pin = now.capability?.pin;
-      const described = capabilities.describedPin(sessionId, call.name);
-      if (pin && described !== null && described !== pin) {
-        await dispatcher.settle(
-          invocation,
-          failed(
-            `schema.changed: ${call.name} changed since you loaded it; load it again with tool_describe`,
-          ),
-        );
-        return;
-      }
-      // A call checked against the current schema counts as a describe.
-      if (pin) capabilities.markDescribed(sessionId, call.name, pin);
       tool = now;
     }
     const settled = await dispatcher.call(invocation, tool, call.args, call.arguments, call.ask);
@@ -1644,6 +1638,22 @@ function picturesOf(entry: Entry): { asset: string; mediaType: string; name: str
       ? [{ asset: p.asset, mediaType: p.mediaType, name: p.name ?? p.asset }]
       : [],
   );
+}
+
+/** The tools a session's searches found, from the `tool_search` answers
+ *  in its log, each once, in the order found. */
+function foundTools(entries: Entry[]): string[] {
+  const searches = new Set<string>();
+  const found = new Set<string>();
+  for (const entry of entries) {
+    if (entry.type === 'call.prepared' && entry.name === 'tool_search') searches.add(entry.callId);
+    if (entry.type !== 'tool.result' || !searches.has(entry.callId)) continue;
+    const names = entry.structured?.found;
+    if (Array.isArray(names)) {
+      for (const name of names) if (typeof name === 'string') found.add(name);
+    }
+  }
+  return [...found];
 }
 
 /** The text of the newest reply in a session's entries. */

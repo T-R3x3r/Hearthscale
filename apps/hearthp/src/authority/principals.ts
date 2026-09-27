@@ -47,7 +47,6 @@ const STATUS: Record<ErrorCode, 400 | 401 | 403 | 404 | 409 | 503> = {
   'turn-running': 409,
   'call.settled': 409,
   'terminal.bound': 409,
-  'schema.changed': 409,
   'capability.denied': 403,
 };
 

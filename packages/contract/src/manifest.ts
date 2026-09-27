@@ -42,7 +42,6 @@ export const CORE_TOOL_NAMES = [
   'delegate',
   'memory',
   'tool_search',
-  'tool_describe',
   'tool_call',
   'exec',
   'exec_wait',

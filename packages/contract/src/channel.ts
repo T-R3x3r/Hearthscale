@@ -189,8 +189,8 @@ export interface ChannelToCore {
     params: { kind: ModelKind; app?: string };
     result: EffectiveModel;
   };
+  /** The whole definition of each match, as `tool_search` answers it. */
   'capabilities.search': { params: { queries: string[]; limit?: number }; result: string };
-  'capabilities.describe': { params: { names: string[] }; result: string };
   /** One call of another app's offered tool or an attached connector's;
    *  `id` is the host's own, which `capabilities.cancel` names. */
   'capabilities.call': {

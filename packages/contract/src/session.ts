@@ -302,7 +302,6 @@ export const ERROR_CODES = [
   'turn-running',
   'call.settled',
   'terminal.bound',
-  'schema.changed',
   'capability.denied',
 ] as const;
 
@@ -1307,8 +1306,8 @@ export interface HarnessView {
   spent: { tokens: number; rounds: number; reserved: number };
   roots: SessionRoot[];
   /** The deferred tools: the listing's cost, how many tools are eager
-   *  and deferred, and the names this session has loaded. */
-  deferred: { tokens: number; eager: number; deferred: number; loaded: string[] };
+   *  and deferred, and the names the session's searches found. */
+  deferred: { tokens: number; eager: number; deferred: number; found: string[] };
 }
 
 export type EntryType = Entry['type'];

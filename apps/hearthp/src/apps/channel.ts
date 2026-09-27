@@ -832,13 +832,6 @@ export function channelHandlers(deps: ChannelDeps) {
         ).text;
       },
 
-      'capabilities.describe': async (p) => {
-        needs('catalogue');
-        const names = Array.isArray(p.names) ? p.names.filter((n) => typeof n === 'string') : [];
-        if (names.length === 0) throw new Error('"names" names at least one tool');
-        return deps.capabilities.describe(app, `app:${app}`, names);
-      },
-
       // A call made inside a running call runs under it, in its
       // conversation and at its level, and the outer call's time stands
       // still meanwhile; a call the backend makes on its own is a root

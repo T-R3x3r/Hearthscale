@@ -22,6 +22,7 @@ import {
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import { toolPin, type ConnectorSupervisor } from '../connectors/connectors.ts';
 import { tokensOf } from '../session/estimate.ts';
+import { declarationOf, sampleArguments, signatureOf, typeOf } from './schema-text.ts';
 import { rank, type SearchRow } from './search.ts';
 
 /** The most words one search or listing line carries of a description. */
@@ -38,10 +39,12 @@ const LISTING_SHARE = 0.05;
 const LISTING_MAX_TOKENS = 4_000;
 const SCHEMAS_MAX_TOKENS = 1_500;
 
-/** What a search answers: the lines for the model, and the packages to
- *  suggest when every tool it found is in one that is not installed. */
+/** What a search answers: the definitions for the model, the names of
+ *  the tools it can call among them, and the packages to suggest when the
+ *  best match of a query is in one that is not installed. */
 export interface SearchAnswer {
   text: string;
+  found: string[];
   suggest: { source: string; name: string }[];
 }
 
@@ -84,59 +87,6 @@ function firstSentence(text: string): string {
   return sentence.length > LINE_CHARS ? `${sentence.slice(0, LINE_CHARS - 1)}…` : sentence;
 }
 
-type Schema = Record<string, unknown>;
-
-/** A property's type as a signature writes it: `string[]` for an array. */
-function typeOf(schema: Schema): string {
-  const type = Array.isArray(schema.type)
-    ? (schema.type as string[]).join(' | ')
-    : typeof schema.type === 'string'
-      ? schema.type
-      : 'any';
-  if (type === 'array' && schema.items && typeof schema.items === 'object') {
-    return `${typeOf(schema.items as Schema)}[]`;
-  }
-  return type;
-}
-
-/** How a model calls a tool: `name(a: string, b?: number)`; a tool known
- *  only by its summary is its name. */
-export function signatureOf(name: string, parameters: Schema | undefined): string {
-  if (!parameters) return name;
-  const properties = (parameters.properties ?? {}) as Record<string, Schema>;
-  const required = new Set((parameters.required as string[] | undefined) ?? []);
-  const params = Object.entries(properties).map(
-    ([key, schema]) => `${key}${required.has(key) ? '' : '?'}: ${typeOf(schema)}`,
-  );
-  return `${name}(${params.join(', ')})`;
-}
-
-/** A value of a property's type, for a written-out example call. */
-function sampleOf(schema: Schema): unknown {
-  if (Array.isArray(schema.enum) && schema.enum.length > 0) return schema.enum[0];
-  switch (typeOf(schema)) {
-    case 'string':
-      return '…';
-    case 'number':
-    case 'integer':
-      return 1;
-    case 'boolean':
-      return true;
-    case 'object':
-      return {};
-    default:
-      return typeOf(schema).endsWith('[]') ? [] : null;
-  }
-}
-
-/** A tool's required arguments, each with a value of its type, for a
- *  written-out example call. */
-export function sampleArguments(parameters: Schema | undefined): Record<string, unknown> {
-  const properties = (parameters?.properties ?? {}) as Record<string, Schema>;
-  const required = (parameters?.required as string[] | undefined) ?? [];
-  return Object.fromEntries(required.map((name) => [name, sampleOf(properties[name] ?? {})]));
-}
-
 /** One call of a tool in words: its name and its arguments. */
 function exampleCall(entry: CapabilityEntry): string {
   return `For example, call the tool ${entry.name} with the arguments ${JSON.stringify(sampleArguments(entry.parameters))}.`;
@@ -154,10 +104,6 @@ function isCallable(entry: CapabilityEntry): boolean {
 }
 
 export class Capabilities {
-  /** What each session described, by model name → pin, so a call against
-   *  a schema described before it changed is refused. */
-  private readonly described = new Map<string, Map<string, string>>();
-
   constructor(private readonly options: CapabilitiesOptions) {}
 
   /** Every entry, seen from the calling app. */
@@ -294,7 +240,24 @@ export class Capabilities {
   }
 
   private line(entry: CapabilityEntry, callerName: string): string {
-    return `${signatureOf(entry.name, entry.parameters)}: ${firstSentence(entry.description)}${this.status(entry, callerName)}`;
+    const output = entry.output ? ` → ${typeOf(entry.output)}` : '';
+    return `${signatureOf(entry.name, entry.parameters)}${output}: ${firstSentence(entry.description)}${this.status(entry, callerName)}`;
+  }
+
+  /** An entry's whole definition, with its status; one known only by
+   *  its summary is its line. */
+  private definition(entry: CapabilityEntry, callerName: string): string {
+    if (!entry.parameters) return this.line(entry, callerName);
+    const status = this.status(entry, callerName).trim();
+    return [
+      declarationOf({
+        name: entry.name,
+        description: entry.description,
+        parameters: entry.parameters,
+        ...(entry.output && { output: entry.output }),
+      }),
+      ...(status ? [`// ${status.slice(1, -1)}`] : []),
+    ].join('\n');
   }
 
   /** The sources of the catalogue, for a search that matched nothing. */
@@ -307,10 +270,10 @@ export class Capabilities {
       .join(', ')}.`;
   }
 
-  /** A signature and one line each for every query, five by default.
-   *  When the best match of a query is in a package that is not
-   *  installed, the answer says the person can install it, and names the
-   *  package to suggest. */
+  /** The whole definition of each match of every query, five by
+   *  default; a match from a package that is not installed is its summary.
+   *  When the best match of a query is in such a package, the answer says
+   *  the person can install it, and names the package to suggest. */
   search(caller: string, queries: string[], limit = SEARCH_DEFAULT): SearchAnswer {
     const entries = this.entries(caller).filter((e) => e.kind === 'tool');
     const cap = Math.max(1, Math.min(SEARCH_MAX, limit));
@@ -326,75 +289,19 @@ export class Capabilities {
       const best = ranked[0];
       if (best?.state === 'listed') packages.set(best.source, best.sourceName);
     }
-    if (hits.size === 0) return { text: this.sources(entries), suggest: [] };
+    if (hits.size === 0) return { text: this.sources(entries), found: [], suggest: [] };
     const callerName = this.nameOf(caller);
-    const lines = [...hits.values()]
-      .slice(0, cap)
-      .map((e) => this.line(e, callerName))
-      .join('\n');
-    if (packages.size === 0) return { text: lines, suggest: [] };
+    const matches = [...hits.values()].slice(0, cap);
+    const lines = matches.map((e) => this.definition(e, callerName)).join('\n\n');
+    const found = matches.filter(isCallable).map((e) => e.name);
+    if (packages.size === 0) return { text: lines, found, suggest: [] };
     const names = [...packages.values()].join(', ');
     const one = packages.size === 1;
     return {
+      found,
       text: `${lines}\n${names} ${one ? 'is' : 'are'} not installed. The person can install ${one ? 'it' : 'them'} from the suggestion in the chat; call the tool after that.`,
       suggest: [...packages].map(([source, name]) => ({ source, name })),
     };
-  }
-
-  /** The full schemas of installed tools, recorded as described for the
-   *  session; a listing or an unenabled app answers its summary. */
-  describe(caller: string, session: string, names: string[]): string {
-    const entries = this.entries(caller);
-    const callerName = this.nameOf(caller);
-    const held = this.described.get(session) ?? new Map<string, string>();
-    this.described.set(session, held);
-    const out: string[] = [];
-    for (const name of names) {
-      const entry = entries.find((e) => e.name === name);
-      if (!entry) {
-        out.push(`${name}: there is no such tool; search for it with tool_search.`);
-        continue;
-      }
-      if (entry.kind !== 'tool') {
-        out.push(`${name}: a ${entry.kind}, not a tool: ${entry.description}`);
-        continue;
-      }
-      if (!entry.parameters || !entry.pin) {
-        out.push(`${name}${this.status(entry, callerName)}: ${entry.description}`);
-        continue;
-      }
-      held.set(name, entry.pin);
-      out.push(
-        JSON.stringify(
-          {
-            name: entry.name,
-            description: entry.description,
-            parameters: entry.parameters,
-            mutating: entry.mutating,
-            outbound: entry.outbound,
-            ...(this.status(entry, callerName) && {
-              status: this.status(entry, callerName).trim().slice(1, -1),
-            }),
-          },
-          null,
-          1,
-        ),
-      );
-    }
-    return out.join('\n');
-  }
-
-  /** What the session described a name as, or null. */
-  describedPin(session: string, name: string): string | null {
-    return this.described.get(session)?.get(name) ?? null;
-  }
-
-  /** Records a tool as described with its current pin: a call checked
-   *  against the current schema counts as a describe. */
-  markDescribed(session: string, name: string, pin: string): void {
-    const held = this.described.get(session) ?? new Map<string, string>();
-    held.set(name, pin);
-    this.described.set(session, held);
   }
 
   /** The tools the calling app can call now, with their signatures. */
@@ -410,24 +317,15 @@ export class Capabilities {
       }));
   }
 
-  /** The tool definitions the session has loaded, for the harness view. */
-  loaded(session: string): string[] {
-    return [...(this.described.get(session)?.keys() ?? [])];
-  }
-
-  forget(session: string): void {
-    this.described.delete(session);
-  }
-
   /** One entry by the name the model uses. */
   resolve(caller: string, name: string): CapabilityEntry | null {
     return this.entries(caller).find((e) => e.name === name && e.kind === 'tool') ?? null;
   }
 
   /**
-   * The listing layer for a window. When the schemas of every tool the app
-   * can call fit a small budget, they are held whole and need no
-   * describe; otherwise every deferred tool is one line under a budget,
+   * The listing layer for a window. When the definitions of every tool the
+   * app can call fit a small budget, they are held whole; otherwise every
+   * deferred tool is one line with its output type under a budget,
    * grouped by source, degrading to names only and then to per-source
    * counts when it does not fit. Empty with nothing to list.
    */
@@ -439,14 +337,12 @@ export class Capabilities {
     const schemaBudget = Math.min(Math.floor(window * LISTING_SHARE), SCHEMAS_MAX_TOKENS);
     const callable = entries.filter(isCallable);
     const example = exampleCall(callable[0] ?? entries[0]!);
-    const schemas = callable.map((e) =>
-      JSON.stringify({ name: e.name, description: e.description, parameters: e.parameters }),
-    );
-    if (callable.length > 0 && tokensOf(schemas.join('\n')) <= schemaBudget) {
+    const definitions = callable.map((e) => this.definition(e, callerName)).join('\n\n');
+    if (callable.length > 0 && tokensOf(definitions) <= schemaBudget) {
       const others = entries.filter((e) => !isCallable(e));
       const text = [
-        `Tools you call with tool_call; no describe is needed. ${example}`,
-        ...schemas,
+        `Tools you call with tool_call. ${example}`,
+        definitions,
         ...(others.length > 0
           ? [
               'Other tools, not ready to call:',
@@ -456,7 +352,7 @@ export class Capabilities {
       ].join('\n');
       return { text, count: entries.length };
     }
-    const head = `Tools you can find and call through the bridge: search with tool_search, load a schema with tool_describe when you need it, then call with tool_call. ${example}`;
+    const head = `Tools you can find and call through the bridge: tool_search answers each one's whole definition, and tool_call calls it. ${example}`;
     const bySource = new Map<string, CapabilityEntry[]>();
     for (const e of entries) bySource.set(e.source, [...(bySource.get(e.source) ?? []), e]);
     const full = [...bySource].map(([source, rows]) => [

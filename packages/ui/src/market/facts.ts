@@ -52,7 +52,6 @@ const CORE_TOOL_WORDS: Record<CoreToolName, string> = {
   delegate: 'Starts helper conversations',
   memory: 'Keeps notes between conversations',
   tool_search: 'Finds tools of other apps and connectors',
-  tool_describe: 'Loads tools of other apps and connectors',
   tool_call: 'Calls tools of other apps and connectors',
 };
 

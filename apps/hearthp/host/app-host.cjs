@@ -389,8 +389,6 @@ function buildContext(params) {
           queries: Array.isArray(queries) ? queries : [queries],
           ...(limit && { limit }),
         }),
-      describe: (names) =>
-        rpc('capabilities.describe', { names: Array.isArray(names) ? names : [names] }),
       call: async (name, input, options) => {
         const id = `c${nextCapabilityCall++}`;
         const signal = options?.signal;

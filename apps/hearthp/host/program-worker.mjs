@@ -55,6 +55,25 @@ for (const name of tools) {
 }
 vm.setProp(vm.global, 'tools', toolsObject);
 toolsObject.dispose();
+// A name beyond the tools given still reaches the platform, whose answer
+// says why no such tool can be called.
+vm.newFunction('call', (name, input) =>
+  ask({ kind: 'call', name: vm.dump(name), input: vm.dump(input) ?? {} }),
+).consume((fn) => vm.setProp(vm.global, '__call', fn));
+vm.evalCode(
+  `(() => {
+    const call = globalThis.__call;
+    delete globalThis.__call;
+    globalThis.tools = new Proxy(globalThis.tools, {
+      get: (known, name) =>
+        typeof name !== 'string' || name === 'then' || name in known
+          ? known[name]
+          : (input) => call(name, input),
+    });
+  })()`,
+)
+  .unwrap()
+  .dispose();
 
 vm.newFunction('text', (value) => {
   const shown = vm.dump(value);
