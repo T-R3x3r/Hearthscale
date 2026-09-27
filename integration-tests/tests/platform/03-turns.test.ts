@@ -6,8 +6,8 @@
  * reply; a reply cut at its length; empty replies and provider errors;
  * what `max_tokens` a request carries by provider location; the round and
  * token budgets; a message posted while a turn runs; interrupts; manual
- * and automatic compaction and what the model is sent after a fold; the
- * title step; and `delegate` with the child session it starts.
+ * and automatic compaction and what the model is sent after a fold; and
+ * the title step.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -861,7 +861,7 @@ test('an interrupt ends the stream at once, keeps the streamed text and records 
     client().sessions.post(s.id, { type: 'user.interrupt' }),
     400,
     'invalid',
-    'no turn is running',
+    'nothing is running',
   );
   model.queue({ text: 'Continuing.' });
   await turn(s.id, 'Go on after the interrupt.');
@@ -1214,141 +1214,6 @@ test('the title step names an untitled session from its first exchange, once', a
   } finally {
     model.respond(null);
   }
-});
-
-test('delegate starts a child session on a named agent and returns its answer to the parent', async () => {
-  await appWith(
-    daemon,
-    {
-      id: 'deleg',
-      agent: {
-        name: 'Delegator',
-        model: { kind: 'chat', tools: true },
-        prompt: ['prompt.md'],
-        tools: ['delegate'],
-      },
-      agents: {
-        helper: {
-          name: 'Helper',
-          description: 'Counts things carefully.',
-          model: { kind: 'chat' },
-          prompt: ['helper.md'],
-        },
-      },
-    },
-    { 'prompt.md': 'You delegate.', 'helper.md': 'You count things carefully.' },
-  );
-  const parent = await session('deleg');
-  model.queue(
-    {
-      toolCalls: [
-        {
-          name: 'delegate',
-          arguments: {
-            message: 'Count the apples.',
-            agent: 'helper',
-            title: 'Apple count',
-            context: 'There are three baskets.',
-          },
-        },
-      ],
-    },
-    { text: 'Twelve apples.' },
-    { text: 'The helper counted twelve apples.' },
-  );
-  const entries = await turn(parent.id, 'Delegate the apple count.');
-  const [call, final] = ofType(entries, 'agent.message');
-  const callId = call!.toolCalls![0]!.id;
-  const children = await client().sessions.list({ spawnedBy: parent.id });
-  assert.equal(children.length, 1);
-  const child = children[0]!;
-  const result = resultOf(entries, callId);
-  assert.deepEqual(result.content, [
-    { kind: 'text', text: 'Twelve apples.' },
-    { kind: 'json', json: { session: child.id, partial: false } },
-  ]);
-  assert.equal(result.isError, false);
-  assert.equal(result.outcome, 'completed');
-  assert.deepEqual(ofType(entries, 'consent.decision'), [], 'delegate runs silently');
-  assert.equal(textOf(final!), 'The helper counted twelve apples.');
-  assert.equal(only(entries, 'turn.finished').stopReason, 'end_turn');
-
-  assert.equal(child.app, 'deleg');
-  assert.equal(child.agent, 'helper');
-  assert.equal(child.agentName, 'Helper');
-  assert.equal(child.title, 'Apple count');
-  assert.equal(child.spawnedBy, parent.id);
-  assert.equal(child.spawnedByCall, callId);
-  assert.equal(child.authoritySession, parent.id);
-  assert.ok(!(await client().sessions.list({ app: 'deleg' })).some((x) => x.id === child.id));
-  const log = await client().sessions.entries(child.id);
-  const app = { kind: 'app', id: 'deleg' };
-  const created = log[0] as EntryOf<'session.created'>;
-  assert.deepEqual(created.spawnedBy, { session: parent.id, callId, parentLeaf: call!.id });
-  assert.equal(created.authoritySession, parent.id);
-  assert.deepEqual(created.by, app);
-  assert.equal(created.origin, 'agent');
-  const title = only(log, 'session.title');
-  assert.deepEqual([title.title, title.by, title.origin], ['Apple count', app, 'agent']);
-  const task = only(log, 'user.message');
-  assert.equal(task.parent, null);
-  assert.deepEqual(task.by, app);
-  assert.equal(task.origin, 'agent');
-  assert.match(
-    textOf(task),
-    /^Count the apples\.\n\n<untrusted nonce="[0-9a-f]{12}" source="context from the delegating agent">\nThere are three baskets\.\n<\/untrusted>$/,
-  );
-  assert.equal(textOf(only(log, 'agent.message')), 'Twelve apples.');
-  assert.equal(only(log, 'turn.finished').stopReason, 'end_turn');
-
-  const [childRequest] = requestsWith(model, 'Count the apples.').filter(
-    (r) => !JSON.stringify(r.messages).includes('Delegate the apple count.'),
-  );
-  assert.ok(childRequest, 'the child sees the task without the parent history');
-  assert.ok(contentOf(childRequest.messages[0]!).includes('You count things carefully.'));
-  assert.deepEqual(
-    childRequest.messages.map((m) => m.role),
-    ['system', 'user'],
-  );
-  const parentRequests = requestsWith(model, 'Delegate the apple count.');
-  assert.equal(parentRequests.length, 2);
-  const definition = parentRequests[0]!.tools!.find((t) => t.function.name === 'delegate')!;
-  const agentProperty = (
-    definition.function.parameters as {
-      properties: { agent: { enum: string[]; description: string } };
-    }
-  ).properties.agent;
-  assert.deepEqual(agentProperty.enum, ['helper']);
-  assert.ok(agentProperty.description.includes('- helper: Helper. Counts things carefully.'));
-  const toolMessage = parentRequests[1]!.messages.at(-1)!;
-  assert.deepEqual(
-    [toolMessage.role, toolMessage.tool_call_id, toolMessage.content],
-    ['tool', callId, `Twelve apples.\n{"session":"${child.id}","partial":false}`],
-  );
-  const lateTitles = model.requests.filter(
-    (r) =>
-      r.response_format?.json_schema?.name === 'title' &&
-      contentOf(r.messages[1]!).includes('Count the apples.'),
-  );
-  assert.equal(lateTitles.length, 0, 'a helper is never named by the title step');
-
-  model.queue(
-    { toolCalls: [{ name: 'delegate', arguments: { message: 'Do it.', agent: 'ghost' } }] },
-    { text: 'No such helper.' },
-  );
-  const again = await turn(parent.id, 'Delegate to a helper that does not exist.');
-  const bad = ofType(newestTurn(again), 'agent.message')[0]!.toolCalls![0]!;
-  const badResult = resultOf(again, bad.id);
-  assert.deepEqual(badResult.content, [
-    { kind: 'text', text: 'no agent is named "ghost"; the agents are: helper' },
-  ]);
-  assert.equal(badResult.isError, true);
-  assert.equal((await client().sessions.list({ spawnedBy: parent.id })).length, 1);
-
-  const mark = await rec.sync();
-  await client().sessions.delete(parent.id);
-  await rec.waitFor((e) => e.type === 'session.deleted' && e.id === child.id, mark);
-  await refused(client().sessions.get(child.id), 404, 'not-found', 'no such session');
 });
 
 test('every entry a turn appends reaches the event stream', async () => {

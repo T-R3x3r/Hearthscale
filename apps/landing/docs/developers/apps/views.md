@@ -5,7 +5,7 @@ description: Render a tool's result as a small interactive page inside any app's
 
 A view renders a tool's result interactively: a message list, a chart, a picker, inline under the tool call in whichever app's conversation called the tool, in the right panel, or over the conversation. Views follow the [MCP Apps](https://modelcontextprotocol.io/) specification and its `@modelcontextprotocol/ext-apps` library, adapted to the capability bus: the view calls its own app's offered tools, and nothing else.
 
-Ordinary results need no view: text, JSON and assets show in the transcript on their own, and a result stays readable there whether or not its view loads.
+Ordinary results need no view: text, structured results and assets show in the transcript on their own, and a result stays readable there whether or not its view loads.
 
 ## Declare a view
 
@@ -30,7 +30,7 @@ import { App, PostMessageTransport } from '@modelcontextprotocol/ext-apps';
 const app = new App({ name: 'message-list', version: '1.0.0' }, {});
 
 app.ontoolresult = (result) => {
-  const hits = result.structuredContent?.items?.[0]?.hits ?? [];
+  const hits = result.structuredContent?.hits ?? [];
   document.body.innerHTML = hits
     .map(
       (hit) =>
@@ -50,7 +50,7 @@ app.ontoolresult = (result) => {
 await app.connect(new PostMessageTransport(window.parent, window.parent));
 ```
 
-The tool's `json` parts arrive as `structuredContent.items`; its text and assets as `content`.
+The tool's [structured result](/docs/developers/apps/tools#answer-a-useful-result) arrives as `structuredContent`; its text and assets as `content`.
 
 ## Wear the host's look
 

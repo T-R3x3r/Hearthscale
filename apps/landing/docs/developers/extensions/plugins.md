@@ -16,7 +16,7 @@ Start from the [first app](/docs/developers/start/first-app), in a folder named 
   "id": "greeting-tools",
   "name": "Greeting tools",
   "version": "0.1.0",
-  "api": 3,
+  "api": 4,
   "description": "Greeting tools for other apps.",
   "environment": { "kind": "process" },
   "tools": [
@@ -49,11 +49,11 @@ In the plugin folder, run `hearthscale dev .` and answer the card. The plugin is
 
 ## Call it from an app
 
-An enabled plugin is attached to every app with an agent, and an app with an agent that is enabled later is attached to every enabled plugin. The person switches one attachment off under **Plugins** on the app's settings page. An attached app whose agent names `tool_search`, `tool_describe` and `tool_call` reaches the plugin; a call from an app it is not attached to is refused, in words the agent can pass on. In an Ash conversation, ask:
+An enabled plugin is attached to every app with an agent, and an app with an agent that is enabled later is attached to every enabled plugin. The person switches one attachment off under **Plugins** on the app's settings page. An attached app whose agent names `tool_search` and `tool_call` reaches the plugin; a call from an app it is not attached to is refused, in words the agent can pass on. In an Ash conversation, ask:
 
-> Use tool_search to find a tool that composes a greeting, load it with tool_describe, then call it through tool_call to greet Morgan.
+> Use tool_search to find a tool that composes a greeting, then call it through tool_call to greet Morgan.
 
-Ash searches the bus, loads the tool's schema, and calls `greeting-tools_greet`. The transcript shows the call under Ash's own tools; the plugin's backend runs it in its own environment.
+Ash searches the bus, which answers the tool's definition, and calls `greeting-tools_greet`. The transcript shows the call under Ash's own tools; the plugin's backend runs it in its own environment.
 
 :::figure{caption="Ash calling a plugin's offered tool."}
 ![An Ash conversation: tool_search, tool_describe, two searches of the workspace and greeting-tools_greet, then the reply Hello, Morgan!](/docs/images/dev-attach-connector.jpg)

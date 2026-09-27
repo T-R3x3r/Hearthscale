@@ -98,7 +98,7 @@ export interface CreateOptions {
   project?: string;
   startedBy?: PrincipalRef;
   forkedFrom?: { session: string; leaf: string };
-  /** A child: the call that delegated it and the root of its tree. */
+  /** A helper: the `spawn_agent` call that started it and the root of its tree. */
   spawnedBy?: { session: string; callId: string; parentLeaf: string | null };
   authoritySession?: string;
   by: PrincipalRef;

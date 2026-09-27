@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
 import { chatApp } from '../../lib/fixtures.ts';
+import { PLATFORM_API } from '../../../packages/contract/src/index.ts';
 
 let daemon: Daemon;
 let model: ScriptedModel;
@@ -23,7 +24,7 @@ after(async () => {
 test('the daemon answers /hello with its api and instance', async () => {
   const hello = await daemon.client.hello();
   assert.equal(typeof hello.instanceId, 'string');
-  assert.equal(hello.api, 2);
+  assert.equal(hello.api, PLATFORM_API);
 });
 
 test('a linked chat app runs one turn on the chat card', async () => {

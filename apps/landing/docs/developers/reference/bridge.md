@@ -57,4 +57,4 @@ The page cannot navigate away or open windows of its own. See [what a page may l
 
 ## What a view receives
 
-A [view](/docs/developers/apps/views) is not a realm: it runs in a sandboxed frame inside a host, with the MCP Apps `App` as its only bridge. Through it the view receives the tool's input and result, calls its own app's offered tools, reads the conversation's assets by `hearthscale-asset://<id>`, drafts a message into the composer, opens an `https` link, and asks for a display mode it declared. It holds no client and no token.
+A [view](/docs/developers/apps/views) is not a realm: it runs in a sandboxed frame inside a host, with the MCP Apps `App` as its only bridge. Through it the view receives the tool's input and result, with the structured result as `structuredContent`, calls its own app's offered tools, reads the conversation's assets by `hearthscale-asset://<id>`, drafts a message into the composer, opens an `https` link, and asks for a display mode it declared. It holds no client and no token.

@@ -3,7 +3,7 @@
  * is the definition, the consented flags and the schemas, and the body
  * runs in the app's host, bound to the host instance that took the call.
  */
-import type { Manifest, ToolDeclaration } from '@hearthscale/contract';
+import type { Manifest, ToolAnswer, ToolDeclaration } from '@hearthscale/contract';
 import type { CoreTool } from '../tools/types.ts';
 import type { HostSupervisor } from './hosts.ts';
 
@@ -18,6 +18,23 @@ function answerView(
 ): { app: string; id: string } | undefined {
   if (declared === undefined || (named !== undefined && named !== declared)) return undefined;
   return { app, id: declared };
+}
+
+/** What in a host's answer falls outside the closed content union, or
+ *  null when it all fits. */
+function misfit(answer: ToolAnswer): string | null {
+  for (const [i, part] of (answer.content as unknown[]).entries()) {
+    const p = (part ?? {}) as Record<string, unknown>;
+    const fits =
+      (p.kind === 'text' && typeof p.text === 'string') ||
+      (p.kind === 'asset' && typeof p.asset === 'string' && typeof p.mediaType === 'string') ||
+      (p.kind === 'resource_link' && typeof p.uri === 'string');
+    if (!fits) return `content part ${i}, which is not text, an asset or a resource link`;
+  }
+  const structured: unknown = answer.structured;
+  if (structured !== undefined && (typeof structured !== 'object' || !structured || Array.isArray(structured)))
+    return 'a structured result that is not one object';
+  return null;
 }
 
 /** One declared tool of an app, run in that app's host. */
@@ -44,6 +61,8 @@ export function appTool(app: string, declared: ToolDeclaration, hosts: HostSuper
         run.onUpdate,
       );
       if (answer.usage) run.charge(answer.usage);
+      const problem = misfit(answer);
+      if (problem) throw new Error(`refused: ${app} answered ${problem}`);
       const view = answerView(answer.view, declared.view, app);
       return {
         content: answer.content,

@@ -48,7 +48,12 @@ export function schemaProblem(schema: Schema, value: unknown, what = 'the input'
   const validate = validatorOf(schema);
   if (validate(value)) return null;
   const words = (validate.errors ?? []).slice(0, 5).map((error) => {
-    const at = error.instancePath ? `${what}${error.instancePath}` : what;
+    const field = error.instancePath
+      .split('/')
+      .slice(1)
+      .map((part) => part.replace(/~1/g, '/').replace(/~0/g, '~'))
+      .join('.');
+    const at = field ? `the field "${field}" of ${what}` : what;
     const allowed =
       error.keyword === 'additionalProperties'
         ? ` (${String((error.params as { additionalProperty?: unknown }).additionalProperty)})`

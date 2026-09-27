@@ -9,7 +9,7 @@ A tool is a named operation a model can request. Declare it in `app.json` with i
 
 Choose a specific name and description. Explain when the tool should be used and what it answers. Prefer a small operation with a clear result to a tool that takes free-form instructions and does unrelated work.
 
-The names `read`, `write`, `edit`, `find`, `grep`, `bash`, `generate`, `delegate`, `tool_search`, `tool_describe` and `tool_call` belong to Hearthscale's core tools; an app's tool cannot take one. Other apps see an offered tool as `<app id>_<name>`, so that name cannot be a core tool's either.
+The names `read`, `write`, `edit`, `find`, `grep`, `bash`, `bash_wait`, `exec`, `exec_wait`, `generate`, `spawn_agent`, `message_agent`, `wait_agents`, `stop_agent`, `finish`, `ask`, `memory`, `tool_search` and `tool_call` belong to Hearthscale's [core tools](/docs/developers/apps/agent#tools); an app's tool cannot take one. Other apps see an offered tool as `<app id>_<name>`, so that name cannot be a core tool's either.
 
 ## Define the input
 
@@ -26,9 +26,19 @@ The names `read`, `write`, `edit`, `find`, `grep`, `bash`, `generate`, `delegate
 }
 ```
 
-The model sees the schema; the platform does not check the input against it. Check it in the body, and throw a clear error when a field is missing or wrong. Keep string fields required, or put an optional string last: the local runtime's tool-call sampling mishandles an optional string followed by other fields.
+The model sees the schema, and Hearthscale checks every call against it before the body runs. A call that does not fit is refused with what is wrong and the tool's definition as it is now, so the model can fix the call; the body only receives input that fits. Describe each field, since the description is what the model reads. Keep string fields required, or put an optional string last: the local runtime's tool-call sampling mishandles an optional string followed by other fields.
 
-`output` declares the shape of a JSON answer, for a tool whose result a [view](/docs/developers/apps/views) or another app reads.
+`output` is the object schema of the tool's structured result:
+
+```json
+"output": {
+  "type": "object",
+  "properties": { "hits": { "type": "array", "items": { "type": "string" } } },
+  "required": ["hits"]
+}
+```
+
+A tool that declares it answers one object that matches it, and an answer that does not match is refused. The model sees the result's type in the tool's definition, a [program](/docs/developers/apps/agent#programs) reads its fields directly, and a [view](/docs/developers/apps/views) or another app reads the object.
 
 ## Declare effects honestly
 
@@ -72,15 +82,16 @@ Check the signal before slow work and pass it to APIs that take one. Report real
 
 ## Answer a useful result
 
-A body answers text, content, or content with more:
+A body answers text, content, a structured object, or content with more:
 
-| Answer               | What it means                                                                                                                                     |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A string             | Text for the model.                                                                                                                               |
-| `Content[]`          | Parts: `{ kind: 'text', text }`, `{ kind: 'json', json }`, `{ kind: 'asset', asset, mediaType, name? }`, `{ kind: 'resource_link', uri, name? }`. |
-| `{ content, view? }` | Content, and the declared view that renders it.                                                                                                   |
+| Answer                            | What it means                                                                                                           |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| A string                          | Text for the model.                                                                                                     |
+| `Content[]`                       | Parts: `{ kind: 'text', text }`, `{ kind: 'asset', asset, mediaType, name? }`, `{ kind: 'resource_link', uri, name? }`. |
+| An object                         | The structured result alone. The model reads it as JSON.                                                                |
+| `{ content, structured?, view? }` | Content, the structured result beside it, and the declared view that renders it.                                        |
 
-A picture or a file goes into the asset store with `ctx.assets.put` and is answered as an asset part, so the transcript shows it and the model can refer to it. Answer JSON as a `json` part when a view or another app reads it. The transcript keeps the content readable whether or not a view renders it.
+A picture or a file goes into the asset store with `ctx.assets.put` and is answered as an asset part, so the transcript shows it and the model can refer to it. Answer data that a view, a program or another app reads as the structured result, and declare its `output`. A part of another kind, or a structured result that is not one object, is refused. The transcript keeps the content readable whether or not a view renders it.
 
 Throw an error when the operation failed, rather than reporting success because part of it worked. The model reads the message and can react to it. Keep credentials and unrelated private data out of results and logs.
 

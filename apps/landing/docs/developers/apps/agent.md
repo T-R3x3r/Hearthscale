@@ -1,6 +1,6 @@
 ---
 title: Compose the agent
-description: The model an agent needs, its instructions, its tools, its skills and its budget.
+description: The model an agent needs, its instructions, its tools, its skills, its budget and its result.
 ---
 
 An app with an `agent` in its manifest has an assistant. Its conversations run on a model the person has, with the instructions, tools and skills the manifest gives it. Everything about the agent is declared: the backend implements tools, and nothing else about the agent is code.
@@ -42,13 +42,48 @@ Hearthscale builds the prompt in layers: its own rules, then your files, then th
 
 ```json
 "agent": {
-  "tools": ["read", "grep", "greet", "tool_search", "tool_describe", "tool_call"]
+  "tools": ["read", "grep", "greet", "exec", "exec_wait", "tool_search", "tool_call"]
 }
 ```
 
-The core tools Hearthscale implements are `read`, `write`, `edit`, `find`, `grep`, `bash`, `generate`, `delegate`, `tool_search`, `tool_describe` and `tool_call`. The file tools work inside the agent's [roots](/docs/developers/apps/roots); `bash` runs commands in the sandbox; `generate` makes a picture, music, speech or a transcription on the person's models; `delegate` hands a task to a child conversation. The three bridge tools reach the [capability bus](/docs/developers/apps/capabilities): other apps' offered tools and the connectors the person attached.
+The core tools Hearthscale implements:
+
+| Tool                                                        | What it does                                                                                                                                                        |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read`, `write`, `edit`, `find`, `grep`                     | Work with files inside the agent's [roots](/docs/developers/apps/roots).                                                                                            |
+| `bash`, `bash_wait`                                         | Run a command in the sandbox. A command still running after `yield_s` seconds keeps running in the background; `bash_wait` reads it, answers its input or stops it. |
+| `exec`, `exec_wait`                                         | Run a [program](#programs) that calls the agent's tools; `exec_wait` collects one that still runs.                                                                  |
+| `generate`                                                  | Make a picture, music, speech or a transcription on the person's models.                                                                                            |
+| `spawn_agent`, `message_agent`, `wait_agents`, `stop_agent` | Start and steer [helpers](#helpers).                                                                                                                                |
+| `ask`                                                       | Put a [question](#questions) to the person and wait for the answer.                                                                                                 |
+| `tool_search`, `tool_call`                                  | Reach the [capability bus](/docs/developers/apps/capabilities): other apps' offered tools and the connectors the person attached.                                   |
+
+The agent names each one it gets; naming `bash` does not give it `bash_wait`, and naming `exec` does not give it `exec_wait`. The tools the model is offered stay the same for the whole conversation: a tool found on the bus is called through `tool_call` or from a program, never added to the list.
 
 The app's own tools are the names declared under `tools`. See [Build useful tools](/docs/developers/apps/tools).
+
+## Programs {#programs}
+
+With `exec`, the model can write one JavaScript program where it would otherwise make a chain of calls: read twenty files and keep a line of each, or call a search and then call a tool on each hit. The program runs in a bare JavaScript engine, with no Node, no files and no network of its own. It reaches everything through the global `tools`, one async function per tool the agent may call, and answers only what it writes with `text()`:
+
+```javascript
+const hits = await tools.grep({ pattern: 'TODO', path: '.' });
+text(hits.text.split('\n').length + ' lines name TODO');
+```
+
+A tool resolves to `{ text, structured, assets }`, with the fields of its structured result beside them, and a refused or failed call rejects with the reason. Every call a program makes is an ordinary call of that tool: it runs at the app's level, a card it needs asks the person, and it shows in the transcript under the program's row. `picture(assetId)` shows a picture, and `store(key, value)` and `load(key)` keep JSON values between the programs of one conversation.
+
+A program still running after `yield_s` seconds answers with its cell number and keeps running; `exec_wait` collects it, or stops it. A program can run past its turn: a call it makes while no turn runs waits for the next one. It stops at its end, when the person stops it, when the conversation is deleted or the app is disabled, and when Hearthscale stops; it never resumes after a restart. One program has 256 MB of memory, ten minutes, 200 calls and 1 MB of output, and four run in a conversation at once.
+
+## Helpers {#helpers}
+
+With `spawn_agent`, the agent hands a task to a helper: a conversation of its own in this app, which works while the agent goes on. The helper sees only the task and the agent's messages, never the conversation that started it. `spawn_agent` answers the helper's id at once; `wait_agents` waits until helpers end their turns and answers each one's final reply, or its result; `message_agent` sends a helper more words, or interrupts it with them; `stop_agent` closes it.
+
+A helper runs on the default agent, or on a [named agent](#named-agents) when the model names one in `agent`. It gets its agent's tools, except the four that start and steer helpers, so a helper starts none of its own. Four helpers may be open in a conversation at once. A helper's spending counts against the budget of the conversation that started it, and stopping that conversation stops its helpers.
+
+## Questions {#questions}
+
+With `ask`, the agent puts a question to the person on a card and waits for the answer: one of up to four choices it offers, or the person's own words, typed in the composer. The turn goes on with the answer. The card asks at every [permission level](/docs/developers/apps/permissions#levels) and grants nothing; it never expires, and waits until the person answers or stops the turn. In a conversation an app's backend started, where nobody reads the cards, `ask` answers at once that nobody can answer now.
 
 ## Memory
 
@@ -66,7 +101,29 @@ People pick a skill themselves with `/` in the composer. The menu lists the comp
 
 `budget` bounds a conversation and the helper conversations it starts: `tokens`, the most they may spend together, and `rounds`, the most requests to the model. The turn that reaches the budget stops and says so. A conversation another app starts may narrow the budget further, never widen it.
 
-## Named agents
+## Result {#result}
+
+`result` is an object schema: the typed answer a conversation of this agent gives to whoever started it.
+
+```json
+"agents": {
+  "researcher": {
+    "name": "Researcher",
+    "result": {
+      "type": "object",
+      "properties": {
+        "topic": { "type": "string" },
+        "facts": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 5 }
+      },
+      "required": ["topic", "facts"]
+    }
+  }
+}
+```
+
+When a helper's parent or another app's backend starts the conversation, the agent gets the `finish` tool, whose input is this schema; calling it ends the turn with the result. A turn that ends without it is reminded once, and then stops with the reason `no_result`. The starter reads the result from `wait_agents`, or from [`ctx.sessions.wait`](/docs/developers/apps/sessions). A person's own conversation with the agent asks for no result, and an agent never names `finish` in `tools`.
+
+## Named agents {#named-agents}
 
 `agents` declares agents beside the default one, each with the same fields and an optional `description`:
 
@@ -81,7 +138,7 @@ People pick a skill themselves with `/` in the composer. The menu lists the comp
 }
 ```
 
-The default agent's `delegate` tool can hand a task to a named agent: the model picks one by its key, and reads each agent's `name` and `description` to choose, so the description says what the agent is for. Another app that starts a conversation in this app can name one too. Only the default agent files conversations into projects.
+The default agent's `spawn_agent` tool can start a helper on a named agent: the model picks one by its key, and reads each agent's `name` and `description` to choose, so the description says what the agent is for. Another app that starts a conversation in this app can name one too. Only the default agent files conversations into projects.
 
 ## Conversations and projects
 

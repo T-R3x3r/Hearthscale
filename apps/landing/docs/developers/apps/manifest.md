@@ -14,7 +14,7 @@ For completion in your editor, point `$schema` at `https://hearthscale.com/app.s
 | `id`          | yes      | Lowercase letters, digits and dashes, no underscore. Never changes; equals the folder name. |
 | `name`        | yes      | The name people see.                                                                        |
 | `version`     | yes      | Your version string, such as `1.2.0`. A release tag must match it exactly.                  |
-| `api`         | yes      | The app API major the app targets: `3`. A manifest for an earlier major is refused.         |
+| `api`         | yes      | The app API major the app targets: `4`. A manifest for an earlier major is refused.         |
 | `description` | yes      | One or two sentences about the app.                                                         |
 | `icon`        | listing  | `icon.svg`, `icon.png` or a file under `assets/`.                                           |
 | `license`     | listing  | The licence the app is released under, such as `MIT`.                                       |
@@ -44,24 +44,25 @@ See [Environments](/docs/developers/apps/environment).
 
 ## Agents
 
-| Field    | Value                                                                                                             |
-| -------- | ----------------------------------------------------------------------------------------------------------------- |
-| `agent`  | The app's default assistant, drawn in the app's conversations.                                                    |
-| `agents` | Named agents beside it, `{ "<name>": { … } }`, for `delegate` and for sessions another app starts. Needs `agent`. |
+| Field    | Value                                                                                                          |
+| -------- | -------------------------------------------------------------------------------------------------------------- |
+| `agent`  | The app's default assistant, drawn in the app's conversations.                                                 |
+| `agents` | Named agents beside it, `{ "<name>": { … } }`, for helpers and for sessions another app starts. Needs `agent`. |
 
 Each agent block:
 
-| Field        | Value                                                                                                                                                                      |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`       | The agent's name.                                                                                                                                                          |
-| `model`      | What it needs of a model: `kind`, `tools`, `vision`, `recommend`, `sampling`, `reasoning`. See [Compose the agent](/docs/developers/apps/agent).                           |
-| `prompt`     | Files under `prompt/`, in order, that make its instructions.                                                                                                               |
-| `compaction` | `{ focus }`: what a summary of a long conversation must keep.                                                                                                              |
-| `skills`     | Folders of skills it reads, such as `["skills"]`.                                                                                                                          |
-| `tools`      | The tools it gets: core tools by name, and the app's own tools by name. An agent gets no tool it does not name.                                                            |
-| `roots`      | The well-known folders it works in: `home`, `workspace`, `memory`. Naming `memory` also gives it the `memory` tool in a project. See [Roots](/docs/developers/apps/roots). |
-| `budget`     | `{ tokens?, rounds? }`: the most a turn may spend.                                                                                                                         |
-| `projects`   | `true` to let people file the default agent's conversations into projects.                                                                                                 |
+| Field        | Value                                                                                                                                                                                 |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`       | The agent's name.                                                                                                                                                                     |
+| `model`      | What it needs of a model: `kind`, `tools`, `vision`, `recommend`, `sampling`, `reasoning`. See [Compose the agent](/docs/developers/apps/agent).                                      |
+| `prompt`     | Files under `prompt/`, in order, that make its instructions.                                                                                                                          |
+| `compaction` | `{ focus }`: what a summary of a long conversation must keep.                                                                                                                         |
+| `skills`     | Folders of skills it reads, such as `["skills"]`.                                                                                                                                     |
+| `tools`      | The tools it gets: core tools by name, and the app's own tools by name. An agent gets no tool it does not name.                                                                       |
+| `roots`      | The well-known folders it works in: `home`, `workspace`, `memory`. Naming `memory` also gives it the `memory` tool in a project. See [Roots](/docs/developers/apps/roots).            |
+| `budget`     | `{ tokens?, rounds? }`: the most a turn may spend.                                                                                                                                    |
+| `projects`   | `true` to let people file the default agent's conversations into projects.                                                                                                            |
+| `result`     | An object schema: the typed answer a conversation of this agent gives through `finish` when a helper's parent or an app started it. See [Result](/docs/developers/apps/agent#result). |
 
 ## Models the app runs itself
 
@@ -82,8 +83,8 @@ Each agent block:
 | `name`        | 1 to 64 letters, digits, `_` or `-`. Unique in the app; never a core tool's name.                       |
 | `title`       | The label in the transcript.                                                                            |
 | `description` | What the model reads to decide when to call it.                                                         |
-| `input`       | The JSON Schema of its input.                                                                           |
-| `output`      | The JSON Schema of its output, when it answers JSON.                                                    |
+| `input`       | The JSON Schema of its input; every call is checked against it before the body runs.                    |
+| `output`      | The object schema of its structured result; a body that declares it answers one object that matches.    |
 | `mutating`    | `true` if it changes anything.                                                                          |
 | `outbound`    | `true` if it sends data off this computer.                                                              |
 | `timeoutMs`   | How long a call may run, not counting the time a card waits for the person. The default is 120 seconds. |

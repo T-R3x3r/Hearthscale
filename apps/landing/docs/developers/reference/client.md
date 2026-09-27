@@ -30,16 +30,16 @@ const client = connect({ url, token: registered.token });
 
 ## Groups
 
-| Group                                                        | What it reaches                                                                                                                                            |
-| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sessions`                                                   | Create, list, get, entries, post a message or an interrupt, move the leaf, patch, delete, fork, compact, pin, attach a folder or a file, the harness view. |
-| `projects`, `memory`                                         | Projects and their folders; the memory stores.                                                                                                             |
-| `asks`, `grants`, `levels`                                   | The open cards and their answers; every grant; the permission levels.                                                                                      |
-| `apps`, `market`                                             | Installed apps and their state, enable and disable, plugin attachments, dev links; the catalogue and installs.                                             |
-| `connectors`, `capabilities`                                 | Connectors, their tools and attachments; the bus, as an app's agent sees it.                                                                               |
-| `models`, `providers`, `jobs`                                | Cards, roles and completions; providers; jobs.                                                                                                             |
-| `assets`, `fs`, `vcs`, `terminals`                           | Assets; the files, repositories and terminals a window's panel reads, and the composer's file search.                                                      |
-| `skills`, `readers`, `account`, `sandbox`, `tokens`, `views` | Every skill on the machine and the skills one conversation's agent carries; the rest of the surface's routes.                                              |
+| Group                                                        | What it reaches                                                                                                                                                                                    |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sessions`                                                   | Create, list, get, entries, post a message or an interrupt, stop a program or a background command, move the leaf, patch, delete, fork, compact, pin, attach a folder or a file, the harness view. |
+| `projects`, `memory`                                         | Projects and their folders; the memory stores.                                                                                                                                                     |
+| `asks`, `grants`, `levels`                                   | The open cards and their answers; every grant; the permission levels.                                                                                                                              |
+| `apps`, `market`                                             | Installed apps and their state, enable and disable, plugin attachments, dev links; the catalogue and installs.                                                                                     |
+| `connectors`, `capabilities`                                 | Connectors, their tools and attachments; the bus, as an app's agent sees it.                                                                                                                       |
+| `models`, `providers`, `jobs`                                | Cards, roles and completions; providers; jobs.                                                                                                                                                     |
+| `assets`, `fs`, `vcs`, `terminals`                           | Assets; the files, repositories and terminals a window's panel reads, and the composer's file search.                                                                                              |
+| `skills`, `readers`, `account`, `sandbox`, `tokens`, `views` | Every skill on the machine and the skills one conversation's agent carries; the rest of the surface's routes.                                                                                      |
 
 Every method answers the route's JSON or throws a `ClientError` with the daemon's error code, message and status.
 

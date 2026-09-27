@@ -17,7 +17,7 @@ List a namespace in `uses` before you call its part of `ctx`; a namespace you do
 | `notifications`   | `ctx.notify`.                                                                                                                                 |
 | `sessions`        | `ctx.sessions`: the app's own conversations and the ones it started elsewhere.                                                                |
 | `sessions.create` | Conversations in other apps with an agent, under a grant the person can narrow per app; `ctx.projects` and `ctx.models.for(app)` for it.      |
-| `catalogue`       | `ctx.capabilities`: search, describe and call what other apps offer; naming `tool_call` implies it.                                           |
+| `catalogue`       | `ctx.capabilities`: search and call what other apps offer; naming `tool_call` implies it.                                                     |
 | `readers`         | `ctx.readers`: read file formats for every app's `read` tool.                                                                                 |
 | `surface`         | `ctx.surface`: drive a browser tab in the conversation's window from a tool body; see [Surface commands](/docs/developers/reference/surface). |
 
@@ -41,7 +41,7 @@ This needs `roots` in `uses`. The person sees a card asking for a folder and pic
 
 ## The permission levels {#levels}
 
-A call runs at the level of the conversation's app. In a turn, that is the app whose conversation it is; outside a turn, the app the person acts in, such as the page's app or the app hosting a view, or the app whose backend calls. A plugin or a connector on the way brings no level of its own. The person sets one level for every app under **Settings → Permissions**, and can give an app its own on the app's settings page.
+A call runs at the level of the conversation's app. In a turn, that is the app whose conversation it is; outside a turn, the app the person acts in, such as the page's app or the app hosting a view, or the app whose backend calls. A plugin or a connector on the way brings no level of its own. A call a [program](/docs/developers/apps/agent#programs) makes, or a tool body makes through `ctx.capabilities.call`, runs under the call that made it, at the same level and by the same rules as any other call. A [helper](/docs/developers/apps/agent#helpers) is a conversation of the same app, at the same level, and a card it raises shows on the composer of the conversation that started it. The person sets one level for every app under **Settings → Permissions**, and can give an app its own on the app's settings page.
 
 | Level                  | What asks, and what is reviewed                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -76,6 +76,7 @@ Some questions are input only the person can give, so they are asked at every le
 
 - **A folder or a file.** `ctx.roots.request` raises a card with the picker; see [Ask for a folder](#ask-for-a-folder).
 - **Your own questions.** Declare a kind under `contributes.asks`, then call `ctx.ask({ kind, text })` from inside a tool body. The card shows your text and a **Done** button; it widens nothing. Use it for a handoff, such as a sign-in the person completes in a page.
+- **The agent's questions.** An agent that names `ask` puts a question on a card, with up to four choices, and the person answers with one or in their own words. It grants nothing and never expires. See [Questions](/docs/developers/apps/agent#questions).
 
 ## Respect the decision
 

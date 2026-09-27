@@ -132,6 +132,8 @@ test('a session created without a message holds its creation entry and runs noth
     budget: {},
     spent: { tokens: 0, rounds: 0, reserved: 0 },
     roots: [],
+    cells: [],
+    processes: [],
     effective: { card, source: 'role' },
   });
   const entries = await client().sessions.entries(s.id);
@@ -378,7 +380,7 @@ test('the list shows top-level sessions pinned first then by rank, and filters b
         name: 'Lists agent',
         model: { kind: 'chat', tools: true },
         prompt: ['prompt.md'],
-        tools: ['delegate'],
+        tools: ['spawn_agent'],
       },
     },
     { 'prompt.md': 'You are the lists agent.' },
@@ -389,19 +391,19 @@ test('the list shows top-level sessions pinned first then by rank, and filters b
   model.queue(
     {
       toolCalls: [
-        { name: 'delegate', arguments: { message: 'Count the notes.', title: 'Helper count' } },
+        { name: 'spawn_agent', arguments: { task: 'Count the notes.', title: 'Helper count' } },
       ],
     },
+    { text: 'Started.' },
     { text: 'Seven notes.' },
-    { text: 'The helper counted seven.' },
   );
   const d = await client().sessions.create({
     app: 'lists',
-    message: { parts: [{ kind: 'text', text: 'Delegate the count.' }] },
+    message: { parts: [{ kind: 'text', text: 'Hand the count to a helper.' }] },
   });
   const parentEntries = await turnsDone(daemon, d.id);
-  const delegated = ofType(parentEntries, 'agent.message')[0]!;
-  const callId = delegated.toolCalls![0]!.id;
+  const spawned = ofType(parentEntries, 'agent.message')[0]!;
+  const callId = spawned.toolCalls![0]!.id;
   await client().sessions.patch(b.id, { archived: true });
   await client().sessions.patch(c.id, { pinned: true });
   const ids = async (options: Parameters<Daemon['client']['sessions']['list']>[0]) =>
@@ -411,6 +413,7 @@ test('the list shows top-level sessions pinned first then by rank, and filters b
   const helpers = await client().sessions.list({ spawnedBy: d.id });
   assert.equal(helpers.length, 1);
   const helper = helpers[0]!;
+  await turnsDone(daemon, helper.id);
   assert.equal(helper.app, 'lists');
   assert.equal(helper.spawnedBy, d.id);
   assert.equal(helper.spawnedByCall, callId);
@@ -1051,7 +1054,7 @@ test('the harness view is the prompt the next turn sends, layer by layer', async
     );
     assert.ok(h.turnBlock.includes(`Today is ${today} (`));
     assert.deepEqual(h.spent, { tokens: 0, rounds: 0, reserved: 0 });
-    assert.deepEqual(h.deferred, { tokens: 0, eager: 3, deferred: 0, loaded: [] });
+    assert.deepEqual(h.deferred, { tokens: 0, eager: 3, deferred: 0, found: [] });
 
     model.queue({ text: 'The harness is honest.' });
     await exchange(daemon, s.id, 'Check the harness.');

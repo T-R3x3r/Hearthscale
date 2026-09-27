@@ -36,7 +36,11 @@ import {
   until,
 } from '../../lib/attach.ts';
 import { runCli } from '../../lib/cli.ts';
-import type { Entry, ProviderSummary } from '../../../packages/contract/src/index.ts';
+import {
+  PLATFORM_API,
+  type Entry,
+  type ProviderSummary,
+} from '../../../packages/contract/src/index.ts';
 
 const keyring = requireFrom('apps/hearthp')('@napi-rs/keyring') as {
   findCredentials(service: string): { account: string; password: string }[];
@@ -154,7 +158,10 @@ after(async () => {
 });
 
 test('a fresh data root holds its format file, and the discovery file names the daemon without a token', async () => {
-  assert.equal(readFileSync(join(dataRoot, 'format.json'), 'utf8'), '{\n  "api": 2\n}\n');
+  assert.equal(
+    readFileSync(join(dataRoot, 'format.json'), 'utf8'),
+    `{\n  "api": ${PLATFORM_API}\n}\n`,
+  );
   assert.ok(existsSync(join(dataRoot, 'hearthp.lock')), 'the lock is held through a file');
   const discovery = discoveryFile(dataRoot);
   assert.ok(discovery, 'hearthp.json is written at boot');
@@ -163,7 +170,7 @@ test('a fresh data root holds its format file, and the discovery file names the 
     pid: daemon.process.pid,
     port: daemon.port,
     instanceId: hello.instanceId,
-    api: 2,
+    api: PLATFORM_API,
   });
   assert.ok(!discovery.text.includes(bootstrapOf(dataRoot)), 'no bootstrap token in it');
   assert.ok(!discovery.text.includes(daemon.token), 'no attachment token in it');
@@ -184,7 +191,7 @@ test("a second daemon on a busy data root is refused with the holder's words", a
   );
   assert.equal(second.stdout, '', 'it never listened');
   assert.equal(discoveryFile(dataRoot)!.text, before, 'the holder keeps its discovery file');
-  assert.equal((await daemon.client.hello()).api, 2, 'the holder still answers');
+  assert.equal((await daemon.client.hello()).api, PLATFORM_API, 'the holder still answers');
 });
 
 test('what a person set up survives a clean restart', async () => {
@@ -251,7 +258,7 @@ test('what a person set up survives a clean restart', async () => {
     pid: daemon.process.pid,
     port: daemon.port,
     instanceId: hello.instanceId,
-    api: 2,
+    api: PLATFORM_API,
   });
   const refused = await daemon.raw('GET', '/levels', undefined, oldToken);
   assert.equal(refused.status, 401, 'a token of the last boot names nothing');
@@ -661,7 +668,7 @@ test('a folder of another format, or with files and no format, is refused at boo
       name: 'old-format',
       files: { 'format.json': '{"api":1}\n', 'sessions/x.jsonl': '{}\n' },
       message: (root) =>
-        `${root} is a data root of api 1, and this daemon serves api 2. Nothing is migrated: delete it or pick another folder.`,
+        `${root} is a data root of api 1, and this daemon serves api ${PLATFORM_API}. Nothing is migrated: delete it or pick another folder.`,
     },
   ];
   try {

@@ -166,6 +166,10 @@ export class Processes {
     const session = run.context.session;
     const turn = run.context.turn;
     if (!session || !turn) throw new Error('a command runs inside a conversation');
+    const dir = join(this.options.dir, session);
+    await mkdir(dir, { recursive: true });
+    // From the count to the command's registration nothing waits, so
+    // commands started together cannot pass the limit.
     const live = this.live.get(session) ?? new Set<Running>();
     if (live.size >= PER_SESSION) {
       await spec.release();
@@ -173,8 +177,6 @@ export class Processes {
         `refused: ${PER_SESSION} commands already run in this conversation; stop one with bash_wait`,
       );
     }
-    const dir = join(this.options.dir, session);
-    await mkdir(dir, { recursive: true });
     const path = join(dir, `${run.context.call}.log`);
     const child = spawn(spec.argv[0]!, spec.argv.slice(1), {
       cwd: run.cwd,

@@ -18,7 +18,7 @@ import { userInfo } from 'node:os';
 import { join } from 'node:path';
 import { platformService, startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
-import { chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
+import { MANIFEST_API, chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
 import { repo, requireFrom } from '../../lib/repo.ts';
 import { ClientError, connect, register } from '../../../packages/client/src/index.ts';
 import type { Ask, Content, Entry, PlatformEvent } from '../../../packages/contract/src/index.ts';
@@ -28,7 +28,7 @@ let model: ScriptedModel;
 
 // ---- Helpers ---------------------------------------------------------------
 
-const BRIDGE = ['tool_search', 'tool_describe', 'tool_call'];
+const BRIDGE = ['tool_search', 'tool_call'];
 
 /** The refusal a call answered; fails when it succeeded. */
 async function refusal(call: Promise<unknown>): Promise<ClientError> {
@@ -609,7 +609,7 @@ test("the realm calls its own backend's invoke handlers, which run with the app'
     value: {
       params: { words: ['a', 'b'], n: 2 },
       app: { id: 'pages', version: '1.0.0' },
-      api: 3,
+      api: MANIFEST_API,
       same: true,
     },
   });
@@ -1075,7 +1075,7 @@ module.exports = {
       for (const name of ['secrets', 'notify', 'exec', 'capabilities', 'surface', 'readers', 'net', 'projects', 'sessions', 'fs', 'roots']) {
         namespaces[name] = typeof ctx[name];
       }
-      return [{ kind: 'json', json: {
+      return {
         namespaces,
         list: await attempt(() => ctx.sessions.list()),
         create: await attempt(() => ctx.sessions.create({ title: 'From a reading tool' })),
@@ -1083,15 +1083,15 @@ module.exports = {
         ask: await attempt(() => ctx.ask({ kind: 'confirm', text: 'Go on?' })),
         leave: await attempt(() => ctx.fs.read({ root: 'data', path: '../escape.txt' })),
         foreign: await attempt(() => ctx.fs.read({ root: 'folder-00000000', path: 'x.txt' })),
-      } }];
+      };
     },
     async change() {
-      return [{ kind: 'json', json: {
+      return {
         write: await attempt(() => ctx.fs.write({ root: 'data', path: 'note.txt' }, 'from change')),
         read: await attempt(() => ctx.fs.read({ root: 'data', path: 'note.txt' })),
         list: await attempt(() => ctx.fs.list({ root: 'data', path: '' })),
         elsewhere: await attempt(() => ctx.sessions.create({ app: 'chatter' })),
-      } }];
+      };
     },
   },
 };
@@ -1110,9 +1110,7 @@ module.exports = {
   const [look, change] = ofType(entries, 'tool.result');
   assert.ok(look && change);
   assert.equal(look.isError, false);
-  assert.equal(look.content.length, 1);
-  const { list, ...seen } = (look.content[0] as { kind: 'json'; json: Record<string, unknown> })
-    .json;
+  const { list, ...seen } = look.structured!;
   assert.deepEqual(seen, {
     namespaces: {
       secrets: 'undefined',
@@ -1138,17 +1136,12 @@ module.exports = {
     [[session.id, 'narrow']],
     "a backend with sessions lists its app's conversations",
   );
-  assert.deepEqual(change.content, [
-    {
-      kind: 'json',
-      json: {
-        write: { ok: null },
-        read: { ok: 'from change' },
-        list: { ok: { dirs: [], files: ['note.txt'] } },
-        elsewhere: { error: 'capability.denied: the manifest does not use "sessions.create"' },
-      },
-    },
-  ]);
+  assert.deepEqual(change.structured, {
+    write: { ok: null },
+    read: { ok: 'from change' },
+    list: { ok: { dirs: [], files: ['note.txt'] } },
+    elsewhere: { error: 'capability.denied: the manifest does not use "sessions.create"' },
+  });
   assert.equal(
     await readFile(join(daemon.dataRoot, 'app-data', 'narrow', 'note.txt'), 'utf8'),
     'from change',
@@ -1230,10 +1223,8 @@ module.exports = {
     async search(input) {
       const asset = await ctx.assets.put('hit list for ' + input.query, 'text/plain', 'hits.txt');
       return {
-        content: [
-          { kind: 'json', json: { hits: ['first ' + input.query, 'second ' + input.query] } },
-          { kind: 'asset', asset, mediaType: 'text/plain', name: 'hits.txt' },
-        ],
+        content: [{ kind: 'asset', asset, mediaType: 'text/plain', name: 'hits.txt' }],
+        structured: { hits: ['first ' + input.query, 'second ' + input.query] },
         view: 'hits',
       };
     },
@@ -1400,22 +1391,29 @@ test('a window hosts a view for one tool result, and the view calls only what it
 
   const called = await daemon.client.views.call(hosted.instance, 'search', { query: 'more' }, null);
   assert.equal(called.isError, false);
-  assert.deepEqual(called.content[0], {
-    kind: 'json',
-    json: { hits: ['first more', 'second more'] },
-  });
-  const logged = ofType(await daemon.client.sessions.entries(session), 'app.entry');
-  assert.equal(logged.length, 1);
-  assert.equal(logged[0]!.app, 'viewer');
-  assert.equal(logged[0]!.kind, 'view.call');
-  assert.deepEqual(logged[0]!.data, {
-    name: 'search',
-    input: { query: 'more' },
-    content: called.content,
-    isError: false,
-  });
-  assert.deepEqual(logged[0]!.by, { kind: 'view', id: 'viewer', host: 'inbox' });
-  assert.equal(logged[0]!.origin, 'view');
+  assert.deepEqual(called.structured, { hits: ['first more', 'second more'] });
+  const viewCalls = async () =>
+    ofType(await daemon.client.sessions.entries(session), 'call.prepared').filter(
+      (p) => p.under === result.callId,
+    );
+  const [viewCall] = await viewCalls();
+  assert.ok(viewCall, 'the call is recorded under the result the view renders');
+  assert.deepEqual(
+    [viewCall.name, viewCall.arguments, viewCall.context.origin],
+    ['viewer_search', '{"query":"more"}', 'view'],
+  );
+  assert.deepEqual(viewCall.context.chain, [
+    { kind: 'app', id: 'inbox' },
+    { kind: 'view', id: 'viewer', host: 'inbox' },
+    { kind: 'app', id: 'viewer' },
+  ]);
+  const answered = ofType(await daemon.client.sessions.entries(session), 'tool.result').find(
+    (r) => r.callId === viewCall.callId,
+  )!;
+  assert.deepEqual(
+    [answered.under, answered.content, answered.isError],
+    [result.callId, called.content, false],
+  );
 
   const unclicked = await refusal(
     daemon.client.views.call(hosted.instance, 'send', { to: 'Morgan', text: 'Thanks!' }, null),
@@ -1451,11 +1449,7 @@ test('a window hosts a view for one tool result, and the view calls only what it
   } finally {
     await second.client.detach(second.id);
   }
-  assert.equal(
-    ofType(await daemon.client.sessions.entries(session), 'app.entry').length,
-    1,
-    'the refused calls are not logged',
-  );
+  assert.equal((await viewCalls()).length, 1, 'the refused calls are not logged');
 });
 
 test('a click inside a view that changes something asks at Supervised, naming the tool and quoting the label', async () => {
@@ -1481,12 +1475,14 @@ test('a click inside a view that changes something asks at Supervised, naming th
   assert.deepEqual(card.principal, { kind: 'app', id: 'inbox' });
   assert.deepEqual(card.chain, [
     { kind: 'app', id: 'inbox' },
+    { kind: 'view', id: 'viewer', host: 'inbox' },
     { kind: 'app', id: 'viewer' },
   ]);
   assert.deepEqual(card.facts, {
     tool: 'viewer_send',
     title: 'Send a reply',
     source: 'viewer',
+    sourceName: 'Viewer',
     arguments: '{"to":"Morgan","text":"Thanks!"}',
     label: 'Send thanks',
   });
@@ -1519,16 +1515,17 @@ test('a click inside a view that changes something asks at Supervised, naming th
     content: [{ kind: 'text', text: 'The person did not allow this call.' }],
     isError: true,
   });
-  const logged = ofType(await daemon.client.sessions.entries(session), 'app.entry');
+  const log = await daemon.client.sessions.entries(session);
+  const underResult = new Set(
+    ofType(log, 'call.prepared')
+      .filter((p) => p.under === result.callId && p.name === 'viewer_send')
+      .map((p) => p.callId),
+  );
   assert.deepEqual(
-    logged.map((e) => [
-      (e.data as { name: string }).name,
-      (e.data as { isError: boolean }).isError,
-    ]),
-    [
-      ['send', false],
-      ['send', true],
-    ],
+    ofType(log, 'tool.result')
+      .filter((r) => underResult.has(r.callId))
+      .map((r) => r.isError),
+    [false, true],
   );
 
   await daemon.client.levels.set('inbox', 'skip');
@@ -1641,7 +1638,7 @@ test("an app's own tool renders through the view it names in its own conversatio
       },
       {
         'views/grid.js': 'export {};\n',
-        'backend.js': `module.exports = { tools: { show() { return { content: [{ kind: 'json', json: { pictures: 3 } }], view: 'grid' }; } } };\n`,
+        'backend.js': `module.exports = { tools: { show() { return { content: [], structured: { pictures: 3 }, view: 'grid' }; } } };\n`,
       },
     ),
   );
@@ -1649,7 +1646,7 @@ test("an app's own tool renders through the view it names in its own conversatio
   model.queue({ toolCalls: [{ name: 'show', arguments: {} }] }, { text: 'Shown.' });
   const entries = await turn(session.id, 'Show the pictures.', 1);
   const result = ofType(entries, 'tool.result')[0]!;
-  assert.deepEqual(result.content, [{ kind: 'json', json: { pictures: 3 } }]);
+  assert.deepEqual(result.structured, { pictures: 3 });
   assert.deepEqual(result.view, { app: 'gallery', id: 'grid' });
 });
 

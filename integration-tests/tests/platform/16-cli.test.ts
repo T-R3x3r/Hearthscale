@@ -17,14 +17,15 @@ import { tmpdir } from 'node:os';
 import { createHash, randomBytes } from 'node:crypto';
 import { startDaemon, startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
-import { chatApp, writeApp } from '../../lib/fixtures.ts';
+import { MANIFEST_API, chatApp, writeApp } from '../../lib/fixtures.ts';
 import { requireFrom } from '../../lib/repo.ts';
 import { authorityFile, discoveryFile, exited, until } from '../../lib/attach.ts';
 import { runCli, startCli, type CliResult } from '../../lib/cli.ts';
-import type {
-  AuthorityEntry,
-  ModelKind,
-  ModelsAnswer,
+import {
+  PLATFORM_API,
+  type AuthorityEntry,
+  type ModelKind,
+  type ModelsAnswer,
 } from '../../../packages/contract/src/index.ts';
 
 const fflate = requireFrom('apps/hearthp')('fflate') as {
@@ -155,7 +156,7 @@ test('doctor prints the daemon and what it holds, in the documented lines', asyn
   const environment = hello.environments[0]!;
   const e = environment.enforces;
   const expected = [
-    `daemon ${daemon.url}: api 2, seq ${hello.seq}, 0 running`,
+    `daemon ${daemon.url}: api ${PLATFORM_API}, seq ${hello.seq}, 0 running`,
     `fence: enforced, keychain blocked, port blocked, ${hello.sandbox.status}`,
     `attachment ${daemon.surfaceId}: commands true`,
     `attachment ${id}: commands false`,
@@ -599,7 +600,7 @@ test('dev stops at an invalid app.json with the reason, as the workflow page say
     );
     assert.equal(
       running.stderr(),
-      'app.json: "api" must be 3; an app built for an earlier api is refused and has to be rebuilt\n',
+      `app.json: "api" must be ${MANIFEST_API}; an app built for an earlier api is refused and has to be rebuilt\n`,
     );
     const code = await exited(running.child, 15_000).catch(() => 'still running');
     assert.equal(code, 1, 'the command stops');
@@ -750,7 +751,7 @@ test('pack refuses what does not pack, in words', async () => {
       id,
       name: id,
       version,
-      api: 3,
+      api: MANIFEST_API,
       description: `The ${id} app.`,
       contributes: { main: { kind: 'own', title: id } },
       ...extra,
@@ -780,7 +781,7 @@ test('pack refuses what does not pack, in words', async () => {
   assert.equal(old.code, 1);
   assert.equal(
     old.stderr,
-    'app.json: "api" must be 3; an app built for an earlier api is refused and has to be rebuilt\n',
+    `app.json: "api" must be ${MANIFEST_API}; an app built for an earlier api is refused and has to be rebuilt\n`,
   );
 
   const iconless = await write('iconless', {
@@ -886,7 +887,7 @@ test('pack packs a theme, a connector and a folder of packages under one tag', a
       id: 'notes',
       name: 'Notes',
       version: '3.0.0',
-      api: 3,
+      api: MANIFEST_API,
       description: 'Notes.',
       contributes: { main: { kind: 'own', title: 'Notes' } },
     }),

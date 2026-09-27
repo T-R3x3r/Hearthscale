@@ -220,10 +220,10 @@ export interface AppContext {
   /** With `catalogue`: the bus. A search reads the catalogue, never
    *  asks, and answers the whole definition of each match; a call runs
    *  another app's offered tool or an attached connector's tool, with this
-   *  app as the caller. A call made inside a
-   *  tool body runs under that call, in its conversation and at its
-   *  level, and ends with it; the signal cancels it earlier. A refused or
-   *  failed call rejects with the words. */
+   *  app as the caller. A call made inside a tool body runs under that
+   *  call, in its conversation and at its level, and ends with it; the
+   *  signal cancels it earlier. A refused or failed call rejects with the
+   *  words. */
   capabilities?: {
     search(queries: string | string[], limit?: number): Promise<string>;
     call(

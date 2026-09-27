@@ -27,6 +27,8 @@ Open the [Terminal panel](/docs/app/use/panels#terminal) with **Ctrl+backtick** 
 
 The agent's own commands run in Bash: on Windows, the Bash that comes with Git for Windows, so Git must be installed there. The terminal panel runs PowerShell on Windows and your login shell on macOS and Linux.
 
+A long command of the agent's, such as a test run or a development server, keeps running in the background after a few seconds. The transcript shows it as **Running in the background**, the agent reads its output while it works, and **Stop** on its row ends it with everything it started. See [Work that goes on beside the reply](/docs/app/use/composer#helpers).
+
 ## Keep the scope clear
 
 Ask for one change at a time when you can. Review the diff and the command output before you commit. Regenerating a reply does not undo work already written to disk.

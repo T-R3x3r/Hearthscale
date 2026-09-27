@@ -54,4 +54,4 @@ When the app is disabled or updated, its process gets a moment to stop: `ctx.sig
 
 ## API versions
 
-`api` in the manifest is the app API major the app was built for. This release is API **3**. A manifest built for an earlier major is refused wherever it is read, with the words that it has to be rebuilt.
+`api` in the manifest is the app API major the app was built for. This release is API **4**. A manifest built for an earlier major is refused wherever it is read, with the words that it has to be rebuilt.

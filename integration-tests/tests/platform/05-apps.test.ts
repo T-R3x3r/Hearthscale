@@ -15,9 +15,15 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { CLOSED_URL, startDaemon, startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
-import { chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
+import { MANIFEST_API, chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
 import { ClientError } from '../../../packages/client/src/index.ts';
-import type { AppRecord, Ask, Entry, PlatformEvent } from '../../../packages/contract/src/index.ts';
+import {
+  PLATFORM_API,
+  type AppRecord,
+  type Ask,
+  type Entry,
+  type PlatformEvent,
+} from '../../../packages/contract/src/index.ts';
 
 let daemon: Daemon;
 let model: ScriptedModel;
@@ -49,7 +55,7 @@ const GREET_BACKEND = `'use strict';
 module.exports = { tools: { greet(input) { return 'Hello, ' + input.name + '!'; } } };
 `;
 
-const BRIDGE = ['tool_search', 'tool_describe', 'tool_call'];
+const BRIDGE = ['tool_search', 'tool_call'];
 
 /** The refusal a call answered; fails when it succeeded. */
 async function refusal(call: Promise<unknown>): Promise<ClientError> {
@@ -215,7 +221,7 @@ test('linking a folder raises the app.dev card, and the yes links it enabled wit
   ]);
   assert.deepEqual(record.attachedTo, []);
   assert.equal(record.manifest.name, 'Linked app');
-  assert.equal(record.manifest.api, 3);
+  assert.equal(record.manifest.api, MANIFEST_API);
   assert.deepEqual(await daemon.client.apps.get('linked'), record);
 
   const acts = await actsSince(mark);
@@ -330,14 +336,13 @@ test('a manifest the daemon cannot accept is refused with the problems it names'
     },
     {
       folder: 'new-api',
-      manifest: { ...base, id: 'new-api', api: 4 },
-      message: 'this app needs a newer Hearthscale (api 4); update Hearthscale',
+      manifest: { ...base, id: 'new-api', api: MANIFEST_API + 1 },
+      message: `this app needs a newer Hearthscale (api ${MANIFEST_API + 1}); update Hearthscale`,
     },
     {
       folder: 'text-api',
-      manifest: { ...base, id: 'text-api', api: '3' },
-      message:
-        'app.json: "api" must be 3; an app built for an earlier api is refused and has to be rebuilt',
+      manifest: { ...base, id: 'text-api', api: String(MANIFEST_API) },
+      message: `app.json: "api" must be ${MANIFEST_API}; an app built for an earlier api is refused and has to be rebuilt`,
     },
     {
       folder: 'no-env',
@@ -394,7 +399,10 @@ test('a manifest the daemon cannot accept is refused with the problems it names'
   for (const { folder, manifest, message } of cases) {
     const dir = join(daemon.scratch, 'refused', folder);
     await mkdir(dir, { recursive: true });
-    await writeFile(join(dir, 'app.json'), JSON.stringify({ api: 3, ...manifest }, null, 2));
+    await writeFile(
+      join(dir, 'app.json'),
+      JSON.stringify({ api: MANIFEST_API, ...manifest }, null, 2),
+    );
     const refused = await linkRefused(daemon, dir);
     assert.equal(refused.status, 403, folder);
     assert.equal(refused.code, 'refused', folder);
@@ -476,7 +484,7 @@ test('a folder that appears in the apps folder is found, and enabling it accepts
       id: 'found-app',
       name: 'Found app',
       version: '3.0.0',
-      api: 3,
+      api: MANIFEST_API,
       description: 'Placed in the apps folder.',
       agent: { name: 'Finder', model: { kind: 'chat', tools: true }, roots: ['workspace'] },
       uses: ['notifications'],
@@ -529,7 +537,7 @@ test('a folder whose manifest does not read is listed in error with the reason, 
       id: 'right-id',
       name: 'Misplaced',
       version: '1.0.0',
-      api: 3,
+      api: MANIFEST_API,
       description: 'Its folder carries another name.',
     }),
   });
@@ -545,7 +553,7 @@ test('a folder whose manifest does not read is listed in error with the reason, 
     id: 'broken-app',
     name: 'broken-app',
     version: '0.0.0',
-    api: 3,
+    api: MANIFEST_API,
     description: 'This folder holds no readable app.json.',
   });
   const enable = await refusal(daemon.client.apps.enable('broken-app'));
@@ -684,16 +692,23 @@ test('a plugin is attached to every app with an agent; detaching takes its tools
   const offered = await daemon.client.sessions.harness(before.id);
   const listing = offered.layers.find((l) => l.name === 'deferred');
   assert.ok(listing, 'a bridged agent gets the listing layer');
-  assert.ok(listing.text.startsWith('Tools you call with tool_call; no describe is needed.'));
+  assert.ok(
+    listing.text.startsWith(
+      'Tools you call with tool_call. For example, call the tool greeter_greet with the arguments {"name":"…"}.',
+    ),
+    listing.text,
+  );
   assert.ok(
     listing.text.includes(
-      JSON.stringify({
-        name: 'greeter_greet',
-        description: GREET_TOOL.description,
-        parameters: GREET_TOOL.input,
-      }),
+      [
+        '// Composes a greeting for a name.',
+        'greeter_greet(input: {',
+        '  // The name to greet.',
+        '  name: string;',
+        '})',
+      ].join('\n'),
     ),
-    'the offered tool is listed as <plugin>_<tool> with its schema',
+    'the offered tool is listed as <plugin>_<tool> with its definition',
   );
   assert.deepEqual(
     offered.tools.map((t) => t.name),
@@ -911,7 +926,7 @@ module.exports = {
     async stash() {
       await ctx.store.set('kept', 42);
       const asset = await ctx.assets.put('left behind by ' + ctx.app.id, 'text/plain', 'note.txt');
-      return [{ kind: 'json', json: { asset } }];
+      return { asset };
     },
   },
 };
@@ -922,7 +937,7 @@ function stashManifest(id: string, name: string): Record<string, unknown> {
     id,
     name,
     version: '1.0.0',
-    api: 3,
+    api: MANIFEST_API,
     description: 'An app that is removed.',
     environment: { kind: 'process' },
     agent: { name, model: { kind: 'chat', tools: true } },
@@ -981,7 +996,7 @@ test('removing an installed app deletes its folder, drops its grants, detaches i
   await daemon.client.apps.enable('doomed');
   await chatApp(daemon, 'survivor');
   const stashed = await daemon.client.capabilities.call('doomed', 'doomed_stash', {});
-  const asset = (stashed[0] as { kind: 'json'; json: { asset: string } }).json.asset;
+  const asset = stashed.structured?.asset as string;
   const bytes = await daemon.client.assets.bytes(asset, new AbortController().signal);
   assert.equal(Buffer.from(bytes).toString('utf8'), 'left behind by doomed');
   const appData = join(daemon.dataRoot, 'app-data', 'doomed');
@@ -1110,7 +1125,7 @@ test('an app environment answers its kind, what it enforces, its mounts and its 
 let ctx;
 module.exports = {
   activate(context) { ctx = context; },
-  tools: { mounts() { return [{ kind: 'json', json: ctx.mounts }]; } },
+  tools: { mounts() { return { mounts: ctx.mounts }; } },
 };
 `,
     },
@@ -1131,7 +1146,7 @@ module.exports = {
   });
 
   const first = await daemon.client.capabilities.call('mounted', 'mounted_mounts', {});
-  assert.deepEqual(first, [{ kind: 'json', json: [data] }]);
+  assert.deepEqual(first.structured, { mounts: [data] });
   const running = await daemon.client.apps.environment('mounted');
   assert.ok(running.host, 'a started host is reported');
   assert.equal(typeof running.host.pid, 'number');
@@ -1156,7 +1171,7 @@ module.exports = {
   }, 'the host with the old mounts to stop');
   assert.deepEqual(restarted.mounts, [data, granted]);
   const second = await daemon.client.capabilities.call('mounted', 'mounted_mounts', {});
-  assert.deepEqual(second, [{ kind: 'json', json: [data, granted] }]);
+  assert.deepEqual(second.structured, { mounts: [data, granted] });
   const fresh = await daemon.client.apps.environment('mounted');
   assert.ok(fresh.host && fresh.host.pid !== running.host.pid, 'a new host carries the new mount');
 
@@ -1347,7 +1362,7 @@ test('a turn whose prompt file went missing ends in an error and the daemon stay
       finished.stopReason === 'error' || finished.stopReason === 'refused',
       `the turn ends in an error, not ${finished.stopReason}`,
     );
-    assert.equal((await own.daemon.client.hello()).api, 2);
+    assert.equal((await own.daemon.client.hello()).api, PLATFORM_API);
   } finally {
     await own.daemon.stop();
   }

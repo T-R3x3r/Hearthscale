@@ -55,7 +55,7 @@ Drag an app's row up or down to change the order of your apps. Press **Escape** 
 
 ## Helpers {#helpers}
 
-An agent can hand part of a task to a helper. A helper is a conversation of its own: it shows in the sidebar under the conversation that started it, with the helper mark and its state, while that conversation or one of its helpers is open. Click a helper to read what it does. A request a helper raises appears on the composer of the conversation that started it, and a banner there shows the helpers at work ([Helpers at work](/docs/app/use/composer#helpers)).
+An agent can hand part of a task to a helper. A helper is a conversation of its own: it shows in the sidebar under the conversation that started it, with the helper mark and its state, while that conversation or one of its helpers is open. Click a helper to read what it does. A request or a question a helper raises appears on the composer of the conversation that started it, and a banner there shows the helpers at work ([Work that goes on beside the reply](/docs/app/use/composer#helpers)). Stopping the conversation's reply stops its helpers too.
 
 ## Pin, archive or delete {#keep}
 

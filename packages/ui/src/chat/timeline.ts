@@ -395,7 +395,7 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
 
 const turnOf = (entry: TimelineEntry): string | null => ('turn' in entry ? entry.turn : null);
 
-const isDelegate = (entry: TimelineEntry) =>
+const isSpawn = (entry: TimelineEntry) =>
   entry.kind === 'work' && entry.work.name === 'spawn_agent';
 
 /** A program or a command that runs on past its call's answer. */
@@ -405,7 +405,7 @@ const runsOn = (entry: TimelineEntry) =>
   entry.work.status === 'running';
 
 /** A call with a row of its own, never part of a run or a group. */
-const standsAlone = (entry: TimelineEntry) => isDelegate(entry) || runsOn(entry);
+const standsAlone = (entry: TimelineEntry) => isSpawn(entry) || runsOn(entry);
 
 /** Reasoning and calls of one turn: the stuff of an activity group. */
 const isActivity = (entry: TimelineEntry): entry is ActivityEntry =>
@@ -612,11 +612,11 @@ export function timelineRowsOf(input: TimelineInput): TimelineRow[] {
     if (liveIds.has(entry.id)) continue;
 
     if (entry.kind === 'work') {
-      if (isDelegate(entry)) {
+      if (isSpawn(entry)) {
         if (spawned.has(entry.turn)) continue;
         spawned.add(entry.turn);
         const members = entries.flatMap((e) =>
-          isDelegate(e) && turnOf(e) === entry.turn && e.kind === 'work' ? [e.work] : [],
+          isSpawn(e) && turnOf(e) === entry.turn && e.kind === 'work' ? [e.work] : [],
         );
         const groupId = `spawn:${entry.turn}`;
         const liveSpawn = members.some(

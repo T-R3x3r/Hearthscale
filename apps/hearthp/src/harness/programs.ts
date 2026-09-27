@@ -146,18 +146,16 @@ export class Programs {
     return [...(this.bySession.get(session)?.values() ?? [])].filter((c) => !c.outcome).length;
   }
 
-  private async nextId(session: string): Promise<number> {
-    let last = this.counters.get(session);
-    if (last === undefined) {
-      last = 0;
-      for (const entry of (await this.options.store.entries(session)) ?? []) {
-        if (entry.type === 'cell.started' || entry.type === 'cell.ended') {
-          last = Math.max(last, entry.cell);
-        }
+  /** Reads the highest cell id a session's log holds, once. */
+  private async counted(session: string): Promise<void> {
+    if (this.counters.has(session)) return;
+    let last = 0;
+    for (const entry of (await this.options.store.entries(session)) ?? []) {
+      if (entry.type === 'cell.started' || entry.type === 'cell.ended') {
+        last = Math.max(last, entry.cell);
       }
     }
-    this.counters.set(session, last + 1);
-    return last + 1;
+    if (!this.counters.has(session)) this.counters.set(session, last);
   }
 
   private async append(session: string, draft: Draft): Promise<void> {
@@ -176,12 +174,16 @@ export class Programs {
     const session = run.context.session;
     const turn = run.context.turn;
     if (!session || !turn) throw new Error('a program runs inside a conversation');
+    await this.counted(session);
+    // From the count to the cell's registration nothing waits, so programs
+    // started together cannot pass the limit.
     if (this.running(session) >= PER_SESSION) {
       throw new Error(
         `refused: ${PER_SESSION} programs already run in this conversation; collect one with exec_wait, or stop one`,
       );
     }
-    const id = await this.nextId(session);
+    const id = this.counters.get(session)! + 1;
+    this.counters.set(session, id);
     const stop = new Int32Array(new SharedArrayBuffer(4));
     const worker = new Worker(this.options.workerPath, {
       // The worker's own deadline trails the platform's, whose words a

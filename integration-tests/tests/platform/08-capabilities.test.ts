@@ -4,9 +4,9 @@
  * of a Marketplace catalogue served on loopback. Covers the catalogue as
  * each app and a realm see it, search, a call outside a turn at each
  * level with the app as the caller, the same tools reached inside a turn
- * through `tool_search`, `tool_describe` and `tool_call`, a schema that
- * changed since it was described, the suggestion of a listed package, and
- * the refusals in words.
+ * through `tool_search` and `tool_call`, a call refused for a schema that
+ * changed, with the definition as it is now, the suggestion of a listed
+ * package, and the refusals in words.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -26,7 +26,7 @@ import {
   textOf,
   until,
 } from '../../lib/extensions.ts';
-import type { Ask, CapabilityEntry, Content, Entry } from '../../../packages/contract/src/index.ts';
+import type { Ask, CapabilityEntry, Entry } from '../../../packages/contract/src/index.ts';
 
 let daemon: Daemon;
 let model: ScriptedModel;
@@ -34,7 +34,7 @@ let catalogue: CatalogueServer;
 let web: HttpMcpServer;
 let lookupDir: string;
 
-const BRIDGE = ['tool_search', 'tool_describe', 'tool_call'];
+const BRIDGE = ['tool_search', 'tool_call'];
 
 const FIND = {
   name: 'find_word',
@@ -50,6 +50,14 @@ const FIND = {
   mutating: false,
   outbound: false,
 };
+/** The definition of `find_word` as a search answers it. */
+const FIND_DECLARATION = [
+  '// Finds the meaning of one word in the local glossary. It answers the meaning and who asked.',
+  'lookup_find_word(input: {',
+  '  // The word to look up',
+  '  word: string;',
+  '})',
+].join('\n');
 const SAVE = {
   name: 'save_word',
   title: 'Save a word',
@@ -90,18 +98,15 @@ module.exports = {
   tools: {
     async find_word(input, run) {
       if (input.word === 'boom') throw new Error('the glossary broke on boom');
-      return [
-        { kind: 'text', text: input.word + ': a word in the glossary' },
-        {
-          kind: 'json',
-          json: {
-            principal: run.context.principal,
-            chain: run.context.chain,
-            origin: run.context.origin,
-            session: run.context.session ?? null,
-          },
+      return {
+        content: [{ kind: 'text', text: input.word + ': a word in the glossary' }],
+        structured: {
+          principal: run.context.principal,
+          chain: run.context.chain,
+          origin: run.context.origin,
+          session: run.context.session ?? null,
         },
-      ];
+      };
     },
     async save_word(input) {
       return 'saved ' + input.word;
@@ -164,15 +169,18 @@ function lastUserOf(request: ChatRequest): string {
   return typeof user?.content === 'string' ? user.content : JSON.stringify(user?.content);
 }
 
+/** The id of the first call of a tool a log prepared. */
+function preparedId(entries: Entry[], name: string): string | undefined {
+  return entries.find(
+    (e): e is Extract<Entry, { type: 'call.prepared' }> =>
+      e.type === 'call.prepared' && e.name === name,
+  )?.callId;
+}
+
 function results(entries: Entry[]) {
   return entries.filter(
     (e): e is Extract<Entry, { type: 'tool.result' }> => e.type === 'tool.result',
   );
-}
-
-function jsonOf(content: Content[]): unknown {
-  const part = content.find((c) => c.kind === 'json');
-  return part && part.kind === 'json' ? part.json : undefined;
 }
 
 async function openAsk(match: (ask: Ask) => boolean, ms = 30_000): Promise<Ask> {
@@ -414,28 +422,33 @@ test('the catalogue as one app sees it: offered tools, views and skills, a plugi
   assert.equal(realmSeen.find((e) => e.name === 'shouter_shout')?.attached, false);
 });
 
-test('search answers signatures and one line each, the sources when nothing matches, and a suggestion for a listing', async () => {
+test('search answers whole definitions, the sources when nothing matches, and a suggestion for a listing', async () => {
   const found = await daemon.client.capabilities.search(
     'reader',
     'meaning of a word in the glossary',
   );
-  assert.ok(
-    found
-      .split('\n')
-      .includes(
-        'lookup_find_word(word: string): Finds the meaning of one word in the local glossary.',
-      ),
-    found,
-  );
+  assert.ok(found.split('\n\n').includes(FIND_DECLARATION), found);
   const exact = await daemon.client.capabilities.search('reader', 'lookup_save_word');
   assert.equal(
-    exact.split('\n')[0],
-    'lookup_save_word(word: string, meaning: string): Saves a word and its meaning to the glossary.',
+    exact.split('\n\n')[0],
+    [
+      '// Saves a word and its meaning to the glossary.',
+      'lookup_save_word(input: {',
+      '  word: string;',
+      '  meaning: string;',
+      '})',
+    ].join('\n'),
   );
   const notAttached = await daemon.client.capabilities.search('other', 'web_lookup');
   assert.equal(
-    notAttached.split('\n')[0],
-    'web_lookup(word: string): Looks a word up on the web server. (not attached to Test other)',
+    notAttached.split('\n\n')[0],
+    [
+      '// Looks a word up on the web server.',
+      'web_lookup(input: {',
+      '  word: string;',
+      '})',
+      '// not attached to Test other',
+    ].join('\n'),
   );
   const nothing = await daemon.client.capabilities.search('reader', 'zzzqqq');
   const counts = new Map<string, number>();
@@ -462,78 +475,83 @@ test('search answers signatures and one line each, the sources when nothing matc
 });
 
 test('a call outside a turn runs on the provider with the app as the caller, and a misfit or unknown call is refused', async () => {
-  const content = await daemon.client.capabilities.call('reader', 'lookup_find_word', {
+  const answer = await daemon.client.capabilities.call('reader', 'lookup_find_word', {
     word: 'hearth',
   });
-  assert.deepEqual(content, [
-    { kind: 'text', text: 'hearth: a word in the glossary' },
-    {
-      kind: 'json',
-      json: {
-        principal: { kind: 'app', id: 'reader' },
-        chain: [
-          { kind: 'app', id: 'reader' },
-          { kind: 'app', id: 'lookup' },
-        ],
-        origin: 'user',
-        session: null,
-      },
+  assert.deepEqual(answer, {
+    content: [{ kind: 'text', text: 'hearth: a word in the glossary' }],
+    structured: {
+      principal: { kind: 'app', id: 'reader' },
+      chain: [
+        { kind: 'app', id: 'reader' },
+        { kind: 'app', id: 'lookup' },
+      ],
+      origin: 'surface',
+      session: null,
     },
-  ]);
+  });
   assert.deepEqual(
-    await daemon.client.capabilities.call('reader', 'lookup_save_word', {
-      word: 'kiln',
-      meaning: 'an oven',
-    }),
+    (
+      await daemon.client.capabilities.call('reader', 'lookup_save_word', {
+        word: 'kiln',
+        meaning: 'an oven',
+      })
+    ).content,
     [{ kind: 'text', text: 'saved kiln' }],
     'Full access runs a change without a card',
   );
   assert.equal(
-    textOf(await daemon.client.capabilities.call('reader', 'shouter_shout', { words: 'hi' })),
+    textOf(
+      (await daemon.client.capabilities.call('reader', 'shouter_shout', { words: 'hi' })).content,
+    ),
     'HI',
   );
   assert.equal(
-    textOf(await daemon.client.capabilities.call('reader', 'web_lookup', { word: 'ash' })),
+    textOf(
+      (await daemon.client.capabilities.call('reader', 'web_lookup', { word: 'ash' })).content,
+    ),
     'web says ash',
   );
 
   const call = (app: string, name: string, input: Record<string, unknown>) =>
     daemon.client.capabilities.call(app, name, input);
+  const misfit = (problem: string) =>
+    `refused: ${problem}. Its definition as it is now:\n${FIND_DECLARATION}`;
   await refusedWith(
     call('reader', 'lookup_find_word', { word: 3 }),
     'refused',
     403,
-    '"word" must be string, not an integer',
+    misfit('the field "word" of the input must be string'),
   );
   await refusedWith(
     call('reader', 'lookup_find_word', {}),
     'refused',
     403,
-    '"word" is missing from the arguments',
+    misfit("the input must have required property 'word'"),
   );
   await refusedWith(
     call('reader', 'lookup_find_word', { word: 'a', extra: 1 }),
     'refused',
     403,
-    '"extra" is not a field of the arguments',
+    misfit('the input must NOT have additional properties (extra)'),
   );
   await refusedWith(
     call('reader', 'lookup_nothing', {}),
     'refused',
     403,
-    'there is no tool named "lookup_nothing"',
+    'refused: there is no tool named "lookup_nothing"',
   );
   await refusedWith(
     call('reader', 'lookup_secret_word', {}),
     'refused',
     403,
-    'there is no tool named "lookup_secret_word"',
+    'refused: there is no tool named "lookup_secret_word"',
   );
   await refusedWith(
     call('reader', 'lookup_card', {}),
     'refused',
     403,
-    'there is no tool named "lookup_card"',
+    'refused: there is no tool named "lookup_card"',
   );
   await refusedWith(
     call('other', 'shouter_shout', { words: 'x' }),
@@ -556,7 +574,7 @@ test('a call outside a turn runs on the provider with the app as the caller, and
   const body = await daemon.raw('POST', '/capabilities/reader/lookup_find_word/call', {
     input: [1],
   });
-  assertRefusal(body, 403, 'refused', '"word" is missing from the arguments');
+  assertRefusal(body, 403, 'refused', misfit("the input must have required property 'word'"));
 });
 
 test('a tool whose body throws is refused with its words', async () => {
@@ -577,8 +595,7 @@ test('a realm calls as its own app only', async () => {
     realm,
   );
   assert.equal(own.status, 200, JSON.stringify(own.body));
-  const answer = own.body as { content: Content[] };
-  assert.deepEqual(jsonOf(answer.content), {
+  assert.deepEqual((own.body as { structured?: unknown }).structured, {
     principal: { kind: 'app', id: 'other' },
     chain: [
       { kind: 'app', id: 'other' },
@@ -604,7 +621,7 @@ test('outside a turn, Supervised asks before a change and Always allow pins it; 
   const read = await settles(
     daemon.client.capabilities.call('other', 'lookup_find_word', { word: 'ember' }),
   );
-  assert.equal(textOf(read), 'ember: a word in the glossary');
+  assert.equal(textOf(read.content), 'ember: a word in the glossary');
 
   const input = { word: 'ember', meaning: 'a glowing coal' };
   const refusedCall = daemon.client.capabilities.call('other', 'lookup_save_word', input);
@@ -620,6 +637,7 @@ test('outside a turn, Supervised asks before a change and Always allow pins it; 
     tool: 'lookup_save_word',
     title: 'Save a word',
     source: 'lookup',
+    sourceName: 'Lookup desk',
     arguments: JSON.stringify(input),
   });
   assert.deepEqual(first.options, [
@@ -642,7 +660,7 @@ test('outside a turn, Supervised asks before a change and Always allow pins it; 
   const allowed = daemon.client.capabilities.call('other', 'lookup_save_word', input);
   const second = await openAsk((a) => a.kind === 'tool' && a.id !== first.id);
   await daemon.client.asks.answer(second.id, { allow: true, option: 'always' });
-  assert.deepEqual(await allowed, [{ kind: 'text', text: 'saved ember' }]);
+  assert.deepEqual((await allowed).content, [{ kind: 'text', text: 'saved ember' }]);
   const grant = (await daemon.client.grants.list()).find(
     (g) => g.right === 'capability' && g.subject === 'app:lookup/save_word',
   );
@@ -652,7 +670,7 @@ test('outside a turn, Supervised asks before a change and Always allow pins it; 
 
   const third = await settles(daemon.client.capabilities.call('other', 'lookup_save_word', input));
   assert.deepEqual(
-    third,
+    third.content,
     [{ kind: 'text', text: 'saved ember' }],
     'the grant runs it without a card',
   );
@@ -662,7 +680,8 @@ test('outside a turn, Supervised asks before a change and Always allow pins it; 
 test('outside a turn, an app without an agent runs only reads, and Auto reviews a change', async () => {
   assert.equal(
     textOf(
-      await settles(daemon.client.capabilities.call('quiet', 'lookup_find_word', { word: 'x' })),
+      (await settles(daemon.client.capabilities.call('quiet', 'lookup_find_word', { word: 'x' })))
+        .content,
     ),
     'x: a word in the glossary',
   );
@@ -676,7 +695,7 @@ test('outside a turn, an app without an agent runs only reads, and Auto reviews 
   const input = { word: 'ash', meaning: 'what is left' };
   const before = model.requests.length;
   assert.deepEqual(
-    await settles(daemon.client.capabilities.call('autoapp', 'lookup_save_word', input)),
+    (await settles(daemon.client.capabilities.call('autoapp', 'lookup_save_word', input))).content,
     [{ kind: 'text', text: 'saved ash' }],
   );
   const review = model.requests
@@ -759,8 +778,8 @@ test('the next turn tells the model that a provider switched on can be called no
       system,
     );
     assert.ok(
-      !system.includes('"name":"lookup_find_word"'),
-      'no schema of a provider switched off',
+      !system.includes('lookup_find_word(input:'),
+      'no definition of a provider switched off',
     );
   } finally {
     await daemon.client.apps.enable('lookup');
@@ -773,17 +792,16 @@ test('the next turn tells the model that a provider switched on can be called no
     ),
     lastUserOf(second),
   );
-  assert.ok(systemOf(second).includes('"name":"lookup_find_word"'));
+  assert.ok(systemOf(second).includes(FIND_DECLARATION));
 });
 
-test("a turn finds, describes and calls another app's tool through the bridge, and by its own name", async () => {
+test("a turn finds another app's tool with its definition and calls it through the bridge, and by its own name", async () => {
   const { session, entries } = await runSession(daemon, model, 'reader', 'What does hearth mean?', [
     {
       toolCalls: [
         { name: 'tool_search', arguments: { queries: ['meaning of a word in the glossary'] } },
       ],
     },
-    { toolCalls: [{ name: 'tool_describe', arguments: { names: ['lookup_find_word'] } }] },
     {
       toolCalls: [
         {
@@ -795,34 +813,20 @@ test("a turn finds, describes and calls another app's tool through the bridge, a
     { toolCalls: [{ name: 'shouter_shout', arguments: { words: 'loud' } }] },
     { text: 'Hearth is a word in the glossary.' },
   ]);
-  const [search, describe, call, shout] = results(entries);
+  const found = results(entries);
+  const search = found.find((r) => r.callId === preparedId(entries, 'tool_search'));
+  const call = found.find((r) => r.callId === preparedId(entries, 'lookup_find_word'));
+  const shout = found.find((r) => r.callId === preparedId(entries, 'shouter_shout'));
   assert.equal(search?.isError, false);
+  assert.ok(textOf(search!.content).includes(FIND_DECLARATION), textOf(search!.content));
   assert.ok(
-    textOf(search!.content)
-      .split('\n')
-      .includes(
-        'lookup_find_word(word: string): Finds the meaning of one word in the local glossary.',
-      ),
-    textOf(search!.content),
-  );
-  assert.equal(
-    textOf(describe!.content),
-    JSON.stringify(
-      {
-        name: 'lookup_find_word',
-        description: FIND.description,
-        parameters: FIND.input,
-        mutating: false,
-        outbound: false,
-      },
-      null,
-      1,
-    ),
+    (search!.structured?.found as string[]).includes('lookup_find_word'),
+    JSON.stringify(search!.structured),
   );
   assert.equal(call?.isError, false);
   assert.equal(call?.outcome, 'completed');
   assert.deepEqual(call!.content[0], { kind: 'text', text: 'hearth: a word in the glossary' });
-  assert.deepEqual(jsonOf(call!.content), {
+  assert.deepEqual(call!.structured, {
     principal: { kind: 'app', id: 'reader' },
     chain: [
       { kind: 'app', id: 'reader' },
@@ -832,60 +836,61 @@ test("a turn finds, describes and calls another app's tool through the bridge, a
     session: session.id,
   });
   assert.deepEqual(shout?.content, [{ kind: 'text', text: 'LOUD' }]);
-  const prepared = entries.filter(
-    (e): e is Extract<Entry, { type: 'call.prepared' }> => e.type === 'call.prepared',
+  const pins = entries
+    .filter((e): e is Extract<Entry, { type: 'call.prepared' }> => e.type === 'call.prepared')
+    .map((p) => [p.name, p.pin]);
+  assert.deepEqual(
+    pins.find(([name]) => name === 'lookup_find_word'),
+    ['lookup_find_word', declaredPin(FIND)],
   );
   assert.deepEqual(
-    prepared.map((p) => [p.name, p.pin]),
-    [
-      ['tool_search', undefined],
-      ['tool_describe', undefined],
-      ['lookup_find_word', declaredPin(FIND)],
-      ['shouter_shout', (await entry('reader', 'shouter_shout'))!.pin],
-    ],
+    pins.find(([name]) => name === 'shouter_shout'),
+    ['shouter_shout', (await entry('reader', 'shouter_shout'))!.pin],
   );
-  const dispatched = entries.filter((e) => e.type === 'call.dispatched');
-  assert.ok(dispatched.length >= 2);
-  for (const request of model.turnRequests.slice(-5)) {
+  for (const request of model.turnRequests.slice(-4)) {
     assert.deepEqual(
       (request.tools ?? []).map((t) => t.function.name).sort(),
       [...BRIDGE].sort(),
-      'the tools a model is offered stay the three bridge tools',
+      'the tools a model is offered stay the bridge tools',
     );
   }
   const system = systemOf(model.turnRequests.at(-1)!);
-  assert.ok(system.includes('Tools you call with tool_call; no describe is needed.'), system);
+  assert.ok(system.includes('Tools you call with tool_call.'), system);
+  assert.ok(system.includes(FIND_DECLARATION), system);
   assert.ok(
-    system.includes(
-      JSON.stringify({
-        name: 'lookup_find_word',
-        description: FIND.description,
-        parameters: FIND.input,
-      }),
-    ),
-  );
-  assert.ok(
-    system.includes(
-      '- glossary_define: Defines any English word with examples. (not installed: suggested)',
-    ),
+    system.includes('- glossary_define'),
     'a listing is named among the tools not ready to call',
   );
   const harness = await daemon.client.sessions.harness(session.id);
-  assert.ok(harness.deferred.loaded.includes('lookup_find_word'), JSON.stringify(harness.deferred));
+  assert.ok(harness.deferred.found.includes('lookup_find_word'), JSON.stringify(harness.deferred));
 });
 
-test('a tool that changed since the session described it is refused until it is described again', async () => {
-  const { session, entries } = await runSession(daemon, model, 'reader', 'Load the tool.', [
-    { toolCalls: [{ name: 'tool_describe', arguments: { names: ['lookup_find_word'] } }] },
-    { text: 'loaded' },
+test('a call that no longer fits a changed tool is refused with its definition as it is now, and the retry runs', async () => {
+  const { session, entries } = await runSession(daemon, model, 'reader', 'Find a word.', [
+    {
+      toolCalls: [
+        {
+          name: 'tool_call',
+          arguments: { calls: [{ name: 'lookup_find_word', arguments: { word: 'w' } }] },
+        },
+      ],
+    },
+    { text: 'found' },
   ]);
-  assert.equal(results(entries).length, 1);
-  const oldPin = declaredPin(FIND);
+  assert.equal(results(entries).at(-1)?.isError, false);
   const original = await readFile(join(lookupDir, 'app.json'), 'utf8');
   const manifest = JSON.parse(original) as typeof LOOKUP;
   const changed = {
     ...FIND,
-    description: 'Finds the meaning of one word. It answers the meaning.',
+    input: {
+      type: 'object',
+      properties: {
+        word: { type: 'string', description: 'The word to look up' },
+        language: { type: 'string', description: 'The language of the word' },
+      },
+      required: ['word', 'language'],
+      additionalProperties: false,
+    },
   };
   manifest.tools = [changed, SAVE, SECRET];
   await writeFile(join(lookupDir, 'app.json'), JSON.stringify(manifest, null, 2));
@@ -894,7 +899,7 @@ test('a tool that changed since the session described it is refused until it is 
       const found = await entry('reader', 'lookup_find_word');
       return found?.state === 'available' && found.pin === declaredPin(changed) ? found : null;
     });
-    const refused = await nextTurn(daemon, model, session.id, 'Call it now.', [
+    const retried = await nextTurn(daemon, model, session.id, 'Call it now.', [
       {
         toolCalls: [
           {
@@ -903,27 +908,52 @@ test('a tool that changed since the session described it is refused until it is 
           },
         ],
       },
-      { toolCalls: [{ name: 'tool_describe', arguments: { names: ['lookup_find_word'] } }] },
       {
         toolCalls: [
           {
             name: 'tool_call',
-            arguments: { calls: [{ name: 'lookup_find_word', arguments: { word: 'y' } }] },
+            arguments: {
+              calls: [{ name: 'lookup_find_word', arguments: { word: 'y', language: 'en' } }],
+            },
           },
         ],
       },
       { text: 'done' },
     ]);
-    const turn = results(refused).slice(-3);
-    assert.equal(turn[0]?.isError, true);
-    assert.equal(
-      textOf(turn[0]!.content),
-      'schema.changed: lookup_find_word changed since you loaded it; load it again with tool_describe',
+    const [stale, retry] = results(retried)
+      .filter((r) =>
+        retried.some(
+          (e) =>
+            e.type === 'call.prepared' && e.callId === r.callId && e.name === 'lookup_find_word',
+        ),
+      )
+      .slice(-2);
+    assert.equal(stale?.isError, true);
+    const words = textOf(stale!.content);
+    assert.ok(words.startsWith('refused: '), words);
+    assert.ok(
+      words.endsWith(
+        [
+          'Its definition as it is now:',
+          '// Finds the meaning of one word in the local glossary. It answers the meaning and who asked.',
+          'lookup_find_word(input: {',
+          '  // The word to look up',
+          '  word: string;',
+          '  // The language of the word',
+          '  language: string;',
+          '})',
+        ].join('\n'),
+      ),
+      words,
     );
-    assert.ok(textOf(turn[1]!.content).includes(changed.description));
-    assert.equal(turn[2]?.isError, false);
-    assert.equal(textOf(turn[2]!.content).split('\n')[0], 'y: a word in the glossary');
-    assert.notEqual(oldPin, declaredPin(changed));
+    assert.equal(retry?.isError, false);
+    assert.equal(textOf(retry!.content), 'y: a word in the glossary');
+    assert.ok(
+      lastUserOf(model.turnRequests.at(-3)!).includes(
+        'The tools you can find through the bridge changed since your previous turn.',
+      ),
+      lastUserOf(model.turnRequests.at(-3)!),
+    );
   } finally {
     await writeFile(join(lookupDir, 'app.json'), original);
     await until(
@@ -1000,6 +1030,7 @@ test("inside a turn, Supervised asks before another app's tool changes something
     tool: 'lookup_save_word',
     title: 'Save a word',
     source: 'lookup',
+    sourceName: 'Lookup desk',
     arguments: JSON.stringify({ word: 'flint', meaning: 'a stone' }),
   });
   await daemon.client.asks.answer(ask.id, { allow: true, option: 'once' });

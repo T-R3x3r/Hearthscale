@@ -30,23 +30,50 @@ An offered tool costs the person a consent fact at enable time, `capability:tool
 
 ## Reach what other apps offer
 
-An agent names the three bridge tools, and gets the whole bus:
+An agent names the two bridge tools, and gets the whole bus:
 
 ```json
-"agent": { "tools": ["tool_search", "tool_describe", "tool_call"] }
+"agent": { "tools": ["tool_search", "tool_call"] }
 ```
 
-| Tool            | What it does                                                                                                                                                                |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tool_search`   | Finds tools by what they do: each with its signature and one line. It never asks.                                                                                           |
-| `tool_describe` | Loads the full schema of found tools, when the signature does not say enough. It never asks.                                                                                |
-| `tool_call`     | Calls one: an offered tool of another app, or a tool of a connector the person attached to this app. A tool that does not reach this app is refused, in words that say why. |
+| Tool          | What it does                                                                                                                                                                |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tool_search` | Finds tools by what they do, and answers each one's whole definition. It never asks.                                                                                        |
+| `tool_call`   | Calls one: an offered tool of another app, or a tool of a connector the person attached to this app. A tool that does not reach this app is refused, in words that say why. |
 
-The model's prompt lists the tools it can reach, each as a signature such as `browser_navigate(url: string)`. When the schemas of every tool the app can call are small, the prompt holds them whole. A call is checked against the tool's current schema, so no describe is needed first: arguments that do not fit are refused with the whole schema, and the next call can fix them. A model that calls a tool by its name, without `tool_call`, gets the same call. When a connector is attached or an app enabled during a conversation, the next turn tells the model what it can call now.
+A definition is the tool's description, its input one field to a line with each field's description, and the type of its structured result:
+
+```typescript
+// Finds mail by words in the subject.
+mail_search(input: {
+  // Words to look for
+  query: string;
+  limit?: number;
+}): {
+  hits: string[];
+}
+```
+
+The model can call a found tool at once, through `tool_call` or from a [program](/docs/developers/apps/agent#programs), where it is `tools["mail_search"]`. The tools the model is offered never change during a conversation, so the start of the prompt stays the same and the model can reuse its work. The context ring's harness view lists the tools the conversation found.
+
+The model's prompt lists the tools it can reach. When the definitions of every tool the app can call fit a small share of the window, the prompt holds them whole; otherwise each is one line with its signature and result type, such as `browser_navigate(url: string)`, then names alone, then a count per source. Every call is checked against the tool's current schema: arguments that do not fit, such as those of a tool that changed since it was found, are refused with the definition as it is now, and the next call can fix them. A model that calls a tool by its name, without `tool_call`, gets the same call. When a connector is attached, an app enabled or a tool changed during a conversation, the next turn tells the model.
 
 A call runs at this app's permission level with this app as the caller; the app that offers the tool brings no level of its own. A tool that changes something or sends data out asks under Supervised, like the app's own tools, and a connector's tool always reaches out. See [the permission levels](/docs/developers/apps/permissions#levels).
 
-A backend reaches the same bus with `catalogue` in `uses`: `ctx.capabilities.search(queries, limit?)`, `describe(names)` and `call(name, input)`. Naming `tool_call` in an agent implies the namespace.
+A backend reaches the same bus with `catalogue` in `uses`. Naming `tool_call` in an agent implies the namespace.
+
+```javascript
+const found = await ctx.capabilities.search('mail by subject');
+const { text, structured, assets } = await ctx.capabilities.call(
+  'mail_search',
+  { query: 'invoice' },
+  { signal: run.signal },
+);
+```
+
+`search(queries, limit?)` answers the same definitions as `tool_search`. `call(name, input, { signal })` answers the tool's text, its structured result when it has one, and the assets it answered, which this app holds until it releases them; a refused or failed call rejects with the words.
+
+A call made inside a tool body runs under that call. It belongs to the same conversation and runs at the same level, its entries show in the transcript under the call that made it, and it ends when that call ends; the signal can cancel it earlier. A call made outside any tool body, such as from `activate` or an event, runs with the consent of an act outside a turn. Calls nest three deep at most: a call at the fourth level is refused.
 
 ## Suggest a package
 

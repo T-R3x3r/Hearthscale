@@ -70,7 +70,16 @@ const ECHO_SIGNATURES = [
   'echo_grow(name: string)',
   'echo_crash()',
 ];
-const BRIDGE = ['tool_search', 'tool_describe', 'tool_call'];
+const BRIDGE = ['tool_search', 'tool_call'];
+
+/** The definition of the echo server's `echo` tool as the model reads it. */
+const ECHO_DECLARATION = [
+  '// Answers the given text back unchanged.',
+  'echo_echo(input: {',
+  '  // The text to echo',
+  '  text: string;',
+  '})',
+].join('\n');
 
 let web: HttpMcpServer;
 let vault: HttpMcpServer;
@@ -449,7 +458,13 @@ test('attaching gives one app the tools as listed then, and detaching takes them
     assert.equal(entry.attached, false);
     assert.equal(
       entry.pin,
-      sha256(JSON.stringify({ description: entry.description, parameters: entry.parameters })),
+      sha256(
+        JSON.stringify({
+          description: entry.description,
+          input: entry.parameters,
+          output: entry.output ?? null,
+        }),
+      ),
     );
   }
   const echo = before.find((e) => e.name === 'echo_echo')!;
@@ -611,10 +626,9 @@ test('a turn calls connector tools through tool_call and by their own names, and
   const misfit = byCall(calls[3]!.callId);
   assert.equal(misfit.isError, true);
   assert.equal(misfit.outcome, 'failed');
-  const echoParams = catalogue.find((e) => e.name === 'echo_echo')!.parameters;
   assert.equal(
     textOf(misfit.content),
-    `refused: "text" must be string, not an integer. echo_echo takes: ${JSON.stringify(echoParams)}`,
+    `refused: the field "text" of the input must be string. Its definition as it is now:\n${ECHO_DECLARATION}`,
   );
   assert.deepEqual(
     decisions(entries).map((d) => [d.callId, d.decision, d.decidedBy]),
@@ -629,7 +643,7 @@ test('a turn calls connector tools through tool_call and by their own names, and
     assert.deepEqual(
       (request.tools ?? []).map((t) => t.function.name).sort(),
       [...BRIDGE].sort(),
-      'the model is offered the three bridge tools and no connector tool directly',
+      'the model is offered the bridge tools and no connector tool directly',
     );
   }
   const toolMessages = turnRequests[1]!.messages.filter((m) => m.role === 'tool');
@@ -647,22 +661,13 @@ test('the model is offered what is attached: the listing in its prompt, and a tu
   const firstSystem = systemOf(first);
   assert.ok(
     firstSystem.includes(
-      'Tools you call with tool_call; no describe is needed. For example, call the tool echo_echo with the arguments {"text":"…"}.',
+      'Tools you call with tool_call. For example, call the tool echo_echo with the arguments {"text":"…"}.',
     ),
     firstSystem,
   );
-  const echo = (await daemon.client.capabilities.list('alpha')).find(
-    (e) => e.name === 'echo_echo',
-  )!;
   assert.ok(
-    firstSystem.includes(
-      JSON.stringify({
-        name: 'echo_echo',
-        description: echo.description,
-        parameters: echo.parameters,
-      }),
-    ),
-    'the schema of each callable tool is held whole',
+    firstSystem.includes(ECHO_DECLARATION),
+    'the definition of each callable tool is held whole',
   );
 
   await daemon.client.connectors.detach('echo', 'alpha');
@@ -817,7 +822,7 @@ test('switching a connector off for one app holds its tools back and keeps the a
     daemon.client.capabilities.call('alpha', 'echo_echo', { text: 'x' }),
     'refused',
     403,
-    'there is no tool named "echo_echo"',
+    'refused: there is no tool named "echo_echo"',
   );
   const { entries } = await runSession(daemon, model, 'alpha', 'Try the echo.', [
     {
@@ -864,7 +869,9 @@ test('switching a connector off for one app holds its tools back and keeps the a
   assert.equal(back.length, ECHO_TOOLS.length);
   assert.ok(back.every((e) => e.attached && e.state === 'available'));
   assert.deepEqual(
-    textOf(await daemon.client.capabilities.call('alpha', 'echo_echo', { text: 'on again' })),
+    textOf(
+      (await daemon.client.capabilities.call('alpha', 'echo_echo', { text: 'on again' })).content,
+    ),
     'echo: on again',
   );
 });
@@ -894,7 +901,7 @@ test('a tool switched off reaches no app until it is switched on again', async (
     daemon.client.capabilities.call('alpha', 'echo_note', { words: 'x' }),
     'refused',
     403,
-    'there is no tool named "echo_note"',
+    'refused: there is no tool named "echo_note"',
   );
 
   const tookBefore = (await authority('connector.tools')).length;
@@ -915,7 +922,9 @@ test('a tool switched off reaches no app until it is switched on again', async (
     ],
   );
   assert.equal(
-    textOf(await daemon.client.capabilities.call('alpha', 'echo_note', { words: 'back' })),
+    textOf(
+      (await daemon.client.capabilities.call('alpha', 'echo_note', { words: 'back' })).content,
+    ),
     'noted: back',
   );
 
@@ -937,7 +946,7 @@ test('a tool the server adds later waits for each attached app at its level', as
   await daemon.client.connectors.attach('echo', 'gamma');
   const tookBefore = (await authority('connector.tools')).length;
   const grown = await daemon.client.capabilities.call('alpha', 'echo_grow', { name: 'extra' });
-  assert.equal(textOf(grown), 'grown extra');
+  assert.equal(textOf(grown.content), 'grown extra');
   const description = 'A tool the server added, named extra.';
 
   const card = await openAsk((a) => a.kind === 'connector.tools');
@@ -992,7 +1001,7 @@ test('a tool the server adds later waits for each attached app at its level', as
     'refused: echo_extra changed, and Test beta has not taken it as it is now',
   );
   assert.equal(
-    textOf(await daemon.client.capabilities.call('alpha', 'echo_extra', {})),
+    textOf((await daemon.client.capabilities.call('alpha', 'echo_extra', {})).content),
     'extra ran',
   );
 
@@ -1060,7 +1069,7 @@ test('a server that dies is started again, and reconnect starts a fresh one', as
   const seen = new Set<string>();
   const events = await daemon.collectEvents(async () => {
     const ending = await daemon.client.capabilities.call('alpha', 'echo_crash', {});
-    assert.equal(textOf(ending), 'ending');
+    assert.equal(textOf(ending.content), 'ending');
     await until(
       'the connector comes back with a fresh server',
       async () => {
@@ -1093,7 +1102,9 @@ test('a server that dies is started again, and reconnect starts a fresh one', as
     );
   }
   assert.equal(
-    textOf(await daemon.client.capabilities.call('alpha', 'echo_echo', { text: 'after' })),
+    textOf(
+      (await daemon.client.capabilities.call('alpha', 'echo_echo', { text: 'after' })).content,
+    ),
     'echo: after',
   );
 
@@ -1102,7 +1113,7 @@ test('a server that dies is started again, and reconnect starts a fresh one', as
   assert.deepEqual(reconnect.body, { reconnecting: true });
   assert.equal((await connector('echo'))!.state, 'connected', 'the answer comes once connected');
   assert.equal(
-    textOf(await daemon.client.capabilities.call('alpha', 'echo_secret', {})),
+    textOf((await daemon.client.capabilities.call('alpha', 'echo_secret', {})).content),
     `ECHO_TOKEN=${SECRET}`,
     'the secret reaches the new process too',
   );
@@ -1290,7 +1301,9 @@ test('an http connector by configuration connects with its headers and serves it
 
   await daemon.client.connectors.attach('web', 'alpha');
   assert.equal(
-    textOf(await daemon.client.capabilities.call('alpha', 'web_lookup', { word: 'hearth' })),
+    textOf(
+      (await daemon.client.capabilities.call('alpha', 'web_lookup', { word: 'hearth' })).content,
+    ),
     'web says hearth',
   );
   const call = web.requests.find((r) => r.rpc?.method === 'tools/call');
@@ -1417,7 +1430,7 @@ test('an http connector behind OAuth signs in over the loopback grant with PKCE,
   assert.ok(!(await daemon.raw('GET', '/connectors')).text.includes(oauth.accessToken));
   await daemon.client.connectors.attach('vault', 'alpha');
   assert.equal(
-    textOf(await daemon.client.capabilities.call('alpha', 'vault_open', {})),
+    textOf((await daemon.client.capabilities.call('alpha', 'vault_open', {})).content),
     'the vault holds one coin',
   );
 

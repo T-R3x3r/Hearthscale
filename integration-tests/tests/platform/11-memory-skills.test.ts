@@ -18,7 +18,7 @@ import { join, resolve } from 'node:path';
 import type { PlatformEvent, SessionRoot, SkillRow } from '../../../packages/contract/src/index.ts';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ChatRequest, ScriptedModel } from '../../lib/model.ts';
-import { chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
+import { MANIFEST_API, chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
 import {
   callResults,
   fencedBlocks,
@@ -129,7 +129,7 @@ before(async () => {
   await writeFile(
     join(staging, 'app.json'),
     JSON.stringify({
-      api: 3,
+      api: MANIFEST_API,
       id: 'packaged',
       name: 'Packaged',
       version: '1.0.0',

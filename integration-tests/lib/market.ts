@@ -10,10 +10,11 @@ import { readFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { hearthpBundle, repo } from './repo.ts';
-import type {
-  MarketConnectorEntry,
-  MarketEntry,
-  MarketPackageEntry,
+import {
+  MANIFEST_API,
+  type MarketConnectorEntry,
+  type MarketEntry,
+  type MarketPackageEntry,
 } from '../../packages/contract/src/index.ts';
 
 export interface Artifact {
@@ -182,7 +183,7 @@ export function packageEntry(
     source: { repo: `tests/${manifest.id}`, publisher: 'tests', firstPublished: LISTED_AT },
     publishedAt: LISTED_AT,
     updatedAt: LISTED_AT,
-    api: 3,
+    api: MANIFEST_API,
     categories: ['utilities'],
     facts: packed.facts,
     ...extra,

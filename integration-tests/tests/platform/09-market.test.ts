@@ -17,7 +17,7 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { startDaemon, startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
-import { chatApp } from '../../lib/fixtures.ts';
+import { MANIFEST_API, chatApp } from '../../lib/fixtures.ts';
 import { ECHO_SERVER, ECHO_TOOLS, HttpMcpServer, writeConnectorFolder } from '../../lib/mcp.ts';
 import {
   CatalogueServer,
@@ -65,7 +65,7 @@ function chatManifest(
   extra: Record<string, unknown> = {},
 ) {
   return {
-    api: 3,
+    api: MANIFEST_API,
     id,
     name,
     version,
@@ -249,7 +249,7 @@ before(async () => {
     ...base,
     facts: base.facts.filter((f) => f !== 'model:chat:tools'),
   });
-  variant('future', { api: 4 });
+  variant('future', { api: MANIFEST_API + 1 });
   variant('past', { api: 2 });
   variant('far-away', { url: 'http://example.com/far-away.zip' });
   variant('missing', { url: catalogue.artifactUrl('missing.zip') });

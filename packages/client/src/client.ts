@@ -211,7 +211,11 @@ export interface Client {
     list(app: string): Promise<CapabilityEntry[]>;
     search(app: string, query: string): Promise<string>;
     /** A call outside any turn, with the app as the caller. */
-    call(app: string, name: string, input: Record<string, unknown>): Promise<Content[]>;
+    call(
+      app: string,
+      name: string,
+      input: Record<string, unknown>,
+    ): Promise<{ content: Content[]; structured?: Structured }>;
   };
   market: {
     list(): Promise<MarketListing>;
@@ -570,12 +574,8 @@ export function connect(
       list: (app) => call('GET', `/capabilities${query({ app })}`),
       search: async (app, q) =>
         (await call<{ answer: string }>('GET', `/capabilities${query({ app, q })}`)).answer,
-      call: async (app, name, input) =>
-        (
-          await call<{ content: Content[] }>('POST', `/capabilities/${app}/${name}/call`, {
-            input,
-          })
-        ).content,
+      call: (app, name, input) =>
+        call('POST', `/capabilities/${app}/${name}/call`, { input }),
     },
     market: {
       list: () => call('GET', '/market'),

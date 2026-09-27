@@ -17,7 +17,11 @@ import { FakeAccount } from '../../lib/account.ts';
 import { chatApp } from '../../lib/fixtures.ts';
 import { requireFrom } from '../../lib/repo.ts';
 import { ClientError } from '../../../packages/client/src/index.ts';
-import type { AccountState, AuthorityEntry } from '../../../packages/contract/src/index.ts';
+import {
+  PLATFORM_API,
+  type AccountState,
+  type AuthorityEntry,
+} from '../../../packages/contract/src/index.ts';
 
 const keyring = requireFrom('apps/hearthp')('@napi-rs/keyring') as {
   Entry: new (service: string, account: string) => { getPassword(): string | null };
@@ -137,7 +141,11 @@ describe('with the account service out of reach', () => {
       'unauthorized',
       'this computer is not linked',
     );
-    assert.equal((await daemon.client.hello()).api, 2, 'the attachment itself is still live');
+    assert.equal(
+      (await daemon.client.hello()).api,
+      PLATFORM_API,
+      'the attachment itself is still live',
+    );
   });
 
   test('a page reaches none of the account routes', async () => {

@@ -27,12 +27,13 @@ import {
   withHost,
   type Attachment,
 } from '../../lib/attach.ts';
-import type {
-  AttachedHello,
-  AuthorityEntry,
-  Entry,
-  PlatformEvent,
-  SurfaceCommand,
+import {
+  PLATFORM_API,
+  type AttachedHello,
+  type AuthorityEntry,
+  type Entry,
+  type PlatformEvent,
+  type SurfaceCommand,
 } from '../../../packages/contract/src/index.ts';
 
 let daemon: Daemon;
@@ -179,7 +180,7 @@ test('/hello before any token answers the api and the instance only', async () =
   const plain = await helloWith();
   assert.equal(plain.status, 200);
   assert.deepEqual(Object.keys(plain.body).sort(), ['api', 'instanceId']);
-  assert.equal(plain.body.api, 2);
+  assert.equal(plain.body.api, PLATFORM_API);
   assert.match(String(plain.body.instanceId), UUID);
   for (const token of [randomBytes(32).toString('hex'), bootstrapOf(daemon.dataRoot)]) {
     const answer = await helloWith(token);
@@ -223,7 +224,7 @@ test('/hello with an attachment token adds the attached view', async () => {
     'sandbox',
     'seq',
   ]);
-  assert.equal(hello.api, 2);
+  assert.equal(hello.api, PLATFORM_API);
   assert.ok(Number.isInteger(hello.seq) && hello.seq >= 0);
   assert.deepEqual(
     hello.attachments.find((a) => a.id === daemon.surfaceId),
@@ -405,7 +406,7 @@ test('a missing, unknown or bootstrap token is refused on every route', async ()
       assert.deepEqual(answer.body, UNAUTHORIZED);
     }
   }
-  assert.equal((await attachedHello(daemon.token)).api, 2, 'the daemon still runs');
+  assert.equal((await attachedHello(daemon.token)).api, PLATFORM_API, 'the daemon still runs');
   const lines = logLines(daemon.dataRoot).filter((l) => l.includes(bogus.slice(0, 8)));
   assert.equal(lines.length, 1, 'one log line per refused token');
   assert.match(
@@ -432,7 +433,7 @@ test('an attachment detaches itself and nobody else', async () => {
       message: 'an attachment detaches only itself',
     });
   }
-  assert.equal((await attachedHello(b.token)).api, 2, 'b is still live');
+  assert.equal((await attachedHello(b.token)).api, PLATFORM_API, 'b is still live');
   const done = await daemon.raw('DELETE', `/surfaces/${b.id}`, undefined, b.token);
   assert.deepEqual(done, { status: 200, body: { detached: true }, text: '{"detached":true}' });
   for (const [method, path] of [
@@ -815,7 +816,7 @@ test("a realm token's stream carries its own app's events and nothing else", asy
       message: 'this route is not open to the realm scope',
     });
   }
-  assert.equal((await attachedHello(window.token)).api, 2, 'the window is untouched');
+  assert.equal((await attachedHello(window.token)).api, PLATFORM_API, 'the window is untouched');
 
   const seqAtOpen = (await attachedHello(window.token)).seq;
   const realmStream = await openStream(daemon.url, realm, 0);

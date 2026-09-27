@@ -5,10 +5,10 @@
  */
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import type { Ask, AppRecord } from '../../packages/contract/src/index.ts';
+import { MANIFEST_API, type Ask, type AppRecord } from '../../packages/contract/src/index.ts';
 import type { Daemon } from './daemon.ts';
 
-export const MANIFEST_API = 3;
+export { MANIFEST_API };
 
 /** Writes an app folder in the daemon's scratch folder; answers its path. */
 export async function writeApp(

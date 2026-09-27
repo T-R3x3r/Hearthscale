@@ -127,7 +127,7 @@ export const RIGHTS = [
 export type Right = (typeof RIGHTS)[number];
 
 /** One durable allowance. `fs.write` implies `fs.read`. A grant with
- *  `session` belongs to that session's delegation tree and ends with it.
+ *  `session` belongs to that session and its helpers, and ends with it.
  *  `pin` is the hash of a tool's name, description, schemas and flags. */
 export interface Grant {
   principal: PrincipalRef;
@@ -226,7 +226,7 @@ export interface Ask {
   /** The principals the call crossed, outermost first. */
   chain: PrincipalRef[];
   session?: string;
-  /** The root of the session's delegation tree: where a child's card is
+  /** The root of the session's tree of helpers: where a helper's card is
    *  drawn, and the scope a session answer covers. */
   authoritySession?: string;
   turn?: string;
@@ -1014,7 +1014,7 @@ export interface Session {
   rank: number;
   forkedFrom?: string;
   spawnedBy?: string;
-  /** On a helper: the parent's `delegate` call that started it. */
+  /** On a helper: the parent's `spawn_agent` call that started it. */
   spawnedByCall?: string;
   authoritySession: string;
   budget: Budget;

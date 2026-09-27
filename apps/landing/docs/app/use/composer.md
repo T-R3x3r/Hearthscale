@@ -1,6 +1,6 @@
 ---
 title: Write a message
-description: Send a request, steer a reply while it runs, and use the composer's menus, attachments, level and context ring.
+description: Send a request, steer a reply while it runs, answer the agent, and use the composer's menus, attachments, level and context ring.
 ---
 
 The composer is the box at the foot of a conversation. You type your request in it, and its footer holds the controls for the conversation: the permission level on the left, then **Attach**, the context ring, and **Send**.
@@ -65,6 +65,7 @@ Click the ring to see the share used in words and to **Compact** now. The answer
 - **What must the summary keep?**, a field that tells the next compaction what to keep.
 - The tokens used and the model's window, for example "12k of 32k tokens on Qwen3 4B".
 - What the conversation has spent so far, in tokens and requests.
+- The tools of other apps and connectors that the agent found with a search, after **Found**.
 - Each part of the prompt and each tool, with what it costs. Click a part to read it.
 
 The ring appears once the conversation has its first message.
@@ -73,11 +74,15 @@ The ring appears once the conversation has its first message.
 ![The context ring's panel open above the composer, showing 15 % used, the Compact button and the open Details with the summary field, the token counts and the prompt's parts.](/docs/images/context-ring.jpg)
 :::
 
-## Helpers at work {#helpers}
+## Work that goes on beside the reply {#helpers}
 
-An agent can hand part of a task to helpers, which work in conversations of their own. The transcript shows the handoff, for example "Handing off to 2 helpers", and later "2 helpers finished".
+Some of an agent's work runs beside its reply, and can go on after the reply ends:
 
-While any helper of the conversation runs, a banner sits on top of the composer: **A helper is working**, or **2 helpers working**. **View** opens the first helper that still runs, and **Stop** stops every helper and the conversation's own reply. The banner stays after the conversation's own reply has ended, as long as a helper still works. Helpers also show in the sidebar, under the conversation that started them ([Helpers in the sidebar](/docs/app/use/conversations#helpers)).
+- **Helpers.** The agent hands parts of a task to helpers, which work in conversations of their own. The transcript shows "Started 2 helpers", and later "2 helpers finished". Click the row to list the helpers, and a helper to open it.
+- **Programs.** The agent writes a short program that calls its tools, where it would otherwise make many calls one by one. The transcript shows **Running a program**, then **Ran a program**, with the calls the program made grouped under the row.
+- **Commands in the background.** A long command, such as a build, a test run or a server, keeps running after a few seconds, and the transcript shows **Running in the background** with the command's name. The agent reads its output as it goes, and can type an answer when the command asks for one.
+
+A running program or command has **Stop** on its row. While any of this work runs, a banner on top of the composer counts it, for example **2 helpers working, 1 program running, 1 command running**. **View** opens the first helper that still runs, or scrolls to the first running program or command, and **Stop** stops everything the banner counts. The banner stays after the conversation's own reply has ended, as long as something still runs. Programs and commands end when you delete the conversation, disable its app or quit Hearthscale. Helpers also show in the sidebar, under the conversation that started them ([Helpers in the sidebar](/docs/app/use/conversations#helpers)).
 
 :::figure{caption="The helpers banner on the composer, and the helpers under their conversation in the sidebar."}
 ![An Ash conversation with the banner "2 helpers working" and its View and Stop buttons on the composer, and two helper rows with the helper mark under the conversation in the sidebar.](/docs/images/helpers-at-work.jpg)
@@ -93,13 +98,19 @@ The request says in one line what the agent wants, such as **Run a command?**, *
 - **Not now** refuses. **Escape** presses it.
 - **More** holds the lasting answers: **Always allow Search the web** for a tool, or, for a file, reading and writing its folder for this session or always. A lasting answer becomes a permission you can remove later in [Permissions](/docs/app/settings/permissions#access).
 
-A question from an app lists its choices instead, each with its number key, and **Cancel**.
+A request from an app that asks you to choose lists its choices instead, each with its number key, and **Cancel**.
 
 A request ignores clicks for a short moment after it appears or moves, so a click meant for something else never answers it. A request of a conversation you are not looking at shows in the middle of the window instead, and the sidebar marks that conversation as waiting for you.
 
 :::figure{caption="A request waits on the composer: the first answer, Not now, and the lasting answers under More."}
 ![A request "Open a file outside Ash’s reach?" on top of an Ash composer, showing the file, Ash’s name on the right, the Enter and Esc keys, and the More, Not now and Allow once buttons.](/docs/images/composer-request.jpg)
 :::
+
+## Answer a question {#questions}
+
+An agent can stop to ask you something only you can decide, such as which of two plans you prefer. The question appears on top of the composer under the title **Question**, at every permission level, with the answers the agent offers, each with its number key. Click an answer or press its number, or type your own answer in the composer, which then reads "Answer in your own words, or pick an answer above", and press **Answer**. The agent goes on with your answer in the same reply. **Cancel** tells it that you did not answer.
+
+A question waits as long as it takes: it never expires, and it is still there after Hearthscale restarts. A question from one of the conversation's helpers appears here too, and names the helper.
 
 ## Suggestions to install {#suggestions}
 

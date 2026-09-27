@@ -1,6 +1,6 @@
 ---
 title: Start conversations
-description: Read the app's own conversations, hand a task to a child, and start a conversation in another app.
+description: Read the app's own conversations, hand tasks to helpers, and start a conversation in another app.
 ---
 
 A backend can read its app's conversations, start new ones, and wait for their turns. With the person's grant it can start a conversation in another app, which runs that app's agent on that app's tools.
@@ -14,13 +14,13 @@ for (const s of await ctx.sessions.list()) console.log(s.app, s.title, s.updated
 const { entries } = await ctx.sessions.open(id);
 ```
 
-`ctx.sessions.create({ title, message, agent })` starts one in this app, on a named agent when `agent` is given; `send(id, text)` posts a message; `wait(id)` resolves when the turn ends, with the stop reason and the reply's text. `ctx.sessions.on('finished', fn)` and `on('deleted', fn)` hear every conversation the app holds.
+`ctx.sessions.create({ title, message, agent })` starts one in this app, on a named agent when `agent` is given; `send(id, text)` posts a message; `wait(id)` resolves when the turn ends, with the stop reason, the reply's text and the agent's [result](/docs/developers/apps/agent#result) when it declares one. `ctx.sessions.on('finished', fn)` and `on('deleted', fn)` hear every conversation the app holds.
 
-A conversation a backend starts runs under the app's permission level, and a card it raises waits for a window. Nothing runs while no window can answer, so a backend that works on its own should ask for nothing a card must answer.
+A conversation a backend starts runs under the app's permission level, and a card it raises waits for a window. Nothing runs while no window can answer, so a backend that works on its own should ask for nothing a card must answer. An agent's [question](/docs/developers/apps/agent#questions) in such a conversation, or in one of its helpers, answers at once that nobody can answer now.
 
-## Hand a task to a child
+## Helpers
 
-An agent that names `delegate` hands a self-contained task to a child conversation, in this app, on the default agent or a named one; it sees only the child's final answer. Several delegations in one message run at the same time. The child's tools are the agent's own; its budget counts against the parent's.
+An agent that names `spawn_agent` hands self-contained tasks to helpers: conversations of their own in this app, on the default agent or a named one, which work while the agent goes on. Several run at the same time, and the agent reads each one's final reply, or its result, with `wait_agents`. A helper's budget counts against the conversation that started it. See [Helpers](/docs/developers/apps/agent#helpers).
 
 ## Start a conversation in another app
 
@@ -32,10 +32,10 @@ const { id } = await ctx.sessions.create({
   title: 'Weekly summary',
   message: 'Summarise the notes in the workspace from this week.',
 });
-const { stopReason, text } = await ctx.sessions.wait(id);
+const { stopReason, text, result } = await ctx.sessions.wait(id);
 ```
 
-Enabling the app grants it every app with an agent, now or later, as its enable card says. The person narrows the grant under **Conversations in other apps** on the app's settings page, one switch per app, and a conversation in an app outside it is refused in words. The conversation runs that app's agent, with that app's tools and roots and under that app's level; it shows in the target app's list, marked as started by this app. `project` files it into one of the target app's projects, which `ctx.projects.list(app)` lists; `model` names one of the chat cards `ctx.models.for(app)` lists; `agent` names one of the target's named agents.
+Enabling the app grants it every app with an agent, now or later, as its enable card says. The person narrows the grant under **Conversations in other apps** on the app's settings page, one switch per app, and a conversation in an app outside it is refused in words. The conversation runs that app's agent, with that app's tools and roots and under that app's level; it shows in the target app's list, marked as started by this app. `project` files it into one of the target app's projects, which `ctx.projects.list(app)` lists; `model` names one of the chat cards `ctx.models.for(app)` lists; `agent` names one of the target's named agents. When that agent declares a `result`, the conversation ends its turn with it through `finish`, and `wait` answers it as `result`; a turn that ends without one stops with the reason `no_result`.
 
 A backend hears the conversation's end with `on('finished')`, and reads it with `open(id)`. It cannot read any other conversation of the target app.
 

@@ -136,7 +136,7 @@ it is missing. Nothing here is scheduled.
   curly or single quote in place of the closing quote of an optional
   string property when another property follows it, so the call's
   arguments do not parse; required strings and optional numbers are fine.
-  The core tools `find`, `grep` and `delegate` and Schedules' tools have
+  The core tools `find`, `grep` and `spawn_agent` and Schedules' tools have
   optional strings before other properties and meet it on that build; no
   schema is reordered for a fork's defect.
 - **A scheduled run that schedules again.** A run's conversation has the
