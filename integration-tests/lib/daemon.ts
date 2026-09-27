@@ -150,6 +150,20 @@ export async function startDaemon(options: StartOptions = {}): Promise<Daemon> {
   const registered = await register(url, bootstrap, { commands: true });
   const client = connect({ url, token: registered.token });
 
+  // The attachment holds an event stream as a window does: without one the
+  // daemon ends it after a short grace, and only an attachment holding one
+  // is sent surface commands.
+  const held = new AbortController();
+  const holding = (async () => {
+    try {
+      for await (const event of client.events((await client.hello()).seq, held.signal)) {
+        void event;
+      }
+    } catch {
+      // Aborted at stop.
+    }
+  })();
+
   const raw = async (method: string, path: string, body?: unknown, token = registered.token) => {
     const res = await fetch(`${url}${path}`, {
       method,
@@ -213,6 +227,8 @@ export async function startDaemon(options: StartOptions = {}): Promise<Daemon> {
       await exited;
       clearTimeout(timer);
     }
+    held.abort();
+    await holding;
     if (!stopOptions.keep) {
       forgetSecrets(root);
       await removeTree(base);
