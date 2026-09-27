@@ -49,7 +49,8 @@ use windows::Win32::Security::{
     DACL_SECURITY_INFORMATION, GetAce, GetAclInformation, GetLengthSid,
     GetSecurityDescriptorControl, InitializeAcl, InitializeSecurityDescriptor, OBJECT_INHERIT_ACE,
     OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
-    SE_DACL_PROTECTED, SECURITY_ATTRIBUTES, SECURITY_DESCRIPTOR, SetSecurityDescriptorControl,
+    SE_DACL_AUTO_INHERITED, SE_DACL_PROTECTED, SECURITY_ATTRIBUTES, SECURITY_DESCRIPTOR,
+    SECURITY_DESCRIPTOR_CONTROL, SetFileSecurityW, SetSecurityDescriptorControl,
     SetSecurityDescriptorDacl, UNPROTECTED_DACL_SECURITY_INFORMATION,
 };
 use windows::Win32::Storage::FileSystem::{
@@ -409,6 +410,33 @@ pub(crate) fn write_file_dacl(path: &str, acl: *const ACL, p: Protection) -> Res
         )
     };
     win32_ok(r, &format!("SetNamedSecurityInfoW('{path}')"))
+}
+
+/// Write `acl` as `path`'s DACL on the object alone, with
+/// `SetFileSecurityW`, which leaves the children untouched where
+/// [`write_file_dacl`] re-applies inheritance to every descendant.
+/// `acl` carries the path's inherited ACEs itself, and the DACL keeps
+/// the auto-inherited and protected bits `sd` had.
+fn write_object_dacl(path: &str, acl: *const ACL, sd: &OwnedSd) -> Result<()> {
+    let mut control: u16 = 0;
+    let mut revision = 0u32;
+    unsafe { GetSecurityDescriptorControl(sd.ptr, &mut control, &mut revision) }
+        .context("GetSecurityDescriptorControl")?;
+    let bits = SE_DACL_AUTO_INHERITED | SE_DACL_PROTECTED;
+    let mut out: SECURITY_DESCRIPTOR = SECURITY_DESCRIPTOR::default();
+    let psd = PSECURITY_DESCRIPTOR(&mut out as *mut _ as *mut c_void);
+    unsafe {
+        InitializeSecurityDescriptor(psd, SECURITY_DESCRIPTOR_REVISION)
+            .context("InitializeSecurityDescriptor")?;
+        SetSecurityDescriptorDacl(psd, true, Some(acl), false)
+            .context("SetSecurityDescriptorDacl")?;
+        SetSecurityDescriptorControl(psd, bits, SECURITY_DESCRIPTOR_CONTROL(control & bits.0))
+            .context("SetSecurityDescriptorControl")?;
+    }
+    let w = wstr(path);
+    unsafe { SetFileSecurityW(pcwstr(&w), DACL_SECURITY_INFORMATION, psd) }
+        .ok()
+        .with_context(|| format!("SetFileSecurityW('{path}')"))
 }
 
 /// `(kept ACE ptrs+sizes, Σ kept sizes, source AclRevision)`.
@@ -818,7 +846,9 @@ impl SbAceSet {
 /// Converge `canonical_path`'s explicit ACEs for `sandbox_sid` to
 /// exactly `set`. Idempotent — every existing explicit ACE for the
 /// SID (allow AND deny) is dropped, then `set`'s entries are
-/// prepended in canonical (deny-before-allow) order. Inherited ACEs
+/// prepended in canonical (deny-before-allow) order. A change that
+/// passes nothing down to children keeps the inherited ACEs and is
+/// written through [`write_object_dacl`]. Otherwise inherited ACEs
 /// are dropped too; on the (common) unprotected DACL,
 /// `SetNamedSecurityInfoW` without `PROTECTED_` re-derives them from
 /// the parent. A `SE_DACL_PROTECTED` DACL (inheritance deliberately
@@ -849,6 +879,27 @@ pub fn apply_sandbox_aces(canonical_path: &str, sandbox_sid: &str, set: SbAceSet
     //    4's write.
     let (sd, old) =
         read_file_dacl(canonical_path).with_context(|| format!("recompose '{canonical_path}'"))?;
+    // A change that passes nothing down to children — the object-only
+    // `traverse` and `deny_delete` entries — is written on the object
+    // alone, so an ancestor such as a profile folder is not walked.
+    let passes_down = set.deny.is_some()
+        || set.deny_fdc
+        || set.grant.is_some()
+        || !filter_aces(old, |hdr, body| {
+            hdr.AceFlags & INHERITED_ACE == 0
+                && u32::from(hdr.AceFlags) & OICI.0 != 0
+                && ace_sid_is(body, sid_bytes)
+        })?
+        .0
+        .is_empty();
+    if !passes_down {
+        let kept = filter_aces(old, |hdr, body| {
+            hdr.AceFlags & INHERITED_ACE != 0 || !ace_sid_is(body, sid_bytes)
+        })?;
+        let new = rebuild_acl(kept.2, &set.head_aces(sid.as_psid()), &kept, &[])?;
+        return write_object_dacl(canonical_path, new.as_ptr(), &sd)
+            .with_context(|| format!("recompose '{canonical_path}'"));
+    }
     let protected =
         sd_dacl_protected(&sd).with_context(|| format!("recompose '{canonical_path}'"))?;
     // 2. Collect surviving explicit ACEs (drop inherited and any

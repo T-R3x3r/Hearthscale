@@ -790,21 +790,19 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
                 .and_then(|c| srt_win::path_id::canonicalize_path(c).ok())
                 .map(|(canon, _)| canon);
 
-            // Stamp grants (strict) + traverse ancestors (best-effort)
-            // + per-exec denies (strict), holder = this PID, trustee =
-            // the account SID.
+            // Stamp write grants and per-exec denies (strict), read
+            // grants and traverse ancestors (best-effort), holder = this
+            // PID, trustee = the account SID.
             let per_exec_guard = {
                 let own = state_db::HolderPid(std::process::id());
                 let (_r, _report) = state_db::with_init_lock(own, false, |db| {
-                    let mut strict: Vec<(String, acl::SbAce)> = Vec::new();
                     let mut grant_canons: Vec<String> = Vec::new();
-                    let mut add_grant = |p: &str, ace: acl::SbAce| -> anyhow::Result<()> {
+                    let mut grant_target = |p: &str| -> anyhow::Result<Option<String>> {
                         use srt_win::path_id::{CanonError, canonicalize_path};
                         match canonicalize_path(p) {
                             Ok((canon, _)) => {
                                 grant_canons.push(canon.clone());
-                                strict.push((canon, ace));
-                                Ok(())
+                                Ok(Some(canon))
                             }
                             Err(CanonError::Glob) => {
                                 Err(anyhow!("--grant-* got a glob '{p}'; use explicit paths"))
@@ -816,16 +814,25 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
                                          exist; skipping"
                                     );
                                 }
-                                Ok(())
+                                Ok(None)
                             }
                             Err(CanonError::Other(e)) => Err(anyhow!("--grant-* '{p}': {e:#}")),
                         }
                     };
+                    // A read grant only widens what the path's own DACL
+                    // allows, so one the broker cannot write (a folder
+                    // under Program Files) is skipped, not fatal.
+                    let mut reads: Vec<(String, acl::SbAce)> = Vec::new();
                     for p in &grant_read {
-                        add_grant(p, acl::SbAce::Grant(acl::GrantMask::ReadOnly))?;
+                        if let Some(canon) = grant_target(p)? {
+                            reads.push((canon, acl::SbAce::Grant(acl::GrantMask::ReadOnly)));
+                        }
                     }
+                    let mut strict: Vec<(String, acl::SbAce)> = Vec::new();
                     for p in &grant_write {
-                        add_grant(p, acl::SbAce::Grant(acl::GrantMask::Modify))?;
+                        if let Some(canon) = grant_target(p)? {
+                            strict.push((canon, acl::SbAce::Grant(acl::GrantMask::Modify)));
+                        }
                     }
                     let deny = canonicalize_ace_targets(
                         db,
@@ -846,6 +853,13 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
                              not be stamped; rolled back",
                             strict.len(),
                         ));
+                    }
+                    let rfail = db.apply_aces_lenient(&sb_sid, &reads)?;
+                    if rfail > 0 && !quiet {
+                        eprintln!(
+                            "srt-win: {rfail} read grant(s) skipped (unwritable; \
+                             the path's own DACL decides)"
+                        );
                     }
                     // Traverse ancestors — best-effort so an unwritable
                     // volume root does not fail the exec.

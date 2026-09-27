@@ -513,10 +513,11 @@ impl Locked {
     /// Apply additive account ACEs best-effort for `sid`: register
     /// the holder, stamp each target independently, and DROP a row
     /// whose on-disk stamp failed (so no orphan lingers). Returns the
-    /// number that failed. Used for ancestor `Traverse` grants, where
-    /// an unwritable ancestor (e.g. a volume root owned by SYSTEM)
-    /// must not fail the exec — the account still traverses via
-    /// `SeChangeNotifyPrivilege`.
+    /// number that failed. Used for read grants and ancestor
+    /// `Traverse` grants, where an unwritable path (e.g. a volume root
+    /// owned by SYSTEM, a folder under Program Files) must not fail the
+    /// exec — the account keeps what the path's own DACL allows and
+    /// still traverses via `SeChangeNotifyPrivilege`.
     pub fn apply_aces_lenient(&self, sid: &str, targets: &[(String, SbAce)]) -> Result<usize> {
         self.register_broker()?;
         let mut failed = 0usize;
