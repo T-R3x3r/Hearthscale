@@ -8,6 +8,7 @@
  */
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 /** The raw capture kept while a run streams; the front is dropped past it. */
@@ -45,8 +46,45 @@ export function shellQuote(arg: string): string {
   return `'${arg.replace(/'/g, `'\\''`)}'`;
 }
 
+/** Ends a process and every process under it: its tree on Windows, its
+ *  process group elsewhere, where every run starts one. */
+export function killTree(pid: number): void {
+  if (process.platform === 'win32') {
+    spawn('taskkill', ['/F', '/T', '/PID', String(pid)], { windowsHide: true });
+    return;
+  }
+  try {
+    process.kill(-pid, 'SIGKILL');
+  } catch {
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {
+      return;
+    }
+  }
+}
+
+/** Ends a Git Bash process group named in a file, which holds every
+ *  process a command started there, also those it left running after it
+ *  exited, which the Windows tree no longer links to it. */
+export async function killBashGroup(file: string): Promise<void> {
+  const group = await readFile(file, 'utf8').then(
+    (text) => text.trim(),
+    () => '',
+  );
+  if (!/^\d+$/.test(group)) return;
+  await new Promise<void>((resolve) => {
+    const kill = spawn(findBash(), ['-c', `kill -9 -- -${group}`], {
+      windowsHide: true,
+      stdio: 'ignore',
+    });
+    kill.on('close', () => resolve());
+    kill.on('error', () => resolve());
+  });
+}
+
 /** The last lines of a capture within `maxBytes`, CRLF normalised first. */
-function clipTail(raw: string, maxBytes: number): { text: string; clipped: boolean } {
+export function clipTail(raw: string, maxBytes: number): { text: string; clipped: boolean } {
   const lines = raw.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n');
   let start = 0;
   let size = 0;
@@ -139,17 +177,7 @@ export function run(options: RunOptions): Promise<RunOutcome> {
       collect(chunk);
     });
 
-    const kill = () => {
-      if (process.platform === 'win32') {
-        spawn('taskkill', ['/F', '/T', '/PID', String(child.pid)], { windowsHide: true });
-      } else {
-        try {
-          process.kill(-child.pid!, 'SIGKILL');
-        } catch {
-          child.kill('SIGKILL');
-        }
-      }
-    };
+    const kill = () => killTree(child.pid!);
 
     let timedOut = false;
     let wallTimedOut = false;

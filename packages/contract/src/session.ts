@@ -1017,7 +1017,20 @@ export interface Session {
   /** The programs running now, each with the `exec` call that started
    *  it. */
   cells: SessionCell[];
+  /** The commands running in the background now, each with the `bash`
+   *  call that started it. */
+  processes: SessionProcess[];
 }
+
+/** A command of a session that runs in the background now. */
+export interface SessionProcess {
+  process: number;
+  callId: string;
+}
+
+/** How a background command ended: it exited, it was stopped, or it was
+ *  lost with a daemon that did not stop cleanly. */
+export type ProcessOutcome = 'exited' | 'stopped' | 'lost';
 
 /** A program of a session that runs now. */
 export interface SessionCell {
@@ -1214,6 +1227,30 @@ export type Entry = EntryBase &
         /** Why a program failed, in words. */
         error?: string;
         /** The tail of the program's output. */
+        output: string;
+      }
+    | {
+        /** A command ran past its `bash` call's answer and runs on in the
+         *  background; `pid` and `startedAt` name its operating-system
+         *  process, so a later boot can end it. */
+        type: 'process.started';
+        process: number;
+        callId: string;
+        turn: string;
+        command: string;
+        pid: number;
+        startedAt: string;
+      }
+    | {
+        type: 'process.ended';
+        process: number;
+        callId: string;
+        outcome: ProcessOutcome;
+        /** The exit code of a command that exited. */
+        code?: number;
+        /** Why a command was stopped, in words. */
+        reason?: string;
+        /** The tail of the command's output. */
         output: string;
       }
     | { type: 'ask.opened'; ask: Ask }

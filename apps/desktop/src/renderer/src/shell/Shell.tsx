@@ -1787,6 +1787,7 @@ export function Shell() {
         }
       },
       stopCell: (id, cell) => client.sessions.stopCell(id, cell),
+      stopProcess: (id, process) => client.sessions.stopProcess(id, process),
       leaf: (id, to, expectedLeaf) => client.sessions.leaf(id, { to, expectedLeaf }),
       assetUrl: (asset) => `hs-asset://${asset}/`,
       describe: (session, asset) => client.assets.describe(asset, session),

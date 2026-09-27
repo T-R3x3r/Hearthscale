@@ -72,8 +72,10 @@ export interface ChatComposerProps {
   lastAnswer: string | null;
   /** The conversation's helpers at work. */
   helpers: Session[];
-  /** How many of the conversation's programs run. */
+  /** How many of the conversation's programs and background commands
+   *  run. */
   programs: number;
+  commands: number;
   /** Moves whenever what the session holds or runs on may have changed,
    *  so the ring reads again. */
   version: number;
@@ -85,9 +87,9 @@ export interface ChatComposerProps {
   send(shown: string, build: (session: string) => Promise<UserPart[]>): Promise<boolean>;
   /** Stops the running turn; answers the steers it had not read. */
   interrupt(): string[];
-  /** Shows the first helper or program at work. */
+  /** Shows the first helper, program or command at work. */
   viewWork(): void;
-  /** Stops every helper and program at work. */
+  /** Stops every helper, program and command at work. */
   stopWork(): void;
 }
 
@@ -404,7 +406,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
         : [],
     );
     const ready = !empty || p.shelf.some((i) => i.kind !== 'folder');
-    const running = p.helpers.length + p.programs;
+    const running = p.helpers.length + p.programs + p.commands;
 
     return (
       <Composer
@@ -436,6 +438,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
                 <WorkBanner
                   helpers={p.helpers.length}
                   programs={p.programs}
+                  commands={p.commands}
                   onView={p.viewWork}
                   onStop={p.stopWork}
                 />

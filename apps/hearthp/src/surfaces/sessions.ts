@@ -30,6 +30,7 @@ import { STORAGE_FLOOR_BYTES, freeBytes } from '../boot/storage.ts';
 import type { ModelRegistry } from '../models/registry.ts';
 import type { EventBus } from '../session/bus.ts';
 import type { SessionRecord, SessionStore } from '../session/store/store.ts';
+import type { Processes } from '../harness/processes.ts';
 import type { Programs } from '../harness/programs.ts';
 import type { TurnRunner } from '../session/turn.ts';
 
@@ -49,6 +50,7 @@ export interface SessionRoutesOptions {
   projects: ProjectStore;
   surface: Surface;
   programs: Programs;
+  processes: Processes;
 }
 
 /** The parts of a posted message, checked: text, attachments the
@@ -220,6 +222,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     for (const doomed of [id, ...store.helpers(id).map((s) => s.id)]) {
       await turns.stop(doomed);
       await options.programs.forget(doomed);
+      await options.processes.forget(doomed);
       await store.delete(doomed);
       await options.assets.releaseAll({ kind: 'session', id: doomed });
       bus.emit({ type: 'session.deleted', id: doomed });
@@ -352,6 +355,18 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
       throw new Refusal('not-found', 'no such program runs in this conversation');
     }
     await options.programs.stop(cell, 'stopped by the person');
+    return c.json({ stopped: true });
+  });
+
+  /** Stops one command that runs in the background, from its row. */
+  app.post('/:id/processes/:process/stop', async (c) => {
+    const id = c.req.param('id');
+    own(c, id);
+    const proc = options.processes.procOf(id, Number(c.req.param('process')));
+    if (!proc || proc.end) {
+      throw new Refusal('not-found', 'no such command runs in this conversation');
+    }
+    await options.processes.stop(proc, 'stopped by the person');
     return c.json({ stopped: true });
   });
 

@@ -50,6 +50,14 @@ const VERBS: Record<string, Verb> = {
   },
 };
 
+/** A command that runs on in the background past its call's answer. */
+const BACKGROUND: Verb = {
+  running: 'Running in the background',
+  done: 'Ran',
+  action: 'run',
+  role: 'terminal',
+};
+
 const GENERATED: Record<string, { what: string; role: ChatIconRole }> = {
   image: { what: 'an image', role: 'image' },
   music: { what: 'music', role: 'music' },
@@ -207,7 +215,7 @@ function subjectOf(name: string, args: Record<string, unknown>, ctx: WordContext
 
 /** The words and the mark of one call, at a status. */
 export function workLabel(
-  entry: Pick<WorkEntry, 'name' | 'args'>,
+  entry: Pick<WorkEntry, 'name' | 'args' | 'process'>,
   status: WorkStatus,
   ctx: WordContext,
 ): { label: string; mark: WorkMark } {
@@ -257,7 +265,7 @@ export function workLabel(
       mark: { role: verb.role },
     };
   }
-  const verb = VERBS[name];
+  const verb = name === 'bash' && entry.process !== undefined ? BACKGROUND : VERBS[name];
   if (verb) {
     const subject = subjectOf(name, args, ctx);
     return {

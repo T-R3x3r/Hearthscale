@@ -40,6 +40,8 @@ export interface ChatSource {
   post(session: string, event: SessionEvent): Promise<unknown>;
   /** Stops one running program of the session. */
   stopCell(session: string, cell: number): Promise<void>;
+  /** Stops one command of the session that runs in the background. */
+  stopProcess(session: string, process: number): Promise<void>;
   leaf(session: string, to: string | null, expectedLeaf: string | null): Promise<unknown>;
   assetUrl: AssetUrl;
   /** The vision model reads a picture of the session again. */

@@ -745,14 +745,18 @@ export function Chat(props: ChatProps) {
     () => children.filter((c) => c.status === 'running' || c.status === 'requires_action'),
     [children],
   );
-  /** The cells of the conversation's programs that run now. */
-  const programs = useMemo(() => {
+  /** The cells of the conversation's programs and the processes of its
+   *  commands that run now. */
+  const background = useMemo(() => {
     const cells = new Set<number>();
+    const processes = new Set<number>();
     for (const entry of tree) {
       if (entry.type === 'cell.started') cells.add(entry.cell);
       if (entry.type === 'cell.ended') cells.delete(entry.cell);
+      if (entry.type === 'process.started') processes.add(entry.process);
+      if (entry.type === 'process.ended') processes.delete(entry.process);
     }
-    return [...cells];
+    return { cells: [...cells], processes: [...processes] };
   }, [tree]);
   const viewWork = () => {
     const helper = helpers[0];
@@ -760,7 +764,7 @@ export function Chat(props: ChatProps) {
       props.onOpenSession?.(helper.id);
       return;
     }
-    reveal('[data-cell]');
+    reveal('[data-cell], [data-process]');
   };
   const stopWork = () => {
     for (const child of helpers) {
@@ -770,8 +774,11 @@ export function Chat(props: ChatProps) {
     // A helper runs inside a call of the conversation's turn.
     if (live && helpers.length > 0)
       void source.post(sessionId, { type: 'user.interrupt' }).catch(() => {});
-    for (const cell of programs) {
+    for (const cell of background.cells) {
       void source.stopCell(sessionId, cell).catch(() => {});
+    }
+    for (const process of background.processes) {
+      void source.stopProcess(sessionId, process).catch(() => {});
     }
   };
 
@@ -1110,7 +1117,8 @@ export function Chat(props: ChatProps) {
                       prompts={promptTexts}
                       lastAnswer={lastAnswer}
                       helpers={helpers}
-                      programs={programs.length}
+                      programs={background.cells.length}
+                      commands={background.processes.length}
                       version={version}
                       dock={props.dock}
                       leading={props.composerLeading}

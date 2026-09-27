@@ -48,6 +48,7 @@ const CORE_TOOL_WORDS: Record<CoreToolName, string> = {
   bash: 'Runs commands in its sandbox',
   exec: 'Runs programs that call its tools',
   exec_wait: 'Collects programs that run on',
+  bash_wait: 'Reads and answers its commands in the background',
   generate: 'Generates pictures and media',
   delegate: 'Starts helper conversations',
   memory: 'Keeps notes between conversations',

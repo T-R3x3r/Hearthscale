@@ -52,6 +52,7 @@ import { Capabilities } from '../capabilities/index.ts';
 import { Surface } from '../surface/surface.ts';
 import { Market } from '../market/market.ts';
 import { Dispatcher } from '../harness/dispatch.ts';
+import { Processes } from '../harness/processes.ts';
 import { Programs } from '../harness/programs.ts';
 import { SessionStore } from '../session/store/store.ts';
 import { Titles } from '../session/titles.ts';
@@ -280,10 +281,12 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
         if (change === 'update' || change === 'review') {
           await turns.endFor(id, 'app_update');
           await programs.stopApp(id, 'the app was updated');
+          await processes.stopApp(id, 'the app was updated');
         }
         if (change === 'disabled' || change === 'removed') {
           await turns.endFor(id, 'app_disabled');
           await programs.stopApp(id, 'the app was disabled');
+          await processes.stopApp(id, 'the app was disabled');
         }
         if (change === 'removed') {
           terminals.closeApp(id);
@@ -357,6 +360,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       stopForUpdate: async (id) => {
         await turns.endFor(id, 'app_update');
         await programs.stopApp(id, 'the app was updated');
+        await processes.stopApp(id, 'the app was updated');
         await hosts.stop(id, 'update');
       },
       connectors,
@@ -407,6 +411,8 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       storeDir: join(dataRoot, 'programs'),
     });
     await programs.recover();
+    const processes = new Processes({ store, bus, dir: join(dataRoot, 'processes') });
+    await processes.recover();
     const turns: TurnRunner = new TurnRunner({
       store,
       models,
@@ -427,6 +433,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       capabilities,
       dispatcher,
       programs,
+      processes,
     });
     const surface = new Surface({ attachments, bus, store, log });
     const titles = new Titles({ store, models, apps, bus, log });
@@ -515,6 +522,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
         Math.max(0, deadline - Date.now()),
       );
       await step({ name: 'the programs', stop: () => programs.stopAll() }, boundBy(deadline));
+      await step({ name: 'the commands', stop: () => processes.stopAll() }, boundBy(deadline));
       await step({ name: 'the terminals', stop: () => terminals.closeAll() }, boundBy(deadline));
       await step(
         { name: 'the attachments', stop: () => attachments.endAll('restart') },
@@ -565,6 +573,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       capabilities,
       dispatcher,
       programs,
+      processes,
       market,
       surface,
       reach,

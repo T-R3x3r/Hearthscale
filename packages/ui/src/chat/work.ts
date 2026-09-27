@@ -53,9 +53,11 @@ export interface WorkEntry {
   progress?: number;
   /** The helper a `delegate` call started. */
   child?: Session;
-  /** The cell of a program that ran on past its call's answer; its state
-   *  and output are the program's. */
+  /** The cell of a program, or the process of a command, that ran on past
+   *  its call's answer; its state and output are the program's or the
+   *  command's. */
   cell?: number;
+  process?: number;
   /** Compaction replaced the output in the model's view. */
   cleared: boolean;
   /** The calls made while this one ran, in the order they were made. */
@@ -85,6 +87,50 @@ const CELL_STATUS: Record<CellOutcome, WorkStatus> = {
   stopped: 'stopped',
   lost: 'unknown',
 };
+
+/** What a call left running past its answer: a program's cell or a
+ *  command's process, and how it ended once it has. */
+interface Background {
+  kind: 'cell' | 'process';
+  number: number;
+  end: { at: string; status: WorkStatus; output: string } | null;
+}
+
+/** The background work of each call, from the log. */
+function backgroundOf(all: Entry[]): Map<string, Background> {
+  const out = new Map<string, Background>();
+  for (const entry of all) {
+    if (entry.type === 'cell.started') {
+      out.set(entry.callId, { kind: 'cell', number: entry.cell, end: null });
+    }
+    if (entry.type === 'process.started') {
+      out.set(entry.callId, { kind: 'process', number: entry.process, end: null });
+    }
+    const held = 'callId' in entry ? out.get(entry.callId) : undefined;
+    if (entry.type === 'cell.ended' && held) {
+      held.end = {
+        at: entry.at,
+        status: CELL_STATUS[entry.outcome],
+        output: [entry.output, entry.error].filter(Boolean).join('\n'),
+      };
+    }
+    if (entry.type === 'process.ended' && held) {
+      held.end = {
+        at: entry.at,
+        status:
+          entry.outcome === 'exited'
+            ? entry.code === 0
+              ? 'completed'
+              : 'failed'
+            : entry.outcome === 'stopped'
+              ? 'stopped'
+              : 'unknown',
+        output: [entry.output, entry.reason].filter(Boolean).join('\n'),
+      };
+    }
+  }
+  return out;
+}
 
 /** A result's text as the transcript shows it. */
 function resultText(content: Content[]): string {
@@ -154,11 +200,8 @@ export function workEntriesOf(path: Entry[], all: Entry[], live: WorkLive): Map<
   const decisions = new Map<string, Extract<Entry, { type: 'consent.decision' }>>();
   const open = new Map<string, string>();
   const under = new Map<string, Prepared[]>();
-  const cellStarts = new Map<string, number>();
-  const cellEnds = new Map<string, Extract<Entry, { type: 'cell.ended' }>>();
+  const background = backgroundOf(all);
   for (const entry of all) {
-    if (entry.type === 'cell.started') cellStarts.set(entry.callId, entry.cell);
-    if (entry.type === 'cell.ended') cellEnds.set(entry.callId, entry);
     if (entry.type === 'consent.decision') decisions.set(entry.callId, entry);
     if (entry.type === 'ask.opened' && entry.ask.callId) open.set(entry.ask.id, entry.ask.callId);
     if (entry.type === 'ask.closed') open.delete(entry.ask);
@@ -183,11 +226,9 @@ export function workEntriesOf(path: Entry[], all: Entry[], live: WorkLive): Map<
   ): WorkEntry => {
     const result = results.get(call.id);
     const decision = decisions.get(call.id);
-    const cell = cellStarts.get(call.id);
-    const cellEnd = cell === undefined ? undefined : cellEnds.get(call.id);
+    const runsOn = background.get(call.id);
     const status = ((): WorkStatus => {
-      if (cellEnd) return CELL_STATUS[cellEnd.outcome];
-      if (cell !== undefined) return 'running';
+      if (runsOn) return runsOn.end?.status ?? 'running';
       if (decision?.decision === 'refused') return 'declined';
       if (result) {
         if (result.outcome === 'completed') return result.isError ? 'failed' : 'completed';
@@ -205,11 +246,11 @@ export function workEntriesOf(path: Entry[], all: Entry[], live: WorkLive): Map<
       name: call.name,
       args: parsed(call.arguments),
       at,
-      endedAt: cell === undefined ? (result?.at ?? null) : (cellEnd?.at ?? null),
+      endedAt: runsOn ? (runsOn.end?.at ?? null) : (result?.at ?? null),
       status,
-      output: cellEnd
-        ? [cellEnd.output, cellEnd.error].filter(Boolean).join('\n')
-        : (cell !== undefined || !result) && live.outputs.has(call.id)
+      output: runsOn?.end
+        ? runsOn.end.output
+        : (runsOn || !result) && live.outputs.has(call.id)
           ? live.outputs.get(call.id)!
           : result
             ? resultText(content)
@@ -240,7 +281,7 @@ export function workEntriesOf(path: Entry[], all: Entry[], live: WorkLive): Map<
       }),
       ...(status === 'running' && progress !== undefined && { progress }),
       ...(child && { child }),
-      ...(cell !== undefined && { cell }),
+      ...(runsOn && { [runsOn.kind]: runsOn.number }),
       cleared: cleared.has(call.id),
       nested: (under.get(call.id) ?? []).map((p) =>
         record({ id: p.callId, name: p.name, arguments: p.arguments }, p.turn, p.at, true),

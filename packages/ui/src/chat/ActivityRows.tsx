@@ -207,7 +207,8 @@ function WorkBody({ entry }: { entry: WorkEntry }) {
 
 /** One call: its mark, its words, how long it took on hover, how it ended,
  *  what it did when opened, and under it the calls made while it ran. A
- *  program that runs on past its answer shines and can be stopped. */
+ *  program or a command that runs on past its answer shines and can be
+ *  stopped. */
 export const WorkRow = memo(function WorkRow({ entry }: { entry: WorkEntry }) {
   const { source, session, words, open, toggle } = useChat();
   const row = useRef<HTMLDivElement | null>(null);
@@ -218,7 +219,15 @@ export const WorkRow = memo(function WorkRow({ entry }: { entry: WorkEntry }) {
   const took = entry.endedAt
     ? formatDuration(Date.parse(entry.endedAt) - Date.parse(entry.at))
     : null;
-  const cell = entry.status === 'running' ? entry.cell : undefined;
+  const running = entry.status === 'running';
+  const cell = running ? entry.cell : undefined;
+  const process = running ? entry.process : undefined;
+  const stop =
+    session && cell !== undefined
+      ? () => source.stopCell(session, cell)
+      : session && process !== undefined
+        ? () => source.stopProcess(session, process)
+        : null;
   const line = (
     <button
       type="button"
@@ -226,7 +235,7 @@ export const WorkRow = memo(function WorkRow({ entry }: { entry: WorkEntry }) {
       onClick={() => toggle(id, row.current)}
     >
       <WorkMarkIcon mark={entry.status === 'unknown' ? { role: 'alert' } : mark} />
-      <WorkLabel on={cell !== undefined}>{label}</WorkLabel>
+      <WorkLabel on={stop !== null}>{label}</WorkLabel>
       {status && <StatusWord tone={status.tone}>{status.words}</StatusWord>}
       <span className="hs-work-chevron" data-open={opened ? 'true' : 'false'}>
         <ChevronRightGlyph size={11} />
@@ -235,15 +244,17 @@ export const WorkRow = memo(function WorkRow({ entry }: { entry: WorkEntry }) {
     </button>
   );
   return (
-    <div ref={row} className="hs-work-row" data-status={entry.status} data-cell={cell}>
-      {cell !== undefined && session ? (
+    <div
+      ref={row}
+      className="hs-work-row"
+      data-status={entry.status}
+      data-cell={cell}
+      data-process={process}
+    >
+      {stop ? (
         <div className="hs-work-head">
           {line}
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => void source.stopCell(session, cell).catch(() => {})}
-          >
+          <Button size="sm" variant="ghost" onClick={() => void stop().catch(() => {})}>
             Stop
           </Button>
         </div>

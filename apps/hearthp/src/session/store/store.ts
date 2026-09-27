@@ -60,6 +60,8 @@ export interface Loaded {
   cleared: Cleared | null;
   /** The programs that run now: a started cell without its end, by cell. */
   cells: Map<number, string>;
+  /** The commands that run in the background now, by process. */
+  processes: Map<number, string>;
 }
 
 /** What the store remembers about a session for the process's life,
@@ -231,6 +233,7 @@ export class SessionStore {
       spent: state.spent,
       roots: state.roots,
       cells: [...state.cells].map(([cell, callId]) => ({ cell, callId })),
+      processes: [...state.processes].map(([process, callId]) => ({ process, callId })),
     };
   }
 
@@ -470,6 +473,7 @@ function buildState(entries: Entry[], bytes: number): Loaded {
     fold: null,
     cleared: null,
     cells: new Map(),
+    processes: new Map(),
   };
   for (const entry of entries) {
     state.entries.push(entry);
@@ -558,6 +562,12 @@ function applyEntry(state: Loaded, entry: Entry): void {
     case 'cell.ended':
       state.cells.delete(entry.cell);
       break;
+    case 'process.started':
+      state.processes.set(entry.process, entry.callId);
+      break;
+    case 'process.ended':
+      state.processes.delete(entry.process);
+      break;
     case 'user.message': {
       if (!state.preview) {
         const text = entry.parts
@@ -632,5 +642,6 @@ function toSession(row: SessionRow, reserved: number, held: boolean): SessionRec
     roots: row.roots,
     ...(row.lastTurn && { lastTurn: row.lastTurn }),
     cells: row.cells,
+    processes: row.processes,
   };
 }

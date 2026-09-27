@@ -260,9 +260,9 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
         for (const call of entry.toolCalls ?? []) {
           const held = work.get(call.id);
           if (!held) continue;
-          // The collection of a program has no row: the program's row
-          // shows its state and output.
-          if (held.name !== 'exec_wait') {
+          // The collection of a program or a command has no row: the
+          // program's or the command's row shows its state and output.
+          if (held.name !== 'exec_wait' && held.name !== 'bash_wait') {
             out.push({ kind: 'work', id: call.id, at: entry.at, turn: entry.turn, work: held });
           }
           if (held.view) {
@@ -398,9 +398,11 @@ const turnOf = (entry: TimelineEntry): string | null => ('turn' in entry ? entry
 const isDelegate = (entry: TimelineEntry) =>
   entry.kind === 'work' && entry.work.name === 'delegate';
 
-/** A program that runs on past its call's answer. */
+/** A program or a command that runs on past its call's answer. */
 const runsOn = (entry: TimelineEntry) =>
-  entry.kind === 'work' && entry.work.cell !== undefined && entry.work.status === 'running';
+  entry.kind === 'work' &&
+  (entry.work.cell !== undefined || entry.work.process !== undefined) &&
+  entry.work.status === 'running';
 
 /** A call with a row of its own, never part of a run or a group. */
 const standsAlone = (entry: TimelineEntry) => isDelegate(entry) || runsOn(entry);
@@ -412,7 +414,7 @@ const isActivity = (entry: TimelineEntry): entry is ActivityEntry =>
 const failed = (work: WorkEntry) => work.status === 'failed' || work.status === 'declined';
 
 /** What never folds: what a call made for the person, its helpers, its
- *  running programs, and what went wrong. */
+ *  running programs and commands, and what went wrong. */
 const neverFolds = (entry: TimelineEntry) =>
   entry.kind === 'media' ||
   entry.kind === 'view' ||

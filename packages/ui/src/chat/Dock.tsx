@@ -9,17 +9,19 @@ import { StatusWord } from '../StatusWord.js';
 const counted = (n: number, one: string, many: string, doing: string) =>
   n > 0 ? [`${n} ${n === 1 ? one : many} ${doing}`] : [];
 
-/** The conversation's running helpers and programs, also after its own
- *  turn ended, one part per kind: View shows the first of them, Stop stops
- *  them all. */
+/** The conversation's running helpers, programs and background commands,
+ *  also after its own turn ended, one part per kind: View shows the first
+ *  of them, Stop stops them all. */
 export function WorkBanner({
   helpers,
   programs,
+  commands,
   onView,
   onStop,
 }: {
   helpers: number;
   programs: number;
+  commands: number;
   onView: () => void;
   onStop: () => void;
 }) {
@@ -30,6 +32,7 @@ export function WorkBanner({
         {[
           ...counted(helpers, 'helper', 'helpers', 'working'),
           ...counted(programs, 'program', 'programs', 'running'),
+          ...counted(commands, 'command', 'commands', 'running'),
         ].join(', ')}
       </StatusWord>
       <span className="hs-drawer-fill" />

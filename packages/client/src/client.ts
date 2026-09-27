@@ -126,6 +126,8 @@ export interface Client {
     patch(id: string, body: SessionPatch): Promise<Session>;
     /** Stops one running program of the session. */
     stopCell(id: string, cell: number): Promise<void>;
+    /** Stops one command of the session that runs in the background. */
+    stopProcess(id: string, process: number): Promise<void>;
     delete(id: string): Promise<void>;
     deleteAll(app: string): Promise<number>;
     /** The prompt as the next turn will send it. */
@@ -461,6 +463,9 @@ export function connect(
       patch: (id, body) => call('PATCH', `/sessions/${id}`, body),
       stopCell: async (id, cell) => {
         await call('POST', `/sessions/${id}/cells/${cell}/stop`);
+      },
+      stopProcess: async (id, process) => {
+        await call('POST', `/sessions/${id}/processes/${process}/stop`);
       },
       delete: async (id) => {
         await call('DELETE', `/sessions/${id}`);

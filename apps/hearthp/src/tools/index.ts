@@ -8,7 +8,8 @@ import type { Jobs } from '../models/jobs.ts';
 import type { ModelRegistry } from '../models/registry.ts';
 import type { Capabilities } from '../capabilities/index.ts';
 import { delegateTool, type ChildrenDeps } from '../session/children.ts';
-import { bashTool } from './bash.ts';
+import type { Processes } from '../harness/processes.ts';
+import { bashTools } from './bash.ts';
 import { bridgeTools, type Suggest } from './bridge.ts';
 import { editTool } from './edit.ts';
 import { findTool } from './find.ts';
@@ -20,6 +21,7 @@ import { writeTool } from './write.ts';
 
 export interface CoreToolDeps {
   fence: Fence | null;
+  processes: Processes;
   jobs: Jobs;
   models: ModelRegistry;
   children: ChildrenDeps;
@@ -35,7 +37,7 @@ export function coreTools(names: readonly string[], deps: CoreToolDeps): CoreToo
     editTool,
     findTool,
     grepTool,
-    bashTool(deps.fence),
+    ...bashTools(deps.fence, deps.processes),
     generateTool(deps.jobs, deps.models),
     delegateTool(deps.children),
     ...bridgeTools(deps.capabilities, deps.suggest),

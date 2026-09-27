@@ -43,9 +43,9 @@ src/
   env/         the environment provider interface, the process provider that
                forks the app host, the per-app network relay, sandboxed runs,
                the fence over the sandbox runtime, terminals, git
-  tools/       the core tools: read, write, edit, find, grep, bash, exec and
-               exec_wait, generate, delegate, and the bridge (tool_search,
-               tool_call)
+  tools/       the core tools: read, write, edit, find, grep, bash and
+               bash_wait, exec and exec_wait, generate, delegate, and the
+               bridge (tool_search, tool_call)
   capabilities/ the catalogue of what apps offer each other: app tools, views
                and skills, connector tools, and what Marketplace listings
                promise; the search and the per-session describes
@@ -53,7 +53,8 @@ src/
                a tool body, a view, a window or a backend, with the call it
                runs under, the schemas, the consent, the records and the
                results; the programs `exec` runs, each a QuickJS cell on a
-               worker thread whose tool calls take that path
+               worker thread whose tool calls take that path; the commands
+               `bash` runs, which run on in the background past their yield
   connectors/  MCP connectors: an http server by address, or a JavaScript
                entry in <data>/connectors/<id>/ run by the connector host in
                its own environment; the pinned tools, the attachments per app,

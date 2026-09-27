@@ -65,6 +65,7 @@ import {
 import { coreTools } from '../tools/index.ts';
 import { memoryTool } from '../tools/memory.ts';
 import { programTools } from '../tools/program.ts';
+import type { Processes } from '../harness/processes.ts';
 import type { Programs } from '../harness/programs.ts';
 import type { CoreTool } from '../tools/types.ts';
 import type { AssetStore } from './assets.ts';
@@ -92,6 +93,10 @@ const MAX_RETRIES = 3;
 
 /** The same call this many times in a row is refused. */
 const LOOP_LIMIT = 3;
+
+/** The calls that collect a program or a command, whose answer changes
+ *  while it runs, so asking again with the same arguments is no loop. */
+const COLLECTING = new Set(['exec_wait', 'bash_wait']);
 
 interface Queued {
   parts: UserPart[];
@@ -149,6 +154,7 @@ export interface TurnOptions {
   capabilities: Capabilities;
   dispatcher: Dispatcher;
   programs: Programs;
+  processes: Processes;
 }
 
 export interface StartMessage {
@@ -691,6 +697,7 @@ export class TurnRunner {
       ...(memoryRoot?.mode === 'read-write' ? [memoryTool] : []),
       ...coreTools(names, {
         fence: this.options.fence,
+        processes: this.options.processes,
         jobs: this.options.jobs,
         models: this.options.models,
         children: {
@@ -1140,7 +1147,10 @@ export class TurnRunner {
             const key = `${call.name}\0${call.arguments}`;
             recent = [...recent.slice(-(LOOP_LIMIT - 1)), key];
             const looping =
-              (recent.length >= LOOP_LIMIT && recent.every((k) => k === key)) || seen.has(key);
+              (recent.length >= LOOP_LIMIT &&
+                recent.every((k) => k === key) &&
+                !COLLECTING.has(call.name)) ||
+              seen.has(key);
             seen.add(key);
             let args: Record<string, unknown> = {};
             let parseError: string | null = null;

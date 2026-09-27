@@ -305,6 +305,7 @@ contextBridge.exposeInMainWorld('hearthscale', {
       },
       post: (id: string, event: SessionEvent) => client.sessions.post(id, event),
       stopCell: (id: string, cell: number) => client.sessions.stopCell(id, cell),
+      stopProcess: (id: string, process: number) => client.sessions.stopProcess(id, process),
       leaf: (id: string, to: string | null, expectedLeaf: string | null) =>
         client.sessions.leaf(id, { to, expectedLeaf }),
       assetUrl,
