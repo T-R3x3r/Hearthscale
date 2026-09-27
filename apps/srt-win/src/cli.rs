@@ -110,19 +110,20 @@ enum Cmd {
     /// token (see [`crate::token`]); its exit code is propagated.
     ///
     /// The account's folders are granted for the run's life and
-    /// released when the child tree ends. With `--lease`, the account
-    /// is held exclusively for the broker's life.
+    /// released when the child tree ends. With `--lease`, an account
+    /// is held exclusively for the broker's life: the named one, or
+    /// when another broker holds it, the next free pool account.
     ///
-    /// Requires `srt-win install`; otherwise exits **15**. A held
-    /// lease exits **18** with `{"error":"account_busy","account":…}`
-    /// on stderr. A mapped/network-drive cwd exits **16**.
+    /// Requires `srt-win install`; otherwise exits **15**. A
+    /// mapped/network-drive cwd exits **16**.
     Exec {
         /// The account to run as (`hs-sandbox-host` or
         /// `hs-sandbox-1`..`hs-sandbox-8`).
         #[arg(long)]
         account: String,
-        /// Take an exclusive lease on the account for this broker's
-        /// life. A held lease exits 18 before anything is stamped.
+        /// Take an exclusive lease for this broker's life on the
+        /// account, or on the next free pool account when another
+        /// broker holds it; wait while every pool account is held.
         #[arg(long)]
         lease: bool,
         /// Grant read+execute (`(OI)(CI)`) to the account on `<PATH>`
@@ -738,35 +739,32 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
         } => {
             use srt_win::{acl, install, logon, runner, state_db};
 
-            // Credential + SID first so the exit-15 fast-fail fires
-            // before any lease/ACL work.
-            let (cred, sb_sid) = match install::read_cred(&account).and_then(|c| {
-                let sid = install::account_sid(&account)?
-                    .ok_or_else(|| anyhow!("account '{account}' has no SID record"))?;
-                Ok((c, sid))
-            }) {
-                Ok(v) => v,
-                Err(e) => {
-                    eprintln!(
-                        "srt-win: error: account '{account}' not \
-                         provisioned ({e:#}). Run `srt-win install`."
-                    );
-                    std::process::exit(15);
-                }
+            let account_record = |account: &str| {
+                install::read_cred(account).and_then(|c| {
+                    let sid = install::account_sid(account)?
+                        .ok_or_else(|| anyhow!("account '{account}' has no SID record"))?;
+                    Ok((c, sid))
+                })
             };
+            // The named account's record first, so the exit-15
+            // fast-fail fires before any lease/ACL work.
+            if let Err(e) = account_record(&account) {
+                eprintln!(
+                    "srt-win: error: account '{account}' not \
+                     provisioned ({e:#}). Run `srt-win install`."
+                );
+                std::process::exit(15);
+            }
 
-            // Lease BEFORE anything is stamped or started.
-            let _lease = if lease {
-                match install::take_lease(&account)? {
-                    install::LeaseOutcome::Acquired(f) => Some(f),
-                    install::LeaseOutcome::Busy => {
-                        eprintln!("{}", json!({ "error": "account_busy", "account": account }));
-                        std::process::exit(18);
-                    }
-                }
+            // Lease BEFORE anything is stamped or started; the run then
+            // goes to the account the lease holds.
+            let (account, _lease) = if lease {
+                let (leased, file) = install::lease_pool_account(&account)?;
+                (leased, Some(file))
             } else {
-                None
+                (account, None)
             };
+            let (cred, sb_sid) = account_record(&account)?;
 
             // Share-lock current_exe() so a sandboxed child can't
             // rename/overwrite the broker binary mid-exec.

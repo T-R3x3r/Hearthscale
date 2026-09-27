@@ -140,6 +140,27 @@ pub fn take_lease(account: &str) -> Result<LeaseOutcome> {
     }
 }
 
+/// Lease `preferred`, or when another broker holds it, the next free
+/// pool account; while every one is held, wait for one. Brokers of
+/// several platforms on one machine share the pool, and only the lease
+/// locks see all of them. Returns the leased account and its lock.
+pub fn lease_pool_account(preferred: &str) -> Result<(String, std::fs::File)> {
+    let mut names = vec![preferred.to_string()];
+    names.extend(
+        (1..=user::POOL_SIZE)
+            .map(user::pool_account)
+            .filter(|n| n != preferred),
+    );
+    loop {
+        for name in &names {
+            if let LeaseOutcome::Acquired(file) = take_lease(name)? {
+                return Ok((name.clone(), file));
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+}
+
 /// Store one account's SID and its DPAPI-encrypted password. The
 /// `Cred` subkey is created with an explicit SYSTEM/Admins-full,
 /// Users-read, sandbox-group-DENY DACL (atomic with creation), so an
