@@ -512,26 +512,30 @@ impl Locked {
 
     /// Apply additive account ACEs best-effort for `sid`: register
     /// the holder, stamp each target independently, and DROP a row
-    /// whose on-disk stamp failed (so no orphan lingers). Returns the
-    /// number that failed. Used for read grants and ancestor
-    /// `Traverse` grants, where an unwritable path (e.g. a volume root
-    /// owned by SYSTEM, a folder under Program Files) must not fail the
-    /// exec — the account keeps what the path's own DACL allows and
-    /// still traverses via `SeChangeNotifyPrivilege`.
-    pub fn apply_aces_lenient(&self, sid: &str, targets: &[(String, SbAce)]) -> Result<usize> {
+    /// whose on-disk stamp failed (so no orphan lingers). Returns one
+    /// line per skipped stamp, for the caller to print. Used for read
+    /// grants and ancestor `Traverse` grants, where an unwritable path
+    /// (e.g. a volume root owned by SYSTEM, a folder under Program
+    /// Files) must not fail the exec — the account keeps what the
+    /// path's own DACL allows and still traverses via
+    /// `SeChangeNotifyPrivilege`.
+    pub fn apply_aces_lenient(
+        &self,
+        sid: &str,
+        targets: &[(String, SbAce)],
+    ) -> Result<Vec<String>> {
         self.register_broker()?;
-        let mut failed = 0usize;
+        let mut skipped = Vec::new();
         for (canon, ace) in targets {
             if let Err(e) = self.ensure_ace(canon, *ace, sid) {
-                eprintln!(
+                skipped.push(format!(
                     "srt-win: {} '{canon}': {e:#} (best-effort, skipped)",
                     ace.kind()
-                );
+                ));
                 let _ = self.release_one_ace(canon, ace.kind(), sid);
-                failed += 1;
             }
         }
-        Ok(failed)
+        Ok(skipped)
     }
 
     /// Disk-first single-ACE converge. Record-first upsert (holder

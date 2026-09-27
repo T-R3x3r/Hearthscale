@@ -852,22 +852,26 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
                             strict.len(),
                         ));
                     }
-                    let rfail = db.apply_aces_lenient(&sb_sid, &reads)?;
-                    if rfail > 0 && !quiet {
+                    let rskip = db.apply_aces_lenient(&sb_sid, &reads)?;
+                    if !rskip.is_empty() && !quiet {
+                        rskip.iter().for_each(|line| eprintln!("{line}"));
                         eprintln!(
-                            "srt-win: {rfail} read grant(s) skipped (unwritable; \
-                             the path's own DACL decides)"
+                            "srt-win: {} read grant(s) skipped (unwritable; \
+                             the path's own DACL decides)",
+                            rskip.len()
                         );
                     }
                     // Traverse ancestors — best-effort so an unwritable
                     // volume root does not fail the exec.
                     let trav = ancestor_traverse_targets(&grant_canons, cwd_canon.as_deref());
-                    let tfail = db.apply_aces_lenient(&sb_sid, &trav)?;
-                    if tfail > 0 && !quiet {
+                    let tskip = db.apply_aces_lenient(&sb_sid, &trav)?;
+                    if !tskip.is_empty() && !quiet {
+                        tskip.iter().for_each(|line| eprintln!("{line}"));
                         eprintln!(
-                            "srt-win: {tfail} ancestor-traverse stamp(s) \
+                            "srt-win: {} ancestor-traverse stamp(s) \
                              skipped (unwritable; SeChangeNotify covers \
-                             traversal)"
+                             traversal)",
+                            tskip.len()
                         );
                     }
                     if !quiet {

@@ -192,7 +192,8 @@ test('with the fence, a command at Supervised that reaches outside runs once, an
   await daemon.client.asks.answer(ask.id, { allow: false });
   const entries = await turnsDone(daemon, id);
   const { text } = bashResult(entries);
-  assert.ok(text.startsWith('done'), text);
+  assert.ok(text.split('\n').includes('done'), text);
+  assert.ok(text.includes('Permission denied'), 'the write outside was blocked');
   assert.ok(text.includes('It ran to its end, so it may have changed files before that.'), text);
   assert.equal(
     existsSync(join(daemon.dataRoot, 'workspace', 'fenced', 'inside.txt')),
