@@ -66,7 +66,7 @@ export interface ToolRun {
 /** How a question was answered: with a choice, with the person's own
  *  words, or not at all, because they closed it, the turn stopped, or no
  *  person is there to answer. */
-export type QuestionAnswer =
+type QuestionAnswer =
   { choice: string } | { text: string } | { unanswered: 'declined' | 'stopped' | 'nobody' };
 
 /** The path a call resolves to, with the root it lies in. */

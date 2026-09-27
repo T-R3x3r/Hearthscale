@@ -62,7 +62,7 @@ const WAITED = {
 };
 
 /** How a helper's last turn ended, with its answer. */
-export interface HelperEnd {
+interface HelperEnd {
   turn: string;
   stopReason: string;
   text: string;

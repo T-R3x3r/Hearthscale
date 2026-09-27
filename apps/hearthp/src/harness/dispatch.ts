@@ -61,7 +61,7 @@ const OUTSIDE_CONTEXT_TOKENS = 8192;
 const CORE: PrincipalRef = { kind: 'core' };
 
 /** The conversation a call runs for, and the turn its entries belong to. */
-export interface InvocationSession {
+interface InvocationSession {
   id: string;
   turn: string;
   authoritySession: string;

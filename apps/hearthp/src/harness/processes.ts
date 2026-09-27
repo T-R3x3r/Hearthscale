@@ -46,7 +46,7 @@ const EXIT_GRACE_MS = 2_000;
 const CORE: PrincipalRef = { kind: 'core' };
 
 /** How a command ended. */
-export interface ProcessEnd {
+interface ProcessEnd {
   /** The exit code, or null for a command that was stopped. */
   code: number | null;
   /** Why the command was stopped, in words. */

@@ -17,16 +17,18 @@
       // node_modules; no client source imports them.
       "ignoreDependencies": [
         "@anthropic-ai/sandbox-runtime",
+        "@jitl/quickjs-wasmfile-release-sync",
         "@modelcontextprotocol/sdk",
         "@number0/iroh",
         "node-pty",
+        "quickjs-emscripten-core",
         "tree-sitter-bash",
         "web-tree-sitter"
       ]
     },
     "apps/hearthp": {
-      "entry": ["bin/*.mjs", "host/*.cjs"],
-      "project": ["src/**/*.ts", "bin/*.mjs", "host/*.cjs"],
+      "entry": ["bin/*.mjs", "host/*.{cjs,mjs}"],
+      "project": ["src/**/*.ts", "bin/*.mjs", "host/*.{cjs,mjs}"],
       // Reached through a `createRequire` the analysis cannot follow: the
       // MCP Apps browser build is resolved as a file, the iroh binding is
       // loaded by the dialer's worker, and the bash grammar is a wasm file.

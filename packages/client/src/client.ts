@@ -574,8 +574,7 @@ export function connect(
       list: (app) => call('GET', `/capabilities${query({ app })}`),
       search: async (app, q) =>
         (await call<{ answer: string }>('GET', `/capabilities${query({ app, q })}`)).answer,
-      call: (app, name, input) =>
-        call('POST', `/capabilities/${app}/${name}/call`, { input }),
+      call: (app, name, input) => call('POST', `/capabilities/${app}/${name}/call`, { input }),
     },
     market: {
       list: () => call('GET', '/market'),

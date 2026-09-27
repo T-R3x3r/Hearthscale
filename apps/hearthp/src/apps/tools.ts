@@ -32,7 +32,10 @@ function misfit(answer: ToolAnswer): string | null {
     if (!fits) return `content part ${i}, which is not text, an asset or a resource link`;
   }
   const structured: unknown = answer.structured;
-  if (structured !== undefined && (typeof structured !== 'object' || !structured || Array.isArray(structured)))
+  if (
+    structured !== undefined &&
+    (typeof structured !== 'object' || !structured || Array.isArray(structured))
+  )
     return 'a structured result that is not one object';
   return null;
 }
