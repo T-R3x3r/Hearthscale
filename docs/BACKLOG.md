@@ -150,9 +150,8 @@ it is missing. Nothing here is scheduled.
   same tools as any other, so a run told to "remind me" can create another
   schedule, and an every-minute schedule that does so multiplies. Whether a
   run may create schedules is not decided.
-- **Memory consolidation at idle; "always loaded" connectors.** Planned in
-  the rewrite and not built: notes are kept only when an agent calls the
-  memory tool, and every connector's tools are found through the bus.
+- **"Always loaded" connectors.** Planned in the rewrite and not built:
+  every connector's tools are found through the bus.
 
 ### Client
 
