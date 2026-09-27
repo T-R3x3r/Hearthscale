@@ -108,9 +108,9 @@ it is missing. Nothing here is scheduled.
 ### Platform and apps
 
 - **`hearthp` in Rust.** The platform daemon and the CLI rewritten in Rust,
-  as the inference Server is: programs then run in V8 isolates embedded in
-  the daemon, and the Windows sandbox calls the system without a helper
-  executable. The desktop client and `packages/contract` stay TypeScript.
+  as the inference Server is: programs then run in V8 isolates in a host
+  process of their own, and the Windows sandbox calls the system without a
+  helper executable. The desktop client and `packages/contract` stay TypeScript.
 - **Offline discovery of nearby Servers.** The Rust sides register mDNS; the
   platform's iroh dialer does not, and no surface lists a nearby Server.
 - **A per-session permission level; a level shown per turn in the
