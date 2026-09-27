@@ -153,8 +153,13 @@ test('a command ends at its own exit, and what it left running ends with it', as
     text: 'Done.',
   });
   const [id] = callsOf(entries, 'bash');
+  // In the fence the run's job ends what the command left at its exit, so
+  // nothing outlives it to report.
+  const note = (await daemon.client.hello()).sandbox.enforced
+    ? ''
+    : ' It left processes running, which ended with it: run a long command as it is, and it runs on in the background.';
   assert.deepEqual(answerOf(entries, id!), {
-    text: 'done\n\nExit code 0. It left processes running, which ended with it: run a long command as it is, and it runs on in the background.',
+    text: `done\n\nExit code 0.${note}`,
     failed: false,
   });
 });

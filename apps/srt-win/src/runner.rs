@@ -9,7 +9,8 @@
 //! subcommand under that account. The runner reads a [`RunnerCmd`]
 //! from stdin and runs [`crate::launch::run_lockdown`] (restricted
 //! token, job, desktop, mitigations, handle whitelist). The child
-//! inherits the runner's stdio, which are the broker's pipes, so
+//! inherits the runner's stdio, which are the broker's pipes: after the
+//! spec, stdin carries the broker's own input to the child, and
 //! stdout/stderr flow broker ← runner ← child without an extra pump.
 //!
 //! All state-DB work happens in the **broker**, never here: the
@@ -59,9 +60,14 @@ pub struct RunnerSpec {
 }
 
 /// Read a 4-byte little-endian length prefix followed by that many
-/// bytes of JSON from stdin.
+/// bytes of JSON from stdin. Unbuffered: the bytes after the spec are
+/// the child's input, which a buffered reader would take.
 fn read_cmd_from_stdin() -> Result<RunnerCmd> {
-    let mut stdin = std::io::stdin().lock();
+    use std::os::windows::io::{AsRawHandle, FromRawHandle};
+    let handle = std::io::stdin().as_raw_handle();
+    // The handle stays open for the child, so the `File` never closes it.
+    let file = std::mem::ManuallyDrop::new(unsafe { std::fs::File::from_raw_handle(handle) });
+    let mut stdin: &std::fs::File = &file;
     let mut len_buf = [0u8; 4];
     stdin
         .read_exact(&mut len_buf)

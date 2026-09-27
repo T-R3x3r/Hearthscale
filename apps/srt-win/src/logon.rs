@@ -374,8 +374,8 @@ pub fn spawn_runner(
     drop(stdout.runner);
     drop(stderr.runner);
 
-    // Write the spec, then close stdin so the runner's
-    // `read_exact` doesn't block waiting for more.
+    // Write the spec; what follows on the pipe is the broker's own
+    // stdin, which the child inherits through the runner.
     {
         let mut wrote = 0u32;
         unsafe {
@@ -390,7 +390,17 @@ pub fn spawn_runner(
             ));
         }
     }
-    drop(stdin.broker);
+    // The broker's stdin goes on to the child; its end closes the
+    // child's input.
+    let bin = std::io::stdin().as_raw().0 as isize;
+    let si = stdin.broker.into_raw().0 as isize;
+    std::thread::spawn(move || {
+        let h = |v: isize| HANDLE(v as *mut c_void);
+        pump(h(bin), h(si));
+        unsafe {
+            let _ = CloseHandle(h(si));
+        }
+    });
 
     // Pump stdout/stderr on dedicated threads. `HANDLE` wraps a
     // `*mut c_void` which is `!Send`; the value is just an opaque
@@ -432,9 +442,14 @@ pub fn spawn_runner(
     Ok(code)
 }
 
-/// `std::io::Stdout`/`Stderr` → raw `HANDLE` for [`pump`].
+/// `std::io::Stdin`/`Stdout`/`Stderr` → raw `HANDLE` for [`pump`].
 trait AsRawHandle {
     fn as_raw(&self) -> HANDLE;
+}
+impl AsRawHandle for std::io::Stdin {
+    fn as_raw(&self) -> HANDLE {
+        HANDLE(std::os::windows::io::AsRawHandle::as_raw_handle(self))
+    }
 }
 impl AsRawHandle for std::io::Stdout {
     fn as_raw(&self) -> HANDLE {

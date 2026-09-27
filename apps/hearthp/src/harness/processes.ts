@@ -131,6 +131,8 @@ const sizeWords = (bytes: number) =>
 export class Processes {
   /** Every command that runs, by session. */
   private readonly live = new Map<string, Set<Running>>();
+  /** The commands of each session whose spec is being built. */
+  private readonly reserved = new Map<string, number>();
   /** The commands that run in the background or did, by session and
    *  number, while the daemon holds them. */
   private readonly numbered = new Map<string, Map<number, Running>>();
@@ -161,21 +163,30 @@ export class Processes {
   }
 
   /** Starts a command for one `bash` call; refuses in words when the
-   *  session runs as many as it may. */
-  async start(run: ToolRun, spec: ProcessSpec): Promise<Proc> {
+   *  session runs as many as it may. The command's slot is taken before
+   *  `build` makes its spec, which may wait for a free sandbox account. */
+  async start(run: ToolRun, build: () => Promise<ProcessSpec>): Promise<Proc> {
     const session = run.context.session;
     const turn = run.context.turn;
     if (!session || !turn) throw new Error('a command runs inside a conversation');
     const dir = join(this.options.dir, session);
     await mkdir(dir, { recursive: true });
-    // From the count to the command's registration nothing waits, so
-    // commands started together cannot pass the limit.
+    // From the count to the reservation nothing waits, and from the
+    // spec to the registration neither, so commands started together
+    // cannot pass the limit.
     const live = this.live.get(session) ?? new Set<Running>();
-    if (live.size >= PER_SESSION) {
-      await spec.release();
+    const reserved = this.reserved.get(session) ?? 0;
+    if (live.size + reserved >= PER_SESSION) {
       throw new Error(
         `refused: ${PER_SESSION} commands already run in this conversation; stop one with bash_wait`,
       );
+    }
+    this.reserved.set(session, reserved + 1);
+    let spec: ProcessSpec;
+    try {
+      spec = await build();
+    } finally {
+      this.reserved.set(session, (this.reserved.get(session) ?? 1) - 1);
     }
     const path = join(dir, `${run.context.call}.log`);
     const child = spawn(spec.argv[0]!, spec.argv.slice(1), {

@@ -147,21 +147,21 @@ export function bashTools(fence: Fence | null, processes: Processes): CoreTool[]
     async body(args, ctx) {
       const command = stringArg(args, 'command');
       const timeoutS = numberArg(args, 'timeout');
-      let spec: ProcessSpec;
-      if (!fence?.enforced() || ctx.level === 'bypass') {
-        // Git Bash on Windows names the command's process group, which the
-        // Windows tree loses once a process it started outlives its parent.
-        const group =
-          process.platform === 'win32'
-            ? `printf '%s' "$$" > '${processes.groupFile(ctx.context.session!, ctx.context.call).replace(/\\/g, '/')}'\n`
-            : '';
-        spec = {
-          argv: [findBash(), '-c', `${group}${command}`],
-          env: { ...process.env, ...SHELL_ENV },
-          command,
-          release: async () => {},
-        };
-      } else {
+      const specOf = async (): Promise<ProcessSpec> => {
+        if (!fence?.enforced() || ctx.level === 'bypass') {
+          // Git Bash on Windows names the command's process group, which the
+          // Windows tree loses once a process it started outlives its parent.
+          const group =
+            process.platform === 'win32'
+              ? `printf '%s' "$$" > '${processes.groupFile(ctx.context.session!, ctx.context.call).replace(/\\/g, '/')}'\n`
+              : '';
+          return {
+            argv: [findBash(), '-c', `${group}${command}`],
+            env: { ...process.env, ...SHELL_ENV },
+            command,
+            release: async () => {},
+          };
+        }
         const scope = `session:${ctx.context.authoritySession ?? ctx.context.session}`;
         const allowed = fence.approvedIn(scope);
         const fenced = await fence.wrap(command, {
@@ -178,16 +178,20 @@ export function bashTools(fence: Fence | null, processes: Processes): CoreTool[]
             hosts: allowed.hosts,
           },
         });
-        spec = {
+        return {
           argv: fenced.argv,
           env: { ...fenced.env, ...SHELL_ENV },
           command,
           release: () => fenced.release(),
           violations: (stderr) => fenced.violations(stderr),
         };
-      }
-      if (timeoutS !== undefined && timeoutS > 0) spec.timeoutMs = timeoutS * 1000;
-      const proc = await processes.start(ctx, spec);
+      };
+      const build = async (): Promise<ProcessSpec> => {
+        const spec = await specOf();
+        if (timeoutS !== undefined && timeoutS > 0) spec.timeoutMs = timeoutS * 1000;
+        return spec;
+      };
+      const proc = await processes.start(ctx, build);
       const got = await processes.answer(
         proc,
         waitOf(args, YIELD_MAX_S),
