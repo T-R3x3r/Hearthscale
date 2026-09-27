@@ -36,9 +36,8 @@ pub enum CanonError {
     /// Always a config bug — never transient.
     Glob,
     /// `ERROR_FILE_NOT_FOUND` / `ERROR_PATH_NOT_FOUND` from
-    /// `CreateFileW`. Distinguished so a deny target that does not
-    /// exist yet can be materialized as a placeholder chain
-    /// ([`create_placeholder_chain`]) instead of soft-skipped.
+    /// `CreateFileW`: a path that does not exist, which a request
+    /// leaves out rather than fails on.
     NotFound(anyhow::Error),
     /// Open / final-path / attribute read failed for any other
     /// reason (unpaired-surrogate canonical paths, permission
@@ -68,38 +67,6 @@ pub fn is_not_found(e: &anyhow::Error) -> bool {
         .downcast_ref::<windows::core::Error>()
         .map(|we| we.code())
         .is_some_and(|c| c == ERROR_FILE_NOT_FOUND.into() || c == ERROR_PATH_NOT_FOUND.into())
-}
-
-/// True iff `p` names a UNC network path (`\\server\share\…`,
-/// `//server/share/…`, `\\?\UNC\server\…`) — NOT a local extended
-/// path (`\\?\C:\…`) or device namespace (`\\.\…`). Checked before
-/// materializing a placeholder chain: never `mkdir` on the user's
-/// SMB share; the local ACL model does not apply there.
-pub fn is_unc_path(p: &str) -> bool {
-    // Normalize `/` → `\` so Git-Bash-style `//server/…` and
-    // mixed-separator inputs are recognized.
-    let n = p.replace('/', "\\");
-    if n.get(..8)
-        .is_some_and(|s| s.eq_ignore_ascii_case(r"\\?\UNC\"))
-    {
-        return true;
-    }
-    n.starts_with(r"\\") && !n.starts_with(r"\\?\") && !n.starts_with(r"\\.\")
-}
-
-/// Strip a `\\?\` or `\\?\UNC\` extended-path prefix from a
-/// pre-canonicalized input (either separator style). Used for
-/// comparable component-count sort keys so `\\?\C:\y` and `C:\y`
-/// depth-compare correctly.
-pub fn strip_extended_prefix(p: &str) -> &str {
-    for pfx in [r"\\?\UNC\", "//?/UNC/", r"\\?\", "//?/"] {
-        if p.get(..pfx.len())
-            .is_some_and(|s| s.eq_ignore_ascii_case(pfx))
-        {
-            return &p[pfx.len()..];
-        }
-    }
-    p
 }
 
 /// Resolve `path` to its kernel-canonical form via
@@ -168,172 +135,6 @@ pub fn canonicalize_path(path: &str) -> Result<(String, bool), CanonError> {
             CanonError::Other(e)
         }
     })
-}
-
-/// A filesystem object created by [`create_placeholder_chain`].
-/// `canon` is the CANONICAL path so it keys the same as
-/// `working_aces` rows.
-#[derive(Debug, Clone)]
-pub struct Placeholder {
-    pub canon: String,
-    pub is_dir: bool,
-}
-
-/// Materialize `path` (a deny target that does not exist yet):
-/// `mkdir` each missing intermediate directory then create an
-/// empty leaf. Returns `(leaf_canonical, components_we_created)`.
-/// The caller stamps the leaf with the full [`SbAce::Deny`] mask —
-/// the deny lands on the exact path, not an over-broad ancestor —
-/// and the intermediates with object-only `DenyDelete`.
-///
-/// **Leaf is a FILE** unless `leaf_is_dir` (target ended with a
-/// path separator) or a deeper deny target already created it as a
-/// directory (overlapping denies are processed deepest-first). If
-/// the user later needs a directory where a placeholder file
-/// landed, they (non-sandboxed) delete + `mkdir`; the sandbox
-/// cannot.
-///
-/// Placeholders are PERMANENT (leave-in-place): a release strips
-/// the ACEs but never deletes the file/dir — a user who
-/// wrote into a placeholder cannot lose data.
-///
-/// `record_intent` is called with each component's canonical path
-/// BEFORE the on-disk create — intent-first, so a crash between
-/// record and create leaves a harmless orphan row rather than an
-/// unrecorded on-disk component a later holder cannot discover.
-///
-/// Idempotent: an `AlreadyExists` on any component is accepted and
-/// not added to the return list (we didn't create it); the
-/// caller's ancestor-discovery picks it up if it's a recorded
-/// placeholder. An intermediate that already exists as a FILE is a
-/// hard error (cannot mkdir through it); a leaf that already
-/// exists as either kind is accepted.
-///
-/// [`SbAce::Deny`]: crate::acl::SbAce::Deny
-pub fn create_placeholder_chain(
-    path: &str,
-    leaf_is_dir: bool,
-    mut record_intent: impl FnMut(&str) -> Result<()>,
-) -> Result<(String, Vec<Placeholder>)> {
-    use std::io::ErrorKind::AlreadyExists;
-    use std::path::Path;
-    // Strip a trailing separator so `Path::components` doesn't
-    // yield an empty leaf.
-    let target = Path::new(path.trim_end_matches(['\\', '/']));
-    // 1. Walk parents to the first that exists — capture its
-    //    CANONICAL path. A component we CREATE takes exactly the
-    //    case we give it, so `<base-canon>\<component>…` is
-    //    canonical without a post-create re-resolve — which lets
-    //    intent be recorded BEFORE the create.
-    let mut base: Option<(&Path, String)> = None;
-    for anc in target.ancestors().skip(1) {
-        if anc.as_os_str().is_empty() {
-            break;
-        }
-        match canonicalize_path(&anc.display().to_string()) {
-            Ok((c, true)) => {
-                base = Some((anc, c));
-                break;
-            }
-            Ok((_, false)) => bail!(
-                "deny target '{path}': ancestor '{}' exists as a \
-                 FILE — cannot create placeholder chain through it",
-                anc.display()
-            ),
-            Err(CanonError::NotFound(_)) => {}
-            Err(e) => bail!(
-                "deny target '{path}': canonicalize ancestor '{}': {e}",
-                anc.display()
-            ),
-        }
-    }
-    let (base_raw, mut cur_canon) = base.ok_or_else(|| {
-        anyhow::anyhow!(
-            "deny target '{path}' has no existing ancestor \
-             directory"
-        )
-    })?;
-    let tail: Vec<_> = target
-        .strip_prefix(base_raw)
-        .expect("ancestors() yields prefixes of self")
-        .components()
-        .map(|c| c.as_os_str().to_string_lossy().into_owned())
-        .collect();
-    // 2. Per component: record intent, then create. On hard
-    //    failure, best-effort unwind (with leave-in-place a leaked
-    //    empty component is only cosmetic, but a half-built chain
-    //    from a hard error is still worth cleaning up).
-    let mut created: Vec<Placeholder> = Vec::new();
-    let unwind = |created: &[Placeholder]| {
-        for p in created.iter().rev() {
-            let _ = if p.is_dir {
-                std::fs::remove_dir(&p.canon)
-            } else {
-                std::fs::remove_file(&p.canon)
-            };
-        }
-    };
-    let mut cur_raw = base_raw.to_path_buf();
-    for (i, comp) in tail.iter().enumerate() {
-        let is_leaf = i + 1 == tail.len();
-        let is_dir = !is_leaf || leaf_is_dir;
-        // `\\?\C:\` already has a trailing `\` — don't double it.
-        if !cur_canon.ends_with('\\') {
-            cur_canon.push('\\');
-        }
-        cur_canon.push_str(comp);
-        cur_raw.push(comp);
-        if let Err(e) = record_intent(&cur_canon) {
-            unwind(&created);
-            return Err(e);
-        }
-        let r = if is_dir {
-            std::fs::create_dir(&cur_raw)
-        } else {
-            // `create_new` so a raced-in leaf is never truncated.
-            std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&cur_raw)
-                .map(drop)
-        };
-        match r {
-            Ok(()) => created.push(Placeholder {
-                canon: cur_canon.clone(),
-                is_dir,
-            }),
-            Err(e) if e.kind() == AlreadyExists => {
-                if !is_leaf && !cur_raw.is_dir() {
-                    unwind(&created);
-                    bail!(
-                        "deny target '{path}': intermediate '{}' \
-                         exists as a FILE — cannot create placeholder \
-                         chain through it",
-                        cur_raw.display()
-                    );
-                }
-                // Not ours to record; a Deny'd dir/file at this
-                // name is at least as strong. `cur_canon` may
-                // differ from the on-disk canonical (case) if we
-                // didn't create it — re-canonicalize so the caller
-                // and ancestor-discovery key correctly.
-                cur_canon = canonicalize_path(&cur_raw.display().to_string())
-                    .map(|(c, _)| c)
-                    .unwrap_or(cur_canon);
-            }
-            Err(e) => {
-                unwind(&created);
-                return Err(e).with_context(|| {
-                    format!(
-                        "create placeholder {} '{}'",
-                        if is_dir { "dir" } else { "leaf" },
-                        cur_raw.display()
-                    )
-                });
-            }
-        }
-    }
-    Ok((cur_canon, created))
 }
 
 /// Open `path` with no data access (`dwDesiredAccess = 0`), full

@@ -4,8 +4,12 @@
 //! What a holder asks to keep, as the rows [`crate::state_db`]
 //! converges: a read or write grant on each folder it names, a
 //! this-folder-only traverse on every folder above them, and the
-//! denies that carve paths out of them. A deny target that does not
-//! exist is made as a placeholder, so the deny has an object to sit on.
+//! denies that carve paths out of them.
+//!
+//! A path that does not exist is left out, a deny target included:
+//! a deny needs an object to sit on, and no object is made for it. The
+//! request is compared anew before every run, so a deny target that
+//! appears gets its deny before the next run starts.
 
 use anyhow::{Result, anyhow};
 use serde::Deserialize;
@@ -13,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::acl::{DenyMask, GrantMask, SbAce};
 use crate::path_id::{self, CanonError};
-use crate::state_db::{self, Locked, Want};
+use crate::state_db::{self, Want};
 
 /// One holder's request: paths as the caller names them.
 #[derive(Debug, Deserialize)]
@@ -30,50 +34,32 @@ pub struct Request {
     pub deny_write: Vec<String>,
 }
 
-/// A request with every path canonical. A grant on a path that does
-/// not exist is left out; a deny target that does not exist is kept
-/// by the name it was given, in `missing`.
+/// A request with every existing path canonical.
 #[derive(Default)]
 struct Canonical {
     read: BTreeSet<String>,
     write: BTreeSet<String>,
     deny_read: BTreeSet<String>,
     deny_write: BTreeSet<String>,
-    missing: BTreeSet<String>,
 }
 
 impl Canonical {
     fn of(req: &Request) -> Result<Self> {
         let mut c = Canonical::default();
-        for (list, into) in [(&req.read, &mut c.read), (&req.write, &mut c.write)] {
+        for (list, into) in [
+            (&req.read, &mut c.read),
+            (&req.write, &mut c.write),
+            (&req.deny_read, &mut c.deny_read),
+            (&req.deny_write, &mut c.deny_write),
+        ] {
             for p in list {
                 match path_id::canonicalize_path(p) {
                     Ok((canon, _)) => {
                         into.insert(canon);
                     }
                     Err(CanonError::NotFound(_)) => {}
-                    Err(CanonError::Glob) => return Err(anyhow!("a glob is not a folder: '{p}'")),
-                    Err(CanonError::Other(e)) => return Err(e.context(format!("grant '{p}'"))),
-                }
-            }
-        }
-        for (list, mask) in [
-            (&req.deny_read, DenyMask::ReadDeny),
-            (&req.deny_write, DenyMask::WriteDeny),
-        ] {
-            for p in list {
-                match path_id::canonicalize_path(p) {
-                    Ok((canon, _)) => {
-                        match mask {
-                            DenyMask::ReadDeny => c.deny_read.insert(canon),
-                            DenyMask::WriteDeny => c.deny_write.insert(canon),
-                        };
-                    }
-                    Err(CanonError::NotFound(_)) => {
-                        c.missing.insert(p.clone());
-                    }
                     Err(CanonError::Glob) => return Err(anyhow!("a glob is not a path: '{p}'")),
-                    Err(CanonError::Other(e)) => return Err(e.context(format!("deny '{p}'"))),
+                    Err(CanonError::Other(e)) => return Err(e.context(format!("'{p}'"))),
                 }
             }
         }
@@ -81,7 +67,7 @@ impl Canonical {
     }
 
     /// The form [`state_db::holder_current`] compares: the account and
-    /// every path of the request.
+    /// every existing path of the request.
     fn key(&self, sid: &str) -> String {
         serde_json::json!({
             "sid": sid,
@@ -89,7 +75,6 @@ impl Canonical {
             "write": self.write,
             "denyRead": self.deny_read,
             "denyWrite": self.deny_write,
-            "missing": self.missing,
         })
         .to_string()
     }
@@ -103,52 +88,16 @@ pub fn keep(req: &Request, sid: &str) -> Result<Vec<String>> {
         return Err(anyhow!("a holder needs a name"));
     }
     let canon = Canonical::of(req)?;
-    if canon.missing.is_empty()
-        && state_db::holder_current(&state_db::open_db()?, &req.name, &canon.key(sid))?
-    {
+    let key = canon.key(sid);
+    if state_db::holder_current(&state_db::open_db()?, &req.name, &key)? {
         return Ok(Vec::new());
     }
     state_db::with_lock(|db| {
-        let mut canon = Canonical::of(req)?;
-        if !canon.missing.is_empty() {
-            place(db, &canon.missing);
-            canon = Canonical::of(req)?;
-        }
-        let key = canon.key(sid);
         if state_db::holder_current(db.conn(), &req.name, &key)? {
             return Ok(Vec::new());
         }
-        db.converge(&req.name, sid, &key, &wants(db, &canon)?)
+        db.converge(&req.name, sid, &key, &wants(&canon))
     })
-}
-
-/// Make each missing deny target as a placeholder chain, deepest
-/// first so overlapping targets become a folder and a file inside it.
-/// A target that cannot be made (a UNC path, a folder the person
-/// cannot write either) is left missing: the account cannot make it
-/// there, so nothing is there to deny.
-fn place(db: &Locked, missing: &BTreeSet<String>) {
-    let mut targets: Vec<&String> = missing.iter().collect();
-    targets.sort_by_cached_key(|p| {
-        std::cmp::Reverse(
-            path_id::strip_extended_prefix(p)
-                .trim_end_matches(['\\', '/'])
-                .bytes()
-                .filter(|b| *b == b'\\' || *b == b'/')
-                .count(),
-        )
-    });
-    for p in targets {
-        if path_id::is_unc_path(p) {
-            continue;
-        }
-        let leaf_is_dir = p.ends_with(['\\', '/']);
-        if let Err(e) =
-            path_id::create_placeholder_chain(p, leaf_is_dir, |c| db.record_placeholder(c))
-        {
-            eprintln!("srt-win: deny target '{p}' cannot be made ({e:#}); nothing there to deny");
-        }
-    }
 }
 
 /// The rows a canonical request asks for. Write grants and denies are
@@ -156,7 +105,7 @@ fn place(db: &Locked, missing: &BTreeSet<String>) {
 /// grant only widens what a path's own DACL allows (a folder under
 /// Program Files is read anyway) and a volume root or a profile's
 /// parent is traversed through `SeChangeNotifyPrivilege`.
-fn wants(db: &Locked, c: &Canonical) -> Result<Vec<Want>> {
+fn wants(c: &Canonical) -> Vec<Want> {
     let mut rows: BTreeMap<(String, &'static str), (SbAce, bool)> = BTreeMap::new();
     let mut add = |canon: &str, ace: SbAce, strict: bool| {
         let slot = rows
@@ -194,18 +143,11 @@ fn wants(db: &Locked, c: &Canonical) -> Result<Vec<Want>> {
             if let Some(parent) = path_id::canonical_parent_of(p) {
                 add(&parent, SbAce::DenyFdc, true);
             }
-            for anc in db.placeholder_ancestors_of(p)? {
-                add(&anc, SbAce::DenyDelete, true);
-                if let Some(parent) = path_id::canonical_parent_of(&anc) {
-                    add(&parent, SbAce::DenyFdc, true);
-                }
-            }
         }
     }
-    Ok(rows
-        .into_iter()
+    rows.into_iter()
         .map(|((canon, _), (ace, strict))| Want { canon, ace, strict })
-        .collect())
+        .collect()
 }
 
 /// Release every holder whose name starts with one of `prefixes`; the

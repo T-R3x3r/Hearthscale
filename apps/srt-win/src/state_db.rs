@@ -73,13 +73,6 @@ CREATE TABLE IF NOT EXISTS ace_holders (
   want_mask      TEXT NOT NULL,
   PRIMARY KEY (holder, sid, canonical_path, kind)
 );
--- Filesystem objects a deny created (an empty file at a deny target
--- that did not exist, and any missing intermediate directories).
--- Permanent once created; a later deny of the same or a deeper path
--- discovers the chain (`Locked::placeholder_ancestors_of`).
-CREATE TABLE IF NOT EXISTS placeholders (
-  canonical_path TEXT PRIMARY KEY
-);
 "#;
 
 /// RAII guard for the lock — an exclusive `LockFileEx` range lock on
@@ -478,32 +471,6 @@ impl Locked {
         Ok(names.len())
     }
 
-    /// Record a placeholder component a deny is about to create (see
-    /// the `placeholders` table). Idempotent; called before the
-    /// on-disk create.
-    pub fn record_placeholder(&self, canon: &str) -> Result<()> {
-        self.conn
-            .prepare_cached("INSERT OR IGNORE INTO placeholders (canonical_path) VALUES (?1)")?
-            .execute(params![canon])
-            .with_context(|| format!("INSERT placeholders '{canon}'"))?;
-        Ok(())
-    }
-
-    /// Every recorded placeholder that is a STRICT ancestor of `canon`.
-    pub fn placeholder_ancestors_of(&self, canon: &str) -> Result<Vec<String>> {
-        let all: Vec<String> = query_vec(
-            &self.conn,
-            "SELECT canonical_path FROM placeholders",
-            [],
-            |r| r.get(0),
-        )?;
-        let cb = canon.as_bytes();
-        Ok(all
-            .into_iter()
-            .filter(|p| cb.get(p.len()) == Some(&b'\\') && canon.starts_with(p.as_str()))
-            .collect())
-    }
-
     /// `(sid, canon, kind)` rows `holder` holds.
     fn rows_of(&self, holder: &str) -> Result<Vec<(String, String, String)>> {
         query_vec(
@@ -751,7 +718,6 @@ fn recompose_at(conn: &Connection, sid: &str, canon: &str) -> Result<()> {
             SbAce::Traverse => set.traverse = true,
             SbAce::Deny(d) => set.deny = Some(d),
             SbAce::DenyFdc => set.deny_fdc = true,
-            SbAce::DenyDelete => set.deny_delete = true,
         }
     }
     acl::apply_sandbox_aces(canon, sid, set)

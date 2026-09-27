@@ -110,8 +110,16 @@ export class WindowsSandbox implements PlatformSandbox {
 
   /** The holders one process's folders are kept under: one per owner,
    *  named by the owner and the process's label, each with the floor's
-   *  denies inside what it reaches. */
+   *  denies inside what it reaches. The data root is denied as a whole
+   *  rather than by its entries: a file the platform saves by a rename is
+   *  a new file that inherits its folder's deny and would lose one of its
+   *  own, and the folders a process is given inside the root carry grants
+   *  of their own, which come first. */
   private holders(policy: RunPolicy, label: string): Holder[] {
+    const denied = [
+      ...this.floor.denyRead.filter((p) => !isInsideAny(p, [this.floor.dataRoot])),
+      this.floor.dataRoot,
+    ];
     const byOwner = new Map<string, { write: Set<string>; read: Set<string> }>();
     for (const f of policy.folders) {
       const held = byOwner.get(f.owner) ?? { write: new Set(), read: new Set() };
@@ -127,7 +135,7 @@ export class WindowsSandbox implements PlatformSandbox {
         name: `${owner} ${label}`,
         read,
         write,
-        denyRead: this.floor.denyRead.filter((p) => isInsideAny(p, reach)),
+        denyRead: denied.filter((p) => isInsideAny(p, reach)),
         denyWrite: [this.floor.dataRoot, this.floor.appsDir].filter((p) => isInsideAny(p, write)),
       };
     });

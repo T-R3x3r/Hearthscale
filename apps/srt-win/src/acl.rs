@@ -684,8 +684,9 @@ pub enum GrantMask {
     Modify,
 }
 
-/// Per-deny mask. `ReadDeny` denies everything; `WriteDeny` leaves
-/// read+execute. The bits are the *denied* rights.
+/// Per-deny mask. `ReadDeny` denies everything but reading a path's
+/// attributes; `WriteDeny` leaves read+execute. The bits are the
+/// *denied* rights.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DenyMask {
     WriteDeny,
@@ -711,14 +712,6 @@ pub enum SbAce {
     /// `BUILTIN\Users:(F)` (which the account, a Users member,
     /// would otherwise pick up).
     DenyFdc,
-    /// `(D;;DELETE;;;<sid>)` — object-only (`NO_INHERIT`) DELETE deny
-    /// on a placeholder INTERMEDIATE directory. Blocks the account
-    /// from renaming/rmdir'ing the intermediate (which would bypass
-    /// the leaf's stamp) without leaking any semantics onto children:
-    /// a full-mask `(OI)(CI)` deny here would deny reads over the
-    /// whole subtree if the placeholder later becomes a real user
-    /// directory.
-    DenyDelete,
 }
 
 impl GrantMask {
@@ -733,7 +726,14 @@ impl GrantMask {
 impl DenyMask {
     fn bits(self) -> u32 {
         match self {
-            DenyMask::ReadDeny => Mask::FILE_ALL.bits(),
+            // A folder a denied path sits in is stat'ed by programs
+            // that walk up from a granted folder (git looking for a
+            // repository), so the attributes stay readable: size and
+            // times, never the contents or the listing.
+            DenyMask::ReadDeny => Mask::FILE_ALL
+                .without(Mask::FILE_READ_ATTRIBUTES)
+                .without(Mask::SYNCHRONIZE)
+                .bits(),
             // FILE_GENERIC_WRITE includes SYNCHRONIZE + READ_CONTROL
             // — denying SYNCHRONIZE blocks ANY synchronous open
             // (read included). Strip both so denyWrite leaves
@@ -758,7 +758,6 @@ impl SbAce {
             SbAce::Traverse => "traverse",
             SbAce::Deny(_) => "deny",
             SbAce::DenyFdc => "deny_fdc",
-            SbAce::DenyDelete => "deny_delete",
         }
     }
     /// The row's `mask` / holder's `want_mask` column. Round-trips via
@@ -771,7 +770,6 @@ impl SbAce {
             SbAce::Deny(DenyMask::ReadDeny) => "denyRead",
             SbAce::Deny(DenyMask::WriteDeny) => "denyWrite",
             SbAce::DenyFdc => "fdc",
-            SbAce::DenyDelete => "delete",
         }
     }
     pub fn parse(kind: &str, mask: &str) -> Result<Self> {
@@ -782,7 +780,6 @@ impl SbAce {
             ("deny", "denyRead") => SbAce::Deny(DenyMask::ReadDeny),
             ("deny", "denyWrite") => SbAce::Deny(DenyMask::WriteDeny),
             ("deny_fdc", _) => SbAce::DenyFdc,
-            ("deny_delete", _) => SbAce::DenyDelete,
             (k, m) => bail!("unknown SbAce kind={k:?} mask={m:?}"),
         })
     }
@@ -813,22 +810,17 @@ pub struct SbAceSet {
     pub traverse: bool,
     pub deny: Option<DenyMask>,
     pub deny_fdc: bool,
-    pub deny_delete: bool,
 }
 
 impl SbAceSet {
     /// The set's entries as [`NewAce`]s for `sid`, in canonical
     /// deny → deny-fdc → allow order. `Deny`/`DenyFdc`/`Grant` carry
-    /// [`OICI`]; `DenyDelete` and `Traverse` are object-only
-    /// ([`NO_INHERIT`]) — see [`SbAce::DenyDelete`] and
+    /// [`OICI`]; `Traverse` is object-only ([`NO_INHERIT`]) — see
     /// [`Mask::TRAVERSE`].
     fn head_aces(&self, sid: PSID) -> Vec<NewAce> {
         let mut v = Vec::with_capacity(5);
         if let Some(m) = self.deny {
             v.push(NewAce::Deny(sid, m.bits(), OICI));
-        }
-        if self.deny_delete {
-            v.push(NewAce::Deny(sid, Mask::DELETE.bits(), NO_INHERIT));
         }
         if self.deny_fdc {
             v.push(NewAce::Deny(sid, Mask::FILE_DELETE_CHILD.bits(), OICI));
@@ -880,7 +872,7 @@ pub fn apply_sandbox_aces(canonical_path: &str, sandbox_sid: &str, set: SbAceSet
     let (sd, old) =
         read_file_dacl(canonical_path).with_context(|| format!("recompose '{canonical_path}'"))?;
     // A change that passes nothing down to children — the object-only
-    // `traverse` and `deny_delete` entries — is written on the object
+    // `traverse` entry — is written on the object
     // alone, so an ancestor such as a profile folder is not walked.
     let passes_down = set.deny.is_some()
         || set.deny_fdc
@@ -943,8 +935,8 @@ pub fn sandbox_ace_present(canonical_path: &str, sandbox_sid: &str) -> Result<bo
 /// report and the install early-out's completeness check — a
 /// recorded install-time stamp whose on-disk ACE is gone (e.g. an
 /// `icacls /reset` by an admin) reads as absent, and an unrelated
-/// narrow deny on the same path (a `DenyDelete` placeholder, a
-/// parent-FDC ACE) must NOT count as the write-deny being intact.
+/// narrow deny on the same path (a parent-FDC ACE) must NOT count
+/// as the write-deny being intact.
 pub fn sandbox_deny_present(canonical_path: &str, sandbox_sid: &str) -> Result<bool> {
     let sid = LocalPsid::from_string(sandbox_sid)
         .with_context(|| format!("parse sandbox SID '{sandbox_sid}'"))?;
