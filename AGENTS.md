@@ -10,9 +10,7 @@ Hearthscale is local AI for people who know nothing about AI: three programs
 and keeps every conversation, and the `hearthd` inference Server — in two
 downloads, any of which may run on a different machine. `main` carries the
 product. [`docs/BACKLOG.md`](docs/BACKLOG.md) is the one list of what is not
-built, and the only planning document. The one exception is the harness:
-[`docs/HARNESS_PLAN.md`](docs/HARNESS_PLAN.md) holds its plan and is deleted
-when the harness has shipped.
+built, and the only planning document.
 
 Two workflows: `.github/workflows/deploy.yml` ships the site and the api only
 when it is dispatched by hand — a push to `main` deploys nothing — and
@@ -164,8 +162,7 @@ tools/         Person-run scripts: release/ (the version stamp, the resources
                staging, the Windows package, the mock update server, a local
                release rehearsal) and mock-engine.mjs (a stand-in
                OpenAI-compatible endpoint for the compaction failure paths).
-docs/          BACKLOG.md, the one list of what is not built; HARNESS_PLAN.md
-               until the harness has shipped.
+docs/          BACKLOG.md, the one list of what is not built.
 web/brand/     Brand assets and the scripts that regenerate them.
 infra/caddy/   The public router container for the site and the api.
 .design-sync/  The design system's vocabulary and conventions.
