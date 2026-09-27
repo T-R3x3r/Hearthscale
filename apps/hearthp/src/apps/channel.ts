@@ -29,7 +29,7 @@ import type { LocalLog } from '../boot/log.ts';
 import type { KeychainStore } from '../boot/secrets.ts';
 import type { Asks } from '../consent/asks.ts';
 import { fenceRefusal } from '../consent/ladder.ts';
-import type { Fence } from '../env/fence.ts';
+import { appOwner, conversationOwner, type Fence } from '../env/fence.ts';
 import type { Relay } from '../env/relay.ts';
 import type { Jobs } from '../models/jobs.ts';
 import type { ModelRegistry } from '../models/registry.ts';
@@ -477,7 +477,12 @@ export function channelHandlers(deps: ChannelDeps) {
             wallMs,
             signal: controller.signal,
             onOutput,
-            allowed: deps.fence.approvedIn(scope),
+            allowed: {
+              ...deps.fence.approvedIn(scope),
+              owner: call?.context.authoritySession
+                ? conversationOwner(app, call.context.authoritySession)
+                : appOwner(app),
+            },
           });
           const kept = violations.paths.length > 0 || violations.hosts.length > 0;
           if (!kept || outcome.aborted)

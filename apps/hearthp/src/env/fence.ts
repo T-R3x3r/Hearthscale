@@ -1,11 +1,14 @@
 /**
  * The fence: the core computes each fenced process's policy, a platform
  * sandbox enforces it, and an app never authors one. A policy is fixed
- * when its process starts and belongs to that process alone: the folders
- * it writes, the folders it reads, and the hosts it reaches. Nothing
- * another process does changes it. Every fenced process reaches the
- * network through the fence's own proxy, with a credential of its own
- * bound to its hosts; the credential ends with the process.
+ * when its process starts: the folders it writes and reads, each given
+ * by an owner (an app, one of its conversations, or the fence itself),
+ * and the hosts it reaches. On macOS and Linux the folders belong to that
+ * process alone. On Windows they are given to the one sandbox account and
+ * kept for their owner until the owner is forgotten, so a fenced process
+ * there reaches every folder a live owner was given. Every fenced process
+ * reaches the network through the fence's own proxy, with a credential of
+ * its own bound to its hosts; the credential ends with the process.
  *
  * What the person allowed on a violation card widens the policies of the
  * later processes of the same scope, a conversation's tree or an app
@@ -47,15 +50,31 @@ export interface FenceFloor {
   tempDir: string;
 }
 
-/** What one fenced process may do, fixed when it starts. */
-export interface RunPolicy {
+/** Folders one owner gives a fenced process. */
+export interface Folders {
+  owner: string;
   /** Folders it writes; it reads them too. */
   write: string[];
   /** Folders it reads beyond the ones it writes. */
   read: string[];
+}
+
+/** What one fenced process may do, fixed when it starts. */
+export interface RunPolicy {
+  folders: Folders[];
   /** Hosts it reaches, as `host[:port]` or `*.domain[:port]`. */
   hosts: string[];
 }
+
+/** The owner an app's own folders are given by. */
+export const appOwner = (app: string): string => `app:${app}`;
+
+/** The owner one conversation's folders are given by, inside its app's. */
+export const conversationOwner = (app: string, session: string): string =>
+  `${appOwner(app)}/session:${session}`;
+
+/** The owner of the fence's own temp folder, which is never forgotten. */
+const FENCE_OWNER = 'fence';
 
 /** What a fenced process was kept from. */
 export interface Violations {
@@ -76,11 +95,10 @@ export interface Fenced {
   release(): Promise<void>;
 }
 
-/** How one fenced process starts: its words in logs, whether it is an
- *  app's long-lived host, and what to say while it waits for its turn. */
+/** How one fenced process starts: its words in logs, and what to say
+ *  while it waits for its folders. */
 export interface WrapOptions {
   label: string;
-  host?: true;
   onWait?: (words: string) => void;
 }
 
@@ -88,6 +106,8 @@ export interface WrapOptions {
 export interface PlatformSandbox {
   /** The words the status names the sandbox by. */
   readonly where: string;
+  /** What one fenced command keeps, in the status's words. */
+  readonly keeps: string;
   /** The loopback ports the fence's proxy may listen on, or the reason
    *  the sandbox cannot run on this machine. */
   open(): Promise<number[] | string>;
@@ -108,6 +128,9 @@ export interface PlatformSandbox {
     lines(): string[];
     release(): Promise<void>;
   }>;
+  /** Takes back what the sandbox keeps for an owner that ended and for
+   *  every owner inside it. */
+  forget(owner: string): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -237,7 +260,7 @@ export class Fence {
     const fenced = await this.wrap(command, {
       cwd: this.tempDir,
       label: 'probe',
-      policy: { write: [], read: [], hosts: [] },
+      policy: { folders: [], hosts: [] },
     });
     try {
       return await run({
@@ -302,7 +325,7 @@ export class Fence {
     return {
       enforced,
       status: enforced
-        ? `Enforced through ${this.sandbox.where}: a fenced command cannot read the keychain or reach the platform, and each one keeps the folders and hosts it started with.${node === 'ran' ? ' App backends run inside it.' : ' App backends cannot run inside it, so an app that needs the network is unavailable.'}`
+        ? `Enforced through ${this.sandbox.where}: a fenced command cannot read the keychain or reach the platform, and ${this.sandbox.keeps}.${node === 'ran' ? ' App backends run inside it.' : ' App backends cannot run inside it, so an app that needs the network is unavailable.'}`
         : `Not enforced: keychain ${words(keychain)}, platform port ${words(port)}. ${UNFENCED}.`,
       tries: { keychain, port, node },
     };
@@ -320,8 +343,11 @@ export class Fence {
         `${asNode}${shellQuote(node)} --preserve-symlinks-main -e 'process.exit(0)'`,
         {
           cwd: this.tempDir,
-          label: 'probe',
-          policy: { write: [], read: [dirname(node)], hosts: [] },
+          label: 'probe node',
+          policy: {
+            folders: [{ owner: FENCE_OWNER, write: [], read: [dirname(node)] }],
+            hosts: [],
+          },
         },
       );
       let outcome;
@@ -378,22 +404,26 @@ export class Fence {
   }
 
   /** One command under its policy. The temp folder is always written;
-   *  the working folder is read. */
+   *  a working folder outside every folder is read, given by the first
+   *  owner. */
   async wrap(
     command: string,
     opts: WrapOptions & { cwd: string; policy: RunPolicy },
   ): Promise<Fenced> {
-    const write = [...new Set([this.tempDir, ...opts.policy.write])];
-    const read = [
-      ...new Set([...opts.policy.read, ...(isInsideAny(opts.cwd, write) ? [] : [opts.cwd])]),
+    const folders: Folders[] = [
+      { owner: FENCE_OWNER, write: [this.tempDir], read: [] },
+      ...opts.policy.folders,
     ];
-    const policy: RunPolicy = { write, read, hosts: [...new Set(opts.policy.hosts)] };
+    const write = [...new Set(folders.flatMap((f) => f.write))];
+    if (!isInsideAny(opts.cwd, [...write, ...folders.flatMap((f) => f.read)])) {
+      folders.push({ owner: folders[1]?.owner ?? FENCE_OWNER, write: [], read: [opts.cwd] });
+    }
+    const policy: RunPolicy = { folders, hosts: [...new Set(opts.policy.hosts)] };
     const pass = this.proxy.open(policy.hosts);
     let wrapped;
     try {
       wrapped = await this.sandbox.wrap(command, opts.cwd, policy, pass, {
         label: opts.label,
-        ...(opts.host && { host: opts.host }),
         ...(opts.onWait && { onWait: opts.onWait }),
       });
     } catch (e) {
@@ -450,6 +480,23 @@ export class Fence {
     }
     for (const host of refused) lines.push(`the proxy refused ${host}`);
     return { paths: [...paths], hosts: refused, lines };
+  }
+
+  /** Takes back the folders an owner that ended was given, and those of
+   *  every owner inside it. It runs on in the background, because taking
+   *  a large folder back walks every file below it. */
+  forget(owner: string): void {
+    if (!this.enforced()) return;
+    void this.sandbox
+      .forget(owner)
+      .catch(
+        (e) =>
+          void this.options.log.write(
+            'fence',
+            'warn',
+            `the folders of ${owner} were not taken back: ${e instanceof Error ? e.message : String(e)}`,
+          ),
+      );
   }
 
   async close(): Promise<void> {

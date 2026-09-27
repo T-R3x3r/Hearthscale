@@ -1,15 +1,17 @@
 /**
  * The fence on Windows, through Hearthscale's own sandbox helper
- * (`apps/srt-win`). A run leases one account of the helper's pool of
- * eight for its life, and its folders are granted to that account alone
- * while it runs; with every account leased, the next run waits for one. An
- * app host runs as the helper's host account, held to its own folders by
- * Node's permission model. No fenced process can open another's, so each
- * keeps its own proxy credential; the firewall lets the accounts reach
- * nothing but the fence's proxy on loopback.
+ * (`apps/srt-win`). Every fenced process runs as the helper's one
+ * sandbox account. The folders a process is given are granted to that
+ * account and kept for their owner, so the next process of the same
+ * owner starts at once: Windows writes a folder's grant into every file
+ * below it, which on a large folder takes minutes, and that is paid once.
+ * Forgetting an owner takes its folders back wherever no other owner
+ * keeps them. No fenced process can open another's, so each keeps its
+ * own proxy credential; the firewall lets the account reach nothing but
+ * the fence's proxy on loopback.
  *
  * The helper is copied into ProgramData before it runs, because the
- * sandbox accounts must read it and cannot read the user's profile.
+ * sandbox account must read it and cannot read the user's profile.
  */
 import { execFile } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
@@ -23,17 +25,26 @@ import { findBash } from './runs.ts';
 
 const execFileAsync = promisify(execFile);
 
-/** The helper's pool, and the account app hosts share. */
-const POOL = Array.from({ length: 8 }, (_, i) => `hs-sandbox-${i + 1}`);
-const HOST_ACCOUNT = 'hs-sandbox-host';
+/** How long giving the folders may take before the process says so. */
+const SLOW_KEEP_MS = 2_000;
 
 /** What `srt-win status` answers. */
 interface HelperStatus {
-  accounts: { provisioned: boolean; host: boolean; pool: number };
+  provisioned: boolean;
   proxyPortRange: [number, number];
 }
 
-/** Where the sandbox accounts read the helper from. */
+/** One owner's folders as the helper keeps them, under a name that
+ *  stays the same for every process of that owner and kind. */
+interface Holder {
+  name: string;
+  read: string[];
+  write: string[];
+  denyRead: string[];
+  denyWrite: string[];
+}
+
+/** Where the sandbox account reads the helper from. */
 function helperHome(): string {
   return join(process.env.ProgramData ?? 'C:\\ProgramData', 'hearthscale', 'srt-win.exe');
 }
@@ -58,11 +69,27 @@ async function placeHelper(): Promise<string> {
   return target;
 }
 
+/** Runs the helper with `input` on its standard input. */
+function helperWith(helper: string, args: string[], input: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = execFile(helper, args, { windowsHide: true }, (error, _stdout, stderr) => {
+      if (!error) resolve();
+      else
+        reject(
+          new Error(
+            `the sandbox helper could not ${args[0]} (exit ${String(error.code)}): ${stderr.trim()}`,
+          ),
+        );
+    });
+    child.stdin?.end(input);
+  });
+}
+
 export class WindowsSandbox implements PlatformSandbox {
-  readonly where = 'sandbox accounts of their own, file permissions and a network fence';
+  readonly where = 'a sandbox account, file permissions and a network fence';
+  readonly keeps =
+    'each one keeps the hosts it started with, and reaches the folders given to any of them until their app or conversation is removed';
   private helper = '';
-  private readonly leased = new Set<string>();
-  private readonly waiting: (() => void)[] = [];
 
   constructor(private readonly floor: FenceFloor) {}
 
@@ -70,35 +97,40 @@ export class WindowsSandbox implements PlatformSandbox {
     this.helper = await placeHelper();
     const { stdout } = await execFileAsync(this.helper, ['status'], { windowsHide: true });
     const status = JSON.parse(stdout.trim().split('\n').at(-1)!) as HelperStatus;
-    if (!status.accounts.provisioned) {
+    if (!status.provisioned) {
       return 'the Windows sandbox is not set up; run the administrator step in Settings';
     }
     const [low, high] = status.proxyPortRange;
     return Array.from({ length: high - low + 1 }, (_, i) => low + i);
   }
 
-  /** Settles what a helper that ended without cleaning up left stamped. */
   async prepare(): Promise<string | null> {
-    await execFileAsync(this.helper, ['acl', 'recover'], { windowsHide: true });
     return null;
   }
 
-  /** A pool account for one run, waiting for one when all are leased. */
-  private async lease(onWait?: (words: string) => void): Promise<string> {
-    for (;;) {
-      const free = POOL.find((name) => !this.leased.has(name));
-      if (free) {
-        this.leased.add(free);
-        return free;
-      }
-      onWait?.('Waiting for a free sandbox account');
-      await new Promise<void>((resolve) => this.waiting.push(resolve));
+  /** The holders one process's folders are kept under: one per owner,
+   *  named by the owner and the process's label, each with the floor's
+   *  denies inside what it reaches. */
+  private holders(policy: RunPolicy, label: string): Holder[] {
+    const byOwner = new Map<string, { write: Set<string>; read: Set<string> }>();
+    for (const f of policy.folders) {
+      const held = byOwner.get(f.owner) ?? { write: new Set(), read: new Set() };
+      for (const p of f.write) held.write.add(p);
+      for (const p of f.read) held.read.add(p);
+      byOwner.set(f.owner, held);
     }
-  }
-
-  private giveBack(account: string): void {
-    this.leased.delete(account);
-    this.waiting.shift()?.();
+    return [...byOwner].map(([owner, held]) => {
+      const write = [...held.write];
+      const read = [...held.read].filter((p) => !isInsideAny(p, write));
+      const reach = [...write, ...read];
+      return {
+        name: `${owner} ${label}`,
+        read,
+        write,
+        denyRead: this.floor.denyRead.filter((p) => isInsideAny(p, reach)),
+        denyWrite: [this.floor.dataRoot, this.floor.appsDir].filter((p) => isInsideAny(p, write)),
+      };
+    });
   }
 
   /** The helper starts in the folder its own process starts in, so the
@@ -110,19 +142,27 @@ export class WindowsSandbox implements PlatformSandbox {
     proxy: { http: string; socks: string },
     options: WrapOptions,
   ) {
-    const account = options.host ? HOST_ACCOUNT : await this.lease(options.onWait);
-    // A folder of the run's own holds its home and its temp, so nothing
-    // one run leaves in the account's profile reaches the next.
-    const own = join(this.floor.tempDir, 'runs', randomBytes(8).toString('hex'));
+    const slow = setTimeout(
+      () =>
+        options.onWait?.(
+          'Giving the sandbox its folders; the first time for a large folder takes minutes',
+        ),
+      SLOW_KEEP_MS,
+    );
     try {
-      await mkdir(join(own, 'tmp'), { recursive: true });
-    } catch (e) {
-      if (!options.host) this.giveBack(account);
-      throw e;
+      await helperWith(
+        this.helper,
+        ['keep'],
+        JSON.stringify({ holders: this.holders(policy, options.label) }),
+      );
+    } finally {
+      clearTimeout(slow);
     }
-    const write = [own, ...policy.write];
-    const read = policy.read.filter((p) => !isInsideAny(p, write));
-    const reach = [...write, ...read];
+    // A folder of the run's own, inside the kept temp folder, holds its
+    // home and its temp, so nothing one run leaves in the account's
+    // profile reaches the next.
+    const own = join(this.floor.tempDir, 'runs', randomBytes(8).toString('hex'));
+    await mkdir(join(own, 'tmp'), { recursive: true });
     const env: Record<string, string> = {
       PATH: process.env.PATH ?? '',
       PATHEXT: process.env.PATHEXT ?? '',
@@ -140,17 +180,6 @@ export class WindowsSandbox implements PlatformSandbox {
     const argv = [
       this.helper,
       'exec',
-      '--account',
-      account,
-      ...(options.host ? [] : ['--lease']),
-      ...read.flatMap((p) => ['--grant-read', p]),
-      ...write.flatMap((p) => ['--grant-write', p]),
-      ...this.floor.denyRead
-        .filter((p) => isInsideAny(p, reach))
-        .flatMap((p) => ['--deny-read', p]),
-      ...[this.floor.dataRoot, this.floor.appsDir]
-        .filter((p) => isInsideAny(p, write))
-        .flatMap((p) => ['--deny-write', p]),
       ...Object.entries(env).flatMap(([key, value]) => ['--env', `${key}=${value}`]),
       '--quiet',
       '--',
@@ -162,17 +191,20 @@ export class WindowsSandbox implements PlatformSandbox {
       argv,
       env: process.env,
       lines: () => [],
-      release: async () => {
-        if (!options.host) this.giveBack(account);
-        await rm(own, { recursive: true, force: true });
-      },
+      release: () => rm(own, { recursive: true, force: true }),
     };
+  }
+
+  async forget(owner: string): Promise<void> {
+    await execFileAsync(this.helper, ['forget', '--prefix', `${owner} `, '--prefix', `${owner}/`], {
+      windowsHide: true,
+    });
   }
 
   async close(): Promise<void> {}
 }
 
-/** The one elevated step: makes the sandbox accounts and the network
+/** The one elevated step: makes the sandbox account and the network
  *  fence behind a single administrator prompt. `cancelled` is a choice,
  *  not an error. */
 export async function setupWindowsSandbox(): Promise<{ cancelled: boolean; status: string }> {
@@ -193,8 +225,8 @@ export async function setupWindowsSandbox(): Promise<{ cancelled: boolean; statu
   const status = JSON.parse(stdout.trim().split('\n').at(-1)!) as HelperStatus;
   return {
     cancelled: false,
-    status: status.accounts.provisioned
-      ? 'The sandbox accounts and the network fence are installed.'
-      : 'The set-up ran but the sandbox accounts are still missing.',
+    status: status.provisioned
+      ? 'The sandbox account and the network fence are installed.'
+      : 'The set-up ran but the sandbox account is still missing.',
   };
 }

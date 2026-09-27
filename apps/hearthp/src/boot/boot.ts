@@ -30,7 +30,7 @@ import { Attachments } from '../authority/tokens.ts';
 import { Asks } from '../consent/asks.ts';
 import { checkJudgeTable } from '../consent/judge.ts';
 import { Ladder } from '../consent/ladder.ts';
-import { Fence } from '../env/fence.ts';
+import { appOwner, Fence } from '../env/fence.ts';
 import { ProcessProvider } from '../env/process.ts';
 import { Relay } from '../env/relay.ts';
 import { Terminals } from '../env/terminals.ts';
@@ -289,6 +289,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
           await processes.stopApp(id, 'the app was disabled');
         }
         if (change === 'removed') {
+          fence.forget(appOwner(id));
           terminals.closeApp(id);
           await market.dropInstalled(id);
           // The connectors it was given are access, which goes with it.

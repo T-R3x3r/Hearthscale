@@ -1,16 +1,16 @@
 // Derived from srt-win of Anthropic's sandbox-runtime,
 // Copyright 2025 Anthropic, licensed under Apache-2.0; modified for Hearthscale.
 
-//! ACL helpers for the per-account FS model — the per-exec grants and
-//! denies, install-time ambient denies, and `acl recover`.
+//! ACL helpers for the account's FS model — the kept grants and
+//! denies, and the install-time ambient denies.
 //!
 //! The model is **additive explicit ACEs for a trustee SID** (the
-//! leased account for per-exec grants/denies, the group for ambient
-//! denies), never a `PROTECTED` rewrite or SD snapshot:
+//! account for kept grants and denies, the group for ambient denies),
+//! never a `PROTECTED` rewrite or SD snapshot:
 //!
 //! - `grant` ⇒ `(A;OICI;READ_EXEC|MODIFY_NO_FDC;;;<sid>)` so an
 //!   account (which has no inherent rights on real-user-owned files)
-//!   can reach a run's working tree;
+//!   can reach a folder a holder names;
 //! - `traverse` ⇒ `(A;;FILE_TRAVERSE|READ_ATTRIBUTES|SYNCHRONIZE;;;<sid>)`
 //!   (this folder only) on an ancestor so the account can stat and
 //!   walk into a granted path;
@@ -113,8 +113,8 @@ impl Mask {
     pub const FILE_READ_EXEC: Self = Self::FILE_GENERIC_READ.with(Self::FILE_GENERIC_EXECUTE);
 
     /// `FileSystemRights.Modify` MINUS `FILE_DELETE_CHILD` — the
-    /// working-tree [`GrantMask::Modify`] mask granted to an account
-    /// SID by a per-exec `--grant-write`. The account can
+    /// working-tree [`GrantMask::Modify`] mask granted to the account
+    /// SID by a kept write grant. The account can
     /// create/write/read/delete non-protected siblings (`DELETE`
     /// is in there) but `FILE_DELETE_CHILD` is withheld so a
     /// denied file inside the tree stays protected — the
@@ -503,11 +503,11 @@ pub(crate) fn ace_sid_is(body: &[u8], sid_bytes: &[u8]) -> bool {
 /// <deny_sid>)` ACE. Used by `state_db.rs` to protect
 /// `%LOCALAPPDATA%\hearthscale\sandbox\`.
 ///
-/// `deny_sid` is the [`crate::user::SANDBOX_GROUP`] SID when the pool
-/// has been provisioned: `state.db` in this directory DRIVES ACL
-/// mutations on the real user's files, so a sandbox account must not
-/// be able to seed its rows. The real-user `PROTECTED` allow set
-/// already excludes those accounts, but the explicit DENY makes that
+/// `deny_sid` is the [`crate::user::SANDBOX_GROUP`] SID once the
+/// install has run: `state.db` in this directory DRIVES ACL
+/// mutations on the real user's files, so the sandbox account must
+/// not be able to seed its rows. The real-user `PROTECTED` allow set
+/// already excludes the account, but the explicit DENY makes that
 /// intent visible in `Get-Acl` and survives any future widening of
 /// the allow set.
 ///
@@ -659,12 +659,12 @@ pub fn set_handle_dacl_from_sddl(
     win32_ok(r, &format!("SetSecurityInfo(dacl, {label})"))
 }
 
-// ─── Additive grants (working-tree access for the leased account) ──
+// ─── Additive grants (folder access for the account) ──────────────
 //
-// Under the per-account model an account has NO inherent rights on
-// real-user-owned files. A per-exec grant adds an inheritable ALLOW
-// ACE for the account's SID on a path (a run's working-tree root) so
-// the child can read/write there; a per-exec deny adds an explicit
+// The account has NO inherent rights on real-user-owned files. A
+// kept grant adds an inheritable ALLOW ACE for the account's SID on
+// a path (a folder a holder names) so a fenced process can read or
+// write there; a kept deny adds an explicit
 // DENY ACE on a path (and a `(OI)(CI)` `FILE_DELETE_CHILD` DENY on
 // its parent) so the child can NOT read/write/delete it even when an
 // inherited `BUILTIN\Users` ACE would otherwise allow. Both are
@@ -692,10 +692,10 @@ pub enum DenyMask {
     ReadDeny,
 }
 
-/// One explicit ACE an account holds on a path. The per-account FS
-/// model is entirely additive: per-exec `--grant-*` add ALLOW ACEs
-/// (and `Traverse` on ancestors), per-exec `--deny-*` add DENY ACEs
-/// (plus a `(OI)(CI)` `FILE_DELETE_CHILD` DENY on the parent).
+/// One explicit ACE the account holds on a path. The FS model is
+/// entirely additive: kept grants add ALLOW ACEs (and `Traverse` on
+/// ancestors), kept denies add DENY ACEs (plus a `(OI)(CI)`
+/// `FILE_DELETE_CHILD` DENY on the parent).
 /// Release drops the SID's ACEs via walk-and-filter — no PROTECTED
 /// rewrite, no SD snapshot, no calibration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -921,6 +921,20 @@ pub fn apply_sandbox_aces(canonical_path: &str, sandbox_sid: &str, set: SbAceSet
     };
     write_file_dacl(canonical_path, new.as_ptr(), prot)
         .with_context(|| format!("recompose '{canonical_path}'"))
+}
+
+/// Whether `canonical_path` carries any EXPLICIT ACE for
+/// `sandbox_sid`: after a failed write, whether it left anything on
+/// the object.
+pub fn sandbox_ace_present(canonical_path: &str, sandbox_sid: &str) -> Result<bool> {
+    let sid = LocalPsid::from_string(sandbox_sid)
+        .with_context(|| format!("parse sandbox SID '{sandbox_sid}'"))?;
+    let sid_bytes = sid.as_bytes();
+    let (_sd, dacl) = read_file_dacl(canonical_path)?;
+    let explicit = filter_aces(dacl, |hdr, body| {
+        hdr.AceFlags & INHERITED_ACE == 0 && ace_sid_is(body, sid_bytes)
+    })?;
+    Ok(!explicit.0.is_empty())
 }
 
 /// Whether `canonical_path` carries an EXPLICIT `(OI)(CI)` deny ACE

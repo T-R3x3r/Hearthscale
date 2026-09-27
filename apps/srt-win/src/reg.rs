@@ -16,7 +16,7 @@
 //!   written LAST — registry writes are not transactional across
 //!   values, so the marker is the commit point), `GroupSid` (SZ),
 //!   `CreatedAt` (QWORD), `AmbientDenies` (MULTI_SZ).
-//! - `…\Accounts\<name>`: `Sid` (SZ) for one pool or host account.
+//! - `…\Accounts\<name>`: `Sid` (SZ) of the sandbox account.
 //! - `…\Accounts\<name>\Cred`: one `Blob` (BINARY, machine-scope
 //!   DPAPI). Created with an explicit SA — DACL atomic with creation
 //!   — SYSTEM/Administrators full, Users READ (machine DPAPI means

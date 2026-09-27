@@ -19,6 +19,7 @@ import type {
 } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { AuthorityLog } from '../authority/log.ts';
+import { conversationOwner, type Fence } from '../env/fence.ts';
 import type { GrantStore } from '../authority/grants.ts';
 import { fileHandle, folderHandle, resolveIn, rootHolds, type Roots } from '../session/roots.ts';
 import type { AssetStore } from '../session/assets.ts';
@@ -51,6 +52,7 @@ export interface SessionRoutesOptions {
   surface: Surface;
   programs: Programs;
   processes: Processes;
+  fence: Fence;
 }
 
 /** The parts of a posted message, checked: text, attachments the
@@ -216,9 +218,10 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
       throw new Refusal('scope', 'this route is not open to the realm scope');
   };
 
-  /** Deletes a session, the helpers it started and the grants its tree
-   *  held. */
+  /** Deletes a session, the helpers it started, the grants its tree
+   *  held and the folders the fence kept for it. */
   const removeSession = async (id: string, by: PrincipalRef): Promise<void> => {
+    const app = store.summary(id)?.app;
     for (const doomed of [id, ...store.helpers(id).map((s) => s.id)]) {
       await turns.stop(doomed);
       await options.programs.forget(doomed);
@@ -232,6 +235,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
       await options.authority.append(by, { type: 'grant.revoked', grant });
     }
     if (dropped.length > 0) bus.emit({ type: 'grant.changed' });
+    if (app) options.fence.forget(conversationOwner(app, id));
   };
 
   app.use('/:id', async (c, next) => {

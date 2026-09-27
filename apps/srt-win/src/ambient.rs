@@ -12,9 +12,9 @@
 //! these with `(D;OICI;WriteDeny;;;<group-SID>)` (scoped to the
 //! sandbox group, so it covers every account at once; reads
 //! unaffected) and records them in the registry (`AmbientDenies`);
-//! `uninstall` removes them. Keyed on the GROUP, no per-account
-//! recompose touches them, so a run's grant/deny/release can never
-//! strip an install-time deny.
+//! `uninstall` removes them. Keyed on the GROUP, no recompose of the
+//! account's kept grants touches them, so a grant, deny or release
+//! can never strip an install-time deny.
 //!
 //! Deliberately NOT in this list:
 //! - Drive roots (`C:\`, `D:\`): semantically fine — inherited denies
@@ -24,9 +24,9 @@
 //!   volume-wide at stamp and unstamp time. Tracked separately.
 //! - Third-party subtrees that sever inheritance and grant Users
 //!   (`C:\ProgramData\<app>` with its own permissive protected DACL):
-//!   unreachable by any ancestor stamp. Write isolation between runs
-//!   comes from the account per run, not from a token restriction:
-//!   a `WRITE_RESTRICTED` token breaks Schannel (LSA refuses it).
+//!   unreachable by any ancestor stamp. Write confinement comes from
+//!   the account's grants, not from a token restriction: a
+//!   `WRITE_RESTRICTED` token breaks Schannel (LSA refuses it).
 
 use std::path::Path;
 

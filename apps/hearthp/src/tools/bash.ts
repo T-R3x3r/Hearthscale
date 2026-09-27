@@ -14,8 +14,8 @@
  * permissions, the command runs with the person's own access.
  */
 import { join } from 'node:path';
-import type { Content } from '@hearthscale/contract';
-import type { Fence, Violations } from '../env/fence.ts';
+import type { Content, SessionRoot } from '@hearthscale/contract';
+import { appOwner, conversationOwner, type Fence, type Violations } from '../env/fence.ts';
 import { findBash } from '../env/runs.ts';
 import type { Got, Proc, Processes, ProcessSpec } from '../harness/processes.ts';
 import {
@@ -162,19 +162,31 @@ export function bashTools(fence: Fence | null, processes: Processes): CoreTool[]
             release: async () => {},
           };
         }
-        const scope = `session:${ctx.context.authoritySession ?? ctx.context.session}`;
-        const allowed = fence.approvedIn(scope);
+        const conversation = ctx.context.authoritySession ?? ctx.context.session!;
+        const allowed = fence.approvedIn(`session:${conversation}`);
+        // The roots the manifest names are the app's in every
+        // conversation; the rest belong to this one.
+        const own = ctx.roots.filter((r) => r.kind === 'home' || r.kind === 'workspace');
+        const theirs = ctx.roots.filter((r) => !own.includes(r));
+        const writable = (roots: SessionRoot[]) =>
+          roots.filter((r) => r.mode === 'read-write').map((r) => r.path);
         const fenced = await fence.wrap(command, {
           cwd: ctx.cwd,
           label: `bash ${ctx.app}`,
           ...(ctx.onUpdate && { onWait: ctx.onUpdate }),
           policy: {
-            write: [
-              join(fence.appDataDir, ctx.app),
-              ...ctx.roots.filter((r) => r.mode === 'read-write').map((r) => r.path),
-              ...allowed.paths,
+            folders: [
+              {
+                owner: appOwner(ctx.app),
+                write: [join(fence.appDataDir, ctx.app), ...writable(own)],
+                read: own.map((r) => r.path),
+              },
+              {
+                owner: conversationOwner(ctx.app, conversation),
+                write: [...writable(theirs), ...allowed.paths],
+                read: theirs.map((r) => r.path),
+              },
             ],
-            read: ctx.roots.map((r) => r.path),
             hosts: allowed.hosts,
           },
         });

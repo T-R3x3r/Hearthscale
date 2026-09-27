@@ -1,15 +1,14 @@
 // Derived from srt-win of Anthropic's sandbox-runtime,
 // Copyright 2025 Anthropic, licensed under Apache-2.0; modified for Hearthscale.
 
-//! Sandbox-account pool lifecycle.
+//! Sandbox-account lifecycle.
 //!
-//! `srt-win install` provisions the local group [`SANDBOX_GROUP`],
-//! one long-lived host account [`HOST_ACCOUNT`], and a pool of
-//! [`POOL_SIZE`] run accounts ([`pool_account`]). A fenced process
-//! runs **as one of those accounts** (via `CreateProcessWithLogonW`
-//! from a non-elevated broker), so its token carries a distinct user
-//! SID and a fresh logon session — which structurally closes the
-//! surrogate-spawn class (schtasks,
+//! `srt-win install` provisions the local group [`SANDBOX_GROUP`] and
+//! its one account [`SANDBOX_ACCOUNT`]. Every fenced process runs
+//! **as that account** (via `CreateProcessWithLogonW` from a
+//! non-elevated broker), so its token carries a user SID other than
+//! the person's and a fresh logon session — which structurally closes
+//! the surrogate-spawn class (schtasks,
 //! `PROC_THREAD_ATTRIBUTE_PARENT_PROCESS`, BITS, RunAs="Interactive
 //! User" COM) that a same-user restricted token cannot.
 //!
@@ -20,7 +19,7 @@
 //! [`crate::runner`] / [`crate::logon`].
 //!
 //! The logon denials and the credential-file DENY key on the GROUP
-//! SID, so one ACE covers every account in the pool.
+//! SID.
 
 use anyhow::{Context, Result, anyhow, bail};
 use serde::Serialize;
@@ -47,29 +46,8 @@ use crate::{sam, sid};
 /// logon-type denials.
 pub const SANDBOX_GROUP: &str = "hearthscale-sandbox";
 
-/// The long-lived shared account that hosts a Node app. Its writes
-/// are held to its own folders by Node's permission model; its folder
-/// grants live while it runs.
-pub const HOST_ACCOUNT: &str = "hs-sandbox-host";
-
-/// Number of run accounts in the pool. A run leases one for its life.
-pub const POOL_SIZE: usize = 8;
-
-/// The `i`-th pool account name (`i` in `1..=POOL_SIZE`).
-pub fn pool_account(i: usize) -> String {
-    format!("hs-sandbox-{i}")
-}
-
-/// Every account this crate provisions: the host account first, then
-/// the pool accounts `1..=POOL_SIZE`.
-pub fn all_account_names() -> Vec<String> {
-    let mut v = Vec::with_capacity(POOL_SIZE + 1);
-    v.push(HOST_ACCOUNT.to_string());
-    for i in 1..=POOL_SIZE {
-        v.push(pool_account(i));
-    }
-    v
-}
+/// The account every fenced process runs as.
+pub const SANDBOX_ACCOUNT: &str = "hs-sandbox";
 
 /// Result of [`provision_account`] — the password is returned in
 /// clear so the caller can DPAPI-encrypt and persist it; it is not
@@ -110,7 +88,7 @@ const SID_BUILTIN_USERS: &str = "S-1-5-32-545";
 
 /// Create [`SANDBOX_GROUP`] (idempotent) and return its SID.
 pub fn ensure_group() -> Result<String> {
-    sam::ensure_local_group(SANDBOX_GROUP, "Hearthscale sandbox-account pool")?;
+    sam::ensure_local_group(SANDBOX_GROUP, "Hearthscale sandbox account")?;
     sid::lookup_account_sid(SANDBOX_GROUP).context("resolve sandbox group SID")
 }
 
@@ -145,7 +123,7 @@ pub fn provision_account(name: &str) -> Result<ProvisionedUser> {
 /// Delete `name`'s roaming/local profile (best-effort), the account
 /// itself, and the Winlogon hide value. Idempotent — every step
 /// tolerates already-absent state. Does NOT touch the group (deleted
-/// once by [`delete_group`] after every account is gone).
+/// by [`delete_group`] after the account is gone).
 pub fn deprovision_account(name: &str) -> Result<()> {
     // Profile delete needs the SID *string*; resolve before
     // NetUserDel removes the SAM mapping. Failure to resolve (user
@@ -167,7 +145,7 @@ pub fn deprovision_account(name: &str) -> Result<()> {
 }
 
 /// Delete [`SANDBOX_GROUP`]. Idempotent on already-absent. Call after
-/// every account is deprovisioned and the logon denials are removed.
+/// the account is deprovisioned and the logon denials are removed.
 pub fn delete_group() -> Result<()> {
     sam::delete_local_group(SANDBOX_GROUP)
 }
@@ -570,8 +548,8 @@ where
 }
 
 /// Stamp [`LOGON_DENIALS`] on `group_sid` via LSA policy. Idempotent
-/// (adding an already-held right succeeds). Applied to the GROUP so
-/// every pool account inherits without extra plumbing. Local LSA
+/// (adding an already-held right succeeds). Applied to the GROUP, so
+/// its account holds them without extra plumbing. Local LSA
 /// policy — domain GPO can overwrite user-right assignments on
 /// refresh, which is why the install path re-asserts this on EVERY
 /// run (including the already-installed early-out), not only at first

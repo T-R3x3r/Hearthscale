@@ -19,7 +19,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { ChannelMessage, Enforcement } from '@hearthscale/contract';
 import type { LocalLog } from '../boot/log.ts';
-import type { Fence } from './fence.ts';
+import { appOwner, type Fence } from './fence.ts';
 import { Deadline } from './deadline.ts';
 import type {
   Environment,
@@ -274,10 +274,14 @@ export class ProcessProvider implements EnvironmentProvider {
         {
           cwd: spec.appDataDir,
           label: `host ${spec.app}`,
-          host: true,
           policy: {
-            write: writable,
-            read: [dirname(process.execPath), ...readable],
+            folders: [
+              {
+                owner: appOwner(spec.app),
+                write: writable,
+                read: [dirname(process.execPath), ...readable],
+              },
+            ],
             hosts: spec.network,
           },
         },
@@ -313,8 +317,14 @@ export class ProcessProvider implements EnvironmentProvider {
         label: `exec ${spec.app}`,
         ...(input.onOutput && { onWait: input.onOutput }),
         policy: {
-          write: [spec.appDataDir, ...own, ...input.allowed.paths],
-          read: [spec.appDir, ...spec.mounts.map((m) => m.path)],
+          folders: [
+            {
+              owner: appOwner(spec.app),
+              write: [spec.appDataDir, ...own],
+              read: [spec.appDir, ...spec.mounts.map((m) => m.path)],
+            },
+            { owner: input.allowed.owner, write: input.allowed.paths, read: [] },
+          ],
           hosts: input.allowed.hosts,
         },
       });

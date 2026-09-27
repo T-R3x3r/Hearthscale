@@ -28,6 +28,7 @@ const APPLY_SECCOMP =
 
 export class PosixSandbox implements PlatformSandbox {
   readonly where = process.platform === 'darwin' ? 'macOS sandbox-exec' : 'bubblewrap and seccomp';
+  readonly keeps = 'each one keeps the folders and hosts it started with';
   private ports = { http: 0, socks: 0 };
   private initialized = false;
 
@@ -52,7 +53,7 @@ export class PosixSandbox implements PlatformSandbox {
           httpProxyPort: ports.http,
           socksProxyPort: ports.socks,
         },
-        filesystem: this.filesystem({ write: [], read: [], hosts: [] }),
+        filesystem: this.filesystem({ folders: [], hosts: [] }),
         ...(APPLY_SECCOMP && { seccomp: { applyPath: APPLY_SECCOMP } }),
       },
       undefined,
@@ -63,10 +64,10 @@ export class PosixSandbox implements PlatformSandbox {
   }
 
   private filesystem(policy: RunPolicy): SandboxRuntimeConfig['filesystem'] {
-    const write = [this.floor.tempDir, ...policy.write];
+    const write = [...new Set([this.floor.tempDir, ...policy.folders.flatMap((f) => f.write)])];
     return {
       denyRead: [...this.floor.denyRead],
-      allowRead: [...new Set([...policy.read, ...write])],
+      allowRead: [...new Set([...policy.folders.flatMap((f) => f.read), ...write])],
       allowWrite: write,
       denyWrite: [this.floor.dataRoot, this.floor.appsDir],
     };
@@ -107,6 +108,9 @@ export class PosixSandbox implements PlatformSandbox {
       release: async () => {},
     };
   }
+
+  /** Nothing is kept between processes. */
+  async forget(): Promise<void> {}
 
   async close(): Promise<void> {
     if (this.initialized) await SandboxManager.reset().catch(() => {});

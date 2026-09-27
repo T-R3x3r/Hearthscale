@@ -193,8 +193,8 @@ pub struct Placeholder {
 /// landed, they (non-sandboxed) delete + `mkdir`; the sandbox
 /// cannot.
 ///
-/// Placeholders are PERMANENT (leave-in-place): `acl restore`
-/// strips the ACEs but never deletes the file/dir — a user who
+/// Placeholders are PERMANENT (leave-in-place): a release strips
+/// the ACEs but never deletes the file/dir — a user who
 /// wrote into a placeholder cannot lose data.
 ///
 /// `record_intent` is called with each component's canonical path

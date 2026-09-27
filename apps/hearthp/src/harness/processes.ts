@@ -164,7 +164,8 @@ export class Processes {
 
   /** Starts a command for one `bash` call; refuses in words when the
    *  session runs as many as it may. The command's slot is taken before
-   *  `build` makes its spec, which may wait for a free sandbox account. */
+   *  `build` makes its spec, which may wait while the sandbox is given
+   *  its folders. */
   async start(run: ToolRun, build: () => Promise<ProcessSpec>): Promise<Proc> {
     const session = run.context.session;
     const turn = run.context.turn;

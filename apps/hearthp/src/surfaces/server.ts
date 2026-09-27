@@ -436,6 +436,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       projects: options.projects,
       programs: options.programs,
       processes: options.processes,
+      fence: options.fence,
     }),
   );
   app.route(

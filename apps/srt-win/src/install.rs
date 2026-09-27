@@ -1,10 +1,9 @@
 // Derived from srt-win of Anthropic's sandbox-runtime,
 // Copyright 2025 Anthropic, licensed under Apache-2.0; modified for Hearthscale.
 
-//! Install-time state: one **DPAPI credential blob per account** and
+//! Install-time state: the account's **DPAPI credential blob** and
 //! the **setup marker**, in `HKLM\SOFTWARE\Hearthscale\Sandbox`
-//! ([`crate::reg`]); the protected `%ProgramData%\hearthscale\sandbox`
-//! directory (group-denied) holding the per-account lease locks.
+//! ([`crate::reg`]), and the ambient write-denies.
 //!
 //! Written by the elevated `srt-win install` step (after
 //! [`crate::user::provision_account`]) and read by the non-elevated
@@ -19,7 +18,7 @@ use crate::{dpapi, user};
 /// The broker compares this to the on-disk marker and refuses with a
 /// "re-run `srt-win install`" message on mismatch; `install` treats a
 /// stale marker as a partial install and completes the missing steps.
-pub const SETUP_VERSION: u32 = 1;
+pub const SETUP_VERSION: u32 = 2;
 
 #[derive(Debug, Clone)]
 pub struct SetupInfo {
@@ -28,143 +27,10 @@ pub struct SetupInfo {
     pub created_at_unix: u64,
 }
 
-/// Guard the one piece of install state that must stay on the
-/// FILESYSTEM: `%ProgramData%\hearthscale\sandbox` and its `leases\`
-/// subdirectory. The broker (real user) takes an exclusive lock on
-/// `leases\<account>.lock` for a leased run's life; the sandbox
-/// accounts must not be able to touch it, so the group is DENY'd.
-///
-/// `%ProgramData%`'s default DACL lets standard users pre-create
-/// directories — including as junctions targeting a victim tree — so
-/// the elevated install takes ownership and rewrites the DACL by
-/// HANDLE with no-follow semantics (a planted reparse point is
-/// removed, never followed). The DACL is deliberately multi-user:
-/// SYSTEM/Administrators full; BUILTIN\Users modify (so the broker
-/// can take the lease locks); sandbox group explicit DENY.
-pub fn provision_machine_store(sandbox_group_sid: &str) -> Result<std::path::PathBuf> {
-    let dir = state_db::machine_store_dir()?;
-    std::fs::create_dir_all(&dir)
-        .with_context(|| format!("create machine state dir {}", dir.display()))?;
-    let dir_str = dir
-        .to_str()
-        .ok_or_else(|| anyhow::anyhow!("machine state dir is not UTF-8"))?;
-    if !crate::util::enable_privilege("SeTakeOwnershipPrivilege")? {
-        anyhow::bail!("SeTakeOwnershipPrivilege not held — machine store requires elevation");
-    }
-    crate::util::enable_privilege("SeRestorePrivilege")?;
-    let h = match crate::acl::open_for_security_no_follow(dir_str) {
-        Ok(h) => h,
-        Err(e) if format!("{e:#}").contains("reparse point") => {
-            std::fs::remove_dir(&dir)
-                .with_context(|| format!("remove planted reparse point {}", dir.display()))?;
-            std::fs::create_dir_all(&dir)
-                .with_context(|| format!("recreate machine state dir {}", dir.display()))?;
-            crate::acl::open_for_security_no_follow(dir_str)?
-        }
-        Err(e) => return Err(e),
-    };
-    crate::acl::set_handle_owner_admins(&h, "machine state dir")
-        .context("take ownership of machine state dir")?;
-    // 0x1301bf = FILE_GENERIC_READ|WRITE|EXECUTE + DELETE ("modify"
-    // minus FILE_DELETE_CHILD).
-    let sddl = format!(
-        "D:P(D;OICI;FA;;;{sandbox_group_sid})\
-         (A;OICI;FA;;;SY)\
-         (A;OICI;FA;;;BA)\
-         (A;OICI;0x1301bf;;;BU)"
-    );
-    crate::acl::set_handle_dacl_from_sddl(&h, &sddl, "machine state dir")?;
-    drop(h);
-    // The lease-lock directory inherits the DACL above.
-    std::fs::create_dir_all(leases_dir()?).context("create leases dir")?;
-    Ok(dir)
-}
-
-/// `%ProgramData%\hearthscale\sandbox\leases` — one `<name>.lock` per
-/// account, exclusively locked by the broker for a leased run's life.
-pub fn leases_dir() -> Result<std::path::PathBuf> {
-    Ok(state_db::machine_store_dir()?.join("leases"))
-}
-
-/// The lease-lock path for `account`.
-pub fn lease_lock_path(account: &str) -> Result<std::path::PathBuf> {
-    Ok(leases_dir()?.join(format!("{account}.lock")))
-}
-
-/// Outcome of [`take_lease`].
-pub enum LeaseOutcome {
-    /// The exclusive lock was taken. Keep the `File` alive for the
-    /// broker's whole life — the kernel frees the lock when the
-    /// process ends.
-    Acquired(std::fs::File),
-    /// Another broker already holds the lease.
-    Busy,
-}
-
-/// Take an exclusive, fail-immediately lock on `account`'s lease
-/// file. A held lock returns [`LeaseOutcome::Busy`]; other open/lock
-/// errors propagate. The broker (real user) is a `BUILTIN\Users`
-/// member and the leases dir grants Users modify, so this works
-/// non-elevated; the sandbox group is DENY'd, so no account can
-/// interfere.
-pub fn take_lease(account: &str) -> Result<LeaseOutcome> {
-    use std::os::windows::io::AsRawHandle;
-    use windows::Win32::Foundation::{ERROR_LOCK_VIOLATION, HANDLE};
-    use windows::Win32::Storage::FileSystem::{
-        LOCK_FILE_FLAGS, LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY, LockFileEx,
-    };
-    use windows::Win32::System::IO::OVERLAPPED;
-    let path = lease_lock_path(account)?;
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(&path)
-        .with_context(|| format!("open lease lock {}", path.display()))?;
-    let mut ov = OVERLAPPED::default();
-    let r = unsafe {
-        LockFileEx(
-            HANDLE(file.as_raw_handle()),
-            LOCK_FILE_FLAGS(LOCKFILE_EXCLUSIVE_LOCK.0 | LOCKFILE_FAIL_IMMEDIATELY.0),
-            None,
-            1,
-            0,
-            &mut ov,
-        )
-    };
-    match r {
-        Ok(()) => Ok(LeaseOutcome::Acquired(file)),
-        Err(e) if e.code() == ERROR_LOCK_VIOLATION.to_hresult() => Ok(LeaseOutcome::Busy),
-        Err(e) => Err(anyhow!("LockFileEx({}): {e}", path.display())),
-    }
-}
-
-/// Lease `preferred`, or when another broker holds it, the next free
-/// pool account; while every one is held, wait for one. Brokers of
-/// several platforms on one machine share the pool, and only the lease
-/// locks see all of them. Returns the leased account and its lock.
-pub fn lease_pool_account(preferred: &str) -> Result<(String, std::fs::File)> {
-    let mut names = vec![preferred.to_string()];
-    names.extend(
-        (1..=user::POOL_SIZE)
-            .map(user::pool_account)
-            .filter(|n| n != preferred),
-    );
-    loop {
-        for name in &names {
-            if let LeaseOutcome::Acquired(file) = take_lease(name)? {
-                return Ok((name.clone(), file));
-            }
-        }
-        std::thread::sleep(std::time::Duration::from_millis(250));
-    }
-}
-
 /// Store one account's SID and its DPAPI-encrypted password. The
 /// `Cred` subkey is created with an explicit SYSTEM/Admins-full,
-/// Users-read, sandbox-group-DENY DACL (atomic with creation), so an
-/// account can never read any account's credential blob.
+/// Users-read, sandbox-group-DENY DACL (atomic with creation), so the
+/// account can never read its own credential blob.
 pub fn write_account_cred(u: &user::ProvisionedUser, group_sid: &str) -> Result<()> {
     let blob = dpapi::protect_machine(u.password.as_bytes())?;
     let (acct, _) = crate::reg::Key::create(&crate::reg::account_key(&u.username), None)?;
@@ -233,8 +99,8 @@ pub fn ambient_complete(group_sid: &str, raw_targets: &[String]) -> bool {
 /// Stamp the ambient write-denies: apply `(D;OICI;WriteDeny)` for the
 /// GROUP SID directly on each static env-derived target (per path
 /// best-effort), then record the applied set in the registry. A deny
-/// keyed on the group covers every account, and no session recompose
-/// touches the group SID, so the floor cannot be stripped by a run.
+/// keyed on the group is never touched by the recompose of the
+/// account's kept grants, so the floor cannot be stripped by a run.
 /// Under the session init lock; SeRestorePrivilege enabled for
 /// TrustedInstaller-owned targets.
 pub fn set_ambient_denies(group_sid: &str, raw_paths: &[String]) -> Result<AmbientReport> {
@@ -407,7 +273,7 @@ pub fn cred_present(account: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// Remove the whole install record (identity, marker, every account
+/// Remove the whole install record (identity, marker, the account
 /// credential) — the registry tree goes in one call. Idempotent.
 pub fn clear_setup() -> Result<()> {
     crate::reg::delete_tree()

@@ -111,6 +111,13 @@ it is missing. Nothing here is scheduled.
   as the inference Server is: programs then run in V8 isolates in a host
   process of their own, and the Windows sandbox calls the system without a
   helper executable. The desktop client and `packages/contract` stay TypeScript.
+- **Apps walled off from each other on Windows.** The Windows fence gives
+  every fenced process's folders to one sandbox account and keeps them for
+  their app or conversation, so a command of one app reaches the folders
+  another was given. A Windows group per folder, written once, with an
+  elevated service that puts the account into the groups of each command's
+  own folders, gives each command only its own; it belongs with `hearthp`
+  in Rust, whose Windows sandbox calls the system itself.
 - **Offline discovery of nearby Servers.** The Rust sides register mDNS; the
   platform's iroh dialer does not, and no surface lists a nearby Server.
 - **A per-session permission level; a level shown per turn in the

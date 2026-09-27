@@ -3,7 +3,8 @@
  * status says so and what each level does, and the levels do it:
  * Supervised asks before every command, Auto reviews each one, Full
  * access runs it. With an enforced fence, a command inside it runs with
- * no card, each of two runs at once keeps the folders it started with,
+ * no card, a command keeps writing its folder while another
+ * conversation's command is kept from a folder no conversation was given,
  * and a command at Supervised that reaches outside runs once to its end
  * before its card opens. A test of the other state skips and names why.
  */
@@ -81,7 +82,11 @@ test('the fence status says whether it is enforced, and what each level does wit
   const { sandbox } = await daemon.client.hello();
   if (sandbox.enforced) {
     assert.match(sandbox.status, /^Enforced through /);
-    assert.ok(sandbox.status.includes('each one keeps the folders and hosts it started with'));
+    const keeps =
+      process.platform === 'win32'
+        ? 'each one keeps the hosts it started with, and reaches the folders given to any of them until their app or conversation is removed'
+        : 'each one keeps the folders and hosts it started with';
+    assert.ok(sandbox.status.includes(keeps), sandbox.status);
   } else {
     assert.match(sandbox.status, /^Not enforced: /);
     assert.ok(
@@ -129,13 +134,15 @@ test('with the fence, a command inside it runs at Supervised with no card, decid
   assert.equal(ofType(entries, 'consent.decision')[0]!.decidedBy, 'fence');
 });
 
-test('with the fence, two runs at once each keep the folders they started with', async (t) => {
+test("with the fence, a command keeps writing its folder while another conversation's is kept from a folder nobody was given", async (t) => {
   if (!needs(t, true)) return;
   await level('skip');
   const mine = join(daemon.scratch, 'fence-mine');
   const theirs = join(daemon.scratch, 'fence-theirs');
+  const nobodys = join(daemon.scratch, 'fence-nobodys');
   await mkdir(mine, { recursive: true });
   await mkdir(theirs, { recursive: true });
+  await mkdir(nobodys, { recursive: true });
   const slash = (p: string) => p.replace(/\\/g, '/');
 
   model.queue(
@@ -156,7 +163,9 @@ test('with the fence, two runs at once each keep the folders they started with',
   const second = await daemon.client.sessions.create({ app: 'fenced' });
   await daemon.client.sessions.attachRoot(second.id, theirs, 'read-write');
   model.queue(
-    { toolCalls: [{ name: 'bash', arguments: { command: `printf b > '${slash(mine)}/b.txt'` } }] },
+    {
+      toolCalls: [{ name: 'bash', arguments: { command: `printf b > '${slash(nobodys)}/b.txt'` } }],
+    },
     { text: 'Kept out.' },
   );
   const kept = await exchange(daemon, second.id, 'Write into the other folder.');
@@ -166,7 +175,7 @@ test('with the fence, two runs at once each keep the folders they started with',
   );
   await daemon.waitFor(first.id, (es) => ofType(es, 'process.ended').length === 1, 30_000);
   assert.equal(existsSync(join(mine, 'a.txt')), true, 'the first run still writes its folder');
-  assert.equal(existsSync(join(mine, 'b.txt')), false, 'the second run never reached it');
+  assert.equal(existsSync(join(nobodys, 'b.txt')), false, 'the second run never reached it');
 });
 
 test('with the fence, a command at Supervised that reaches outside runs once, and its card follows its end', async (t) => {

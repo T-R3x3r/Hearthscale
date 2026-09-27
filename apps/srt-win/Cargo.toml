@@ -8,7 +8,7 @@ name = "srt-win"
 version = "0.0.1"
 edition = "2024"
 publish = false
-description = "Windows sandbox-account pool helper for the Hearthscale harness"
+description = "Windows sandbox-account helper for the Hearthscale harness"
 
 [lib]
 name = "srt_win"
