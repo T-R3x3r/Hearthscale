@@ -16,7 +16,7 @@
  */
 import { execFile } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { copyFile, mkdir, readFile, rm } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { sandboxHelperPath } from '../boot/paths.ts';
@@ -177,6 +177,11 @@ export class WindowsSandbox implements PlatformSandbox {
     // profile reaches the next.
     const own = join(this.floor.tempDir, 'runs', randomBytes(8).toString('hex'));
     await mkdir(join(own, 'tmp'), { recursive: true });
+    // Schannel checks a certificate's revocation over a connection of its
+    // own, which ignores the proxy and meets the firewall: curl, which
+    // reads its home's .curlrc, checks it where it can, and git speaks TLS
+    // through OpenSSL, which does not check it.
+    await writeFile(join(own, '.curlrc'), 'ssl-revoke-best-effort\n');
     const env: Record<string, string> = {
       PATH: process.env.PATH ?? '',
       PATHEXT: process.env.PATHEXT ?? '',
@@ -189,7 +194,8 @@ export class WindowsSandbox implements PlatformSandbox {
       http_proxy: proxy.http,
       https_proxy: proxy.http,
       ALL_PROXY: proxy.socks,
-      GIT_CONFIG_PARAMETERS: "'http.proxyAuthMethod=basic' 'safe.directory=*'",
+      GIT_CONFIG_PARAMETERS:
+        "'http.proxyAuthMethod=basic' 'http.sslBackend=openssl' 'safe.directory=*'",
     };
     const argv = [
       this.helper,
