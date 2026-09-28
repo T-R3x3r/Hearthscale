@@ -15,7 +15,7 @@ import { ChevronRightGlyph, DocGlyph } from '../shell-icons.js';
 import { ThreadMark } from '../ThreadMark.js';
 import { Markdown } from './markdown.js';
 import { useAppIcon, WorkLabel } from './ActivityRows.js';
-import { useChat } from './source.js';
+import { useChat, useWebLinks } from './source.js';
 import type { TimelineRow } from './timeline.js';
 import { baseName, formatDuration } from './tool-words.js';
 
@@ -100,6 +100,7 @@ export function TurnFoldRow({ row }: { row: Extract<TimelineRow, { kind: 'turn-f
  *  summary the model reads in their place and to who wrote it. */
 export function CompactionRow({ row }: { row: Extract<TimelineRow, { kind: 'compaction' }> }) {
   const { source } = useChat();
+  const links = useWebLinks();
   const [open, setOpen] = useState(false);
   const fold = row.entry;
   const model = source.modelLabel?.(fold.model) ?? 'the model';
@@ -123,7 +124,7 @@ export function CompactionRow({ row }: { row: Extract<TimelineRow, { kind: 'comp
       {open && (
         <div className="hs-compaction-body">
           <span className="hs-compaction-where">{where}</span>
-          <Markdown>{fold.summary}</Markdown>
+          <Markdown links={links}>{fold.summary}</Markdown>
         </div>
       )}
     </div>

@@ -14,7 +14,7 @@ import { shineClass, useShine } from '../shine.js';
 import { ChevronRightGlyph } from '../shell-icons.js';
 import { StatusWord, type StatusTone } from '../StatusWord.js';
 import { Markdown } from './markdown.js';
-import { useChat } from './source.js';
+import { useChat, useWebLinks } from './source.js';
 import type { TimelineRow } from './timeline.js';
 import {
   formatDuration,
@@ -365,6 +365,7 @@ function Thought({
   withCalls: boolean;
 }) {
   const { open, toggle } = useChat();
+  const links = useWebLinks();
   const line = useRef<HTMLDivElement | null>(null);
   const id = `thought:${entry.id}`;
   const opened = !withCalls || open.has(id);
@@ -395,7 +396,7 @@ function Thought({
       )}
       {opened && (
         <div className="hs-reasoning hs-scroll">
-          <Markdown>{entry.text}</Markdown>
+          <Markdown links={links}>{entry.text}</Markdown>
         </div>
       )}
     </div>

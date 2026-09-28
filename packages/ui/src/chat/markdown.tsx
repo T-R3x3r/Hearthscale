@@ -93,14 +93,13 @@ const FENCES: Components = {
 };
 
 /** A reply's text as the transcript draws it. @category Chat */
-export function Markdown({ children, links }: { children: string; links?: MarkdownLinks }) {
+export function Markdown({ children, links }: { children: string; links: MarkdownLinks }) {
   const components = useMemo<Components>(
     () => ({
       ...FENCES,
       a({ href, children: words }) {
         const target = href ?? '';
-        const file =
-          links && !/^[a-z][a-z0-9+.-]*:/i.test(target) ? links.file(nameOf(target)) : null;
+        const file = /^[a-z][a-z0-9+.-]*:/i.test(target) ? null : links.file(nameOf(target));
         const web = /^https?:\/\//i.test(target);
         // A link to nothing the conversation holds is words, not a link.
         if (!file && !web) return <>{words}</>;
@@ -111,7 +110,7 @@ export function Markdown({ children, links }: { children: string; links?: Markdo
             onClick={(event) => {
               event.preventDefault();
               if (file) file.open();
-              else if (web) links?.open(target);
+              else if (web) links.open(target);
             }}
           >
             {words}
@@ -120,8 +119,7 @@ export function Markdown({ children, links }: { children: string; links?: Markdo
       },
       img({ src, alt }) {
         const target = typeof src === 'string' ? src : '';
-        const file =
-          links && !/^[a-z][a-z0-9+.-]*:/i.test(target) ? links.file(nameOf(target)) : null;
+        const file = /^[a-z][a-z0-9+.-]*:/i.test(target) ? null : links.file(nameOf(target));
         return file?.picture ? (
           <FilePicture src={file.picture} alt={alt ?? ''} onOpen={file.open} />
         ) : (
