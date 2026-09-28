@@ -64,9 +64,8 @@ import {
   RestartGlyph,
   ShellConfirm,
   ShellTextSheet,
-  SideNarrowGlyph,
   shelfKey,
-  SideWideGlyph,
+  SidebarToggle,
   SuggestionDrawer,
   survives,
   textDraft,
@@ -1011,6 +1010,13 @@ export function Shell() {
     const combo = bindingOf(command, keyOverrides);
     return combo ? displayCombo(combo) : undefined;
   };
+  const sidebarToggle = (
+    <SidebarToggle
+      collapsed={collapsed}
+      onToggle={() => setCollapsed((c) => !c)}
+      chip={keyChip('sidebar.toggle')}
+    />
+  );
 
   // A realm guest keeps its chat's records in this window and shows its
   // app's level, which only the window's menu changes.
@@ -2078,8 +2084,7 @@ export function Shell() {
                     onRetry={readManifest}
                     slug={docs.slug}
                     hash={docs.hash}
-                    collapsed={collapsed}
-                    onToggleCollapsed={() => setCollapsed((c) => !c)}
+                    sidebarToggle={sidebarToggle}
                     onPage={(slug, hash) => setDocs({ slug, hash })}
                     onExternal={(url) => void window.hearthscale.openExternal(url)}
                     askIn={askIn}
@@ -2091,8 +2096,7 @@ export function Shell() {
                     apps={apps}
                     openId={market.id}
                     onOpen={(id) => setMarket({ id })}
-                    collapsed={collapsed}
-                    onToggleCollapsed={() => setCollapsed((c) => !c)}
+                    sidebarToggle={sidebarToggle}
                     onExternal={(url) => void window.hearthscale.openExternal(url)}
                     onSettings={(page) => openSettings(page)}
                     onClose={closeMarket}
@@ -2105,8 +2109,7 @@ export function Shell() {
                     onAppsChanged={() => void refreshApps()}
                     onMarket={(id) => openMarket(id)}
                     hits={settingsHits}
-                    collapsed={collapsed}
-                    onToggleCollapsed={() => setCollapsed((c) => !c)}
+                    sidebarToggle={sidebarToggle}
                     onPage={setSettingsPage}
                     onQuery={setSettingsQuery}
                     onClose={closeSettings}
@@ -2119,17 +2122,7 @@ export function Shell() {
                 ) : (
                   <>
                     <div className="hs-toolbar">
-                      <span
-                        className="hs-tipwrap hs-hovmut hs-toolbar-button"
-                        onClick={() => setCollapsed((c) => !c)}
-                      >
-                        {collapsed ? <SideNarrowGlyph size={16} /> : <SideWideGlyph size={16} />}
-                        <Tip
-                          style={{ top: 34, left: 0 }}
-                          title="Toggle sidebar"
-                          chip={keyChip('sidebar.toggle')}
-                        />
-                      </span>
+                      {sidebarToggle}
 
                       {selApp && (
                         <span

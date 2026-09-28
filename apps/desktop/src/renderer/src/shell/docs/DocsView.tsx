@@ -6,7 +6,13 @@
  * heading link scrolls to it, and any other link goes to the machine's
  * browser. Escape leaves the mode.
  */
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from 'react';
 import {
   anchorFrom,
   Button,
@@ -16,12 +22,10 @@ import {
   DocsUpdated,
   MenuSurface,
   MItem,
-  SideNarrowGlyph,
-  SideWideGlyph,
-  Tip,
+  ModeCrumbs,
+  useEscape,
   type MenuAnchor,
 } from '@hearthscale/ui';
-import { bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
 import { DOCS_ORIGIN, fetchPage, pageOf, rootOf, type DocsManifest } from './manifest.ts';
 
 export function DocsView(props: {
@@ -31,8 +35,8 @@ export function DocsView(props: {
   onRetry: () => void;
   slug: string;
   hash: string | null;
-  collapsed: boolean;
-  onToggleCollapsed: () => void;
+  /** The header's press that folds the sidebar. */
+  sidebarToggle: ReactNode;
   onPage: (slug: string, hash: string | null) => void;
   onExternal: (url: string) => void;
   /** The installed apps a page can be asked about: those with an agent
@@ -44,17 +48,7 @@ export function DocsView(props: {
   onClose: () => void;
 }) {
   const [askMenu, setAskMenu] = useState<MenuAnchor | null>(null);
-  const keyOverrides = useKeybindingOverrides();
-  const sidebarCombo = bindingOf('sidebar.toggle', keyOverrides);
-  const latest = useRef(props);
-  latest.current = props;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') latest.current.onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  useEscape(props.onClose);
 
   const manifest = typeof props.manifest === 'object' ? props.manifest : null;
   const page = manifest ? pageOf(manifest, props.slug) : undefined;
@@ -149,34 +143,13 @@ export function DocsView(props: {
   return (
     <>
       <div className="hs-toolbar">
-        <span className="hs-tipwrap hs-hovmut hs-toolbar-button" onClick={props.onToggleCollapsed}>
-          {props.collapsed ? <SideNarrowGlyph size={16} /> : <SideWideGlyph size={16} />}
-          <Tip
-            style={{ top: 34, left: 0 }}
-            title="Toggle sidebar"
-            chip={sidebarCombo ? displayCombo(sidebarCombo) : undefined}
-          />
-        </span>
-        <span
-          className="hs-hovbox hs-settings-home"
-          onClick={() => root && props.onPage(root.slug, null)}
-        >
-          <span className="hs-settings-home-mark">
-            <DocsIcon name="book-open-line" size={17} />
-          </span>
-          <span className="hs-toolbar-label">Docs</span>
-        </span>
-        {trail.map((crumb, i) => (
-          <span key={crumb} style={{ display: 'contents' }}>
-            <span className="hs-breadcrumb-separator">/</span>
-            <span
-              className="hs-settings-crumb"
-              data-parent={i === trail.length - 1 ? undefined : 'true'}
-            >
-              {crumb}
-            </span>
-          </span>
-        ))}
+        {props.sidebarToggle}
+        <ModeCrumbs
+          icon={<DocsIcon name="book-open-line" size={17} />}
+          label="Docs"
+          onHome={() => root && props.onPage(root.slug, null)}
+          crumbs={trail.map((name) => ({ name }))}
+        />
         {page && props.askIn.length > 0 && (
           <span
             className="hs-glassbtn hs-hovink hs-inktext hs-docs-ask"

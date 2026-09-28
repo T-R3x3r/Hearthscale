@@ -49,7 +49,7 @@ const KIND_WORDS: Record<ModelKind, string> = {
 const SEARCH_ABOVE = 12;
 
 /** Where a card runs, or why it cannot. */
-function whereWords(card: ModelCard, provider: ProviderSummary | undefined): string {
+export function whereWords(card: ModelCard, provider: ProviderSummary | undefined): string {
   if (card.state === 'absent') return 'Not downloaded';
   if (card.state === 'unavailable') return provider?.message ?? 'Unavailable';
   if (provider?.remote) return `On ${provider.remote.name}`;

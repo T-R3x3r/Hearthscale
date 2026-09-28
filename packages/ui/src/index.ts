@@ -183,6 +183,8 @@ export {
   ListRow,
   FactRow,
   SettingsButton,
+  SettingsNote,
+  SettingsActions,
 } from './settings.js';
 
 export {
@@ -306,3 +308,5 @@ export { SidebarAction } from './SidebarAction.js';
 export { ModelFit } from './ModelFit.js';
 export { ModelAvatar } from './ModelAvatar.js';
 export { ServerLog, ModelExecution, type ServerLogEntry } from './ServerDiagnostics.js';
+export { SidebarToggle, ModeCrumbs, useEscape } from './mode.js';
+export { whereWords } from './ModelPicker.js';

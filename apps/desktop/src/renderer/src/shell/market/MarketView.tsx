@@ -5,7 +5,7 @@
  * through the daemon, and its phases reach the page through the event
  * stream; a theme installs through the client. Escape leaves the mode.
  */
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
   MANIFEST_API,
@@ -26,21 +26,19 @@ import {
   MarketDetail,
   MarketGlyph,
   MarketMark,
+  ModeCrumbs,
   SettingsButton,
   ShellConfirm,
   Toggle,
-  SideNarrowGlyph,
-  SideWideGlyph,
-  Tip,
   factLines,
   recommendsOf,
+  useEscape,
   type MarketFilters,
 } from '@hearthscale/ui';
 import { problemWords } from '../words.ts';
 import { applyAppearance, themePick, useAppearance } from '../../appearance.tsx';
 import { PlatformEvents, usePlatformEvent } from '../../events.ts';
 import { client } from '../../platform.ts';
-import { bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
 import { appPage } from '../settings/corePages.tsx';
 
 type InstallPhase = Extract<PlatformEvent, { type: 'market.install' }>['phase'];
@@ -72,24 +70,14 @@ export function MarketView(props: {
   /** The entry whose page shows; null for the browse screen. */
   openId: string | null;
   onOpen: (id: string | null) => void;
-  collapsed: boolean;
-  onToggleCollapsed: () => void;
+  /** The header's press that folds the sidebar. */
+  sidebarToggle: ReactNode;
   onExternal: (url: string) => void;
   /** Opens a settings page: an installed entry's own. */
   onSettings: (page: string) => void;
   onClose: () => void;
 }) {
-  const keyOverrides = useKeybindingOverrides();
-  const sidebarCombo = bindingOf('sidebar.toggle', keyOverrides);
-  const latest = useRef(props);
-  latest.current = props;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') latest.current.onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  useEscape(props.onClose);
 
   const [entries, setEntries] = useState<MarketEntry[]>([]);
   const [refreshFailed, setRefreshFailed] = useState(false);
@@ -140,32 +128,18 @@ export function MarketView(props: {
         : props.apps.some((a) => a.id === entry.id);
 
   const open = entries.find((e) => e.id === props.openId) ?? null;
-  const trail = open ? [open.name] : [];
   const offline = refreshFailed && entries.length === 0;
 
   return (
     <>
       <div className="hs-toolbar hs-market-toolbar">
-        <span className="hs-tipwrap hs-hovmut hs-toolbar-button" onClick={props.onToggleCollapsed}>
-          {props.collapsed ? <SideNarrowGlyph size={16} /> : <SideWideGlyph size={16} />}
-          <Tip
-            style={{ top: 34, left: 0 }}
-            title="Toggle sidebar"
-            {...(sidebarCombo && { chip: displayCombo(sidebarCombo) })}
-          />
-        </span>
-        <span className="hs-hovbox hs-settings-home" onClick={() => props.onOpen(null)}>
-          <span className="hs-settings-home-mark">
-            <MarketGlyph size={17} />
-          </span>
-          <span className="hs-toolbar-label">Marketplace</span>
-        </span>
-        {trail.map((crumb) => (
-          <span key={crumb} style={{ display: 'contents' }}>
-            <span className="hs-breadcrumb-separator">/</span>
-            <span className="hs-settings-crumb">{crumb}</span>
-          </span>
-        ))}
+        {props.sidebarToggle}
+        <ModeCrumbs
+          icon={<MarketGlyph size={17} />}
+          label="Marketplace"
+          onHome={() => props.onOpen(null)}
+          crumbs={open ? [{ name: open.name }] : []}
+        />
         <MarketControls
           entries={entries}
           filters={filters}

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Button } from './Button.js';
 /** A confirmation dialog styled by the theme, with presence and operability
  *  maintained by the guard layer. */
@@ -23,6 +23,17 @@ export function ShellConfirm({
   onConfirm,
   onCancel,
 }: ShellConfirmProps) {
+  // Escape cancels the dialog and is spent on it: the view underneath
+  // listens on the same window and sees the key's default prevented.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      onCancel();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onCancel]);
   return (
     <div
       className="hs-confirm"
