@@ -12,6 +12,7 @@
  */
 import { readFile } from 'node:fs/promises';
 import { Hono } from 'hono';
+import { APP_ID_PATTERN } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { Attachments } from '../authority/tokens.ts';
 import type { AuthorityLog } from '../authority/log.ts';
@@ -32,8 +33,6 @@ export interface ViewRoutesOptions {
   capabilities: Capabilities;
   dispatcher: Dispatcher;
 }
-
-const APP_ID = /^[a-z0-9][a-z0-9-]*$/;
 
 /** Where the host writes its look into a view's document before the first
  *  paint; the script after it follows the host's changes of scheme and
@@ -89,7 +88,7 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
 
   /** The view an app declares under an id, or a refusal. */
   const declared = (appId: string, viewId: string) => {
-    const manifest = APP_ID.test(appId) ? apps.manifest(appId) : null;
+    const manifest = APP_ID_PATTERN.test(appId) ? apps.manifest(appId) : null;
     const view = manifest?.capabilities?.views?.find((v) => v.id === viewId);
     if (!manifest || !view) throw new Refusal('not-found', `${appId} declares no view ${viewId}`);
     return { manifest, view };

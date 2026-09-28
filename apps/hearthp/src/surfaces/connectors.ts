@@ -8,7 +8,11 @@
 import { Hono } from 'hono';
 import { cp, readFile, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { parseConnectorManifest, type ConnectorConfig } from '@hearthscale/contract';
+import {
+  APP_ID_PATTERN,
+  parseConnectorManifest,
+  type ConnectorConfig,
+} from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import { Refusal, refusing, scoped, type Variables } from '../authority/principals.ts';
 import type { ConnectorSupervisor } from '../connectors/connectors.ts';
@@ -17,8 +21,6 @@ export interface ConnectorRoutesOptions {
   connectors: ConnectorSupervisor;
   apps: AppCatalogue;
 }
-
-const ID = /^[a-z0-9][a-z0-9-]*$/;
 
 export function connectorRoutes(options: ConnectorRoutesOptions): Hono<{ Variables: Variables }> {
   const { connectors, apps } = options;
@@ -42,7 +44,7 @@ export function connectorRoutes(options: ConnectorRoutesOptions): Hono<{ Variabl
       !config ||
       typeof config !== 'object' ||
       typeof config.id !== 'string' ||
-      !ID.test(config.id)
+      !APP_ID_PATTERN.test(config.id)
     )
       throw new Refusal('invalid', 'config.id is a lower-case id');
     if (typeof config.name !== 'string' || !config.name.trim())

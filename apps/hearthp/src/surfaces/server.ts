@@ -278,7 +278,8 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   // A text delta joins the queued delta of the same part, so a burst of
   // tokens takes one frame; no frame is ever dropped silently, so an
   // overflow tells the client to resync. A realm's stream carries its own
-  // app's events and nothing else.
+  // app's events, every change of the grants, projects, readers and
+  // connectors, every Marketplace install, and the resync.
   app.get('/events', scoped('surface', 'realm'), (c) => {
     const afterRaw = c.req.query('after');
     const after = afterRaw === undefined ? null : Number(afterRaw);
@@ -297,20 +298,17 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
           return store.summary(event.entry.session)?.app === realmApp;
         case 'text.delta':
         case 'run.output':
-          return store.summary(event.session)?.app === realmApp;
         case 'session.changed':
+        case 'suggestion':
           return store.summary(event.session)?.app === realmApp;
         case 'app.changed':
           return event.id === realmApp;
         case 'app.event':
         case 'notify':
+        case 'root.changed':
           return event.app === realmApp;
         case 'job.progress':
           return event.job.app === realmApp;
-        case 'root.changed':
-          return event.app === realmApp;
-        case 'suggestion':
-          return store.summary(event.session)?.app === realmApp;
         case 'grant.changed':
         case 'project.changed':
         case 'reader.changed':

@@ -8,9 +8,11 @@
  */
 import { createHash } from 'node:crypto';
 import { readFile, realpath } from 'node:fs/promises';
-import { join, sep } from 'node:path';
-import { Hono } from 'hono';
+import { join } from 'node:path';
+import { Hono, type Context } from 'hono';
+import { APP_ID_PATTERN } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
+import { isInside } from '../tools/paths.ts';
 import { mediaTypeOf } from './media.ts';
 
 export interface RealmRoutesOptions {
@@ -21,19 +23,29 @@ export interface RealmRoutesOptions {
   sdkPath: string;
 }
 
-const APP_ID = /^[a-z0-9][a-z0-9-]*$/;
-
 /** A file under a folder, resolved and confined; null for one outside. */
 export async function fileUnder(root: string, name: string): Promise<Buffer | null> {
   if (name.includes('..') || name.includes('\0')) return null;
   try {
     const base = await realpath(root);
     const target = await realpath(join(base, name));
-    if (target !== base && !target.startsWith(base + sep)) return null;
+    if (!isInside(target, base)) return null;
     return await readFile(target);
   } catch {
     return null;
   }
+}
+
+/** A file's bytes with its type and a tag of its content; a request that
+ *  already holds the tag is answered 304. */
+function tagged(c: Context, bytes: Buffer, name: string, headers: Record<string, string> = {}) {
+  const etag = `"${createHash('sha256').update(bytes).digest('hex').slice(0, 32)}"`;
+  if (c.req.header('if-none-match') === etag) return c.body(null, 304);
+  return c.body(new Uint8Array(bytes), 200, {
+    'content-type': mediaTypeOf(name),
+    ...headers,
+    etag,
+  });
 }
 
 /** The script the realm document runs: it registers the page's
@@ -124,7 +136,7 @@ export function realmRoutes(options: RealmRoutesOptions): Hono {
   // page, so a bundle crosses the wire once per version.
   app.get('/apps/:id/ui/*', async (c) => {
     const id = c.req.param('id');
-    const dir = APP_ID.test(id) ? apps.dir(id) : null;
+    const dir = APP_ID_PATTERN.test(id) ? apps.dir(id) : null;
     if (!dir) return c.json({ error: 'not-found', message: 'no such app' }, 404);
     const name = decodeURIComponent(c.req.path.slice(`/apps/${id}/ui/`.length));
     const allowed =
@@ -135,9 +147,7 @@ export function realmRoutes(options: RealmRoutesOptions): Hono {
       name.startsWith('assets/');
     const bytes = allowed ? await fileUnder(dir, name) : null;
     if (!bytes) return c.json({ error: 'not-found', message: 'no such file' }, 404);
-    const etag = `"${createHash('sha256').update(bytes).digest('hex').slice(0, 32)}"`;
-    if (c.req.header('if-none-match') === etag) return c.body(null, 304);
-    return c.body(new Uint8Array(bytes), 200, { 'content-type': mediaTypeOf(name), etag });
+    return tagged(c, bytes, name);
   });
 
   // The design system's build, into every realm and view, the chat a
@@ -156,20 +166,14 @@ export function realmRoutes(options: RealmRoutesOptions): Hono {
           ? await fileUnder(options.uiDir, name)
           : null;
     if (!bytes) return c.json({ error: 'not-found', message: 'no such file' }, 404);
-    const etag = `"${createHash('sha256').update(bytes).digest('hex').slice(0, 32)}"`;
-    if (c.req.header('if-none-match') === etag) return c.body(null, 304);
-    return c.body(new Uint8Array(bytes), 200, {
-      'content-type': mediaTypeOf(name),
-      'cache-control': 'no-cache',
-      etag,
-    });
+    return tagged(c, bytes, name, { 'cache-control': 'no-cache' });
   });
 
   // The realm document: the app's page, the design system, the boot
   // script by hash, and a policy that connects to this daemon only.
   app.get('/realm/:id', async (c) => {
     const id = c.req.param('id');
-    const dir = APP_ID.test(id) ? apps.dir(id) : null;
+    const dir = APP_ID_PATTERN.test(id) ? apps.dir(id) : null;
     const manifest = apps.manifest(id);
     if (!dir || !manifest) return c.json({ error: 'not-found', message: 'no such app' }, 404);
     if (!(await fileUnder(dir, 'ui.js'))) {
