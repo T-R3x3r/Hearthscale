@@ -79,7 +79,9 @@ interface WorkLive {
  *  same path made it obsolete is not marked. */
 const CLEAR_CHARS = 1_000;
 
-const MEDIA = /^(image|audio|video)\//;
+/** The kinds a media row draws; any other asset stays named in the
+ *  output text. */
+const MEDIA = /^(image|audio)\//;
 
 const CELL_STATUS: Record<CellOutcome, WorkStatus> = {
   finished: 'completed',
