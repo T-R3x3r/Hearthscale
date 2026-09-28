@@ -289,6 +289,9 @@ const onboardingCardSchema = z.strictObject({
 });
 
 export const manifestSchema = z.strictObject({
+  /** The address of this schema, for an editor's completion; nothing in
+   *  Hearthscale reads it. */
+  $schema: z.string().optional(),
   id: z.string().regex(APP_ID_PATTERN, 'must be lowercase kebab-case without an underscore'),
   name: z.string().min(1),
   /** Semver, shown and never interpreted. */
