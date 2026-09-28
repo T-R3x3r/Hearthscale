@@ -21,6 +21,11 @@ const ENTRY = {
     name: { type: 'string' },
     description: { type: 'string' },
     version: { type: 'string', description: 'Absent on a connector.' },
+    author: { type: 'string', description: 'Absent on a connector.' },
+    api: {
+      type: 'integer',
+      description: 'The major of the app manifest format. Apps and plugins only.',
+    },
     payment: {
       type: 'string',
       enum: ['free', 'optional', 'paid'],
@@ -45,6 +50,80 @@ const ENTRY = {
       type: 'array',
       items: { type: 'string' },
       description: 'The consent facts the install shows: what the package accesses and requires.',
+    },
+    capabilities: {
+      type: 'object',
+      description:
+        'What the package offers other apps, as the scan summarised it. Apps and plugins only.',
+      properties: {
+        tools: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              name: { type: 'string' },
+              title: { type: 'string' },
+              summary: { type: 'string' },
+              mutating: { type: 'boolean' },
+              outbound: { type: 'boolean' },
+            },
+          },
+        },
+        views: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { id: { type: 'string' }, title: { type: 'string' } },
+          },
+        },
+        skills: { type: 'integer' },
+      },
+    },
+    theme: {
+      type: 'object',
+      description: 'The axes the theme folder supplies. Themes only.',
+      properties: {
+        shape: { type: 'boolean' },
+        light: { type: 'boolean' },
+        dark: { type: 'boolean' },
+        icons: { type: 'boolean' },
+        font: { type: 'boolean' },
+      },
+    },
+    http: {
+      type: 'object',
+      description: 'A connector reached at an address. A connector carries `http` or `artifact`.',
+      required: ['url'],
+      properties: {
+        url: { type: 'string', format: 'uri' },
+        headers: { type: 'object', additionalProperties: { type: 'string' } },
+        scope: { type: 'string', description: 'The OAuth scope the connector asks for.' },
+        clientId: { type: 'string' },
+      },
+    },
+    artifact: {
+      type: 'object',
+      description:
+        'A connector delivered as a release asset and run on the machine. A connector carries `http` or `artifact`.',
+      required: ['version', 'url', 'sha256', 'bytes', 'license', 'entry'],
+      properties: {
+        version: { type: 'string' },
+        url: { type: 'string', format: 'uri' },
+        sha256: { type: 'string' },
+        bytes: { type: 'integer' },
+        license: { type: 'string' },
+        entry: { type: 'string', description: 'The JavaScript file the machine runs.' },
+        endpoints: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'The only hosts the connector reaches.',
+        },
+        env: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'The secrets the person supplies, one environment variable each.',
+        },
+      },
     },
     url: { type: 'string', format: 'uri', description: 'The release asset.' },
     sha256: { type: 'string' },
