@@ -15,7 +15,6 @@ import type { Attachments } from '../authority/tokens.ts';
 import type { Asks } from '../consent/asks.ts';
 import type { EnvironmentProvider } from '../env/provider.ts';
 import type { Dispatcher, Invocation } from '../harness/dispatch.ts';
-import type { EventBus } from '../session/bus.ts';
 import { shortId } from '../session/store/ids.ts';
 
 export interface AppRoutesOptions {
@@ -25,7 +24,6 @@ export interface AppRoutesOptions {
   asks: Asks;
   attachments: Attachments;
   authority: AuthorityLog;
-  bus: EventBus;
   dispatcher: Dispatcher;
   appDataDir: string;
 }

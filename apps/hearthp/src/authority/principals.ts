@@ -10,7 +10,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import type { ErrorBody, ErrorCode, PrincipalRef, SurfaceAttachment } from '@hearthscale/contract';
 import type { Attachments } from './tokens.ts';
 
-export type Scope = 'surface' | 'realm' | 'view' | 'app';
+export type Scope = 'surface' | 'realm';
 
 export interface Caller {
   principal: PrincipalRef;

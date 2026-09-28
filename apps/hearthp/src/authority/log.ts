@@ -26,11 +26,10 @@ export class AuthorityLog {
     this.seq = last?.seq ?? 0;
   }
 
-  async append(by: PrincipalRef, act: AuthorityAct): Promise<AuthorityEntry> {
+  async append(by: PrincipalRef, act: AuthorityAct): Promise<void> {
     const line: AuthorityEntry = { seq: ++this.seq, at: new Date().toISOString(), by, ...act };
     await appendFile(this.file, `${JSON.stringify(line)}\n`);
     this.emit({ type: 'authority.appended', seq: line.seq });
-    return line;
   }
 
   /** The entries after a sequence number, at most `limit`. */

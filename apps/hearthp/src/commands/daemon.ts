@@ -12,8 +12,6 @@ import { platformSecrets } from '../boot/secrets.ts';
 export interface Attached {
   client: Client;
   url: string;
-  dataRoot: string;
-  surfaceId: string;
   /** Ends the attachment. */
   detach(): Promise<void>;
 }
@@ -40,8 +38,6 @@ export async function attach(dataRoot: string): Promise<Attached> {
   return {
     client,
     url,
-    dataRoot,
-    surfaceId: registered.surface.id,
     detach: () => client.detach(registered.surface.id).catch(() => {}),
   };
 }

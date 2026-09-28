@@ -431,7 +431,6 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       dataRoot: options.dataRoot,
       grants: options.grants,
       authority: options.authority,
-      roots: options.roots,
       assets: options.assets,
       projects: options.projects,
       programs: options.programs,
@@ -474,7 +473,6 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     asks: options.asks,
     attachments,
     authority: options.authority,
-    bus,
     dispatcher: options.dispatcher,
     appDataDir: options.appDataDir,
   };
@@ -525,7 +523,6 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       levels: options.levels,
       authority: options.authority,
       bus,
-      fence: options.fence,
       models: options.models,
       catalogue: options.apps,
     }),

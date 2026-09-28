@@ -87,7 +87,6 @@ export class Surface {
       if (held.executor !== attachmentId) continue;
       this.pending.delete(id);
       if (held.timer) clearTimeout(held.timer);
-      this.options.store.releaseCall(held.command.session, held.command.callId);
       const lost = new ExecutorLost();
       held.call.lostExecutor = lost;
       held.reject(lost);

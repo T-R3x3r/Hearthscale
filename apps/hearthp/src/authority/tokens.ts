@@ -202,16 +202,15 @@ export class Attachments {
 
   /** Ends one attachment: its token and its realms' answer
    *  `unauthorized` from now. */
-  end(id: string, reason: DetachReason): boolean {
+  end(id: string, reason: DetachReason): void {
     const live = this.byId.get(id);
-    if (!live) return false;
+    if (!live) return;
     if (live.grace) clearTimeout(live.grace);
     this.byId.delete(id);
     this.byToken.delete(live.token);
     for (const token of [...live.realms]) this.endRealm(token);
     for (const instance of [...live.views]) this.endView(instance);
     this.onEnded(live.attachment, reason);
-    return true;
   }
 
   /** Every attachment ends with the boot. */

@@ -21,7 +21,7 @@ import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { AuthorityLog } from '../authority/log.ts';
 import { conversationOwner, type Fence } from '../env/fence.ts';
 import type { GrantStore } from '../authority/grants.ts';
-import { fileHandle, folderHandle, resolveIn, rootHolds, type Roots } from '../session/roots.ts';
+import { fileHandle, folderHandle, resolveIn, rootHolds } from '../session/roots.ts';
 import type { AssetStore } from '../session/assets.ts';
 import { forkSession } from '../session/fork.ts';
 import type { ProjectStore } from '../projects/projects.ts';
@@ -46,7 +46,6 @@ export interface SessionRoutesOptions {
   dataRoot: string;
   grants: GrantStore;
   authority: AuthorityLog;
-  roots: Roots;
   assets: AssetStore;
   projects: ProjectStore;
   surface: Surface;

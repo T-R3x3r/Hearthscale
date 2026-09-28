@@ -102,7 +102,6 @@ export interface DaemonOptions {
 export interface DaemonHandle {
   dataRoot: string;
   port: number;
-  instanceId: string;
   /** The one shutdown path. Calling it again answers the first call's
    *  promise. */
   close(): Promise<void>;
@@ -603,7 +602,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     // runs inside it or is unavailable for the reason.
     void hosts.ensureServices();
     await connectors.init();
-    return { dataRoot, port: server.port, instanceId, close };
+    return { dataRoot, port: server.port, close };
   } catch (error) {
     await teardown(Date.now() + SHUTDOWN_MS - EXIT_MS);
     lock.release();
