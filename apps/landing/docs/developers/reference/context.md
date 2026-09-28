@@ -61,7 +61,7 @@ module.exports = {
 | ----------------------------------------- | --------- | -------------------------------------------------------------------- |
 | `ctx.assets.get(id, range?)`              |           | `{ bytes, mediaType }` of an asset, or a `{ offset, length }` slice. |
 | `ctx.assets.put(bytes, mediaType, name?)` |           | Stores bytes or text and answers the asset id.                       |
-| `ctx.assets.import(path, mediaType)`      |           | Copies a file out of a mount into the store.                         |
+| `ctx.assets.import(path, mediaType)`      | `roots`   | Copies a file out of a mount into the store.                         |
 | `ctx.assets.release(id)`                  |           | Drops the app's own reference.                                       |
 | `ctx.store.get(key)`, `set`, `delete`     |           | The app's JSON store; `null` for a key never set.                    |
 | `ctx.secrets.get(name)`, `set`            | `secrets` | The keychain; `null` for a name never set.                           |
@@ -85,15 +85,15 @@ module.exports = {
 
 ## Conversations
 
-| Member                                                                      | Needs                                             | What it does                                                |
-| --------------------------------------------------------------------------- | ------------------------------------------------- | ----------------------------------------------------------- |
-| `ctx.sessions.list()`                                                       | `sessions`                                        | The app's conversations and the ones it started elsewhere.  |
-| `ctx.sessions.open(id)`                                                     | `sessions`                                        | One conversation with its entries.                          |
-| `ctx.sessions.create({ app?, agent?, project?, title?, message?, model? })` | `sessions`, and `sessions.create` for another app | A new conversation; answers `{ id }`.                       |
-| `ctx.sessions.send(id, text)`                                               | `sessions`                                        | Posts a message and starts the turn.                        |
-| `ctx.sessions.wait(id)`                                                     | `sessions`                                        | Resolves when the turn ends: `{ turn, stopReason, text }`.  |
-| `ctx.sessions.on('finished' \| 'deleted', fn)`                              | `sessions`                                        | Hears every conversation the app holds.                     |
-| `ctx.projects.list(app?)`                                                   | `sessions.create`                                 | The projects of an app this one may start conversations in. |
+| Member                                                                      | Needs                                             | What it does                                                                                                         |
+| --------------------------------------------------------------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `ctx.sessions.list()`                                                       | `sessions`                                        | The app's conversations and the ones it started elsewhere.                                                           |
+| `ctx.sessions.open(id)`                                                     | `sessions`                                        | One conversation with its entries.                                                                                   |
+| `ctx.sessions.create({ app?, agent?, project?, title?, message?, model? })` | `sessions`, and `sessions.create` for another app | A new conversation; answers `{ id }`.                                                                                |
+| `ctx.sessions.send(id, text)`                                               | `sessions`                                        | Posts a message and starts the turn.                                                                                 |
+| `ctx.sessions.wait(id)`                                                     | `sessions`                                        | Resolves when the turn ends: `{ turn, stopReason, text }`.                                                           |
+| `ctx.sessions.on('finished' \| 'deleted', fn)`                              | `sessions`                                        | `finished`: a turn ended in a conversation the app started. `deleted`: any conversation on the computer was deleted. |
+| `ctx.projects.list(app?)`                                                   | `sessions.create`                                 | The projects of an app this one may start conversations in.                                                          |
 
 ## Models, jobs and apps
 

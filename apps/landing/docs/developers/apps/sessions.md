@@ -14,7 +14,7 @@ for (const s of await ctx.sessions.list()) console.log(s.app, s.title, s.updated
 const { entries } = await ctx.sessions.open(id);
 ```
 
-`ctx.sessions.create({ title, message, agent })` starts one in this app, on a named agent when `agent` is given; `send(id, text)` posts a message; `wait(id)` resolves when the turn ends, with the stop reason, the reply's text and the agent's [result](/docs/developers/apps/agent#result) when it declares one. `ctx.sessions.on('finished', fn)` and `on('deleted', fn)` hear every conversation the app holds.
+`ctx.sessions.create({ title, message, agent })` starts one in this app, on a named agent when `agent` is given; `send(id, text)` posts a message; `wait(id)` resolves when the turn ends, with the stop reason, the reply's text and the agent's [result](/docs/developers/apps/agent#result) when it declares one. `ctx.sessions.on('finished', fn)` hears a turn end in a conversation the app started, here or in another app. `on('deleted', fn)` hears every conversation deleted on the computer, of any app.
 
 A conversation a backend starts runs under the app's permission level, and a card it raises waits for a window. Nothing runs while no window can answer, so a backend that works on its own should ask for nothing a card must answer. An agent's [question](/docs/developers/apps/agent#questions) in such a conversation, or in one of its helpers, answers at once that nobody can answer now.
 
@@ -24,7 +24,7 @@ An agent that names `spawn_agent` hands self-contained tasks to helpers: convers
 
 ## Start a conversation in another app
 
-With `sessions.create` in `uses`, a backend can start a conversation in another app:
+With `sessions` and `sessions.create` in `uses`, a backend can start a conversation in another app:
 
 ```javascript
 const { id } = await ctx.sessions.create({

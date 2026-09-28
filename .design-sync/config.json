@@ -104,7 +104,6 @@
     "MenuSurface": "src/ShellMenu.tsx",
     "Meter": "src/Meter.tsx",
     "Modal": "src/Modal.tsx",
-    "ModeChip": "src/settings.tsx",
     "ModelAvatar": "src/ModelAvatar.tsx",
     "ModelBrowser": "src/ModelBrowser.tsx",
     "ModelBrowserRow": "src/ModelBrowser.tsx",

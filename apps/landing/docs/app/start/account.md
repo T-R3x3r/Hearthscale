@@ -33,4 +33,4 @@ Automatic discovery on a LAN without internet access is not available in the des
 
 ## Unlinking and revoking {#unlink}
 
-The Server's **Account → Unlink** removes its account-directory link. To stop a computer from using its models, use **Surfaces → Revoke** on the Server. These controls do different things: account linking helps discovery; a sharing grant authorizes the connection.
+The Server's **Account → Unlink** removes its account-directory link. To stop a computer from using its models, use **API & access → Connected surfaces → Revoke** on the Server. These controls do different things: account linking helps discovery; a sharing grant authorizes the connection.

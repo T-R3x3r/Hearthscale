@@ -25,8 +25,8 @@ description: Every hearthd command, and how scripts use them.
 
 ## In scripts {#scripts}
 
-- Every listing takes `--json` and prints the Server's own data.
-- A command that downloads or deletes asks first. In a script, add `--yes`.
+- `hearthd status`, `hearthd access`, `models list`, `models search`, `runtime list` and `requests list` take `--json` and print the Server's own data.
+- `models install`, `models delete` and `runtime remove` ask first. In a script, add `--yes`. `runtime install` does not ask.
 - A command that picks from a list in a terminal needs the name in a script, such as `hearthd models load hearthscale/qwen3-4b`.
 - Output to a file or a pipe has no colour and keeps every column whole. `NO_COLOR` turns colour off in a terminal too.
-- A command that fails prints the reason and exits with status 1.
+- A command that fails prints the reason and exits with status 1. A command with a wrong option or argument exits with status 2.

@@ -5,14 +5,15 @@ description: Change how a model loads and answers, then try it.
 
 Hover over a model in **My models** and choose the gear. The tabs depend on the model's task:
 
-| Tab            | What it sets                                                                   |
-| -------------- | ------------------------------------------------------------------------------ |
-| **Load**       | Context length, memory and hardware, for language models.                      |
-| **Generation** | How answers are sampled and how long they are, or an image's size and steps.   |
-| **Prompt**     | The system prompt, reasoning and chat template, or an image's negative prompt. |
-| **Audio**      | Language, speaker and speed, for speech and transcription models.              |
-| **Try model**  | A quick test on this computer.                                                 |
-| **Info**       | The model's files, format, size and runtime.                                   |
+| Tab            | What it sets                                                                             |
+| -------------- | ---------------------------------------------------------------------------------------- |
+| **Load**       | Context length, memory and hardware, for language models.                                |
+| **Generation** | How answers are sampled and how long they are, or an image's size and steps.             |
+| **Prompt**     | The system prompt, reasoning and chat template, or an image's negative prompt.           |
+| **Audio**      | Language, speaker and speed, for speech and transcription models.                        |
+| **Music**      | Maximum duration, diffusion steps, guidance, seed and graphics memory, for music models. |
+| **Try model**  | A quick test on this computer.                                                           |
+| **Info**       | The model's files, format, size and runtime.                                             |
 
 :::figure{caption="The Load tab. An empty field uses the model's or the runtime's default."}
 ![The settings of Qwen3 0.6B on the Load tab: fit memory, context length, context overflow, GPU layers and more, with Reset defaults, Cancel and Save.](/docs/images/server-settings.jpg)

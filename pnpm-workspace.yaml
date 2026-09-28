@@ -2,8 +2,9 @@
 # client, hearthp = the platform daemon and the `hearthscale` CLI, inference
 # = the Rust inference Server, installer = the Windows bootstrapper, api =
 # the cloud service, landing = the site); packages/* are the shared
-# libraries (ui = the design system, contract = the shared contracts, db =
-# the Postgres layer).
+# libraries (ui = the design system, contract = the shared contracts,
+# client = the typed client of the session API, app = the types an app
+# imports, db = the Postgres layer).
 #
 # `apps/inference` and `apps/installer` are separate Cargo workspaces; pnpm's
 # only business inside them is `shell/ui` and `ui`, the two Tauri programs'

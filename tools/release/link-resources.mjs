@@ -1,8 +1,9 @@
 // Links the daemon's bundle into `apps/desktop/resources`: the part of
 // the resources tree a development run needs, and the part the package
 // step links before `stage-resources.mjs` copies the inference programs.
-// The bundle's folder carries the daemon, its host scripts, its data and
-// the design system's build, so the client reads all of them from it.
+// The bundle's folder carries the daemon, its host scripts, the Windows
+// sandbox helper and the design system's build, so the client reads all
+// of them from it.
 //
 //   node tools/release/link-resources.mjs
 //
@@ -26,5 +27,4 @@ function linkDir(from, to) {
   symlinkSync(from, to, 'junction');
 }
 
-linkDir(join(repo, 'packages', 'ui', 'dist'), join(resources, 'ui'));
 linkDir(join(repo, 'apps', 'hearthp', 'dist'), join(resources, 'hearthp'));

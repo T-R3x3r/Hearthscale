@@ -71,7 +71,7 @@ An app's settings page can also delete every conversation of that app at once.
 
 Hover over one of your messages for **Edit** and **Regenerate**. They show once the reply has finished.
 
-Editing or regenerating continues the conversation from that message with a new reply. The arrows above the message step between the versions, for example "2 / 3". When later exchanges would leave the view, Hearthscale asks first; they are not lost, and the arrows bring them back.
+Editing or regenerating continues the conversation from that message with a new reply. The arrows under the message step between the versions, for example "2 / 3". When later exchanges would leave the view, Hearthscale asks first; they are not lost, and the arrows bring them back.
 
 :::callout{type="info" title="A branch does not undo actions"}
 An earlier message is a different point in the conversation's history. Files, commands and other actions that already finished are not undone when you switch branches.
@@ -83,6 +83,6 @@ Hover over a reply and choose **Fork from here** to start a separate conversatio
 
 ## Move through a long conversation {#navigate}
 
-From the third message on, a mark for each of your messages runs down the right edge of the conversation. Hover the marks to preview an exchange, and click one to go there. When you have scrolled up, **Scroll to end** takes you back to the newest message.
+From the third message on, a mark for each of your messages runs down the left edge of the conversation. Hover the marks to preview an exchange, and click one to go there. When you have scrolled up, **Scroll to end** takes you back to the newest message.
 
 Next: [Write a message](/docs/app/use/composer) or [Work with files](/docs/app/use/files).

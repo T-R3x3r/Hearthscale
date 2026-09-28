@@ -20,9 +20,10 @@ Every app with an agent runs at a permission level. The level decides what its a
 | Full access            | Never asks and reviews nothing. Commands still run inside the fence, and the [limits that remain](#floor) still hold.                                                                                                                         |
 | Bypass all permissions | No sandbox, no checks and no limits. See [Bypass all permissions](#bypass).                                                                                                                                                                   |
 
-A fresh install uses **Supervised**. The level on this page is the global one, which every app follows until it has a level of its own. You set an app's own level in two places:
+A fresh install uses **Supervised**. The level on this page is the global one, which every app follows until it has a level of its own. You set an app's own level in three places:
 
 - On the app's settings page, under **Permissions**: **Follow the global level**, one of the three levels, or **Bypass all permissions**.
+- On this page, under **Access**: open the app's group and use the same menu in its **Permission level** row.
 - With the switch in the composer ([The permission level](/docs/app/use/composer#level)), which offers the three levels. It sets the level of the conversation's app, so it applies to every conversation of that app.
 
 :::figure{caption="The level menu on an app's settings page: follow the global level, one of the three levels, or Bypass all permissions."}
@@ -50,13 +51,13 @@ A lasting answer on a request, such as **Always allow** a tool, becomes a permis
 Nothing asks, nothing is reviewed, and the [limits that remain](#floor) at every other level are gone. A mistake of the model, or an instruction hidden in something it reads, runs with everything you can do on this computer.
 :::
 
-You choose it only for one app, never as the global level, and only on that app's settings page: open **Permission level**, choose **Bypass all permissions**, read the warning, and confirm with **Bypass all permissions**. The composer never offers it.
+You choose it only for one app, never as the global level. On the app's settings page, or in the app's group under **Access** on this page, open **Permission level**, choose **Bypass all permissions**, read the warning, and confirm with **Bypass all permissions**. The composer never offers it. The [`hearthscale level`](/docs/developers/reference/cli#level) command sets it too, after the same warning.
 
 :::figure{caption="The warning you read before an app goes to Bypass all permissions."}
 ![The dialog "Bypass all permissions for Ash?" over Ash's settings page, with the warning text and the Cancel and Bypass all permissions buttons.](/docs/images/bypass-warning.jpg)
 :::
 
-While an app is at this level, its row in the sidebar carries a warning mark, and the composer's switch shows the level in the error colour. To leave it, choose any other level in the composer or on the app's settings page. The change applies at once.
+While an app is at this level, its row in the sidebar carries a warning mark, and the composer's switch shows the level in the error colour. To leave it, choose any other level in the composer, on the app's settings page or in its group on this page. The change applies at once.
 
 ## Understand Auto review {#review}
 
@@ -114,4 +115,4 @@ When you remove an app, its data folder, its permissions, its own level and the 
 
 ## Work that runs on its own
 
-An app that starts a conversation on its own, such as one that runs a task on a schedule, runs it at the app's permission level. When the run needs your answer and no window is open, it waits until one is. Give the app the access it needs before you rely on such a run.
+An app that starts a conversation on its own, such as one that runs a task on a schedule, runs it at the permission level of the app the conversation belongs to. When the run needs your answer and no window is open, it waits until one is. Give the app the access it needs before you rely on such a run.

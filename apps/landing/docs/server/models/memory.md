@@ -3,7 +3,7 @@ title: Loaded models and memory
 description: Keep models ready, let idle ones unload, and run media beside chat.
 ---
 
-**Loaded** shows the language models in memory, with their context and speed. Under **Media jobs**, it lists the image and music jobs that run or wait.
+**Loaded** shows the language models in memory, with their context and speed. Under **Media jobs**, it lists the image, music, speech and transcription jobs that run or wait.
 
 :::figure{caption="Loaded, with Qwen3 0.6B kept in memory."}
 ![The Loaded page with Qwen3 0.6B, Kept loaded, 8,192 context and 279 tokens per second, a Keep loaded switch and an Unload button.](/docs/images/server-loaded.jpg)

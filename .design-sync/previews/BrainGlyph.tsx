@@ -1,4 +1,4 @@
-import { BrainGlyph, LiveStatus } from '@hearthscale/ui';
+import { BrainGlyph } from '@hearthscale/ui';
 
 // Thinking — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
 
@@ -19,15 +19,6 @@ const caption: React.CSSProperties = {
   letterSpacing: '0.12em',
   textTransform: 'uppercase',
   color: 'var(--dim)',
-};
-
-const panel: React.CSSProperties = {
-  width: 296,
-  padding: 18,
-  borderRadius: 12,
-  background: 'var(--win)',
-  border: '1px solid var(--winb)',
-  color: 'var(--text)',
 };
 
 /** The glyph at the shell's working sizes. */
@@ -60,15 +51,6 @@ export function Ink() {
         <BrainGlyph size={16} />
         <span style={caption}>accent</span>
       </div>
-    </div>
-  );
-}
-
-/** In front of the transcript's live status line, which is where a turn wears it. */
-export function InTheTranscript() {
-  return (
-    <div className="hs-shell" style={panel}>
-      <LiveStatus icon={<BrainGlyph size={16} />} label="Thinking" meta="4s" />
     </div>
   );
 }

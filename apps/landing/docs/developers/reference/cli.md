@@ -5,23 +5,23 @@ description: Every command of the CLI, and what each one prints.
 
 `hearthscale` is the daemon and its command line in one program. `serve` runs the daemon; every other command is a client of the running daemon, except the ones marked **alone**, which read the data root themselves. Run it from your checkout, as [set up](/docs/developers/start/setup#add-the-hearthscale-command); the commands that build an app need the checkout.
 
-| Command                                                      | What it does                                                                                                              |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| `hearthscale serve [--data-root <dir>] [--port <n>] [--dev]` | Runs the daemon on a data root. `--dev` admits development links.                                                         |
-| `hearthscale stop`                                           | Asks the daemon to close.                                                                                                 |
-| `hearthscale doctor`                                         | The daemon and what it holds: attachments, the environment, every app, the providers, what each kind runs on, the engine. |
-| `hearthscale authority`                                      | Prints the authority log, one line per act with the answering principal, then follows it until Ctrl-C.                    |
-| `hearthscale model role <kind> [card]`                       | Shows what a kind runs on and the cards of that kind, or sets its role.                                                   |
-| `hearthscale level [app] [level] [--confirm]`                | Shows the permission levels, or one app's, or sets one. See [level](#level).                                              |
-| `hearthscale account [link\|unlink\|cancel]`                 | Shows, links or unlinks the Hearthscale account of this computer.                                                         |
-| `hearthscale connector login <id>`                           | Signs a connector in from a computer with no desktop window.                                                              |
-| `hearthscale chat <text>`                                    | One completion on the chat model this computer runs, streamed to the terminal.                                            |
-| `hearthscale dev [folder]`                                   | Links an app folder into the daemon and relinks it on every save.                                                         |
-| `hearthscale logs [app]`                                     | Follows the daemon's log, or only one app's lines. **Alone.**                                                             |
-| `hearthscale pack [folder]`                                  | Writes the release zips of an app, a plugin, a connector, a theme, or of every package in a folder. **Alone.**            |
-| `hearthscale publish [folder]`                               | Packs, tags the commit and creates the GitHub release. **Alone.**                                                         |
-| `hearthscale sandbox status\|setup`                          | Shows what the sandbox enforces; `setup` runs the one elevated Windows step. **Alone.**                                   |
-| `hearthscale fsck`                                           | Checks and repairs a data root while no daemon runs it. **Alone.**                                                        |
+| Command                                                      | What it does                                                                                                                                          |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hearthscale serve [--data-root <dir>] [--port <n>] [--dev]` | Runs the daemon on a data root. `--dev` admits development links.                                                                                     |
+| `hearthscale stop`                                           | Asks the daemon to close.                                                                                                                             |
+| `hearthscale doctor`                                         | The daemon and what it holds: attachments, the environment, every app, the providers, what each kind runs on, the engine.                             |
+| `hearthscale authority`                                      | Prints the authority log, one line per act with the answering principal, then follows it until Ctrl-C.                                                |
+| `hearthscale model role <kind> [card]`                       | Shows what a kind runs on and the cards of that kind, or sets its role.                                                                               |
+| `hearthscale level [app] [level] [--confirm]`                | Shows the permission levels, or one app's, or sets one. See [level](#level).                                                                          |
+| `hearthscale account [link\|unlink\|cancel]`                 | Shows, links or unlinks the Hearthscale account of this computer; `cancel` stops a link that waits for approval.                                      |
+| `hearthscale connector login <id>`                           | Signs a connector in from a computer with no desktop window.                                                                                          |
+| `hearthscale chat <text>`                                    | One completion on the chat model this computer runs, streamed to the terminal.                                                                        |
+| `hearthscale dev [folder]`                                   | Links an app folder into the daemon and relinks it on every save.                                                                                     |
+| `hearthscale logs [app]`                                     | Follows the daemon's log, or only one app's lines. **Alone.**                                                                                         |
+| `hearthscale pack [folder]`                                  | Writes the release zips of an app, a plugin, a connector, a theme, or of every package in a folder. **Alone.**                                        |
+| `hearthscale publish [folder]`                               | Packs, tags the commit and creates the GitHub release. **Alone.**                                                                                     |
+| `hearthscale sandbox status\|setup`                          | Shows what the sandbox enforces, from the running daemon, or by its own checks when none runs. `setup` runs the one elevated Windows step, **alone**. |
+| `hearthscale fsck`                                           | Checks and repairs a data root while no daemon runs it. **Alone.**                                                                                    |
 
 `folder` is the current folder when you leave it out. `HEARTHSCALE_DATA_ROOT` names the data root every command uses. A command that needs the daemon and finds none prints `no daemon is running on …`.
 

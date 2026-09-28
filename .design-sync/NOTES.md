@@ -22,16 +22,16 @@ One intentional drift: the app's header and modal-close buttons are 32px and
 28px; `IconButton` normalises to 30px (`size="md"`). Everything else is
 pixel-identical.
 
-**Consumption status (2026-09-17):** `apps/desktop`, the Server dashboard
-(`apps/inference/shell/ui`) and the installer window (`apps/installer/ui`)
-import `@hearthscale/ui`; `apps/api`
-renders its link page from `@hearthscale/ui/server`. The site and the web app
-are deleted for a redesign from a clean sheet; the components only the site
-rendered (`ChatBubble`, `HearthAvatar` and its rig, `StatusDot`, `MenuGlyph`,
-`ChevronUpGlyph`) went with it, and the remote project still holds their cards
-until the next upload. `packages/ui` is the sole source of UI components for
-every surface, and this folder is the
-source of truth for the design vocabulary the package implements.
+**Consumption status (2026-09-28):** `apps/desktop`, the Server dashboard
+(`apps/inference/shell/ui`), the installer window (`apps/installer/ui`) and
+the site (`apps/landing`) import `@hearthscale/ui`; `apps/api` renders its
+link page, the Marketplace's pages and the sign-in mail from
+`@hearthscale/ui/server`. The components only the old site rendered
+(`ChatBubble`, `HearthAvatar` and its rig, `StatusDot`, `MenuGlyph`,
+`ChevronUpGlyph`) are deleted, and the remote project holds their cards until
+the next upload. `packages/ui` is the sole source of UI components for every
+surface, and this folder is the source of truth for the design vocabulary the
+package implements.
 
 ## Repo-specific gotchas
 
@@ -120,8 +120,8 @@ transcript's tool marks (`chat-icons.tsx`) are a separate vocabulary.
 - **Drift between the apps and `packages/ui`** is prevented only by code
   review: `apps/desktop` must never render its own copies of a pattern the
   package holds.
-- **`componentSrcMap` rots.** It names every exported component explicitly — 149
-  today. A rename in `packages/ui/src` that isn't mirrored there drops the
+- **`componentSrcMap` rots.** It names every exported component explicitly.
+  A rename in `packages/ui/src` that isn't mirrored there drops the
   component to `general` with no doc; a deletion leaves a dead entry. Add an
   entry AND an `@category` tag on the exported symbol itself with every new
   component (TimelineCollapse landed without the tag, and UnknownPart carried

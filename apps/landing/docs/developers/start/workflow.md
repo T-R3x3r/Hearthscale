@@ -19,9 +19,9 @@ The command copies your app into a build folder in your temp directory, never in
 
 Anything else your code needs must be bundled. Write the backend as `backend.ts` and import npm packages freely: esbuild bundles them, and only `@hearthscale/app` stays outside. A plain `backend.js` is copied alone, so it cannot `require` a second file of yours.
 
-Saving any file in the folder rebuilds and links again; `node_modules` and `.git` are ignored. The next conversation turn, tool call or page starts a fresh backend from the new build. A page that is already open keeps what it loaded: open the app again to load a new `ui.js`.
+Saving any file in the folder, also one under `node_modules` or `.git`, rebuilds and links again. The next conversation turn, tool call or page starts a fresh backend from the new build. A page that is already open keeps what it loaded: open the app again to load a new `ui.js`.
 
-A linked app is enabled at once and never quarantined for crashing. The link lasts until the daemon restarts.
+A linked app is enabled at once and never quarantined for crashing. The link outlives a restart of a daemon started with `--dev`, which links it again at boot.
 
 :::figure{caption="Settings → Apps lists a linked app like any other, with its state and what it was agreed to."}
 ![The settings page of Hello Hearthscale: its model requirement, Information with State Enabled, and the environment it runs in.](/docs/images/dev-app-settings.jpg)
@@ -29,14 +29,14 @@ A linked app is enabled at once and never quarantined for crashing. The link las
 
 ## Where problems show
 
-| Problem                                                     | Where you see it                                                                                                          |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| An invalid `app.json`                                       | The terminal. The command stops; fix the file and run it again.                                                           |
-| A TypeScript or bundling error                              | The terminal, from esbuild. The command stops.                                                                            |
-| `activate` throws or takes longer than 5 seconds            | The conversation: the turn fails with the app's error. The log and the app's page under **Settings → Apps** say the same. |
-| A declared tool with no body, or a body with no declaration | The same: activation fails with the tool's name.                                                                          |
-| A tool throws                                               | The tool result in the transcript. The model reads the message and can react to it.                                       |
-| `console.log` and `console.error` in the backend            | The log, as `INFO` and `ERROR` lines.                                                                                     |
+| Problem                                                     | Where you see it                                                                                                                                |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| An invalid `app.json`                                       | The terminal. On the first build the command stops; fix the file and run it again. On a later save it prints `build failed` and keeps watching. |
+| A TypeScript or bundling error                              | The terminal, from esbuild. On the first build the command stops; on a later save it prints `build failed` and keeps watching.                  |
+| `activate` throws or takes longer than 5 seconds            | The conversation: the turn fails with the app's error. The log and the app's page under **Settings → Apps** say the same.                       |
+| A declared tool with no body, or a body with no declaration | The same: activation fails with the tool's name.                                                                                                |
+| A tool throws                                               | The tool result in the transcript. The model reads the message and can react to it.                                                             |
+| `console.log` and `console.error` in the backend            | The log, as `INFO` and `ERROR` lines.                                                                                                           |
 
 ## Read the log
 
@@ -48,7 +48,7 @@ hearthscale logs hello-hearthscale
 
 ```text
 2026-09-25T01:38:08.244Z INFO  [app:hello-hearthscale] enabled
-2026-09-25T01:40:12.246Z ERROR [app:hello-hearthscale] activation failed: the manifest declares greet and the backend exports no body for it
+2026-09-25T01:40:12.246Z ERROR [app:hello-hearthscale] activation failed: the manifest declares the tool "greet" and backend.js exports no body for it
 ```
 
 Write your own lines with `ctx.log(level, message)`, where the level is `debug`, `info`, `warn` or `error`. Keep secrets and personal data out of the log.

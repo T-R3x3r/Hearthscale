@@ -80,7 +80,6 @@ pub fn local_router(state: SharedState) -> Router {
         .route("/local/host", get(host))
         .route("/local/logs", get(local_logs).delete(local_logs_clear))
         .route("/local/logs/open", post(local_logs_open))
-        .route("/local/preview/music", post(local_music_preview))
         .route("/local/survey", get(local_survey))
         .route("/local/engines", get(local_engines))
         .route("/local/engines/install", post(local_engines_install))
@@ -2192,36 +2191,5 @@ async fn local_logs_open() -> Response {
     match open::that(crate::log::dir()) {
         Ok(_) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.into()),
-    }
-}
-
-#[derive(serde::Deserialize)]
-struct MusicPreview {
-    model: String,
-    lyrics: String,
-    instructions: String,
-}
-
-/// Queues a music job with lyrics under the model's saved settings and
-/// answers its job id; the audio is read from
-/// `/control/renders/:jobId/output` once done.
-async fn local_music_preview(
-    State(state): State<SharedState>,
-    Json(req): Json<MusicPreview>,
-) -> Response {
-    match crate::music::submit(
-        &state,
-        &req.model,
-        req.lyrics,
-        req.instructions,
-        crate::music::MusicConfig::default(),
-    )
-    .await
-    {
-        Ok(id) => {
-            tracing::info!(job_id = id, model = req.model, "Music preview queued");
-            Json(json!({ "jobId": id })).into_response()
-        }
-        Err(e) => refuse(e),
     }
 }

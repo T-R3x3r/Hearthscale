@@ -7,7 +7,7 @@ The model does the reasoning and writes the reply. Hearthscale supplies the conv
 
 ## Choose a model for a conversation {#picker}
 
-The model picker sits at the top right of the conversation, before the panel button. It shows the model in use with its maker's mark; point at it to see which kind of model it is, such as **Chat model**, and the model's id. **Automatic** followed by a model's name means Hearthscale picked that model for you.
+The model picker sits at the top right of the conversation, before the panel button. It shows the model in use with its maker's mark; point at it to see which kind of model it is, such as **Chat model**, and where it runs, such as **This computer**. **Automatic** followed by a model's name means Hearthscale picked that model for you.
 
 Click it to open the picker:
 
@@ -19,7 +19,7 @@ Click it to open the picker:
 What your choice changes depends on the model:
 
 - The chat model applies to this conversation. On a new conversation, it applies to the conversation you are about to start.
-- An app that also uses other kinds of model, such as a picture model, shows a picker for each kind. A choice there applies to the app, like the model choice on the app's settings page. From the third kind on, they share one button, for example "2 more models".
+- An app that also uses other kinds of model, such as a picture model, shows a picker for each kind. A choice there applies to the app, like the model choice on the app's settings page. With three or more kinds, only the first keeps its own button, and the others share one, for example "2 more models".
 
 The picker lists only the models that meet the app's needs, such as tool support when the app uses tools. If it shows **No model**, open **Settings → Providers** and check the providers. While the local Server starts, the picker says "Starting the Server…".
 

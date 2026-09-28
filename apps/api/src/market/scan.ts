@@ -390,7 +390,7 @@ function checkConnectorCode(f: Findings, code: string, file: string, endpoints: 
       lineAt(code, m.index),
     );
   }
-  checkCodeAgainst(f, code, file, endpoints);
+  checkCodeAgainst(f, code, file, endpoints, 'endpoints');
 }
 
 function readApp(f: Findings, json: string, tag: string): Manifest | null {
@@ -452,7 +452,7 @@ function checkBackend(f: Findings, code: string, manifest: Manifest): void {
     );
   }
   if (outside === 0) f.pass('imports', 'backend.js requires only @hearthscale/app and Node');
-  checkCode(f, code, file, manifest);
+  checkCodeAgainst(f, code, file, manifest.environment?.network ?? [], 'environment.network');
 }
 
 /** What `ui.js` may import: nothing outside the archive. */
@@ -471,16 +471,18 @@ function checkUi(f: Findings, code: string, manifest: Manifest): void {
       );
     }
   }
-  checkCode(f, code, file, manifest);
+  checkCodeAgainst(f, code, file, manifest.environment?.network ?? [], 'environment.network');
 }
 
-/** Dynamic code, the network, and concealment, over one bundle. */
-function checkCode(f: Findings, code: string, file: string, manifest: Manifest): void {
-  checkCodeAgainst(f, code, file, manifest.environment?.network ?? []);
-}
-
-/** The same checks against the hosts a folder discloses. */
-function checkCodeAgainst(f: Findings, code: string, file: string, disclosed: string[]): void {
+/** Dynamic code, the network, and concealment, over one bundle, against
+ *  the hosts the manifest's `field` discloses. */
+function checkCodeAgainst(
+  f: Findings,
+  code: string,
+  file: string,
+  disclosed: string[],
+  field: string,
+): void {
   const dynamic: [RegExp, string][] = [
     [/\beval\s*\(/g, 'calls eval'],
     [/\bnew\s+Function\s*\(/g, 'builds a function from a string'],
@@ -517,7 +519,7 @@ function checkCodeAgainst(f: Findings, code: string, file: string, disclosed: st
   }
   for (const [host, line] of named) {
     if (!discloses(disclosed, host)) {
-      f.error('network', `names ${host}, which "environment.network" does not list`, file, line);
+      f.error('network', `names ${host}, which "${field}" does not list`, file, line);
     }
   }
   for (const pattern of disclosed) {

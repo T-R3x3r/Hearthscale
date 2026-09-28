@@ -3,9 +3,9 @@ title: Command line
 description: Run Hearthscale Server on a computer with no screen, and manage it from a terminal.
 ---
 
-`hearthd` is the command for Hearthscale Server. It runs the Server and does everything the Server window does, from a terminal. Use it on a computer with no screen, over SSH, or in a script.
+`hearthd` is the command for Hearthscale Server. It runs the Server and does the Server window's everyday work from a terminal: models, runtime builds, access from other computers and your account. A model's settings, pinning a model, runtime forks and the Server's own settings are in the window only. Use `hearthd` on a computer with no screen, over SSH, or in a script.
 
-:::figure{caption="Type hearthd to open the dashboard. Its pages are the Server window's pages."}
+:::figure{caption="Type hearthd to open the dashboard. Its pages follow the Server window's, with Overview in place of Loaded."}
 ![The hearthd dashboard on its Overview page: the Hearthscale mark, the machine, its runtimes and a loaded model.](/docs/images/cli-dashboard.png)
 :::
 

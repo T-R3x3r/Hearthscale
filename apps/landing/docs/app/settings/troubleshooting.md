@@ -35,7 +35,7 @@ Check the attachment and the folder access shown in Permissions. Protected paths
 
 ## A task an app ran on its own did not finish
 
-Open the conversation the app started, listed under that app in the sidebar, and read where it stopped. Check the computer was awake, the app was enabled, the model was reachable, and any required connector was signed in.
+Open the conversation the task started, listed in the sidebar under the app it ran in, and read where it stopped. Check the computer was awake, the app was enabled, the model was reachable, and any required connector was signed in.
 
 ## Find the data folder {#data}
 

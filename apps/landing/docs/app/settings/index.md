@@ -26,7 +26,7 @@ Select an app under **Apps**, or a plugin under **Plugins**, to manage it. Its p
 
 ## Updates {#updates}
 
-Hearthscale looks for a new version 15 seconds after it starts and every six hours after that, while **Check for updates automatically** is on. **Check now** under **General → Updates** looks at once, and the line under the version says when it last looked. The version number opens its release notes.
+Hearthscale looks for a new version 15 seconds after it starts and every six hours after that, while **Check for updates automatically** is on. **Check now** under **General → Updates** looks at once, and the line under the version says when it last looked. In **Version … is available** and **Version … is ready to install**, the version number opens its release notes.
 
 You never have to wait for an update, and nothing interrupts your work:
 

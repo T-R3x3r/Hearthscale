@@ -11,7 +11,7 @@ A plugin offers tools, views, skills or panels to other apps. It has no conversa
 
 Review the requested access on an app's [Marketplace](/docs/marketplace) page before choosing **Install**. Marketplace installation enables the app.
 
-For an app added as a local folder or linked during development, open its settings page and use the enable switch. Review its network destinations, file access and capabilities before enabling it.
+For an app added as a local folder or linked during development, open its settings page and choose **Enable** and the app's name, such as **Enable Ash**. Review its network destinations, file access and capabilities before enabling it.
 
 If the app needs a model, Hearthscale checks its model requirements. Connect a suitable provider if it cannot find one.
 
@@ -33,9 +33,9 @@ A plugin's own settings page shows the same attachments from the other side: und
 
 ## Disable an app
 
-Switch the app off in Settings to stop it. What it offered to other apps becomes unavailable at once. Disabling is different from deleting its conversations or stored data.
+Choose **Disable** on the app's settings page to stop it, and **Enable** to start it again. What it offered to other apps becomes unavailable at once. Disabling is different from deleting its conversations or stored data.
 
-Use **Archive** on the app's settings page to restore or delete archived conversations.
+The app's settings page lists its archived conversations under **Archived conversations**, each with **Restore** and **Delete**.
 
 ## Build your own
 

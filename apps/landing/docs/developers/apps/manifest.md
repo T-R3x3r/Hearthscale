@@ -3,7 +3,7 @@ title: The app manifest
 description: Every field of app.json, and what each one declares.
 ---
 
-Every app folder contains `app.json`. The manifest tells Hearthscale what to show and what the app asks to do before its code runs. `hearthscale dev` and `hearthscale pack` check it and stop with the first problem they find. Every field beyond the five required ones is absent by default, and absence means none; an unknown field is refused.
+Every app folder contains `app.json`. The manifest tells Hearthscale what to show and what the app asks to do before its code runs. `hearthscale dev` and `hearthscale pack` check it and stop with a list of the problems they find. Every field beyond the five required ones is absent by default, and absence means none; an unknown field is refused.
 
 For completion in your editor, point `$schema` at `https://hearthscale.com/app.schema.json`. The TypeScript types are in `packages/contract/src/manifest.ts` of your checkout, and the schema is generated from the same parser.
 

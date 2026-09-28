@@ -12,10 +12,10 @@
  * bootstrap token this script registers one attachment with.
  */
 import { readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { Entry } from '@napi-rs/keyring';
 import { connect, hello, register } from '@hearthscale/client';
+import { platformDataRoot } from '../../desktop/src/main/data-root.ts';
 
 const APP = 'ash';
 
@@ -51,24 +51,7 @@ const SESSIONS: { title: string; prompt: string }[] = [
   },
 ];
 
-/** The platform's data root, as the daemon chooses it. */
-function dataRoot(): string {
-  if (process.env.HEARTHSCALE_DATA_ROOT) return resolve(process.env.HEARTHSCALE_DATA_ROOT);
-  switch (process.platform) {
-    case 'win32':
-      return join(process.env.LOCALAPPDATA!, 'Hearthscale', 'platform');
-    case 'darwin':
-      return join(homedir(), 'Library', 'Application Support', 'Hearthscale', 'platform');
-    default:
-      return join(
-        process.env.XDG_DATA_HOME ?? join(homedir(), '.local', 'share'),
-        'hearthscale',
-        'platform',
-      );
-  }
-}
-
-const root = dataRoot();
+const root = platformDataRoot();
 const discovery = JSON.parse(readFileSync(join(root, 'hearthp.json'), 'utf8')) as {
   port: number;
   instanceId: string;

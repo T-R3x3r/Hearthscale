@@ -272,11 +272,7 @@ impl Drop for RequestLifetime {
 /// ended. Request content is logged only with redaction off.
 pub async fn audit(mut req: Request, next: Next) -> Response {
     if req.method() != axum::http::Method::POST
-        || !(req.uri().path().starts_with("/v1/")
-            || matches!(
-                req.uri().path(),
-                "/control/renders" | "/local/preview/music"
-            ))
+        || !(req.uri().path().starts_with("/v1/") || req.uri().path() == "/control/renders")
     {
         return next.run(req).await;
     }

@@ -12,7 +12,7 @@ The manifest says what the agent needs of a model, not which model to use:
 ```json
 "agent": {
   "name": "Hello",
-  "model": { "kind": "chat", "tools": true, "vision": false, "recommend": ["qwen3-4b"] }
+  "model": { "kind": "chat", "tools": true, "vision": false, "recommend": ["hearthscale/qwen3-4b"] }
 }
 ```
 
@@ -102,7 +102,7 @@ People pick a skill themselves with `/` in the composer. The menu lists the comp
 
 ## Budget
 
-`budget` bounds a conversation and the helper conversations it starts: `tokens`, the most they may spend together, and `rounds`, the most requests to the model. The turn that reaches the budget stops and says so. A conversation another app starts may narrow the budget further, never widen it.
+`budget` bounds a conversation and the helper conversations it starts: `tokens`, the most they may spend together, and `rounds`, the most requests to the model. The turn that reaches the budget stops and says so. The app's own page may narrow the budget of a conversation it starts, never widen it. A conversation another app starts runs under this budget.
 
 ## Result {#result}
 

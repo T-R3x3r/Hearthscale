@@ -86,9 +86,9 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/dist/**',
       '**/target/**',
-      // electron-vite's build output and the client's staged resources tree
-      // (links to built output and copied programs, filled by
-      // tools/release/stage-resources.mjs).
+      // electron-vite's build output and the client's resources tree (the
+      // daemon's bundle linked by tools/release/link-resources.mjs, the
+      // inference programs copied by tools/release/stage-resources.mjs).
       'apps/desktop/out/**',
       'apps/desktop/resources/**',
       '**/*.timestamp-*.mjs',
@@ -102,7 +102,7 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   {
     // Node developer scripts in the pnpm workspace (e.g. `pnpm dev:session`).
-    files: ['scripts/**/*.mjs', 'apps/*/scripts/**/*.mjs', 'packages/*/scripts/**/*.mjs'],
+    files: ['apps/*/scripts/**/*.mjs', 'packages/*/scripts/**/*.mjs'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',

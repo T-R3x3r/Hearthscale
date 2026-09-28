@@ -30,6 +30,12 @@ You can revisit them from **Settings → General → Show onboarding**.
 :::
 :::step
 
+### Install Ash
+
+A new Hearthscale has no apps yet. Choose **Marketplace** in the sidebar, open **Ash** and choose **Install**.
+:::
+:::step
+
 ### Choose a model
 
 Open Ash and use the model picker at the top of the conversation. If no model is available, open **Settings → Providers** and follow [Choose a model](/docs/app/extend/models).
