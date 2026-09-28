@@ -486,21 +486,25 @@ export function Chat(props: ChatProps) {
     [turnMedia, source],
   );
 
-  /** The links of one turn's answers: a web address opens through the
-   *  host; a file of the turn named by its name opens or draws. */
-  const linksOf = useCallback(
-    (turn: string): MarkdownLinks => ({
-      open: (href) => source.openLink(href),
-      file: (name) => {
-        const files = [...work.values()]
-          .filter((w) => w.turn === turn)
-          .flatMap((w) =>
-            w.content.flatMap((part) =>
-              part.kind === 'asset'
-                ? [{ asset: part.asset, mediaType: part.mediaType, name: part.name }]
-                : [],
-            ),
-          );
+  /** The links of each turn's answers, one set per turn for as long as the
+   *  calls stay as they are, so a streaming reply draws its links and
+   *  pictures again without mounting them again: a web address opens
+   *  through the host; a file of the turn named by its name opens or
+   *  draws, its address asked for once. */
+  const linksOf = useMemo(() => {
+    type FileLink = ReturnType<MarkdownLinks['file']>;
+    const byTurn = new Map<string, MarkdownLinks>();
+    const linksFor = (turn: string): MarkdownLinks => {
+      const files = [...work.values()]
+        .filter((w) => w.turn === turn)
+        .flatMap((w) =>
+          w.content.flatMap((part) =>
+            part.kind === 'asset'
+              ? [{ asset: part.asset, mediaType: part.mediaType, name: part.name }]
+              : [],
+          ),
+        );
+      const fileLink = (name: string): FileLink => {
         const match = files.find((f) => f.name === name);
         if (!match) return null;
         const label = match.name ?? name;
@@ -517,10 +521,24 @@ export function Chat(props: ChatProps) {
             if (source.canOpen?.(match.mediaType)) source.openAsset?.(match.asset, label);
           },
         };
-      },
-    }),
-    [work, source, showTurnPicture],
-  );
+      };
+      const found = new Map<string, FileLink>();
+      return {
+        open: (href) => source.openLink(href),
+        file: (name) => {
+          if (!found.has(name)) found.set(name, fileLink(name));
+          return found.get(name) ?? null;
+        },
+      };
+    };
+    return (turn: string): MarkdownLinks => {
+      const held = byTurn.get(turn);
+      if (held) return held;
+      const made = linksFor(turn);
+      byTurn.set(turn, made);
+      return made;
+    };
+  }, [work, source, showTurnPicture]);
 
   const writeRecord = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveRecord = useCallback(

@@ -327,7 +327,7 @@ interface UserRowProps {
   pager: { index: number; count: number; onStep: (delta: -1 | 1) => void } | null;
 }
 
-export const UserRow = memo(function UserRow(props: UserRowProps) {
+export function UserRow(props: UserRowProps) {
   const { source, session, described, showPictures } = useChat();
   const [full, setFull] = useState(false);
   const parts = props.entry?.parts ?? props.parts ?? [];
@@ -506,7 +506,7 @@ export const UserRow = memo(function UserRow(props: UserRowProps) {
       </div>
     </div>
   );
-});
+}
 
 /** Copy, Fork from here and the moment, under a settled turn's final
  *  answer or under the calls that followed it. */
