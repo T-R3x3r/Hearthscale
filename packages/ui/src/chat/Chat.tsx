@@ -735,13 +735,14 @@ export function Chat(props: ChatProps) {
 
   /** Posts a message: its words show at once; its parts are built once
    *  the conversation exists, the first message creating it. A message
-   *  sent while the turn runs steers it and waits as a queued row. */
+   *  sent while the turn runs steers it and waits as a queued row, and
+   *  the view stays where it is. */
   const send = async (shown: string, build: (session: string) => Promise<UserPart[]>) => {
     setFailure(null);
     const wasRunning = live !== null;
-    mode.current = 'anchor';
     if (wasRunning) setQueued((q) => [...q, shown]);
     else {
+      mode.current = 'anchor';
       setPending({ text: shown, parts: [] });
       setLive({ turn: null, since: Date.now() });
     }
