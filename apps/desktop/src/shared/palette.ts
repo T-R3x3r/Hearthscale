@@ -31,6 +31,12 @@ export interface Appearance {
 }
 
 export const GLASS = { min: 40, max: 100, default: 70 };
+
+/** The glass preference as the factor the shell's surface tokens read:
+ *  -1..1 around the designed look at the range's default. */
+export function glassFactor(glass: number): number {
+  return (glass - GLASS.default) / (GLASS.max - GLASS.default);
+}
 export const UI_SIZE = { min: 80, max: 130, default: 100 };
 export const CHAT_SIZE = { min: 12, max: 19, default: 15 };
 

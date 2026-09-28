@@ -7,16 +7,13 @@
  * the two text sizes, the icon set and the font. One file, for every
  * Hearthscale surface on the machine.
  */
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { readUtf8 } from './interface.ts';
 import { CHAT_SIZE, GLASS, UI_SIZE, type Appearance } from './palette.ts';
 
 function readJson(path: string): Record<string, unknown> {
   try {
-    const text = readFileSync(path, 'utf8');
-    // A byte-order mark (an outside editor's, typically) is not content.
-    const clean = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-    const parsed: unknown = JSON.parse(clean);
+    const parsed: unknown = JSON.parse(readUtf8(path));
     return typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {};
   } catch {
     return {};

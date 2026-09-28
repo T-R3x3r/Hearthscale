@@ -11,7 +11,7 @@ import { useMemo, useSyncExternalStore } from 'react';
 import type { RealmAppearance } from '@hearthscale/contract';
 import { useScheme } from '@hearthscale/ui';
 import { fontFaces } from '../../shared/font-faces.ts';
-import { GLASS } from '../../shared/palette.ts';
+import { glassFactor } from '../../shared/palette.ts';
 
 type Prefs = Window['hearthscale']['appearance'];
 type Worn = ReturnType<Window['hearthscale']['theme']>;
@@ -52,7 +52,7 @@ export function useGuestAppearance(): RealmAppearance {
       fontFaces: font ? fontFaces(font) : '',
       fontApp: font?.app ?? null,
       fontMono: font?.mono ?? null,
-      glass: (prefs.glass - GLASS.default) / (GLASS.max - GLASS.default),
+      glass: glassFactor(prefs.glass),
       chatSize: prefs.chatSize,
       zoom: prefs.uiSize / 100,
     }),

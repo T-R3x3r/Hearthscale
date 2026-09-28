@@ -15,17 +15,12 @@ import {
   assetAllowed,
   checkThemeFiles,
   parseThemeManifest,
+  type MarketThemeEntry,
 } from '@hearthscale/contract';
 
 /** What the store hands over: the catalogue's theme entry, in the fields
  *  the install reads. */
-export interface ThemeInstall {
-  id: string;
-  version: string;
-  url: string;
-  sha256: string;
-  bytes: number;
-}
+export type ThemeInstall = Pick<MarketThemeEntry, 'id' | 'version' | 'url' | 'sha256' | 'bytes'>;
 
 /** The asset, read no further than the catalogue's byte count. */
 async function download(entry: ThemeInstall): Promise<Uint8Array> {
