@@ -52,7 +52,7 @@ If a publisher archives a listing or Hearthscale removes it, your installed copy
 
 Each published package is scanned before it is listed. The installer checks that its download matches the scanned package's hash.
 
-**Nobody has read the source** means the automated scan checked the built package. **Build verified from** means a separate build from the linked source matched the release. Neither label is a security endorsement.
+Under **Build of** and a date, a listing shows **Scanned** when the automated scan checked the built package, and **Verified** when a separate build from the linked source matched the release. Neither label is a security endorsement.
 
 Read the requested access and the publisher's information before installing. See [the publishing guide](/docs/developers/publish#scan) for what the scan checks.
 

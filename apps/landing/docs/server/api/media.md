@@ -40,7 +40,7 @@ An NVIDIA graphics card with bfloat16 support. Server runs the model through its
 
 ## Jobs with progress {#jobs}
 
-Every kind also runs as a job that tells you how far it has come. Send `kind`, `model` and `input` to `POST /control/renders`:
+Every kind also runs as a job that tells you how far it has come. A transcription with a sherpa-onnx model reports nothing before it ends, so its progress stays at 0 until it is done. Send `kind`, `model` and `input` to `POST /control/renders`:
 
 | `kind`          | `input`                                                                                                       |
 | --------------- | ------------------------------------------------------------------------------------------------------------- |

@@ -3,19 +3,20 @@ title: Endpoints
 description: The routes of the local API, and the options for chat, embeddings and reranking.
 ---
 
-| Method and path                        | Purpose                          |
-| -------------------------------------- | -------------------------------- |
-| `GET /v1/models`                       | List the model ids.              |
-| `POST /v1/chat/completions`            | Chat, streamed or in one answer. |
-| `POST /v1/embeddings`                  | Vectors from an embedding model. |
-| `POST /v1/rerank`                      | Score documents against a query. |
-| `POST /v1/images/generations`          | Start an image job.              |
-| `POST /control/renders`                | Start a media job of any kind.   |
-| `GET /control/renders/{jobId}`         | A media job's state.             |
-| `GET /control/renders/{jobId}/output`  | A done media job's output.       |
-| `POST /control/renders/{jobId}/cancel` | Cancel a media job.              |
-| `POST /v1/audio/transcriptions`        | Transcribe a WAV file.           |
-| `POST /v1/audio/speech`                | Speech or music as WAV audio.    |
+| Method and path                        | Purpose                             |
+| -------------------------------------- | ----------------------------------- |
+| `GET /v1/models`                       | List the model ids.                 |
+| `POST /v1/chat/completions`            | Chat, streamed or in one answer.    |
+| `POST /v1/embeddings`                  | Vectors from an embedding model.    |
+| `POST /v1/rerank`                      | Score documents against a query.    |
+| `POST /v1/images/generations`          | Start an image job.                 |
+| `POST /control/renders`                | Start a media job of any kind.      |
+| `GET /control/renders`                 | The media jobs that have not ended. |
+| `GET /control/renders/{jobId}`         | A media job's state.                |
+| `GET /control/renders/{jobId}/output`  | A done media job's output.          |
+| `POST /control/renders/{jobId}/cancel` | Cancel a media job.                 |
+| `POST /v1/audio/transcriptions`        | Transcribe a WAV file.              |
+| `POST /v1/audio/speech`                | Speech or music as WAV audio.       |
 
 Server does not offer every route of other providers. An application that needs `/v1/responses` must use its Chat Completions mode.
 

@@ -30,7 +30,7 @@ If this computer has no runtime for the model, the button reads **Install runtim
 
 ## Gated repositories {#token}
 
-Some repositories need a Hugging Face account that has access. Enter a token under **Hugging Face access token** and choose **Save token**. Server keeps it in your system's keychain and never shows it again.
+Some repositories need a Hugging Face account that has access. Enter a token under **Hugging Face access token** and choose **Save token**. Server keeps it in your system's keychain on Windows and macOS, and in a file only your account can read on Linux. It never shows the token again.
 
 ## If no download is offered
 
