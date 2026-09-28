@@ -953,7 +953,9 @@ export class Dispatcher {
           },
           verdict.run && verdict.answeredBy ? verdict.answeredBy : CORE,
         );
-        return verdict.run ? { allowed: true } : { allowed: false, reason: verdict.reason };
+        return verdict.run
+          ? { allowed: true, lasting: verdict.grant !== undefined && !verdict.grant.session }
+          : { allowed: false, reason: verdict.reason };
       },
     };
   }

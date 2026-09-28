@@ -110,9 +110,11 @@ async function reply(
     });
     const scope = `session:${run.context.authoritySession!}`;
     if (verdict.allowed) fence.approve(scope, kept.paths, kept.hosts);
-    const then = verdict.allowed
-      ? 'The person allowed this for the rest of the conversation: run the command again if it still needs it.'
-      : verdict.reason;
+    const then = !verdict.allowed
+      ? verdict.reason
+      : verdict.lasting
+        ? 'The person allowed this from now on, in later conversations too: run the command again if it still needs it.'
+        : 'The person allowed this for the rest of the conversation: run the command again if it still needs it.';
     text = `${text}\n\n${keptWords(kept)} ${then}`.trim();
   }
   const status = end.stopped

@@ -739,7 +739,7 @@ test('a command runs once: always on its sandbox.violation card grants the folde
   assert.equal(call.result.outcome, 'failed');
   assert.ok(
     textOf(call.result.content).includes(
-      'The person allowed this for the rest of the conversation: run the command again if it still needs it.',
+      'The person allowed this from now on, in later conversations too: run the command again if it still needs it.',
     ),
     textOf(call.result.content),
   );

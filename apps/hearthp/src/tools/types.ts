@@ -55,14 +55,15 @@ export interface ToolRun {
   question(input: { question: string; choices: string[] }): Promise<QuestionAnswer>;
   /** Raises a `sandbox.violation` card for what a fenced command that
    *  ended was kept from, and answers whether the later commands of the
-   *  conversation get what the card named; at Auto and Full access the
-   *  answer is a refusal with its reason. */
+   *  conversation get what the card named, and whether a lasting grant
+   *  gives it to the app's later conversations too; at Auto and Full
+   *  access the answer is a refusal with its reason. */
   violation(facts: {
     command: string;
     paths?: string[];
     hosts?: string[];
     stderr?: string;
-  }): Promise<{ allowed: true } | { allowed: false; reason: string }>;
+  }): Promise<{ allowed: true; lasting: boolean } | { allowed: false; reason: string }>;
 }
 
 /** How a question was answered: with a choice, with the person's own
