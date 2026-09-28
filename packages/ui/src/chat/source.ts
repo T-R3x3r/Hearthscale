@@ -45,6 +45,9 @@ export interface ChatSource {
   stopProcess(session: string, process: number): Promise<void>;
   leaf(session: string, to: string | null, expectedLeaf: string | null): Promise<unknown>;
   assetUrl: AssetUrl;
+  /** A file kept as an asset, as bytes of this document: a picture drawn
+   *  from them leaves a canvas readable, so it can be copied. */
+  assetBlob(asset: string): Promise<Blob>;
   /** The vision model reads a picture of the session again. */
   describe(session: string, asset: string): Promise<void>;
   /** The capability catalogue the session's app sees: the words and marks

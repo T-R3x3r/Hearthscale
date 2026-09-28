@@ -118,12 +118,15 @@ ipcRenderer.on('hs:realm:view-size', (_event, call: string, height: number) => {
   for (const fn of sizeHooks) fn(call, height);
 });
 
-/** A picture of the chat, fetched on this realm's token and kept as a
- *  blob of this document. */
-const assetUrl = async (id: string): Promise<string> => {
+/** A file of the chat, fetched on this realm's token as bytes of this
+ *  document. */
+const assetBlob = async (id: string): Promise<Blob> => {
   const { bytes, mediaType } = await assetOf(id);
-  return URL.createObjectURL(new Blob([bytes as BlobPart], { type: mediaType }));
+  return new Blob([bytes as BlobPart], { type: mediaType });
 };
+
+/** A picture of the chat, kept as a blob of this document. */
+const assetUrl = async (id: string): Promise<string> => URL.createObjectURL(await assetBlob(id));
 
 /** The boxes the chat keeps for views, in the page's pixels at its zoom,
  *  so the shell draws its hosts over them. */
@@ -249,6 +252,7 @@ contextBridge.exposeInMainWorld('hearthscale', {
       leaf: (id: string, to: string | null, expectedLeaf: string | null) =>
         client.sessions.leaf(id, { to, expectedLeaf }),
       assetUrl,
+      assetBlob,
       describe: (session: string, asset: string) => client.assets.describe(asset, session),
       capabilities: () => client.capabilities.list(appId),
       children: (session: string) => client.sessions.list({ spawnedBy: session }),

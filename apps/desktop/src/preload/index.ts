@@ -156,6 +156,8 @@ const bridge = {
     pathOf: (file: File): string | null => webUtils.getPathForFile(file) || null,
     save: (asset: string, name: string): Promise<boolean> =>
       ipcRenderer.invoke('hs:asset:save', asset, name),
+    bytes: (asset: string): Promise<{ bytes: Uint8Array; mediaType: string }> =>
+      ipcRenderer.invoke('hs:asset:bytes', asset),
     open: (asset: string, name: string): Promise<boolean> =>
       ipcRenderer.invoke('hs:asset:open', asset, name),
   },

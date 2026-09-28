@@ -98,6 +98,18 @@ export function registerFiles(win: BrowserWindow, daemon: Daemon): void {
     return true;
   });
 
+  // A picture's bytes for the clipboard, on the window's attachment.
+  ipcMain.handle('hs:asset:bytes', async (event, asset: unknown) => {
+    if (event.sender !== win.webContents) throw new Error('only the window reads an asset');
+    if (typeof asset !== 'string' || !ASSET_ID.test(asset)) throw new Error('no such asset');
+    const answer = await daemon.assetResponse(asset, null);
+    if (!answer.ok) throw new Error(`the asset answered ${answer.status}`);
+    return {
+      bytes: new Uint8Array(await answer.arrayBuffer()),
+      mediaType: answer.headers.get('content-type') ?? 'application/octet-stream',
+    };
+  });
+
   // A copy opens under the extension its type names, and only a type the
   // system shows without running it opens at all.
   ipcMain.handle('hs:asset:open', async (event, asset: unknown, name: unknown) => {

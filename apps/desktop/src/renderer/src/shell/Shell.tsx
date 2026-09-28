@@ -1784,6 +1784,10 @@ export function Shell() {
       stopProcess: (id, process) => client.sessions.stopProcess(id, process),
       leaf: (id, to, expectedLeaf) => client.sessions.leaf(id, { to, expectedLeaf }),
       assetUrl: (asset) => `hs-asset://${asset}/`,
+      assetBlob: async (asset) => {
+        const { bytes, mediaType } = await window.hearthscale.files.bytes(asset);
+        return new Blob([bytes as BlobPart], { type: mediaType });
+      },
       describe: (session, asset) => client.assets.describe(asset, session),
       skills: (target) => client.skills.of(target),
       findFiles: (target, query) => client.fs.find(target, query, FIND_LIMIT),
