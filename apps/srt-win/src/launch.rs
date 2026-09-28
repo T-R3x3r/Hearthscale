@@ -512,81 +512,14 @@ pub fn quote_arg(a: &str) -> String {
     out
 }
 
-fn target_is_cmd(exe: &Path) -> bool {
-    exe.file_name()
-        .and_then(|n| n.to_str())
-        .map(|s| {
-            // Win32 strips trailing dots/spaces from the final
-            // path component, so `cmd.exe.` launches real cmd —
-            // match it here so it gets cmd quoting, not MSVCRT.
-            let s = s.trim_end_matches(['.', ' ']);
-            s.eq_ignore_ascii_case("cmd.exe") || s.eq_ignore_ascii_case("cmd")
-        })
-        .unwrap_or(false)
-}
-
-/// Build the full command line.
-///
-/// **Non-cmd targets:** every arg is MSVCRT-quoted via
-/// [`quote_arg`] so `CommandLineToArgvW` in the child recovers
+/// Build the full command line: the exe and every arg MSVCRT-quoted
+/// via [`quote_arg`], so `CommandLineToArgvW` in the child recovers
 /// the exact argv.
-///
-/// **`cmd.exe` targets:** cmd does NOT use `CommandLineToArgvW`;
-/// it parses `lpCommandLine` itself. With `/s`, it strips the
-/// first and last `"` of the post-`/c` portion and runs what's
-/// between *verbatim* under cmd's own rules. The caller is
-/// expected to include `/s`; without it cmd falls back to the
-/// legacy "if exactly two quotes and they wrap a runnable
-/// command, strip them; otherwise leave alone" heuristic, and
-/// the wrapper quote may not strip cleanly. (The TS
-/// `wrapWithSandboxArgv` always passes `/d /s /c`.) So we:
-///   1. Emit the exe + flags up to and including `/c|/k|/r`
-///      using `quote_arg` (these are simple tokens; quoting is
-///      a no-op unless the exe path has spaces).
-///   2. Join the remaining argv elements with single spaces —
-///      this is the user's cmd command string, reconstructed.
-///   3. Wrap that in ONE outer `"…"` pair for `/s` to strip.
-///
-/// The post-`/c` content is **passed through unmodified**. We
-/// do NOT caret-escape `& | < > ^ ( )` and do NOT touch `"` —
-/// the contract is "this is a cmd.exe command string" and the
-/// caller (the TS `wrapWithSandboxArgv`) supplies it as such.
-/// `&` chains commands, `"…"` quotes — exactly as the user
-/// typed. The child IS the sandbox, so cmd metachars here are
-/// the user's tool, not an escape vector. (The host-shell
-/// injection concern is about the OUTER spawn, which is solved
-/// by argv-mode in the TS layer; this is the inner sandboxed
-/// cmd.)
-///
-/// An earlier revision per-arg-doubled `"` → `""`, which cmd
-/// treats as a quote-state *toggle*, not a literal — that
-/// mis-parsed payloads containing `&` and was reverted.
-pub fn build_cmdline(exe: &Path, args: &[String]) -> String {
-    let cmd_split = if target_is_cmd(exe) {
-        args.iter()
-            .position(|a| matches!(a.to_ascii_lowercase().as_str(), "/c" | "/k" | "/r"))
-    } else {
-        None
-    };
+fn build_cmdline(exe: &Path, args: &[String]) -> String {
     let mut s = quote_arg(&exe.display().to_string());
-    match cmd_split {
-        Some(p) => {
-            for a in &args[..=p] {
-                s.push(' ');
-                s.push_str(&quote_arg(a));
-            }
-            // One outer pair of quotes around the whole post-/c
-            // command for `/s` to strip; contents verbatim.
-            s.push_str(" \"");
-            s.push_str(&args[p + 1..].join(" "));
-            s.push('"');
-        }
-        None => {
-            for a in args {
-                s.push(' ');
-                s.push_str(&quote_arg(a));
-            }
-        }
+    for a in args {
+        s.push(' ');
+        s.push_str(&quote_arg(a));
     }
     s
 }
