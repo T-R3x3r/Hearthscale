@@ -11,7 +11,7 @@
  */
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { CONTRACT_VERSION, LOOPBACK_PORT, MODEL_KINDS } from '@hearthscale/contract';
+import { LOOPBACK_PORT, MODEL_KINDS } from '@hearthscale/contract';
 import type {
   AgentDefinition,
   AppCards,
@@ -20,7 +20,6 @@ import type {
   CompletionDelta,
   CompletionRequest,
   EffectiveModel,
-  HelloRequest,
   ModelCard,
   ModelKind,
   ModelSource,
@@ -35,7 +34,14 @@ import type {
 import type { KeychainStore } from '../boot/secrets.ts';
 import { DialFailed, type EngineDial } from '../identity/iroh.ts';
 import { RUNTIMES, answers, cardsFrom, place, type Runtime } from './adapters.ts';
-import { EngineLink, cardsOf, endpointIdOf, readInferenceToken } from './hearthd.ts';
+import {
+  ContractRefused,
+  EngineLink,
+  cardsOf,
+  endpointIdOf,
+  hello,
+  readInferenceToken,
+} from './hearthd.ts';
 import {
   ModelError,
   send,
@@ -810,6 +816,12 @@ export class ModelRegistry {
         }
         if (answerOf(state) !== before) this.changed(record.id);
       },
+      onRefused: (message) => {
+        state.loads.clear();
+        for (const watcher of state.loadWatchers) watcher();
+        this.refuse(state, message);
+        this.changed(record.id);
+      },
       onResidency: (frame) => {
         const loading = frame.state === 'loading';
         if (loading !== state.loads.has(frame.modelId)) {
@@ -848,19 +860,21 @@ export class ModelRegistry {
     state.record.baseUrl = dial.baseUrl;
     state.endpoint = this.endpointFor(state.record);
     try {
-      const hello: HelloRequest = { contractVersion: CONTRACT_VERSION };
-      const res = await send(state.endpoint!, '/hello', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(hello),
-      });
-      if (!res.ok) throw new Error(`the engine answered HTTP ${res.status}`);
-      await res.json();
-    } catch {
-      this.wordMachine(state, dial.closeReason());
+      await hello(state.endpoint!);
+    } catch (e) {
+      if (e instanceof ContractRefused) this.refuse(state, e.message);
+      else this.wordMachine(state, dial.closeReason());
       return false;
     }
     return true;
+  }
+
+  /** A Server of another contract major serves nothing here; its row says
+   *  so in the Server's words. */
+  private refuse(state: ProviderState, message: string): void {
+    state.status = 'error';
+    state.message = message;
+    state.checkedAt = Date.now();
   }
 
   /** What a paired Server's row says when it is not serving. A refusal

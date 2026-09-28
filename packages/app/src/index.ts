@@ -251,8 +251,10 @@ export interface CapabilityAnswer {
 /** A tool body: the input the model sent, checked against the tool's
  *  input schema before the body runs, and the answer: text, content,
  *  content with its structured object and a view, or one structured
- *  object alone. A tool that declares `output` answers a structured
- *  object that matches it. */
+ *  object alone. An object whose `content` is an array is read as content
+ *  with its structured object, so a structured result that holds such a
+ *  field answers `{ content: [], structured }`. A tool that declares
+ *  `output` answers a structured object that matches it. */
 export type ToolBody = (
   input: unknown,
   run: ToolRun,

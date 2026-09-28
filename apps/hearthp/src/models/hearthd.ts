@@ -5,14 +5,18 @@
  * the engine's own event stream; each row of the catalogue becomes one
  * card per kind with the publisher the Server resolved for it, and a
  * `vision` row raises no card because it is the core's image describer.
+ * Every connect starts with the contract's handshake: a Server of another
+ * major serves nothing here and is not dialled again.
  */
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Entry } from '@napi-rs/keyring';
-import { catalogLabels } from '@hearthscale/contract';
+import { CONTRACT_VERSION, catalogLabels } from '@hearthscale/contract';
 import type {
   CatalogModel,
   ControlEvent,
+  HelloRequest,
+  HelloResponse,
   ModelCard,
   ModelCatalog,
   ModelKind,
@@ -98,6 +102,34 @@ export function cardsOf(
 
 export type ResidencyFrame = Extract<ControlEvent, { type: 'model/residency' }>;
 
+/** A Server that speaks another major of the contract, in its words. */
+export class ContractRefused extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ContractRefused';
+  }
+}
+
+/** `POST /hello`: throws `ContractRefused` when the Server says this
+ *  computer is outdated or states another major. */
+export async function hello(endpoint: Endpoint): Promise<void> {
+  const request: HelloRequest = { contractVersion: CONTRACT_VERSION };
+  const res = await send(endpoint, '/hello', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(request),
+  });
+  if (!res.ok) throw new Error(`the engine answered HTTP ${res.status}`);
+  const answer = (await res.json()) as HelloResponse;
+  if (answer.outdated) throw new ContractRefused(answer.outdated);
+  const major = (version: string) => version.split('.')[0];
+  if (major(answer.contractVersion) !== major(CONTRACT_VERSION)) {
+    throw new ContractRefused(
+      `The Server speaks contract ${answer.contractVersion} and this computer speaks ${CONTRACT_VERSION}. Update the older of the two.`,
+    );
+  }
+}
+
 /** This Server's iroh endpoint id, read from its own control route. */
 export async function endpointIdOf(endpoint: Endpoint): Promise<string | null> {
   const res = await send(endpoint, '/control/endpoint').catch(() => null);
@@ -122,6 +154,8 @@ export class EngineLink {
     private readonly on: {
       onCatalog: (catalog: ModelCatalog) => void;
       onLost: (message: string) => void;
+      /** The Server refused this computer's contract; the link has ended. */
+      onRefused: (message: string) => void;
       onResidency: (frame: ResidencyFrame) => void;
     },
   ) {}
@@ -129,10 +163,21 @@ export class EngineLink {
   /** One connect at boot, so the first catalogue read reports a real
    *  state, then the subscription that keeps it current. */
   async start(): Promise<void> {
-    await this.connect().catch((e: unknown) => {
+    try {
+      await this.connect();
+    } catch (e) {
+      if (this.refused(e)) return;
       this.on.onLost(e instanceof Error ? e.message : String(e));
-    });
+    }
     void this.pump();
+  }
+
+  /** Ends the link on a refused contract, which no retry changes. */
+  private refused(e: unknown): boolean {
+    if (!(e instanceof ContractRefused)) return false;
+    this.close();
+    this.on.onRefused(e.message);
+    return true;
   }
 
   /** Ends the subscription: the open stream is aborted and the reconnect
@@ -144,9 +189,11 @@ export class EngineLink {
     this.waking?.();
   }
 
-  /** Opens the event stream, then reads the catalogue: a document fetched
-   *  after the stream is live cannot miss a change the stream announced. */
+  /** Greets the Server, opens the event stream, then reads the catalogue:
+   *  a document fetched after the stream is live cannot miss a change the
+   *  stream announced. */
   private async connect(): Promise<void> {
+    await hello(this.endpoint);
     const controller = new AbortController();
     this.events = controller;
     const res = await send(this.endpoint, '/control/events', { signal: controller.signal });
@@ -178,6 +225,7 @@ export class EngineLink {
         }
       } catch (e) {
         this.stream = null;
+        if (this.refused(e)) return;
         lost = e instanceof Error ? e.message : String(e);
       }
       if (this.closed) return;
