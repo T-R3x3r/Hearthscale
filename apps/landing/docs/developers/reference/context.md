@@ -25,6 +25,35 @@ module.exports = {
 };
 ```
 
+Written as `backend.ts`, the same backend imports its types from `@hearthscale/app` and exports the object as its default export. The build bundles it into `backend.js`, and the app host loads either form:
+
+```typescript
+import type { AppContext, Backend } from '@hearthscale/app';
+
+let ctx: AppContext;
+
+const backend: Backend = {
+  activate(context) {
+    ctx = context;
+  },
+  tools: {
+    greet(input) {
+      const { name } = input as { name: string };
+      return `Hello, ${name}!`;
+    },
+  },
+  invoke: {
+    async greetings() {
+      return (await ctx.store.get('greetings')) ?? [];
+    },
+  },
+};
+
+export default backend;
+```
+
+A tool body receives its input as `unknown`: Hearthscale checks it against the tool's `input` schema before the body runs, so you can cast it to the shape the schema declares.
+
 ## What the backend exports
 
 | Export       | What it is                                                                                                                                            |
@@ -71,9 +100,38 @@ module.exports = {
 | Member                                             | Needs                 | What it does                                                                                                                                        |
 | -------------------------------------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ctx.net.fetch({ url, method?, headers?, body? })` | `environment.network` | One request through the relay, to a declared host. Bodies are base64.                                                                               |
-| `ctx.net.connect(host, port, tls)`                 | `environment.network` | A relayed TCP or TLS stream: `write`, `startTls`, `close`, `on('data')`.                                                                            |
-| `ctx.exec.run(argv, cwd, { wall? })`               | `exec`                | A program in the sandbox inside a mount: `wait()`, `cancel()`, `on('output')`.                                                                      |
+| `ctx.net.connect(host, port, tls)`                 | `environment.network` | A relayed TCP or TLS stream to a declared host, as a [connection](#connections).                                                                    |
+| `ctx.exec.run(argv, cwd, { wall? })`               | `exec`                | A program in the sandbox inside a mount, as a [run](#runs).                                                                                         |
 | `ctx.surface.command(op, args)`                    | `surface`             | A browser command on the session's window, from an outbound tool; `show` from any tool. See [Surface commands](/docs/developers/reference/surface). |
+
+### Connections {#connections}
+
+`ctx.net.connect` answers a connection once the stream is open. Bytes arrive with no message boundaries: the protocol on top is yours.
+
+| Member             | What it is                                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `id`               | The connection's id.                                                                                                            |
+| `state`            | `plain` or `tls`.                                                                                                               |
+| `write(bytes)`     | Sends a `Uint8Array` or a string.                                                                                               |
+| `startTls()`       | Upgrades the same socket to TLS, after your protocol's exchange asks for it, as `STARTTLS` does in mail. `state` becomes `tls`. |
+| `close()`          | Closes the stream.                                                                                                              |
+| `on('data', fn)`   | `fn(bytes)` for each chunk that arrives.                                                                                        |
+| `on('end', fn)`    | The other side has finished sending. The stream closes next.                                                                    |
+| `on('error', fn)`  | `fn({ code, message })` when the stream fails, such as `ECONNRESET`. `closed` follows.                                          |
+| `on('closed', fn)` | The stream is closed, by either side or by an error. Nothing arrives after it.                                                  |
+
+Each `on` answers a function that stops that listener.
+
+### Runs {#runs}
+
+`ctx.exec.run(argv, cwd, { wall? })` starts `argv[0]` with the other items as its arguments, in a folder `cwd` inside a mount, and answers a run at once. `wall` is the longest the program may run, in milliseconds: 120 seconds when you give none, 10 minutes at most.
+
+| Member             | What it is                                                                                                                                                |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`               | The run's id.                                                                                                                                             |
+| `wait()`           | Resolves when the program ends: `{ exitCode, output }`. `output` joins its standard output and error, and keeps its last whole lines, up to 64,000 bytes. |
+| `cancel()`         | Stops the program.                                                                                                                                        |
+| `on('output', fn)` | `fn(text)` with the output so far, about four times a second while the program writes. Answers a function that stops that listener.                       |
 
 ## The person
 
@@ -110,3 +168,20 @@ module.exports = {
 ## A tool's run
 
 `(input, run)` receives `run.callId`, `run.context`, `run.signal` and `run.progress(text)`. `run.context` is `{ principal, origin, chain, session?, turn?, call? }`: who is calling, from where, and through whom. See [Build useful tools](/docs/developers/apps/tools#write-the-body).
+
+## Types {#types}
+
+`@hearthscale/app` exports a type for everything on this page and on [The realm bridge](/docs/developers/reference/bridge). Types exist only while you build: the app host serves the package, so your bundle carries none of it.
+
+| Type                          | What it types                                                                                                            |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `Backend`                     | What `backend.ts` exports: `activate`, `deactivate`, `tools` and `invoke`.                                               |
+| `AppContext`                  | `ctx`. A namespace your manifest's `uses` does not list is absent, so its member is optional.                            |
+| `ToolBody`                    | One tool body: `(input, run) => answer`, where the answer is text, `Content[]`, a `ToolAnswer` or one structured object. |
+| `ToolRun`                     | A body's `run`.                                                                                                          |
+| `CapabilityAnswer`            | What `ctx.capabilities.call` answers.                                                                                    |
+| `Connection`                  | A [connection](#connections) from `ctx.net.connect`.                                                                     |
+| `Run`                         | A [run](#runs) from `ctx.exec.run`.                                                                                      |
+| `RealmClient`, `SlotRenderer` | The page's client, and the renderer that `client.view` and `client.panel` take.                                          |
+
+The package also exports the shapes these types name, among them `Content`, `Structured`, `ToolAnswer`, `CallContext`, `Mount`, `MountPath`, `FetchParams`, `FetchAnswer`, `CompletionRequest`, `CompletionDelta`, `Job`, `JobKind`, `JobInput`, `ModelKind`, `EffectiveModel`, `SessionCreate`, `SessionListing`, `OpenedSession`, `TurnOutcome`, `Session`, `TerminalFrame`, `TerminalSnapshot` and `RealmAppearance`.
