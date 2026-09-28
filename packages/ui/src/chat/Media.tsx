@@ -4,19 +4,18 @@
  * compact player. Each offers Save and, where the host can, the system's
  * own app; a picture can also be copied.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { DownloadGlyph, ExternalGlyph, CopyGlyph, PauseGlyph, PlayGlyph } from '../shell-icons.js';
 import { useChat, type AssetUrl } from './source.js';
 import type { TimelineRow } from './timeline.js';
+import { inputOf } from './tool-words.js';
 import type { MediaItem } from './work.js';
 
-/** An asset's address, once known. */
+/** An asset's address, once known; one the host knows at once is there
+ *  before the first paint. */
 export function useAssetUrl(assetUrl: AssetUrl, asset: string): string | null {
-  const [src, setSrc] = useState<string | null>(() => {
-    const url = assetUrl(asset);
-    return typeof url === 'string' ? url : null;
-  });
-  useEffect(() => {
+  const [src, setSrc] = useState<string | null>(null);
+  useLayoutEffect(() => {
     const url = assetUrl(asset);
     if (typeof url === 'string') {
       setSrc(url);
@@ -235,10 +234,7 @@ export function MediaRow({
   /** Opens the turn's pictures over the window on one of them. */
   onPicture: (asset: string) => void;
 }) {
-  const input =
-    row.call.args.input && typeof row.call.args.input === 'object'
-      ? (row.call.args.input as Record<string, unknown>)
-      : {};
+  const input = inputOf(row.call.args);
   const pictures = row.items.filter((i) => i.mediaType.startsWith('image/'));
   const sounds = row.items.filter((i) => i.mediaType.startsWith('audio/'));
   return (

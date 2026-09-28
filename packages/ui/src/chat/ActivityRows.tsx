@@ -5,7 +5,7 @@
  * Every call opens to what it did, in blocks rather than raw data.
  */
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { DecisionBy } from '@hearthscale/contract';
+import type { DecisionBy, StopReason } from '@hearthscale/contract';
 import { AppIcon } from '../AppIcon.js';
 import { Button } from '../Button.js';
 import { ChatIcon } from '../chat-icons.js';
@@ -14,13 +14,15 @@ import { shineClass, useShine } from '../shine.js';
 import { ChevronRightGlyph } from '../shell-icons.js';
 import { StatusWord, type StatusTone } from '../StatusWord.js';
 import { Markdown } from './markdown.js';
-import { useChat } from './source.js';
+import { useChat, useWebLinks } from './source.js';
 import type { TimelineRow } from './timeline.js';
 import {
   formatDuration,
   groupMark,
   groupSentence,
+  inputOf,
   progressLabel,
+  text,
   workLabel,
   type WorkMark,
 } from './tool-words.js';
@@ -37,7 +39,7 @@ const STATUS_WORDS: Partial<Record<WorkStatus, { words: string; tone: StatusTone
 };
 
 /** An app's own icon, once the host has loaded it. */
-function useAppIcon(app: string | null): string | null {
+export function useAppIcon(app: string | null): string | null {
   const { source } = useChat();
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
@@ -100,8 +102,6 @@ function decisionWords(decision: WorkEntry['decision']): string | null {
   return decision.reason ? `${words}: ${decision.reason}` : words;
 }
 
-const text = (value: unknown): string => (typeof value === 'string' ? value : '');
-
 /** What a call did, as blocks: the command and its output, the file, the
  *  prompt, the reason it was refused, and raw arguments only for a tool
  *  the transcript has no words for. */
@@ -110,9 +110,9 @@ function WorkBody({ entry }: { entry: WorkEntry }) {
   const [raw, setRaw] = useState(false);
   const decision = decisionWords(entry.decision);
   const args = entry.args;
-  const input =
-    args.input && typeof args.input === 'object' ? (args.input as Record<string, unknown>) : {};
+  const input = inputOf(args);
   const blocks: ReactNode[] = [];
+  let known = true;
   switch (entry.name) {
     case 'bash':
       blocks.push(
@@ -168,20 +168,9 @@ function WorkBody({ entry }: { entry: WorkEntry }) {
         </span>,
       );
       break;
+    default:
+      known = false;
   }
-  const known = [
-    'bash',
-    'exec',
-    'read',
-    'write',
-    'edit',
-    'find',
-    'grep',
-    'generate',
-    'memory',
-    'spawn_agent',
-    'message_agent',
-  ].includes(entry.name);
   return (
     <div className="hs-work-body">
       {blocks}
@@ -376,6 +365,7 @@ function Thought({
   withCalls: boolean;
 }) {
   const { open, toggle } = useChat();
+  const links = useWebLinks();
   const line = useRef<HTMLDivElement | null>(null);
   const id = `thought:${entry.id}`;
   const opened = !withCalls || open.has(id);
@@ -406,7 +396,7 @@ function Thought({
       )}
       {opened && (
         <div className="hs-reasoning hs-scroll">
-          <Markdown>{entry.text}</Markdown>
+          <Markdown links={links}>{entry.text}</Markdown>
         </div>
       )}
     </div>
@@ -477,20 +467,32 @@ export function ActivityGroupRow({
   );
 }
 
-/** One helper's state in words. */
-function helperState(entry: WorkEntry): { words: string; tone: StatusTone; live?: boolean } {
+type HelperState = { words: string; tone: StatusTone; live?: boolean };
+
+/** How a helper's last turn ended, in words: only a clean end is done. */
+const HELPER_ENDS: Record<StopReason, HelperState> = {
+  end_turn: { words: 'Done', tone: 'ok' },
+  error: { words: 'Failed', tone: 'bad' },
+  refused: { words: 'Failed', tone: 'bad' },
+  cancelled: { words: 'Stopped', tone: 'dim' },
+  interrupted: { words: 'Stopped', tone: 'dim' },
+  app_disabled: { words: 'Stopped', tone: 'dim' },
+  app_update: { words: 'Stopped', tone: 'dim' },
+  length: { words: 'Cut off', tone: 'warn' },
+  budget: { words: 'Reached its limit', tone: 'warn' },
+  no_result: { words: 'No result', tone: 'warn' },
+};
+
+/** One helper's state in words; one that has not run a turn yet takes
+ *  the state of the call that starts it. */
+function helperState(entry: WorkEntry): HelperState {
   const child = entry.child;
-  if (!child)
-    return entry.status === 'running'
-      ? { words: 'Starting', tone: 'info', live: true }
-      : { words: 'Stopped', tone: 'dim' };
-  if (child.status === 'running') return { words: 'Working', tone: 'info', live: true };
-  if (child.status === 'requires_action') return { words: 'Waiting for you', tone: 'warn' };
-  if (child.stopReason === 'error' || child.stopReason === 'refused')
-    return { words: 'Failed', tone: 'bad' };
-  if (child.stopReason === 'cancelled' || child.stopReason === 'interrupted')
-    return { words: 'Stopped', tone: 'dim' };
-  return { words: 'Done', tone: 'ok' };
+  if (child?.status === 'running') return { words: 'Working', tone: 'info', live: true };
+  if (child?.status === 'requires_action') return { words: 'Waiting for you', tone: 'warn' };
+  if (child?.stopReason) return HELPER_ENDS[child.stopReason];
+  return entry.status === 'running'
+    ? { words: 'Starting', tone: 'info', live: true }
+    : { words: 'Stopped', tone: 'dim' };
 }
 
 /** The helpers a turn handed work to: how many, and whether they are at

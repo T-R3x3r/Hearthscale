@@ -7,7 +7,7 @@
  * requests docked on its composer, and the level menu. The chat's draft,
  * shelf and reading place are kept by the shell, not in the page.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { PermissionLevel, RealmChat, RealmChatOptions } from '@hearthscale/contract';
 import {
@@ -22,13 +22,13 @@ import type { ShelfItem } from '../chat/shelf.js';
 import { LevelMark } from '../PermissionLevelControl.js';
 
 /** What the shell keeps of one conversation of a realm chat. */
-export interface RealmChatRecord extends ChatRecord {
+interface RealmChatRecord extends ChatRecord {
   draft: ChatDraft | null;
   shelf: ShelfItem[];
 }
 
 /** A rectangle in the page's own pixels. */
-export interface PageRect {
+interface PageRect {
   x: number;
   y: number;
   width: number;
@@ -36,7 +36,7 @@ export interface PageRect {
 }
 
 /** What the realm's bridge gives the chat. */
-export interface RealmChatHost {
+interface RealmChatHost {
   source: ChatSource;
   /** Creates the session the first message goes into; answers its id. */
   create(): Promise<string>;
@@ -154,13 +154,18 @@ function RealmChatApp({
     [host, key],
   );
 
-  const records: ChatRecords = {
-    read: (k) => {
-      const held = cache.current.get(k);
-      return held ? { open: held.open, scroll: held.scroll } : null;
-    },
-    write: (_k, record) => save(record),
-  };
+  // The chat loads its conversation again whenever `records` changes, so
+  // the object changes only with the conversation.
+  const records: ChatRecords = useMemo(
+    () => ({
+      read: (k) => {
+        const held = cache.current.get(k);
+        return held ? { open: held.open, scroll: held.scroll } : null;
+      },
+      write: (_k, record) => save(record),
+    }),
+    [save],
+  );
 
   useEffect(
     () =>

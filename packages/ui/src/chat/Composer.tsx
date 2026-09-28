@@ -14,7 +14,7 @@ import { SendGlyph, StopGlyph } from '../shell-icons.js';
 import { useFloatingTips } from '../ShellMenu.js';
 import { PromptEditor, type EditorTrigger, type PromptEditorHandle } from './editor.js';
 
-export interface ComposerProps {
+interface ComposerProps {
   /** The draft; the host keys the composer by its conversation, so a
    *  switch opens that conversation's draft. */
   draft: JSONContent | null;
@@ -43,7 +43,6 @@ export interface ComposerProps {
   fileIcon?: FileIconSource;
 }
 
-/** @category Chat */
 export const Composer = forwardRef<PromptEditorHandle, ComposerProps>(
   function Composer(props, ref) {
     const tips = useFloatingTips();

@@ -4,7 +4,7 @@
  * chat inside its own realm fills it from its bridge. A method a host
  * cannot offer is left out, and the control that needs it with it.
  */
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useMemo } from 'react';
 import type {
   CapabilityEntry,
   ComposerTarget,
@@ -22,6 +22,7 @@ import type { LightboxItem } from '../Lightbox.js';
 import type { FileIconSource } from '../panel/fileIcons.js';
 import type { ViewSource } from '../view/ViewFrame.js';
 import type { ViewSlotHost } from '../view/ViewSlot.js';
+import type { MarkdownLinks } from './markdown.js';
 import type { AttachedPart, ShelfItem } from './shelf.js';
 import type { WordContext } from './tool-words.js';
 
@@ -158,4 +159,11 @@ export function useChat(): ChatRuntime {
   const runtime = useContext(ChatRuntimeContext);
   if (!runtime) throw new Error('a transcript row draws inside a chat');
   return runtime;
+}
+
+/** The links of words outside an answer, such as a thought or a summary:
+ *  a web address opens through the host, and a file name stays words. */
+export function useWebLinks(): MarkdownLinks {
+  const { source } = useChat();
+  return useMemo(() => ({ open: (href) => source.openLink(href), file: () => null }), [source]);
 }

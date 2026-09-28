@@ -251,7 +251,9 @@ export {
   brandOfService,
   type Brand,
 } from './brand-marks.js';
-export { ChatIcon, CHAT_ICON_NAMES, setChatIconSet, type ChatIconName } from './chat-icons.js';
+export { ChatIcon, setChatIconSet } from './chat-icons.js';
+/* The roles `ChatIcon` draws, as the contract lists them. */
+export { CHAT_ICON_NAMES } from '@hearthscale/contract';
 export { ShellConfirm, type ShellConfirmProps } from './ShellConfirm.js';
 export { ShellWait, type ShellWaitProps } from './ShellWait.js';
 export {

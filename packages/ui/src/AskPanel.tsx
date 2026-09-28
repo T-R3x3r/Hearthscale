@@ -7,7 +7,6 @@
  * their number keys. Docked on a composer or anchored on an app's page,
  * the panel ignores presses for a moment after it appears or moves, so a
  * click meant for something else cannot land on an answer.
- * @category Chat
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Ask, AskAnswer, AskOption } from '@hearthscale/contract';
@@ -25,18 +24,17 @@ export interface AskPanelProps {
   appName: string;
   /** The helper conversation the request was raised in, by its title. */
   helper?: string;
-  /** The request's place among those that wait. */
-  position?: { index: number; count: number };
+  /** How many requests wait, this one first. */
+  count: number;
   placement: 'docked' | 'floating';
-  /** When the panel last appeared or moved, for the press guard; absent,
-   *  presses count at once. */
-  since?: number;
+  /** When the panel last appeared or moved, for the press guard. */
+  since: number;
   /** Whether Enter, Escape and the number keys answer this panel: not
    *  while another panel is in front of it. */
   keys: boolean;
   onAnswer(answer: AskAnswer): void;
   /** The host's picker for an option that picks a folder or a file. */
-  onPick?(shape: 'folder' | 'file'): Promise<string | null>;
+  onPick(shape: 'folder' | 'file'): Promise<string | null>;
 }
 
 /** The words the core tools' requests are put in. */
@@ -180,11 +178,12 @@ const editable = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
 
+/** @category Chat */
 export function AskPanel({
   ask,
   appName,
   helper,
-  position,
+  count,
   placement,
   since,
   keys,
@@ -199,8 +198,7 @@ export function AskPanel({
   const latest = useRef({ since, onAnswer, onPick });
   latest.current = { since, onAnswer, onPick };
 
-  const guarded = () =>
-    latest.current.since !== undefined && Date.now() - latest.current.since < GUARD_MS;
+  const guarded = () => Date.now() - latest.current.since < GUARD_MS;
 
   const choose = (option: AskOption | undefined) => {
     if (guarded() || picking) return;
@@ -209,10 +207,8 @@ export function AskPanel({
       return;
     }
     if (option.pick) {
-      const pick = latest.current.onPick;
-      if (!pick) return;
       setPicking(true);
-      void pick(option.pick).then((path) => {
+      void latest.current.onPick(option.pick).then((path) => {
         setPicking(false);
         if (path) latest.current.onAnswer({ allow: true, option: option.id, path });
       });
@@ -263,11 +259,7 @@ export function AskPanel({
           <span className="hs-ask-app">
             {helper ? `${appName}, in the helper ${helper}` : appName}
           </span>
-          {position && position.count > 1 && (
-            <span className="hs-ask-count">
-              {position.index + 1} of {position.count}
-            </span>
-          )}
+          {count > 1 && <span className="hs-ask-count">1 of {count}</span>}
         </div>
         <div className="hs-ask-body">
           <Body ask={ask} appName={appName} />

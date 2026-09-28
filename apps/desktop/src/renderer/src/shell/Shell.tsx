@@ -1882,7 +1882,7 @@ export function Shell() {
         ask={ask}
         appName={name}
         {...(helper && { helper })}
-        {...(list.length > 1 && { position: { index: 0, count: list.length } })}
+        count={list.length}
         placement={placement}
         since={Math.max(firstShown(ask.id, placement), movedAt)}
         keys={placement === 'floating' || floatingAsks.length === 0}

@@ -7,7 +7,6 @@
  * arrow keys step and wrap, and Escape closes and gives the focus back.
  * It draws at the root of the themed document, so no frame of the window
  * it opens from clips it.
- * @category Overlays
  */
 import {
   useEffect,
@@ -54,6 +53,7 @@ interface View {
 
 const FIT: View = { scale: 1, x: 0, y: 0 };
 
+/** @category Overlays */
 export function Lightbox({ items, start, onClose }: LightboxProps) {
   const [index, setIndex] = useState(start);
   const [view, setView] = useState<View>(FIT);
@@ -82,10 +82,11 @@ export function Lightbox({ items, start, onClose }: LightboxProps) {
     setBroken(false);
   }, [index]);
 
-  /** Zooms to a scale around a point given from the stage's centre. */
-  const zoomTo = (scale: number, px: number, py: number) =>
+  /** Zooms to the scale `to` makes of the current one, around a point
+   *  given from the stage's centre. */
+  const zoomTo = (to: (scale: number) => number, px: number, py: number) =>
     setView((v) => {
-      const next = Math.max(1, Math.min(MAX_ZOOM, scale));
+      const next = Math.max(1, Math.min(MAX_ZOOM, to(v.scale)));
       if (next === 1) return FIT;
       const k = next / v.scale;
       return { scale: next, x: px - (px - v.x) * k, y: py - (py - v.y) * k };
@@ -105,8 +106,8 @@ export function Lightbox({ items, start, onClose }: LightboxProps) {
         onClose();
       } else if (event.key === 'ArrowLeft' && many) step(-1);
       else if (event.key === 'ArrowRight' && many) step(1);
-      else if (event.key === '+' || event.key === '=') zoomTo(view.scale * 1.25, 0, 0);
-      else if (event.key === '-') zoomTo(view.scale / 1.25, 0, 0);
+      else if (event.key === '+' || event.key === '=') zoomTo((scale) => scale * 1.25, 0, 0);
+      else if (event.key === '-') zoomTo((scale) => scale / 1.25, 0, 0);
       else if (event.key === '0') setView(FIT);
     };
     window.addEventListener('keydown', onKey);
@@ -119,12 +120,7 @@ export function Lightbox({ items, start, onClose }: LightboxProps) {
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
       const { px, py } = fromCentre(event.clientX, event.clientY);
-      setView((v) => {
-        const next = Math.max(1, Math.min(MAX_ZOOM, v.scale * Math.exp(-event.deltaY * 0.002)));
-        if (next === 1) return FIT;
-        const k = next / v.scale;
-        return { scale: next, x: px - (px - v.x) * k, y: py - (py - v.y) * k };
-      });
+      zoomTo((scale) => scale * Math.exp(-event.deltaY * 0.002), px, py);
     };
     box.addEventListener('wheel', onWheel, { passive: false });
     return () => box.removeEventListener('wheel', onWheel);
@@ -151,7 +147,7 @@ export function Lightbox({ items, start, onClose }: LightboxProps) {
     if (!held || held.moved || broken) return;
     const { px, py } = fromCentre(event.clientX, event.clientY);
     if (view.scale > 1) setView(FIT);
-    else zoomTo(CLICK_ZOOM, px, py);
+    else zoomTo(() => CLICK_ZOOM, px, py);
   };
 
   if (!item) return null;

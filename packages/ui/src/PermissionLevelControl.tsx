@@ -102,6 +102,29 @@ export function LevelMark({
   );
 }
 
+/** The three levels as menu rows, the check on `checked`. */
+function LevelRows({
+  checked,
+  autoUnavailable,
+  onPick,
+}: {
+  checked: PermissionLevel | null;
+  autoUnavailable: string | undefined;
+  onPick: (level: Exclude<PermissionLevel, 'bypass'>) => void;
+}) {
+  return ROWS.map((row) => (
+    <MItem
+      key={row.level}
+      icon={MARKS[row.level]}
+      label={PERMISSION_LEVEL_LABELS[row.level]}
+      sub={row.level === 'auto' && autoUnavailable ? autoUnavailable : row.sub}
+      disabled={row.level === 'auto' && autoUnavailable !== undefined}
+      checked={row.level === checked}
+      onClick={() => onPick(row.level)}
+    />
+  ));
+}
+
 /** The three levels a composer's switch offers, as a menu on an anchor;
  *  Bypass all permissions is never chosen here. @category Settings */
 export function LevelMenu({
@@ -128,17 +151,7 @@ export function LevelMenu({
       maxWidth={330}
       onDismiss={onDismiss}
     >
-      {ROWS.map((row) => (
-        <MItem
-          key={row.level}
-          icon={MARKS[row.level]}
-          label={PERMISSION_LEVEL_LABELS[row.level]}
-          sub={row.level === 'auto' && autoUnavailable ? autoUnavailable : row.sub}
-          disabled={row.level === 'auto' && autoUnavailable !== undefined}
-          checked={row.level === inForce}
-          onClick={() => onPick(row.level)}
-        />
-      ))}
+      <LevelRows checked={inForce} autoUnavailable={autoUnavailable} onPick={onPick} />
     </MenuSurface>
   );
 }
@@ -200,17 +213,7 @@ export function PermissionLevelControl(props: PermissionLevelControlProps) {
               onClick={() => pick(null)}
             />
           )}
-          {ROWS.map((row) => (
-            <MItem
-              key={row.level}
-              icon={MARKS[row.level]}
-              label={PERMISSION_LEVEL_LABELS[row.level]}
-              sub={row.level === 'auto' && autoUnavailable ? autoUnavailable : row.sub}
-              disabled={row.level === 'auto' && autoUnavailable !== undefined}
-              checked={row.level === level}
-              onClick={() => pick(row.level)}
-            />
-          ))}
+          <LevelRows checked={level} autoUnavailable={autoUnavailable} onPick={pick} />
           {props.scope === 'app' && (
             <MItem
               icon={MARKS.bypass}

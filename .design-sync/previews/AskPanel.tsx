@@ -50,12 +50,22 @@ const question: Ask = {
 };
 
 const noop = () => undefined;
+const pick = async () => null;
 
 /** A command waits, with its durable answers under More. */
 export function Command() {
   return (
     <div className="hs-shell" style={stage}>
-      <AskPanel ask={command} appName="Ash" placement="floating" keys={false} onAnswer={noop} />
+      <AskPanel
+        ask={command}
+        appName="Ash"
+        count={1}
+        placement="floating"
+        since={0}
+        keys={false}
+        onAnswer={noop}
+        onPick={pick}
+      />
     </div>
   );
 }
@@ -67,11 +77,12 @@ export function Folder() {
       <AskPanel
         ask={folder}
         appName="Scratch Note"
-        position={{ index: 0, count: 2 }}
+        count={2}
         placement="floating"
+        since={0}
         keys={false}
         onAnswer={noop}
-        onPick={async () => null}
+        onPick={pick}
       />
     </div>
   );
@@ -85,9 +96,12 @@ export function Question() {
         ask={question}
         appName="Ash"
         helper="Quarterly report"
+        count={1}
         placement="floating"
+        since={0}
         keys={false}
         onAnswer={noop}
+        onPick={pick}
       />
     </div>
   );

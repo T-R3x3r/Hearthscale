@@ -46,7 +46,6 @@ export interface WorkEntry {
   media: MediaItem[];
   view?: { app: string; id: string };
   changedFiles: string[];
-  readFiles: string[];
   /** Who let the call run or refused it, and the reason given. */
   decision?: { decision: 'run' | 'refused'; by: DecisionBy; reason?: string };
   /** The share done of the job the call runs, while it runs. */
@@ -65,7 +64,7 @@ export interface WorkEntry {
 }
 
 /** What the live stream adds to the log while calls run. */
-export interface WorkLive {
+interface WorkLive {
   /** What each running call has printed, by call id. */
   outputs: ReadonlyMap<string, string>;
   /** The share done of each running job, by the call that submitted it. */
@@ -74,9 +73,10 @@ export interface WorkLive {
   children: ReadonlyMap<string, Session>;
 }
 
-/** Tier 1 of compaction, as the daemon applies it to the model's view:
- *  results at or before the watermark, outside the newest rounds and
- *  longer than the floor, are one-line placeholders. */
+/** The floor of tier 1 of compaction: a result at or before the
+ *  watermark, outside the newest rounds and longer than this, is marked
+ *  cleared. A read the daemon clears because a later read or write of the
+ *  same path made it obsolete is not marked. */
 const CLEAR_CHARS = 1_000;
 
 const MEDIA = /^(image|audio|video)\//;
@@ -271,7 +271,6 @@ export function workEntriesOf(path: Entry[], all: Entry[], live: WorkLive): Map<
       ),
       ...(result?.view && { view: result.view }),
       changedFiles: result?.wrote ?? [],
-      readFiles: result?.read ?? [],
       ...(decision && {
         decision: {
           decision: decision.decision,
@@ -297,6 +296,11 @@ export function workEntriesOf(path: Entry[], all: Entry[], live: WorkLive): Map<
     }
   }
   return out;
+}
+
+/** A call and every call made under it, in the order they were made. */
+export function callsUnder(entry: WorkEntry): WorkEntry[] {
+  return [entry, ...entry.nested.flatMap(callsUnder)];
 }
 
 /** The files a call and every call made under it changed, each once. */

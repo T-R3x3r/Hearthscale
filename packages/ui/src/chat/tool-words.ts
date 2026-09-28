@@ -5,7 +5,7 @@
  * connector's tool takes its words from the capability catalogue and its
  * mark from its manifest; nothing here names an app's tools.
  */
-import type { CapabilityEntry, ChatIconRole } from '@hearthscale/contract';
+import type { CapabilityEntry, ChatIconRole, JobKind } from '@hearthscale/contract';
 import type { WorkEntry, WorkStatus } from './work.js';
 
 /** What words a call needs from outside its own record. */
@@ -85,12 +85,25 @@ const BACKGROUND: Verb = {
   role: 'terminal',
 };
 
-const GENERATED: Record<string, { what: string; role: ChatIconRole }> = {
-  image: { what: 'an image', role: 'image' },
-  music: { what: 'music', role: 'music' },
-  speech: { what: 'speech', role: 'speech' },
-  transcription: { what: 'a transcription', role: 'transcript' },
-};
+interface Generated {
+  /** One of what the kind makes, and several of it. */
+  what: string;
+  many: string;
+  role: ChatIconRole;
+}
+
+const GENERATED: Record<string, Generated> = {
+  image: { what: 'an image', many: 'images', role: 'image' },
+  music: { what: 'music', many: 'pieces of music', role: 'music' },
+  speech: { what: 'speech', many: 'speech files', role: 'speech' },
+  transcription: { what: 'a transcription', many: 'transcriptions', role: 'transcript' },
+  embedding: { what: 'embeddings', many: 'sets of embeddings', role: 'search' },
+} satisfies Record<JobKind, Generated>;
+
+/** What a `generate` call makes, by its kind; an image for a kind the tool
+ *  does not take. */
+const generatedOf = (args: Record<string, unknown>): Generated =>
+  GENERATED[text(args.kind)] ?? GENERATED.image!;
 
 /** The handle of the root a session keeps its notes in. */
 const MEMORY_ROOT = 'memory';
@@ -104,7 +117,15 @@ export function baseName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 }
 
-const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+/** A value as a string, empty when it is not one. */
+export const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+/** The `input` object of a call's arguments, empty when there is none. */
+export function inputOf(args: Record<string, unknown>): Record<string, unknown> {
+  return args.input && typeof args.input === 'object'
+    ? (args.input as Record<string, unknown>)
+    : {};
+}
 
 function cut(value: string, chars: number): string {
   const flat = value.replace(/\s+/g, ' ').trim();
@@ -187,21 +208,6 @@ function commandProgram(command: string, depth = 0): string | null {
   return null;
 }
 
-/** The tool a bus call reaches: `tool_call`'s first call. */
-function targetOf(entry: WorkEntry): { name: string; args: Record<string, unknown> } | null {
-  if (entry.name === 'tool_call') {
-    const calls = entry.args.calls;
-    const first = Array.isArray(calls) ? (calls[0] as Record<string, unknown> | undefined) : null;
-    if (!first || typeof first.name !== 'string') return null;
-    const args = first.arguments;
-    return {
-      name: first.name,
-      args: args && typeof args === 'object' ? (args as Record<string, unknown>) : {},
-    };
-  }
-  return null;
-}
-
 /** A form of a verb for a status. */
 function form(verb: Verb, status: WorkStatus): string {
   switch (status) {
@@ -270,8 +276,6 @@ export function workLabel(
   ctx: WordContext,
 ): { label: string; mark: WorkMark } {
   const { name, args } = entry;
-  const target = targetOf(entry as WorkEntry);
-  if (target) return workLabel({ name: target.name, args: target.args }, status, ctx);
   if (name === 'read' && text(args.root) === MEMORY_ROOT) {
     return {
       label: status === 'running' ? 'Reading your notes' : 'Read your notes',
@@ -300,9 +304,8 @@ export function workLabel(
     };
   }
   if (name === 'generate') {
-    const kind = GENERATED[text(args.kind)] ?? GENERATED.image!;
-    const input =
-      args.input && typeof args.input === 'object' ? (args.input as Record<string, unknown>) : {};
+    const kind = generatedOf(args);
+    const input = inputOf(args);
     const verb: Verb = {
       running: `Making ${kind.what}`,
       done: `Made ${kind.what}`,
@@ -344,8 +347,7 @@ export function progressLabel(
 ): string {
   const percent = `${Math.round(share * 100)} %`;
   if (entry.name !== 'generate') return `${label}, ${percent}`;
-  const kind = GENERATED[text(entry.args.kind)] ?? GENERATED.image!;
-  return `Making ${kind.what}, ${percent}`;
+  return `Making ${generatedOf(entry.args).what}, ${percent}`;
 }
 
 /** What kind of work a call is, for the sentence a run folds into. */
@@ -364,8 +366,7 @@ type Action =
   | 'other';
 
 function actionOf(entry: WorkEntry, ctx: WordContext): { action: Action; source?: string } {
-  const target = targetOf(entry);
-  const name = target && entry.name === 'tool_call' ? target.name : entry.name;
+  const name = entry.name;
   if (name === 'read') return { action: text(entry.args.root) === MEMORY_ROOT ? 'note' : 'read' };
   if (name === 'write' || name === 'edit') return { action: 'change' };
   if (name === 'bash') return { action: 'command' };
@@ -423,20 +424,12 @@ export function groupSentence(entries: WorkEntry[], ctx: WordContext): string {
     ),
   ];
   const others = entries.filter((e) => actionOf(e, ctx).action === 'other').length;
-  const madeKinds = new Map<string, number>();
+  const madeKinds = new Map<Generated, number>();
   for (const e of media) {
-    const kind = text(e.args.kind) || 'image';
+    const kind = generatedOf(e.args);
     madeKinds.set(kind, (madeKinds.get(kind) ?? 0) + 1);
   }
-  const made = [...madeKinds].map(([kind, n]) =>
-    kind === 'image'
-      ? count(n, 'an image', 'images')
-      : kind === 'music'
-        ? count(n, 'music', 'pieces of music')
-        : kind === 'speech'
-          ? count(n, 'speech', 'speech files')
-          : count(n, 'a transcription', 'transcriptions'),
-  );
+  const made = [...madeKinds].map(([kind, n]) => count(n, kind.what, kind.many));
   const saved = notes.filter((e) => e.name === 'memory').length;
   const noteReads = notes.length - saved;
   const parts = [

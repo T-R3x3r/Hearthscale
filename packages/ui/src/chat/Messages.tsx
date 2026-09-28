@@ -194,6 +194,12 @@ function DescriptionNote({ asset }: { asset: string }) {
 const BLOCK =
   /<review_comment file="([^"]*)" range="([^"]*)"[^>]*>[\s\S]*?<\/review_comment>|<terminal_selection shell="([^"]*)">\n([\s\S]*?)\n<\/terminal_selection>/g;
 
+/** A prompt's text parted into the blocks it carries and the person's own
+ *  words. */
+export function promptPieces(text: string): { blocks: string[]; words: string } {
+  return { blocks: text.match(BLOCK) ?? [], words: text.replace(BLOCK, '').trim() };
+}
+
 type Piece = { text: string } | { chip: ReactNode; key: string };
 
 type Token = { text: string; part: Extract<UserPart, { kind: 'file' | 'skill' }> };
@@ -309,7 +315,7 @@ export function QueuedRow({ text }: { text: string }) {
   );
 }
 
-export interface UserRowProps {
+interface UserRowProps {
   id: string;
   at: string;
   entry: UserMessage | null;
@@ -327,7 +333,7 @@ export interface UserRowProps {
   pager: { index: number; count: number; onStep: (delta: -1 | 1) => void } | null;
 }
 
-export const UserRow = memo(function UserRow(props: UserRowProps) {
+export function UserRow(props: UserRowProps) {
   const { source, session, described, showPictures } = useChat();
   const [full, setFull] = useState(false);
   const parts = props.entry?.parts ?? props.parts ?? [];
@@ -506,7 +512,7 @@ export const UserRow = memo(function UserRow(props: UserRowProps) {
       </div>
     </div>
   );
-});
+}
 
 /** Copy, Fork from here and the moment, under a settled turn's final
  *  answer or under the calls that followed it. */

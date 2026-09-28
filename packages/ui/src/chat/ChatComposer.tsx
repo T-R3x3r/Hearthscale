@@ -55,7 +55,7 @@ import { selectionBlock, Shelf, shelfKey, type ShelfItem } from './shelf.js';
 import { useChat } from './source.js';
 import { baseName } from './tool-words.js';
 
-export interface ChatComposerProps {
+interface ChatComposerProps {
   sessionId: string | null;
   /** Where the menus look before the conversation exists. */
   target: ComposerTarget;
@@ -184,14 +184,15 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
       setActive(0);
       const range = { from: trigger.from, to: trigger.to };
       if (trigger.kind === 'skill') {
-        const state = { session: hasSession, answered, running: p.running };
+        const state = {
+          session: hasSession,
+          answered,
+          running: p.running,
+          canCompact: source.compact !== undefined,
+          canFork: source.fork !== undefined,
+        };
         const commandRows: MenuRow[] = rank(
-          COMMANDS.filter(
-            (c) =>
-              c.ready(state) &&
-              (c.name !== 'compact' || source.compact) &&
-              (c.name !== 'fork' || source.fork),
-          ),
+          COMMANDS.filter((c) => c.ready(state)),
           trigger.query,
           (c) => c.name,
           (c) => c.words,
