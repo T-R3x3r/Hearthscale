@@ -85,7 +85,7 @@ async function serve(argv: string[]): Promise<void> {
     daemon = await startDaemon({ dataRoot, port, dev: switches.has('dev') });
   } catch (error) {
     if (error instanceof DataRootBusyError) {
-      console.error(`refused: ${error.message.slice('data-root-busy: '.length)}`);
+      console.error(`refused: ${error.holder}`);
       process.exitCode = 1;
       return;
     }

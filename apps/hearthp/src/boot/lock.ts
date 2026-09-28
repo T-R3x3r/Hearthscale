@@ -8,7 +8,7 @@
 import { DatabaseSync } from 'node:sqlite';
 
 export class DataRootBusyError extends Error {
-  constructor(holder: string) {
+  constructor(readonly holder: string) {
     super(`data-root-busy: ${holder}`);
     this.name = 'DataRootBusyError';
   }

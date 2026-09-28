@@ -1,13 +1,13 @@
 /**
- * `hearthscale logs [app]`: follows the daemon's local log, optionally one
- * app's lines, across midnight UTC. It reads the files and needs no
- * running daemon.
+ * `hearthscale logs [app]`: follows the daemon's local log, optionally the
+ * lines of one app or one connector by its id, across midnight UTC. It
+ * reads the files and needs no running daemon.
  */
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { LocalLog } from '../boot/log.ts';
 
-export async function logs(dataRoot: string, app: string | undefined): Promise<never> {
+export async function logs(dataRoot: string, id: string | undefined): Promise<never> {
   const root = join(dataRoot, 'logs');
   let file = LocalLog.file(root, new Date());
   let offset = 0;
@@ -19,7 +19,8 @@ export async function logs(dataRoot: string, app: string | undefined): Promise<n
     const text = bytes.subarray(offset, end).toString('utf8');
     offset = end;
     for (const line of text.split('\n')) {
-      if (line && (!app || line.includes(`[app:${app}]`))) console.log(line);
+      if (line && (!id || line.includes(`[app:${id}]`) || line.includes(`[connector:${id}]`)))
+        console.log(line);
     }
   };
   // The day's file is named on every read, so the tail moves to the new

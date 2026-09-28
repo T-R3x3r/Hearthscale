@@ -42,14 +42,15 @@ export async function attach(dataRoot: string): Promise<Attached> {
   };
 }
 
-/** Runs one command against the daemon and detaches afterwards. */
-export async function withDaemon(
+/** Runs one command against the daemon, detaches afterwards, and answers
+ *  what the command answered. */
+export async function withDaemon<T>(
   dataRoot: string,
-  run: (attached: Attached) => Promise<void>,
-): Promise<void> {
+  run: (attached: Attached) => Promise<T>,
+): Promise<T> {
   const attached = await attach(dataRoot);
   try {
-    await run(attached);
+    return await run(attached);
   } finally {
     await attached.detach();
   }
