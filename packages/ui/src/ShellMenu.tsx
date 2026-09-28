@@ -106,6 +106,19 @@ export function MenuSurface({
       window.removeEventListener('blur', onDismiss);
     };
   }, [keyboard, anchor.element, onDismiss]);
+  // A menu that holds no focus takes Escape before anything under it
+  // hears the key, so the key closes the menu and nothing else.
+  useEffect(() => {
+    if (keyboard) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      event.preventDefault();
+      onDismiss();
+    };
+    window.addEventListener('keydown', escape, true);
+    return () => window.removeEventListener('keydown', escape, true);
+  }, [keyboard, onDismiss]);
   // A long list opens on the row that is selected, once the menu has its
   // place and so its height. The list alone scrolls; the page under the
   // menu stays where it is.
