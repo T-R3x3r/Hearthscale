@@ -229,7 +229,7 @@ class ChannelTransport implements Transport {
   }
 
   async close(): Promise<void> {
-    await this.env.stop('closed');
+    await this.env.stop();
   }
 }
 
@@ -698,7 +698,7 @@ export class ConnectorSupervisor {
     r.env = null;
     r.tools.clear();
     if (client) await client.close().catch(() => {});
-    if (env) await env.stop('disconnected').catch(() => {});
+    if (env) await env.stop().catch(() => {});
   }
 
   async closeAll(): Promise<void> {

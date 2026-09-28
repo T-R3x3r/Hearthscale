@@ -21,7 +21,7 @@ export const MANIFEST_API = 4;
 export const APP_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 
 /** A tool name may keep an underscore: third-party MCP tool names use it. */
-export const TOOL_NAME_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
+const TOOL_NAME_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
 
 const AGENT_NAME_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 
@@ -33,7 +33,7 @@ const NETWORK_HOST_PATTERN =
  *  app's own tool may never take one of these names. `finish` is never
  *  named: an agent that declares a `result` gets it where one is asked of
  *  it. */
-export const CORE_TOOL_NAMES = [
+const CORE_TOOL_NAMES = [
   'read',
   'write',
   'edit',
@@ -71,13 +71,13 @@ export type ModelKind = (typeof MODEL_KINDS)[number];
 
 /** The well-known roots an agent may name; a project adds `project` on
  *  its own. */
-export const AGENT_ROOTS = ['home', 'workspace', 'memory'] as const;
+const AGENT_ROOTS = ['home', 'workspace', 'memory'] as const;
 
 export type AgentRoot = (typeof AGENT_ROOTS)[number];
 
 /** The backend namespaces `uses` may name. Naming a core tool implies its
  *  namespace, so this list holds only what a backend calls directly. */
-export const USES = [
+const USES = [
   'sessions',
   'sessions.create',
   'secrets',
@@ -155,7 +155,7 @@ export const CATEGORY_NAMES = Object.keys(CATEGORIES) as [Category, ...Category[
 
 /** What a listing discloses about money, never a price: nothing is paid,
  *  something behind it is, or the whole of it is. */
-export const PAYMENT_KINDS = ['free', 'optional', 'paid'] as const;
+const PAYMENT_KINDS = ['free', 'optional', 'paid'] as const;
 
 export type PaymentKind = (typeof PAYMENT_KINDS)[number];
 
@@ -166,7 +166,7 @@ export const PAYMENT_LABELS: Record<PaymentKind, string> = {
 };
 
 /** One to three categories, each once. */
-export const categoriesSchema = z
+const categoriesSchema = z
   .array(z.enum(CATEGORY_NAMES))
   .min(1)
   .max(3)
@@ -260,7 +260,7 @@ const toolSchema = z.strictObject({
   icon: z.enum(CHAT_ICON_NAMES).optional(),
 });
 
-export const VIEW_SIZES = ['inline', 'panel', 'fullscreen'] as const;
+const VIEW_SIZES = ['inline', 'panel', 'fullscreen'] as const;
 
 export type ViewSize = (typeof VIEW_SIZES)[number];
 
@@ -363,8 +363,6 @@ export const manifestSchema = z.strictObject({
 export type Manifest = z.infer<typeof manifestSchema>;
 export type AgentDefinition = z.infer<typeof agentSchema>;
 export type ToolDeclaration = z.infer<typeof toolSchema>;
-export type ViewDeclaration = z.infer<typeof viewSchema>;
-export type OnboardingCard = z.infer<typeof onboardingCardSchema>;
 
 /** One problem in words, prefixed by the path that has it. */
 function issueWords(issue: z.core.$ZodIssue): string {
@@ -450,7 +448,7 @@ function crossChecks(m: Manifest): string[] {
  *  entry is a JavaScript file the platform runs on its own Node; the
  *  endpoints are the only hosts its environment reaches; `env` names
  *  the secrets the person supplies, one environment variable each. */
-export const connectorManifestSchema = z.strictObject({
+const connectorManifestSchema = z.strictObject({
   id: z.string().regex(APP_ID_PATTERN),
   name: z.string().min(1),
   description: z.string().min(1),

@@ -152,7 +152,6 @@ export function contextOf(
     origin: invocation.origin,
     chain,
     call: invocation.id,
-    ...(invocation.under !== null && { under: invocation.under }),
     ...(session && {
       session: session.id,
       turn: session.turn,

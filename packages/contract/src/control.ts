@@ -201,11 +201,6 @@ export type InferenceErrorCode =
   | 'engine_absent'
   | 'not_approved';
 
-/** Every error body the inference client answers. */
-export interface InferenceError {
-  error: { code: InferenceErrorCode; message: string };
-}
-
 /** The frames on `GET /control/events`. */
 export type ControlEvent =
   | {

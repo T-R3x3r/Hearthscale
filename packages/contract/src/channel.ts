@@ -73,7 +73,7 @@ export interface ChannelToCore {
   };
   'fs.read': {
     params: MountPath & { offset?: number; limit?: number };
-    result: { text: string; lines: number };
+    result: { text: string };
   };
   'fs.list': { params: MountPath; result: { dirs: string[]; files: string[] } };
   'fs.write': { params: MountPath & { text: string }; result: null };
@@ -210,7 +210,7 @@ export interface ChannelToHost {
       version: string;
       api: number;
       mounts: Mount[];
-      environment: { kind: string; network: string[] };
+      environment: { network: string[] };
       uses: string[];
       /** The tools the manifest declares, whose bodies the backend must
        *  export, one for one. */
@@ -224,7 +224,7 @@ export interface ChannelToHost {
   };
   'tool.cancel': { params: { callId: string }; result: null };
   invoke: {
-    params: { callId: string; method: string; params: unknown; context: CallContext };
+    params: { callId: string; method: string; params: unknown };
     result: unknown;
   };
   /** A file of a claimed format, read through the app's reader; the bytes
@@ -233,7 +233,7 @@ export interface ChannelToHost {
     params: { callId: string; format: string; name: string; bytes: string };
     result: { text: string };
   };
-  dispose: { params: { reason: string }; result: null };
+  dispose: { params: Record<never, never>; result: null };
 }
 
 /** The events the core sends a host. */
@@ -250,5 +250,5 @@ export type ChannelEvent =
   | { name: 'apps.changed'; data: Record<never, never> }
   | {
       name: 'session.finished';
-      data: { session: string; turn: string; stopReason: string; lastReplyEntry?: string };
+      data: { session: string; turn: string; stopReason: string };
     };

@@ -677,7 +677,6 @@ export class ModelRegistry {
       status: state.status,
       ...(state.message && { message: state.message }),
       checkedAt: state.checkedAt,
-      removable: !record.derived,
       hasKey: state.hasKey,
       ...(record.baseUrl && !record.remote && { baseUrl: record.baseUrl }),
       ...(record.contextTokens !== undefined && { contextTokens: record.contextTokens }),

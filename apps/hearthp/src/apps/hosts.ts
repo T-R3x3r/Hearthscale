@@ -9,7 +9,14 @@
  * the restarted one cannot answer it.
  */
 import { join } from 'node:path';
-import type { CallContext, Mount, ToolAnswer, ToolDeclaration, Usage } from '@hearthscale/contract';
+import type {
+  CallContext,
+  ChannelToHost,
+  Mount,
+  ToolAnswer,
+  ToolDeclaration,
+  Usage,
+} from '@hearthscale/contract';
 import type { GrantStore } from '../authority/grants.ts';
 import type { LocalLog } from '../boot/log.ts';
 import { Deadline } from '../env/deadline.ts';
@@ -60,6 +67,16 @@ export interface Running {
   calls: Map<string, RunningCall>;
   idle: NodeJS.Timeout | null;
   stopping: boolean;
+}
+
+/** One request to a host, typed by the channel's own contract. */
+function hostRequest<M extends keyof ChannelToHost>(
+  env: Environment,
+  method: M,
+  params: ChannelToHost[M]['params'],
+  limit: number | Deadline,
+): Promise<ChannelToHost[M]['result']> {
+  return env.channel.request(method, params, limit);
 }
 
 export interface HostSupervisorOptions {
@@ -143,21 +160,20 @@ export class HostSupervisor {
         void catalogue.crashed(app);
       }
     });
-    running.activated = env.channel
-      .request(
-        'activate',
-        {
-          app,
-          version: manifest.version,
-          api: manifest.api,
-          mounts: spec.mounts,
-          environment: { kind: env.kind, network: spec.network },
-          uses: manifest.uses ?? [],
-          tools: (manifest.tools ?? []).map((t) => t.name),
-        },
-        ACTIVATE_MS,
-      )
-      .then(() => undefined);
+    running.activated = hostRequest(
+      env,
+      'activate',
+      {
+        app,
+        version: manifest.version,
+        api: manifest.api,
+        mounts: spec.mounts,
+        environment: { network: spec.network },
+        uses: manifest.uses ?? [],
+        tools: (manifest.tools ?? []).map((t) => t.name),
+      },
+      ACTIVATE_MS,
+    ).then(() => undefined);
     try {
       await running.activated;
     } catch (e) {
@@ -212,19 +228,19 @@ export class HostSupervisor {
   /** One request to a host on behalf of a call, bound to the instance
    *  that takes it: the call's requests find it by its id while it runs.
    *  A host that ends first raises `HostLost`. */
-  private async bound<T>(
+  private async bound<M extends keyof ChannelToHost>(
     app: string,
     running: Running,
     call: RunningCall,
-    method: string,
-    params: unknown,
+    method: M,
+    params: ChannelToHost[M]['params'],
     onAbort?: () => void,
-  ): Promise<T> {
+  ): Promise<ChannelToHost[M]['result']> {
     running.calls.set(call.callId, call);
     if (running.idle) clearTimeout(running.idle);
     if (onAbort) call.signal.addEventListener('abort', onAbort, { once: true });
     try {
-      const answer = await running.env.channel.request<T>(method, params, call.deadline);
+      const answer = await hostRequest(running.env, method, params, call.deadline);
       if (call.lostExecutor) throw call.lostExecutor;
       return answer;
     } catch (e) {
@@ -258,13 +274,13 @@ export class HostSupervisor {
       usage: null,
       deadline: new Deadline(tool.timeoutMs ?? TOOL_MS),
     };
-    const answer = await this.bound<ToolAnswer>(
+    const answer = await this.bound(
       app,
       running,
       call,
       'tool.execute',
       { callId, name: tool.name, input, context },
-      () => void running.env.channel.request('tool.cancel', { callId }, CANCEL_MS).catch(() => {}),
+      () => void hostRequest(running.env, 'tool.cancel', { callId }, CANCEL_MS).catch(() => {}),
     );
     return call.usage ? { ...answer, usage: call.usage } : answer;
   }
@@ -286,12 +302,7 @@ export class HostSupervisor {
       usage: null,
       deadline: new Deadline(INVOKE_MS),
     };
-    return this.bound(app, running, call, 'invoke', {
-      callId: context.call,
-      method,
-      params,
-      context,
-    });
+    return this.bound(app, running, call, 'invoke', { callId: context.call, method, params });
   }
 
   /** Sends an event to a running host; a stopped one has nothing to hear. */
@@ -348,7 +359,7 @@ export class HostSupervisor {
     if (!running || running.stopping) return;
     running.stopping = true;
     if (running.idle) clearTimeout(running.idle);
-    await running.env.stop(reason);
+    await running.env.stop();
     if (this.running.get(app) === running) this.running.delete(app);
     await this.options.log.write(`app:${app}`, 'info', `host stopped: ${reason}`);
   }

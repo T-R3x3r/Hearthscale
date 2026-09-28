@@ -309,7 +309,7 @@ export function channelHandlers(deps: ChannelDeps) {
           p.limit === undefined
             ? lines.length
             : Math.min(lines.length, start + Math.floor(p.limit));
-        return { text: lines.slice(start, end).join('\n'), lines: lines.length };
+        return { text: lines.slice(start, end).join('\n') };
       },
 
       'fs.list': async (p) => {

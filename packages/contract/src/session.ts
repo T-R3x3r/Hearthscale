@@ -77,8 +77,6 @@ export interface CallContext {
   session?: string;
   turn?: string;
   call?: string;
-  /** The call this one runs under, for a call a tool body or a view made. */
-  under?: string;
   authoritySession?: string;
 }
 
@@ -690,8 +688,6 @@ export interface ProviderSummary {
   /** The upstream's own words, rendered as quoted untrusted text. */
   message?: string;
   checkedAt: number;
-  /** False for a record the daemon derives at every start. */
-  removable: boolean;
   hasKey: boolean;
   baseUrl?: string;
   /** The window every card of this provider takes when the provider
@@ -795,7 +791,6 @@ export interface AccountDevice {
   endpointId: string;
   kind: 'platform' | 'inference';
   name: string;
-  linkedAt: string;
 }
 
 /** `GET /account/directory`. */
@@ -973,14 +968,7 @@ export type StopReason =
   | 'no_result';
 
 export type AgentStop =
-  | 'end_turn'
-  | 'tool_calls'
-  | 'length'
-  | 'cancelled'
-  | 'error'
-  | 'refused'
-  | 'interrupted'
-  | 'budget';
+  'end_turn' | 'tool_calls' | 'length' | 'cancelled' | 'error' | 'refused' | 'interrupted';
 
 /** The limits of a session and its descendants, as the manifest declares
  *  them; a field that is absent is no cap. */
@@ -1362,8 +1350,6 @@ export interface HarnessView {
    *  and deferred, and the names the session's searches found. */
   deferred: { tokens: number; eager: number; deferred: number; found: string[] };
 }
-
-export type EntryType = Entry['type'];
 
 /** Whether an entry is a node of the branch tree. */
 export function isTreeEntry(entry: Entry): entry is Entry & { parent: string | null } {

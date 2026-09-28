@@ -219,7 +219,6 @@ describe('providers', () => {
       location: 'local',
       status: 'unreachable',
       message: 'connect ECONNREFUSED 127.0.0.1:7283',
-      removable: false,
       hasKey: false,
       baseUrl: 'http://127.0.0.1:7283',
     });
@@ -239,7 +238,6 @@ describe('providers', () => {
       label: 'Ollama',
       location: 'local',
       status: 'ready',
-      removable: false,
       hasKey: false,
       baseUrl: ollama.url,
     });
@@ -309,7 +307,6 @@ describe('providers', () => {
       label: 'Local Fake',
       location: 'local',
       status: 'ready',
-      removable: true,
       hasKey: false,
       baseUrl: local.openai,
       contextTokens: 8192,
@@ -597,7 +594,6 @@ describe('providers', () => {
       label: 'Moved',
       location: 'local',
       status: 'ready',
-      removable: true,
       hasKey: false,
       baseUrl: second.openai,
       contextTokens: 2048,

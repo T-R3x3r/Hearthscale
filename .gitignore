@@ -56,4 +56,3 @@ apps/desktop/resources/ui
 
 electron.vite.config.*.mjs
 apps/landing/docs/last-updated.json
-packages/app/app.schema.json

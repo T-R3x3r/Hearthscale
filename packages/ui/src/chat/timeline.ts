@@ -159,7 +159,6 @@ const LIVE_ROW = 'live-activity-row';
 const ENDINGS: Partial<Record<Extract<Entry, { type: 'agent.message' }>['stop'], string>> = {
   interrupted: 'Hearthscale stopped while this reply was being written.',
   length: 'The reply reached the model’s length limit.',
-  budget: 'This conversation used all it may spend.',
 };
 
 /** The prompt's text, its text parts one per line. */
