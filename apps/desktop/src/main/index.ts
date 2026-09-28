@@ -178,11 +178,7 @@ async function start(): Promise<void> {
   ipcMain.handle('hs:server:automatic', () => serverApp.getAutomatic());
   ipcMain.handle('hs:server:set-automatic', (_event, on: boolean) => serverApp.setAutomatic(on));
 
-  const daemon = new Daemon({
-    entry: join(HEARTHP, 'hearthp.mjs'),
-    dev: !app.isPackaged,
-    log: (line) => console.log(line),
-  });
+  const daemon = new Daemon({ entry: join(HEARTHP, 'hearthp.mjs'), dev: !app.isPackaged });
   protocol.handle('hs-asset', (request) =>
     daemon.assetResponse(new URL(request.url).hostname, request.headers.get('range')),
   );

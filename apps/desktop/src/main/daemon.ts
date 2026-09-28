@@ -4,10 +4,10 @@
  * process from the resources tree, on the Electron binary as Node, and
  * supervised. A crash is reported to every window as a state, and only a
  * person's Restart starts the child again. Each window holds one
- * attachment, registered here with the bootstrap token from the keychain;
- * after a restart a window's calls carry its old token first and register
- * again on `unauthorized`. The window's requests and its one event stream
- * go through this process, so the token never reaches a renderer.
+ * attachment, registered here with the bootstrap token from the keychain
+ * at every start and again when a call is answered `unauthorized`. The
+ * window's requests and its one event stream go through this process, so
+ * the token never reaches a renderer.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
@@ -20,8 +20,16 @@ import {
   SHUTDOWN_MS,
   type AttachedHello,
   type DiscoveryFile,
+  type Hello,
 } from '@hearthscale/contract';
-import { ClientError, connect, hello, register, type Client } from '@hearthscale/client';
+import {
+  ClientError,
+  connect,
+  hello,
+  register,
+  type Answer,
+  type Client,
+} from '@hearthscale/client';
 import { mediaTypeOf } from '../shared/file-types.ts';
 import { platformDataRoot } from './data-root.ts';
 import { LEADS_GROUP, killTree } from './kill-tree.ts';
@@ -87,6 +95,28 @@ async function readDiscovery(dataRoot: string): Promise<DiscoveryFile | null> {
   }
 }
 
+/** A call's answer as a page reads it, with the body as JSON and as text;
+ *  a refusal before any answer is answered the same way. */
+async function answerOf(call: Promise<Response>): Promise<Answer> {
+  let res: Response;
+  try {
+    res = await call;
+  } catch (e) {
+    if (e instanceof ClientError) {
+      return { status: e.status, body: { error: e.code, message: e.message }, text: '' };
+    }
+    throw e;
+  }
+  const text = await res.text();
+  let parsed: unknown = null;
+  try {
+    parsed = text ? JSON.parse(text) : null;
+  } catch {
+    parsed = null;
+  }
+  return { status: res.status, body: parsed, text };
+}
+
 export class Daemon {
   private state: DaemonState = { kind: 'starting' };
   private child: ChildProcess | null = null;
@@ -102,7 +132,6 @@ export class Daemon {
       entry: string;
       /** Whether a started child admits dev-links. */
       dev: boolean;
-      log(line: string): void;
     },
   ) {
     ipcMain.handle('hs:daemon:state', () => this.state);
@@ -144,15 +173,18 @@ export class Daemon {
     const discovery = await readDiscovery(dataRoot);
     if (discovery) {
       const url = `http://127.0.0.1:${discovery.port}`;
-      try {
-        const answer = await hello(url, AbortSignal.timeout(CALL_MS));
-        if (answer.instanceId === discovery.instanceId && answer.api === PLATFORM_API) {
-          this.options.log(`attached to the daemon on ${url}`);
-          await this.becomeRunning(url, answer.instanceId, false);
-          return;
+      // A port that answers nothing, or answers as another instance, leaves
+      // the file stale, and a start decides.
+      const answer = await hello(url, AbortSignal.timeout(CALL_MS)).catch(() => null);
+      if (answer?.instanceId === discovery.instanceId) {
+        if (answer.api !== PLATFORM_API) {
+          throw new Error(
+            `The platform on ${url} speaks API ${answer.api}; this client speaks API ${PLATFORM_API}.`,
+          );
         }
-      } catch {
-        // The port answered nothing; the file is stale and a start decides.
+        console.log(`attached to the daemon on ${url}`);
+        await this.becomeRunning(url, answer.instanceId, false);
+        return;
       }
     }
     await this.spawnChild(dataRoot);
@@ -180,7 +212,7 @@ export class Daemon {
       for (const line of chunk.toString('utf8').split(/\r?\n/)) {
         if (!line) continue;
         if (stream === 'stderr') lastError = line;
-        this.options.log(`hearthp: ${line}`);
+        console.log(`hearthp: ${line}`);
       }
     };
     child.stdout?.on('data', relay('stdout'));
@@ -192,7 +224,7 @@ export class Daemon {
       // Windows reports the exit status as an unsigned 32-bit value.
       const how = code === null ? `on signal ${signal}` : `with exit code ${code | 0}`;
       const reason = `The platform stopped ${how}${lastError ? `: ${lastError}` : '.'}`;
-      this.options.log(reason);
+      console.log(reason);
       this.setState({ kind: 'stopped', reason });
     });
     child.on('error', (e) => {
@@ -209,7 +241,7 @@ export class Daemon {
         try {
           const answer = await hello(url, AbortSignal.timeout(CALL_MS));
           if (answer.instanceId === discovery.instanceId) {
-            this.options.log(`started the daemon on ${url}`);
+            console.log(`started the daemon on ${url}`);
             await this.becomeRunning(url, answer.instanceId, true);
             return;
           }
@@ -225,16 +257,13 @@ export class Daemon {
     }
   }
 
-  /** A window that already holds an attachment keeps it: its next call
-   *  tries the old token and registers again on `unauthorized`. */
+  /** Registers every window: an attachment lives for one boot of the
+   *  daemon, so one held from before a restart is gone. */
   private async becomeRunning(url: string, instanceId: string, owned: boolean): Promise<void> {
     this.setState({ kind: 'running', url, instanceId, owned });
     for (const held of this.windows.values()) {
-      if (held.attachment) continue;
       held.attachment = await this.registerWindow(url).catch((e: unknown) => {
-        this.options.log(
-          `registering a window failed: ${e instanceof Error ? e.message : String(e)}`,
-        );
+        console.log(`registering a window failed: ${e instanceof Error ? e.message : String(e)}`);
         return null;
       });
     }
@@ -282,8 +311,8 @@ export class Daemon {
     contents.once('destroyed', () => this.windows.delete(contents.id));
   }
 
-  /** A client on one window's attachment, for an act the window's person
-   *  makes outside its renderer: the picker a realm asked for. */
+  /** A client on one window's attachment, for the calls made outside its
+   *  renderer: the folder picker a realm asked for, and the view hosts. */
   windowClient(contents: WebContents): Client | null {
     const held = this.windows.get(contents.id);
     if (this.state.kind !== 'running' || !held?.attachment) return null;
@@ -386,11 +415,10 @@ export class Daemon {
     const first = await call(token);
     if (first.status !== 401) return first;
     await first.body?.cancel();
-    // A guest's token ends with its window's attachment: the window
-    // registers again first, then the guest is minted a new one.
+    // A guest's token ends with its window's attachment and with any change
+    // of its app; the guest is minted a new one, and its window registers
+    // again only when the mint itself is refused.
     if (held) return call((await this.reregister(held, url)).token);
-    const owner = this.windows.get(guest!.owner);
-    if (owner && this.state.kind === 'running') await this.reregister(owner, url);
     return call(await this.mintRealm(guest!));
   }
 
@@ -411,24 +439,15 @@ export class Daemon {
   }
 
   /** One upload on a window's attachment: the bytes are the body. */
-  private async upload(sender: WebContents, path: string, bytes: Uint8Array, mediaType: string) {
-    let res: Response;
-    try {
-      res = await this.authorized(sender, 'POST', path, undefined, undefined, { bytes, mediaType });
-    } catch (e) {
-      if (e instanceof ClientError) {
-        return { status: e.status, body: { error: e.code, message: e.message }, text: '' };
-      }
-      throw e;
-    }
-    const text = await res.text();
-    let parsed: unknown = null;
-    try {
-      parsed = text ? JSON.parse(text) : null;
-    } catch {
-      parsed = null;
-    }
-    return { status: res.status, body: parsed, text };
+  private upload(
+    sender: WebContents,
+    path: string,
+    bytes: Uint8Array,
+    mediaType: string,
+  ): Promise<Answer> {
+    return answerOf(
+      this.authorized(sender, 'POST', path, undefined, undefined, { bytes, mediaType }),
+    );
   }
 
   /** A picture or a sound the person picked, read here and uploaded into
@@ -446,51 +465,40 @@ export class Daemon {
     }
     const bytes = new Uint8Array(await readFile(path));
     const target = `/assets?session=${encodeURIComponent(session)}&name=${encodeURIComponent(name)}`;
-    return this.upload(sender, target, bytes, mediaTypeOf(name));
+    return this.upload(sender, target, bytes, type);
   }
 
   /** The bytes of an asset, fetched on any window's attachment for the
    *  `hs-asset://` scheme a renderer draws pictures from. */
-  async assetResponse(id: string, range: string | null): Promise<Response> {
-    const held = [...this.windows.values()].find((h) => h.attachment);
-    if (this.state.kind !== 'running' || !held?.attachment) {
-      return new Response(null, { status: 503 });
-    }
-    return fetch(`${this.state.url}/assets/${encodeURIComponent(id)}`, {
-      headers: { authorization: `Bearer ${held.attachment.token}`, ...(range && { range }) },
-    });
+  assetResponse(id: string, range: string | null): Promise<Response> {
+    return this.rawOnWindow(`/assets/${encodeURIComponent(id)}`, range);
   }
 
   /** One file's bytes for the panel's preview, read with the window's
    *  attachment for the window's app. */
-  async fileResponse(path: string, app: string, range: string | null): Promise<Response> {
+  fileResponse(path: string, app: string, range: string | null): Promise<Response> {
+    return this.rawOnWindow(`/fs/raw?${new URLSearchParams({ path, app })}`, range);
+  }
+
+  /** One read answered as the daemon sent it, on the first window that
+   *  holds an attachment, for a scheme this process serves. */
+  private async rawOnWindow(path: string, range: string | null): Promise<Response> {
     const held = [...this.windows.values()].find((h) => h.attachment);
     if (this.state.kind !== 'running' || !held?.attachment) {
       return new Response(null, { status: 503 });
     }
-    const query = new URLSearchParams({ path, app });
-    return fetch(`${this.state.url}/fs/raw?${query}`, {
+    return fetch(`${this.state.url}${path}`, {
       headers: { authorization: `Bearer ${held.attachment.token}`, ...(range && { range }) },
     });
   }
 
-  private async request(sender: WebContents, method: string, path: string, body?: unknown) {
-    let res: Response;
-    try {
-      res = await this.authorized(sender, method, path, body);
-    } catch (e) {
-      if (e instanceof ClientError)
-        return { status: e.status, body: { error: e.code, message: e.message }, text: '' };
-      throw e;
-    }
-    const text = await res.text();
-    let parsed: unknown = null;
-    try {
-      parsed = text ? JSON.parse(text) : null;
-    } catch {
-      parsed = null;
-    }
-    return { status: res.status, body: parsed, text };
+  private request(
+    sender: WebContents,
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<Answer> {
+    return answerOf(this.authorized(sender, method, path, body));
   }
 
   /** Opens one streamed answer for a window and relays its bytes as IPC
@@ -576,17 +584,19 @@ export class Daemon {
     ).catch(() => null);
   }
 
-  /** `GET /hello` on a window's attachment, or null with no answer. */
-  private async attachedHello(): Promise<Partial<AttachedHello> | null> {
+  /** `GET /hello` on a window's attachment: the attached answer, or the
+   *  anonymous one once the daemon has ended the attachment; null with no
+   *  answer. */
+  private async attachedHello(): Promise<AttachedHello | Hello | null> {
     const answer = await this.call('GET', '/hello');
     if (!answer?.ok) return null;
-    return (await answer.json().catch(() => null)) as Partial<AttachedHello> | null;
+    return (await answer.json().catch(() => null)) as AttachedHello | Hello | null;
   }
 
-  /** The turns running now, or null when the daemon does not say. */
+  /** The turns running now, or null when no attachment answers. */
   async running(): Promise<number | null> {
     const answer = await this.attachedHello();
-    return Array.isArray(answer?.running) ? answer.running.length : null;
+    return answer && 'running' in answer ? answer.running.length : null;
   }
 
   /**
@@ -611,7 +621,7 @@ export class Daemon {
       });
       const asked = this.state.kind === 'running' && (await this.call('POST', '/shutdown'))?.ok;
       if (!asked) {
-        this.options.log('the platform did not take the shutdown; killing it');
+        console.log('the platform did not take the shutdown; killing it');
         await killTree(child);
         return;
       }
@@ -620,16 +630,16 @@ export class Daemon {
         while (!ended) {
           const answer = await this.attachedHello();
           if (ended) return;
-          // A `/hello` without `running` answers an attachment the daemon
-          // has ended, which it does once the drain is over.
-          if (answer) onDraining(answer.running?.length ?? 0);
+          // The anonymous answer comes once the daemon has ended the
+          // attachment, which it does once the drain is over.
+          if (answer) onDraining('running' in answer ? answer.running.length : 0);
           await sleep(DRAIN_POLL_MS);
         }
       })();
       const clean = await exited;
       ended = true;
       if (!clean) {
-        this.options.log(`the platform did not stop within ${SHUTDOWN_MS / 1000} s; killing it`);
+        console.log(`the platform did not stop within ${SHUTDOWN_MS / 1000} s; killing it`);
         await killTree(child);
       }
       return;

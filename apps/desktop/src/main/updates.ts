@@ -245,7 +245,7 @@ async function cached(info: UpdateInfo): Promise<boolean> {
 export interface UpdateHost {
   /** The window every transition is pushed to. */
   window: BrowserWindow;
-  /** The turns running now, or null when the platform does not say. */
+  /** The turns running now, or null when no attachment answers. */
   running(): Promise<number | null>;
   /** The one shutdown path. `onDraining` hears the count of turns still
    *  running as it falls; `after` runs once the drain and the teardown are
