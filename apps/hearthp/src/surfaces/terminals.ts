@@ -168,7 +168,10 @@ export function terminalRoutes(options: TerminalRoutesOptions): Hono<{ Variables
       throw new Refusal('invalid', `${cwd} is not a folder`);
     }
     const shell = await refusing('unavailable', shellPath);
-    if (caller.scope === 'realm' && terminals.holderOf(body.id) !== holder(c)) {
+    const holding = terminals.holderOf(body.id);
+    if (holding !== null && holding !== holder(c))
+      throw new Refusal('terminal.bound', 'This terminal is open in another window.');
+    if (caller.scope === 'realm' && holding === null) {
       const refusal = await pageOpens(body.app, cwd, shell);
       if (refusal) throw new Refusal('refused', refusal);
     }
@@ -181,6 +184,12 @@ export function terminalRoutes(options: TerminalRoutesOptions): Hono<{ Variables
       surface: holder(c),
     });
     if (!opened.ok) throw new Refusal('terminal.bound', 'This terminal is open in another window.');
+    // A new shell under an id takes none of the input a page left for the
+    // shell that id named before.
+    if (!existing) {
+      held.delete(body.id);
+      queues.delete(body.id);
+    }
     return c.json(opened.snapshot);
   });
 

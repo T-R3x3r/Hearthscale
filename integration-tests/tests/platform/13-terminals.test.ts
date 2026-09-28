@@ -721,6 +721,59 @@ describe('an app page opens a shell at its app level', () => {
     await assert.rejects(stat(join(cwd, 'leaked.txt')), 'the page typed nothing into the shell');
   });
 
+  test('a page that opens a shell another window holds is told so before any card', async () => {
+    await daemon.client.levels.set('page-app', 'manual');
+    const other = await secondWindow(daemon, true);
+    try {
+      const cwd = await folder(daemon, 'held');
+      await other.client.terminals.open({ id: 'p-held', app: 'page-app', cwd, cols: 80, rows: 24 });
+      const { client } = await page(daemon, 'page-app', 'guest-held');
+      await refusal(
+        client.terminals.open({ id: 'p-held', app: 'page-app', cwd, cols: 80, rows: 24 }),
+        409,
+        'terminal.bound',
+        'This terminal is open in another window.',
+      );
+      await noAsks(daemon);
+      await other.client.terminals.close('p-held');
+    } finally {
+      await other.release();
+      await daemon.client.levels.set('page-app', null);
+    }
+  });
+
+  test('a shell opened again under an id takes none of the input a page left for the shell before it', async () => {
+    await daemon.client.levels.set('page-app', 'skip');
+    const cwd = await folder(daemon, 'reopened');
+    const mark = await authoritySeq(daemon);
+    const other = await secondWindow(daemon, true);
+    try {
+      const left = connect({
+        url: daemon.url,
+        token: await other.client.tokens.realm('page-app', 'guest-left'),
+      });
+      await left.terminals.open({ id: 'p-again', app: 'page-app', cwd, cols: 80, rows: 24 });
+      await left.terminals.write('p-again', 'Set-Content -Path left.txt -Value ');
+      await other.client.detach(other.id);
+    } finally {
+      await other.release();
+    }
+    const { client } = await page(daemon, 'page-app', 'guest-again');
+    await client.terminals.open({ id: 'p-again', app: 'page-app', cwd, cols: 80, rows: 24 });
+    const tail = await Tail.open(daemon.client, 'p-again');
+    tails.push(tail);
+    await tail.waitText(`PS ${cwd}>`);
+    await client.terminals.write('p-again', 'Set-Content -Path again.txt -Value fresh\r');
+    assert.equal(await fileLine(join(cwd, 'again.txt')), 'fresh\r\n');
+    const lines = (await authorityAfter(daemon, mark)).filter((e) => e.type === 'terminal.line');
+    assert.deepEqual(
+      lines.map((e) => e.type === 'terminal.line' && [e.terminal, e.line]),
+      [['p-again', 'Set-Content -Path again.txt -Value fresh']],
+    );
+    await daemon.client.terminals.close('p-again');
+    await daemon.client.levels.set('page-app', null);
+  });
+
   test('at Supervised the open asks with the folder and the shell, and a no keeps the shell closed', async () => {
     await daemon.client.levels.set('page-app', 'manual');
     const { client } = await page(daemon, 'page-app');

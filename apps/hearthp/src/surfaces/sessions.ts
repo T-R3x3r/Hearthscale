@@ -403,7 +403,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
       throw new Refusal('invalid', 'the event is user.message, user.interrupt or user.budget');
     const parts = checkParts(event.parts, id, options.assets);
     await checkNamed(id, parts);
-    const agent = apps.agentOf(summary.app);
+    const agent = apps.agentOf(summary.app, summary.agent);
     if (typeof agent === 'string') throw new Refusal('refused', agent);
     if ((await freeBytes(options.dataRoot)) < STORAGE_FLOOR_BYTES) {
       throw new Refusal('storage.full', 'the disk is below the 500 MB free-space floor');
