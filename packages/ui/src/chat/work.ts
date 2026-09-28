@@ -5,13 +5,14 @@
  * fold into the one record the transcript draws. A call a tool body or a
  * view made is a record under the call it ran under.
  */
-import type {
-  CellOutcome,
-  Content,
-  DecisionBy,
-  Entry,
-  Session,
-  Structured,
+import {
+  compactedView,
+  type CellOutcome,
+  type Content,
+  type DecisionBy,
+  type Entry,
+  type Session,
+  type Structured,
 } from '@hearthscale/contract';
 
 export type WorkStatus =
@@ -57,7 +58,8 @@ export interface WorkEntry {
    *  command's. */
   cell?: number;
   process?: number;
-  /** Compaction replaced the output in the model's view. */
+  /** Tier 1 of compaction shows the output to the model as a
+   *  placeholder; a folded span has the fold's card instead. */
   cleared: boolean;
   /** The calls made while this one ran, in the order they were made. */
   nested: WorkEntry[];
@@ -72,12 +74,6 @@ interface WorkLive {
   /** The session's helpers, by the call that started each. */
   children: ReadonlyMap<string, Session>;
 }
-
-/** The floor of tier 1 of compaction: a result at or before the
- *  watermark, outside the newest rounds and longer than this, is marked
- *  cleared. A read the daemon clears because a later read or write of the
- *  same path made it obsolete is not marked. */
-const CLEAR_CHARS = 1_000;
 
 /** The kinds a media row draws; any other asset stays named in the
  *  output text. */
@@ -150,21 +146,16 @@ function resultText(content: Content[]): string {
     .join('\n');
 }
 
+/** The calls whose results the model sees as placeholders, under the
+ *  log's newest fold and clearing watermark, as the daemon projects them. */
 function clearedCalls(path: Entry[], all: Entry[]): Set<string> {
-  const out = new Set<string>();
+  let fold: Extract<Entry, { type: 'compaction.folded' }> | null = null;
   let cleared: Extract<Entry, { type: 'compaction.cleared' }> | null = null;
-  for (const entry of all) if (entry.type === 'compaction.cleared') cleared = entry;
-  if (!cleared) return out;
-  const watermark = path.find((e) => e.id === cleared.watermark)?.seq ?? Number.MAX_SAFE_INTEGER;
-  const totalRounds = path.filter((e) => e.type === 'agent.message').length;
-  const keepFrom = Math.max(0, totalRounds - cleared.rounds);
-  let round = 0;
-  for (const entry of path) {
-    if (entry.type === 'agent.message') round += 1;
-    if (entry.type !== 'tool.result' || entry.seq > watermark || round >= keepFrom) continue;
-    if (resultText(entry.content).length > CLEAR_CHARS) out.add(entry.callId);
+  for (const entry of all) {
+    if (entry.type === 'compaction.folded') fold = entry;
+    if (entry.type === 'compaction.cleared') cleared = entry;
   }
-  return out;
+  return compactedView(path, fold, cleared).cleared;
 }
 
 function parsed(text: string): Record<string, unknown> {
