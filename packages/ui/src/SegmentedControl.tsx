@@ -1,9 +1,3 @@
-/**
- * One choice of a few, every option in sight: a radio group drawn as one
- * control, the chosen option on a glass plate. The arrow keys move the
- * choice. Its whole look is `.hs-segmented` in the stylesheet.
- * @category Forms
- */
 import { useRef } from 'react';
 
 export interface SegmentedControlProps<T extends string> {
@@ -15,6 +9,12 @@ export interface SegmentedControlProps<T extends string> {
   disabled?: boolean;
 }
 
+/**
+ * One choice of a few, every option in sight: a radio group drawn as one
+ * control, the chosen option on a glass plate. The arrow keys move the
+ * choice. Its whole look is `.hs-segmented` in the stylesheet.
+ * @category Forms
+ */
 export function SegmentedControl<T extends string>({
   value,
   options,
