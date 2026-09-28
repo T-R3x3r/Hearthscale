@@ -102,7 +102,7 @@ export function cardsOf(
 
 type ResidencyFrame = Extract<ControlEvent, { type: 'model/residency' }>;
 
-/** A Server that speaks another major of the contract, in its words. */
+/** A Server that speaks another major of the contract. */
 export class ContractRefused extends Error {
   constructor(message: string) {
     super(message);
@@ -110,8 +110,10 @@ export class ContractRefused extends Error {
   }
 }
 
-/** `POST /hello`: throws `ContractRefused` when the Server says this
- *  computer is outdated or states another major. */
+/** `POST /hello`: throws `ContractRefused` when the Server calls this
+ *  computer outdated or states another major. The refusal is worded
+ *  here: the Server's own sentence always tells the requester to update,
+ *  also when the Server is the older side. */
 export async function hello(endpoint: Endpoint): Promise<void> {
   const request: HelloRequest = { contractVersion: CONTRACT_VERSION };
   const res = await send(endpoint, '/hello', {
@@ -121,9 +123,8 @@ export async function hello(endpoint: Endpoint): Promise<void> {
   });
   if (!res.ok) throw new Error(`the engine answered HTTP ${res.status}`);
   const answer = (await res.json()) as HelloResponse;
-  if (answer.outdated) throw new ContractRefused(answer.outdated);
   const major = (version: string) => version.split('.')[0];
-  if (major(answer.contractVersion) !== major(CONTRACT_VERSION)) {
+  if (answer.outdated || major(answer.contractVersion) !== major(CONTRACT_VERSION)) {
     throw new ContractRefused(
       `The Server speaks contract ${answer.contractVersion} and this computer speaks ${CONTRACT_VERSION}. Update the older of the two.`,
     );
