@@ -6,7 +6,8 @@
  * and the interface's marks stay as they were.
  */
 import type { CSSProperties } from 'react';
-import { iconStore, remixGlyph } from './shell-icons.js';
+import type { ChatIconRole } from '@hearthscale/contract';
+import { iconStore, remixGlyph, type RemixGlyph } from './shell-icons.js';
 
 const chat = iconStore();
 
@@ -14,9 +15,9 @@ const chat = iconStore();
  *  null returns to the built-in marks alone. */
 export const setChatIconSet = chat.set;
 
-const mark = (role: string, name: string) => remixGlyph(chat, role, name);
+const mark = (role: ChatIconRole, name: string) => remixGlyph(chat, role, name);
 
-const ICONS = {
+const ICONS: Record<ChatIconRole, RemixGlyph> = {
   back: mark('back', 'arrow-left-line'),
   brain: mark('brain', 'brain-line'),
   camera: mark('camera', 'camera-line'),
@@ -47,18 +48,13 @@ const ICONS = {
   view: mark('view', 'layout-2-line'),
 };
 
-export type ChatIconName = keyof typeof ICONS;
-
-/** The transcript's role names, in the order an app schema lists them. */
-export const CHAT_ICON_NAMES = Object.keys(ICONS) as ChatIconName[];
-
 /** One activity mark by name. @category Chat */
 export function ChatIcon({
   name,
   size = 16,
   style,
 }: {
-  name: ChatIconName;
+  name: ChatIconRole;
   size?: number;
   style?: CSSProperties;
 }) {
