@@ -194,6 +194,12 @@ function DescriptionNote({ asset }: { asset: string }) {
 const BLOCK =
   /<review_comment file="([^"]*)" range="([^"]*)"[^>]*>[\s\S]*?<\/review_comment>|<terminal_selection shell="([^"]*)">\n([\s\S]*?)\n<\/terminal_selection>/g;
 
+/** A prompt's text parted into the blocks it carries and the person's own
+ *  words. */
+export function promptPieces(text: string): { blocks: string[]; words: string } {
+  return { blocks: text.match(BLOCK) ?? [], words: text.replace(BLOCK, '').trim() };
+}
+
 type Piece = { text: string } | { chip: ReactNode; key: string };
 
 type Token = { text: string; part: Extract<UserPart, { kind: 'file' | 'skill' }> };

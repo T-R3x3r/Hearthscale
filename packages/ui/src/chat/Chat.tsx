@@ -46,7 +46,7 @@ import {
 import { ChatComposer, type ChatComposerHandle } from './ChatComposer.js';
 import type { MarkdownLinks } from './markdown.js';
 import { MediaRow, playAsset } from './Media.js';
-import { AnswerActions, AssistantRow, QueuedRow, UserRow } from './Messages.js';
+import { AnswerActions, AssistantRow, promptPieces, QueuedRow, UserRow } from './Messages.js';
 import type { ShelfItem } from './shelf.js';
 import {
   ChatRuntimeContext,
@@ -822,20 +822,21 @@ export function Chat(props: ChatProps) {
     [path],
   );
 
-  /** Rewinds the branch to a prompt's parent and posts `text` there with
-   *  the files the prompt carried. The prompt's own reply is always
-   *  replaced; anything the branch held after that reply needs the
-   *  confirmation once. */
-  const rewindTo = async (id: string, text: string, force: boolean) => {
+  /** Rewinds the branch to a prompt's parent and posts `words` there with
+   *  the blocks and the files the prompt carried. The prompt's own reply
+   *  is always replaced; anything the branch held after that reply needs
+   *  the confirmation once. */
+  const rewindTo = async (id: string, words: string, force: boolean) => {
     if (!sessionId) return;
     const at = prompts.findIndex((p) => p.id === id);
     const target = prompts[at];
     if (!target) return;
     const hidden = prompts.length - at - 1;
     if (hidden > 0 && !force) {
-      setConfirm({ id, text, hidden });
+      setConfirm({ id, text: words, hidden });
       return;
     }
+    const text = [...promptPieces(promptText(target)).blocks, words].filter(Boolean).join('\n\n');
     setConfirm(null);
     setEditing(null);
     setFailure(null);
@@ -881,7 +882,10 @@ export function Chat(props: ChatProps) {
   };
 
   const empty = rows.length === 0 && pending === null && live === null;
-  const promptTexts = useMemo(() => prompts.map(promptText).filter(Boolean), [prompts]);
+  const promptTexts = useMemo(
+    () => prompts.map((p) => promptPieces(promptText(p)).words).filter(Boolean),
+    [prompts],
+  );
   const lastAnswer = useMemo(() => {
     for (let i = path.length - 1; i >= 0; i--) {
       const entry = path[i]!;
@@ -910,7 +914,9 @@ export function Chat(props: ChatProps) {
         const file = prompt.parts.find((p) => p.kind === 'asset');
         return {
           id: prompt.id,
-          prompt: previewText(promptText(prompt)) || (file?.kind === 'asset' ? file.name : ''),
+          prompt:
+            previewText(promptPieces(promptText(prompt)).words) ||
+            (file?.kind === 'asset' ? file.name : ''),
           reply: previewText(reply),
         };
       }),
@@ -958,13 +964,15 @@ export function Chat(props: ChatProps) {
               editing={editing?.id === row.id ? editing.text : null}
               onEditChange={(text) => setEditing({ id: row.id, text })}
               onEditSubmit={() => {
-                const files = row.entry?.parts.some((p) => p.kind !== 'text') ?? false;
-                if (editing && (editing.text.trim() || files))
+                const carried =
+                  (row.entry?.parts.some((p) => p.kind !== 'text') ?? false) ||
+                  promptPieces(row.text).blocks.length > 0;
+                if (editing && (editing.text.trim() || carried))
                   void rewindTo(row.id, editing.text, false);
               }}
               onEditCancel={() => setEditing(null)}
-              onEdit={() => setEditing({ id: row.id, text: row.text })}
-              onRegenerate={() => void rewindTo(row.id, row.text, false)}
+              onEdit={() => setEditing({ id: row.id, text: promptPieces(row.text).words })}
+              onRegenerate={() => void rewindTo(row.id, promptPieces(row.text).words, false)}
               pager={
                 siblings.length > 1 && at >= 0
                   ? {
