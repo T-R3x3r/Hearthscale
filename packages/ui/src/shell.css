@@ -6298,6 +6298,10 @@ span.hs-chip[data-tone]:hover {
   padding-top: 4px;
   padding-bottom: 0;
 }
+/* A group's presses belong to its list, so no line parts them from it. */
+.hs-settings-group .hs-setrow + .hs-settings-actions {
+  border-top: 0;
+}
 .hs-settings-actions {
   display: flex;
   align-items: center;
