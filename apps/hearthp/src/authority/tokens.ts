@@ -6,8 +6,9 @@
  * closes, so a dropped connection reopens with the same token and keeps
  * its id; after the grace, a detach or a restart, it has ended and its
  * token answers `unauthorized`. A realm token is minted for one app's
- * guest inside one window, bound to that attachment and to the guest's
- * instance, and ends with the attachment or the app.
+ * guest inside one window, names the guest instance the window gave, is
+ * bound to that window's attachment, and ends with the attachment or the
+ * app.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { SurfaceAttachment } from '@hearthscale/contract';
@@ -202,16 +203,15 @@ export class Attachments {
 
   /** Ends one attachment: its token and its realms' answer
    *  `unauthorized` from now. */
-  end(id: string, reason: DetachReason): boolean {
+  end(id: string, reason: DetachReason): void {
     const live = this.byId.get(id);
-    if (!live) return false;
+    if (!live) return;
     if (live.grace) clearTimeout(live.grace);
     this.byId.delete(id);
     this.byToken.delete(live.token);
     for (const token of [...live.realms]) this.endRealm(token);
     for (const instance of [...live.views]) this.endView(instance);
     this.onEnded(live.attachment, reason);
-    return true;
   }
 
   /** Every attachment ends with the boot. */

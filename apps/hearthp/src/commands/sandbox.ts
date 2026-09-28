@@ -13,7 +13,7 @@ import { platformService } from '../boot/secrets.ts';
 import { Fence } from '../env/fence.ts';
 import { setupWindowsSandbox } from '../env/fence-windows.ts';
 import { denyReadRoots } from '../tools/deny-read.ts';
-import { attach } from './daemon.ts';
+import { withDaemon } from './daemon.ts';
 
 export async function sandbox(dataRoot: string, verb: string | undefined): Promise<void> {
   if (verb === 'setup') {
@@ -28,12 +28,7 @@ export async function sandbox(dataRoot: string, verb: string | undefined): Promi
   const running = await readDiscovery(dataRoot);
   let report;
   if (running) {
-    const attached = await attach(dataRoot);
-    try {
-      report = (await attached.client.hello()).sandbox;
-    } finally {
-      await attached.detach();
-    }
+    report = await withDaemon(dataRoot, async ({ client }) => (await client.hello()).sandbox);
   } else {
     // With no daemon up, a listener of the command's own answers the port
     // try in the platform's place, so the try reaches something outside

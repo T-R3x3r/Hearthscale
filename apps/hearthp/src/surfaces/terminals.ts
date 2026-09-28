@@ -21,7 +21,7 @@ import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { GrantStore } from '../authority/grants.ts';
 import type { LevelStore } from '../authority/levels.ts';
 import type { AuthorityLog } from '../authority/log.ts';
-import { Refusal, ownApp, scoped, type Variables } from '../authority/principals.ts';
+import { Refusal, ownApp, refusing, scoped, type Variables } from '../authority/principals.ts';
 import type { Asks } from '../consent/asks.ts';
 import { judge } from '../consent/judge.ts';
 import { reviewRuns, unreviewed } from '../consent/ladder.ts';
@@ -56,7 +56,7 @@ export function terminalRoutes(options: TerminalRoutesOptions): Hono<{ Variables
   const queues = new Map<string, Promise<unknown>>();
 
   const holder = (c: { get(key: 'caller'): Variables['caller'] }): string =>
-    c.get('caller').attachment!.id;
+    c.get('caller').attachment.id;
 
   const bound = (c: { get(key: 'caller'): Variables['caller'] }, id: string): void => {
     const snapshot = terminals.snapshot(id);
@@ -167,13 +167,11 @@ export function terminalRoutes(options: TerminalRoutesOptions): Hono<{ Variables
     ) {
       throw new Refusal('invalid', `${cwd} is not a folder`);
     }
-    let shell: string;
-    try {
-      shell = shellPath();
-    } catch (e) {
-      throw new Refusal('unavailable', e instanceof Error ? e.message : String(e));
-    }
-    if (caller.scope === 'realm' && terminals.holderOf(body.id) !== holder(c)) {
+    const shell = await refusing('unavailable', shellPath);
+    const holding = terminals.holderOf(body.id);
+    if (holding !== null && holding !== holder(c))
+      throw new Refusal('terminal.bound', 'This terminal is open in another window.');
+    if (caller.scope === 'realm' && holding === null) {
       const refusal = await pageOpens(body.app, cwd, shell);
       if (refusal) throw new Refusal('refused', refusal);
     }
@@ -186,6 +184,12 @@ export function terminalRoutes(options: TerminalRoutesOptions): Hono<{ Variables
       surface: holder(c),
     });
     if (!opened.ok) throw new Refusal('terminal.bound', 'This terminal is open in another window.');
+    // A new shell under an id takes none of the input a page left for the
+    // shell that id named before.
+    if (!existing) {
+      held.delete(body.id);
+      queues.delete(body.id);
+    }
     return c.json(opened.snapshot);
   });
 
@@ -252,7 +256,7 @@ export function terminalRoutes(options: TerminalRoutesOptions): Hono<{ Variables
         throw new Refusal('refused', 'the shell has ended');
       return c.json({ ok: true });
     }
-    const appId = caller.realm!.app;
+    const appId = caller.realm.app;
     const cwd = terminals.snapshot(id)!.cwd;
     const data = body.data;
     const turn = (queues.get(id) ?? Promise.resolve()).then(async () => {

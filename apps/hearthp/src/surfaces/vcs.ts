@@ -6,7 +6,7 @@
 import { resolve } from 'node:path';
 import { Hono } from 'hono';
 import type { VcsDiffQuery } from '@hearthscale/contract';
-import { Refusal, scoped, type Variables } from '../authority/principals.ts';
+import { Refusal, refusing, scoped, type Variables } from '../authority/principals.ts';
 import { Reach } from '../consent/reach.ts';
 import { diffOf, refsOf, repoAt } from '../env/vcs.ts';
 
@@ -34,20 +34,12 @@ export function vcsRoutes(reach: Reach): Hono<{ Variables: Variables }> {
 
   app.get('/repo', async (c) => {
     const path = folder(c, 'path');
-    try {
-      return c.json(await repoAt(path, c.req.raw.signal));
-    } catch (e) {
-      throw new Refusal('invalid', e instanceof Error ? e.message : String(e));
-    }
+    return c.json(await refusing('invalid', () => repoAt(path, c.req.raw.signal)));
   });
 
   app.get('/refs', async (c) => {
     const root = folder(c, 'root');
-    try {
-      return c.json(await refsOf(root, c.req.raw.signal));
-    } catch (e) {
-      throw new Refusal('invalid', e instanceof Error ? e.message : String(e));
-    }
+    return c.json(await refusing('invalid', () => refsOf(root, c.req.raw.signal)));
   });
 
   app.get('/diff', async (c) => {
@@ -67,11 +59,7 @@ export function vcsRoutes(reach: Reach): Hono<{ Variables: Variables }> {
       ...(base && { base }),
       paths: (c.req.queries('paths') ?? []).filter((p) => !p.startsWith('-')),
     };
-    try {
-      return c.json(await diffOf(query, c.req.raw.signal));
-    } catch (e) {
-      throw new Refusal('invalid', e instanceof Error ? e.message : String(e));
-    }
+    return c.json(await refusing('invalid', () => diffOf(query, c.req.raw.signal)));
   });
 
   return app;

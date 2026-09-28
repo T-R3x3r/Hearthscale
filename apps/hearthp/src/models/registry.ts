@@ -11,7 +11,7 @@
  */
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { CONTRACT_VERSION, LOOPBACK_PORT, MODEL_KINDS } from '@hearthscale/contract';
+import { CONTRACT_VERSION, LOOPBACK_PORT, ROLE_KINDS } from '@hearthscale/contract';
 import type {
   AgentDefinition,
   AppCards,
@@ -239,7 +239,7 @@ export class ModelRegistry {
       roles: { ...this.file.roles },
       apps: structuredClone(this.file.apps),
       effective: Object.fromEntries(
-        [...MODEL_KINDS, 'utility' as const].map((kind) => [kind, this.effective(kind)]),
+        ROLE_KINDS.map((kind) => [kind, this.effective(kind)]),
       ) as ModelsAnswer['effective'],
     };
   }

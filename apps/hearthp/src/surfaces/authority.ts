@@ -1,10 +1,12 @@
 /**
  * The authority routes: the open asks and their answers, the grants, the
  * levels, and the elevated sandbox setup. Every write here creates or
- * widens authority, so every route is surface scope.
+ * widens authority, so every route is surface scope but the list of
+ * grants, which a realm reads for its own app.
  */
 import { Hono } from 'hono';
 import {
+  PERMISSION_LEVEL_LABELS,
   RIGHTS,
   principalWords,
   type Grant,
@@ -14,11 +16,10 @@ import {
 } from '@hearthscale/contract';
 import type { AuthorityLog } from '../authority/log.ts';
 import type { GrantStore } from '../authority/grants.ts';
-import { LEVEL_LABELS, isPermissionLevel, type LevelStore } from '../authority/levels.ts';
-import { Refusal, scoped, type Variables } from '../authority/principals.ts';
+import { isPermissionLevel, type LevelStore } from '../authority/levels.ts';
+import { Refusal, refusing, scoped, type Variables } from '../authority/principals.ts';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { Asks } from '../consent/asks.ts';
-import type { Fence } from '../env/fence.ts';
 import { setupWindowsSandbox } from '../env/fence-windows.ts';
 import type { ModelRegistry } from '../models/registry.ts';
 import type { EventBus } from '../session/bus.ts';
@@ -29,7 +30,6 @@ export interface AuthorityRoutesOptions {
   levels: LevelStore;
   authority: AuthorityLog;
   bus: EventBus;
-  fence: Fence | null;
   models: ModelRegistry;
   catalogue: AppCatalogue;
 }
@@ -56,7 +56,7 @@ export function authorityRoutes(options: AuthorityRoutesOptions): Hono<{ Variabl
     const all = grants.list();
     return c.json(
       caller.scope === 'realm'
-        ? all.filter((g) => g.principal.kind === 'app' && g.principal.id === caller.realm!.app)
+        ? all.filter((g) => g.principal.kind === 'app' && g.principal.id === caller.realm.app)
         : all,
     );
   });
@@ -156,22 +156,18 @@ export function authorityRoutes(options: AuthorityRoutesOptions): Hono<{ Variabl
       throw new Refusal('invalid', 'level is manual, auto, skip, bypass, or null for an app');
     const appId = typeof body.app === 'string' ? body.app : undefined;
     const level = body.level as Parameters<LevelStore['set']>[1];
-    if (level === null && appId === undefined)
-      throw new Refusal('invalid', 'the global level cannot be cleared');
-    if (level === 'bypass' && appId === undefined)
-      throw new Refusal('invalid', 'Bypass all permissions is set for one app only');
     if (appId !== undefined && level !== null) {
       const manifest = catalogue.manifest(appId);
       if (!manifest) throw new Refusal('not-found', `no app "${appId}"`);
       if (!manifest.agent)
         throw new Refusal('refused', `${manifest.name} has no agent, so it has no level`);
     }
-    await levels.set(appId, level);
+    await refusing('invalid', () => levels.set(appId, level));
     await authority.append(c.get('caller').principal, {
       type: 'level.set',
       ...(appId && { app: appId }),
       level,
-      label: level === null ? 'Follow the global level' : LEVEL_LABELS[level],
+      label: level === null ? 'Follow the global level' : PERMISSION_LEVEL_LABELS[level],
     });
     bus.emit({ type: 'level.changed' });
     return c.json(state());

@@ -5,7 +5,12 @@
  * one problem a data root can have on its own.
  */
 import { join } from 'node:path';
-import { MODEL_KINDS, type HealthStatus } from '@hearthscale/contract';
+import {
+  LOOPBACK_PORT,
+  ROLE_KINDS,
+  type HealthStatus,
+  type InferenceError,
+} from '@hearthscale/contract';
 import { readInferenceToken } from '../models/hearthd.ts';
 import { inferenceDataRoot } from '../boot/paths.ts';
 import { withDaemon } from './daemon.ts';
@@ -44,7 +49,7 @@ export async function doctor(dataRoot: string): Promise<void> {
           (provider.message ? `, ${provider.message}` : ''),
       );
     }
-    for (const kind of [...MODEL_KINDS, 'utility' as const]) {
+    for (const kind of ROLE_KINDS) {
       console.log(`${kind}: ${choiceWords(models, kind)}`);
     }
     await engineLine(dataRoot);
@@ -61,9 +66,17 @@ async function engineLine(dataRoot: string): Promise<void> {
   const root = inferenceDataRoot(dataRoot);
   const log = join(root, 'logs', 'hearthd.log');
   try {
-    const res = await fetch('http://127.0.0.1:7283/control/health', {
+    const res = await fetch(`http://127.0.0.1:${LOOPBACK_PORT}/control/health`, {
       headers: { authorization: `Bearer ${await readInferenceToken(root)}` },
     });
+    if (!res.ok) {
+      const body = (await res.json().catch(() => null)) as InferenceError | null;
+      const said = body?.error?.message;
+      console.log(
+        `engine hearthd answered HTTP ${res.status}${said ? `: ${said}` : ''}; log ${log}`,
+      );
+      return;
+    }
     const health = (await res.json()) as HealthStatus;
     const engines = health.engines
       .map((e) => `${e.name} ${e.version} ${e.state}${e.reason ? ` (${e.reason})` : ''}`)

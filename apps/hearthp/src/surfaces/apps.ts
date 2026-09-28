@@ -10,12 +10,11 @@ import type { AppCatalogue } from '../apps/catalogue.ts';
 import { storeGet, storeSet } from '../apps/channel.ts';
 import type { HostSupervisor } from '../apps/hosts.ts';
 import type { AuthorityLog } from '../authority/log.ts';
-import { Refusal, ownApp, scoped, type Variables } from '../authority/principals.ts';
+import { Refusal, ownApp, refusing, scoped, type Variables } from '../authority/principals.ts';
 import type { Attachments } from '../authority/tokens.ts';
 import type { Asks } from '../consent/asks.ts';
 import type { EnvironmentProvider } from '../env/provider.ts';
 import type { Dispatcher, Invocation } from '../harness/dispatch.ts';
-import type { EventBus } from '../session/bus.ts';
 import { shortId } from '../session/store/ids.ts';
 
 export interface AppRoutesOptions {
@@ -25,7 +24,6 @@ export interface AppRoutesOptions {
   asks: Asks;
   attachments: Attachments;
   authority: AuthorityLog;
-  bus: EventBus;
   dispatcher: Dispatcher;
   appDataDir: string;
 }
@@ -41,24 +39,21 @@ export function appRoutes(options: AppRoutesOptions): Hono<{ Variables: Variable
     if (!record) throw new Refusal('not-found', `no app "${id}"`);
     return record;
   };
-  const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
   app.get('/', scoped('surface', 'realm'), (c) => {
     const caller = c.get('caller');
     const records = apps.records();
     return c.json(
-      caller.scope === 'realm' ? records.filter((r) => r.id === caller.realm!.app) : records,
+      caller.scope === 'realm' ? records.filter((r) => r.id === caller.realm.app) : records,
     );
   });
 
   app.get('/leftover', scoped('surface'), async (c) => c.json(await apps.leftovers()));
 
   app.delete('/leftover/:id', scoped('surface'), async (c) => {
-    try {
-      await apps.removeLeftover(c.req.param('id'), c.get('caller').principal);
-    } catch (e) {
-      throw new Refusal('refused', words(e));
-    }
+    await refusing('refused', () =>
+      apps.removeLeftover(c.req.param('id'), c.get('caller').principal),
+    );
     return c.json({ removed: true });
   });
 
@@ -66,27 +61,22 @@ export function appRoutes(options: AppRoutesOptions): Hono<{ Variables: Variable
   // raises the `app.dev` card, answered on any window or by the command
   // itself; a path linked before links again without one.
   app.post('/dev', scoped('surface'), async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { path?: unknown };
-    if (typeof body.path !== 'string' || !body.path.trim())
-      throw new Refusal('invalid', 'path is required');
+    const { path } = (await c.req.json().catch(() => ({}))) as { path?: unknown };
+    if (typeof path !== 'string' || !path.trim()) throw new Refusal('invalid', 'path is required');
     const by: PrincipalRef = c.get('caller').principal;
-    const refusal = await apps.devRefusal(body.path);
+    const refusal = await apps.devRefusal(path);
     if (refusal) throw new Refusal('refused', refusal);
-    if (!apps.devLinked(body.path)) {
+    if (!apps.devLinked(path)) {
       const resolution = await options.asks.askOutside({
         kind: 'app.dev',
         principal: { kind: 'core' },
         chain: [],
-        facts: { path: body.path },
+        facts: { path },
         options: [{ id: 'yes', label: 'Link it' }],
       });
       if (!resolution.allow) throw new Refusal('refused', 'the dev-link was not allowed');
     }
-    try {
-      return c.json(await apps.devLink(body.path, by), 201);
-    } catch (e) {
-      throw new Refusal('refused', words(e));
-    }
+    return c.json(await refusing('refused', () => apps.devLink(path, by)), 201);
   });
 
   app.get('/:id', scoped('surface', 'realm'), (c) => {
@@ -113,11 +103,7 @@ export function appRoutes(options: AppRoutesOptions): Hono<{ Variables: Variable
   app.post('/:id/enable', scoped('surface'), async (c) => {
     const id = c.req.param('id');
     recordOr404(id);
-    try {
-      return c.json(await apps.enable(id, c.get('caller').principal));
-    } catch (e) {
-      throw new Refusal('refused', words(e));
-    }
+    return c.json(await refusing('refused', () => apps.enable(id, c.get('caller').principal)));
   });
 
   app.post('/:id/disable', scoped('surface'), async (c) => {
@@ -129,14 +115,17 @@ export function appRoutes(options: AppRoutesOptions): Hono<{ Variables: Variable
   app.patch('/:id/attach', scoped('surface'), async (c) => {
     const id = c.req.param('id');
     recordOr404(id);
-    const body = (await c.req.json().catch(() => ({}))) as { app?: unknown; attached?: unknown };
-    if (typeof body.app !== 'string' || typeof body.attached !== 'boolean')
+    const { app: appId, attached } = (await c.req.json().catch(() => ({}))) as {
+      app?: unknown;
+      attached?: unknown;
+    };
+    if (typeof appId !== 'string' || typeof attached !== 'boolean')
       throw new Refusal('invalid', 'app is an app id and attached is true or false');
-    try {
-      return c.json(await apps.setAttached(id, body.app, body.attached, c.get('caller').principal));
-    } catch (e) {
-      throw new Refusal('refused', words(e));
-    }
+    return c.json(
+      await refusing('refused', () =>
+        apps.setAttached(id, appId, attached, c.get('caller').principal),
+      ),
+    );
   });
 
   app.post('/:id/revoke', scoped('surface'), async (c) => {
@@ -149,11 +138,7 @@ export function appRoutes(options: AppRoutesOptions): Hono<{ Variables: Variable
   app.delete('/:id', scoped('surface'), async (c) => {
     const id = c.req.param('id');
     recordOr404(id);
-    try {
-      await apps.remove(id, c.get('caller').principal);
-    } catch (e) {
-      throw new Refusal('refused', words(e));
-    }
+    await refusing('refused', () => apps.remove(id, c.get('caller').principal));
     return c.json({ removed: true });
   });
 
@@ -177,14 +162,12 @@ export function appRoutes(options: AppRoutesOptions): Hono<{ Variables: Variable
       session: null,
       signal: new AbortController().signal,
     };
-    try {
-      const value = await options.dispatcher.hold(invocation, [principal], (context) =>
+    const value = await refusing('refused', () =>
+      options.dispatcher.hold(invocation, [principal], (context) =>
         hosts.invoke(id, body.method as string, body.params ?? null, context, invocation.signal),
-      );
-      return c.json({ value: value ?? null });
-    } catch (e) {
-      throw new Refusal('refused', words(e));
-    }
+      ),
+    );
+    return c.json({ value: value ?? null });
   });
 
   app.get('/:id/store/:key', scoped('realm'), async (c) => {
@@ -210,8 +193,8 @@ export function appRoutes(options: AppRoutesOptions): Hono<{ Variables: Variable
   return app;
 }
 
-/** `POST /tokens`: a realm token bound to the calling attachment and to
- *  the guest instance the window named. The app must be runnable, and the
+/** `POST /tokens`: a realm token bound to the calling attachment, for the
+ *  guest instance the window names. The app must be runnable, and the
  *  host it belongs to stays up while the token lives. */
 export function tokenRoutes(options: AppRoutesOptions): Hono<{ Variables: Variables }> {
   const app = new Hono<{ Variables: Variables }>();
@@ -224,7 +207,7 @@ export function tokenRoutes(options: AppRoutesOptions): Hono<{ Variables: Variab
     const refused = options.apps.runnable(body.app);
     if (refused) throw new Refusal('refused', refused);
     const caller = c.get('caller');
-    const realm = options.attachments.mintRealm(caller.attachment!.id, body.app, body.instance);
+    const realm = options.attachments.mintRealm(caller.attachment.id, body.app, body.instance);
     if (!realm) throw new Refusal('unauthorized', 'the attachment has ended');
     options.hosts.hold(body.app, realm.token);
     await options.authority.append(caller.principal, {

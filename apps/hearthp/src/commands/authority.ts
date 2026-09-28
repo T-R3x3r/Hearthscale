@@ -93,10 +93,16 @@ function words(entry: AuthorityEntry): string {
 export async function authority(dataRoot: string): Promise<void> {
   await withDaemon(dataRoot, async ({ client }) => {
     let after = 0;
+    /** Prints every act after the last one printed, a page at a time,
+     *  until a page comes back empty. */
     const print = async () => {
-      for (const entry of await client.authority(after)) {
-        console.log(`${String(entry.seq).padStart(4)} ${words(entry)}`);
-        after = entry.seq;
+      for (;;) {
+        const page = await client.authority(after);
+        if (page.length === 0) return;
+        for (const entry of page) {
+          console.log(`${String(entry.seq).padStart(4)} ${words(entry)}`);
+          after = entry.seq;
+        }
       }
     };
     await print();

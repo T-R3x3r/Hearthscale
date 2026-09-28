@@ -12,7 +12,11 @@
  */
 import { useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { bypassWarning, type PermissionLevel } from '@hearthscale/contract';
+import {
+  PERMISSION_LEVEL_LABELS,
+  bypassWarning,
+  type PermissionLevel,
+} from '@hearthscale/contract';
 import {
   ChevronDownGlyph,
   LevelAutoGlyph,
@@ -22,15 +26,6 @@ import {
 } from './shell-icons.js';
 import { MenuSurface, MItem, popupRoot, type MenuAnchor } from './ShellMenu.js';
 import { ShellConfirm } from './ShellConfirm.js';
-
-/** The words the menu prints, for a surface that names a level beside the
- *  control. */
-export const PERMISSION_LEVEL_LABELS: Record<PermissionLevel, string> = {
-  manual: 'Supervised',
-  auto: 'Auto',
-  skip: 'Full access',
-  bypass: 'Bypass all permissions',
-};
 
 /** The marks take the surrounding ink, so a level is never a colour; only
  *  Bypass all permissions wears the error colour, as a warning. */

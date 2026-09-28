@@ -9,7 +9,7 @@
  * not swept.
  */
 import { existsSync } from 'node:fs';
-import { readdir, readFile, rm, stat, truncate } from 'node:fs/promises';
+import { readdir, readFile, rm, truncate } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Entry } from '@hearthscale/contract';
 import { describeHolder } from '../boot/discovery.ts';
@@ -26,7 +26,7 @@ export async function fsck(dataRoot: string): Promise<void> {
     lock = acquireDataRootLock(join(dataRoot, 'hearthp.lock'), await describeHolder(dataRoot));
   } catch (e) {
     if (e instanceof DataRootBusyError) {
-      throw new Error(`${e.message.slice('data-root-busy: '.length)}; stop it before fsck runs`);
+      throw new Error(`${e.holder}; stop it before fsck runs`);
     }
     throw e;
   }
@@ -152,8 +152,9 @@ export async function fsck(dataRoot: string): Promise<void> {
     if (highest > ceiling)
       flag(`the seq file's ceiling ${ceiling} is below the highest entry seq ${highest}`);
 
-    const bytes = (await stat(join(dataRoot, 'sessions')).catch(() => null)) ? sessions.size : 0;
-    console.log(`fsck: ${bytes} sessions, ${entries} entries, ${rows} assets, root ${dataRoot}`);
+    console.log(
+      `fsck: ${sessions.size} sessions, ${entries} entries, ${rows} assets, root ${dataRoot}`,
+    );
     for (const r of repairs) console.log(`REPAIRED ${r}`);
     if (problems.length === 0) console.log('clean');
     else {

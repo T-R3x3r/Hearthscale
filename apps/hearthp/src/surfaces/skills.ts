@@ -83,18 +83,14 @@ export function skillRoutes(options: SkillRoutesOptions): Hono<{ Variables: Vari
     return row;
   };
 
-  app.get('/:owner/:name', async (c) => {
-    if (c.get('caller').scope !== 'surface')
-      throw new Refusal('scope', 'reading a skill is not open to the realm scope');
+  app.get('/:owner/:name', scoped('surface'), async (c) => {
     const skill = await skillOf(c.req.param('owner'), c.req.param('name'));
     const text = await readFile(join(skill.path, 'SKILL.md'), 'utf8');
     const detail: SkillDetail = { skill, text };
     return c.json(detail);
   });
 
-  app.patch('/:owner/:name', async (c) => {
-    if (c.get('caller').scope !== 'surface')
-      throw new Refusal('scope', 'switching a skill is not open to the realm scope');
+  app.patch('/:owner/:name', scoped('surface'), async (c) => {
     const owner = c.req.param('owner');
     const name = c.req.param('name');
     const body = (await c.req.json().catch(() => ({}))) as { enabled?: unknown };

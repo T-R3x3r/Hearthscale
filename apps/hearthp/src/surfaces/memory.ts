@@ -3,7 +3,7 @@
  * files of every store for the person to read, edit, delete and undo.
  */
 import { Hono } from 'hono';
-import { Refusal, scoped, type Variables } from '../authority/principals.ts';
+import { Refusal, refusing, scoped, type Variables } from '../authority/principals.ts';
 import type { AuthorityLog } from '../authority/log.ts';
 import type { Memory } from '../session/memory.ts';
 
@@ -21,13 +21,6 @@ export function memoryRoutes(options: MemoryRoutesOptions): Hono<{ Variables: Va
     if (typeof value !== 'string' || !value.trim())
       throw new Refusal('invalid', 'name is required');
     return value;
-  };
-  const failing = async <T>(step: () => Promise<T>): Promise<T> => {
-    try {
-      return await step();
-    } catch (e) {
-      throw new Refusal('invalid', e instanceof Error ? e.message : String(e));
-    }
   };
 
   app.get('/', async (c) =>
@@ -53,7 +46,7 @@ export function memoryRoutes(options: MemoryRoutesOptions): Hono<{ Variables: Va
       const u = body.userWide as { app?: unknown; on?: unknown };
       if (typeof u?.app !== 'string' || typeof u.on !== 'boolean')
         throw new Refusal('invalid', 'userWide is { app, on }');
-      await failing(() => memory.setUserWide(u.app as string, u.on as boolean));
+      await refusing('invalid', () => memory.setUserWide(u.app as string, u.on as boolean));
       await authority.append(by, { type: 'memory.userWide', app: u.app, on: u.on });
     }
     return c.json({ enabled: memory.enabled(), userWide: memory.userWide() });
@@ -61,7 +54,7 @@ export function memoryRoutes(options: MemoryRoutesOptions): Hono<{ Variables: Va
 
   app.get('/:app/:scope/file', async (c) =>
     c.json({
-      text: await failing(() =>
+      text: await refusing('invalid', () =>
         memory.read(c.req.param('app'), c.req.param('scope'), named(c.req.query('name'))),
       ),
     }),
@@ -70,14 +63,14 @@ export function memoryRoutes(options: MemoryRoutesOptions): Hono<{ Variables: Va
   app.put('/:app/:scope/file', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { name?: unknown; text?: unknown };
     if (typeof body.text !== 'string') throw new Refusal('invalid', 'text is a string');
-    await failing(() =>
+    await refusing('invalid', () =>
       memory.write(c.req.param('app'), c.req.param('scope'), named(body.name), body.text as string),
     );
     return c.json({ written: true });
   });
 
   app.delete('/:app/:scope/file', async (c) => {
-    await failing(() =>
+    await refusing('invalid', () =>
       memory.delete(c.req.param('app'), c.req.param('scope'), named(c.req.query('name'))),
     );
     return c.json({ deleted: true });
@@ -85,7 +78,9 @@ export function memoryRoutes(options: MemoryRoutesOptions): Hono<{ Variables: Va
 
   app.post('/:app/:scope/undo', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { name?: unknown };
-    await failing(() => memory.undo(c.req.param('app'), c.req.param('scope'), named(body.name)));
+    await refusing('invalid', () =>
+      memory.undo(c.req.param('app'), c.req.param('scope'), named(body.name)),
+    );
     return c.json({ restored: true });
   });
 

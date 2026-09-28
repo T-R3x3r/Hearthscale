@@ -28,6 +28,7 @@ import {
   bearerOf,
   refusalResponse,
   refuse,
+  refusing,
   scoped,
   type Variables,
 } from '../authority/principals.ts';
@@ -227,7 +228,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
 
   app.delete('/surfaces/:id', scoped('surface'), (c) => {
     const id = c.req.param('id');
-    if (c.get('caller').attachment?.id !== id)
+    if (c.get('caller').attachment.id !== id)
       throw new Refusal('scope', 'an attachment detaches only itself');
     attachments.end(id, 'detached');
     return c.json({ detached: true });
@@ -246,12 +247,9 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       ...(typeof body.asset === 'string' && { asset: body.asset }),
       ...(typeof body.error === 'string' && { error: body.error }),
     };
-    let taken: boolean;
-    try {
-      taken = options.surface.answer(id, c.get('caller').attachment!.id, result);
-    } catch (e) {
-      throw new Refusal('scope', e instanceof Error ? e.message : String(e));
-    }
+    const taken = await refusing('scope', () =>
+      options.surface.answer(id, c.get('caller').attachment.id, result),
+    );
     if (!taken) throw new Refusal('not-found', 'no such command is open');
     return c.json({ answered: true });
   });
@@ -280,13 +278,14 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   // A text delta joins the queued delta of the same part, so a burst of
   // tokens takes one frame; no frame is ever dropped silently, so an
   // overflow tells the client to resync. A realm's stream carries its own
-  // app's events and nothing else.
+  // app's events, every change of the grants, projects, readers and
+  // connectors, every Marketplace install, and the resync.
   app.get('/events', scoped('surface', 'realm'), (c) => {
     const afterRaw = c.req.query('after');
     const after = afterRaw === undefined ? null : Number(afterRaw);
     const caller = c.get('caller');
-    const attachment = caller.attachment!;
-    const realmApp = caller.scope === 'realm' ? caller.realm!.app : null;
+    const { attachment } = caller;
+    const realmApp = caller.scope === 'realm' ? caller.realm.app : null;
     // A stream lives as long as its token: an attachment that ended, or a
     // realm whose app was switched off, hears nothing more.
     const token = bearerOf(c)!;
@@ -299,20 +298,17 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
           return store.summary(event.entry.session)?.app === realmApp;
         case 'text.delta':
         case 'run.output':
-          return store.summary(event.session)?.app === realmApp;
         case 'session.changed':
+        case 'suggestion':
           return store.summary(event.session)?.app === realmApp;
         case 'app.changed':
           return event.id === realmApp;
         case 'app.event':
         case 'notify':
+        case 'root.changed':
           return event.app === realmApp;
         case 'job.progress':
           return event.job.app === realmApp;
-        case 'root.changed':
-          return event.app === realmApp;
-        case 'suggestion':
-          return store.summary(event.session)?.app === realmApp;
         case 'grant.changed':
         case 'project.changed':
         case 'reader.changed':
@@ -431,7 +427,6 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       dataRoot: options.dataRoot,
       grants: options.grants,
       authority: options.authority,
-      roots: options.roots,
       assets: options.assets,
       projects: options.projects,
       programs: options.programs,
@@ -474,7 +469,6 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     asks: options.asks,
     attachments,
     authority: options.authority,
-    bus,
     dispatcher: options.dispatcher,
     appDataDir: options.appDataDir,
   };
@@ -525,7 +519,6 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       levels: options.levels,
       authority: options.authority,
       bus,
-      fence: options.fence,
       models: options.models,
       catalogue: options.apps,
     }),

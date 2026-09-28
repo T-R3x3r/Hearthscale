@@ -11,15 +11,6 @@ import type { LevelState, PermissionLevel } from '@hearthscale/contract';
 
 const LEVELS = new Set<PermissionLevel>(['manual', 'auto', 'skip', 'bypass']);
 
-/** The words the control shows for each level; the authority line uses
- *  the label the person read. */
-export const LEVEL_LABELS: Record<PermissionLevel, string> = {
-  manual: 'Supervised',
-  auto: 'Auto',
-  skip: 'Full access',
-  bypass: 'Bypass all permissions',
-};
-
 export const isPermissionLevel = (value: unknown): value is PermissionLevel =>
   typeof value === 'string' && LEVELS.has(value as PermissionLevel);
 

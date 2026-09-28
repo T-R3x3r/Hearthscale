@@ -3,7 +3,7 @@
  * live, and the person's promote and demote.
  */
 import { Hono } from 'hono';
-import { Refusal, scoped, type Variables } from '../authority/principals.ts';
+import { Refusal, refusing, scoped, type Variables } from '../authority/principals.ts';
 import type { Readers } from '../readers/readers.ts';
 
 export function readerRoutes(readers: Readers): Hono<{ Variables: Variables }> {
@@ -24,11 +24,7 @@ export function readerRoutes(readers: Readers): Hono<{ Variables: Variables }> {
 
   app.post('/promote', async (c) => {
     const { app: id, extension } = await claim(c);
-    try {
-      await readers.promote(id, extension, c.get('caller').principal);
-    } catch (e) {
-      throw new Refusal('invalid', e instanceof Error ? e.message : String(e));
-    }
+    await refusing('invalid', () => readers.promote(id, extension, c.get('caller').principal));
     return c.json({ promoted: true });
   });
 

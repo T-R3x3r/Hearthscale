@@ -21,7 +21,8 @@ export function capabilityRoutes(options: CapabilityRoutesOptions): Hono<{ Varia
 
   app.get('/', (c) => {
     const caller = c.get('caller');
-    const asApp = caller.scope === 'realm' ? caller.realm!.app : (c.req.query('app') ?? '');
+    const asApp = caller.scope === 'realm' ? caller.realm.app : c.req.query('app');
+    if (!asApp) throw new Refusal('invalid', 'app is required');
     const q = c.req.query('q');
     if (q) return c.json({ answer: capabilities.search(asApp, [q]).text });
     return c.json(capabilities.entries(asApp));

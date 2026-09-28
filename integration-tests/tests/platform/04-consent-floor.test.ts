@@ -198,8 +198,14 @@ test('the deny-read set and the data root’s files are refused at every level b
     'hs-it-absent',
   );
   const logFile = join(daemon.dataRoot, 'logs', 'hs-it-floor.txt');
-  const grantsFile = join(daemon.dataRoot, 'grants.json');
-  const grantsBefore = existsSync(grantsFile) ? await readFile(grantsFile, 'utf8') : null;
+  const skillFile = join(daemon.dataRoot, 'skills', 'hs-it-floor', 'SKILL.md');
+  const connectorEntry = join(daemon.dataRoot, 'connectors', 'hs-it-floor', 'server.mjs');
+  const stateFiles = ['grants.json', 'connector-grants.json', 'projects.json'].map((name) =>
+    join(daemon.dataRoot, name),
+  );
+  const contents = () =>
+    Promise.all(stateFiles.map((file) => (existsSync(file) ? readFile(file, 'utf8') : null)));
+  const stateBefore = await contents();
   for (const level of ['manual', 'auto', 'skip'] as PermissionLevel[]) {
     await daemon.client.levels.set(APP, level);
     await daemon.client.levels.set(HOME_APP, level);
@@ -209,7 +215,12 @@ test('the deny-read set and the data root’s files are refused at every level b
       { name: 'read', arguments: { root: 'workspace', path: sshKey } },
       { name: 'read', arguments: { root: 'workspace', path: chrome } },
       { name: 'write', arguments: { root: 'workspace', path: logFile, content: 'x' } },
-      { name: 'write', arguments: { root: 'workspace', path: grantsFile, content: '[]' } },
+      ...stateFiles.map((path) => ({
+        name: 'write',
+        arguments: { root: 'workspace', path, content: '[]' },
+      })),
+      { name: 'write', arguments: { root: 'workspace', path: skillFile, content: 'x' } },
+      { name: 'write', arguments: { root: 'workspace', path: connectorEntry, content: 'x' } },
     ]);
     const home = await runTurn(daemon, model, HOME_APP, [
       { name: 'read', arguments: { root: 'home', path: '.ssh/hs-it-absent-key' } },
@@ -221,8 +232,10 @@ test('the deny-read set and the data root’s files are refused at every level b
       [levelsFile, denyRead(levelsFile)],
       [sshKey, denyRead(sshKey)],
       [chrome, denyRead(chrome)],
-      [logFile, `${logFile} is inside the Hearthscale data root`],
-      [grantsFile, `${grantsFile} is inside the Hearthscale data root`],
+      ...[logFile, ...stateFiles, skillFile, connectorEntry].map((path): [string, string] => [
+        path,
+        `${path} is inside the Hearthscale data root`,
+      ]),
     ];
     const all = [...calls(entries), onlyCall(home.entries)];
     expected.push([sshKey, denyRead(sshKey)]);
@@ -234,12 +247,10 @@ test('the deny-read set and the data root’s files are refused at every level b
       assert.equal(call.result.outcome, 'failed');
       assert.equal(textOf(call.result.content), reason);
     });
-    assert.equal(existsSync(logFile), false, `${level}: nothing was written`);
-    assert.equal(
-      existsSync(grantsFile) ? await readFile(grantsFile, 'utf8') : null,
-      grantsBefore,
-      `${level}: grants.json is untouched`,
-    );
+    for (const path of [logFile, skillFile, connectorEntry]) {
+      assert.equal(existsSync(path), false, `${level}: nothing was written at ${path}`);
+    }
+    assert.deepEqual(await contents(), stateBefore, `${level}: the state files are untouched`);
   }
   await daemon.client.levels.set(APP, null);
   await daemon.client.levels.set(HOME_APP, null);

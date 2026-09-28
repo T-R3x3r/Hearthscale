@@ -5,7 +5,7 @@
  */
 import { Hono } from 'hono';
 import type { AppCatalogue } from '../apps/catalogue.ts';
-import { Refusal, ownApp, scoped, type Variables } from '../authority/principals.ts';
+import { Refusal, ownApp, refusing, scoped, type Variables } from '../authority/principals.ts';
 import type { ProjectStore } from '../projects/projects.ts';
 import type { EventBus } from '../session/bus.ts';
 import type { SessionStore } from '../session/store/store.ts';
@@ -22,19 +22,13 @@ export function projectRoutes(options: ProjectRoutesOptions): Hono<{ Variables: 
   const app = new Hono<{ Variables: Variables }>();
   app.use('*', scoped('surface', 'realm'));
 
-  const surfaceOnly = (c: { get(key: 'caller'): Variables['caller'] }) => {
-    if (c.get('caller').scope !== 'surface')
-      throw new Refusal('scope', 'this route is not open to the realm scope');
-  };
-
   app.get('/', (c) => {
     const caller = c.get('caller');
-    const appId = caller.scope === 'realm' ? caller.realm!.app : c.req.query('app');
+    const appId = caller.scope === 'realm' ? caller.realm.app : c.req.query('app');
     return c.json(projects.list(appId || undefined));
   });
 
-  app.post('/', async (c) => {
-    surfaceOnly(c);
+  app.post('/', scoped('surface'), async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { app?: unknown; name?: unknown };
     if (typeof body.app !== 'string' || !body.app) throw new Refusal('invalid', 'app is required');
     if (typeof body.name !== 'string' || !body.name.trim())
@@ -47,17 +41,14 @@ export function projectRoutes(options: ProjectRoutesOptions): Hono<{ Variables: 
         `${manifest?.name ?? body.app} does not file sessions into projects`,
       );
     }
-    try {
-      const project = await projects.create(body.app, body.name.trim());
-      bus.emit({ type: 'project.changed' });
-      return c.json(project, 201);
-    } catch (e) {
-      throw new Refusal('invalid', e instanceof Error ? e.message : String(e));
-    }
+    const { app: appId } = body;
+    const name = body.name.trim();
+    const project = await refusing('invalid', () => projects.create(appId, name));
+    bus.emit({ type: 'project.changed' });
+    return c.json(project, 201);
   });
 
-  app.patch('/:id', async (c) => {
-    surfaceOnly(c);
+  app.patch('/:id', scoped('surface'), async (c) => {
     const id = c.req.param('id');
     if (!projects.get(id)) throw new Refusal('not-found', 'no such project');
     const body = (await c.req.json().catch(() => ({}))) as {
@@ -71,24 +62,20 @@ export function projectRoutes(options: ProjectRoutesOptions): Hono<{ Variables: 
       throw new Refusal('invalid', 'instructions is a string');
     if (body.rank !== undefined && typeof body.rank !== 'number')
       throw new Refusal('invalid', 'rank is a number');
-    try {
-      if (typeof body.name === 'string') await projects.rename(id, body.name.trim());
-      const patch = {
-        ...(typeof body.instructions === 'string' && { instructions: body.instructions }),
-        ...(typeof body.rank === 'number' && { rank: body.rank }),
-      };
-      const project = Object.keys(patch).length
-        ? await projects.update(id, patch)
-        : projects.get(id);
-      bus.emit({ type: 'project.changed' });
-      return c.json(project);
-    } catch (e) {
-      throw new Refusal('invalid', e instanceof Error ? e.message : String(e));
-    }
+    const { name } = body;
+    const patch = {
+      ...(typeof body.instructions === 'string' && { instructions: body.instructions }),
+      ...(typeof body.rank === 'number' && { rank: body.rank }),
+    };
+    const project = await refusing('invalid', async () => {
+      if (typeof name === 'string') await projects.rename(id, name.trim());
+      return Object.keys(patch).length ? projects.update(id, patch) : projects.get(id);
+    });
+    bus.emit({ type: 'project.changed' });
+    return c.json(project);
   });
 
-  app.delete('/:id', async (c) => {
-    surfaceOnly(c);
+  app.delete('/:id', scoped('surface'), async (c) => {
     const id = c.req.param('id');
     const project = projects.get(id);
     if (!project) throw new Refusal('not-found', 'no such project');

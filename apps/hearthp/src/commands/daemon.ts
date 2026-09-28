@@ -12,8 +12,6 @@ import { platformSecrets } from '../boot/secrets.ts';
 export interface Attached {
   client: Client;
   url: string;
-  dataRoot: string;
-  surfaceId: string;
   /** Ends the attachment. */
   detach(): Promise<void>;
 }
@@ -40,20 +38,19 @@ export async function attach(dataRoot: string): Promise<Attached> {
   return {
     client,
     url,
-    dataRoot,
-    surfaceId: registered.surface.id,
     detach: () => client.detach(registered.surface.id).catch(() => {}),
   };
 }
 
-/** Runs one command against the daemon and detaches afterwards. */
-export async function withDaemon(
+/** Runs one command against the daemon, detaches afterwards, and answers
+ *  what the command answered. */
+export async function withDaemon<T>(
   dataRoot: string,
-  run: (attached: Attached) => Promise<void>,
-): Promise<void> {
+  run: (attached: Attached) => Promise<T>,
+): Promise<T> {
   const attached = await attach(dataRoot);
   try {
-    await run(attached);
+    return await run(attached);
   } finally {
     await attached.detach();
   }

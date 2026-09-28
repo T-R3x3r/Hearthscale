@@ -856,13 +856,13 @@ test('skills.of answers exactly the skills one target’s agent carries', async 
     await daemon.raw('GET', '/skills/skilled/pdf-helper', undefined, realm),
     403,
     'scope',
-    'reading a skill is not open to the realm scope',
+    'this route is not open to the realm scope',
   );
   isRefusal(
     await daemon.raw('PATCH', '/skills/skilled/pdf-helper', { enabled: false }, realm),
     403,
     'scope',
-    'switching a skill is not open to the realm scope',
+    'this route is not open to the realm scope',
   );
 });
 

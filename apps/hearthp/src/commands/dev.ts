@@ -6,7 +6,7 @@
  * window does first.
  */
 import { watch } from 'node:fs';
-import { cp, readFile, rm } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Ask } from '@hearthscale/contract';
@@ -64,12 +64,7 @@ export async function dev(dataRoot: string, source: string): Promise<void> {
     }
   })();
 
-  const build = async (): Promise<void> => {
-    await buildPackage(source, built);
-    if (!(await rm(join(built, 'views'), { recursive: true, force: true }).then(() => true)))
-      return;
-    await cp(join(source, 'views'), join(built, 'views'), { recursive: true }).catch(() => {});
-  };
+  const build = () => buildPackage(source, built);
   // A build or a link that fails ends the command.
   try {
     await build();

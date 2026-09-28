@@ -10,6 +10,7 @@ import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import {
   MODEL_KINDS,
+  ROLE_KINDS,
   type AppEffectiveModel,
   type CompletionRequest,
   type JobInput,
@@ -26,7 +27,7 @@ import type { ModelRegistry, ResolvedCard } from '../models/registry.ts';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { SessionStore } from '../session/store/store.ts';
 
-const ROLE_KINDS = new Set<string>([...MODEL_KINDS, 'utility']);
+const ROLES = new Set<string>(ROLE_KINDS);
 const KINDS = new Set<string>(MODEL_KINDS);
 const JOB_KINDS = new Set<string>(MODEL_KINDS.filter((k) => k !== 'chat'));
 
@@ -79,14 +80,14 @@ export function modelRoutes(options: ModelRoutesOptions): Hono<{ Variables: Vari
   /** The app a job or a completion runs for: a realm's own app, or the
    *  app a surface names in its body. */
   const appOf = (caller: Caller, stated: unknown): string | null => {
-    if (caller.scope === 'realm') return caller.realm!.app;
+    if (caller.scope === 'realm') return caller.realm.app;
     return typeof stated === 'string' && stated ? stated : null;
   };
 
   app.get('/', scoped('surface', 'realm'), (c) => {
     const caller = c.get('caller');
     const answer: ModelsAnswer = { ...models.models(), appEffective: {} };
-    const own = caller.scope === 'realm' ? caller.realm!.app : null;
+    const own = caller.scope === 'realm' ? caller.realm.app : null;
     for (const record of options.apps.records()) {
       if (record.state !== 'enabled' || (own && record.id !== own)) continue;
       const agent = record.manifest.agent;
@@ -112,7 +113,7 @@ export function modelRoutes(options: ModelRoutesOptions): Hono<{ Variables: Vari
 
   app.put('/roles/:kind', scoped('surface'), async (c) => {
     const kind = c.req.param('kind');
-    if (!ROLE_KINDS.has(kind)) throw new Refusal('invalid', `no role "${kind}"`);
+    if (!ROLES.has(kind)) throw new Refusal('invalid', `no role "${kind}"`);
     const body = (await c.req.json().catch(() => ({}))) as { card?: unknown };
     if (body.card !== null && typeof body.card !== 'string')
       throw new Refusal('invalid', 'card is an id or null');

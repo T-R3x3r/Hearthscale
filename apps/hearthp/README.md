@@ -16,7 +16,7 @@ hearthscale account [link|unlink|cancel]             the account link and the ac
 hearthscale connector login <id>                     sign an http connector in from a computer with no window
 hearthscale chat <text>                              one completion on the chat model, streamed
 hearthscale dev [dir]                                build a project outside it, dev-link the build, rebuild on change
-hearthscale logs [app]                               follow the daemon's local log
+hearthscale logs [app]                               follow the daemon's local log, or one app's or connector's lines
 hearthscale pack [dir]                               the release zips, the tag and the consent facts
 hearthscale publish [dir]                            pack, tag, push and create the GitHub release
 hearthscale sandbox status|setup                     the fence's probe; the one elevated step
@@ -29,11 +29,12 @@ src/
                keychain, the storage floor, and the boot sequence
   authority/   the append-only authority log, attachments and their tokens,
                grants, levels, the principals and scopes a route admits
-  session/     the JSONL session store and its index, the prompt, the model
-               view of a session, the turn runner with its tool loop, roots,
-               the asset store, compaction, the budgets of a session tree,
-               the helpers an agent starts and steers and `finish`, recovery
-               at boot
+  session/     the JSONL session store and its index, the event bus, the
+               prompt, the model view of a session, the one token estimator,
+               the turn runner with its tool loop, roots, memory, skills,
+               the asset store, compaction, forks, titles, the budgets of a
+               session tree, the helpers an agent starts and steers and
+               `finish`, recovery at boot
   models/      the provider registry (this device's Server, paired Servers, Ollama,
                LM Studio, OpenAI-compatible endpoints), the cards per kind, one
                streaming completion, the jobs, the image describer
@@ -45,11 +46,12 @@ src/
                forks the app host, the per-app network relay, sandboxed runs,
                the fence over the sandbox runtime, terminals, git
   tools/       the core tools: read, write, edit, find, grep, bash and
-               bash_wait, exec and exec_wait, generate, ask, and the bridge
-               (tool_search, tool_call); the helper tools live in session/
+               bash_wait, exec and exec_wait, generate, ask, memory, and the
+               bridge (tool_search, tool_call); the helper tools live in
+               session/
   capabilities/ the catalogue of what apps offer each other: app tools, views
                and skills, connector tools, and what Marketplace listings
-               promise; the search and the per-session describes
+               promise; the search, and the listing a turn's prefix carries
   harness/     the dispatcher: the one path of every tool call, from a turn,
                a tool body, a view, a window or a backend, with the call it
                runs under, the schemas, the consent, the records and the
@@ -63,16 +65,18 @@ src/
   market/      the catalogue this machine reads (the copy and the
                refresh), installs of packages and connectors with the
                recommended ids, and the updates of what it installed
-  consent/     the ladder, the judge, the reviewer and the durable asks
+  consent/     the ladder, the judge, the reviewer, the durable asks, and
+               the reach of a window's panel reads
   surface/     surface commands: a tool body drives a tab on the session's
-               executor window; the executor binding, the one dispatch per
-               command, and the origin card over a signed-in page
+               executor window; the executor binding and the one dispatch
+               per command
   projects/    the project records and their folders under an app's workspace
   readers/     the file formats installed apps' backends read for the read
                tool, and their promotion
   surfaces/    the HTTP server and its route files: sessions, models, apps,
                the authority (asks, grants, levels, the sandbox setup), the
-               assets, projects, memory, skills, readers, the files,
+               assets, projects, memory, skills, readers, connectors, the
+               capabilities, the Marketplace, the account, the files,
                repositories and terminals a window's panel reads, the realm
                documents with the design system's build and the chat a
                realm mounts, and the views: an app's `ui://` resources, the
@@ -87,8 +91,10 @@ stdio connector: it runs the connector's entry on the standard streams and
 relays them over the app channel. `host/iroh-endpoint.cjs` is the iroh
 dialer's worker. `host/program-worker.mjs` runs one program cell: QuickJS
 compiled to WebAssembly, reaching nothing but the functions it is given.
-`build.mjs` copies the four to `dist/host/` and the design
-system's build to `dist/ui/` beside the bundle.
+`build.mjs` copies the four to `dist/host/`, the design system's build and
+the MCP Apps SDK's browser build, `mcp-apps.js`, to `dist/ui/`, and on
+Windows the sandbox helper `srt-win.exe` to `dist/sandbox/`, all beside the
+bundle.
 
 In the workspace: `pnpm --filter hearthp cli <command>`, or
 `node apps/hearthp/bin/hearthscale.mjs <command>` from any directory; both run
@@ -117,15 +123,10 @@ the TypeScript source through tsx.
   neither inside. Inside Git Bash `cmdkey /list` needs `MSYS_NO_PATHCONV=1`
   or `/list` becomes a path, and a fenced `curl` answers the fence proxy's
   403 with exit code 0, so the port try reads the HTTP status.
-- The fence's network allowlist is stamped per run from the calling app's
-  approved hosts; the sandbox runtime holds one policy at a time, so two
-  apps' consented runs that overlap in time share the stamp of the later.
-- `srt-win exec` stamps a deny on a path that does not exist by creating a
-  placeholder file there; every folder the fence names must exist before
-  the first run, which the boot's `mkdir` of `app-data` guarantees.
-- The data root's own entries are deny-read and deny-write at every level,
-  except `workspace`, which is where agents work; `protectedDataRootEntries`
-  in `boot/paths.ts` is that list.
+- The data root's own entries are deny-read and deny-write at every level
+  below Bypass all permissions, except `workspace`, where agents work, and
+  the memory stores under `roots`, which the memory tool writes;
+  `protectedDataRootEntries` in `boot/paths.ts` is that list.
 - Every attachment lives while its event stream is open; a client that
   registers and never opens the stream is ended after the 10 s grace, and
   its token answers `unauthorized` from then. A terminal belongs to the
@@ -141,22 +142,19 @@ the TypeScript source through tsx.
   `assets.db`, survive the rebuild.
 - The app channel is a named pipe on Windows and a socket in the temp
   folder elsewhere, created by the host and connected by the core, because
-  the Windows fence passes no stdin to the child it starts and blocks every
-  loopback socket, and only the host's own listener crosses it. The pipe's
-  name crosses as a plain word: a path in a fenced command's environment
-  loses its backslashes on the way through the shell.
+  the Windows fence blocks every loopback socket, and only the host's own
+  listener crosses it. The pipe's name crosses as a plain word: a path in a
+  fenced command's environment loses its backslashes on the way through
+  the shell.
 - The fence forwards no environment to a fenced child. Everything a host or
   the Node probe needs, `ELECTRON_RUN_AS_NODE` included, rides inside the
   command line as shell assignments.
-- The fence's read grants are ACL stamps on Windows, and a stamp on a tree
+- The fence's read grants are ACL stamps on Windows. A stamp on a tree
   every local account already reads (`Program Files`, `ProgramData`,
-  `Windows`) fails without an administrator, so those trees are never
-  stamped. A folder removed and created again loses its stamp until the
-  daemon restarts; `hearthscale dev` clears its build folder's contents
-  instead of the folder for that reason.
-- The fence holds one network policy for the machine: an app's host and a
-  consented shell run of another app that overlap in time share the hosts
-  the later one stamped.
+  `Windows`) fails without an administrator, so the helper tries each read
+  grant and goes on past one that fails. Before every run the helper
+  compares the file ids of what it stamped (`holder_current`), so a folder
+  removed and made again gets its grant on the next run.
 - A change to an app's `app.json`, `backend.js`, `ui.js`, `ui.css`,
   `views/` or `assets/` is an update, which stops the host and ends the
   app's turns with `app_update`; a change under `prompt/` or `skills/` only

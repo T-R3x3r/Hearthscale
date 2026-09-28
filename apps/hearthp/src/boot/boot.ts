@@ -102,7 +102,6 @@ export interface DaemonOptions {
 export interface DaemonHandle {
   dataRoot: string;
   port: number;
-  instanceId: string;
   /** The one shutdown path. Calling it again answers the first call's
    *  promise. */
   close(): Promise<void>;
@@ -262,6 +261,14 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     await projects.load();
     const memory = new Memory({ dataRoot, emit: (event) => bus.emit(event) });
     await memory.load();
+    /** Ends an app's turns with the reason, and its programs and commands
+     *  with the same fact in words. */
+    const stopRuns = async (id: string, reason: 'app_update' | 'app_disabled'): Promise<void> => {
+      const words = reason === 'app_update' ? 'the app was updated' : 'the app was disabled';
+      await turns.endFor(id, reason);
+      await programs.stopApp(id, words);
+      await processes.stopApp(id, words);
+    };
     const apps = new AppCatalogue({
       appsDir: join(dataRoot, 'apps'),
       appDataDir: join(dataRoot, 'app-data'),
@@ -278,16 +285,8 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       // reason and closes its realms, so nothing runs on a definition
       // that is gone.
       onChanged: async (id, change) => {
-        if (change === 'update' || change === 'review') {
-          await turns.endFor(id, 'app_update');
-          await programs.stopApp(id, 'the app was updated');
-          await processes.stopApp(id, 'the app was updated');
-        }
-        if (change === 'disabled' || change === 'removed') {
-          await turns.endFor(id, 'app_disabled');
-          await programs.stopApp(id, 'the app was disabled');
-          await processes.stopApp(id, 'the app was disabled');
-        }
+        if (change === 'update' || change === 'review') await stopRuns(id, 'app_update');
+        if (change === 'disabled' || change === 'removed') await stopRuns(id, 'app_disabled');
         if (change === 'removed') {
           fence.forget(appOwner(id));
           terminals.closeApp(id);
@@ -359,9 +358,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       installedVersion: (id) => apps.record(id)?.manifest.version ?? null,
       adopt: (id, by, enable) => apps.adopt(id, by, enable),
       stopForUpdate: async (id) => {
-        await turns.endFor(id, 'app_update');
-        await programs.stopApp(id, 'the app was updated');
-        await processes.stopApp(id, 'the app was updated');
+        await stopRuns(id, 'app_update');
         await hosts.stop(id, 'update');
       },
       connectors,
@@ -603,7 +600,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     // runs inside it or is unavailable for the reason.
     void hosts.ensureServices();
     await connectors.init();
-    return { dataRoot, port: server.port, instanceId, close };
+    return { dataRoot, port: server.port, close };
   } catch (error) {
     await teardown(Date.now() + SHUTDOWN_MS - EXIT_MS);
     lock.release();

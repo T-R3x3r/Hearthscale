@@ -774,7 +774,7 @@ test('pack refuses what does not pack, in words', async () => {
   assert.deepEqual(await runCli(['pack', empty], { dataRoot: daemon.dataRoot }), {
     code: 1,
     stdout: '',
-    stderr: `${empty} holds no app.json, no manifest.json, and no folder with one\n`,
+    stderr: `${empty} holds no app.json, no manifest.json, no connector.json, and no folder with one\n`,
   });
 
   const oldApi = await write('old-api', { 'app.json': app('old-api', '1.0.0', { api: 2 }) });

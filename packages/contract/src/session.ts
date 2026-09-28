@@ -89,6 +89,15 @@ export interface CallContext {
  *  holds. */
 export type PermissionLevel = 'manual' | 'auto' | 'skip' | 'bypass';
 
+/** The name of each level as every surface shows it; the authority line
+ *  of a change carries the name the person read. */
+export const PERMISSION_LEVEL_LABELS: Record<PermissionLevel, string> = {
+  manual: 'Supervised',
+  auto: 'Auto',
+  skip: 'Full access',
+  bypass: 'Bypass all permissions',
+};
+
 /** A model loading into memory, in the chat's and the CLI's words, with
  *  the share done where the Server reports it. */
 export function loadingWords(label: string, load: number | null): string {

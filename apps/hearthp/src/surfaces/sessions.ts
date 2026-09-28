@@ -21,12 +21,12 @@ import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { AuthorityLog } from '../authority/log.ts';
 import { conversationOwner, type Fence } from '../env/fence.ts';
 import type { GrantStore } from '../authority/grants.ts';
-import { fileHandle, folderHandle, resolveIn, rootHolds, type Roots } from '../session/roots.ts';
+import { fileHandle, folderHandle, resolveIn, rootHolds } from '../session/roots.ts';
 import type { AssetStore } from '../session/assets.ts';
 import { forkSession } from '../session/fork.ts';
 import type { ProjectStore } from '../projects/projects.ts';
 import type { Surface } from '../surface/surface.ts';
-import { Refusal, ownApp, scoped, type Variables } from '../authority/principals.ts';
+import { Refusal, ownApp, refusing, scoped, type Variables } from '../authority/principals.ts';
 import { STORAGE_FLOOR_BYTES, freeBytes } from '../boot/storage.ts';
 import type { ModelRegistry } from '../models/registry.ts';
 import type { EventBus } from '../session/bus.ts';
@@ -46,7 +46,6 @@ export interface SessionRoutesOptions {
   dataRoot: string;
   grants: GrantStore;
   authority: AuthorityLog;
-  roots: Roots;
   assets: AssetStore;
   projects: ProjectStore;
   surface: Surface;
@@ -73,13 +72,17 @@ function checkParts(value: unknown, session: string, assets: AssetStore): UserPa
       parts.push({ kind: 'text', text: part.text });
       continue;
     }
-    if (part?.kind === 'asset' && typeof part.asset === 'string') {
+    if (
+      part?.kind === 'asset' &&
+      typeof part.asset === 'string' &&
+      typeof part.name === 'string' &&
+      part.name
+    ) {
       const asset = assets.get(part.asset);
       if (!asset || !assets.held(part.asset, { kind: 'session', id: session })) {
         throw new Refusal('invalid', `this session holds no attachment ${part.asset}`);
       }
-      const name = typeof part.name === 'string' && part.name ? part.name : part.asset.slice(0, 8);
-      parts.push({ kind: 'asset', asset: part.asset, name, mediaType: asset.mediaType });
+      parts.push({ kind: 'asset', asset: part.asset, name: part.name, mediaType: asset.mediaType });
       continue;
     }
     if (part?.kind === 'file' && typeof part.root === 'string' && typeof part.path === 'string') {
@@ -215,10 +218,6 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     }
     return project;
   };
-  const surfaceOnly = (c: { get(key: 'caller'): Variables['caller'] }) => {
-    if (c.get('caller').scope !== 'surface')
-      throw new Refusal('scope', 'this route is not open to the realm scope');
-  };
 
   /** Deletes a session, the helpers it started, the grants its tree
    *  held and the folders the fence kept for it. */
@@ -240,10 +239,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     if (app) options.fence.forget(conversationOwner(app, id));
   };
 
-  app.use('/:id', async (c, next) => {
-    if (!UUID.test(c.req.param('id'))) throw new Refusal('not-found', 'no such session');
-    return next();
-  });
+  // `/:id/*` covers `/:id` as well.
   app.use('/:id/*', async (c, next) => {
     if (!UUID.test(c.req.param('id'))) throw new Refusal('not-found', 'no such session');
     return next();
@@ -310,7 +306,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
   app.get('/', (c) => {
     const parent = c.req.query('spawnedBy');
     const caller = c.get('caller');
-    const appId = caller.scope === 'realm' ? caller.realm!.app : c.req.query('app');
+    const appId = caller.scope === 'realm' ? caller.realm.app : c.req.query('app');
     return c.json(
       store
         .list({
@@ -322,8 +318,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     );
   });
 
-  app.delete('/', async (c) => {
-    surfaceOnly(c);
+  app.delete('/', scoped('surface'), async (c) => {
     const appId = c.req.query('app');
     if (!appId) throw new Refusal('invalid', 'app is required');
     const doomed = [...store.list({ app: appId }), ...store.list({ app: appId, archived: true })];
@@ -340,7 +335,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     const id = c.req.param('id');
     own(c, id);
     if (c.get('caller').scope === 'surface')
-      options.surface.noteReader(id, c.get('caller').attachment ?? null);
+      options.surface.noteReader(id, c.get('caller').attachment);
     const entries =
       c.req.query('path') === 'leaf' ? await store.leafPath(id) : await store.entries(id);
     if (!entries) throw new Refusal('not-found', 'no such session');
@@ -408,7 +403,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
       throw new Refusal('invalid', 'the event is user.message, user.interrupt or user.budget');
     const parts = checkParts(event.parts, id, options.assets);
     await checkNamed(id, parts);
-    const agent = apps.agentOf(summary.app);
+    const agent = apps.agentOf(summary.app, summary.agent);
     if (typeof agent === 'string') throw new Refusal('refused', agent);
     if ((await freeBytes(options.dataRoot)) < STORAGE_FLOOR_BYTES) {
       throw new Refusal('storage.full', 'the disk is below the 500 MB free-space floor');
@@ -434,7 +429,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     }
     const outcome = await turns.post(id, { parts, by, origin });
     if (c.get('caller').scope === 'surface')
-      options.surface.noteMessage(id, c.get('caller').attachment ?? null);
+      options.surface.noteMessage(id, c.get('caller').attachment);
     bus.emit({ type: 'session.changed', session: id });
     return c.json({ [outcome]: true }, 202);
   });
@@ -473,17 +468,10 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     const body = (await c.req.json().catch(() => ({}))) as { leaf?: unknown };
     if (body.leaf !== undefined && (typeof body.leaf !== 'string' || !body.leaf))
       throw new Refusal('invalid', 'leaf names an entry');
-    let forked: string;
-    try {
-      forked = await forkSession(
-        { store, assets: options.assets },
-        id,
-        typeof body.leaf === 'string' ? body.leaf : null,
-        c.get('caller').principal,
-      );
-    } catch (e) {
-      throw new Refusal('invalid', e instanceof Error ? e.message : String(e));
-    }
+    const leaf = typeof body.leaf === 'string' ? body.leaf : null;
+    const forked = await refusing('invalid', () =>
+      forkSession({ store, assets: options.assets }, id, leaf, c.get('caller').principal),
+    );
     for (const root of store.summary(forked)?.roots ?? []) {
       await options.authority.append(c.get('caller').principal, {
         type: 'root.attached',
@@ -498,15 +486,16 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
   // A folder the person picked joins the session's roots; the picker was
   // the consent, so no card is raised. The data root, a deny-read folder
   // and a path that leaves itself through a link are refused.
-  app.post('/:id/roots', async (c) => {
-    surfaceOnly(c);
+  app.post('/:id/roots', scoped('surface'), async (c) => {
     const id = c.req.param('id');
     const state = await store.open(id);
     if (!state) throw new Refusal('not-found', 'no such session');
     const body = (await c.req.json().catch(() => ({}))) as { path?: unknown; mode?: unknown };
     if (typeof body.path !== 'string' || !body.path.trim())
       throw new Refusal('invalid', 'path is required');
-    const mode: SessionRoot['mode'] = body.mode === 'read-write' ? 'read-write' : 'read';
+    const { mode } = body;
+    if (mode !== 'read' && mode !== 'read-write')
+      throw new Refusal('invalid', 'mode is read or read-write');
     const path = resolve(body.path);
     const info = await stat(path).catch(() => null);
     if (!info?.isDirectory()) throw new Refusal('invalid', `${path} is not a folder`);
@@ -600,8 +589,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
   // A title appends a title entry; any filing field appends one complete
   // filing entry over the current values; a model appends a settings
   // entry.
-  app.patch('/:id', async (c) => {
-    surfaceOnly(c);
+  app.patch('/:id', scoped('surface'), async (c) => {
     const id = c.req.param('id');
     const summary = store.summary(id);
     if (!summary) throw new Refusal('not-found', 'no such session');
@@ -692,8 +680,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     return c.json(presentId(id));
   });
 
-  app.delete('/:id', async (c) => {
-    surfaceOnly(c);
+  app.delete('/:id', scoped('surface'), async (c) => {
     const id = c.req.param('id');
     if (!store.summary(id)) throw new Refusal('not-found', 'no such session');
     await removeSession(id, c.get('caller').principal);

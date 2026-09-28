@@ -10,17 +10,20 @@ import type { Context, MiddlewareHandler } from 'hono';
 import type { ErrorBody, ErrorCode, PrincipalRef, SurfaceAttachment } from '@hearthscale/contract';
 import type { Attachments } from './tokens.ts';
 
-export type Scope = 'surface' | 'realm' | 'view' | 'app';
+export type Scope = 'surface' | 'realm';
 
-export interface Caller {
-  principal: PrincipalRef;
-  scope: Scope;
-  /** The attachment behind a surface principal, or the one a realm's
-   *  window holds. */
-  attachment?: SurfaceAttachment;
-  /** The app a realm token names, and the guest instance it is bound to. */
-  realm?: { app: string; instance: string };
-}
+/** Who calls: a surface through its attachment, or a realm inside the
+ *  window whose attachment holds its token. */
+export type Caller =
+  | { scope: 'surface'; principal: PrincipalRef; attachment: SurfaceAttachment }
+  | {
+      scope: 'realm';
+      principal: PrincipalRef;
+      attachment: SurfaceAttachment;
+      /** The app the realm token names, and the guest instance the window
+       *  named when it minted the token. */
+      realm: { app: string; instance: string };
+    };
 
 export type Variables = { caller: Caller };
 
@@ -59,6 +62,16 @@ export class Refusal extends Error {
   ) {
     super(message);
     this.name = 'Refusal';
+  }
+}
+
+/** Runs one step; any error it throws becomes a refusal with the code and
+ *  the error's words. */
+export async function refusing<T>(code: ErrorCode, step: () => T | Promise<T>): Promise<T> {
+  try {
+    return await step();
+  } catch (e) {
+    throw new Refusal(code, e instanceof Error ? e.message : String(e));
   }
 }
 
@@ -107,11 +120,14 @@ export function authenticate(
   };
 }
 
-/** Narrows a route to the scopes that may call it. */
-export function scoped(...scopes: Scope[]): MiddlewareHandler<{ Variables: Variables }> {
+/** Narrows a route to the scopes that may call it; the handlers after it
+ *  see a caller of those scopes. */
+export function scoped<S extends Scope>(
+  ...scopes: S[]
+): MiddlewareHandler<{ Variables: { caller: Extract<Caller, { scope: S }> } }> {
   return async (c, next) => {
-    const caller = c.get('caller');
-    if (!scopes.includes(caller.scope)) {
+    const caller: Caller = c.get('caller');
+    if (!scopes.some((scope) => scope === caller.scope)) {
       return refuse(c, 'scope', `this route is not open to the ${caller.scope} scope`, 403);
     }
     return next();
@@ -120,7 +136,7 @@ export function scoped(...scopes: Scope[]): MiddlewareHandler<{ Variables: Varia
 
 /** A realm reaches its own app only; a surface reaches every app. */
 export function ownApp(caller: Caller, app: string): void {
-  if (caller.scope === 'realm' && caller.realm?.app !== app) {
+  if (caller.scope === 'realm' && caller.realm.app !== app) {
     throw new Refusal('scope', 'a realm reaches its own app only');
   }
 }
