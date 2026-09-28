@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react';
 import type { AppEnvironment, AppRecord } from '@hearthscale/contract';
-import { Button, InfoRow, SettingsNote, SettingsSection, ToggleRow } from '@hearthscale/ui';
+import {
+  Button,
+  InfoRow,
+  SettingsNote,
+  SettingsSection,
+  ToggleRow,
+  percentWords,
+} from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
 import { drainWords, useUpdates } from '../../updates.tsx';
 import { plural, problemWords, runningWords } from '../../words.ts';
@@ -104,6 +111,7 @@ export function GeneralPage({
         id="server-startup"
         title="Start Server automatically"
         sub="Start the local Server with Hearthscale and restart it after shutdown."
+        help="Switch it off when you start the Server yourself."
         on={automatic === true}
         {...(automatic !== null && !saving && { onFlip: flipAutomatic })}
       />
@@ -146,7 +154,11 @@ export function GeneralPage({
             />
           )}
           {state.status === 'downloading' && (
-            <InfoRow id="downloading" title="Downloading" value={`${state.percent ?? 0}%`} />
+            <InfoRow
+              id="downloading"
+              title="Downloading"
+              value={percentWords((state.percent ?? 0) / 100)}
+            />
           )}
           {state.status === 'downloaded' && state.downloadedVersion && (
             <InfoRow
@@ -169,6 +181,7 @@ export function GeneralPage({
           <ToggleRow
             id="updates"
             title="Check for updates automatically"
+            help="Hearthscale looks 15 seconds after it starts and every six hours after that. An update never interrupts your work."
             on={state.auto}
             onFlip={() => updates.setAuto(!state.auto)}
           />

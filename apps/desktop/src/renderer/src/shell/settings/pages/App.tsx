@@ -49,7 +49,9 @@ import {
   Toggle,
   ToggleRow,
   TrashGlyph,
+  MODEL_KIND_WORDS,
   factLines,
+  percentWords,
   sizeWords,
   type ModelPickerKind,
   type StatusTone,
@@ -70,15 +72,6 @@ const STATE: Record<AppRecord['state'], [string, StatusTone]> = {
   disabled: ['Switched off', 'dim'],
   quarantined: ['Quarantined', 'bad'],
   error: ['Not usable', 'bad'],
-};
-
-const KIND_WORDS: Record<ModelKind, string> = {
-  chat: 'Chat model',
-  embedding: 'Search model',
-  image: 'Picture model',
-  music: 'Music model',
-  speech: 'Speech model',
-  transcription: 'Transcription model',
 };
 
 /** How far this computer keeps the app apart, in words. */
@@ -703,7 +696,7 @@ function ModelSection({
             <InfoRow
               key={kind}
               id={`model-${kind}`}
-              title={KIND_WORDS[kind]}
+              title={MODEL_KIND_WORDS[kind]}
               {...(choice.card === null && { sub: choice.reason })}
               value={
                 <ModelPicker
@@ -732,7 +725,7 @@ function ModelSection({
                     </Button>
                   ) : (
                     <StatusWord tone="info" live>
-                      Downloading, {Math.round((pulling[c.id] ?? 0) * 100)}%
+                      Downloading, {percentWords(pulling[c.id] ?? 0)}
                     </StatusWord>
                   )
                 }

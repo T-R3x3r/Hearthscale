@@ -391,6 +391,7 @@ export function ConnectorsPage({
         <InfoRow
           id="install"
           title="Connect to"
+          help="A server address for a connector that runs online, or a folder on this computer that holds a connector.json."
           value={
             <SettingsSelect
               label="Connect to"

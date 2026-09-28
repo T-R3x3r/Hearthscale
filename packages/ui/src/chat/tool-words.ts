@@ -345,7 +345,7 @@ export function progressLabel(
   label: string,
   share: number,
 ): string {
-  const percent = `${Math.round(share * 100)} %`;
+  const percent = percentWords(share);
   if (entry.name !== 'generate') return `${label}, ${percent}`;
   return `Making ${generatedOf(entry.args).what}, ${percent}`;
 }
@@ -461,6 +461,12 @@ export function groupMark(entries: WorkEntry[], ctx: WordContext): WorkMark {
     'role' in first ? 'role' in m && m.role === first.role : 'app' in m && m.app === first.app,
   );
   return same ? first : { role: 'hammer' };
+}
+
+/** A share of a whole as a percent: "42 %", the sign kept on the
+ *  number's line. */
+export function percentWords(share: number): string {
+  return `${Math.round(share * 100)}\u00a0%`;
 }
 
 /** A size at the largest unit that still leaves a number worth reading:

@@ -18,6 +18,7 @@ import {
 } from '@hearthscale/ui';
 import { COMMANDS } from '../../../../../shared/commands.ts';
 import {
+  COMPOSER_KEYS,
   bindingOf,
   comboFromEvent,
   displayCombo,
@@ -182,8 +183,12 @@ export function KeybindingsPage() {
       </SettingsCard>
       <SettingsSection>Composer</SettingsSection>
       <SettingsCard>
-        <InfoRow title="Send message" value={<Kbd>{displayCombo('Enter')}</Kbd>} />
-        <InfoRow title="New line" value={<Kbd>{displayCombo('Shift+Enter')}</Kbd>} />
+        <InfoRow id="composer-send" title="Send message" value={<Kbd>{COMPOSER_KEYS.send}</Kbd>} />
+        <InfoRow
+          id="composer-newline"
+          title="New line"
+          value={<Kbd>{COMPOSER_KEYS.newline}</Kbd>}
+        />
         <SettingsNote>
           Stored in keybindings.json in the shared folder. A change made there by hand applies at
           the next launch.
