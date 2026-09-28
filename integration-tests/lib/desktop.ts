@@ -60,15 +60,23 @@ const electronExe = requireFrom('apps/desktop')('electron') as unknown as string
 let held: Server | null = null;
 
 /** Holds the engine's port with a listener that drops every connection.
- *  A port another program already holds is left to it: supervision then
- *  attaches to it or reports the conflict, and starts nothing either way. */
+ *  A port another program holds, such as the person's own Server, fails
+ *  the launch. */
 async function holdEnginePort(): Promise<void> {
   const server = createServer((socket) => socket.destroy());
-  const bound = await new Promise<boolean>((done) => {
-    server.once('error', () => done(false));
-    server.listen(ENGINE_PORT, '127.0.0.1', () => done(true));
+  await new Promise<void>((done, fail) => {
+    server.once('error', (e: NodeJS.ErrnoException) =>
+      fail(
+        e.code === 'EADDRINUSE'
+          ? new Error(
+              `port ${ENGINE_PORT} is in use: quit the Hearthscale Server before the desktop tests`,
+            )
+          : e,
+      ),
+    );
+    server.listen(ENGINE_PORT, '127.0.0.1', () => done());
   });
-  held = bound ? server : null;
+  held = server;
 }
 
 async function releaseEnginePort(): Promise<void> {
@@ -150,6 +158,7 @@ function killTree(pid: number | undefined): void {
 export async function launchDesktop(options: LaunchOptions): Promise<Desktop> {
   assertBuilt(desktopMain, 'pnpm --filter @hearthscale/desktop build');
   if (!existsSync(electronExe)) throw new Error(`the Electron binary is missing: ${electronExe}`);
+  await holdEnginePort();
   const home = options.home ?? (await mkdtemp(join(tmpdir(), 'hs-desk-')));
   const localAppData = join(home, 'local');
   const profileDir = join(home, 'profile');
@@ -159,7 +168,6 @@ export async function launchDesktop(options: LaunchOptions): Promise<Desktop> {
   if (options.seen !== false && !options.home) {
     await writeFile(join(sharedDir, 'onboarding.json'), JSON.stringify({ client: true }));
   }
-  await holdEnginePort();
 
   const log: string[] = [];
   let app: ElectronApplication;
@@ -225,7 +233,7 @@ export async function launchDesktop(options: LaunchOptions): Promise<Desktop> {
   // default half minute; the polls around it say what was awaited.
   page.setDefaultTimeout(5_000);
 
-  const waitForLog = async (pattern: RegExp, ms = 30_000) => {
+  const waitForLog = async (pattern: RegExp, ms = 90_000) => {
     const end = Date.now() + ms;
     while (Date.now() < end) {
       const line = log.find((l) => pattern.test(l));

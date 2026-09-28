@@ -111,10 +111,10 @@ export async function startDaemon(options: StartOptions = {}): Promise<Daemon> {
   const output: string[] = [];
   const started = new Promise<{ port: number; root: string }>((resolve, reject) => {
     let seen = '';
-    const deadline = setTimeout(
-      () => reject(new Error(`the daemon did not listen in 60 s:\n${output.join('')}`)),
-      60_000,
-    );
+    const deadline = setTimeout(() => {
+      child.kill();
+      reject(new Error(`the daemon did not listen in 60 s:\n${output.join('')}`));
+    }, 60_000);
     const onData = (chunk: Buffer) => {
       const text = chunk.toString('utf8');
       output.push(text);
@@ -277,12 +277,19 @@ export async function startWithModel(
   options: StartOptions = {},
 ): Promise<{ daemon: Daemon; model: ScriptedModel; card: string }> {
   const model = await new ScriptedModel().start();
-  const daemon = await startDaemon(options);
-  const { card } = await addScriptedProvider(daemon, model, 'chat');
-  const stop = daemon.stop;
-  daemon.stop = async (stopOptions) => {
-    await stop(stopOptions);
+  let daemon: Daemon | undefined;
+  try {
+    daemon = await startDaemon(options);
+    const { card } = await addScriptedProvider(daemon, model, 'chat');
+    const stop = daemon.stop;
+    daemon.stop = async (stopOptions) => {
+      await stop(stopOptions);
+      await model.close();
+    };
+    return { daemon, model, card };
+  } catch (e) {
+    await daemon?.stop();
     await model.close();
-  };
-  return { daemon, model, card };
+    throw e;
+  }
 }
