@@ -137,7 +137,7 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     );
     if (!result) throw new Refusal('refused', 'the session holds no result that renders this view');
     const caller = c.get('caller');
-    const minted = attachments.mintView(caller.attachment!.id, {
+    const minted = attachments.mintView(caller.attachment.id, {
       app: body.app,
       host: summary.app,
       session: body.session,
@@ -155,7 +155,7 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
   /** The instance a window names, or a refusal for one it does not host. */
   const instanceOf = (c: { get(key: 'caller'): Variables['caller'] }, raw: unknown) => {
     const caller = c.get('caller');
-    const view = typeof raw === 'string' ? attachments.viewOf(caller.attachment!.id, raw) : null;
+    const view = typeof raw === 'string' ? attachments.viewOf(caller.attachment.id, raw) : null;
     if (!view) throw new Refusal('not-found', 'this window hosts no such view');
     return view;
   };

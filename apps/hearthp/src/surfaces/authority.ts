@@ -54,7 +54,7 @@ export function authorityRoutes(options: AuthorityRoutesOptions): Hono<{ Variabl
     const all = grants.list();
     return c.json(
       caller.scope === 'realm'
-        ? all.filter((g) => g.principal.kind === 'app' && g.principal.id === caller.realm!.app)
+        ? all.filter((g) => g.principal.kind === 'app' && g.principal.id === caller.realm.app)
         : all,
     );
   });

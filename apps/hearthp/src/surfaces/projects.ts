@@ -22,19 +22,13 @@ export function projectRoutes(options: ProjectRoutesOptions): Hono<{ Variables: 
   const app = new Hono<{ Variables: Variables }>();
   app.use('*', scoped('surface', 'realm'));
 
-  const surfaceOnly = (c: { get(key: 'caller'): Variables['caller'] }) => {
-    if (c.get('caller').scope !== 'surface')
-      throw new Refusal('scope', 'this route is not open to the realm scope');
-  };
-
   app.get('/', (c) => {
     const caller = c.get('caller');
-    const appId = caller.scope === 'realm' ? caller.realm!.app : c.req.query('app');
+    const appId = caller.scope === 'realm' ? caller.realm.app : c.req.query('app');
     return c.json(projects.list(appId || undefined));
   });
 
-  app.post('/', async (c) => {
-    surfaceOnly(c);
+  app.post('/', scoped('surface'), async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { app?: unknown; name?: unknown };
     if (typeof body.app !== 'string' || !body.app) throw new Refusal('invalid', 'app is required');
     if (typeof body.name !== 'string' || !body.name.trim())
@@ -56,8 +50,7 @@ export function projectRoutes(options: ProjectRoutesOptions): Hono<{ Variables: 
     }
   });
 
-  app.patch('/:id', async (c) => {
-    surfaceOnly(c);
+  app.patch('/:id', scoped('surface'), async (c) => {
     const id = c.req.param('id');
     if (!projects.get(id)) throw new Refusal('not-found', 'no such project');
     const body = (await c.req.json().catch(() => ({}))) as {
@@ -87,8 +80,7 @@ export function projectRoutes(options: ProjectRoutesOptions): Hono<{ Variables: 
     }
   });
 
-  app.delete('/:id', async (c) => {
-    surfaceOnly(c);
+  app.delete('/:id', scoped('surface'), async (c) => {
     const id = c.req.param('id');
     const project = projects.get(id);
     if (!project) throw new Refusal('not-found', 'no such project');

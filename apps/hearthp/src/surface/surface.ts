@@ -57,7 +57,7 @@ export class Surface {
   constructor(private readonly options: SurfaceOptions) {}
 
   /** A window posted a message: it runs the session's commands from now. */
-  noteMessage(session: string, attachment: SurfaceAttachment | null): void {
+  noteMessage(session: string, attachment: SurfaceAttachment): void {
     if (!this.canExecute(attachment)) return;
     this.executors.set(session, attachment.id);
     this.dispatchWaiting(session);
@@ -65,7 +65,7 @@ export class Surface {
 
   /** A window read the session's entries: it runs the session's commands
    *  while no executor is live. */
-  noteReader(session: string, attachment: SurfaceAttachment | null): void {
+  noteReader(session: string, attachment: SurfaceAttachment): void {
     if (!this.canExecute(attachment) || this.liveExecutor(session)) return;
     this.executors.set(session, attachment.id);
     this.dispatchWaiting(session);

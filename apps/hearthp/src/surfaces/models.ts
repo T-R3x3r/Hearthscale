@@ -79,14 +79,14 @@ export function modelRoutes(options: ModelRoutesOptions): Hono<{ Variables: Vari
   /** The app a job or a completion runs for: a realm's own app, or the
    *  app a surface names in its body. */
   const appOf = (caller: Caller, stated: unknown): string | null => {
-    if (caller.scope === 'realm') return caller.realm!.app;
+    if (caller.scope === 'realm') return caller.realm.app;
     return typeof stated === 'string' && stated ? stated : null;
   };
 
   app.get('/', scoped('surface', 'realm'), (c) => {
     const caller = c.get('caller');
     const answer: ModelsAnswer = { ...models.models(), appEffective: {} };
-    const own = caller.scope === 'realm' ? caller.realm!.app : null;
+    const own = caller.scope === 'realm' ? caller.realm.app : null;
     for (const record of options.apps.records()) {
       if (record.state !== 'enabled' || (own && record.id !== own)) continue;
       const agent = record.manifest.agent;

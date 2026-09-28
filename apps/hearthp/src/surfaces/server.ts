@@ -227,7 +227,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
 
   app.delete('/surfaces/:id', scoped('surface'), (c) => {
     const id = c.req.param('id');
-    if (c.get('caller').attachment?.id !== id)
+    if (c.get('caller').attachment.id !== id)
       throw new Refusal('scope', 'an attachment detaches only itself');
     attachments.end(id, 'detached');
     return c.json({ detached: true });
@@ -248,7 +248,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     };
     let taken: boolean;
     try {
-      taken = options.surface.answer(id, c.get('caller').attachment!.id, result);
+      taken = options.surface.answer(id, c.get('caller').attachment.id, result);
     } catch (e) {
       throw new Refusal('scope', e instanceof Error ? e.message : String(e));
     }
@@ -285,8 +285,8 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     const afterRaw = c.req.query('after');
     const after = afterRaw === undefined ? null : Number(afterRaw);
     const caller = c.get('caller');
-    const attachment = caller.attachment!;
-    const realmApp = caller.scope === 'realm' ? caller.realm!.app : null;
+    const { attachment } = caller;
+    const realmApp = caller.scope === 'realm' ? caller.realm.app : null;
     // A stream lives as long as its token: an attachment that ended, or a
     // realm whose app was switched off, hears nothing more.
     const token = bearerOf(c)!;

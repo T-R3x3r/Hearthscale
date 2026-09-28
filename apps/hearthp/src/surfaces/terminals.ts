@@ -56,7 +56,7 @@ export function terminalRoutes(options: TerminalRoutesOptions): Hono<{ Variables
   const queues = new Map<string, Promise<unknown>>();
 
   const holder = (c: { get(key: 'caller'): Variables['caller'] }): string =>
-    c.get('caller').attachment!.id;
+    c.get('caller').attachment.id;
 
   const bound = (c: { get(key: 'caller'): Variables['caller'] }, id: string): void => {
     const snapshot = terminals.snapshot(id);
@@ -252,7 +252,7 @@ export function terminalRoutes(options: TerminalRoutesOptions): Hono<{ Variables
         throw new Refusal('refused', 'the shell has ended');
       return c.json({ ok: true });
     }
-    const appId = caller.realm!.app;
+    const appId = caller.realm.app;
     const cwd = terminals.snapshot(id)!.cwd;
     const data = body.data;
     const turn = (queues.get(id) ?? Promise.resolve()).then(async () => {

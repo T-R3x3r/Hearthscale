@@ -214,10 +214,6 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     }
     return project;
   };
-  const surfaceOnly = (c: { get(key: 'caller'): Variables['caller'] }) => {
-    if (c.get('caller').scope !== 'surface')
-      throw new Refusal('scope', 'this route is not open to the realm scope');
-  };
 
   /** Deletes a session, the helpers it started, the grants its tree
    *  held and the folders the fence kept for it. */
@@ -239,10 +235,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     if (app) options.fence.forget(conversationOwner(app, id));
   };
 
-  app.use('/:id', async (c, next) => {
-    if (!UUID.test(c.req.param('id'))) throw new Refusal('not-found', 'no such session');
-    return next();
-  });
+  // `/:id/*` covers `/:id` as well.
   app.use('/:id/*', async (c, next) => {
     if (!UUID.test(c.req.param('id'))) throw new Refusal('not-found', 'no such session');
     return next();
@@ -309,7 +302,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
   app.get('/', (c) => {
     const parent = c.req.query('spawnedBy');
     const caller = c.get('caller');
-    const appId = caller.scope === 'realm' ? caller.realm!.app : c.req.query('app');
+    const appId = caller.scope === 'realm' ? caller.realm.app : c.req.query('app');
     return c.json(
       store
         .list({
@@ -321,8 +314,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     );
   });
 
-  app.delete('/', async (c) => {
-    surfaceOnly(c);
+  app.delete('/', scoped('surface'), async (c) => {
     const appId = c.req.query('app');
     if (!appId) throw new Refusal('invalid', 'app is required');
     const doomed = [...store.list({ app: appId }), ...store.list({ app: appId, archived: true })];
@@ -339,7 +331,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     const id = c.req.param('id');
     own(c, id);
     if (c.get('caller').scope === 'surface')
-      options.surface.noteReader(id, c.get('caller').attachment ?? null);
+      options.surface.noteReader(id, c.get('caller').attachment);
     const entries =
       c.req.query('path') === 'leaf' ? await store.leafPath(id) : await store.entries(id);
     if (!entries) throw new Refusal('not-found', 'no such session');
@@ -433,7 +425,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     }
     const outcome = await turns.post(id, { parts, by, origin });
     if (c.get('caller').scope === 'surface')
-      options.surface.noteMessage(id, c.get('caller').attachment ?? null);
+      options.surface.noteMessage(id, c.get('caller').attachment);
     bus.emit({ type: 'session.changed', session: id });
     return c.json({ [outcome]: true }, 202);
   });
@@ -497,8 +489,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
   // A folder the person picked joins the session's roots; the picker was
   // the consent, so no card is raised. The data root, a deny-read folder
   // and a path that leaves itself through a link are refused.
-  app.post('/:id/roots', async (c) => {
-    surfaceOnly(c);
+  app.post('/:id/roots', scoped('surface'), async (c) => {
     const id = c.req.param('id');
     const state = await store.open(id);
     if (!state) throw new Refusal('not-found', 'no such session');
@@ -599,8 +590,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
   // A title appends a title entry; any filing field appends one complete
   // filing entry over the current values; a model appends a settings
   // entry.
-  app.patch('/:id', async (c) => {
-    surfaceOnly(c);
+  app.patch('/:id', scoped('surface'), async (c) => {
     const id = c.req.param('id');
     const summary = store.summary(id);
     if (!summary) throw new Refusal('not-found', 'no such session');
@@ -691,8 +681,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     return c.json(presentId(id));
   });
 
-  app.delete('/:id', async (c) => {
-    surfaceOnly(c);
+  app.delete('/:id', scoped('surface'), async (c) => {
     const id = c.req.param('id');
     if (!store.summary(id)) throw new Refusal('not-found', 'no such session');
     await removeSession(id, c.get('caller').principal);

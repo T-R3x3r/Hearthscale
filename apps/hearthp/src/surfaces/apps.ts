@@ -45,7 +45,7 @@ export function appRoutes(options: AppRoutesOptions): Hono<{ Variables: Variable
     const caller = c.get('caller');
     const records = apps.records();
     return c.json(
-      caller.scope === 'realm' ? records.filter((r) => r.id === caller.realm!.app) : records,
+      caller.scope === 'realm' ? records.filter((r) => r.id === caller.realm.app) : records,
     );
   });
 
@@ -222,7 +222,7 @@ export function tokenRoutes(options: AppRoutesOptions): Hono<{ Variables: Variab
     const refused = options.apps.runnable(body.app);
     if (refused) throw new Refusal('refused', refused);
     const caller = c.get('caller');
-    const realm = options.attachments.mintRealm(caller.attachment!.id, body.app, body.instance);
+    const realm = options.attachments.mintRealm(caller.attachment.id, body.app, body.instance);
     if (!realm) throw new Refusal('unauthorized', 'the attachment has ended');
     options.hosts.hold(body.app, realm.token);
     await options.authority.append(caller.principal, {

@@ -30,16 +30,16 @@ export function assetRoutes(options: AssetRoutesOptions): Hono<{ Variables: Vari
   app.post('/', async (c) => {
     const caller = c.get('caller');
     const session = c.req.query('session');
+    let owner;
     if (session) {
       const summary = store.summary(session);
       if (!summary) throw new Refusal('not-found', 'no such session');
       ownApp(caller, summary.app);
-    } else if (caller.scope !== 'realm') {
-      throw new Refusal('invalid', 'session is required');
+      owner = { kind: 'session' as const, id: session };
+    } else {
+      if (caller.scope !== 'realm') throw new Refusal('invalid', 'session is required');
+      owner = { kind: 'app' as const, id: caller.realm.app };
     }
-    const owner = session
-      ? { kind: 'session' as const, id: session }
-      : { kind: 'app' as const, id: caller.realm!.app };
     const name = c.req.query('name')?.trim();
     const mediaType =
       c.req.header('content-type')?.split(';')[0]?.trim() || 'application/octet-stream';
@@ -78,7 +78,7 @@ export function assetRoutes(options: AssetRoutesOptions): Hono<{ Variables: Vari
 
   // A realm drops its app's own reference; another owner's stays.
   app.post('/:id/release', scoped('realm'), async (c) => {
-    await assets.release(c.req.param('id'), { kind: 'app', id: c.get('caller').realm!.app });
+    await assets.release(c.req.param('id'), { kind: 'app', id: c.get('caller').realm.app });
     return c.json({ released: true });
   });
 
@@ -88,7 +88,7 @@ export function assetRoutes(options: AssetRoutesOptions): Hono<{ Variables: Vari
     if (!asset || asset.references.length === 0) throw new Refusal('not-found', 'no such asset');
     const caller = c.get('caller');
     if (caller.scope === 'realm') {
-      const own = caller.realm!.app;
+      const own = caller.realm.app;
       const reachable = asset.references.some(
         (r) =>
           (r.owner.kind === 'app' && r.owner.id === own) ||
