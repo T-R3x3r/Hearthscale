@@ -344,6 +344,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       hostPath: connectorHostPath(),
       emit: (event) => bus.emit(event),
       registryChanged: (config) => market.connectorChanged(config),
+      removed: (id) => market.dropInstalled(id),
     });
     started.push({ name: 'the connectors', stop: () => connectors.closeAll() });
     const market: Market = new Market({

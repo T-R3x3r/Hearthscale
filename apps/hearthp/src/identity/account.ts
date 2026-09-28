@@ -186,7 +186,9 @@ export class AccountClient {
       return { ok: false, error: 'revoked' };
     }
     if (!res.ok) return { ok: false, error: 'unreachable' };
-    const body = (await res.json()) as AccountDirectory;
+    // A portal or a proxy may answer in place of the api, with a page.
+    const body = (await res.json().catch(() => null)) as AccountDirectory | null;
+    if (!body) return { ok: false, error: 'unreachable' };
     return { ok: true, directory: { account: body.account, devices: body.devices } };
   }
 
@@ -229,8 +231,11 @@ export class AccountClient {
         return;
       }
       if (!res.ok) continue;
-      const body = (await res.json()) as { status?: string; deviceToken?: string };
-      if (body.status !== 'linked' || !body.deviceToken) continue;
+      const body = (await res.json().catch(() => null)) as {
+        status?: string;
+        deviceToken?: string;
+      } | null;
+      if (body?.status !== 'linked' || !body.deviceToken) continue;
       const record: DeviceRecord = { token: body.deviceToken, api };
       this.options.secrets.set(ITEM, JSON.stringify(record));
       // The label is what the person saw, resolved from the read the new

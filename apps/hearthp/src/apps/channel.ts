@@ -102,6 +102,19 @@ function str(value: unknown, name: string): string {
   return value;
 }
 
+/** Whether an app, or one of its own sessions, holds an asset. */
+export function appHolds(
+  assets: AssetStore,
+  store: SessionStore,
+  app: string,
+  id: string,
+): boolean {
+  return (
+    assets.held(id, { kind: 'app', id: app }) ||
+    store.list({ app }).some((s) => assets.held(id, { kind: 'session', id: s.id }))
+  );
+}
+
 /** Builds the request handler for one running host. */
 export function channelHandlers(deps: ChannelDeps) {
   return (running: Running) => {
@@ -222,7 +235,7 @@ export function channelHandlers(deps: ChannelDeps) {
               principal,
               chain: [principal],
               origin: 'app',
-              signal: new AbortController().signal,
+              signal: call.signal,
             })
           : deps.asks.askOutside({ ...input, principal, chain: [principal] });
       return call ? call.deadline.hold(asked) : asked;
@@ -369,11 +382,7 @@ export function channelHandlers(deps: ChannelDeps) {
       'assets.get': async (p) => {
         const id = str(p.id, 'id');
         const asset = deps.assets.get(id);
-        const heldByApp = deps.assets.held(id, { kind: 'app', id: app });
-        const heldBySession = deps.store
-          .list({ app })
-          .some((s) => deps.assets.held(id, { kind: 'session', id: s.id }));
-        if (!asset || (!heldByApp && !heldBySession))
+        if (!asset || !appHolds(deps.assets, deps.store, app, id))
           throw new Error(`this app holds no asset ${id}`);
         const bytes = await readFile(deps.assets.path(id));
         const slice = p.range
@@ -644,6 +653,9 @@ export function channelHandlers(deps: ChannelDeps) {
         if (kind === 'chat' || !(MODEL_KINDS as readonly string[]).includes(kind))
           throw new Error(`kind is one of ${MODEL_KINDS.filter((k) => k !== 'chat').join(', ')}`);
         if (!p.input || typeof p.input !== 'object') throw new Error('input is an object');
+        const audio = kind === 'transcription' ? (p.input as { audio?: unknown }).audio : null;
+        if (typeof audio === 'string' && !appHolds(deps.assets, deps.store, app, audio))
+          throw new Error(`this app holds no asset ${audio}`);
         const card = deps.models.cardFor(app, kind as JobKind);
         if (typeof card === 'string') throw new Error(card);
         return deps.jobs.submit(kind as JobKind, p.input, card, {
@@ -929,15 +941,22 @@ export function channelHandlers(deps: ChannelDeps) {
   };
 }
 
-/** The app's key-value store, `app-data/<id>/store.json`. */
+/** The app's key-value store, `app-data/<id>/store.json`: empty while the
+ *  file does not exist, and refused with its path when it does not parse,
+ *  rather than read as empty and overwritten. */
 async function readStore(dataDir: string): Promise<Record<string, unknown>> {
+  const file = join(dataDir, 'store.json');
+  let text: string;
   try {
-    return JSON.parse(await readFile(join(dataDir, 'store.json'), 'utf8')) as Record<
-      string,
-      unknown
-    >;
-  } catch {
-    return {};
+    text = await readFile(file, 'utf8');
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return {};
+    throw e;
+  }
+  try {
+    return JSON.parse(text) as Record<string, unknown>;
+  } catch (e) {
+    throw new Error(`${file} does not parse (${e instanceof Error ? e.message : String(e)})`);
   }
 }
 

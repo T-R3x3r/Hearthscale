@@ -745,10 +745,13 @@ export class ModelRegistry {
     const base = record.baseUrl;
     const openai = record.kind === 'openai-compatible' ? base : `${base}/v1`;
     let token: string | null | undefined;
-    const key = async (): Promise<string | null> => {
+    const key = async (): Promise<string | null | undefined> => {
       if (record.remote) return null;
+      // This device's Server mints its token at its first start, which may
+      // come after the daemon's: a token not minted yet is read again on
+      // the next request.
       if (record.id === LOCAL_ENGINE_ID) {
-        return readInferenceToken(this.options.inferenceDataRoot).catch(() => null);
+        return readInferenceToken(this.options.inferenceDataRoot).catch(() => undefined);
       }
       return this.options.secrets.get(keyAccount(record.id));
     };

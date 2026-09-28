@@ -206,6 +206,9 @@ interface ConnectorSupervisorOptions {
   emit(event: PlatformEvent): void;
   /** Whether the catalogue entry a connector came from differs from it. */
   registryChanged(config: ConnectorConfig): boolean;
+  /** Drops a removed connector from what this machine took from the
+   *  catalogue, so no fetch updates it. */
+  removed(id: string): Promise<void>;
 }
 
 /** What a connector call answers: the content and the structured object,
@@ -480,6 +483,7 @@ export class ConnectorSupervisor {
     for (const ref of Object.values(r.config.envSecrets ?? {})) this.options.secrets.delete(ref);
     this.options.secrets.delete(tokenAccount(id));
     await rm(this.folderOf(id), { recursive: true, force: true });
+    await this.options.removed(id);
     await this.options.authority.append(by, { type: 'connector.removed', connector: id });
     this.options.emit({ type: 'connector.changed', connector: id });
   }
@@ -535,9 +539,15 @@ export class ConnectorSupervisor {
       r.client = client;
       r.retries = 0;
       r.everConnected = true;
-      client.setNotificationHandler(ToolListChangedNotificationSchema, () => {
-        void this.refreshTools(id);
-      });
+      client.setNotificationHandler(ToolListChangedNotificationSchema, () =>
+        this.refreshTools(id).catch((e: unknown) =>
+          this.options.log.write(
+            `connector:${id}`,
+            'error',
+            `the changed tool list could not be read: ${e instanceof Error ? e.message : String(e)}`,
+          ),
+        ),
+      );
       client.onclose = () => {
         if (epoch === r.epoch && r.state === 'connected') this.scheduleReconnect(id);
       };

@@ -9,7 +9,8 @@
  * person ticked them on the install confirm, and a connector already
  * installed is reused and attached. A fetched catalogue that lists
  * another version of something installed from it installs that version
- * the same way. A theme is the client's to install and is refused here.
+ * and enables nothing: an app the person switched off or never enabled
+ * stays that way. A theme is the client's to install and is refused here.
  */
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -198,6 +199,7 @@ export class Market {
         );
         return;
       }
+      const wasOn = this.options.connectors.configOf(entry.id)?.enabled === true;
       const manifest = await this.stageAndSwap(
         entry.id,
         entry.artifact,
@@ -219,7 +221,14 @@ export class Market {
           return manifest;
         },
         () => this.options.connectors.disconnect(entry.id),
-      );
+      ).catch(async (e: unknown) => {
+        // A swap that failed after the connector was switched off puts its
+        // folder back, and the connector runs from it again.
+        if (wasOn && this.options.connectors.configOf(entry.id)?.enabled === false) {
+          await this.options.connectors.reconnect(entry.id);
+        }
+        throw e;
+      });
       await this.options.connectors.upsert(stdioConfig(manifest), by);
     });
   }
@@ -292,7 +301,7 @@ export class Market {
       if (installed === null || installed === entry.version || this.installing.has(id)) continue;
       this.options.log(`${id} ${installed} is installed and the catalogue lists ${entry.version}`);
       try {
-        await this.installArtifact(entry, { kind: 'core' }, true);
+        await this.installArtifact(entry, { kind: 'core' }, false);
       } catch (e) {
         this.options.log(`updating ${id} failed: ${e instanceof Error ? e.message : String(e)}`);
       }
@@ -526,11 +535,23 @@ export class Market {
     }
   }
 
+  /** The cache, or null while the file does not exist; one that does not
+   *  parse stops the boot with its path rather than loading as empty and
+   *  being overwritten. */
   private async read(): Promise<MarketCache | null> {
+    let text: string;
     try {
-      return JSON.parse(await readFile(this.file, 'utf8')) as MarketCache;
-    } catch {
-      return null;
+      text = await readFile(this.file, 'utf8');
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw e;
+    }
+    try {
+      return JSON.parse(text) as MarketCache;
+    } catch (e) {
+      throw new Error(
+        `${this.file} does not parse (${e instanceof Error ? e.message : String(e)})`,
+      );
     }
   }
 
