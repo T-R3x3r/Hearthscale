@@ -1,6 +1,7 @@
 /**
  * The deny-read set: credentials, key stores, browser profiles and the
- * platform's own state under its data root, all but the workspace.
+ * platform's own entries under its data root, all but the workspace and
+ * the memory stores.
  * Reading one is refused in words, even with a read-only tool, for every
  * principal and in every path that opens a file, below Bypass all
  * permissions. It is a deny list, not a policy engine: enumerated here,

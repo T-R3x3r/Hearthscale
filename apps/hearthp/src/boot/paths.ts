@@ -78,16 +78,22 @@ export function platformDataRoot(): string {
   }
 }
 
-/** What the data root holds besides the workspace: the platform's own
- *  state, which no tool reads or writes at any level. The workspace is
- *  the one tree under the root that agents work in. */
+/** What the data root holds besides the trees agents work in: the
+ *  platform's own state and the person's own prompt and skills, which no
+ *  tool reads or writes below Bypass all permissions. Agents work in the
+ *  workspace, and the memory tool keeps its notes under `roots`. */
 export function protectedDataRootEntries(dataRoot: string): string[] {
   return [
     'sessions',
     'apps',
     'app-data',
     'assets',
+    'connectors',
+    'market-staging',
+    'programs',
+    'processes',
     'prompt',
+    'skills',
     'logs',
     'authority.jsonl',
     'apps.json',
@@ -95,6 +101,11 @@ export function protectedDataRootEntries(dataRoot: string): string[] {
     'levels.json',
     'skills.json',
     'providers.json',
+    'connectors.json',
+    'connector-grants.json',
+    'memory.json',
+    'projects.json',
+    'market.json',
     'index.db',
     'index.db-wal',
     'index.db-shm',
@@ -105,6 +116,7 @@ export function protectedDataRootEntries(dataRoot: string): string[] {
     'format.json',
     'hearthp.json',
     'hearthp.lock',
+    'hearthp.lock-journal',
   ].map((name) => join(dataRoot, name));
 }
 
