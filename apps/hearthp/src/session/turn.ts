@@ -132,15 +132,11 @@ function resultOf(entries: Entry[], turn: string): Structured | undefined {
  *  while it runs, so asking again with the same arguments is no loop. */
 const COLLECTING = new Set(['exec_wait', 'bash_wait']);
 
-interface Queued {
-  parts: UserPart[];
-  by: PrincipalRef;
-}
-
 interface ActiveTurn {
   app: string;
   controller: AbortController;
-  queue: Queued[];
+  /** The messages posted while the turn runs, with their origins. */
+  queue: StartMessage[];
   done: Promise<void>;
   /** The reason an abort from outside the conversation ends the turn
    *  with: an app update or a disable, instead of a cancel. */
@@ -262,8 +258,8 @@ interface Pending {
   arguments: string;
   args: Record<string, unknown>;
   tool: CoreTool | null;
-  /** Why the call never runs: no such tool, arguments that do not parse,
-   *  or the same call too many times in a row. */
+  /** Why a call of a resumed turn never runs: its name no longer
+   *  resolves through the bridge. */
   refusal?: string;
   /** The ask the log holds open for the call, on a resumed turn. */
   ask?: Ask;
@@ -335,18 +331,12 @@ export class TurnRunner {
     if (!this.accepting) throw new Error('shutting-down');
     const running = this.active.get(sessionId);
     if (running) {
-      running.queue.push({ parts: message.parts, by: message.by });
+      running.queue.push(message);
       return 'queued';
     }
-    const { store } = this.options;
-    const state = await store.open(sessionId);
+    const state = await this.options.store.open(sessionId);
     if (!state) throw new Error(`no session ${sessionId}`);
-    const entry = await store.append(
-      sessionId,
-      { type: 'user.message', parent: state.leaf, parts: message.parts },
-      { by: message.by, origin: message.origin, fsync: true },
-    );
-    this.emitEntry(entry);
+    await this.appendMessage(sessionId, message, message.origin);
     this.start(sessionId, state.created.app, (turn) =>
       this.run(sessionId, turn, message.origin, null),
     );
@@ -359,6 +349,11 @@ export class TurnRunner {
     this.start(sessionId, app, (turn) => this.run(sessionId, turn, origin, turnId));
   }
 
+  /** Runs a turn's body. A message the body left queued, because the turn
+   *  ended first, starts the next turn as a message to an idle session
+   *  does, with the rest queued in that turn. While shutting down, or
+   *  after an app's update or disable ended the turn, it is only
+   *  appended. */
   private start(sessionId: string, app: string, body: (turn: ActiveTurn) => Promise<void>): void {
     const controller = new AbortController();
     const turn: ActiveTurn = {
@@ -369,10 +364,38 @@ export class TurnRunner {
       stopWith: null,
     };
     this.active.set(sessionId, turn);
-    turn.done = body(turn).finally(() => {
-      this.active.delete(sessionId);
+    turn.done = body(turn).finally(async () => {
+      const [next, ...rest] = turn.queue.splice(0);
+      if (next && this.accepting && turn.stopWith === null) {
+        this.start(sessionId, app, async (following) => {
+          following.queue.push(...rest);
+          await this.appendMessage(sessionId, next, next.origin);
+          await this.run(sessionId, following, next.origin, null);
+        });
+      } else {
+        this.active.delete(sessionId);
+        for (const message of next ? [next, ...rest] : []) {
+          await this.appendMessage(sessionId, message, message.origin);
+        }
+      }
       this.options.bus.emit({ type: 'session.changed', session: sessionId });
     });
+  }
+
+  /** Appends a message at the leaf. */
+  private async appendMessage(
+    sessionId: string,
+    message: StartMessage,
+    origin: Origin,
+  ): Promise<void> {
+    const { store } = this.options;
+    this.emitEntry(
+      await store.append(
+        sessionId,
+        { type: 'user.message', parent: await store.leaf(sessionId), parts: message.parts },
+        { by: message.by, origin, fsync: true },
+      ),
+    );
   }
 
   /** Ends every running turn of an app with the reason: an update or a
@@ -415,23 +438,33 @@ export class TurnRunner {
     return true;
   }
 
-  /** Aborts a session's turn and waits for it to stop writing, so a
-   *  delete that follows never races an append into the store. */
+  /** Aborts a session's turn, with its queued messages, and waits for the
+   *  session to stop writing, so a delete that follows never races an
+   *  append into the store. */
   async stop(sessionId: string): Promise<void> {
-    const turn = this.active.get(sessionId);
-    if (!turn) return;
-    turn.controller.abort();
-    await turn.done.catch(() => {});
+    for (let turn = this.active.get(sessionId); turn; turn = this.active.get(sessionId)) {
+      turn.queue.length = 0;
+      turn.controller.abort();
+      await turn.done.catch(() => {});
+    }
   }
 
-  /** Waits for the running turns, or for the bound, whichever comes
-   *  first; answers how many are still running. */
+  /** Drops what the runner holds for a deleted session: its prefix, its
+   *  chain of appends and its measured history. */
+  forget(sessionId: string): void {
+    this.prefixes.delete(sessionId);
+    this.chains.delete(sessionId);
+    this.compaction.forget(sessionId);
+  }
+
   /** A turn waiting on a card is left as it is at shutdown: the log holds
    *  the open card, and the next boot restores it with its id. */
   private parked(sessionId: string): boolean {
     return this.options.store.summary(sessionId)?.status === 'requires_action';
   }
 
+  /** Waits for the running turns, or for the bound, whichever comes
+   *  first; answers how many are still running. */
   async drain(ms: number): Promise<number> {
     const running = [...this.active].filter(([id]) => !this.parked(id));
     if (running.length === 0) return 0;
@@ -1234,7 +1267,8 @@ export class TurnRunner {
         if (toolCalls.length > 0) {
           // Every prepared call is durable before any runs. A call that
           // repeats an earlier call of the same message is a model loop
-          // inside one reply and never runs.
+          // inside one reply and never runs. A refused call is answered
+          // right after it is prepared, so a resumed turn finds its result.
           batch = [];
           const seen = new Set<string>();
           for (const call of expanded) {
@@ -1289,13 +1323,16 @@ export class TurnRunner {
                   : !tool
                     ? `refused: there is no tool named "${call.name}"`
                     : null;
+            if (refusal) {
+              await this.options.dispatcher.settle(invocation, failed(refusal));
+              continue;
+            }
             batch.push({
               callId: call.id,
               name: call.name,
               arguments: call.arguments,
               args,
               tool,
-              ...(refusal && { refusal }),
               ...('deferred' in call && { deferred: true as const }),
             });
           }
@@ -1314,6 +1351,7 @@ export class TurnRunner {
           turn.queue.push({
             parts: [{ kind: 'text', text: 'Call finish now with your result.' }],
             by,
+            origin: 'steer',
           });
           continue;
         }
@@ -1496,17 +1534,14 @@ export class TurnRunner {
     if (settled.outcome === 'unknown') throw new TurnInterrupted();
   }
 
-  /** Appends the queued steers as tree entries before a model call. */
+  /** Appends the queued messages as tree entries before a model call; the
+   *  person's own is a steer, and any other keeps its origin. */
   private async drainSteers(sessionId: string, turn: ActiveTurn): Promise<void> {
-    const { store } = this.options;
-    for (const item of turn.queue.splice(0)) {
-      const leaf = await store.leaf(sessionId);
-      this.emitEntry(
-        await store.append(
-          sessionId,
-          { type: 'user.message', parent: leaf, parts: item.parts },
-          { by: item.by, origin: 'steer', fsync: true },
-        ),
+    for (const message of turn.queue.splice(0)) {
+      await this.appendMessage(
+        sessionId,
+        message,
+        message.origin === 'user' ? 'steer' : message.origin,
       );
     }
   }

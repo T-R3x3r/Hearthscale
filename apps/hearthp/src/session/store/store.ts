@@ -356,10 +356,12 @@ export class SessionStore {
     const state = await this.open(id);
     if (!state) throw new Error(`no session ${id}`);
     if (this.frozen.has(id)) throw new Error('storage.full');
+    let entryId = shortId();
+    while (state.byId.has(entryId)) entryId = shortId();
     const entry = {
       ...draft,
       seq: this.seq.allocate(),
-      id: shortId(),
+      id: entryId,
       at: new Date().toISOString(),
       session: id,
       by: options.by,
@@ -510,7 +512,8 @@ function applyEntry(state: Loaded, entry: Entry): void {
       state.lastTurn = { id: entry.turn, stopReason: entry.stopReason };
       break;
     case 'agent.message':
-      state.spent.rounds += 1;
+      // A refused turn writes its reply before any request.
+      if (entry.stop !== 'refused') state.spent.rounds += 1;
       if (entry.usage) state.spent.tokens += entry.usage.input + entry.usage.output;
       break;
     case 'consent.decision':

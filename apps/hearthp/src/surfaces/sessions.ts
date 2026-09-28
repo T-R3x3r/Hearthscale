@@ -226,6 +226,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     const app = store.summary(id)?.app;
     for (const doomed of [id, ...store.helpers(id).map((s) => s.id)]) {
       await turns.stop(doomed);
+      turns.forget(doomed);
       await options.programs.forget(doomed);
       await options.processes.forget(doomed);
       await store.delete(doomed);

@@ -1,7 +1,8 @@
 /**
  * Identifier minting for the session log: time-ordered session ids so the
- * store lists newest-first without parsing, and short ids unique inside
- * one session for entries, turns and parts.
+ * store lists newest-first without parsing, and short ids for entries,
+ * turns and parts; the store mints an entry id again while its session
+ * already holds it.
  */
 import { randomBytes } from 'node:crypto';
 
