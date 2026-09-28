@@ -39,7 +39,7 @@ const RUN_OUTPUT_BYTES = 64_000;
 /** The environment variables a host inherits, and nothing else. */
 const PASSED_ENV = ['PATH', 'HOME', 'USERPROFILE', 'SYSTEMROOT', 'SystemRoot', 'TEMP', 'TMP'];
 
-export interface ProcessProviderOptions {
+interface ProcessProviderOptions {
   fence: Fence;
   hostPath: string;
   log: LocalLog;

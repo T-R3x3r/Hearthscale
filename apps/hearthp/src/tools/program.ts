@@ -12,7 +12,7 @@ const YIELD_DEFAULT_S = 10;
 const YIELD_MAX_S = 30;
 const OUTPUT_DEFAULT = 10_000;
 
-export interface ProgramToolDeps {
+interface ProgramToolDeps {
   programs: Programs;
   /** The tools the agent carries, which a program may call. */
   tools(): CoreTool[];

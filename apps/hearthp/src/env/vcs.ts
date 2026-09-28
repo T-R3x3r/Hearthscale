@@ -2,12 +2,10 @@
  * The version-control read surface: what a repository the user attached
  * says about itself, and the patch behind the diff panel.
  *
- * `git` is the user's own program, spawned here rather than through the
- * bash tool's `executeShell`: that function answers with the tail of a
- * combined stdout-and-stderr buffer inside caps far under a patch, appends
- * its clipping sentence to the text, and spills a clipped capture into a
- * session's files. Each of those makes a patch unparseable, and a route
- * has no session to spill into.
+ * `git` is the user's own program, spawned here with its stdout alone as
+ * the answer: a combined capture, a clipping sentence or a tail cap far
+ * under a patch would make the patch unparseable, and a route has no
+ * session to spill into.
  *
  * So stdout alone becomes the patch, under `VCS_PATCH_BYTES`, keeping the
  * head and dropping the tail at a file boundary so the parser always sees

@@ -7,9 +7,10 @@
  * the session's read-write roots, the app's own data and what the person
  * allowed in this conversation, reads the session's roots (all but the
  * home root where the fence does not reach it), and reaches only the
- * hosts the person allowed in it. What the fence kept it from is found by the answer that
- * reports its end: at Supervised a card asks, and a yes allows it for the
- * later commands of the conversation; the other levels refuse in words.
+ * hosts the person allowed in it. What the fence kept it from is found by
+ * the answer that reports its end: at Supervised a card asks, and a yes
+ * allows it for the later commands of the conversation; the other levels
+ * refuse in words.
  * Either way the answer says what the command was kept from and that it
  * may have changed files before that. Without a fence, or at Bypass all
  * permissions, the command runs with the person's own access.

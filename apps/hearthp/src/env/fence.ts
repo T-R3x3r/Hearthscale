@@ -130,7 +130,7 @@ export interface Violations {
 }
 
 /** One fenced process, ready to start. */
-export interface Fenced {
+interface Fenced {
   argv: string[];
   env: NodeJS.ProcessEnv;
   /** What the process was kept from while it ran, from what the sandbox
@@ -187,7 +187,7 @@ export interface PlatformSandbox {
   close(): Promise<void>;
 }
 
-export interface FenceOptions {
+interface FenceOptions {
   dataRoot: string;
   denyRead: string[];
   appsDir: string;

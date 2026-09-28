@@ -90,7 +90,7 @@ interface Cell {
   yielded: boolean;
 }
 
-export interface ProgramsOptions {
+interface ProgramsOptions {
   dispatcher: Dispatcher;
   store: SessionStore;
   bus: EventBus;
@@ -576,5 +576,3 @@ type WorkerMessage =
   | { kind: 'load'; id: number; key: string }
   | { kind: 'call'; id: number; name: string; input: unknown }
   | { kind: 'end'; outcome: 'finished' | 'failed'; error?: string };
-
-export type { Cell };

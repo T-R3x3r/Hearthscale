@@ -52,7 +52,7 @@ require.cache['@hearthscale/app'] = {
  *  request it makes names it and the core holds the call's flags against
  *  what it asks for. */
 const calls = new AsyncLocalStorage();
-/** callId -> { controller, flags } of the tool bodies running now. */
+/** callId -> the AbortController of each tool body running now. */
 const runningTools = new Map();
 const hostAbort = new AbortController();
 

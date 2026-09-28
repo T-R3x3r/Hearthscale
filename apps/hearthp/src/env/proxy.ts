@@ -23,7 +23,7 @@ interface Pass {
 
 /** One process's way out: the proxy addresses with its credential in
  *  them, the hosts it was refused, and the end of its credential. */
-export interface ProxyPass {
+interface ProxyPass {
   http: string;
   socks: string;
   refused(): string[];

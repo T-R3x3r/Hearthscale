@@ -119,7 +119,7 @@ interface Kept {
   usage: Usage | null;
 }
 
-export interface DispatcherOptions {
+interface DispatcherOptions {
   store: SessionStore;
   bus: EventBus;
   ladder: Ladder;

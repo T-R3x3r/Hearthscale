@@ -1,7 +1,6 @@
 /**
- * The core tool set an agent names in `agent.tools`, in a fixed order.
- * A name the core does not implement yet is left out of the set, so a
- * manifest written for a later release still runs with what exists.
+ * The core tool set, in a fixed order, filtered to the names an agent
+ * lists in `agent.tools`.
  */
 import type { Fence } from '../env/fence.ts';
 import type { Jobs } from '../models/jobs.ts';
@@ -20,7 +19,7 @@ import { readTool } from './read.ts';
 import type { CoreTool } from './types.ts';
 import { writeTool } from './write.ts';
 
-export interface CoreToolDeps {
+interface CoreToolDeps {
   fence: Fence;
   processes: Processes;
   jobs: Jobs;

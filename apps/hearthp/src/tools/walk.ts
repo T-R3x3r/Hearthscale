@@ -15,7 +15,7 @@ export interface WalkEntry {
   dir: boolean;
 }
 
-export interface WalkResult {
+interface WalkResult {
   entries: WalkEntry[];
   truncated: boolean;
 }

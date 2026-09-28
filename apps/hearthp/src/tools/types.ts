@@ -53,9 +53,10 @@ export interface ToolRun {
   /** Asks the person a question on a card and waits for the answer: the
    *  chosen choice, their own words, or why nobody answered. */
   question(input: { question: string; choices: string[] }): Promise<QuestionAnswer>;
-  /** Raises a `sandbox.violation` card for what a fenced run tripped over
-   *  and answers whether the consented run may go ahead; at Auto and Full
-   *  access the answer is a refusal with its reason. */
+  /** Raises a `sandbox.violation` card for what a fenced command that
+   *  ended was kept from, and answers whether the later commands of the
+   *  conversation get what the card named; at Auto and Full access the
+   *  answer is a refusal with its reason. */
   violation(facts: {
     paths?: string[];
     hosts?: string[];

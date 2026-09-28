@@ -1,10 +1,9 @@
 /**
  * Sandboxed runs: one argv to completion with streamed capture, a bounded
- * raw buffer, the tail clipped to the caller's cap with the whole capture
- * spilled to an asset, output snapshots at most every 250 ms, the model's
- * own timeout and a policy wall as separate deadlines, and the whole
- * process tree killed on every OS. On Windows commands run through Git
- * Bash; the WSL stub in System32 is never used.
+ * raw buffer, the tail clipped to the caller's cap, output snapshots at
+ * most every 250 ms, a wall, and the whole process tree killed on every
+ * OS. On Windows commands run through Git Bash; the WSL stub in System32
+ * is never used.
  */
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -117,10 +116,8 @@ export interface RunOptions {
   argv: string[];
   env: NodeJS.ProcessEnv;
   cwd: string;
-  /** The model's own timeout, in milliseconds. */
-  timeoutMs?: number;
-  /** A policy wall the caller imposes on top, in milliseconds. */
-  wallMs?: number;
+  /** The wall the run gets, in milliseconds. */
+  wallMs: number;
   /** The tail the answer keeps, in bytes. */
   maxBytes: number;
   signal: AbortSignal;
@@ -130,13 +127,10 @@ export interface RunOptions {
 export interface RunOutcome {
   /** The clipped combined output. */
   output: string;
-  /** The whole capture when the tail was clipped, for the spill. */
-  full: Buffer | null;
   /** The raw stderr tail, for callers that read denial messages. */
   stderr: string;
   code: number | null;
-  timedOut: boolean;
-  /** The caller's wall fired, not the model's timeout. */
+  /** The wall ended the run. */
   wallTimedOut: boolean;
   aborted: boolean;
 }
@@ -144,7 +138,7 @@ export interface RunOutcome {
 /** Runs one argv to completion. Never throws on a nonzero exit; the
  *  caller reads the outcome. */
 export function run(options: RunOptions): Promise<RunOutcome> {
-  const { argv, env, cwd, timeoutMs, wallMs, maxBytes, signal, onUpdate } = options;
+  const { argv, env, cwd, wallMs, maxBytes, signal, onUpdate } = options;
   return new Promise((resolvePromise, reject) => {
     const child = spawn(argv[0]!, argv.slice(1), {
       cwd,
@@ -179,38 +173,22 @@ export function run(options: RunOptions): Promise<RunOutcome> {
 
     const kill = () => killTree(child.pid!);
 
-    let timedOut = false;
     let wallTimedOut = false;
-    const timer =
-      timeoutMs !== undefined
-        ? setTimeout(() => {
-            timedOut = true;
-            kill();
-          }, timeoutMs)
-        : undefined;
-    const wallTimer =
-      wallMs !== undefined
-        ? setTimeout(() => {
-            wallTimedOut = true;
-            kill();
-          }, wallMs)
-        : undefined;
+    const wallTimer = setTimeout(() => {
+      wallTimedOut = true;
+      kill();
+    }, wallMs);
     signal.addEventListener('abort', kill, { once: true });
 
     child.on('error', reject);
     child.on('close', (code) => {
-      if (timer) clearTimeout(timer);
-      if (wallTimer) clearTimeout(wallTimer);
+      clearTimeout(wallTimer);
       if (updateTimer) clearTimeout(updateTimer);
       signal.removeEventListener('abort', kill);
-      const raw = Buffer.concat(chunks);
-      const clip = clipTail(raw.toString('utf8'), maxBytes);
       resolvePromise({
-        output: clip.text,
-        full: clip.clipped ? raw : null,
+        output: clipTail(Buffer.concat(chunks).toString('utf8'), maxBytes).text,
         stderr: Buffer.concat(errChunks).toString('utf8'),
         code,
-        timedOut,
         wallTimedOut,
         aborted: signal.aborted,
       });
