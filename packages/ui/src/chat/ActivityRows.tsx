@@ -5,7 +5,7 @@
  * Every call opens to what it did, in blocks rather than raw data.
  */
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { DecisionBy } from '@hearthscale/contract';
+import type { DecisionBy, StopReason } from '@hearthscale/contract';
 import { AppIcon } from '../AppIcon.js';
 import { Button } from '../Button.js';
 import { ChatIcon } from '../chat-icons.js';
@@ -467,20 +467,32 @@ export function ActivityGroupRow({
   );
 }
 
-/** One helper's state in words. */
-function helperState(entry: WorkEntry): { words: string; tone: StatusTone; live?: boolean } {
+type HelperState = { words: string; tone: StatusTone; live?: boolean };
+
+/** How a helper's last turn ended, in words: only a clean end is done. */
+const HELPER_ENDS: Record<StopReason, HelperState> = {
+  end_turn: { words: 'Done', tone: 'ok' },
+  error: { words: 'Failed', tone: 'bad' },
+  refused: { words: 'Failed', tone: 'bad' },
+  cancelled: { words: 'Stopped', tone: 'dim' },
+  interrupted: { words: 'Stopped', tone: 'dim' },
+  app_disabled: { words: 'Stopped', tone: 'dim' },
+  app_update: { words: 'Stopped', tone: 'dim' },
+  length: { words: 'Cut off', tone: 'warn' },
+  budget: { words: 'Reached its limit', tone: 'warn' },
+  no_result: { words: 'No result', tone: 'warn' },
+};
+
+/** One helper's state in words; one that has not run a turn yet takes
+ *  the state of the call that starts it. */
+function helperState(entry: WorkEntry): HelperState {
   const child = entry.child;
-  if (!child)
-    return entry.status === 'running'
-      ? { words: 'Starting', tone: 'info', live: true }
-      : { words: 'Stopped', tone: 'dim' };
-  if (child.status === 'running') return { words: 'Working', tone: 'info', live: true };
-  if (child.status === 'requires_action') return { words: 'Waiting for you', tone: 'warn' };
-  if (child.stopReason === 'error' || child.stopReason === 'refused')
-    return { words: 'Failed', tone: 'bad' };
-  if (child.stopReason === 'cancelled' || child.stopReason === 'interrupted')
-    return { words: 'Stopped', tone: 'dim' };
-  return { words: 'Done', tone: 'ok' };
+  if (child?.status === 'running') return { words: 'Working', tone: 'info', live: true };
+  if (child?.status === 'requires_action') return { words: 'Waiting for you', tone: 'warn' };
+  if (child?.stopReason) return HELPER_ENDS[child.stopReason];
+  return entry.status === 'running'
+    ? { words: 'Starting', tone: 'info', live: true }
+    : { words: 'Stopped', tone: 'dim' };
 }
 
 /** The helpers a turn handed work to: how many, and whether they are at
