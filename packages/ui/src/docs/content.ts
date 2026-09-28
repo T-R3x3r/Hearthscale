@@ -86,7 +86,7 @@ export function remarkHeadingIds() {
   };
 }
 
-/** The directive names a page may use, and the element each becomes. */
+/** The directive names a page may use. */
 const DIRECTIVES = new Set([
   'callout',
   'cards',

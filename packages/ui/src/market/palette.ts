@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { perScheme, type MarketEntry } from '@hearthscale/contract';
+import { linearChannel } from '../adaptive.js';
 import { BRAND_SVG } from '../brand-svg.js';
 import { pictureOf } from './MarketMark.js';
 
@@ -149,13 +150,9 @@ function peaks(pixels: Uint8ClampedArray): Palette {
 
 /** One sRGB pixel in OKLCH: lightness 0–1, chroma, and the hue in degrees. */
 function oklch(r8: number, g8: number, b8: number) {
-  const linear = (c: number) => {
-    const v = c / 255;
-    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  };
-  const r = linear(r8);
-  const g = linear(g8);
-  const b = linear(b8);
+  const r = linearChannel(r8);
+  const g = linearChannel(g8);
+  const b = linearChannel(b8);
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
   const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
   const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);

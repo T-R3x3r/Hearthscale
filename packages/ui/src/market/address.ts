@@ -10,7 +10,7 @@ import type { MarketFilters } from './MarketBrowse.js';
  * functions.
  */
 
-const KIND_PATHS: Record<string, MarketFilters['kind']> = {
+const KIND_PATHS: Record<string, MarketEntry['kind']> = {
   apps: 'app',
   plugins: 'plugin',
   connectors: 'connector',
@@ -29,7 +29,7 @@ export const entryHref = (entry: MarketEntry) =>
 export function entryAt(path: string): { kind: MarketEntry['kind']; id: string } | null {
   const match = /^\/marketplace\/([a-z]+)\/([^/]+)\/?$/.exec(path);
   const kind = match && KIND_PATHS[match[1]!];
-  return kind && kind !== 'all' ? { kind, id: match[2]! } : null;
+  return kind ? { kind, id: match[2]! } : null;
 }
 
 /** The browse filters a browse address names. */
