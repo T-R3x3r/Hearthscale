@@ -224,7 +224,6 @@
   width: 100%;
   box-sizing: border-box;
   border: 0;
-  background: transparent;
   color: inherit;
   font: inherit;
   text-align: left;
@@ -3335,9 +3334,7 @@ span.hs-chip[data-tone]:hover {
 .hs-panel-tab {
   display: flex;
   align-items: center;
-  gap: 7px;
   height: 30px;
-  padding: 0 5px 0 10px;
   font-size: var(--fs-sm);
   cursor: pointer;
   max-width: 260px;
@@ -3673,7 +3670,6 @@ span.hs-chip[data-tone]:hover {
   line-height: 1.55;
 }
 .hs-confirm-notes {
-  display: block;
   max-height: 180px;
   overflow-y: auto;
   margin-top: 10px;
@@ -3715,10 +3711,8 @@ span.hs-chip[data-tone]:hover {
   overflow: hidden;
 }
 .hs-confirm {
-  position: fixed;
   inset: 0;
   z-index: 70;
-  display: grid;
   place-items: center;
 }
 
@@ -3734,13 +3728,11 @@ span.hs-chip[data-tone]:hover {
     inset 0 1px 0 var(--glossline),
     var(--shadow-modal);
   padding: 16px 18px 16px;
-  display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
 .hs-confirm-footer {
-  display: flex;
   justify-content: flex-end;
   gap: var(--gap-stack);
   margin-top: 4px;
@@ -8500,9 +8492,6 @@ a.hs-docs-card:hover {
   color: var(--text);
   font: inherit;
   font-size: var(--fs-body);
-}
-.hs-settings-input::placeholder {
-  color: var(--dim);
 }
 .hs-settings-number {
   position: relative;

@@ -83,7 +83,7 @@ one for `[data-theme='light']`:
 | Text            | `--text` `--mut` `--dim` `--capt`                                                                                       |
 | States          | `--hov` `--act` `--btnhov` `--selection` `--selection-ink` `--ok` `--warn` `--bad`                                      |
 | Accent          | `--accent` `--accent-ink` `--accent-grad` `--accent-grad-off` `--accent-shadow` `--accent-glow` `--mark-hi` `--mark-lo` |
-| Bubbles         | `--bubu` `--bubut` `--buba` `--bubat`                                                                                   |
+| Bubbles         | `--bubu` `--bubut`                                                                                                      |
 | Shape and depth | `--r-ctl` `--r-row` `--r-mark` `--r-card` `--r-round` `--r-xs` `--r-scroll` `--bw` `--shadow-*`                         |
 | Space           | `--pad-*` `--gap-*` `--h-ctl*` `--icon-ctl-*` `--scroll-size`                                                           |
 | Type            | `--fs-*` `--fw-*` `--lh-body` `--font-app` `--font-mono` `--font-brand`                                                 |

@@ -227,8 +227,6 @@
       0 2px 8px rgba(240, 138, 18, 0.35);
     --bubu: #f4f5f6;
     --bubut: #101115;
-    --buba: #1f2026;
-    --bubat: #ebedf2;
     --tiprgb: 26 26 30;
     --tipa: 0.28;
     --tipbg: rgb(
@@ -338,7 +336,6 @@
     /* Type: the sizes the shell's text is set in and the three weights it
        leans on. A size names the role it serves, never the pixel it holds.
        Chat prose is absent: it follows --chat-size and --chat-lh. */
-    --fs-pip: 9.5px;
     --fs-mono-xs: 10.5px;
     --fs-mono: 11px;
     --fs-cap: 11.5px;
@@ -511,8 +508,6 @@
     --warn: #b7791f;
     --bubu: #23262e;
     --bubut: #f6f7f9;
-    --buba: #f2efe9;
-    --bubat: #23262e;
     /* A popup's fill has to cover what it floats over, not merely tint it.
        The dark colorway darkens whatever shows through, so its light ink
        survives; here both the popup's ink and the page's are dark, and at a
@@ -800,15 +795,13 @@
   }
   .hs-plugrow .hs-rowact,
   .hs-sessrow .hs-rowact,
-  .hs-projrow .hs-rowact,
-  .hs-info-row .hs-rowact {
+  .hs-projrow .hs-rowact {
     opacity: 0;
     transition: opacity var(--dur-fast);
   }
   .hs-plugrow:hover .hs-rowact,
   .hs-sessrow:hover .hs-rowact,
   .hs-projrow:hover .hs-rowact,
-  .hs-info-row:hover .hs-rowact,
   .hs-rowact[data-open='true'] {
     opacity: 1;
   }
@@ -1029,10 +1022,6 @@
     max-height: 136px;
     overflow-y: auto;
   }
-  .hs-ta::placeholder,
-  .hs-in::placeholder {
-    color: var(--dim);
-  }
 
   .hs-rpanel {
     transition: width var(--dur-slow) var(--ease);
@@ -1132,8 +1121,6 @@
     --tog-on:
       inset 0 0 0 1px rgba(255, 255, 255, 0.22), var(--tog-line),
       0 2px 8px color-mix(in srgb, var(--accent) 35%, transparent);
-    position: relative;
-    display: inline-block;
     width: 40px;
     height: 23px;
     padding: 0;
@@ -1150,7 +1137,6 @@
     -webkit-backdrop-filter: var(--blur-surface);
     cursor: pointer;
     flex: none;
-    vertical-align: middle;
     transition:
       background var(--dur),
       border-color var(--dur);
@@ -1166,7 +1152,6 @@
   }
   .hs-tog:disabled {
     cursor: default;
-    pointer-events: none;
   }
   .hs-tog .hs-toggle-thumb {
     position: absolute;
@@ -1304,16 +1289,6 @@
   }
   .hs-shell .hs-tog[data-on='true']:focus-visible {
     box-shadow: var(--focus), var(--tog-on);
-  }
-
-  @keyframes hs-pulse {
-    0%,
-    100% {
-      opacity: 0.25;
-    }
-    50% {
-      opacity: 1;
-    }
   }
 
   .hs-jump {

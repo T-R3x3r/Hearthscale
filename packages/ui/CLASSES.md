@@ -222,7 +222,7 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 One class per component, named after it: `hs-button`, `hs-card`, `hs-chart`,
 `hs-code-block`, `hs-diagram`, `hs-hearth-pulse`, `hs-icon-button`,
 `hs-label`, `hs-lockup`, `hs-mark`, `hs-modal`, `hs-modal-backdrop`,
-`hs-mono`, `hs-notice`, `hs-page-title`, `hs-pulse`,
+`hs-mono`, `hs-notice`, `hs-page-title`,
 `hs-terminal`, `hs-text-field`, `hs-gold-action-button`.
 
 | Class                                                                                                               | Marks                                                                                                                                     |
@@ -434,3 +434,4 @@ Removed or renamed classes, with what replaces them:
 | `hs-live`, `hs-shimmer`, `hs-shimmer-hi`                                                  | `hs-shine`                                                                         |
 | `hs-model-label`                                                                          | `hs-model-trigger-name`                                                            |
 | `hs-provider-field`                                                                       | `hs-input`                                                                         |
+| `hs-pulse`, `hs-menu-section-sub`                                                         | nothing                                                                            |

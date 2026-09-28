@@ -239,8 +239,6 @@ function sheet(seed: Hsl, scheme: 'light' | 'dark', name: string): string {
     `--mark-lo: ${hex(accentStops(seed)[3]!)};`,
     `--bubu: ${hex({ ...seed, s: seed.s * 0.45, l: light ? 11 : 96 })};`,
     `--bubut: ${hex({ ...seed, s: seed.s * 0.4, l: light ? 97 : 7 })};`,
-    `--buba: ${hex({ ...seed, s: seed.s * 0.45, l: light ? 93 : 10 })};`,
-    `--bubat: ${hex(at('text'))};`,
     `--tiprgb: ${triplet(tip)};`,
     `--tipa: ${light ? 0.86 : 0.32};`,
     `--tipline: ${rgba(ink, light ? 0.12 : 0.16)};`,
