@@ -355,9 +355,11 @@ const bridge = {
   listFontSets: () => listSets(fontDirs),
   loadFontSet: (folder: string) => readFontSet(fontDirs, themeDirs, folder),
   /** Writes a colourway folder from one accent per scheme: the same three
-   *  files a hand-authored one holds. Returns the folder name. */
+   *  files a hand-authored one holds. Returns the folder name. A folder a
+   *  theme already holds is refused. */
   saveColourway: (name: string, lightAccent: string, darkAccent: string): string => {
     const folder = colourwayFolder(name.trim());
+    if (readTheme(themeDirs, folder)) throw new Error(`a theme already holds the folder ${folder}`);
     const dir = join(themesDir, folder);
     const made = generateColourway(name.trim(), lightAccent, darkAccent);
     mkdirSync(dir, { recursive: true });
