@@ -749,22 +749,22 @@ export function Shell() {
     setMarket({ id });
   };
   const closeMarket = () => setMarket(null);
-  // A theme installed from the catalogue follows the version the catalogue
-  // lists, at start and every six hours: a theme has no facts to consent
-  // to, so a differing version is put in place silently. The daemon
-  // refreshes the catalogue only for what it installed, so the check reads
-  // it afresh.
+  // A theme the Marketplace installed follows the version the catalogue
+  // lists, at start and every six hours while one is there: a theme has
+  // no facts to consent to, so a differing version is put in place
+  // silently. The daemon refreshes the catalogue only for what it
+  // installed, so the check reads it afresh.
   useEffect(() => {
-    const check = () =>
+    const check = () => {
+      const installed = window.hearthscale.listThemes().filter((t) => t.market);
+      if (installed.length === 0) return;
       void client.market
         .refresh()
         .then(() => client.market.list())
         .then(async (listing) => {
-          const mine = window.hearthscale.userThemes();
-          for (const entry of listing.entries) {
-            if (entry.kind !== 'theme' || !mine.includes(entry.id)) continue;
-            const held = window.hearthscale.readTheme(entry.id);
-            if (!held || held.manifest.version === entry.version) continue;
+          for (const held of installed) {
+            const entry = listing.entries.find((e) => e.kind === 'theme' && e.id === held.folder);
+            if (entry?.kind !== 'theme' || held.manifest.version === entry.version) continue;
             await window.hearthscale.installTheme({
               id: entry.id,
               version: entry.version,
@@ -775,6 +775,7 @@ export function Shell() {
           }
         })
         .catch(() => {});
+    };
     check();
     const timer = setInterval(check, 6 * 60 * 60 * 1000);
     return () => clearInterval(timer);

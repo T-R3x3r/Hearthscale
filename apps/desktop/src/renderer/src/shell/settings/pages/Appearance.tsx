@@ -30,7 +30,6 @@ import {
   type Hsl,
 } from '../../../../../shared/colourway.ts';
 import { BUILT_IN, CHAT_SIZE, GLASS, UI_SIZE } from '../../../../../shared/palette.ts';
-import { client } from '../../../platform.ts';
 import {
   applyAppearance,
   previewAppearance,
@@ -274,18 +273,6 @@ export function AppearancePage() {
       ],
     };
   }, [made]);
-  // A folder in the user's themes folder named by a theme the Marketplace
-  // lists is the one its install put there.
-  const [listed, setListed] = useState<Set<string>>(new Set());
-  useEffect(() => {
-    void client.market
-      .list()
-      .then((listing) =>
-        setListed(new Set(listing.entries.filter((e) => e.kind === 'theme').map((e) => e.id))),
-      )
-      .catch(() => {});
-  }, []);
-  const fromMarket = (t: ThemeData) => mine.has(t.folder) && listed.has(t.folder);
   // The files in a folder decide which picker offers it: a shape sheet makes
   // it a theme, both scheme sheets make it a colourway.
   const shapes = themes.filter((t) => t.css !== null);
@@ -454,11 +441,7 @@ export function AppearancePage() {
               sub={
                 failed
                   ? undefined
-                  : [
-                      themeAxes(t),
-                      t.author && `by ${t.author}`,
-                      fromMarket(t) && 'from the Marketplace',
-                    ]
+                  : [themeAxes(t), t.author && `by ${t.author}`, t.market && 'from the Marketplace']
                       .filter(Boolean)
                       .join(', ')
               }
@@ -512,7 +495,7 @@ export function AppearancePage() {
           <ColourwayTile
             key={c.folder}
             label={c.name}
-            {...(fromMarket(c) && { sub: 'From the Marketplace' })}
+            {...(c.market && { sub: 'From the Marketplace' })}
             corner={removeCorner(c)}
           >
             {c.problems.length > 0 ? (

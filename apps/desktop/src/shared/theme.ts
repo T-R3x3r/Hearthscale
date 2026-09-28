@@ -4,9 +4,10 @@
  * `icons/` and `fonts/`. The files present decide which pickers offer
  * the folder. Folders are looked up in each directory given, in order.
  * A sheet that fails the lint leaves its reasons in `problems`; the
- * folder is still listed and never worn.
+ * folder is still listed and never worn. A folder the Marketplace put in
+ * place holds `MARKET_MARK`, which no theme archive may carry.
  */
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { lintThemeSheet, parseThemeManifest, type ThemeManifest } from '@hearthscale/contract';
 import {
@@ -17,6 +18,9 @@ import {
   type IconSetData,
 } from './interface.ts';
 import { themeColor, themeValue } from './palette.ts';
+
+/** The file a Marketplace install writes into the theme's folder. */
+export const MARKET_MARK = 'marketplace.json';
 
 export interface ThemeData {
   folder: string;
@@ -34,6 +38,9 @@ export interface ThemeData {
   font: FontSetData | null;
   /** Lint failures, each naming the file and the line. */
   problems: string[];
+  /** Whether the Marketplace put the folder in place, so it follows the
+   *  catalogue's version. */
+  market: boolean;
 }
 
 /** The 1-based line of the last declaration of a token. */
@@ -102,6 +109,7 @@ function themeIn(dir: string, folder: string): ThemeData | null {
         : []),
       ...(dark ? [...lintThemeSheet('dark.css', dark), ...frameProblems('dark.css', dark)] : []),
     ],
+    market: existsSync(join(base, MARKET_MARK)),
   };
 }
 
