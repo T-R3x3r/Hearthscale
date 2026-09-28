@@ -60,6 +60,7 @@ protocol.registerSchemesAsPrivileged([
     privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
   },
 ]);
+import { LoginStart } from './login-start.ts';
 import { loadPlatform } from './platform/platform.ts';
 import { ServerApp } from './server-app.ts';
 import { installTheme, type ThemeInstall } from './theme-install.ts';
@@ -157,6 +158,12 @@ async function start(): Promise<void> {
   const themesDir = join(sharedDir, 'themes');
   await mkdir(dataDir, { recursive: true });
   await mkdir(themesDir, { recursive: true });
+  const loginStart = new LoginStart(platform, join(dataDir, 'login.json'));
+  await loginStart.load();
+  ipcMain.handle('hs:login', () => loginStart.state());
+  ipcMain.handle('hs:login:set', (_event, patch: { launch?: unknown; minimized?: unknown }) =>
+    loginStart.set(patch),
+  );
 
   // A download a past session left behind installs before anything else
   // starts, and the installer starts the new version.
@@ -260,7 +267,9 @@ async function start(): Promise<void> {
   // theme has to agree with the colourway or a plate lands invisible.
   nativeTheme.themeSource = source;
 
+  // A start at sign-in with Start minimized on stays in the tray.
   const win = new BrowserWindow({
+    show: !loginStart.hidden(),
     width: 1360,
     height: 860,
     minWidth: 860,

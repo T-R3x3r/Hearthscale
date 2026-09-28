@@ -5,20 +5,24 @@ description: Find the controls for models, apps, appearance, access and updates.
 
 Open Settings with the gear in the title bar, or press **Ctrl+,**. Use the search field to find a setting by name, and **Back** to return to where you were.
 
-| Page                                          | What you can change                                                    |
-| --------------------------------------------- | ---------------------------------------------------------------------- |
-| General                                       | Starting the Server, the first-run steps, updates and background apps. |
-| [Appearance](/docs/app/settings/appearance)   | Light or dark mode, themes, colours, fonts and sizing.                 |
-| [Keybindings](/docs/app/settings/keyboard)    | The keys that open panels, the sidebar and Settings.                   |
-| [Providers](/docs/app/extend/models)          | Where models come from, and the default models.                        |
-| [Permissions](/docs/app/settings/permissions) | The fence, the permission level and the access each app has.           |
-| [Connectors](/docs/app/extend/connectors)     | Installed tool servers, their tools and the apps that use them.        |
-| [Memory](/docs/app/settings/memory)           | The notes agents keep between conversations.                           |
-| [Skills](/docs/app/extend/skills)             | The instructions available from your folders and apps.                 |
+| Page                                          | What you can change                                                                        |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| General                                       | Opening at sign-in, starting the Server, the first-run steps, updates and background apps. |
+| [Appearance](/docs/app/settings/appearance)   | Light or dark mode, themes, colours, fonts and sizing.                                     |
+| [Keybindings](/docs/app/settings/keyboard)    | The keys that open panels, the sidebar and Settings.                                       |
+| [Providers](/docs/app/extend/models)          | Where models come from, and the default models.                                            |
+| [Permissions](/docs/app/settings/permissions) | The fence, the permission level and the access each app has.                               |
+| [Connectors](/docs/app/extend/connectors)     | Installed tool servers, their tools and the apps that use them.                            |
+| [Memory](/docs/app/settings/memory)           | The notes agents keep between conversations.                                               |
+| [Skills](/docs/app/extend/skills)             | The instructions available from your folders and apps.                                     |
 
 ## App and plugin pages
 
 Select an app under **Apps**, or a plugin under **Plugins**, to manage it. Its page can hold its models, its permissions, its connectors, its plugins or the apps a plugin is attached to, its archived conversations, and the button that removes it. See [Apps and plugins](/docs/app/use/apps).
+
+## Open Hearthscale when you sign in {#launch}
+
+**Launch at startup** opens Hearthscale when you sign in to your computer. With **Start minimized** on as well, it opens in the tray without a window; choose **Open Hearthscale** in the tray menu, or start Hearthscale again, to show it.
 
 ## Start the Server with Hearthscale {#server-startup}
 

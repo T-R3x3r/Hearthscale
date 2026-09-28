@@ -13,6 +13,7 @@ import { contextBridge, ipcRenderer, webUtils, webFrame } from 'electron';
 import type { Answer } from '@hearthscale/client';
 import type { ViewMode, ViewTarget } from '@hearthscale/ui';
 import type { DaemonState, StreamFrame, StreamOpened } from '../main/daemon.ts';
+import type { LoginState } from '../main/login-start.ts';
 import type { ServerAppState } from '../main/server-app.ts';
 import type { UpdateState } from '../main/updates.ts';
 import { colourwayFolder, generateColourway } from '../shared/colourway.ts';
@@ -245,6 +246,11 @@ const bridge = {
   serverRetry: (): Promise<void> => ipcRenderer.invoke('hs:server:retry'),
   /** Brings the Server window up, at one model's settings when named. */
   showServer: (model?: string): void => ipcRenderer.send('hs:server:show', model),
+  /** Whether the client opens at sign-in and stays in the tray then;
+   *  null in a development build, which the OS never starts. */
+  loginStart: (): Promise<LoginState | null> => ipcRenderer.invoke('hs:login'),
+  setLoginStart: (patch: Partial<LoginState>): Promise<LoginState> =>
+    ipcRenderer.invoke('hs:login:set', patch),
   serverAutomatic: (): Promise<boolean> => ipcRenderer.invoke('hs:server:automatic'),
   setServerAutomatic: (on: boolean): Promise<boolean> =>
     ipcRenderer.invoke('hs:server:set-automatic', on),

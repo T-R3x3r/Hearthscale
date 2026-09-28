@@ -1,8 +1,19 @@
-/** The client's per-OS paths, one implementation per operating system. */
+/** The argument the OS's start at sign-in carries, so the client knows
+ *  such a start from one the person made. */
+export const LOGIN_ARG = '--login';
+
+/** The client's per-OS paths and its start at sign-in, one implementation
+ *  per operating system. */
 export interface Platform {
   /** The client's folder, `Hearthscale/desktop` in the OS's per-user
    *  app-data location; the shared folder sits beside it. */
   dataDir(): string;
+  /** Whether the OS opens the client when the person signs in. */
+  opensAtLogin(): Promise<boolean>;
+  /** Registers the client's start at sign-in, or removes it. */
+  setOpensAtLogin(on: boolean): Promise<void>;
+  /** Whether this process is the OS's start at sign-in. */
+  startedAtLogin(): boolean;
 }
 
 export async function loadPlatform(): Promise<Platform> {

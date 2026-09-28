@@ -1,10 +1,23 @@
 import { join } from 'node:path';
-import type { Platform } from '../platform.ts';
+import { app } from 'electron';
+import { LOGIN_ARG, type Platform } from '../platform.ts';
 
-/** Windows implementation. */
+/** Windows implementation. The start at sign-in is the user's Run entry
+ *  for this executable with `LOGIN_ARG`; Task Manager may switch it off,
+ *  and then it does not count as on. */
 export const platform: Platform = {
   dataDir() {
     if (!process.env.LOCALAPPDATA) throw new Error('LOCALAPPDATA is not set');
     return join(process.env.LOCALAPPDATA, 'Hearthscale', 'desktop');
+  },
+  async opensAtLogin() {
+    const settings = app.getLoginItemSettings({ args: [LOGIN_ARG] });
+    return settings.openAtLogin && settings.executableWillLaunchAtLogin;
+  },
+  async setOpensAtLogin(on) {
+    app.setLoginItemSettings({ openAtLogin: on, enabled: on, args: [LOGIN_ARG] });
+  },
+  startedAtLogin() {
+    return process.argv.includes(LOGIN_ARG);
   },
 };

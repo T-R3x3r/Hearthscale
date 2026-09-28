@@ -157,9 +157,6 @@
   align-items: center;
   gap: var(--gap-row);
 }
-.hs-toggle-row[data-soon='true'] {
-  opacity: 0.45;
-}
 
 .hs-setting-label {
   flex: 1;

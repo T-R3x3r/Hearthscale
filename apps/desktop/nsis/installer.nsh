@@ -1,4 +1,5 @@
-; The CLI folder on the user PATH, and the uninstaller's first page.
+; The CLI folder on the user PATH, the start at sign-in on uninstall, and
+; the uninstaller's first page.
 !include "LogicLib.nsh"
 !include "StrFunc.nsh"
 !include "WinMessages.nsh"
@@ -45,6 +46,12 @@
     WriteRegExpandStr HKCU "Environment" "Path" "$1"
   ${EndIf}
   !insertmacro broadcastEnvironment
+  ; The start at sign-in goes with the program, but an update keeps it.
+  ; Electron names the entry after the app's user model id.
+  ${IfNot} ${isUpdated}
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP_ID}"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "${APP_ID}"
+  ${EndIf}
 !macroend
 
 !macro customUnWelcomePage

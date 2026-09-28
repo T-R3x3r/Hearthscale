@@ -59,13 +59,15 @@ const FIXED: SettingsHit[] = [
     id: 'launch',
     page: 'general',
     title: 'Launch at startup',
-    sub: 'Start Hearthscale when you log in',
+    sub: 'Open Hearthscale when you sign in',
+    keywords: 'login sign in boot autostart',
   },
   {
     id: 'minimized',
     page: 'general',
     title: 'Start minimized',
-    sub: 'Open in the tray without a window',
+    sub: 'At sign-in, open in the tray without a window',
+    keywords: 'tray hidden login sign in',
   },
   {
     id: 'updates',

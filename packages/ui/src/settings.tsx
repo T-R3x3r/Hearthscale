@@ -258,9 +258,7 @@ export function SettingsSelect<T extends string>({
   );
 }
 
-/** A labelled row with a toggle at its end. `comingSoon` dims the row and
- *  disarms the toggle: a designed control with nothing behind it yet.
- *  @category Settings */
+/** A labelled row with a toggle at its end. @category Settings */
 export function ToggleRow({
   id,
   title,
@@ -268,7 +266,6 @@ export function ToggleRow({
   help,
   on,
   onFlip,
-  comingSoon,
 }: {
   id?: string;
   title: string;
@@ -278,16 +275,11 @@ export function ToggleRow({
   help?: string;
   on: boolean;
   onFlip?: () => void;
-  comingSoon?: boolean;
 }) {
   const docs = useContext(SettingsDocs);
   const open = id ? docs(id) : undefined;
   return (
-    <div
-      className="hs-setrow hs-toggle-row"
-      data-row={id}
-      data-soon={comingSoon ? 'true' : undefined}
-    >
+    <div className="hs-setrow hs-toggle-row" data-row={id}>
       <span className="hs-setting-label">
         <span className="hs-setting-label-line">
           <span className="hs-setting-title">{title}</span>
@@ -298,7 +290,7 @@ export function ToggleRow({
       <Toggle
         checked={on}
         aria-label={title}
-        disabled={comingSoon || !onFlip}
+        disabled={!onFlip}
         {...(onFlip && { onChange: onFlip })}
       />
     </div>

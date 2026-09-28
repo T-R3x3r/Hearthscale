@@ -6,6 +6,7 @@ type DaemonState = import('../../main/daemon.ts').DaemonState;
 type ServerAppState = import('../../main/server-app.ts').ServerAppState;
 /** The update flow's whole state, as the main process holds it. */
 type UpdateState = import('../../main/updates.ts').UpdateState;
+type LoginState = import('../../main/login-start.ts').LoginState;
 /** A theme folder as the loader read it, its lint failures included. */
 type ThemeData = import('../../shared/theme.ts').ThemeData;
 

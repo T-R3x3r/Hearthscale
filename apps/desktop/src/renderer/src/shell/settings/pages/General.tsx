@@ -94,6 +94,22 @@ export function GeneralPage({
       .catch((error: unknown) => setServerError(problemWords(error)))
       .finally(() => setSaving(false));
   };
+  // Undefined until read; null in a development build.
+  const [login, setLogin] = useState<LoginState | null>();
+  const [loginError, setLoginError] = useState<string | null>(null);
+  useEffect(() => {
+    void window.hearthscale
+      .loginStart()
+      .then(setLogin)
+      .catch((error: unknown) => setLoginError(problemWords(error)));
+  }, []);
+  const changeLogin = (patch: Partial<LoginState>) => {
+    setLoginError(null);
+    void window.hearthscale
+      .setLoginStart(patch)
+      .then(setLogin)
+      .catch((error: unknown) => setLoginError(problemWords(error)));
+  };
   const updates = useUpdates();
   const state = updates.state;
   // The version row's second line is always data: what the last check
@@ -105,8 +121,22 @@ export function GeneralPage({
   return (
     <>
       <SettingsSection first>Startup</SettingsSection>
-      <ToggleRow id="launch" title="Launch at startup" on={false} comingSoon />
-      <ToggleRow id="minimized" title="Start minimized" on={false} comingSoon />
+      <ToggleRow
+        id="launch"
+        title="Launch at startup"
+        help="Hearthscale opens when you sign in to this computer, in its window or, with Start minimized, in the tray."
+        {...(login === null && { sub: 'Only the installed Hearthscale opens at sign-in.' })}
+        on={login?.launch ?? false}
+        {...(login && { onFlip: () => changeLogin({ launch: !login.launch }) })}
+      />
+      <ToggleRow
+        id="minimized"
+        title="Start minimized"
+        sub="At sign-in, Hearthscale opens in the tray without a window."
+        on={login?.minimized ?? false}
+        {...(login?.launch && { onFlip: () => changeLogin({ minimized: !login.minimized }) })}
+      />
+      {loginError && <SettingsNote tone="bad">{loginError}</SettingsNote>}
       <ToggleRow
         id="server-startup"
         title="Start Server automatically"

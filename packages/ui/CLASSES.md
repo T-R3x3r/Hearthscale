@@ -309,8 +309,7 @@ named shell presentation hooks. They follow these component families:
 | Overlays            | `hs-menu-*`, `hs-submenu-*`, `hs-confirm-*`, `hs-sheet-*`, `hs-tooltip*`                                                                |
 
 Selection uses `data-sel="true"`; settings buttons expose `data-strong` and
-`data-danger`, menu items expose `data-disabled`, selects expose `data-open`,
-and a toggle row that is not built yet exposes `data-soon`.
+`data-danger`, menu items expose `data-disabled`, and selects expose `data-open`.
 `hs-floating-tip` is a help tip placed beside its mark, `hs-range-value` the
 value beside a slider, `hs-size-step` a step of a size stepper,
 `hs-row-anchor` a row that positions a mark over its corner, and
@@ -449,4 +448,5 @@ Removed or renamed classes, with what replaces them:
 | `hs-model-label`                                                                          | `hs-model-trigger-name`                                                            |
 | `hs-provider-field`                                                                       | `hs-input`                                                                         |
 | `hs-colourway-name-input`                                                                 | `hs-input`                                                                         |
+| `data-soon` on `hs-toggle-row`                                                            | nothing                                                                            |
 | `hs-pulse`, `hs-menu-section-sub`                                                         | nothing                                                                            |
