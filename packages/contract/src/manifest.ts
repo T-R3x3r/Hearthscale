@@ -69,6 +69,10 @@ export const MODEL_KINDS = [
 
 export type ModelKind = (typeof MODEL_KINDS)[number];
 
+/** The roles a card is chosen for: every kind, and `utility`, the card the
+ *  core's own work runs on. */
+export const ROLE_KINDS = [...MODEL_KINDS, 'utility'] as const;
+
 /** The well-known roots an agent may name; a project adds `project` on
  *  its own. */
 export const AGENT_ROOTS = ['home', 'workspace', 'memory'] as const;

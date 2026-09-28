@@ -2,10 +2,10 @@
  * `hearthscale model role <kind> [card]`: without a card, what the kind
  * runs on and the cards it could name; with one, sets the role.
  */
-import { MODEL_KINDS, type ModelKind, type ModelsAnswer } from '@hearthscale/contract';
+import { ROLE_KINDS, type ModelKind, type ModelsAnswer } from '@hearthscale/contract';
 import { withDaemon } from './daemon.ts';
 
-const KINDS = new Set<string>([...MODEL_KINDS, 'utility']);
+const KINDS = new Set<string>(ROLE_KINDS);
 
 /** What a kind runs on outside any app, in words: "automatic (<label>)"
  *  for the daemon's own choice, the card's label for a role the person

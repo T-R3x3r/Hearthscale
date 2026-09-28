@@ -10,6 +10,7 @@ import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import {
   MODEL_KINDS,
+  ROLE_KINDS,
   type AppEffectiveModel,
   type CompletionRequest,
   type JobInput,
@@ -26,7 +27,7 @@ import type { ModelRegistry, ResolvedCard } from '../models/registry.ts';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { SessionStore } from '../session/store/store.ts';
 
-const ROLE_KINDS = new Set<string>([...MODEL_KINDS, 'utility']);
+const ROLES = new Set<string>(ROLE_KINDS);
 const KINDS = new Set<string>(MODEL_KINDS);
 const JOB_KINDS = new Set<string>(MODEL_KINDS.filter((k) => k !== 'chat'));
 
@@ -112,7 +113,7 @@ export function modelRoutes(options: ModelRoutesOptions): Hono<{ Variables: Vari
 
   app.put('/roles/:kind', scoped('surface'), async (c) => {
     const kind = c.req.param('kind');
-    if (!ROLE_KINDS.has(kind)) throw new Refusal('invalid', `no role "${kind}"`);
+    if (!ROLES.has(kind)) throw new Refusal('invalid', `no role "${kind}"`);
     const body = (await c.req.json().catch(() => ({}))) as { card?: unknown };
     if (body.card !== null && typeof body.card !== 'string')
       throw new Refusal('invalid', 'card is an id or null');
