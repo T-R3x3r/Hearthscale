@@ -213,11 +213,14 @@ const FIXED: SettingsHit[] = [
 ];
 
 export function useSettingsIndex(
-  open: boolean,
+  /** The settings page on screen, or null while Settings is closed; every
+   *  page reads the names again. */
+  page: string | null,
   apps: AppRecord[],
   /** The platform's events; a change to what the index names reads it again. */
   subscribe: (fn: (event: PlatformEvent) => void) => () => void,
 ): { hits: SettingsHit[]; names: PageNames } {
+  const open = page !== null;
   const overrides = useKeybindingOverrides();
   const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
   const [grants, setGrants] = useState<Grant[]>([]);
@@ -237,7 +240,7 @@ export function useSettingsIndex(
       .catch(() => {});
   }, []);
   useEffect(() => {
-    if (!open) return;
+    if (page === null) return;
     load();
     return subscribe((event) => {
       if (
@@ -248,7 +251,7 @@ export function useSettingsIndex(
         load();
       }
     });
-  }, [open, load, subscribe]);
+  }, [page, load, subscribe]);
 
   return useMemo(() => {
     // A theme folder is found once for every kind its files make it, and a

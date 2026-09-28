@@ -793,7 +793,7 @@ export function Shell() {
     setSettings({ page, query: '' });
   };
   const setSettingsQuery = (query: string) => setSettings((s) => (s ? { ...s, query } : s));
-  const settingsIndex = useSettingsIndex(settings !== null, apps, subscribeTurn);
+  const settingsIndex = useSettingsIndex(settings?.page ?? null, apps, subscribeTurn);
   const settingsHits = settings?.query.trim()
     ? searchSettings(settingsIndex.hits, settings.query)
     : null;
@@ -2189,7 +2189,12 @@ export function Shell() {
                             })}
                         />
                       ) : showEnable && selApp ? (
-                        <EnableCard app={selApp} apps={apps} onEnabled={() => void refreshApps()} />
+                        <EnableCard
+                          key={selApp.id}
+                          app={selApp}
+                          apps={apps}
+                          onEnabled={() => void refreshApps()}
+                        />
                       ) : (
                         !showOwn && (
                           <div className="hs-empty-view">

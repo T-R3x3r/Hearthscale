@@ -242,8 +242,9 @@ export function AppearancePage() {
   const { prefs, theme: worn, light: lightWay, dark: darkWay } = useAppearance();
   const [draft, setDraftState] = useState<Draft | null>(null);
   const [made, setMade] = useState(0);
-  // The folders on disk, read when the page opens and again after it adds
-  // or removes one. A drop-in icon or font folder comes first, then every
+  useEffect(() => window.hearthscale.onThemesChanged(() => setMade((n) => n + 1)), []);
+  // The folders on disk, read when the page opens, after it adds or
+  // removes one, and whenever the themes folder changes. A drop-in icon or font folder comes first, then every
   // theme that brings a set of its own under its own folder's name. A
   // theme whose sheets failed the lint is offered on no axis, and a
   // drop-in folder wins a name a theme also uses, which is the order the
