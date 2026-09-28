@@ -47,8 +47,8 @@ package implements.
   is pinned explicitly in `config.json`. **Add a `componentSrcMap` entry and an
   `@category` tag whenever you add a component**, or it lands in `general`.
 - **Preview layout glue must be inline styles, not utility classes.** Tailwind
-  only scans `packages/ui/src/**/*.tsx`, so a class used solely in
-  `.design-sync/previews/` is never compiled and renders as nothing.
+  scans no source (`source(none)` in `theme.css`), so the compiled sheet holds
+  no utility class and one used in `.design-sync/previews/` renders as nothing.
 - **Overlays need a containing block in their preview.** `Modal` and `Sheet`
   use `position: fixed`; without a wrapper carrying `transform: translateZ(0)`
   they escape the preview card (Modal clipped, Sheet entirely off-screen). Both

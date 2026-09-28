@@ -11,7 +11,7 @@ A plugin offers tools, views, skills or panels to other apps. It has no conversa
 
 Review the requested access on an app's [Marketplace](/docs/marketplace) page before choosing **Install**. Marketplace installation enables the app.
 
-For an app added as a local folder or linked during development, open its settings page and choose **Enable** and the app's name, such as **Enable Ash**. Review its network destinations, file access and capabilities before enabling it.
+For an app added as a local folder, open its settings page and choose **Enable** and the app's name, such as **Enable Ash**. Review its network destinations, file access and capabilities before enabling it.
 
 If the app needs a model, Hearthscale checks its model requirements. Connect a suitable provider if it cannot find one.
 

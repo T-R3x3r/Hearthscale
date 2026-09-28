@@ -159,9 +159,6 @@ packages/
                for the desktop, the CLI and any surface.
   db/          The Drizzle/Postgres layer behind apps/api.
   app/         @hearthscale/app — the types an app's backend and page import.
-integration-tests/
-               Tests of the daemon and the desktop client against this
-               checkout's built programs; its own npm project.
 tools/         Person-run scripts: release/ (the version stamp, the resources
                link and staging, the catalogue staging, the Windows package,
                the mock update server, a local release rehearsal) and

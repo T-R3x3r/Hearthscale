@@ -441,9 +441,8 @@ The last four are the shell's own rectangles rather than Remix marks. The
 window's caption glyphs, the session status mark and the brand are not icons
 and carry no role. `UiIcon` sits over this table and names the topics the
 interface talks about — `general`, `appearance`, `keybindings`, `providers`,
-`connectors`, `skills`, `permissions`, `about`, `archive`, `sessions`,
-`publishes`, `app`, `plugin`, `marketplace` — so a topic wears one mark
-everywhere.
+`connectors`, `skills`, `memory`, `permissions`, `app`, `plugin` — so a topic
+wears one mark everywhere.
 
 **The transcript vocabulary** — `packages/ui/src/chat-icons.tsx`, drawn through
 `<ChatIcon name>`. Remix line variants, `hammer` the one fill, so a running

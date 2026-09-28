@@ -34,7 +34,7 @@ Account linking helps your devices find one another. The Server still approves a
 
 ## Downloads and updates
 
-Fetching an app update, runtime or model connects to its download host. Searching models in Server's Explore connects to Hugging Face. Wherever Hearthscale shows a model, it loads the picture of the model's publisher from huggingface.co.
+Fetching an app update, runtime or model connects to its download host. Searching models in Server's Explore connects to Hugging Face. When Hearthscale shows a model from Hugging Face, it loads the picture of its publisher from huggingface.co.
 
 ## The Marketplace
 

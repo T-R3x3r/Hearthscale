@@ -448,4 +448,5 @@ Removed or renamed classes, with what replaces them:
 | `hs-live`, `hs-shimmer`, `hs-shimmer-hi`                                                  | `hs-shine`                                                                         |
 | `hs-model-label`                                                                          | `hs-model-trigger-name`                                                            |
 | `hs-provider-field`                                                                       | `hs-input`                                                                         |
+| `hs-colourway-name-input`                                                                 | `hs-input`                                                                         |
 | `hs-pulse`, `hs-menu-section-sub`                                                         | nothing                                                                            |

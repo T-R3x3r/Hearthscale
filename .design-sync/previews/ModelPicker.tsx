@@ -20,7 +20,6 @@ const provider: ProviderSummary = {
   location: 'local',
   status: 'ready',
   checkedAt: 0,
-  removable: false,
   hasKey: false,
 };
 
