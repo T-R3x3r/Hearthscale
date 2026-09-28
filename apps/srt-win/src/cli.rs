@@ -244,7 +244,7 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
                     .with_context(|| format!("invalid --proxy-port-range '{s}'"))?,
                 None => wfp::DEFAULT_PROXY_PORT_RANGE,
             };
-            let ambient_targets = crate::ambient::ambient_deny_targets();
+            let ambient_targets = crate::ambient::ambient_deny_targets()?;
             let existing = install::read_setup().ok().flatten();
 
             // Idempotency / conflict pre-check.

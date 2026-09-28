@@ -28,22 +28,27 @@
 //!   the account's grants, not from a token restriction: a
 //!   `WRITE_RESTRICTED` token breaks Schannel (LSA refuses it).
 
+use anyhow::{Context, Result};
 use std::path::Path;
 
 /// The fixed world-writable system list, resolved against this
-/// machine's environment. Entries that do not exist on this SKU are
-/// omitted (e.g. `FxsTmp` is absent on some arm64 builds; `SysWOW64`
-/// twins exist only where WOW64 is installed).
+/// machine's environment; a missing `ProgramData`, `PUBLIC` or
+/// `SystemRoot` variable is an error. Entries that do not exist on
+/// this SKU are omitted (e.g. `FxsTmp` is absent on some arm64 builds;
+/// `SysWOW64` twins exist only where WOW64 is installed).
 ///
 /// Sources: stock Windows 11 DACLs, verified by probing sandboxed
 /// writes (each of these accepted a write from the sandbox account
 /// with zero grants): `%ProgramData%` (`Users:(WD,AD)` + CREATOR
 /// OWNER), `%PUBLIC%`, and the classic `Users`-writable spool/temp
 /// dirs under `%SystemRoot%`.
-pub fn ambient_deny_targets() -> Vec<String> {
-    let program_data = std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".into());
-    let public = std::env::var("PUBLIC").unwrap_or_else(|_| r"C:\Users\Public".into());
-    let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+pub fn ambient_deny_targets() -> Result<Vec<String>> {
+    let var = |name: &str| {
+        std::env::var(name).with_context(|| format!("the {name} environment variable is not set"))
+    };
+    let program_data = var("ProgramData")?;
+    let public = var("PUBLIC")?;
+    let system_root = var("SystemRoot")?;
     let sr = |tail: &str| -> String { format!("{system_root}\\{tail}") };
 
     let candidates: Vec<String> = vec![
@@ -61,8 +66,8 @@ pub fn ambient_deny_targets() -> Vec<String> {
         sr(r"SysWOW64\com\dmp"),
         sr(r"SysWOW64\Tasks"),
     ];
-    candidates
+    Ok(candidates
         .into_iter()
         .filter(|p| Path::new(p).is_dir())
-        .collect()
+        .collect())
 }
