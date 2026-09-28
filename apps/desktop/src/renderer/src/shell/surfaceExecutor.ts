@@ -133,7 +133,7 @@ const clip = (text: string, cap: number) =>
     ? `${text.slice(0, cap)}\n\n[Truncated: showing ${cap} of ${text.length} characters.]`
     : text;
 
-export interface ExecutorBridge {
+interface ExecutorBridge {
   subscribe(fn: (event: PlatformEvent) => void): () => void;
   selectedSession(): string | null;
   getPanel(sessionId: string): PanelState;

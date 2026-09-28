@@ -340,11 +340,7 @@ export function Shell() {
   const [memory, setMemory] = useState<Record<string, SessionMemory>>({});
   const memoryRef = useRef(memory);
   memoryRef.current = memory;
-  const [settings, setSettings] = useState<{
-    page: string;
-    query: string;
-    reveal: string | null;
-  } | null>(null);
+  const [settings, setSettings] = useState<{ page: string; query: string } | null>(null);
   /** The documentation on screen, over whatever was there. */
   const [docs, setDocs] = useState<DocsTarget | null>(null);
   /** The Marketplace mode: the browse screen, or one entry's page. */
@@ -707,7 +703,7 @@ export function Shell() {
   const openSettings = (page?: string) => {
     if (page) lastSettingsPage.current = page;
     setMarket(null);
-    setSettings({ page: lastSettingsPage.current, query: '', reveal: null });
+    setSettings({ page: lastSettingsPage.current, query: '' });
   };
   const closeSettings = () => setSettings(null);
   // The documentation's chapters have no icons for a rail, so the mode
@@ -787,7 +783,7 @@ export function Shell() {
   }, [docs]);
   const setSettingsPage = (page: string) => {
     lastSettingsPage.current = page;
-    setSettings({ page, query: '', reveal: null });
+    setSettings({ page, query: '' });
   };
   const setSettingsQuery = (query: string) => setSettings((s) => (s ? { ...s, query } : s));
   const appsForIndex = useMemo(
@@ -2108,7 +2104,6 @@ export function Shell() {
                     apps={apps}
                     onAppsChanged={() => void refreshApps()}
                     onMarket={(id) => openMarket(id)}
-                    reveal={settings.reveal}
                     hits={settingsHits}
                     collapsed={collapsed}
                     onToggleCollapsed={() => setCollapsed((c) => !c)}

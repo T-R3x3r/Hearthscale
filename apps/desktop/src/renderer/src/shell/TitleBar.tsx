@@ -31,7 +31,7 @@ import {
   WinRestoreGlyph,
 } from '@hearthscale/ui';
 import { bindingOf, displayCombo, useKeybindingOverrides } from './keybindings.ts';
-import { useUpdates } from './updates.tsx';
+import { useUpdates, type Updates } from './updates.tsx';
 
 const drag = { WebkitAppRegion: 'drag' } as CSSProperties;
 const noDrag = { WebkitAppRegion: 'no-drag' } as CSSProperties;
@@ -134,7 +134,7 @@ function CaptionSymbols() {
  * a download in flight, an install waiting on a restart, or the install
  * itself — and the gold is what makes it read as one.
  */
-function UpdateMark({ updates }: { updates: ReturnType<typeof useUpdates> }) {
+function UpdateMark({ updates }: { updates: Updates }) {
   const state = updates.state;
   if (!state) return null;
   if (state.status === 'available') {

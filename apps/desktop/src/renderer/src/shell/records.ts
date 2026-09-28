@@ -14,7 +14,7 @@ const PREFIX = 'shell:mem:';
 const KEPT = 100;
 
 /** A composer's part of the record. */
-export interface ComposerRecord {
+interface ComposerRecord {
   draft: ChatDraft | null;
   shelf: ShelfItem[];
 }

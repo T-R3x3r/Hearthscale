@@ -328,14 +328,13 @@ const targets = [
       base: ORIGIN,
     })),
   ),
-  ...[...Object.values(helpMap.pages), ...Object.values(helpMap.concepts)].flatMap(
-    ({ path, rows }) =>
-      [`/docs/${path}`, ...rows.map((row) => `/docs/${path}#${row}`)].map((href) => ({
-        source: 'the desktop Help map',
-        href,
-        base: ORIGIN,
-      })),
-  ),
+  ...[
+    ...Object.values(helpMap.pages).flatMap(({ path, rows }) => [
+      `/docs/${path}`,
+      ...rows.map((row) => `/docs/${path}#${row}`),
+    ]),
+    ...Object.values(helpMap.concepts).map(({ path }) => `/docs/${path}`),
+  ].map((href) => ({ source: 'the desktop Help map', href, base: ORIGIN })),
 ];
 const broken = [
   ...new Set(targets.filter(isBroken).map(({ source, href }) => `${source}: ${href}`)),

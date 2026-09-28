@@ -7,7 +7,7 @@
 import { MoonGlyph, SunGlyph } from '@hearthscale/ui';
 import { BUILT_IN, themeColor, themeValue } from '../../../../../shared/palette.ts';
 
-export type Palette = (typeof BUILT_IN)['dark'];
+type Palette = (typeof BUILT_IN)['dark'];
 
 /** The preview colours of one scheme: the sheet's literals where it sets
  *  them, the built-in look's where it does not. */
@@ -27,7 +27,7 @@ export function paletteOf(scheme: 'light' | 'dark', css: string | null): Palette
 }
 
 /** The corner, the depth and the grain a preview draws, as CSS values. */
-export interface Shape {
+interface Shape {
   radius: string;
   shadow: string;
   grain: string;
