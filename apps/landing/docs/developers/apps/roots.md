@@ -51,6 +51,18 @@ const mount = await ctx.roots.request('The photos to sort', 'folder');
 
 The person sees a card with **Choose a folder**, or **Choose a file** when you pass `'file'`, picks one, and the pick becomes a grant, the grant a mount. Asked from a tool body, the card docks on the conversation the call runs in, and the call's time stands still until the person answers. You get a read-write mount when you ask from inside a tool body declared `mutating`, and a read-only mount otherwise. A file's mount holds that one file: name it with `path: ''` or its file name. The host restarts with the new mount, so the answer reaches the calling body only when the restart is quick; list the mounts again afterwards rather than relying on the value. `null` means the person refused or no window was open.
 
+## Ask from the page {#page}
+
+The app's page asks with a button of its own:
+
+```javascript
+button.onclick = async () => {
+  const mount = await client.roots.request('The photos to sort', 'folder', 'read-write');
+};
+```
+
+The system's picker opens with your purpose as its title and the access on its button, such as **Let Photo Sorter read and change**. It opens only from the person's own click: a call outside one is refused. The pick becomes a grant and a mount, with the `mode` you asked for, `read` or `read-write`. The app needs `roots` in `uses`. As with a backend's request, the host restarts with the new mount, and `null` means the person closed the picker.
+
 ## What the person sees
 
 Every grant shows under **Settings → Permissions**, by app, and the person can revoke it there; the mount goes with it. A path a prompt mentions is not a grant.

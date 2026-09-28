@@ -28,6 +28,7 @@ import type { ViewPlacement, ViewTarget } from '@hearthscale/ui';
 import { ClientError, checkAnswer, connect } from '@hearthscale/client';
 import type { StreamFrame } from '../main/daemon.ts';
 import { attacher } from '../shared/attach.ts';
+import { remoteMessage } from '../shared/remote-error.ts';
 import { relayTransport } from '../shared/relay.ts';
 import { wearAppearance } from './appearance.ts';
 
@@ -96,6 +97,16 @@ const assetOf = async (id: string): Promise<{ bytes: Uint8Array; mediaType: stri
 };
 
 const textParts = (text: string): UserPart[] => [{ kind: 'text', text }];
+
+/** A page's call to the main process; a refusal reaches the page in the
+ *  main process's own words. */
+const toMain = async <T>(channel: string, ...args: unknown[]): Promise<T> => {
+  try {
+    return (await ipcRenderer.invoke(channel, ...args)) as T;
+  } catch (e) {
+    throw new Error(remoteMessage(e));
+  }
+};
 
 /** How many files and folders `@` lists. */
 const FIND_LIMIT = 50;
@@ -280,7 +291,6 @@ contextBridge.exposeInMainWorld('hearthscale', {
     levels,
     asks,
   },
-  composer: { draft },
 
   invoke: async (method: string, params?: unknown): Promise<unknown> => {
     const path = `/apps/${appId}/invoke`;
@@ -328,18 +338,19 @@ contextBridge.exposeInMainWorld('hearthscale', {
 
   roots: {
     list: async (): Promise<Mount[]> => (await client.apps.environment(appId)).mounts,
-    request: (purpose: string, mode: 'read' | 'read-write'): Promise<Mount | null> =>
-      ipcRenderer.invoke('hs:realm:pick-root', purpose, mode),
+    /** The picker opens only from a click, which the activation check
+     *  proves. */
+    request: (
+      purpose: string,
+      shape: 'folder' | 'file',
+      mode: 'read' | 'read-write',
+    ): Promise<Mount | null> =>
+      navigator.userActivation.isActive
+        ? toMain<Mount | null>('hs:realm:pick-root', purpose, shape, mode)
+        : Promise.reject(new Error('the picker opens only from the person’s own click')),
   },
 
   storage: {
-    get: (key: string): unknown => {
-      const raw = localStorage.getItem(key);
-      return raw === null ? null : (JSON.parse(raw) as unknown);
-    },
-    set: (key: string, value: unknown): void => {
-      localStorage.setItem(key, JSON.stringify(value));
-    },
     remote: {
       get: async (key: string): Promise<unknown> => {
         const path = `/apps/${appId}/store/${encodeURIComponent(key)}`;
@@ -360,7 +371,7 @@ contextBridge.exposeInMainWorld('hearthscale', {
     if ('url' in target && !navigator.userActivation.isActive) {
       return Promise.reject(new Error('a page opens only from the person’s own click'));
     }
-    return ipcRenderer.invoke('hs:realm:open', target);
+    return toMain<void>('hs:realm:open', target);
   },
 
   terminals: {
@@ -421,9 +432,9 @@ contextBridge.exposeInMainWorld('hearthscale', {
 
   panels: {
     open: (o: { id: string; key?: string; title?: string }): Promise<void> =>
-      ipcRenderer.invoke('hs:realm:panel', 'open', o),
+      toMain<void>('hs:realm:panel', 'open', o),
     close: (o: { id: string; key?: string }): Promise<void> =>
-      ipcRenderer.invoke('hs:realm:panel', 'close', o),
+      toMain<void>('hs:realm:panel', 'close', o),
   },
 
   onSlot: (fn: (slot: RealmSlot) => void): void => {

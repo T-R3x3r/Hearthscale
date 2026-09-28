@@ -79,7 +79,6 @@ function bootScript(id: string): string {
         dispose() { gone = true; void mounted.then(() => { chats.delete(chat); chat?.dispose(); }); },
       };
     },
-    composer: bridge.composer,
     asks: {
       anchor(element) {
         if (!element) { bridge.chat.asks.anchor(null); return () => {}; }
@@ -91,6 +90,8 @@ function bootScript(id: string): string {
         report();
         return () => { observer.disconnect(); window.removeEventListener('resize', report); window.removeEventListener('scroll', report, true); bridge.chat.asks.anchor(null); };
       },
+      docked: bridge.chat.asks.docked,
+      answer: bridge.chat.asks.answer,
     },
     panels: bridge.panels,
     invoke: bridge.invoke,

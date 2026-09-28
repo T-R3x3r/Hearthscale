@@ -80,16 +80,20 @@ export interface RealmClient<E = object> {
    *  the page owns and fed this app's sessions; it fills the element's
    *  box. The cards stay the shell's, drawn above the realm. */
   chat(element: E, options?: RealmChatOptions): RealmChat;
-  composer: {
-    /** Text a hosted view drafts into the chat's composer. */
-    draft(fn: (text: string) => void): () => void;
-  };
   asks: {
     /** Where the page's own composer is: the shell docks this app's
      *  requests on it, drawn in the shell's look and answered only in the
      *  shell. Answers the way to stop following the element; the standard
      *  chat anchors its composer by itself. */
     anchor(element: E | null): () => void;
+    /** Hears what waits docked on the anchored composer: `question` for
+     *  the agent's question, which also takes the person's own words,
+     *  `request` for a card answered only by its buttons, or `null`.
+     *  Hears the state at once; answers the way to stop listening. */
+    docked(fn: (waiting: 'request' | 'question' | null) => void): () => void;
+    /** Answers the docked question with the words the person typed in
+     *  the page's own composer. */
+    answer(text: string): void;
   };
   panels: {
     open(o: { id: string; key?: string; title?: string }): Promise<void>;
@@ -113,12 +117,16 @@ export interface RealmClient<E = object> {
   };
   roots: {
     list(): Promise<Mount[]>;
-    /** Opens the shell's folder picker; the pick is the person's act. */
-    request(purpose: string, mode: 'read' | 'read-write'): Promise<Mount | null>;
+    /** Opens the system's picker from the person's own click, with the
+     *  access named on its button; the pick is the person's act, and
+     *  becomes a grant and a mount. Needs `roots` in `uses`. */
+    request(
+      purpose: string,
+      shape: 'folder' | 'file',
+      mode: 'read' | 'read-write',
+    ): Promise<Mount | null>;
   };
   storage: {
-    get(key: string): unknown;
-    set(key: string, value: unknown): void;
     /** The one core-owned store, shared with the backend's `store`. */
     remote: {
       get(key: string): Promise<unknown>;

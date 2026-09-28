@@ -11,7 +11,7 @@ An app keeps its data in places Hearthscale gives it. Each has one purpose; choo
 | Passwords, keys and tokens          | `ctx.secrets`                                | `secrets` |
 | Pictures, documents and other blobs | `ctx.assets`                                 |           |
 | Files the person works with         | A mount the person granted, through `ctx.fs` | `roots`   |
-| What a page shows while it is open  | `client.storage` in the page                 |           |
+| What a page keeps between its loads | `client.storage.remote` in the page          |           |
 
 ## Store app state
 
@@ -25,7 +25,7 @@ await ctx.store.delete('preferredFormat');
 
 A key that was never set comes back as `null`. Avoid keeping a second copy of state the platform already owns, such as conversations.
 
-The page reads the same store through `client.storage.remote.get(key)` and `set(key, value)`. `client.storage.get` and `set` are local to the page and not shared with the backend; use them only for things like a scroll position.
+The page reads the same store through `client.storage.remote.get(key)` and `set(key, value)`. Keep nothing that must last in the page's own web storage, such as `localStorage`: the page's address changes each time Hearthscale starts, and that storage belongs to the address.
 
 ## Store secrets
 

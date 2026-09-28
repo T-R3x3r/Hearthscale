@@ -62,29 +62,44 @@ export class Realms {
         ? { app: { id: appId, name: meta?.name ?? appId, version: meta?.version ?? '' } }
         : null;
     });
-    // The picker is the person's act on this window; the grant is added on
-    // the window's own attachment, and the mount follows from it.
-    ipcMain.handle('hs:realm:pick-root', async (event, purpose: unknown, mode: unknown) => {
-      const appId = this.appOf(event.sender);
-      if (!appId) throw new Error('no realm');
-      const right = mode === 'read-write' ? 'fs.write' : 'fs.read';
-      const picked = await dialog.showOpenDialog(this.win, {
-        title: typeof purpose === 'string' ? purpose : undefined,
-        properties: ['openDirectory'],
-      });
-      const path = picked.filePaths[0];
-      if (picked.canceled || !path) return null;
-      const client = this.daemon.windowClient(this.win.webContents);
-      if (!client) throw new Error('the platform is not running');
-      await client.grants.add({
-        principal: { kind: 'app', id: appId },
-        right,
-        subject: path,
-        label: `${this.catalogue.get(appId)?.name ?? appId} may ${right === 'fs.write' ? 'read and write' : 'read'} ${path}`,
-      });
-      const environment = await client.apps.environment(appId);
-      return environment.mounts.find((m) => m.path === path) ?? null;
-    });
+    // The picker is the person's act on this window, its button naming the
+    // access; the grant is added on the window's own attachment, and the
+    // mount follows from it.
+    ipcMain.handle(
+      'hs:realm:pick-root',
+      async (event, purpose: unknown, shape: unknown, mode: unknown) => {
+        const appId = this.appOf(event.sender);
+        if (!appId) throw new Error('no realm');
+        if (typeof purpose !== 'string' || !purpose) throw new Error('"purpose" is required');
+        if (shape !== 'folder' && shape !== 'file')
+          throw new Error('"shape" is "folder" or "file"');
+        if (mode !== 'read' && mode !== 'read-write') {
+          throw new Error('"mode" is "read" or "read-write"');
+        }
+        const client = this.daemon.windowClient(this.win.webContents);
+        if (!client) throw new Error('the platform is not running');
+        if (!(await client.apps.get(appId)).manifest.uses?.includes('roots')) {
+          throw new Error('the app does not name "roots" in "uses"');
+        }
+        const name = this.catalogue.get(appId)?.name ?? appId;
+        const picked = await dialog.showOpenDialog(this.win, {
+          title: purpose,
+          buttonLabel: mode === 'read-write' ? `Let ${name} read and change` : `Let ${name} read`,
+          properties: [shape === 'file' ? 'openFile' : 'openDirectory'],
+        });
+        const path = picked.filePaths[0];
+        if (picked.canceled || !path) return null;
+        const right = mode === 'read-write' ? 'fs.write' : 'fs.read';
+        await client.grants.add({
+          principal: { kind: 'app', id: appId },
+          right,
+          subject: path,
+          label: `${name} may ${right === 'fs.write' ? 'read and write' : 'read'} ${path}`,
+        });
+        const environment = await client.apps.environment(appId);
+        return environment.mounts.find((m) => m.path === path) ?? null;
+      },
+    );
     ipcMain.handle('hs:realm:open', async (event, target: { url?: string; session?: string }) => {
       if (!this.appOf(event.sender)) throw new Error('no realm');
       if (typeof target?.url === 'string' && /^https:\/\//i.test(target.url)) {
