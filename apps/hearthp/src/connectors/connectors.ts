@@ -533,9 +533,7 @@ export class ConnectorSupervisor {
         await transport.close().catch(() => {});
         return;
       }
-      await client.connect(transport as Transport, {
-        timeout: r.config.timeouts?.connectMs ?? CONNECT_TIMEOUT_MS,
-      });
+      await client.connect(transport as Transport, { timeout: CONNECT_TIMEOUT_MS });
       if (epoch !== r.epoch) {
         await client.close().catch(() => {});
         return;
@@ -1079,7 +1077,7 @@ export class ConnectorSupervisor {
     }
     const result = await r.client.callTool({ name, arguments: args }, undefined, {
       signal,
-      timeout: r.config.timeouts?.callMs ?? CALL_TIMEOUT_MS,
+      timeout: CALL_TIMEOUT_MS,
       resetTimeoutOnProgress: true,
       onprogress: (p) => onProgress?.(p.message ?? `progress ${p.progress}`),
     });

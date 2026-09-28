@@ -489,7 +489,6 @@ export interface ConnectorConfig {
      *  only credential path. */
     | { kind: 'http'; url: string; headers?: Record<string, string> };
   enabled: boolean;
-  timeouts?: { connectMs?: number; callMs?: number };
   /** Environment variable → keychain reference; the reference must match
    *  `connector:<own id>/…`. */
   envSecrets?: Record<string, string>;
