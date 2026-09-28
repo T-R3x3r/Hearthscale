@@ -173,6 +173,8 @@ export function Chat(props: ChatProps) {
   );
   const sessionRef = useRef(sessionId);
   sessionRef.current = sessionId;
+  const pendingRef = useRef(pending);
+  pendingRef.current = pending;
   // Whether the conversation handed work to helpers, whose changes then
   // move its rows.
   const handsOff = useRef(false);
@@ -337,7 +339,11 @@ export function Chat(props: ChatProps) {
           setTree(add);
           break;
         case 'user.message':
-          if (entry.origin === 'steer') setQueued((q) => q.slice(1));
+          // A message sent while the turn runs lands as a steer, or in an
+          // app's page with the realm's origin, which a message that
+          // starts a turn there has too.
+          if (entry.origin === 'steer' || (entry.origin === 'realm' && pendingRef.current === null))
+            setQueued((q) => q.slice(1));
           else setPending(null);
           setPath(add);
           setTree(add);
