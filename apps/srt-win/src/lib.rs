@@ -6,8 +6,8 @@
 //! `install` provisions a group and its one account. Every fenced
 //! process runs as that account, launched from a non-elevated broker
 //! via the Secondary Logon service, under a token fixed at spawn (see
-//! [`token`]): the WFP fence blocks the account's egress except the
-//! installed loopback range, and the kept grants ([`keep`]) give the
+//! `token.rs`): the WFP fence blocks the account's egress except the
+//! installed loopback range, and the kept grants (`keep.rs`) give the
 //! account the folders its holders name until they are released.
 //!
 //! Windows-only. Building on other platforms yields an empty crate so
