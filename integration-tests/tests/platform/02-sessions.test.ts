@@ -1148,8 +1148,12 @@ test('attachRoot adds a folder the person picked, replaces it by handle, and ref
 
   answer = await client().sessions.attachRoot(s.id, folder, 'read');
   assert.deepEqual(answer.roots, [{ handle, path: folder, mode: 'read', kind: 'folder' }]);
-  answer = await client().sessions.attachRoot(s.id, folder, 'sideways' as never);
-  assert.equal(answer.roots[0]!.mode, 'read', 'a mode other than read-write is read');
+  await refused(
+    client().sessions.attachRoot(s.id, folder, 'sideways' as never),
+    400,
+    'invalid',
+    'mode is read or read-write',
+  );
 
   const file = join(folder, 'a.txt');
   await writeFile(file, 'a file');

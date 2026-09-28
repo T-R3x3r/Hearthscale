@@ -72,13 +72,17 @@ function checkParts(value: unknown, session: string, assets: AssetStore): UserPa
       parts.push({ kind: 'text', text: part.text });
       continue;
     }
-    if (part?.kind === 'asset' && typeof part.asset === 'string') {
+    if (
+      part?.kind === 'asset' &&
+      typeof part.asset === 'string' &&
+      typeof part.name === 'string' &&
+      part.name
+    ) {
       const asset = assets.get(part.asset);
       if (!asset || !assets.held(part.asset, { kind: 'session', id: session })) {
         throw new Refusal('invalid', `this session holds no attachment ${part.asset}`);
       }
-      const name = typeof part.name === 'string' && part.name ? part.name : part.asset.slice(0, 8);
-      parts.push({ kind: 'asset', asset: part.asset, name, mediaType: asset.mediaType });
+      parts.push({ kind: 'asset', asset: part.asset, name: part.name, mediaType: asset.mediaType });
       continue;
     }
     if (part?.kind === 'file' && typeof part.root === 'string' && typeof part.path === 'string') {
@@ -489,7 +493,9 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     const body = (await c.req.json().catch(() => ({}))) as { path?: unknown; mode?: unknown };
     if (typeof body.path !== 'string' || !body.path.trim())
       throw new Refusal('invalid', 'path is required');
-    const mode: SessionRoot['mode'] = body.mode === 'read-write' ? 'read-write' : 'read';
+    const { mode } = body;
+    if (mode !== 'read' && mode !== 'read-write')
+      throw new Refusal('invalid', 'mode is read or read-write');
     const path = resolve(body.path);
     const info = await stat(path).catch(() => null);
     if (!info?.isDirectory()) throw new Refusal('invalid', `${path} is not a folder`);
