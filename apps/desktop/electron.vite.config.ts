@@ -24,10 +24,11 @@ function inlinePerPreload(): Plugin {
 
 /**
  * Main and preload bundle the workspace packages (they ship TypeScript
- * source, which plain Node cannot load). Electron, the native keychain and
- * koffi stay external: the last two carry binaries the bundler cannot inline.
- * The preloads are CommonJS: the realm's and the view host's run under
- * the Chromium sandbox, which loads no ES module preload.
+ * source, which plain Node cannot load). Electron and every `dependencies`
+ * entry stay external, electron-vite's default; the native keychain and
+ * koffi carry binaries the bundler cannot inline. The preloads are
+ * CommonJS: the realm's and the view host's run under the Chromium
+ * sandbox, which loads no ES module preload.
  *
  * The renderer's dep-optimizer cache lives outside the repo: Dropbox holds
  * file locks that make vite's cache-directory renames fail with EBUSY.

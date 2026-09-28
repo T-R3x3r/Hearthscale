@@ -1,7 +1,7 @@
 /** The client's per-OS paths, one implementation per operating system. */
 export interface Platform {
-  /** The client's data root (appearance, window state), inside the OS's
-   *  per-user app-data location under `Hearthscale/desktop`. */
+  /** The client's folder, `Hearthscale/desktop` in the OS's per-user
+   *  app-data location; the shared folder sits beside it. */
   dataDir(): string;
 }
 

@@ -150,8 +150,9 @@ async function start(): Promise<void> {
   const platform = await loadPlatform();
   const dataDir = platform.dataDir();
 
-  // The client's own files (appearance, community themes) stay under the
-  // client data directory; the daemon owns its own data root.
+  // The files every Hearthscale surface on the machine shares (appearance,
+  // themes, keybindings, updates) sit in the shared folder beside the
+  // client's; the daemon owns its own data root.
   const sharedDir = join(dataDir, '..', 'shared');
   const themesDir = join(sharedDir, 'themes');
   await mkdir(dataDir, { recursive: true });
