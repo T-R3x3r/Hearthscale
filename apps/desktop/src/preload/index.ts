@@ -231,6 +231,13 @@ const bridge = {
     code: string,
   ): Promise<{ result: unknown; url: string; title: string; wcId: number }> =>
     ipcRenderer.invoke('hs:hb:exec', sessionId, code),
+  /** Waits until the hidden window's page stops loading, bounded;
+   *  answers where it landed. */
+  hbSettle: (
+    sessionId: string,
+    timeoutMs: number,
+  ): Promise<{ url: string; title: string; wcId: number }> =>
+    ipcRenderer.invoke('hs:hb:settle', sessionId, timeoutMs),
   hbClose: (sessionId: string): Promise<void> => ipcRenderer.invoke('hs:hb:close', sessionId),
   /** The Server app as supervision sees it: the standing state, then
    *  every change. Subscribing returns the way to stop listening. */

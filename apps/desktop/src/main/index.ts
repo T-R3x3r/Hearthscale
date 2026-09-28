@@ -620,6 +620,33 @@ async function start(): Promise<void> {
     );
     return { result, ...headlessInfo(hidden) };
   });
+  // A script that may navigate asks to settle: the wait ends when the
+  // page it went to stops loading, or at the bound.
+  ipcMain.handle('hs:hb:settle', async (_event, sessionId: string, timeoutMs: number) => {
+    const id = String(sessionId);
+    const hidden = liveHeadless(id);
+    if (!hidden) throw new Error('this browse session was closed; navigate again');
+    touchHeadless(id);
+    const contents = hidden.webContents;
+    await unthrottled(
+      hidden,
+      () =>
+        new Promise<void>((resolve) => {
+          let finished = false;
+          const finish = () => {
+            if (finished) return;
+            finished = true;
+            clearTimeout(timer);
+            contents.off('did-stop-loading', finish);
+            setTimeout(resolve, 150);
+          };
+          const timer = setTimeout(finish, Number(timeoutMs));
+          contents.on('did-stop-loading', finish);
+          if (!contents.isLoading()) finish();
+        }),
+    );
+    return headlessInfo(hidden);
+  });
   ipcMain.handle('hs:hb:close', (_event, sessionId: string) => destroyHeadless(String(sessionId)));
   // A page is handed to the machine's own browser. Only the web schemes
   // travel, so a page cannot aim the shell at a file or a protocol handler.

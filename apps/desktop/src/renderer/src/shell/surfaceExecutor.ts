@@ -4,9 +4,10 @@
  * on screen with its tab in the panel drives the panel's own webview; a
  * tab the person has not asked to see drives a hidden window in the main
  * process on the same profile, so nothing steals focus. A shown tab whose
- * session is off screen is driven through a new hidden window, which holds
- * no page until the next navigation. Only what needs the page is a
- * command; every piece of page logic is a script the app sends.
+ * session is off screen is driven through a new hidden window, which opens
+ * at the tab's address before a command that reads the page. Only what
+ * needs the page is a command; every piece of page logic is a script the
+ * app sends.
  */
 import { useEffect, useRef } from 'react';
 import type { PlatformEvent, SurfaceCommand, SurfaceResult } from '@hearthscale/contract';
@@ -19,22 +20,9 @@ const NAVIGATE_TIMEOUT_MS = 20_000;
 /** How long a script that may trigger a navigation waits for it. */
 const ACTION_SETTLE_MS = 8_000;
 
-/** What a command needs of its target, met by the panel's visible
- *  webview and by the hidden window's proxy alike. */
-interface Drivable {
-  loadURL(url: string): Promise<void>;
-  getURL(): string;
-  getTitle(): string;
-  executeJavaScript(code: string): Promise<unknown>;
-  getWebContentsId(): number;
-  isLoading(): boolean;
-  addEventListener(type: string, listener: () => void): void;
-  removeEventListener(type: string, listener: () => void): void;
-}
-
 /** The hidden window of one session, made to look like a webview to the
  *  command logic; url and title are cached from each op. */
-class HeadlessProxy implements Drivable {
+class HeadlessProxy {
   private cachedUrl = 'about:blank';
   private cachedTitle = '';
   private cachedWcId = -1;
@@ -61,12 +49,16 @@ class HeadlessProxy implements Drivable {
   getWebContentsId(): number {
     return this.cachedWcId;
   }
-  isLoading(): boolean {
-    return false;
+  /** Waits in the main process until the hidden window's page stops
+   *  loading, bounded. */
+  async settle(timeoutMs: number): Promise<void> {
+    this.absorb(await window.hearthscale.hbSettle(this.sessionId, timeoutMs));
   }
-  addEventListener(): void {}
-  removeEventListener(): void {}
 }
+
+/** What a command drives: the panel's visible webview, or the hidden
+ *  window's proxy. */
+type Drivable = DrivableWebview | HeadlessProxy;
 
 /** Every panel webview announces itself here under its tab id, so a
  *  command for a session on screen finds the element holding the page. */
@@ -98,6 +90,7 @@ async function waitForView(key: string, timeoutMs: number): Promise<DrivableWebv
 /** Waits until the page stops loading, bounded; a page that never
  *  settles is still readable as far as it got. */
 function settle(el: Drivable, timeoutMs = NAVIGATE_TIMEOUT_MS): Promise<void> {
+  if (el instanceof HeadlessProxy) return el.settle(timeoutMs);
   return new Promise((resolve) => {
     let finished = false;
     const finish = () => {
@@ -164,10 +157,13 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): void {
 
     /** What holds this session's driven page: the panel's visible webview
      *  when the session is on screen and the tab is shown, else the
-     *  hidden window in the main process on the same profile. */
+     *  hidden window in the main process on the same profile. A shown tab
+     *  that moves into a new hidden window opens there at its address
+     *  when the command reads the page. */
     const target = async (
       sessionId: string,
       binding: { tabId: string; headless: boolean },
+      readsPage: boolean,
     ): Promise<Drivable> => {
       const visible = !binding.headless && b().selectedSession() === sessionId;
       if (visible) {
@@ -182,6 +178,12 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): void {
       if (!proxy) {
         proxy = new HeadlessProxy(sessionId);
         proxies.current.set(sessionId, proxy);
+        const shown = binding.headless
+          ? undefined
+          : b()
+              .getPanel(sessionId)
+              .tabs.find((t) => t.id === binding.tabId)?.url;
+        if (shown && readsPage) await proxy.loadURL(shown);
       }
       return proxy;
     };
@@ -246,7 +248,7 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): void {
         b().patchPanel(sessionId, { open: true, active: binding.tabId });
       }
 
-      const el = await target(sessionId, binding);
+      const el = await target(sessionId, binding, op !== 'open' && op !== 'navigate');
 
       if (op === 'open' || op === 'navigate') {
         const url = String(args.url ?? '');
