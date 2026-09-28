@@ -42,7 +42,7 @@ const SCHEMAS_MAX_TOKENS = 1_500;
 /** What a search answers: the definitions for the model, the names of
  *  the tools it can call among them, and the packages to suggest when the
  *  best match of a query is in one that is not installed. */
-export interface SearchAnswer {
+interface SearchAnswer {
   text: string;
   found: string[];
   suggest: { source: string; name: string }[];
@@ -57,7 +57,7 @@ export interface Callable {
   signature: string;
 }
 
-export interface CapabilitiesOptions {
+interface CapabilitiesOptions {
   catalogue: AppCatalogue;
   connectors: ConnectorSupervisor;
   /** The Marketplace entries in force. */

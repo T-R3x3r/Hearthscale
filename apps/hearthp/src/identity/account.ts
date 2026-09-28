@@ -36,7 +36,7 @@ interface DeviceRecord {
   api: string;
 }
 
-export interface AccountOptions {
+interface AccountOptions {
   secrets: KeychainStore;
   /** Mints or reads the machine's iroh secret. */
   irohSecret(): string;
@@ -44,15 +44,15 @@ export interface AccountOptions {
   log: LocalLog;
 }
 
-export type LinkResult =
+type LinkResult =
   | { ok: true; linking: string }
   | { ok: false; error: 'already-linked' | 'secret-store-unavailable' }
   | { ok: false; error: 'start-failed'; detail: string };
 
-export type DirectoryResult =
+type DirectoryResult =
   { ok: true; directory: AccountDirectory } | { ok: false; error: 'revoked' | 'unreachable' };
 
-export type UnlinkResult =
+type UnlinkResult =
   | { ok: true }
   | { ok: false; error: 'not-linked' }
   | { ok: false; error: 'revoke-failed'; detail: string };

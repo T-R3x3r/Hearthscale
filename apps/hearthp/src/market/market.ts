@@ -59,7 +59,7 @@ interface MarketCache {
   installed: string[];
 }
 
-export interface MarketOptions {
+interface MarketOptions {
   dataRoot: string;
   /** The manifest major this host runs. */
   api: number;
@@ -102,7 +102,7 @@ export class Market {
     void this.refreshLogged();
   }
 
-  entry(id: string): MarketEntry | undefined {
+  private entry(id: string): MarketEntry | undefined {
     return this.cache.entries.find((e) => e.id === id);
   }
 

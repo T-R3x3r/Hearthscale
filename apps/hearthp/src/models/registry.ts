@@ -123,7 +123,7 @@ export type ResolvedCard = ModelCard & { contextTokens: number };
 
 /** A chosen card and where the choice came from. A chat or utility choice
  *  holds a resolved card. */
-export interface ModelChoice {
+interface ModelChoice {
   card: ModelCard;
   source: ModelSource;
 }
@@ -139,7 +139,7 @@ export interface VisionTarget {
   hold: LoadHold;
 }
 
-export interface RegistryOptions {
+interface RegistryOptions {
   dataRoot: string;
   inferenceDataRoot: string;
   /** Where `provider:<id>` keys live; never the file. */
@@ -262,7 +262,7 @@ export class ModelRegistry {
     return null;
   }
 
-  label(providerId: string): string {
+  private label(providerId: string): string {
     return this.states.get(providerId)?.record.label ?? providerId;
   }
 
@@ -300,7 +300,7 @@ export class ModelRegistry {
   /** The card an id names, or the reason in words it cannot serve a
    *  request. A chat card without a window is listed and cannot run,
    *  because everything a turn sends is sized on that number. */
-  usable(id: string): ModelCard | string {
+  private usable(id: string): ModelCard | string {
     const state = [...this.states.values()].find((s) => s.cards.some((m) => m.id === id));
     const card = state?.cards.find((m) => m.id === id);
     if (!state || !card) {
@@ -619,7 +619,7 @@ export class ModelRegistry {
    *  just happened agree. */
   complete(
     card: ResolvedCard,
-    request: CompletionRequest & { parallelToolCalls?: boolean },
+    request: CompletionRequest,
     signal: AbortSignal,
   ): AsyncGenerator<CompletionDelta> {
     const state = this.states.get(card.provider);

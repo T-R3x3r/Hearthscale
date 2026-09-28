@@ -48,7 +48,7 @@ export interface EngineDial {
   close(): Promise<void>;
 }
 
-export interface IrohDialerOptions {
+interface IrohDialerOptions {
   /** This machine's iroh secret, hex. */
   secretKey: string;
   /** The remote Server's address: its endpoint id, which the relay

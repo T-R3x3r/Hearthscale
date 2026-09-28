@@ -61,7 +61,7 @@ const READ_MAX_BYTES = 256 * 1024;
 const RUN_WALL_MS = 120_000;
 const RUN_WALL_MAX_MS = 600_000;
 
-export interface ChannelDeps {
+interface ChannelDeps {
   catalogue: AppCatalogue;
   hosts: HostSupervisor;
   grants: GrantStore;

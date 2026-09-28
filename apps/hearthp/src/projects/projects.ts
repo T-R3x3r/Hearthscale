@@ -29,7 +29,7 @@ function validProjectName(name: string): boolean {
 
 type Stored = Omit<ProjectRecord, 'folder'>;
 
-export interface ProjectStoreOptions {
+interface ProjectStoreOptions {
   file: string;
   /** The workspace folder of an app. */
   workspaceOf(app: string): string;

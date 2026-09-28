@@ -78,7 +78,7 @@ interface Held {
 /** What changed under an app's folder. */
 type AppChange = 'update' | 'prompt' | 'review' | 'disabled' | 'removed';
 
-export interface CatalogueOptions {
+interface CatalogueOptions {
   appsDir: string;
   appDataDir: string;
   stateFile: string;

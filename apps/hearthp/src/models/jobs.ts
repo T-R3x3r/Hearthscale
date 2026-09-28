@@ -40,7 +40,7 @@ const OUTPUTS: Record<RenderKind, { mediaType: string; name: string }> = {
 /** How many ended jobs stay readable. */
 const KEPT_JOBS = 200;
 
-export interface JobsOptions {
+interface JobsOptions {
   models: ModelRegistry;
   assets: AssetStore;
   emit(event: PlatformEvent): void;
@@ -58,14 +58,6 @@ export class Jobs {
   private readonly held = new Map<string, Held>();
 
   constructor(private readonly options: JobsOptions) {}
-
-  /** Every job an app submitted, newest first. */
-  list(app: string): Job[] {
-    return [...this.held.values()]
-      .map((h) => h.job)
-      .filter((j) => j.app === app)
-      .reverse();
-  }
 
   get(id: string): Job | null {
     return this.held.get(id)?.job ?? null;

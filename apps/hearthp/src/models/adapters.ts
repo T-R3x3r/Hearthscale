@@ -33,7 +33,7 @@ const REQUIRE_AUTH =
   "LM Studio's Require Authentication is on. Paste the token from LM Studio's own settings on this row.";
 
 /** The record fields an adapter reads. */
-export interface RecordFacts {
+interface RecordFacts {
   id: string;
   kind: ProviderKind;
   contextTokens?: number;

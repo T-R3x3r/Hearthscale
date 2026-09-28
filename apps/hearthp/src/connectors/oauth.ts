@@ -65,7 +65,7 @@ interface OpenLogin {
   timer: NodeJS.Timeout;
 }
 
-export interface OAuthRelayOptions {
+interface OAuthRelayOptions {
   secrets: KeychainStore;
   asks: Asks;
   log: LocalLog;
@@ -130,12 +130,11 @@ export class OAuthRelay {
 
   /** One sweep over the given connectors on an interval, so refreshes
    *  happen while the daemon is up. */
-  startSweep(ids: () => string[]): NodeJS.Timeout {
+  startSweep(ids: () => string[]): void {
     const timer = setInterval(() => {
       for (const id of ids()) void this.accessToken(id);
     }, REFRESH_SWEEP_MS);
     timer.unref();
-    return timer;
   }
 
   private async refresh(connectorId: string, tokens: StoredTokens): Promise<StoredTokens | null> {

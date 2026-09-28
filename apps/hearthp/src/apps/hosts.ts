@@ -79,7 +79,7 @@ function hostRequest<M extends keyof ChannelToHost>(
   return env.channel.request(method, params, limit);
 }
 
-export interface HostSupervisorOptions {
+interface HostSupervisorOptions {
   provider: EnvironmentProvider;
   catalogue: AppCatalogue;
   grants: GrantStore;
@@ -116,7 +116,7 @@ export class HostSupervisor {
   }
 
   /** The environment of an app, started and activated on first need. */
-  ensure(app: string): Promise<Running> {
+  private ensure(app: string): Promise<Running> {
     const held = this.running.get(app);
     if (held && !held.stopping) return held.activated.then(() => held);
     const pending = this.starting.get(app);

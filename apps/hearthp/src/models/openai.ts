@@ -59,11 +59,9 @@ export interface WireMessage extends Omit<ChatMessage, 'content'> {
   content: string | ({ type: 'text'; text: string } | { type: 'image'; url: string })[];
 }
 
-export interface WireRequest extends Omit<CompletionRequest, 'messages'> {
+interface WireRequest extends Omit<CompletionRequest, 'messages'> {
   model: string;
   messages: WireMessage[];
-  /** Sent where the card's template supports it. */
-  parallelToolCalls?: boolean;
 }
 
 /** One request to a path under the endpoint's base URL. A connection
@@ -334,9 +332,6 @@ function toWire(request: WireRequest): unknown {
     }),
     ...(request.sampling?.topP !== undefined && { top_p: request.sampling.topP }),
     ...(request.reasoning !== undefined && { reasoning_effort: request.reasoning }),
-    ...(request.parallelToolCalls !== undefined && {
-      parallel_tool_calls: request.parallelToolCalls,
-    }),
     ...(request.format && {
       response_format: {
         type: 'json_schema',

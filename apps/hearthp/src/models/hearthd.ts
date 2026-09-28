@@ -62,7 +62,7 @@ function cardKind(role: CatalogModel['role']): ModelKind | null {
 /** What one Server catalogue says: the cards, the row the engine names as
  *  its image describer, and the rows that read images and are on the
  *  machine, with the names they show under. */
-export interface TakenCatalog {
+interface TakenCatalog {
   cards: ModelCard[];
   visionModel: string | null;
   visionRows: Map<string, string>;
@@ -100,7 +100,7 @@ export function cardsOf(
   return { cards, visionModel: catalog.visionModel, visionRows };
 }
 
-export type ResidencyFrame = Extract<ControlEvent, { type: 'model/residency' }>;
+type ResidencyFrame = Extract<ControlEvent, { type: 'model/residency' }>;
 
 /** A Server that speaks another major of the contract, in its words. */
 export class ContractRefused extends Error {

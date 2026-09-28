@@ -144,7 +144,7 @@ interface GrantsFile {
   off: Record<string, string[]>;
 }
 
-export interface LiveTool {
+interface LiveTool {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
@@ -174,7 +174,7 @@ interface Runtime {
   icon?: { light: string; dark: string };
 }
 
-export interface ConnectorSupervisorOptions {
+interface ConnectorSupervisorOptions {
   dataRoot: string;
   secrets: KeychainStore;
   asks: Asks;
@@ -194,7 +194,7 @@ export interface ConnectorSupervisorOptions {
 
 /** What a connector call answers: the content and the structured object,
  *  or the reason it failed. */
-export interface ConnectorCallResult {
+interface ConnectorCallResult {
   content: Content[];
   structured?: Structured;
   isError: boolean;
@@ -914,7 +914,7 @@ export class ConnectorSupervisor {
     return this.grants.bindings.some((b) => b.app === app && b.connector === connector);
   }
 
-  bindingsOf(connector: string): ConnectorBinding[] {
+  private bindingsOf(connector: string): ConnectorBinding[] {
     return this.grants.bindings.filter((b) => b.connector === connector);
   }
 
