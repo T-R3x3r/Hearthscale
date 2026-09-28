@@ -11,12 +11,21 @@ export interface CommandContext {
   fork(): void;
 }
 
+/** What a command's readiness reads of the chat and its host. */
+interface CommandState {
+  session: boolean;
+  answered: boolean;
+  running: boolean;
+  canCompact: boolean;
+  canFork: boolean;
+}
+
 interface ComposerCommand {
   name: string;
   words: string;
   run(context: CommandContext): void;
   /** Whether the command can run in the chat as it stands. */
-  ready(state: { session: boolean; answered: boolean; running: boolean }): boolean;
+  ready(state: CommandState): boolean;
 }
 
 export const COMMANDS: readonly ComposerCommand[] = [
@@ -24,13 +33,13 @@ export const COMMANDS: readonly ComposerCommand[] = [
     name: 'compact',
     words: 'Compact the conversation now',
     run: (c) => c.compact(),
-    ready: (s) => s.session && !s.running,
+    ready: (s) => s.canCompact && s.session && !s.running,
   },
   {
     name: 'fork',
     words: 'Continue from the last answer in a new conversation',
     run: (c) => c.fork(),
-    ready: (s) => s.answered && !s.running,
+    ready: (s) => s.canFork && s.answered && !s.running,
   },
 ];
 
