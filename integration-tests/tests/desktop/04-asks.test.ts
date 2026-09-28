@@ -25,6 +25,7 @@ import {
   visible,
   type Desktop,
 } from '../../lib/desktop.ts';
+import { authoritySince } from '../../lib/attach.ts';
 import type { Ask, Entry } from '../../../packages/contract/src/index.ts';
 
 let daemon: Daemon;
@@ -93,7 +94,7 @@ const resultText = (result: Extract<Entry, { type: 'tool.result' }>) =>
     .join('');
 
 async function answered(ask: string) {
-  const entry = (await daemon.client.authority()).find(
+  const entry = (await authoritySince(daemon, 0)).find(
     (e) => e.type === 'ask.answered' && e.ask === ask,
   );
   assert.ok(entry, 'the answer is in the authority log');

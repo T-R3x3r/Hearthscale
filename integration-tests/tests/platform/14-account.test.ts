@@ -9,23 +9,18 @@
  */
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, readdir } from 'node:fs/promises';
 import { hostname } from 'node:os';
-import { join } from 'node:path';
-import { CLOSED_URL, platformService, startDaemon, type Daemon } from '../../lib/daemon.ts';
+import { CLOSED_URL, startDaemon, type Daemon } from '../../lib/daemon.ts';
 import { FakeAccount } from '../../lib/account.ts';
 import { chatApp } from '../../lib/fixtures.ts';
-import { requireFrom } from '../../lib/repo.ts';
-import { ClientError } from '../../../packages/client/src/index.ts';
+import { authoritySince } from '../../lib/attach.ts';
+import { keychainValue, localLog } from '../../lib/extensions.ts';
+import { refused } from '../../lib/sessions.ts';
 import {
   PLATFORM_API,
   type AccountState,
   type AuthorityEntry,
 } from '../../../packages/contract/src/index.ts';
-
-const keyring = requireFrom('apps/hearthp')('@napi-rs/keyring') as {
-  Entry: new (service: string, account: string) => { getPassword(): string | null };
-};
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -46,23 +41,8 @@ async function until<T>(
   }
 }
 
-async function refusal(
-  call: Promise<unknown>,
-  status: number,
-  code: string,
-  message: string,
-): Promise<void> {
-  await assert.rejects(call, (e: unknown) => {
-    assert.ok(e instanceof ClientError, `a refusal, not ${String(e)}`);
-    assert.equal(e.status, status, e.message);
-    assert.equal(e.code, code, e.message);
-    assert.equal(e.message, message);
-    return true;
-  });
-}
-
 function deviceRecord(daemon: Daemon): { token: string; api: string } | null {
-  const stored = new keyring.Entry(platformService(daemon.dataRoot), 'device-token').getPassword();
+  const stored = keychainValue(daemon, 'device-token');
   return stored ? (JSON.parse(stored) as { token: string; api: string }) : null;
 }
 
@@ -70,19 +50,13 @@ async function authorityOf(
   daemon: Daemon,
   type: AuthorityEntry['type'],
 ): Promise<AuthorityEntry[]> {
-  return (await daemon.client.authority(0)).filter((e) => e.type === type);
-}
-
-async function logText(daemon: Daemon): Promise<string> {
-  const logs = join(daemon.dataRoot, 'logs');
-  const names = (await readdir(logs, { recursive: true })).filter((n) => n.endsWith('.log'));
-  return (await Promise.all(names.map((n) => readFile(join(logs, n), 'utf8')))).join('');
+  return (await authoritySince(daemon, 0)).filter((e) => e.type === type);
 }
 
 /** Waits until the daemon's log holds a line that matches. */
 async function logged(daemon: Daemon, line: RegExp): Promise<void> {
   await until(
-    async () => (line.test(await logText(daemon)) ? true : undefined),
+    async () => (line.test(await localLog(daemon)) ? true : undefined),
     () => `the log line ${line}`,
     10_000,
   );
@@ -133,9 +107,9 @@ describe('with the account service out of reach', () => {
   });
 
   test('cancel, unlink and the directory say this computer is not linked', async () => {
-    await refusal(daemon.client.account.cancelLink(), 404, 'not-found', 'no link is in flight');
-    await refusal(daemon.client.account.unlink(), 404, 'not-found', 'this computer is not linked');
-    await refusal(
+    await refused(daemon.client.account.cancelLink(), 404, 'not-found', 'no link is in flight');
+    await refused(daemon.client.account.unlink(), 404, 'not-found', 'this computer is not linked');
+    await refused(
       daemon.client.account.directory(),
       401,
       'unauthorized',
@@ -224,7 +198,7 @@ describe('linking against the account service', () => {
     await sleep(POLL_MS * 2 + 500);
     assert.equal(link.proofs.length, polled, 'no poll after the cancel');
     assert.ok(polled <= 1);
-    await refusal(daemon.client.account.cancelLink(), 404, 'not-found', 'no link is in flight');
+    await refused(daemon.client.account.cancelLink(), 404, 'not-found', 'no link is in flight');
     assert.equal(deviceRecord(daemon), null);
   });
 
@@ -282,10 +256,10 @@ describe('linking against the account service', () => {
       service.to('GET', '/api/directory/devices').at(-1)!.headers.authorization,
       `Bearer ${service.deviceToken}`,
     );
-    await refusal(daemon.client.account.link(), 409, 'busy', 'this computer is already linked');
+    await refused(daemon.client.account.link(), 409, 'busy', 'this computer is already linked');
     service.directoryStatus = 500;
     try {
-      await refusal(
+      await refused(
         daemon.client.account.directory(),
         503,
         'unavailable',
@@ -300,7 +274,7 @@ describe('linking against the account service', () => {
   test('unlink revokes this device at the service before the token is forgotten', async () => {
     service.revokeStatus = 500;
     try {
-      await refusal(
+      await refused(
         daemon.client.account.unlink(),
         503,
         'unavailable',
@@ -333,7 +307,7 @@ describe('linking against the account service', () => {
       unlinked.map((e) => e.type === 'account.unlinked' && [e.by, e.api]),
       [[{ kind: 'core' }, service.url]],
     );
-    await refusal(daemon.client.account.unlink(), 404, 'not-found', 'this computer is not linked');
+    await refused(daemon.client.account.unlink(), 404, 'not-found', 'this computer is not linked');
   });
 
   test('a device revoked from another computer reads as unlinked at its next directory read', async () => {
@@ -344,7 +318,7 @@ describe('linking against the account service', () => {
       () => 'the link to complete',
     );
     service.deviceToken = 'device-token-after-revoke';
-    await refusal(
+    await refused(
       daemon.client.account.directory(),
       401,
       'unauthorized',
@@ -394,7 +368,7 @@ describe('linking against the account service', () => {
   test('a start the service refuses answers the service’s own words', async () => {
     service.startFailure = { status: 400, error: 'this endpoint is linked to another account' };
     try {
-      await refusal(
+      await refused(
         daemon.client.account.link(),
         503,
         'unavailable',

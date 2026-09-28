@@ -19,13 +19,12 @@ import { chatApp, writeApp } from '../../lib/fixtures.ts';
 import {
   fencedBlocks,
   isRefusal,
-  ofType,
   realmToken,
-  refused,
   runTurn,
   startSession,
   systemOf,
 } from '../../lib/workspace.ts';
+import { ofType, refused } from '../../lib/sessions.ts';
 
 let daemon: Daemon;
 let model: ScriptedModel;
@@ -450,9 +449,11 @@ test('only the default agent’s sessions are filed into projects', async () => 
     agent: 'helper',
     project: project.id,
   });
-  assert.ok(
-    refusal.status === 400 || refusal.status === 403,
-    `a named agent's session in a project is refused, not answered ${refusal.status}`,
+  isRefusal(
+    refusal,
+    400,
+    'invalid',
+    'only the default agent’s conversations are filed into projects',
   );
   assert.equal((await daemon.client.sessions.list({ app: 'duo' })).length, count);
 });

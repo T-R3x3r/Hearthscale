@@ -27,13 +27,12 @@ import {
   contentText,
   isRefusal,
   lastUser,
-  ofType,
   realmToken,
-  refused,
   resultText,
   runTurn,
-  until,
 } from '../../lib/workspace.ts';
+import { ofType, refused } from '../../lib/sessions.ts';
+import { until } from '../../lib/extensions.ts';
 
 let daemon: Daemon;
 let model: ScriptedModel;
@@ -434,11 +433,9 @@ async function makeHistory(): Promise<void> {
 }
 
 test('a folder outside every root raises one root card; its answer opens the path', async () => {
-  let refusal!: unknown;
   const events = await daemon.collectEvents(async () => {
-    refusal = await refused(daemon.client.vcs.repo(repoA, 'files'), 403, 'refused', OUTSIDE_WORDS);
+    await refused(daemon.client.vcs.repo(repoA, 'files'), 403, 'refused', OUTSIDE_WORDS);
   });
-  assert.ok(refusal);
   assert.ok(
     events.some((e) => e.type === 'ask.changed'),
     'the windows are told a card opened',

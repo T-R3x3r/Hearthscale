@@ -15,7 +15,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
-import type { ChatRequest, ScriptedModel } from '../../lib/model.ts';
+import type { ScriptedModel } from '../../lib/model.ts';
 import { answerAsk, chatApp } from '../../lib/fixtures.ts';
 import {
   ECHO_SERVER,
@@ -25,18 +25,21 @@ import {
   writeConnectorFolder,
 } from '../../lib/mcp.ts';
 import {
-  assertRefusal,
+  BRIDGE,
   dataFile,
   keychainValue,
+  lastUserOf,
   localLog,
   nextTurn,
-  refusedWith,
   runSession,
   textOf,
   until,
 } from '../../lib/extensions.ts';
+import { openAsk } from '../../lib/consent.ts';
+import { ofType, refused } from '../../lib/sessions.ts';
+import { isRefusal, systemOf } from '../../lib/workspace.ts';
+import { authoritySince } from '../../lib/attach.ts';
 import type {
-  Ask,
   AuthorityEntry,
   ConnectorBinding,
   ConnectorInfo,
@@ -70,8 +73,6 @@ const ECHO_SIGNATURES = [
   'echo_grow(name: string)',
   'echo_crash()',
 ];
-const BRIDGE = ['tool_search', 'tool_call'];
-
 /** The definition of the echo server's `echo` tool as the model reads it. */
 const ECHO_DECLARATION = [
   '// Answers the given text back unchanged.',
@@ -103,7 +104,7 @@ async function waitState(id: string, state: string, ms = 90_000): Promise<Connec
 }
 
 async function authority(type: string): Promise<AuthorityEntry[]> {
-  return (await daemon.client.authority()).filter((e) => e.type === type);
+  return (await authoritySince(daemon, 0)).filter((e) => e.type === type);
 }
 
 interface GrantsFile {
@@ -116,42 +117,6 @@ async function capabilityNames(app: string, source: string): Promise<string[]> {
   return (await daemon.client.capabilities.list(app))
     .filter((e) => e.source === source)
     .map((e) => e.name);
-}
-
-/** The system prompt of a request, all layers together. */
-function systemOf(request: ChatRequest): string {
-  return request.messages
-    .filter((m) => m.role === 'system')
-    .map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)))
-    .join('\n');
-}
-
-/** The newest user message of a request, as text. */
-function lastUserOf(request: ChatRequest): string {
-  const user = request.messages.filter((m) => m.role === 'user').at(-1);
-  return typeof user?.content === 'string' ? user.content : JSON.stringify(user?.content);
-}
-
-function results(entries: Entry[]) {
-  return entries.filter(
-    (e): e is Extract<Entry, { type: 'tool.result' }> => e.type === 'tool.result',
-  );
-}
-
-function prepared(entries: Entry[]) {
-  return entries.filter(
-    (e): e is Extract<Entry, { type: 'call.prepared' }> => e.type === 'call.prepared',
-  );
-}
-
-function decisions(entries: Entry[]) {
-  return entries.filter(
-    (e): e is Extract<Entry, { type: 'consent.decision' }> => e.type === 'consent.decision',
-  );
-}
-
-async function openAsk(match: (ask: Ask) => boolean, ms = 30_000): Promise<Ask> {
-  return until('a card opens', async () => (await daemon.client.asks.list()).find(match), ms);
 }
 
 before(async () => {
@@ -201,22 +166,22 @@ after(async () => {
 
 test('a folder or a configuration that makes no connector is refused, and nothing is installed', async () => {
   const folder = (body: unknown) => daemon.raw('POST', '/connectors/folder', body);
-  assertRefusal(await folder({}), 400, 'invalid', 'path is required');
+  isRefusal(await folder({}), 400, 'invalid', 'path is required');
   const nowhere = join(daemon.scratch, 'nowhere');
-  assertRefusal(await folder({ path: nowhere }), 400, 'invalid', `${nowhere} is not a folder`);
+  isRefusal(await folder({ path: nowhere }), 400, 'invalid', `${nowhere} is not a folder`);
   const empty = join(daemon.scratch, 'empty-connector');
   await mkdir(empty, { recursive: true });
-  assertRefusal(await folder({ path: empty }), 400, 'invalid', /connector\.json/);
+  isRefusal(await folder({ path: empty }), 400, 'invalid', /connector\.json/);
   const badId = await writeConnectorFolder(join(daemon.scratch, 'bad-id'), {
     ...ECHO_MANIFEST,
     id: 'Echo_1',
   });
-  assertRefusal(await folder({ path: badId }), 400, 'invalid', /^connector\.json: id: /);
+  isRefusal(await folder({ path: badId }), 400, 'invalid', /^connector\.json: id: /);
   const python = await writeConnectorFolder(join(daemon.scratch, 'python'), {
     ...ECHO_MANIFEST,
     entry: 'server.py',
   });
-  assertRefusal(
+  isRefusal(
     await folder({ path: python }),
     400,
     'invalid',
@@ -226,9 +191,9 @@ test('a folder or a configuration that makes no connector is refused, and nothin
     ...ECHO_MANIFEST,
     command: 'node server.mjs',
   });
-  assertRefusal(await folder({ path: command }), 400, 'invalid', /^connector\.json: .*command/);
+  isRefusal(await folder({ path: command }), 400, 'invalid', /^connector\.json: .*command/);
   const echo = await writeConnectorFolder(join(daemon.scratch, 'echo-undeclared'), ECHO_MANIFEST);
-  assertRefusal(
+  isRefusal(
     await folder({ path: echo, secrets: { OTHER_TOKEN: 'x' } }),
     400,
     'invalid',
@@ -236,7 +201,7 @@ test('a folder or a configuration that makes no connector is refused, and nothin
   );
   const { env: _none, ...plain } = ECHO_MANIFEST;
   const noEnv = await writeConnectorFolder(join(daemon.scratch, 'no-env'), plain);
-  assertRefusal(
+  isRefusal(
     await folder({ path: noEnv, secrets: { ECHO_TOKEN: 'x' } }),
     400,
     'invalid',
@@ -246,31 +211,31 @@ test('a folder or a configuration that makes no connector is refused, and nothin
   const configure = (config: unknown, secrets?: unknown) =>
     daemon.raw('POST', '/connectors', { config, ...(secrets !== undefined && { secrets }) });
   const http = { kind: 'http', url: 'http://127.0.0.1:9/mcp' };
-  assertRefusal(
+  isRefusal(
     await daemon.raw('POST', '/connectors', {}),
     400,
     'invalid',
     'config.id is a lower-case id',
   );
-  assertRefusal(
+  isRefusal(
     await configure({ id: 'Web_1', name: 'Web', transport: http }),
     400,
     'invalid',
     'config.id is a lower-case id',
   );
-  assertRefusal(
+  isRefusal(
     await configure({ id: 'web', name: '  ', transport: http }),
     400,
     'invalid',
     'config.name is the name people see',
   );
-  assertRefusal(
+  isRefusal(
     await configure({ id: 'web', name: 'Web', transport: { kind: 'stdio', entry: 'server.mjs' } }),
     400,
     'invalid',
     'a connector installed by configuration is an http server by url',
   );
-  assertRefusal(
+  isRefusal(
     await configure({
       id: 'web',
       name: 'Web',
@@ -280,7 +245,7 @@ test('a folder or a configuration that makes no connector is refused, and nothin
     'invalid',
     'the url is http or https',
   );
-  assertRefusal(
+  isRefusal(
     await configure({
       id: 'web',
       name: 'Web',
@@ -290,7 +255,7 @@ test('a folder or a configuration that makes no connector is refused, and nothin
     'invalid',
     "the header Authorization is refused: an http connector's only credential is its OAuth token",
   );
-  assertRefusal(
+  isRefusal(
     await configure({
       id: 'web',
       name: 'Web',
@@ -301,7 +266,7 @@ test('a folder or a configuration that makes no connector is refused, and nothin
     'invalid',
     'secret reference connector:other/KEY must start with connector:web/',
   );
-  assertRefusal(
+  isRefusal(
     await configure({ id: 'web', name: 'Web', transport: http }, { 'connector:other/KEY': 'v' }),
     400,
     'invalid',
@@ -326,7 +291,7 @@ test('a folder or a configuration that makes no connector is refused, and nothin
     ['POST', '/connectors/ghost/logout'],
     ['POST', '/connectors/ghost/login'],
   ] as const) {
-    assertRefusal(await daemon.raw(method, path, {}), 404, 'not-found', 'no connector ghost');
+    isRefusal(await daemon.raw(method, path, {}), 404, 'not-found', 'no connector ghost');
   }
   const anonymous = await fetch(`${daemon.url}/connectors`);
   assert.equal(anonymous.status, 401);
@@ -469,10 +434,10 @@ test('attaching gives one app the tools as listed then, and detaching takes them
   }
   const echo = before.find((e) => e.name === 'echo_echo')!;
   assert.deepEqual((echo.parameters as { required?: string[] }).required, ['text']);
-  await refusedWith(
+  await refused(
     daemon.client.capabilities.call('alpha', 'echo_echo', { text: 'x' }),
-    'refused',
     403,
+    'refused',
     'refused: the connector Echo server is not attached to Test alpha; the person attaches it in Settings',
   );
 
@@ -517,13 +482,13 @@ test('attaching gives one app the tools as listed then, and detaching takes them
     'attaching twice keeps one attachment',
   );
   assert.equal((await authority('connector.attached')).length, 1);
-  assertRefusal(
+  isRefusal(
     await daemon.raw('POST', '/connectors/echo/attach', { app: 'nobody' }),
     400,
     'invalid',
     'app names an installed app',
   );
-  assertRefusal(
+  isRefusal(
     await daemon.raw('POST', '/connectors/echo/attach', {}),
     400,
     'invalid',
@@ -595,7 +560,7 @@ test('a turn calls connector tools through tool_call and by their own names, and
     ],
     'the tool_call proposal is logged as the calls it names',
   );
-  const calls = prepared(entries);
+  const calls = ofType(entries, 'call.prepared');
   assert.deepEqual(
     calls.map((c) => [c.name, c.pin]),
     [
@@ -611,7 +576,8 @@ test('a turn calls connector tools through tool_call and by their own names, and
     assert.equal(call.context.origin, 'agent');
     assert.equal(call.context.session, session.id);
   }
-  const byCall = (callId: string) => results(entries).find((r) => r.callId === callId)!;
+  const byCall = (callId: string) =>
+    ofType(entries, 'tool.result').find((r) => r.callId === callId)!;
   const echoed = byCall(calls[0]!.callId);
   assert.deepEqual(echoed.content, [{ kind: 'text', text: 'echo: hello bridge' }]);
   assert.equal(echoed.isError, false);
@@ -631,7 +597,7 @@ test('a turn calls connector tools through tool_call and by their own names, and
     `refused: the field "text" of the input must be string. Its definition as it is now:\n${ECHO_DECLARATION}`,
   );
   assert.deepEqual(
-    decisions(entries).map((d) => [d.callId, d.decision, d.decidedBy]),
+    ofType(entries, 'consent.decision').map((d) => [d.callId, d.decision, d.decidedBy]),
     calls.slice(0, 3).map((c) => [c.callId, 'run', 'level']),
     'Full access runs each call that fits its schema; the misfit never reaches the ladder',
   );
@@ -715,7 +681,7 @@ test('Supervised asks before each connector call; Always allow pins the tool and
     app: 'beta',
     message: { parts: [{ kind: 'text', text: 'Echo, after asking.' }] },
   });
-  const ask = await openAsk((a) => a.kind === 'tool' && a.session === session.id);
+  const ask = await openAsk(daemon, (a) => a.kind === 'tool' && a.session === session.id);
   const pin = (await daemon.client.capabilities.list('beta')).find(
     (e) => e.name === 'echo_echo',
   )!.pin!;
@@ -746,13 +712,15 @@ test('Supervised asks before each connector call; Always allow pins the tool and
   const entries = await daemon.waitFor(session.id, (es) =>
     es.some((e) => e.type === 'turn.finished'),
   );
-  const [decision] = decisions(entries);
+  const [decision] = ofType(entries, 'consent.decision');
   assert.equal(decision?.decision, 'run');
   assert.equal(decision?.decidedBy, 'person');
   assert.equal(decision?.ask, ask.id);
   assert.equal(decision?.grant?.subject, 'connector:echo/echo');
   assert.equal(decision?.grant?.pin, pin);
-  assert.deepEqual(results(entries)[0]!.content, [{ kind: 'text', text: 'echo: ask first' }]);
+  assert.deepEqual(ofType(entries, 'tool.result')[0]!.content, [
+    { kind: 'text', text: 'echo: ask first' },
+  ]);
   const closed = entries.find((e) => e.type === 'ask.closed');
   assert.equal(closed?.type === 'ask.closed' && closed.option, 'always');
   const grant = (await daemon.client.grants.list()).find(
@@ -767,10 +735,12 @@ test('Supervised asks before each connector call; Always allow pins the tool and
     { text: 'done' },
   ]);
   assert.deepEqual(
-    decisions(again.entries).map((d) => [d.decision, d.decidedBy]),
+    ofType(again.entries, 'consent.decision').map((d) => [d.decision, d.decidedBy]),
     [['run', 'grant']],
   );
-  assert.deepEqual(results(again.entries)[0]!.content, [{ kind: 'text', text: 'echo: no card' }]);
+  assert.deepEqual(ofType(again.entries, 'tool.result')[0]!.content, [
+    { kind: 'text', text: 'echo: no card' },
+  ]);
 
   model.queue(
     { toolCalls: [{ name: 'echo_note', arguments: { words: 'refused words' } }] },
@@ -780,17 +750,17 @@ test('Supervised asks before each connector call; Always allow pins the tool and
     app: 'beta',
     message: { parts: [{ kind: 'text', text: 'Write a note.' }] },
   });
-  const noteAsk = await openAsk((a) => a.kind === 'tool' && a.session === third.id);
+  const noteAsk = await openAsk(daemon, (a) => a.kind === 'tool' && a.session === third.id);
   assert.equal(noteAsk.facts.tool, 'echo_note');
   await daemon.client.asks.answer(noteAsk.id, { allow: false });
   const refused = await daemon.waitFor(third.id, (es) =>
     es.some((e) => e.type === 'turn.finished'),
   );
   assert.deepEqual(
-    decisions(refused).map((d) => [d.decision, d.decidedBy, d.reason]),
+    ofType(refused, 'consent.decision').map((d) => [d.decision, d.decidedBy, d.reason]),
     [['refused', 'person', 'The person did not allow this call.']],
   );
-  const result = results(refused)[0]!;
+  const result = ofType(refused, 'tool.result')[0]!;
   assert.equal(result.isError, true);
   assert.equal(textOf(result.content), 'The person did not allow this call.');
 });
@@ -819,10 +789,10 @@ test('switching a connector off for one app holds its tools back and keeps the a
   );
   assert.deepEqual(await capabilityNames('alpha', 'echo'), [], 'alpha sees none of its tools');
   assert.equal((await capabilityNames('beta', 'echo')).length, ECHO_TOOLS.length);
-  await refusedWith(
+  await refused(
     daemon.client.capabilities.call('alpha', 'echo_echo', { text: 'x' }),
-    'refused',
     403,
+    'refused',
     'refused: there is no tool named "echo_echo"',
   );
   const { entries } = await runSession(daemon, model, 'alpha', 'Try the echo.', [
@@ -836,25 +806,28 @@ test('switching a connector off for one app holds its tools back and keeps the a
     },
     { text: 'no echo' },
   ]);
-  assert.equal(textOf(results(entries)[0]!.content), 'refused: there is no tool named "echo_echo"');
+  assert.equal(
+    textOf(ofType(entries, 'tool.result')[0]!.content),
+    'refused: there is no tool named "echo_echo"',
+  );
   assert.ok(
     !systemOf(model.turnRequests.at(-1)!).includes('echo_echo'),
     'the listing names none of its tools',
   );
 
-  assertRefusal(
+  isRefusal(
     await daemon.raw('PATCH', '/connectors/echo/attach', { app: 'gamma', disabled: true }),
     404,
     'not-found',
     'the connector echo is not attached to gamma',
   );
-  assertRefusal(
+  isRefusal(
     await daemon.raw('PATCH', '/connectors/echo/attach', { app: 'alpha', disabled: 'yes' }),
     400,
     'invalid',
     'disabled is a boolean',
   );
-  assertRefusal(
+  isRefusal(
     await daemon.raw('PATCH', '/connectors/echo/attach', { disabled: false }),
     400,
     'invalid',
@@ -895,10 +868,10 @@ test('a tool switched off reaches no app until it is switched on again', async (
   assert.equal(switched[0]!.type === 'connector.tool-off' && switched[0]!.tool, 'note');
   assert.ok(!(await capabilityNames('alpha', 'echo')).includes('echo_note'));
   assert.ok(!(await capabilityNames('beta', 'echo')).includes('echo_note'));
-  await refusedWith(
+  await refused(
     daemon.client.capabilities.call('alpha', 'echo_note', { words: 'x' }),
-    'refused',
     403,
+    'refused',
     'refused: there is no tool named "echo_note"',
   );
 
@@ -929,13 +902,13 @@ test('a tool switched off reaches no app until it is switched on again', async (
     'noted: back',
   );
 
-  assertRefusal(
+  isRefusal(
     await daemon.raw('POST', '/connectors/echo/tools/nothing', { on: true }),
     404,
     'not-found',
     'the connector serves no such tool',
   );
-  assertRefusal(
+  isRefusal(
     await daemon.raw('POST', '/connectors/echo/tools/note', { on: 'yes' }),
     400,
     'invalid',
@@ -950,7 +923,7 @@ test('a tool the server adds later waits for each attached app at its level', as
   assert.equal(textOf(grown.content), 'grown extra');
   const description = 'A tool the server added, named extra.';
 
-  const card = await openAsk((a) => a.kind === 'connector.tools');
+  const card = await openAsk(daemon, (a) => a.kind === 'connector.tools');
   assert.deepEqual(card.principal, { kind: 'app', id: 'beta' });
   assert.deepEqual(card.chain, [{ kind: 'app', id: 'beta' }]);
   assert.deepEqual(card.facts, { connector: 'echo', tools: [{ name: 'extra', description }] });
@@ -995,10 +968,10 @@ test('a tool the server adds later waits for each attached app at its level', as
   assert.equal(await stateOf('beta'), 'pending');
   assert.equal(await stateOf('alpha'), 'available');
   assert.equal(await stateOf('gamma'), 'available');
-  await refusedWith(
+  await refused(
     daemon.client.capabilities.call('beta', 'echo_extra', {}),
-    'refused',
     403,
+    'refused',
     'refused: echo_extra changed, and Test beta has not taken it as it is now',
   );
   assert.equal(
@@ -1020,7 +993,7 @@ test('a tool the server adds later waits for each attached app at its level', as
   assert.equal((await connector('echo'))!.tools.find((t) => t.name === 'extra')?.pinned, false);
 
   assert.deepEqual(await daemon.client.connectors.review('echo'), ['extra']);
-  const second = await openAsk((a) => a.kind === 'connector.tools' && a.id !== card.id);
+  const second = await openAsk(daemon, (a) => a.kind === 'connector.tools' && a.id !== card.id);
   await daemon.client.asks.answer(second.id, { allow: true, option: 'yes' });
   const accepted = await until('beta takes the tool', async () =>
     (await authority('connector.tools')).find(
@@ -1045,7 +1018,7 @@ test('a tool the server adds later waits for each attached app at its level', as
   );
   try {
     await daemon.client.capabilities.call('alpha', 'echo_grow', { name: 'extra2' });
-    const betaCard = await openAsk((a) => a.kind === 'connector.tools');
+    const betaCard = await openAsk(daemon, (a) => a.kind === 'connector.tools');
     await until('Auto keeps the old tools', async () =>
       (await localLog(daemon)).includes(
         '[connector:echo] gamma keeps the tools it took: the review refused (The new tool is not wanted.)',
@@ -1147,10 +1120,10 @@ test('disconnect stops the connector and keeps its attachments; reconnect turns 
     entries.map((e) => [e.name, e.state, e.attached]).sort(),
     ECHO_TOOLS.map((t) => [`echo_${t}`, 'unavailable', true]).sort(),
   );
-  await refusedWith(
+  await refused(
     daemon.client.capabilities.call('alpha', 'echo_echo', { text: 'x' }),
-    'refused',
     403,
+    'refused',
     'refused: echo_echo is unavailable',
   );
   const { entries: turn } = await runSession(daemon, model, 'alpha', 'Echo while stopped.', [
@@ -1164,7 +1137,7 @@ test('disconnect stops the connector and keeps its attachments; reconnect turns 
     },
     { text: 'stopped' },
   ]);
-  const result = results(turn)[0]!;
+  const result = ofType(turn, 'tool.result')[0]!;
   assert.equal(result.isError, true);
   assert.equal(textOf(result.content), 'refused: echo_echo is unavailable');
 
@@ -1435,7 +1408,7 @@ test('an http connector behind OAuth signs in over the loopback grant with PKCE,
     'the vault holds one coin',
   );
 
-  assertRefusal(
+  isRefusal(
     await daemon.raw('POST', `/connectors/login/${started.loginId}/callback`, {
       code: back.searchParams.get('code'),
       state: back.searchParams.get('state'),
@@ -1454,10 +1427,10 @@ test('an http connector behind OAuth signs in over the loopback grant with PKCE,
   assert.equal(logout.length, 1);
   assert.deepEqual(logout[0]!.by, { kind: 'surface', id: daemon.surfaceId });
   assert.equal(logout[0]!.type === 'connector.logout' && logout[0]!.connector, 'vault');
-  await refusedWith(
+  await refused(
     daemon.client.capabilities.call('alpha', 'vault_open', {}),
-    'refused',
     403,
+    'refused',
     'refused: vault_open is unavailable',
   );
 });
@@ -1472,25 +1445,25 @@ test('a sign-in that lands is recorded in the authority log with its issuer', as
 
 test('a sign-in is refused for a stdio connector, a bad redirect, a refused card and a callback that does not match', async () => {
   const login = (id: string, body: unknown) => daemon.raw('POST', `/connectors/${id}/login`, body);
-  assertRefusal(
+  isRefusal(
     await login('echo', { redirectUri: 'http://127.0.0.1:5000/cb' }),
     403,
     'refused',
     'only an http connector signs in',
   );
-  assertRefusal(
+  isRefusal(
     await login('web', { redirectUri: 'http://127.0.0.1:5000/cb' }),
     403,
     'refused',
     `${web.url} publishes no protected-resource document at ${web.origin}/.well-known/oauth-protected-resource/mcp`,
   );
-  assertRefusal(
+  isRefusal(
     await login('vault', { redirectUri: 'http://example.com/cb' }),
     403,
     'refused',
     'the redirect must be http://127.0.0.1:<port> or http://localhost:<port>',
   );
-  assertRefusal(
+  isRefusal(
     await login('vault', {}),
     403,
     'refused',
@@ -1499,7 +1472,7 @@ test('a sign-in is refused for a stdio connector, a bad redirect, a refused card
 
   const refusedStart = login('vault', { redirectUri: 'http://127.0.0.1:5001/cb' });
   await answerAsk(daemon, (a) => a.kind === 'connector.login', { allow: false });
-  assertRefusal(await refusedStart, 403, 'refused', 'consent.refused');
+  isRefusal(await refusedStart, 403, 'refused', 'consent.refused');
 
   const start = async () => {
     const pending = daemon.client.connectors.login('vault', 'http://127.0.0.1:5002/cb');
@@ -1510,7 +1483,7 @@ test('a sign-in is refused for a stdio connector, a bad redirect, a refused card
   };
   const wrongState = await start();
   const wrongBack = await oauth.authorize(wrongState.authorizationUrl);
-  assertRefusal(
+  isRefusal(
     await daemon.raw('POST', `/connectors/login/${wrongState.loginId}/callback`, {
       code: wrongBack.searchParams.get('code'),
       state: 'not-the-state',
@@ -1519,7 +1492,7 @@ test('a sign-in is refused for a stdio connector, a bad redirect, a refused card
     'invalid',
     'the callback state did not match',
   );
-  assertRefusal(
+  isRefusal(
     await daemon.raw('POST', `/connectors/login/${wrongState.loginId}/callback`, {
       code: wrongBack.searchParams.get('code'),
       state: wrongBack.searchParams.get('state'),
@@ -1530,7 +1503,7 @@ test('a sign-in is refused for a stdio connector, a bad redirect, a refused card
   );
   const wrongIssuer = await start();
   const issuerBack = await oauth.authorize(wrongIssuer.authorizationUrl);
-  assertRefusal(
+  isRefusal(
     await daemon.raw('POST', `/connectors/login/${wrongIssuer.loginId}/callback`, {
       code: issuerBack.searchParams.get('code'),
       state: issuerBack.searchParams.get('state'),
@@ -1545,7 +1518,7 @@ test('a sign-in is refused for a stdio connector, a bad redirect, a refused card
     null,
     'no refused callback stores a token',
   );
-  assertRefusal(
+  isRefusal(
     await daemon.raw('POST', '/connectors/login/no-such-login/callback', { code: 'c', state: 's' }),
     400,
     'invalid',
@@ -1555,13 +1528,13 @@ test('a sign-in is refused for a stdio connector, a bad redirect, a refused card
 
 test('a realm token reaches no connector route', async () => {
   const realm = await daemon.client.tokens.realm('alpha', 'realm-probe');
-  assertRefusal(
+  isRefusal(
     await daemon.raw('GET', '/connectors', undefined, realm),
     403,
     'scope',
     'this route is not open to the realm scope',
   );
-  assertRefusal(
+  isRefusal(
     await daemon.raw('POST', '/connectors/echo/attach', { app: 'alpha' }, realm),
     403,
     'scope',
@@ -1597,12 +1570,7 @@ test('remove deletes the configuration, the attachments, the folder and the keyc
   );
   assert.equal(removed.length, 1);
   assert.deepEqual(removed[0]!.by, { kind: 'surface', id: daemon.surfaceId });
-  assertRefusal(
-    await daemon.raw('DELETE', '/connectors/echo'),
-    404,
-    'not-found',
-    'no connector echo',
-  );
+  isRefusal(await daemon.raw('DELETE', '/connectors/echo'), 404, 'not-found', 'no connector echo');
 
   await daemon.client.connectors.remove('vault');
   await daemon.client.connectors.remove('web');

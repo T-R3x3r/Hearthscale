@@ -1224,7 +1224,7 @@ test('every entry a turn appends reaches the event stream', async () => {
   );
   const mark = await rec.sync();
   const entries = await turn(s.id, 'Find nothing, and stream it all.');
-  await new Promise((r) => setTimeout(r, 500));
+  await rec.sync();
   const streamed = new Set(
     rec
       .about(s.id, mark)

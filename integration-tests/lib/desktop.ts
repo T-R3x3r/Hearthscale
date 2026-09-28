@@ -15,14 +15,14 @@
  * every connection, so supervision sees another program there and never
  * starts a Server.
  */
-import { spawnSync, type ChildProcess } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron, type ElectronApplication, type Locator, type Page } from 'playwright-core';
-import { assertBuilt, desktopDir, desktopMain, repo, requireFrom } from './repo.ts';
+import { assertBuilt, desktopDir, desktopMain, removeTree, repo, requireFrom } from './repo.ts';
 import { CLOSED_URL } from './daemon.ts';
 import type { AuthorityEntry } from '../../packages/contract/src/index.ts';
 
@@ -55,31 +55,32 @@ export function actOf(entry: AuthorityEntry): Record<string, unknown> {
 export const ENGINE_PORT = 7283;
 
 /** The Electron executable the desktop package installs. */
-export const electronExe = requireFrom('apps/desktop')('electron') as unknown as string;
+const electronExe = requireFrom('apps/desktop')('electron') as unknown as string;
 
-let held: { server: Server | null; users: number } | null = null;
+let held: Server | null = null;
 
 /** Holds the engine's port with a listener that drops every connection.
- *  A port another program already holds is left to it: supervision then
- *  attaches to it or reports the conflict, and starts nothing either way. */
+ *  A port another program holds, such as the person's own Server, fails
+ *  the launch. */
 async function holdEnginePort(): Promise<void> {
-  if (held) {
-    held.users += 1;
-    return;
-  }
   const server = createServer((socket) => socket.destroy());
-  const bound = await new Promise<boolean>((done) => {
-    server.once('error', () => done(false));
-    server.listen(ENGINE_PORT, '127.0.0.1', () => done(true));
+  await new Promise<void>((done, fail) => {
+    server.once('error', (e: NodeJS.ErrnoException) =>
+      fail(
+        e.code === 'EADDRINUSE'
+          ? new Error(
+              `port ${ENGINE_PORT} is in use: quit the Hearthscale Server before the desktop tests`,
+            )
+          : e,
+      ),
+    );
+    server.listen(ENGINE_PORT, '127.0.0.1', () => done());
   });
-  held = { server: bound ? server : null, users: 1 };
+  held = server;
 }
 
 async function releaseEnginePort(): Promise<void> {
-  if (!held) return;
-  held.users -= 1;
-  if (held.users > 0) return;
-  const server = held.server;
+  const server = held;
   held = null;
   if (server) await new Promise<void>((done) => server.close(() => done()));
 }
@@ -94,13 +95,10 @@ export interface LaunchOptions {
   /** Reuse the temporary home of an earlier launch (its client files and
    *  Electron profile) instead of a fresh one. */
   home?: string;
-  env?: Record<string, string>;
 }
 
 export interface Desktop {
   app: ElectronApplication;
-  /** The launched process: on Windows the shell that runs Electron. */
-  process: ChildProcess;
   /** Whether the process has ended. */
   exited(): boolean;
   /** The shell window's page. */
@@ -118,21 +116,8 @@ export interface Desktop {
   /** Quits the way the tray's Quit does and waits for the process to end;
    *  kills the process tree when it outlasts the bound. */
   quit(ms?: number): Promise<{ clean: boolean }>;
-  /** Kills the process tree at once. */
-  kill(): void;
   /** Quits, then removes the temporary home unless `keepHome`. */
   close(options?: { keepHome?: boolean }): Promise<void>;
-}
-
-async function removeTree(path: string): Promise<void> {
-  for (let attempt = 0; attempt < 20; attempt++) {
-    try {
-      await rm(path, { recursive: true, force: true });
-      return;
-    } catch {
-      await new Promise((r) => setTimeout(r, 300));
-    }
-  }
 }
 
 const samePath = (a: string, b: string) => resolve(a).toLowerCase() === resolve(b).toLowerCase();
@@ -140,7 +125,7 @@ const samePath = (a: string, b: string) => resolve(a).toLowerCase() === resolve(
 /** The environment the client runs in: this process's, without anything
  *  that would turn Electron into Node, load a dev server, or switch on a
  *  verification hook, and with the temporary home and the test's daemon. */
-function clientEnv(localAppData: string, dataRoot: string, extra: Record<string, string> = {}) {
+function clientEnv(localAppData: string, dataRoot: string) {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined) env[key] = value;
@@ -153,9 +138,6 @@ function clientEnv(localAppData: string, dataRoot: string, extra: Record<string,
     'HEARTHSCALE_DRIVE',
     'HEARTHSCALE_MOCK_UPDATES',
     'HEARTHSCALE_DOCS_ORIGIN',
-    'HEARTHSCALE_SHARED_DIR',
-    'HEARTHSCALE_BUNDLED_THEMES_DIR',
-    'HEARTHSCALE_BUNDLED_FONTS_DIR',
   ]) {
     delete env[key];
   }
@@ -164,7 +146,6 @@ function clientEnv(localAppData: string, dataRoot: string, extra: Record<string,
     LOCALAPPDATA: localAppData,
     HEARTHSCALE_MARKET_URL: `${CLOSED_URL}/api/market`,
     HEARTHSCALE_API: CLOSED_URL,
-    ...extra,
     HEARTHSCALE_DATA_ROOT: dataRoot,
   };
 }
@@ -177,6 +158,7 @@ function killTree(pid: number | undefined): void {
 export async function launchDesktop(options: LaunchOptions): Promise<Desktop> {
   assertBuilt(desktopMain, 'pnpm --filter @hearthscale/desktop build');
   if (!existsSync(electronExe)) throw new Error(`the Electron binary is missing: ${electronExe}`);
+  await holdEnginePort();
   const home = options.home ?? (await mkdtemp(join(tmpdir(), 'hs-desk-')));
   const localAppData = join(home, 'local');
   const profileDir = join(home, 'profile');
@@ -186,7 +168,6 @@ export async function launchDesktop(options: LaunchOptions): Promise<Desktop> {
   if (options.seen !== false && !options.home) {
     await writeFile(join(sharedDir, 'onboarding.json'), JSON.stringify({ client: true }));
   }
-  await holdEnginePort();
 
   const log: string[] = [];
   let app: ElectronApplication;
@@ -203,7 +184,7 @@ export async function launchDesktop(options: LaunchOptions): Promise<Desktop> {
         '--disable-background-timer-throttling',
         '--disable-features=CalculateNativeWinOcclusion',
       ],
-      env: clientEnv(localAppData, options.dataRoot, options.env),
+      env: clientEnv(localAppData, options.dataRoot),
       cwd: repo,
       timeout: 90_000,
     });
@@ -252,7 +233,7 @@ export async function launchDesktop(options: LaunchOptions): Promise<Desktop> {
   // default half minute; the polls around it say what was awaited.
   page.setDefaultTimeout(5_000);
 
-  const waitForLog = async (pattern: RegExp, ms = 30_000) => {
+  const waitForLog = async (pattern: RegExp, ms = 90_000) => {
     const end = Date.now() + ms;
     while (Date.now() < end) {
       const line = log.find((l) => pattern.test(l));
@@ -301,7 +282,6 @@ export async function launchDesktop(options: LaunchOptions): Promise<Desktop> {
 
   return {
     app,
-    process: child,
     exited: () => exited,
     page,
     home,
@@ -311,16 +291,8 @@ export async function launchDesktop(options: LaunchOptions): Promise<Desktop> {
     log,
     waitForLog,
     quit,
-    kill: () => {
-      kill();
-    },
     close,
   };
-}
-
-/** Removes a temporary home a test kept across launches. */
-export async function removeHome(home: string): Promise<void> {
-  await removeTree(home);
 }
 
 /** Reads a JSON file of the client's own, or null when there is none. */

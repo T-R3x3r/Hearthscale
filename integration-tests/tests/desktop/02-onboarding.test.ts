@@ -19,11 +19,11 @@ import {
   launchDesktop,
   openSettings,
   readClientFile,
-  removeHome,
   until,
   visible,
   type Desktop,
 } from '../../lib/desktop.ts';
+import { removeTree } from '../../lib/repo.ts';
 import { ClientError } from '../../../packages/client/src/index.ts';
 import type { PlatformEvent } from '../../../packages/contract/src/index.ts';
 
@@ -39,7 +39,7 @@ before(async () => {
 
 after(async () => {
   await desktop?.close();
-  if (home) await removeHome(home);
+  if (home) await removeTree(home);
   await daemon?.stop();
 });
 

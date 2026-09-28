@@ -27,15 +27,11 @@ import {
   packageEntry,
   type Packed,
 } from '../../lib/market.ts';
-import {
-  assertRefusal,
-  dataFile,
-  localLog,
-  refusedWith,
-  runSession,
-  until,
-} from '../../lib/extensions.ts';
+import { dataFile, localLog, runSession, until } from '../../lib/extensions.ts';
+import { refused } from '../../lib/sessions.ts';
+import { isRefusal } from '../../lib/workspace.ts';
 import { requireFrom } from '../../lib/repo.ts';
+import { authoritySince } from '../../lib/attach.ts';
 import type {
   AuthorityEntry,
   MarketEntry,
@@ -144,7 +140,7 @@ function installs(events: PlatformEvent[], id: string): { phase: string; error?:
 }
 
 async function authority(type: string): Promise<AuthorityEntry[]> {
-  return (await daemon.client.authority()).filter((e) => e.type === type);
+  return (await authoritySince(daemon, 0)).filter((e) => e.type === type);
 }
 
 async function appIds(): Promise<string[]> {
@@ -203,9 +199,6 @@ before(async () => {
   const echoDir = await writeConnectorFolder(
     join(daemon.scratch, 'pkgs', 'connectors', 'echo'),
     echoManifest,
-    {
-      'server.mjs': ECHO_SERVER,
-    },
   );
   packed.set('echo', await pack(echoDir));
   entries.set(
@@ -263,12 +256,11 @@ before(async () => {
     sha256: sha256(escape),
     bytes: escape.byteLength,
   });
-  const writerKind = packed.get('writer')!;
   entries.set('writer-as-plugin', {
     ...base,
     id: 'writer',
     kind: 'plugin',
-    url: serve('writer-1.0.0.zip', writerKind.bytes),
+    url: serve('writer-1.0.0.zip', w.bytes),
   });
   entries.set('a-theme', themeEntry('a-theme'));
   entries.set('devlinked', { ...base, id: 'devlinked', name: 'Dev linked' });
@@ -367,16 +359,16 @@ test('a catalogue that fails, answers no entries, or is down is refused and the 
   const held = await listing();
   catalogue.failWith = 500;
   try {
-    await refusedWith(daemon.client.market.refresh(), 'refused', 403, 'the catalogue answered 500');
+    await refused(daemon.client.market.refresh(), 403, 'refused', 'the catalogue answered 500');
   } finally {
     catalogue.failWith = null;
   }
   catalogue.body = { items: [] };
   try {
-    await refusedWith(
+    await refused(
       daemon.client.market.refresh(),
-      'refused',
       403,
+      'refused',
       'the catalogue carries no entries',
     );
   } finally {
@@ -384,7 +376,7 @@ test('a catalogue that fails, answers no entries, or is down is refused and the 
   }
   await catalogue.close();
   try {
-    await refusedWith(daemon.client.market.refresh(), 'refused', 403, 'fetch failed');
+    await refused(daemon.client.market.refresh(), 403, 'refused', 'fetch failed');
   } finally {
     await catalogue.start();
   }
@@ -516,13 +508,13 @@ test('an install accepted from a suggestion lands on the enable card', async () 
   assert.equal(paused.state, 'found');
   assert.equal(paused.facts, null, 'no facts are accepted before the card');
   assert.ok((await listing()).installed.includes('paused'));
-  await refusedWith(
+  await refused(
     daemon.client.sessions.create({
       app: 'paused',
       message: { parts: [{ kind: 'text', text: 'hi' }] },
     }),
-    'refused',
     403,
+    'refused',
     'Paused app is not enabled yet',
   );
   const enabled = await daemon.client.apps.enable('paused');
@@ -548,7 +540,7 @@ test('an artifact that does not match its listing is refused, and nothing is lef
   ];
   const events = await daemon.collectEvents(async () => {
     for (const [id, words] of cases) {
-      await refusedWith(daemon.client.market.install(id), 'refused', 403, words);
+      await refused(daemon.client.market.install(id), 403, 'refused', words);
     }
   });
   for (const [id, words] of cases) {
@@ -571,17 +563,13 @@ test('an artifact that does not match its listing is refused, and nothing is lef
 });
 
 test('a package whose facts or kind differ from its listing is refused, and an api, address, theme or dev-link refusal downloads nothing', async () => {
-  catalogue.list(
-    catalogue.listed.map((e) =>
-      e.id === 'writer' ? entries.get('bad-facts')! : e.id === 'bad-facts' ? e : e,
-    ),
-  );
+  catalogue.list(catalogue.listed.map((e) => (e.id === 'writer' ? entries.get('bad-facts')! : e)));
   await daemon.client.market.refresh();
   try {
-    await refusedWith(
+    await refused(
       daemon.client.market.install('writer'),
-      'refused',
       403,
+      'refused',
       'market.mismatch: the package’s consent facts are not the ones the listing published',
     );
   } finally {
@@ -592,10 +580,10 @@ test('a package whose facts or kind differ from its listing is refused, and an a
   );
   await daemon.client.market.refresh();
   try {
-    await refusedWith(
+    await refused(
       daemon.client.market.install('writer'),
-      'refused',
       403,
+      'refused',
       'market.mismatch: the package is a app, listed as a plugin',
     );
   } finally {
@@ -609,41 +597,41 @@ test('a package whose facts or kind differ from its listing is refused, and an a
   );
 
   const downloads = catalogue.downloads.length;
-  await refusedWith(
+  await refused(
     daemon.client.market.install('future'),
-    'refused',
     403,
+    'refused',
     'api.mismatch: Variant future needs a newer Hearthscale',
   );
-  await refusedWith(
+  await refused(
     daemon.client.market.install('past'),
-    'refused',
     403,
+    'refused',
     'api.mismatch: Variant past was built for an older Hearthscale',
   );
-  await refusedWith(
+  await refused(
     daemon.client.market.install('far-away'),
-    'refused',
     403,
+    'refused',
     'market.artifact: http://example.com/far-away.zip is not an https URL',
   );
-  await refusedWith(
+  await refused(
     daemon.client.market.install('nothing'),
-    'refused',
     403,
+    'refused',
     'nothing is not in the catalogue',
   );
-  await refusedWith(
+  await refused(
     daemon.client.market.install('a-theme'),
-    'refused',
     403,
+    'refused',
     'a-theme is a theme, which the client installs',
   );
   await chatApp(daemon, 'devlinked');
-  await refusedWith(
+  await refused(
     daemon.client.market.install('devlinked'),
-    'refused',
     403,
+    'refused',
     'devlinked is a dev-link on this machine',
   );
   assert.equal(catalogue.downloads.length, downloads, 'none of these downloaded anything');
@@ -656,10 +644,10 @@ test('a connector artifact whose folder disagrees with its listing is refused', 
     entries.get('echo-renamed')!,
   ]);
   await daemon.client.market.refresh();
-  await refusedWith(
+  await refused(
     daemon.client.market.install('echo-renamed'),
-    'refused',
     403,
+    'refused',
     'market.mismatch: the folder is not echo-renamed',
   );
   assert.equal(
@@ -669,10 +657,10 @@ test('a connector artifact whose folder disagrees with its listing is refused', 
   catalogue.list(catalogue.listed.map((e) => (e.id === 'echo' ? entries.get('echo-entry')! : e)));
   await daemon.client.market.refresh();
   try {
-    await refusedWith(
+    await refused(
       daemon.client.market.install('echo'),
-      'refused',
       403,
+      'refused',
       'market.mismatch: the folder names another entry than the listing',
     );
     const echo = (await daemon.client.connectors.list()).find((c) => c.config.id === 'echo');
@@ -692,7 +680,7 @@ test('a second install of the same package while one runs is refused as busy', a
   await until('the slow download starts', async () =>
     catalogue.downloads.includes('slow-1.0.0.zip'),
   );
-  await refusedWith(daemon.client.market.install('slow'), 'busy', 409, 'market.busy');
+  await refused(daemon.client.market.install('slow'), 409, 'busy', 'market.busy');
   await first;
   assert.equal((await daemon.client.apps.get('slow')).state, 'enabled');
 });
@@ -778,7 +766,7 @@ test('a realm token reaches no Marketplace route', async () => {
     ['POST', '/market/refresh'],
     ['POST', '/market/install/notes'],
   ] as const) {
-    assertRefusal(
+    isRefusal(
       await daemon.raw(method, path, undefined, realm),
       403,
       'scope',

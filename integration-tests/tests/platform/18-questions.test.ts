@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { forgetSecrets, startDaemon, type Daemon } from '../../lib/daemon.ts';
+import { addScriptedProvider, forgetSecrets, startDaemon, type Daemon } from '../../lib/daemon.ts';
 import { ScriptedModel } from '../../lib/model.ts';
 import { appWith, ofType, only, textOf, turnsDone, until } from '../../lib/sessions.ts';
 import type { Ask, Entry } from '../../../packages/contract/src/index.ts';
@@ -44,20 +44,7 @@ before(async () => {
   model = await new ScriptedModel().start();
   daemon = await startDaemon();
   dataRoot = daemon.dataRoot;
-  const provider = await daemon.client.providers.create({
-    kind: 'openai-compatible',
-    label: 'Scripted',
-    baseUrl: model.url,
-    tools: true,
-    contextTokens: 32_768,
-  });
-  const models = await until(
-    () => daemon.client.models.list(),
-    (m) => m.cards.some((c) => c.provider === provider.id && c.state !== 'unavailable'),
-    'the scripted provider listing its model',
-  );
-  card = models.cards.find((c) => c.provider === provider.id)!.id;
-  await daemon.client.models.setRole('chat', card);
+  ({ card } = await addScriptedProvider(daemon, model, 'chat'));
   await appWith(
     daemon,
     {

@@ -13,7 +13,6 @@ export interface CliOptions {
    *  reaches the data root the desktop uses day to day. */
   dataRoot: string;
   env?: Record<string, string>;
-  cwd?: string;
   /** Written to the command's standard input, which then closes. */
   input?: string;
 }
@@ -47,7 +46,7 @@ function environment(options: CliOptions): NodeJS.ProcessEnv {
 /** Starts a command and follows its output. */
 export function startCli(args: string[], options: CliOptions): RunningCli {
   const child = spawn(process.execPath, ['--no-warnings', hearthpBundle, ...args], {
-    cwd: options.cwd ?? repo,
+    cwd: repo,
     env: environment(options),
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
@@ -57,12 +56,16 @@ export function startCli(args: string[], options: CliOptions): RunningCli {
   child.stdout!.on('data', (c: Buffer) => (out += c.toString('utf8')));
   child.stderr!.on('data', (c: Buffer) => (err += c.toString('utf8')));
   if (options.input !== undefined) child.stdin!.end(options.input);
+  // `close` comes once the output streams have ended, after `exit`, so
+  // every line the command printed has arrived by then.
+  let closed = false;
+  child.once('close', () => (closed = true));
   const waitFor = async (pattern: RegExp, ms = 30_000): Promise<RegExpExecArray> => {
     const end = Date.now() + ms;
     for (;;) {
       const found = pattern.exec(out);
       if (found) return found;
-      if (Date.now() > end || (child.exitCode !== null && !pattern.exec(out))) {
+      if (Date.now() > end || (closed && !pattern.exec(out))) {
         throw new Error(
           `the command's output never matched ${pattern} (exit ${child.exitCode}):\n${out}\n${err}`,
         );

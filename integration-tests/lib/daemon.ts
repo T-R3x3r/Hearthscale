@@ -7,15 +7,16 @@
  * data root, so no test leaves anything behind.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { assertBuilt, hearthpBundle, repo, requireFrom } from './repo.ts';
+import { assertBuilt, hearthpBundle, removeTree, repo, requireFrom } from './repo.ts';
 import { ScriptedModel } from './model.ts';
 import { connect, register, type Client } from '../../packages/client/src/index.ts';
 import type { Entry, PlatformEvent } from '../../packages/contract/src/index.ts';
 
-const keyring = requireFrom('apps/hearthp')('@napi-rs/keyring') as {
+/** The OS keychain, through the binding the daemon itself uses. */
+export const keyring = requireFrom('apps/hearthp')('@napi-rs/keyring') as {
   Entry: new (
     service: string,
     account: string,
@@ -71,7 +72,7 @@ const LISTENING = /hearthp listening on 127\.0\.0\.1:(\d+)/;
 const DATA_ROOT = /data root (.+)$/m;
 
 export const platformService = (dataRoot: string) => `hearthscale-platform (${dataRoot})`;
-export const appsService = (dataRoot: string) => `hearthscale-apps (${dataRoot})`;
+const appsService = (dataRoot: string) => `hearthscale-apps (${dataRoot})`;
 
 export function forgetSecrets(dataRoot: string): void {
   for (const service of [platformService(dataRoot), appsService(dataRoot)]) {
@@ -81,17 +82,6 @@ export function forgetSecrets(dataRoot: string): void {
       } catch {
         // Already gone.
       }
-    }
-  }
-}
-
-async function removeTree(path: string): Promise<void> {
-  for (let attempt = 0; attempt < 10; attempt++) {
-    try {
-      await rm(path, { recursive: true, force: true });
-      return;
-    } catch {
-      await new Promise((r) => setTimeout(r, 300));
     }
   }
 }
@@ -121,10 +111,10 @@ export async function startDaemon(options: StartOptions = {}): Promise<Daemon> {
   const output: string[] = [];
   const started = new Promise<{ port: number; root: string }>((resolve, reject) => {
     let seen = '';
-    const deadline = setTimeout(
-      () => reject(new Error(`the daemon did not listen in 60 s:\n${output.join('')}`)),
-      60_000,
-    );
+    const deadline = setTimeout(() => {
+      child.kill();
+      reject(new Error(`the daemon did not listen in 60 s:\n${output.join('')}`));
+    }, 60_000);
     const onData = (chunk: Buffer) => {
       const text = chunk.toString('utf8');
       output.push(text);
@@ -252,15 +242,18 @@ export async function startDaemon(options: StartOptions = {}): Promise<Daemon> {
   };
 }
 
-/** A daemon whose chat role runs on a scripted model. */
-export async function startWithModel(
-  options: StartOptions = {},
-): Promise<{ daemon: Daemon; model: ScriptedModel; card: string }> {
-  const model = await new ScriptedModel().start();
-  const daemon = await startDaemon(options);
+/** Adds a scripted model to a daemon as an OpenAI-compatible provider,
+ *  waits until the daemon lists its card, and puts the card on a role;
+ *  answers the provider's id and the card's. */
+export async function addScriptedProvider(
+  daemon: Daemon,
+  model: ScriptedModel,
+  role: 'chat' | 'utility',
+  label = 'Scripted',
+): Promise<{ provider: string; card: string }> {
   const provider = await daemon.client.providers.create({
     kind: 'openai-compatible',
-    label: 'Scripted',
+    label,
     baseUrl: model.url,
     tools: true,
     contextTokens: 32_768,
@@ -272,12 +265,31 @@ export async function startWithModel(
     card = models.cards.find((c) => c.provider === provider.id && c.state !== 'unavailable')?.id;
     if (!card) await new Promise((r) => setTimeout(r, 200));
   }
-  if (!card) throw new Error('the scripted provider never listed its model');
-  await daemon.client.models.setRole('chat', card);
-  const stop = daemon.stop;
-  daemon.stop = async (stopOptions) => {
-    await stop(stopOptions);
+  if (!card) throw new Error(`the scripted provider ${label} never listed its model`);
+  await daemon.client.models.setRole(role, card);
+  return { provider: provider.id, card };
+}
+
+/** A daemon whose chat role runs on a scripted model. Its `stop` also
+ *  closes the model, with `keep` too, so a test that restarts the daemon
+ *  starts the model itself and calls `addScriptedProvider`. */
+export async function startWithModel(
+  options: StartOptions = {},
+): Promise<{ daemon: Daemon; model: ScriptedModel; card: string }> {
+  const model = await new ScriptedModel().start();
+  let daemon: Daemon | undefined;
+  try {
+    daemon = await startDaemon(options);
+    const { card } = await addScriptedProvider(daemon, model, 'chat');
+    const stop = daemon.stop;
+    daemon.stop = async (stopOptions) => {
+      await stop(stopOptions);
+      await model.close();
+    };
+    return { daemon, model, card };
+  } catch (e) {
+    await daemon?.stop();
     await model.close();
-  };
-  return { daemon, model, card };
+    throw e;
+  }
 }

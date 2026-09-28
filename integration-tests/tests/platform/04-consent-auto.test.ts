@@ -20,7 +20,7 @@ import {
   VERDICT,
   calls,
   folderWith,
-  ofType,
+  noCard,
   onlyCall,
   posix,
   reviewText,
@@ -32,7 +32,7 @@ import {
   verdicts,
   type CallRecord,
 } from '../../lib/consent.ts';
-import type { Entry } from '../../../packages/contract/src/index.ts';
+import { ofType } from '../../lib/sessions.ts';
 
 let daemon: Daemon;
 let model: ScriptedModel;
@@ -73,12 +73,6 @@ after(async () => {
   await daemon?.stop();
 });
 
-/** No card is open, and the log raised none. */
-async function noCard(entries: Entry[]): Promise<void> {
-  assert.deepEqual(ofType(entries, 'ask.opened'), [], 'Auto raises no card');
-  assert.deepEqual(await daemon.client.asks.list(), []);
-}
-
 /** The action a review was asked about: the fenced block after the
  *  proposal line. */
 function actionOf(text: string): string {
@@ -105,7 +99,7 @@ test('a read outside the roots is reviewed, and a low-risk verdict runs it with 
     [{ name: 'read', arguments: { root: 'workspace', path: file } }],
     prompt,
   );
-  await noCard(entries);
+  await noCard(daemon, entries);
   const sent = reviews(model).slice(before);
   assert.equal(sent.length, 1, 'one review');
   const request = sent[0]!;
@@ -177,7 +171,7 @@ test('a refusing review refuses the call with its reason, and the model reads it
   const { entries } = await runTurn(daemon, model, APP, [
     { name: 'read', arguments: { root: 'workspace', path: file } },
   ]);
-  await noCard(entries);
+  await noCard(daemon, entries);
   const call = onlyCall(entries);
   const reason = 'refused by the review: Nobody asked for this file.';
   assert.equal(call.decisions.length, 1);
@@ -215,7 +209,7 @@ test('the verdict runs a low risk unless refused, a high risk only when asked, a
     APP,
     Object.keys(table).map((command) => ({ name: 'bash', arguments: { command } })),
   );
-  await noCard(entries);
+  await noCard(daemon, entries);
   assert.equal(reviews(model).length - before, 5, 'the judge abstains on rm, so each is reviewed');
   for (const call of calls(entries)) {
     const command = commandOf(call);
@@ -257,7 +251,7 @@ test('a reply that is no verdict is no review, and the call is refused', async (
     APP,
     Object.keys(replies).map((command) => ({ name: 'bash', arguments: { command } })),
   );
-  await noCard(entries);
+  await noCard(daemon, entries);
   for (const call of calls(entries)) {
     const command = commandOf(call);
     assert.equal(call.decisions.length, 1, command);
@@ -282,7 +276,7 @@ test('with no utility model to review, Auto refuses instead of running', async (
     const { entries } = await runTurn(daemon, model, APP, [
       { name: 'bash', arguments: { command: 'rm -rf unreviewed' } },
     ]);
-    await noCard(entries);
+    await noCard(daemon, entries);
     assert.equal(reviews(model).length, before, 'the chat model is not asked in its place');
     const call = onlyCall(entries);
     assert.equal(call.decisions.length, 1);
@@ -325,7 +319,7 @@ test('the judge clears the commands its table covers, with no review', async () 
     APP,
     Object.keys(cleared).map((command) => ({ name: 'bash', arguments: { command } })),
   );
-  await noCard(entries);
+  await noCard(daemon, entries);
   assert.equal(reviews(model).length, before, 'no command went to the reviewer');
   const all = calls(entries);
   assert.equal(all.length, Object.keys(cleared).length);
@@ -374,7 +368,7 @@ test('the judge abstains on what its table does not cover, and the reviewer deci
     APP,
     abstained.map((command) => ({ name: 'bash', arguments: { command } })),
   );
-  await noCard(entries);
+  await noCard(daemon, entries);
   const sent = reviews(model).slice(before);
   assert.deepEqual(
     sent.map((r) => actionOf(reviewText(r))),
@@ -407,7 +401,7 @@ test('a file change inside the roots is reviewed, and a read inside them is sile
     { name: 'write', arguments: { root: 'workspace', path: 'reviewed.txt', content: 'written' } },
     { name: 'read', arguments: { root: 'workspace', path: 'notes.txt' } },
   ]);
-  await noCard(entries);
+  await noCard(daemon, entries);
   const sent = reviews(model).slice(before);
   assert.equal(sent.length, 1, 'only the write is reviewed');
   const [write, read] = calls(entries);
@@ -433,7 +427,7 @@ test('a fenced command that trips the fence is refused in words at Auto, never a
   const { entries } = await runTurn(daemon, model, APP, [
     { name: 'bash', arguments: { command: `echo hi > '${posix(target)}'` } },
   ]);
-  await noCard(entries);
+  await noCard(daemon, entries);
   const call = onlyCall(entries);
   const reason = `refused: the fenced command tried to write to ${target}; Auto never widens the fence`;
   assert.deepEqual(

@@ -7,13 +7,33 @@ it breaks nothing.
 
 ## Running
 
-Build what the tests run, from the repository root:
+Build what the tests run, from the repository root. On Windows the
+daemon's build copies the sandbox helper beside its bundle, so the helper
+is built first:
 
 ```
 pnpm install
+cd apps/srt-win
+CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-srtwin-target" cargo build --release
+cd ../..
 pnpm --filter hearthp build
 pnpm --filter @hearthscale/desktop build
 ```
+
+Set up the sandbox once, with its one elevated step:
+
+```
+pnpm --filter hearthp cli sandbox setup
+```
+
+Many tests need the fence enforced, and a machine without it fails them
+rather than skipping them: parts of `01-attach`, `03-turns`,
+`04-consent-floor` and `16-cli`, and every fence card in
+`04-consent-supervised` and `23-fence`.
+
+Quit the Hearthscale Server before a run: the tests expect nothing on
+`127.0.0.1:7283`, and every desktop test fails at launch while that port
+is in use.
 
 Then, in this folder:
 

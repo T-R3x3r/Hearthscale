@@ -1,9 +1,10 @@
 /**
  * Where the programs under test live in this checkout. The tests run the
- * built daemon bundle and the built desktop client, so a stale build is
+ * built daemon bundle and the built desktop client, so a missing build is
  * refused up front instead of failing somewhere deep inside a test.
  */
 import { existsSync, statSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,5 +27,18 @@ export function requireFrom(pkg: string): NodeJS.Require {
 export function assertBuilt(path: string, command: string): void {
   if (!existsSync(path) || statSync(path).size === 0) {
     throw new Error(`${path} is missing; build it with \`${command}\` first`);
+  }
+}
+
+/** Removes a temporary folder, trying again while a process that just
+ *  ended still holds a file in it. */
+export async function removeTree(path: string): Promise<void> {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    try {
+      await rm(path, { recursive: true, force: true });
+      return;
+    } catch {
+      await new Promise((r) => setTimeout(r, 300));
+    }
   }
 }

@@ -1,47 +1,14 @@
 /**
  * Helpers for the tests of projects, memory, skills, the file routes,
  * version control and assets: a turn run to its end with the requests it
- * sent, the prompt as the model received it, a realm token, a bounded
- * poll, and a refusal checked by its status, code and words.
+ * sent, the prompt as the model received it, a realm token, and a raw
+ * refusal checked by its status, code and words.
  */
 import assert from 'node:assert/strict';
 import type { Entry, UserPart } from '../../packages/contract/src/index.ts';
-import { ClientError } from '../../packages/client/src/transport.ts';
 import type { Daemon, RawAnswer } from './daemon.ts';
 import type { ChatRequest, Reply, ScriptedModel } from './model.ts';
-
-export type EntryOf<T extends Entry['type']> = Extract<Entry, { type: T }>;
-
-/** The entries of one type, in log order. */
-export function ofType<T extends Entry['type']>(entries: Entry[], type: T): EntryOf<T>[] {
-  return entries.filter((e): e is EntryOf<T> => e.type === type);
-}
-
-function checkMessage(actual: string, expected: string | RegExp | undefined): void {
-  if (expected === undefined) return;
-  if (typeof expected === 'string') assert.equal(actual, expected);
-  else assert.match(actual, expected);
-}
-
-/** Awaits a typed-client call the daemon must refuse, and checks the
- *  refusal's HTTP status, its code and its words. */
-export async function refused(
-  call: Promise<unknown>,
-  status: number,
-  code: string,
-  message?: string | RegExp,
-): Promise<ClientError> {
-  try {
-    await call;
-  } catch (e) {
-    if (!(e instanceof ClientError)) throw e;
-    assert.equal(e.status, status, `status of "${e.message}"`);
-    assert.equal(e.code, code, `code of "${e.message}"`);
-    checkMessage(e.message, message);
-    return e;
-  }
-  assert.fail(`the call was answered, not refused with ${status} ${code}`);
-}
+import { ofType, type EntryOf } from './sessions.ts';
 
 /** Checks a raw answer is the refusal named: `{ error, message }`. */
 export function isRefusal(
@@ -54,24 +21,8 @@ export function isRefusal(
   assert.equal(answer.status, status, `status of ${answer.text}`);
   assert.equal(body?.error, code, `code of ${answer.text}`);
   assert.equal(typeof body?.message, 'string');
-  checkMessage(body!.message as string, message);
-}
-
-/** Polls until the probe answers something, or fails with what it last saw. */
-export async function until<T>(
-  what: string,
-  probe: () => Promise<T | null | undefined | false>,
-  ms = 20_000,
-): Promise<T> {
-  const end = Date.now() + ms;
-  let last: unknown;
-  while (Date.now() < end) {
-    const seen = await probe();
-    if (seen) return seen;
-    last = seen;
-    await new Promise((r) => setTimeout(r, 150));
-  }
-  throw new Error(`timed out after ${ms} ms waiting for ${what}; last saw ${String(last)}`);
+  if (typeof message === 'string') assert.equal(body!.message, message);
+  else if (message) assert.match(body!.message as string, message);
 }
 
 export interface TurnResult {

@@ -1,21 +1,18 @@
 /**
- * Helpers the connector, capability and Marketplace tests share: a poll
- * with a deadline, one turn run to its end on the scripted model, the
- * text of a result, and the files and keychain entries the daemon keeps.
+ * Helpers the platform tests share: a poll with a deadline, the tools an
+ * agent reaches the capability bus through, one turn run to its end on the
+ * scripted model, the text of a result, the newest user message of a
+ * request, and the files and keychain entries the daemon keeps.
  */
-import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ClientError } from '../../packages/client/src/transport.ts';
 import type { Content, Entry, Session, UserPart } from '../../packages/contract/src/index.ts';
 import type { Daemon } from './daemon.ts';
-import { platformService } from './daemon.ts';
-import type { Reply, ScriptedModel } from './model.ts';
-import { requireFrom } from './repo.ts';
+import { keyring, platformService } from './daemon.ts';
+import type { ChatRequest, Reply, ScriptedModel } from './model.ts';
 
-const keyring = requireFrom('apps/hearthp')('@napi-rs/keyring') as {
-  Entry: new (service: string, account: string) => { getPassword(): string | null };
-};
+/** The two tools an agent finds and calls the capability bus's tools with. */
+export const BRIDGE = ['tool_search', 'tool_call'];
 
 /** Polls until `probe` answers something truthy; fails with the last
  *  value seen when the deadline passes. */
@@ -36,38 +33,6 @@ export async function until<T>(
   throw new Error(`${what} did not happen in ${ms} ms; last seen: ${JSON.stringify(last)}`);
 }
 
-/** Asserts that a client call is refused with this code, status and
- *  message. */
-export async function refusedWith(
-  call: Promise<unknown>,
-  code: string,
-  status: number,
-  words: string | RegExp,
-): Promise<void> {
-  await assert.rejects(call, (e: unknown) => {
-    assert.ok(e instanceof ClientError, `a ClientError, not ${String(e)}`);
-    assert.equal(e.code, code, e.message);
-    assert.equal(e.status, status, e.message);
-    if (typeof words === 'string') assert.equal(e.message, words);
-    else assert.match(e.message, words);
-    return true;
-  });
-}
-
-/** Asserts that a raw answer is the refusal body with this code. */
-export function assertRefusal(
-  answer: { status: number; body: unknown },
-  status: number,
-  code: string,
-  words: string | RegExp,
-): void {
-  assert.equal(answer.status, status, JSON.stringify(answer.body));
-  const body = answer.body as { error?: string; message?: string };
-  assert.equal(body.error, code, JSON.stringify(body));
-  if (typeof words === 'string') assert.equal(body.message, words);
-  else assert.match(body.message ?? '', words);
-}
-
 /** The text parts of a result, joined. */
 export function textOf(content: Content[]): string {
   return content
@@ -76,7 +41,13 @@ export function textOf(content: Content[]): string {
     .join('\n');
 }
 
-export function message(text: string): { parts: UserPart[] } {
+/** The newest user message of a request, as text. */
+export function lastUserOf(request: ChatRequest): string {
+  const user = request.messages.filter((m) => m.role === 'user').at(-1);
+  return typeof user?.content === 'string' ? user.content : JSON.stringify(user?.content);
+}
+
+function message(text: string): { parts: UserPart[] } {
   return { parts: [{ kind: 'text', text }] };
 }
 

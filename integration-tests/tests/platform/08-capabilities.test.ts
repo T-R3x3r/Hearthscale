@@ -14,27 +14,21 @@ import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
-import type { ChatRequest, ScriptedModel } from '../../lib/model.ts';
+import type { ScriptedModel } from '../../lib/model.ts';
 import { chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
 import { HttpMcpServer } from '../../lib/mcp.ts';
 import { CatalogueServer, packageEntry, type Packed } from '../../lib/market.ts';
-import {
-  assertRefusal,
-  nextTurn,
-  refusedWith,
-  runSession,
-  textOf,
-  until,
-} from '../../lib/extensions.ts';
-import type { Ask, CapabilityEntry, Entry } from '../../../packages/contract/src/index.ts';
+import { BRIDGE, lastUserOf, nextTurn, runSession, textOf, until } from '../../lib/extensions.ts';
+import { openAsk } from '../../lib/consent.ts';
+import { ofType, refused } from '../../lib/sessions.ts';
+import { isRefusal, systemOf } from '../../lib/workspace.ts';
+import type { CapabilityEntry, Entry } from '../../../packages/contract/src/index.ts';
 
 let daemon: Daemon;
 let model: ScriptedModel;
 let catalogue: CatalogueServer;
 let web: HttpMcpServer;
 let lookupDir: string;
-
-const BRIDGE = ['tool_search', 'tool_call'];
 
 const FIND = {
   name: 'find_word',
@@ -156,35 +150,12 @@ async function entry(app: string, name: string): Promise<CapabilityEntry | undef
   return (await entriesOf(app)).find((e) => e.name === name);
 }
 
-function systemOf(request: ChatRequest): string {
-  return request.messages
-    .filter((m) => m.role === 'system')
-    .map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)))
-    .join('\n');
-}
-
-/** The newest user message of a request, as text. */
-function lastUserOf(request: ChatRequest): string {
-  const user = request.messages.filter((m) => m.role === 'user').at(-1);
-  return typeof user?.content === 'string' ? user.content : JSON.stringify(user?.content);
-}
-
 /** The id of the first call of a tool a log prepared. */
 function preparedId(entries: Entry[], name: string): string | undefined {
   return entries.find(
     (e): e is Extract<Entry, { type: 'call.prepared' }> =>
       e.type === 'call.prepared' && e.name === name,
   )?.callId;
-}
-
-function results(entries: Entry[]) {
-  return entries.filter(
-    (e): e is Extract<Entry, { type: 'tool.result' }> => e.type === 'tool.result',
-  );
-}
-
-async function openAsk(match: (ask: Ask) => boolean, ms = 30_000): Promise<Ask> {
-  return until('a card opens', async () => (await daemon.client.asks.list()).find(match), ms);
 }
 
 /** Resolves with the call's answer, or fails when it has not settled in
@@ -517,71 +488,71 @@ test('a call outside a turn runs on the provider with the app as the caller, and
     daemon.client.capabilities.call(app, name, input);
   const misfit = (problem: string) =>
     `refused: ${problem}. Its definition as it is now:\n${FIND_DECLARATION}`;
-  await refusedWith(
+  await refused(
     call('reader', 'lookup_find_word', { word: 3 }),
-    'refused',
     403,
+    'refused',
     misfit('the field "word" of the input must be string'),
   );
-  await refusedWith(
+  await refused(
     call('reader', 'lookup_find_word', {}),
-    'refused',
     403,
+    'refused',
     misfit("the input must have required property 'word'"),
   );
-  await refusedWith(
+  await refused(
     call('reader', 'lookup_find_word', { word: 'a', extra: 1 }),
-    'refused',
     403,
+    'refused',
     misfit('the input must NOT have additional properties (extra)'),
   );
-  await refusedWith(
+  await refused(
     call('reader', 'lookup_nothing', {}),
-    'refused',
     403,
+    'refused',
     'refused: there is no tool named "lookup_nothing"',
   );
-  await refusedWith(
+  await refused(
     call('reader', 'lookup_secret_word', {}),
-    'refused',
     403,
+    'refused',
     'refused: there is no tool named "lookup_secret_word"',
   );
-  await refusedWith(
+  await refused(
     call('reader', 'lookup_card', {}),
-    'refused',
     403,
+    'refused',
     'refused: there is no tool named "lookup_card"',
   );
-  await refusedWith(
+  await refused(
     call('other', 'shouter_shout', { words: 'x' }),
-    'refused',
     403,
+    'refused',
     "refused: Shouter is not attached to Test other; the person attaches it on Test other's settings page",
   );
-  await refusedWith(
+  await refused(
     call('other', 'web_lookup', { word: 'x' }),
-    'refused',
     403,
+    'refused',
     'refused: the connector Web tools is not attached to Test other; the person attaches it in Settings',
   );
-  await refusedWith(
+  await refused(
     call('reader', 'glossary_define', { word: 'x' }),
-    'refused',
     403,
+    'refused',
     'not installed: Glossary Pro is listed in the Marketplace and not installed; the person can install it from the suggestion in the chat',
   );
   const body = await daemon.raw('POST', '/capabilities/reader/lookup_find_word/call', {
     input: [1],
   });
-  assertRefusal(body, 403, 'refused', misfit("the input must have required property 'word'"));
+  isRefusal(body, 403, 'refused', misfit("the input must have required property 'word'"));
 });
 
 test('a tool whose body throws is refused with its words', async () => {
-  await refusedWith(
+  await refused(
     daemon.client.capabilities.call('reader', 'lookup_find_word', { word: 'boom' }),
-    'refused',
     403,
+    'refused',
     /the glossary broke on boom/,
   );
 });
@@ -604,7 +575,7 @@ test('a realm calls as its own app only', async () => {
     origin: 'realm',
     session: null,
   });
-  assertRefusal(
+  isRefusal(
     await daemon.raw(
       'POST',
       '/capabilities/reader/lookup_find_word/call',
@@ -626,6 +597,7 @@ test('outside a turn, Supervised asks before a change and Always allow pins it; 
   const input = { word: 'ember', meaning: 'a glowing coal' };
   const refusedCall = daemon.client.capabilities.call('other', 'lookup_save_word', input);
   const first = await openAsk(
+    daemon,
     (a) => a.kind === 'tool' && a.principal.kind === 'app' && a.principal.id === 'other',
   );
   assert.equal(first.session, undefined, 'a card outside any session');
@@ -655,10 +627,10 @@ test('outside a turn, Supervised asks before a change and Always allow pins it; 
     },
   ]);
   await daemon.client.asks.answer(first.id, { allow: false });
-  await refusedWith(refusedCall, 'refused', 403, 'The person did not allow this call.');
+  await refused(refusedCall, 403, 'refused', 'The person did not allow this call.');
 
   const allowed = daemon.client.capabilities.call('other', 'lookup_save_word', input);
-  const second = await openAsk((a) => a.kind === 'tool' && a.id !== first.id);
+  const second = await openAsk(daemon, (a) => a.kind === 'tool' && a.id !== first.id);
   await daemon.client.asks.answer(second.id, { allow: true, option: 'always' });
   assert.deepEqual((await allowed).content, [{ kind: 'text', text: 'saved ember' }]);
   const grant = (await daemon.client.grants.list()).find(
@@ -685,10 +657,10 @@ test('outside a turn, an app without an agent runs only reads, and Auto reviews 
     ),
     'x: a word in the glossary',
   );
-  await refusedWith(
+  await refused(
     daemon.client.capabilities.call('quiet', 'lookup_save_word', { word: 'x', meaning: 'y' }),
-    'refused',
     403,
+    'refused',
     'refused: Quiet app has no agent, so it runs only what the person granted it, and Save a word is not granted',
   );
 
@@ -725,10 +697,10 @@ test('outside a turn, an app without an agent runs only reads, and Auto reviews 
       : undefined,
   );
   try {
-    await refusedWith(
+    await refused(
       daemon.client.capabilities.call('autoapp', 'lookup_save_word', input),
-      'refused',
       403,
+      'refused',
       'refused by the review: Nobody asked for this change.',
     );
   } finally {
@@ -745,10 +717,10 @@ test('a provider switched off is listed by its summary only and refused until it
     assert.equal(find?.pin, undefined);
     assert.equal(find?.description, FIND.description.slice(0, 200));
     assert.equal((await entriesOf('reader')).find((e) => e.kind === 'view')?.state, 'unenabled');
-    await refusedWith(
+    await refused(
       daemon.client.capabilities.call('reader', 'lookup_find_word', { word: 'x' }),
-      'refused',
       403,
+      'refused',
       'refused: Lookup desk is installed and not enabled',
     );
     const found = await daemon.client.capabilities.search('reader', 'lookup_find_word');
@@ -813,7 +785,7 @@ test("a turn finds another app's tool with its definition and calls it through t
     { toolCalls: [{ name: 'shouter_shout', arguments: { words: 'loud' } }] },
     { text: 'Hearth is a word in the glossary.' },
   ]);
-  const found = results(entries);
+  const found = ofType(entries, 'tool.result');
   const search = found.find((r) => r.callId === preparedId(entries, 'tool_search'));
   const call = found.find((r) => r.callId === preparedId(entries, 'lookup_find_word'));
   const shout = found.find((r) => r.callId === preparedId(entries, 'shouter_shout'));
@@ -877,7 +849,7 @@ test('a call that no longer fits a changed tool is refused with its definition a
     },
     { text: 'found' },
   ]);
-  assert.equal(results(entries).at(-1)?.isError, false);
+  assert.equal(ofType(entries, 'tool.result').at(-1)?.isError, false);
   const original = await readFile(join(lookupDir, 'app.json'), 'utf8');
   const manifest = JSON.parse(original) as typeof LOOKUP;
   const changed = {
@@ -920,7 +892,7 @@ test('a call that no longer fits a changed tool is refused with its definition a
       },
       { text: 'done' },
     ]);
-    const [stale, retry] = results(retried)
+    const [stale, retry] = ofType(retried, 'tool.result')
       .filter((r) =>
         retried.some(
           (e) =>
@@ -980,7 +952,7 @@ test('an agent that finds only a listed package gets a suggestion chip, and a ca
     ]);
   });
   const { session, entries } = run!;
-  const [search, call] = results(entries);
+  const [search, call] = ofType(entries, 'tool.result');
   assert.ok(
     textOf(search!.content).endsWith(
       'Glossary Pro is not installed. The person can install it from the suggestion in the chat; call the tool after that.',
@@ -1020,7 +992,7 @@ test("inside a turn, Supervised asks before another app's tool changes something
     app: 'careful',
     message: { parts: [{ kind: 'text', text: 'Save flint.' }] },
   });
-  const ask = await openAsk((a) => a.kind === 'tool' && a.session === session.id);
+  const ask = await openAsk(daemon, (a) => a.kind === 'tool' && a.session === session.id);
   assert.deepEqual(ask.principal, { kind: 'app', id: 'careful' });
   assert.deepEqual(ask.chain, [
     { kind: 'app', id: 'careful' },
@@ -1039,7 +1011,9 @@ test("inside a turn, Supervised asks before another app's tool changes something
   );
   const decision = entries.find((e) => e.type === 'consent.decision');
   assert.equal(decision?.type === 'consent.decision' && decision.decidedBy, 'person');
-  assert.deepEqual(results(entries)[0]!.content, [{ kind: 'text', text: 'saved flint' }]);
+  assert.deepEqual(ofType(entries, 'tool.result')[0]!.content, [
+    { kind: 'text', text: 'saved flint' },
+  ]);
   assert.equal(
     (await daemon.client.grants.list()).some(
       (g) => g.principal.kind === 'app' && g.principal.id === 'careful' && g.right === 'capability',

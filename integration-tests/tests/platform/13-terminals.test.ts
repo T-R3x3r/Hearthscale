@@ -10,24 +10,19 @@
  */
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, readdir, mkdir, stat } from 'node:fs/promises';
+import { readFile, mkdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { userInfo } from 'node:os';
-import { platformService, startDaemon, startWithModel, type Daemon } from '../../lib/daemon.ts';
+import { startDaemon, startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
 import { answerAsk, chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
-import { requireFrom } from '../../lib/repo.ts';
-import { ClientError, connect, register, type Client } from '../../../packages/client/src/index.ts';
-import type {
-  Ask,
-  AuthorityEntry,
-  TerminalFrame,
-  TerminalSnapshot,
-} from '../../../packages/contract/src/index.ts';
-
-const keyring = requireFrom('apps/hearthp')('@napi-rs/keyring') as {
-  Entry: new (service: string, account: string) => { getPassword(): string | null };
-};
+import { attach, authorityMark, authoritySince, openStream } from '../../lib/attach.ts';
+import { ASK_DEADLINE_MS } from '../../lib/consent.ts';
+import { localLog } from '../../lib/extensions.ts';
+import { refused } from '../../lib/sessions.ts';
+import { isRefusal } from '../../lib/workspace.ts';
+import { ClientError, connect, type Client } from '../../../packages/client/src/index.ts';
+import type { Ask, TerminalFrame, TerminalSnapshot } from '../../../packages/contract/src/index.ts';
 
 const SHELL_PATH = join(
   process.env.SystemRoot ?? 'C:\\Windows',
@@ -167,69 +162,6 @@ async function shellPid(client: Client, id: string, folder: string, name: string
   return Number((await fileLine(join(folder, name))).trim());
 }
 
-async function refusal(
-  call: Promise<unknown>,
-  status: number,
-  code: string,
-  message?: string | RegExp,
-): Promise<void> {
-  await assert.rejects(call, (e: unknown) => {
-    assert.ok(e instanceof ClientError, `a refusal, not ${String(e)}`);
-    assert.equal(e.status, status, e.message);
-    assert.equal(e.code, code, e.message);
-    if (typeof message === 'string') assert.equal(e.message, message);
-    else if (message) assert.match(e.message, message);
-    return true;
-  });
-}
-
-/** Every authority entry after a seq. */
-async function authorityAfter(daemon: Daemon, after: number): Promise<AuthorityEntry[]> {
-  const out: AuthorityEntry[] = [];
-  let cursor = after;
-  for (;;) {
-    const page = await daemon.client.authority(cursor);
-    out.push(...page);
-    if (page.length < 500) return out;
-    cursor = page.at(-1)!.seq;
-  }
-}
-
-async function authoritySeq(daemon: Daemon): Promise<number> {
-  const all = await authorityAfter(daemon, 0);
-  return all.at(-1)?.seq ?? 0;
-}
-
-/** A second attachment on the daemon, as another window registers one;
- *  `hold` keeps its event stream open, as a window does. */
-async function secondWindow(daemon: Daemon, hold: boolean) {
-  const bootstrap = new keyring.Entry(platformService(daemon.dataRoot), 'bootstrap').getPassword();
-  assert.ok(bootstrap, 'the keychain holds the bootstrap token');
-  const registered = await register(daemon.url, bootstrap, { commands: false });
-  const client = connect({ url: daemon.url, token: registered.token });
-  const controller = new AbortController();
-  const holding = hold
-    ? (async () => {
-        try {
-          for await (const event of client.events((await client.hello()).seq, controller.signal)) {
-            void event;
-          }
-        } catch {
-          // Aborted by release().
-        }
-      })()
-    : Promise.resolve();
-  return {
-    id: registered.surface.id,
-    token: registered.token,
-    client,
-    release: async () => {
-      controller.abort();
-      await holding;
-    },
-  };
-}
-
 /** A client on a realm token of an app's page inside the daemon's window. */
 async function page(daemon: Daemon, app: string, instance = `guest-${app}`) {
   const token = await daemon.client.tokens.realm(app, instance);
@@ -261,7 +193,7 @@ const reviewText = (model: ScriptedModel, index: number): string =>
     .map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)))
     .join('\n');
 
-describe('a window opens the person own shell', () => {
+describe('a window opens the person’s own shell', () => {
   let daemon: Daemon;
   const tails: Tail[] = [];
 
@@ -381,19 +313,19 @@ describe('a window opens the person own shell', () => {
       '"$($Host.UI.RawUI.WindowSize.Width)x$($Host.UI.RawUI.WindowSize.Height)" | Set-Content size2.txt\r',
     );
     assert.equal(await fileLine(join(cwd, 'size2.txt')), '100x30\r\n');
-    await refusal(
+    await refused(
       daemon.client.terminals.resize('w-1', 100, 0),
       400,
       'invalid',
       'cols and rows must be positive',
     );
-    await refusal(
+    await refused(
       daemon.client.terminals.resize('w-1', 1.5, 20),
       400,
       'invalid',
       'cols and rows are required',
     );
-    await refusal(
+    await refused(
       daemon.client.terminals.resize('nope', 80, 24),
       404,
       'not-found',
@@ -405,14 +337,14 @@ describe('a window opens the person own shell', () => {
     const empty = await daemon.raw('POST', '/terminals/w-1/write', {});
     assert.equal(empty.status, 400);
     assert.deepEqual(empty.body, { error: 'invalid', message: 'data is required' });
-    await refusal(
+    await refused(
       daemon.client.terminals.write('w-1', 'x'.repeat(64 * 1024 + 1)),
       400,
       'invalid',
       'one write carries at most 64 KiB',
     );
-    await refusal(daemon.client.terminals.write('nope', 'dir\r'), 404, 'not-found');
-    await refusal(daemon.client.terminals.close('nope'), 404, 'not-found', 'no such terminal');
+    await refused(daemon.client.terminals.write('nope', 'dir\r'), 404, 'not-found');
+    await refused(daemon.client.terminals.close('nope'), 404, 'not-found', 'no such terminal');
     await assert.rejects(
       async () => {
         for await (const frame of daemon.client.terminals.stream(
@@ -445,7 +377,7 @@ describe('a window opens the person own shell', () => {
     const stranger = await daemon.raw('POST', '/terminals', base, 'not-a-token');
     assert.equal(stranger.status, 401);
     assert.equal((stranger.body as { error: string }).error, 'unauthorized');
-    await refusal(daemon.client.terminals.write('w-bad', 'x'), 404, 'not-found');
+    await refused(daemon.client.terminals.write('w-bad', 'x'), 404, 'not-found');
   });
 
   test('an open in a folder that does not exist is refused as the caller’s mistake, not a failure of the daemon', async () => {
@@ -457,13 +389,8 @@ describe('a window opens the person own shell', () => {
       cols: 80,
       rows: 24,
     });
-    const error = (answer.body as { error?: string } | null)?.error;
-    assert.ok(
-      (answer.status === 400 && error === 'invalid') ||
-        (answer.status === 404 && error === 'not-found'),
-      `the open answered ${answer.status} ${answer.text}`,
-    );
-    await refusal(daemon.client.terminals.write('w-missing', 'x'), 404, 'not-found');
+    isRefusal(answer, 400, 'invalid', `${missing} is not a folder`);
+    await refused(daemon.client.terminals.write('w-missing', 'x'), 404, 'not-found');
   });
 
   test('a shell that exits sends the exit frame with its code, then refuses input and keeps its snapshot', async () => {
@@ -477,13 +404,13 @@ describe('a window opens the person own shell', () => {
     );
     assert.deepEqual(tail.frames.at(-1), { type: 'exited', exitCode: 7 });
     assert.equal(tail.frames.filter((f) => f.type === 'exited').length, 1);
-    await refusal(
+    await refused(
       daemon.client.terminals.write('w-exit', 'dir\r'),
       403,
       'refused',
       'the shell has ended',
     );
-    await refusal(
+    await refused(
       daemon.client.terminals.resize('w-exit', 90, 20),
       403,
       'refused',
@@ -509,7 +436,7 @@ describe('a window opens the person own shell', () => {
     const closed = await daemon.raw('DELETE', '/terminals/w-exit');
     assert.equal(closed.status, 200);
     assert.deepEqual(closed.body, { closed: true });
-    await refusal(daemon.client.terminals.write('w-exit', 'dir\r'), 404, 'not-found');
+    await refused(daemon.client.terminals.write('w-exit', 'dir\r'), 404, 'not-found');
     const fresh = await daemon.client.terminals.open({
       id: 'w-exit',
       app: 'term-app',
@@ -531,16 +458,17 @@ describe('a window opens the person own shell', () => {
     assert.ok(alive(pid));
     await daemon.client.terminals.close('w-close');
     await gone(pid);
-    await refusal(daemon.client.terminals.resize('w-close', 80, 24), 404, 'not-found');
-    await refusal(daemon.client.terminals.close('w-close'), 404, 'not-found', 'no such terminal');
+    await refused(daemon.client.terminals.resize('w-close', 80, 24), 404, 'not-found');
+    await refused(daemon.client.terminals.close('w-close'), 404, 'not-found', 'no such terminal');
   });
 
   test('another window cannot open, read, type into, resize or close a terminal this window holds', async () => {
-    const other = await secondWindow(daemon, true);
+    const other = await attach(daemon.url, daemon.dataRoot, false);
+    const holding = await openStream(daemon.url, other.token);
     try {
       const cwd = join(daemon.scratch, 'terminals', 'window');
       const bound = 'This terminal is open in another window.';
-      await refusal(
+      await refused(
         other.client.terminals.open({ id: 'w-1', app: 'term-app', cwd, cols: 80, rows: 24 }),
         409,
         'terminal.bound',
@@ -557,28 +485,29 @@ describe('a window opens the person own shell', () => {
         },
         (e: unknown) => e instanceof ClientError && e.status === 409 && e.code === 'terminal.bound',
       );
-      await refusal(other.client.terminals.write('w-1', 'dir\r'), 409, 'terminal.bound', bound);
-      await refusal(other.client.terminals.resize('w-1', 50, 10), 409, 'terminal.bound', bound);
-      await refusal(other.client.terminals.close('w-1'), 409, 'terminal.bound', bound);
+      await refused(other.client.terminals.write('w-1', 'dir\r'), 409, 'terminal.bound', bound);
+      await refused(other.client.terminals.resize('w-1', 50, 10), 409, 'terminal.bound', bound);
+      await refused(other.client.terminals.close('w-1'), 409, 'terminal.bound', bound);
       await daemon.client.terminals.write('w-1', 'Write-Output "still-$((2+3))"\r');
       await tails[0]!.waitLine('still-5');
     } finally {
-      await other.release();
+      await holding.close();
     }
   });
 
   test('an attachment that detaches takes its shells with it', async () => {
-    const other = await secondWindow(daemon, true);
-    const mark = await authoritySeq(daemon);
+    const other = await attach(daemon.url, daemon.dataRoot, false);
+    const holding = await openStream(daemon.url, other.token);
+    const mark = await authorityMark(daemon);
     try {
       const cwd = await folder(daemon, 'detach');
       const { tail } = await openShell(other.client, { id: 'b-1', app: 'term-app', cwd });
       const pid = await shellPid(other.client, 'b-1', cwd, 'pid.txt');
       await tail.stop();
-      await refusal(daemon.client.terminals.write('b-1', 'dir\r'), 409, 'terminal.bound');
+      await refused(daemon.client.terminals.write('b-1', 'dir\r'), 409, 'terminal.bound');
       await other.client.detach(other.id);
       await gone(pid);
-      const detached = (await authorityAfter(daemon, mark)).filter(
+      const detached = (await authoritySince(daemon, mark)).filter(
         (e) => e.type === 'surface.detached' && e.id === other.id,
       );
       assert.deepEqual(
@@ -598,18 +527,18 @@ describe('a window opens the person own shell', () => {
       assert.equal(reopened.history, '', 'the id names a new shell: the old one was forgotten');
       await daemon.client.terminals.close('b-1');
     } finally {
-      await other.release();
+      await holding.close();
     }
   });
 
   test('an attachment that never holds its stream ends after its grace, and its shell with it', async () => {
-    const quiet = await secondWindow(daemon, false);
-    const mark = await authoritySeq(daemon);
+    const quiet = await attach(daemon.url, daemon.dataRoot, false);
+    const mark = await authorityMark(daemon);
     const cwd = await folder(daemon, 'grace');
     await quiet.client.terminals.open({ id: 'c-1', app: 'term-app', cwd, cols: 80, rows: 24 });
     const pid = await shellPid(quiet.client, 'c-1', cwd, 'pid.txt');
     await gone(pid, 30_000);
-    const detached = (await authorityAfter(daemon, mark)).filter(
+    const detached = (await authoritySince(daemon, mark)).filter(
       (e) => e.type === 'surface.detached' && e.id === quiet.id,
     );
     assert.deepEqual(
@@ -623,7 +552,7 @@ describe('a window opens the person own shell', () => {
       undefined,
       'the ended token reads /hello as a stranger does',
     );
-    await refusal(daemon.client.terminals.write('c-1', 'dir\r'), 404, 'not-found');
+    await refused(daemon.client.terminals.write('c-1', 'dir\r'), 404, 'not-found');
   });
 });
 
@@ -658,7 +587,7 @@ describe('an app page opens a shell at its app level', () => {
   test('a page reaches the terminals of its own app only', async () => {
     const { client } = await page(daemon, 'page-app');
     const cwd = await folder(daemon, 'scope');
-    await refusal(
+    await refused(
       client.terminals.open({ id: 'p-scope', app: 'window-app', cwd, cols: 80, rows: 24 }),
       403,
       'scope',
@@ -725,10 +654,10 @@ describe('an app page opens a shell at its app level', () => {
     await daemon.client.levels.set('page-app', 'manual');
     const { client } = await page(daemon, 'page-app');
     const cwd = await folder(daemon, 'supervised');
-    const mark = await authoritySeq(daemon);
+    const mark = await authorityMark(daemon);
     const opening = client.terminals.open({ id: 'p-no', app: 'page-app', cwd, cols: 80, rows: 24 });
     const ask = await answerAsk(daemon, isTerminalAsk, { allow: false });
-    await refusal(opening, 403, 'refused', `The person did not allow a shell in ${cwd}.`);
+    await refused(opening, 403, 'refused', `The person did not allow a shell in ${cwd}.`);
     const principal = { kind: 'app', id: 'page-app' };
     assert.deepEqual(ask.principal, principal);
     assert.deepEqual(ask.chain, [principal]);
@@ -743,9 +672,9 @@ describe('an app page opens a shell at its app level', () => {
     ]);
     assert.equal(ask.session, undefined, 'the card belongs to no conversation');
     assert.ok(ask.deadline, 'the card has a deadline');
-    assert.equal(Date.parse(ask.deadline) - Date.parse(ask.openedAt), 10 * 60_000);
-    await refusal(daemon.client.terminals.write('p-no', 'dir\r'), 404, 'not-found');
-    const answered = (await authorityAfter(daemon, mark)).filter((e) => e.type === 'ask.answered');
+    assert.equal(Date.parse(ask.deadline) - Date.parse(ask.openedAt), ASK_DEADLINE_MS);
+    await refused(daemon.client.terminals.write('p-no', 'dir\r'), 404, 'not-found');
+    const answered = (await authoritySince(daemon, mark)).filter((e) => e.type === 'ask.answered');
     assert.deepEqual(
       answered.map((e) => e.type === 'ask.answered' && [e.ask, e.kind, e.option, e.allow]),
       [[ask.id, 'terminal', 'no', false]],
@@ -779,7 +708,7 @@ describe('an app page opens a shell at its app level', () => {
     const tail = await Tail.open(daemon.client, 'p-once');
     tails.push(tail);
     await tail.waitText(`PS ${cwd}>`);
-    const mark = await authoritySeq(daemon);
+    const mark = await authorityMark(daemon);
 
     await client.terminals.write('p-once', 'Set-Content -Path typed.txt');
     await noAsks(daemon);
@@ -796,7 +725,7 @@ describe('an app page opens a shell at its app level', () => {
 
     const denied = client.terminals.write('p-once', 'Set-Content -Path denied.txt -Value two\r');
     await answerAsk(daemon, isTerminalAsk, { allow: false });
-    await refusal(denied, 403, 'refused', 'The person did not allow this line.');
+    await refused(denied, 403, 'refused', 'The person did not allow this line.');
 
     await client.terminals.write('p-once', '\r');
     await noAsks(daemon);
@@ -806,7 +735,7 @@ describe('an app page opens a shell at its app level', () => {
     assert.equal(await fileLine(join(cwd, 'marker.txt')), 'three\r\n');
     await assert.rejects(stat(join(cwd, 'denied.txt')), 'the refused line never reached the shell');
 
-    const lines = (await authorityAfter(daemon, mark)).filter((e) => e.type === 'terminal.line');
+    const lines = (await authoritySince(daemon, mark)).filter((e) => e.type === 'terminal.line');
     const by = { kind: 'app', id: 'page-app' };
     assert.deepEqual(
       lines.map((e) => e.type === 'terminal.line' && [e.app, e.terminal, e.line, e.allowed, e.by]),
@@ -861,7 +790,7 @@ describe('an app page opens a shell at its app level', () => {
     });
     const ask = await answerAsk(daemon, isTerminalAsk, { allow: false });
     assert.equal(ask.facts.path, inner, 'a folder inside the granted one asks again');
-    await refusal(opening3, 403, 'refused');
+    await refused(opening3, 403, 'refused');
     for (const id of ['p-always-1', 'p-always-2']) await daemon.client.terminals.close(id);
   });
 
@@ -901,7 +830,7 @@ describe('an app page opens a shell at its app level', () => {
         : undefined,
     );
     try {
-      await refusal(
+      await refused(
         client.terminals.open({ id: 'p-auto-no', app: 'page-app', cwd, cols: 80, rows: 24 }),
         403,
         'refused',
@@ -910,7 +839,7 @@ describe('an app page opens a shell at its app level', () => {
     } finally {
       model.respond(null);
     }
-    await refusal(daemon.client.terminals.write('p-auto-no', 'dir\r'), 404, 'not-found');
+    await refused(daemon.client.terminals.write('p-auto-no', 'dir\r'), 404, 'not-found');
   });
 
   test('at Auto a line the judge covers runs unreviewed, and every other line goes to the review', async () => {
@@ -919,7 +848,7 @@ describe('an app page opens a shell at its app level', () => {
     const tail = await Tail.open(daemon.client, 'p-auto');
     tails.push(tail);
     await tail.waitText(`PS ${cwd}>`);
-    const mark = await authoritySeq(daemon);
+    const mark = await authorityMark(daemon);
 
     const before = verdicts(model).length;
     await client.terminals.write('p-auto', 'pwd\r');
@@ -949,7 +878,7 @@ describe('an app page opens a shell at its app level', () => {
         : undefined,
     );
     try {
-      await refusal(
+      await refused(
         client.terminals.write('p-auto', 'Set-Content -Path refused.txt -Value 4\r'),
         403,
         'refused',
@@ -963,7 +892,7 @@ describe('an app page opens a shell at its app level', () => {
       r.response_format?.json_schema?.name === 'verdict' ? { text: 'not a verdict' } : undefined,
     );
     try {
-      await refusal(
+      await refused(
         client.terminals.write('p-auto', 'Set-Content -Path unreviewed.txt -Value 5\r'),
         403,
         'refused',
@@ -980,7 +909,7 @@ describe('an app page opens a shell at its app level', () => {
     await assert.rejects(stat(join(cwd, 'refused.txt')));
     await assert.rejects(stat(join(cwd, 'unreviewed.txt')));
 
-    const lines = (await authorityAfter(daemon, mark)).filter((e) => e.type === 'terminal.line');
+    const lines = (await authoritySince(daemon, mark)).filter((e) => e.type === 'terminal.line');
     assert.deepEqual(
       lines.map((e) => e.type === 'terminal.line' && [e.line, e.allowed]),
       [
@@ -1000,7 +929,7 @@ describe('an app page opens a shell at its app level', () => {
       const { client } = await page(daemon, 'page-app');
       const cwd = await folder(daemon, level);
       const before = verdicts(model).length;
-      const mark = await authoritySeq(daemon);
+      const mark = await authorityMark(daemon);
       const snapshot = await client.terminals.open({
         id: `p-${level}`,
         app: 'page-app',
@@ -1016,7 +945,7 @@ describe('an app page opens a shell at its app level', () => {
       assert.equal(await fileLine(join(cwd, `${level}.txt`)), 'free\r\n');
       await noAsks(daemon);
       assert.equal(verdicts(model).length, before, 'no review');
-      const lines = (await authorityAfter(daemon, mark)).filter((e) => e.type === 'terminal.line');
+      const lines = (await authoritySince(daemon, mark)).filter((e) => e.type === 'terminal.line');
       assert.deepEqual(
         lines.map((e) => e.type === 'terminal.line' && [e.app, e.terminal, e.line, e.allowed]),
         [['page-app', `p-${level}`, `Set-Content -Path ${level}.txt -Value free`, true]],
@@ -1028,7 +957,7 @@ describe('an app page opens a shell at its app level', () => {
   test('an app with no agent opens a shell only in a folder the person granted it', async () => {
     const { client } = await page(daemon, 'page-only');
     const cwd = await folder(daemon, 'no-agent');
-    await refusal(
+    await refused(
       client.terminals.open({ id: 'n-1', app: 'page-only', cwd, cols: 80, rows: 24 }),
       403,
       'refused',
@@ -1040,7 +969,7 @@ describe('an app page opens a shell at its app level', () => {
       right: 'terminal',
       subject: cwd,
     });
-    const mark = await authoritySeq(daemon);
+    const mark = await authorityMark(daemon);
     const snapshot = await client.terminals.open({
       id: 'n-1',
       app: 'page-only',
@@ -1055,7 +984,7 @@ describe('an app page opens a shell at its app level', () => {
     await client.terminals.write('n-1', 'Set-Content -Path granted.txt -Value yes\r');
     assert.equal(await fileLine(join(cwd, 'granted.txt')), 'yes\r\n');
     await noAsks(daemon);
-    const lines = (await authorityAfter(daemon, mark)).filter((e) => e.type === 'terminal.line');
+    const lines = (await authoritySince(daemon, mark)).filter((e) => e.type === 'terminal.line');
     assert.deepEqual(
       lines.map((e) => e.type === 'terminal.line' && [e.app, e.line, e.allowed, e.by]),
       [
@@ -1068,7 +997,7 @@ describe('an app page opens a shell at its app level', () => {
       ],
     );
     const elsewhere = await folder(daemon, 'no-agent-elsewhere');
-    await refusal(
+    await refused(
       client.terminals.open({ id: 'n-2', app: 'page-only', cwd: elsewhere, cols: 80, rows: 24 }),
       403,
       'refused',
@@ -1110,7 +1039,7 @@ describe('an app page opens a shell at its app level', () => {
     await reading;
     assert.ok(ended, "the window's stream ends when its terminal closes");
     await windowShell.tail.stop();
-    await refusal(daemon.client.terminals.write('g-w', 'dir\r'), 404, 'not-found');
+    await refused(daemon.client.terminals.write('g-w', 'dir\r'), 404, 'not-found');
     assert.equal(
       (
         await daemon.client.terminals.open({
@@ -1136,7 +1065,7 @@ describe('an app page opens a shell at its app level', () => {
       assert.equal(answer.status, 401, `${method} ${path}`);
       assert.equal((answer.body as { error: string }).error, 'unauthorized');
     }
-    await refusal(daemon.client.terminals.close('g-1'), 404, 'not-found', 'no such terminal');
+    await refused(daemon.client.terminals.close('g-1'), 404, 'not-found', 'no such terminal');
   });
 });
 
@@ -1155,15 +1084,7 @@ test('stopping the daemon ends every shell before the process exits', async () =
     await daemon.stop({ keep: true });
     assert.notEqual(daemon.process.exitCode, null, 'the daemon has exited');
     assert.deepEqual(pids.filter(alive), [], 'no shell outlives the daemon that held it');
-    const logs = join(daemon.dataRoot, 'logs');
-    const text = (
-      await Promise.all(
-        (await readdir(logs, { recursive: true }))
-          .filter((name) => name.endsWith('.log'))
-          .map((name) => readFile(join(logs, name), 'utf8')),
-      )
-    ).join('');
-    assert.match(text, /\[boot\] closed the terminals/);
+    assert.match(await localLog(daemon), /\[boot\] closed the terminals/);
   } finally {
     await daemon.stop();
   }

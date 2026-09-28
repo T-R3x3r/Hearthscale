@@ -13,22 +13,22 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
-import { request } from 'node:http';
 import { userInfo } from 'node:os';
 import { join } from 'node:path';
-import { platformService, startWithModel, type Daemon } from '../../lib/daemon.ts';
+import { startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
 import { MANIFEST_API, chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
-import { repo, requireFrom } from '../../lib/repo.ts';
-import { ClientError, connect, register } from '../../../packages/client/src/index.ts';
+import { repo } from '../../lib/repo.ts';
+import { attach, authorityMark, authoritySince, openStream, withHost } from '../../lib/attach.ts';
+import { BRIDGE, until } from '../../lib/extensions.ts';
+import { ofType } from '../../lib/sessions.ts';
+import { ClientError } from '../../../packages/client/src/index.ts';
 import type { Ask, Content, Entry, PlatformEvent } from '../../../packages/contract/src/index.ts';
 
 let daemon: Daemon;
 let model: ScriptedModel;
 
 // ---- Helpers ---------------------------------------------------------------
-
-const BRIDGE = ['tool_search', 'tool_call'];
 
 /** The refusal a call answered; fails when it succeeded. */
 async function refusal(call: Promise<unknown>): Promise<ClientError> {
@@ -41,25 +41,6 @@ async function refusal(call: Promise<unknown>): Promise<ClientError> {
   assert.fail('the call was not refused');
 }
 
-async function until<T>(
-  probe: () => Promise<T | null | undefined | false>,
-  what: string,
-  ms = 30_000,
-): Promise<T> {
-  const end = Date.now() + ms;
-  let last: unknown;
-  while (Date.now() < end) {
-    last = await probe();
-    if (last) return last as T;
-    await new Promise((r) => setTimeout(r, 150));
-  }
-  throw new Error(`timed out after ${ms} ms waiting for ${what}; last saw ${JSON.stringify(last)}`);
-}
-
-function ofType<T extends Entry['type']>(entries: Entry[], type: T): Extract<Entry, { type: T }>[] {
-  return entries.filter((e): e is Extract<Entry, { type: T }> => e.type === type);
-}
-
 function textOf(content: Content[]): string {
   return content
     .filter((p) => p.kind === 'text')
@@ -67,12 +48,8 @@ function textOf(content: Content[]): string {
     .join('');
 }
 
-async function authorityMark(): Promise<number> {
-  return (await daemon.client.authority()).at(-1)?.seq ?? 0;
-}
-
 async function actsSince(mark: number) {
-  return (await daemon.client.authority(mark)).map(({ seq: _seq, at: _at, ...act }) => act);
+  return (await authoritySince(daemon, mark)).map(({ seq: _seq, at: _at, ...act }) => act);
 }
 
 /** One request with no token at all. */
@@ -104,22 +81,6 @@ async function sendBytes(
   });
   const text = await res.text();
   return { status: res.status, body: text ? (JSON.parse(text) as unknown) : null };
-}
-
-/** A second attachment of the daemon, registered with the bootstrap token
- *  as another window would. */
-async function secondAttachment() {
-  const keyring = requireFrom('apps/hearthp')('@napi-rs/keyring') as {
-    Entry: new (service: string, account: string) => { getPassword(): string | null };
-  };
-  const bootstrap = new keyring.Entry(platformService(daemon.dataRoot), 'bootstrap').getPassword();
-  assert.ok(bootstrap, 'the bootstrap token is in the keychain');
-  const registered = await register(daemon.url, bootstrap, { commands: false });
-  return {
-    id: registered.surface.id,
-    token: registered.token,
-    client: connect({ url: daemon.url, token: registered.token }),
-  };
 }
 
 /** Runs one turn of a session on queued replies and answers its entries. */
@@ -311,25 +272,9 @@ test('the realm page answers before any token, with its policy and the boot scri
     message: 'no live attachment holds this token',
   });
 
-  const foreign = await new Promise<{ status: number; body: string }>((resolve, reject) => {
-    const req = request(
-      {
-        host: '127.0.0.1',
-        port: daemon.port,
-        path: '/realm/pages',
-        headers: { host: 'evil.example' },
-      },
-      (res) => {
-        let body = '';
-        res.on('data', (c: Buffer) => (body += c.toString('utf8')));
-        res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
-      },
-    );
-    req.on('error', reject);
-    req.end();
-  });
+  const foreign = await withHost(daemon.port, 'GET', '/realm/pages', 'evil.example');
   assert.equal(foreign.status, 403);
-  assert.deepEqual(JSON.parse(foreign.body), {
+  assert.deepEqual(foreign.body, {
     error: 'refused',
     message: 'the daemon does not answer to the host evil.example',
   });
@@ -438,7 +383,7 @@ test("the design system's build is served to every realm, and nothing else of th
 // ---- Realm tokens -----------------------------------------------------------------
 
 test('a realm token is minted for a runnable app and ends with its attachment or its app', async () => {
-  const mark = await authorityMark();
+  const mark = await authorityMark(daemon);
   const token = await daemon.client.tokens.realm('pages', 'guest-1');
   assert.match(token, /^[0-9a-f]{64}$/);
   assert.notEqual(token, daemon.token);
@@ -474,7 +419,7 @@ test('a realm token is minted for a runnable app and ends with its attachment or
   const byRealm = await daemon.raw('POST', '/tokens', { app: 'pages', instance: 'x' }, token);
   assert.deepEqual([byRealm.status, byRealm.body], [403, SCOPE]);
 
-  const second = await secondAttachment();
+  const second = await attach(daemon.url, daemon.dataRoot, false);
   const theirs = await second.client.tokens.realm('pages', 'guest-2');
   assert.equal((await daemon.raw('GET', '/apps/pages', undefined, theirs)).status, 200);
   await second.client.detach(second.id);
@@ -765,17 +710,8 @@ test("a realm uploads, reads and releases its app's own assets", async () => {
 
 test("a realm's event stream carries its own app's events and nothing of other apps", async () => {
   const token = await daemon.client.tokens.realm('pages', 'guest-events');
-  const realm = connect({ url: daemon.url, token });
-  const controller = new AbortController();
-  const heard: PlatformEvent[] = [];
-  const reading = (async () => {
-    try {
-      for await (const event of realm.events(0, controller.signal)) heard.push(event);
-    } catch {
-      // Aborted.
-    }
-  })();
-  await new Promise((r) => setTimeout(r, 300));
+  const realm = await openStream(daemon.url, token, 0);
+  const heard = realm.events;
   const chatter = await daemon.client.sessions.create({ app: 'chatter' });
   let surface: PlatformEvent[] = [];
   try {
@@ -791,13 +727,9 @@ test("a realm's event stream carries its own app's events and nothing of other a
       await daemon.client.apps.disable('shy');
       await daemon.client.apps.enable('shy');
     });
-    await until(
-      async () => heard.some((e) => e.type === 'app.event'),
-      'the app event in the realm',
-    );
+    await realm.waitFor((e) => e.type === 'app.event', 'the app event in the realm');
   } finally {
-    controller.abort();
-    await reading;
+    await realm.close();
   }
   const ping = { type: 'app.event', app: 'pages', name: 'ping', data: { n: 1 } };
   assert.ok(
@@ -1352,7 +1284,7 @@ test('a window hosts a view for one tool result, and the view calls only what it
     { kind: 'asset'; asset: string } | undefined;
   assert.ok(assetPart, 'the asset the search answered is in the result');
 
-  const mark = await authorityMark();
+  const mark = await authorityMark(daemon);
   const hosted = await daemon.client.views.instance({
     app: 'viewer',
     view: 'hits',
@@ -1434,7 +1366,7 @@ test('a window hosts a view for one tool result, and the view calls only what it
   const unknown = await refusal(daemon.client.views.call('0'.repeat(32), 'search', {}, null));
   assert.deepEqual([unknown.status, unknown.message], [404, 'this window hosts no such view']);
 
-  const second = await secondAttachment();
+  const second = await attach(daemon.url, daemon.dataRoot, false);
   try {
     const theirs = await refusal(
       second.client.views.call(hosted.instance, 'search', { query: 'x' }, null),
@@ -1468,9 +1400,8 @@ test('a click inside a view that changes something asks at Supervised, naming th
     { to: 'Morgan', text: 'Thanks!' },
     { label: '  Send thanks  ' },
   );
-  const card = await until<Ask>(
-    async () => (await daemon.client.asks.list()).find((a) => a.kind === 'tool' && !a.session),
-    'the card over the click',
+  const card = await until<Ask>('the card over the click', async () =>
+    (await daemon.client.asks.list()).find((a) => a.kind === 'tool' && !a.session),
   );
   assert.deepEqual(card.principal, { kind: 'app', id: 'inbox' });
   assert.deepEqual(card.chain, [
@@ -1506,9 +1437,8 @@ test('a click inside a view that changes something asks at Supervised, naming th
     { to: 'Morgan', text: 'Again' },
     { label: 'Send again' },
   );
-  const second = await until<Ask>(
-    async () => (await daemon.client.asks.list()).find((a) => a.kind === 'tool' && !a.session),
-    'the second card',
+  const second = await until<Ask>('the second card', async () =>
+    (await daemon.client.asks.list()).find((a) => a.kind === 'tool' && !a.session),
   );
   await daemon.client.asks.answer(second.id, { allow: false });
   assert.deepEqual(await declining, {
@@ -1711,7 +1641,7 @@ module.exports = {
   assert.equal(textOf((await read('week.note')).content), '1|buy milk', 'no reader serves it yet');
   assert.equal((await daemon.client.apps.environment('notes-reader')).host, undefined);
 
-  const mark = await authorityMark();
+  const mark = await authorityMark(daemon);
   const promoted = await daemon.collectEvents(async () => {
     await daemon.client.readers.promote('notes-reader', '.NOTE');
   });
@@ -1808,8 +1738,8 @@ test('a live realm keeps its host up past the idle minute, and a host with none 
   assert.ok(looseHost, 'the viewer runs');
 
   await until(
-    async () => (await daemon.client.apps.environment('viewer')).host === undefined,
     'the idle host with no realm to stop',
+    async () => (await daemon.client.apps.environment('viewer')).host === undefined,
     90_000,
   );
   const still = (await daemon.client.apps.environment(held)).host;

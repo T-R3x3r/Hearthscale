@@ -1,8 +1,8 @@
 /**
  * A scripted OpenAI-compatible endpoint the daemon talks to as a provider.
  * Each chat request takes the next queued reply; with the queue empty it
- * answers a structured-output request (a title, a review, a summary) from
- * its schema, and anything else with plain text. Every request is kept,
+ * answers a structured-output request (a title or a review) from its
+ * schema, and anything else with plain text. Every request is kept,
  * so a test can read exactly what the daemon sent.
  */
 import { createServer, type IncomingMessage, type Server } from 'node:http';
@@ -46,7 +46,6 @@ interface JsonSchema {
   type?: string;
   properties?: Record<string, JsonSchema>;
   enum?: unknown[];
-  items?: JsonSchema;
 }
 
 export type Responder = (request: ChatRequest) => Reply | undefined;
@@ -58,28 +57,16 @@ const MODEL_ID = 'scripted-model';
 function sample(schema: JsonSchema | undefined, name = ''): unknown {
   if (!schema) return null;
   if (schema.enum?.length) {
-    const preferred = ['low', 'explicitly_yes', 'run', 'allow', 'yes'];
+    const preferred = ['low', 'explicitly_yes'];
     return schema.enum.find((v) => preferred.includes(String(v))) ?? schema.enum[0];
   }
-  switch (schema.type) {
-    case 'object': {
-      const out: Record<string, unknown> = {};
-      for (const [key, value] of Object.entries(schema.properties ?? {}))
-        out[key] = sample(value, key);
-      return out;
-    }
-    case 'array':
-      return [];
-    case 'number':
-    case 'integer':
-      return 0;
-    case 'boolean':
-      return true;
-    default:
-      if (name === 'title') return 'Scripted title';
-      if (name === 'summary') return 'A scripted summary of the conversation.';
-      return 'scripted';
+  if (schema.type === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(schema.properties ?? {}))
+      out[key] = sample(value, key);
+    return out;
   }
+  return name === 'title' ? 'Scripted title' : 'scripted';
 }
 
 function readBody(req: IncomingMessage): Promise<string> {
@@ -110,10 +97,6 @@ export class ScriptedModel {
   /** The base a provider record names: `/models` and `/chat/completions` hang off it. */
   get url(): string {
     return `http://127.0.0.1:${this.port}/v1`;
-  }
-
-  get modelId(): string {
-    return MODEL_ID;
   }
 
   /** The chat requests that were not structured-output side calls. */

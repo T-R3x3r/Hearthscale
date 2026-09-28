@@ -18,19 +18,20 @@ import { chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
 import {
   attach,
   authorityFile,
+  authorityMark,
+  authoritySince,
   bootstrapOf,
   discoveryFile,
   exited,
   logLines,
   openStream,
-  until,
   withHost,
   type Attachment,
 } from '../../lib/attach.ts';
+import { textOf, until } from '../../lib/sessions.ts';
 import {
   PLATFORM_API,
   type AttachedHello,
-  type AuthorityEntry,
   type Entry,
   type PlatformEvent,
   type SurfaceCommand,
@@ -65,14 +66,6 @@ async function attachedHello(token: string): Promise<AttachedHello> {
   return answer.body as unknown as AttachedHello;
 }
 
-function text(entry: Entry | undefined): string {
-  assert.ok(entry && entry.type === 'agent.message', 'an agent message');
-  return entry.parts
-    .filter((p) => p.kind === 'text')
-    .map((p) => (p as { text: string }).text)
-    .join('');
-}
-
 const isEntry = (e: PlatformEvent): e is Extract<PlatformEvent, { type: 'entry' }> =>
   e.type === 'entry';
 const isDelta = (e: PlatformEvent): e is Extract<PlatformEvent, { type: 'text.delta' }> =>
@@ -81,15 +74,6 @@ const isCommand = (e: PlatformEvent): e is Extract<PlatformEvent, { type: 'surfa
   e.type === 'surface.command';
 const isNotify = (e: PlatformEvent): e is Extract<PlatformEvent, { type: 'notify' }> =>
   e.type === 'notify';
-
-/** The authority entries appended after a sequence number. */
-async function authorityAfter(seq: number): Promise<AuthorityEntry[]> {
-  return daemon.client.authority(seq);
-}
-
-async function lastAuthoritySeq(): Promise<number> {
-  return authorityFile(daemon.dataRoot).at(-1)?.seq ?? 0;
-}
 
 /** Waits for a session's turn to end, read through one attachment. */
 async function finished(
@@ -320,7 +304,7 @@ test('registering an attachment takes the bootstrap token and a boolean commands
     error: 'unauthorized',
     message: 'registering an attachment needs the bootstrap token',
   };
-  const before = await lastAuthoritySeq();
+  const before = await authorityMark(daemon);
   for (const token of [null, daemon.token, randomBytes(32).toString('hex')]) {
     assert.deepEqual(await post(token, '{"commands":true}'), { status: 401, body: needsBootstrap });
   }
@@ -329,7 +313,11 @@ test('registering an attachment takes the bootstrap token and a boolean commands
   for (const body of ['{}', '{"commands":"true"}', '{"commands":1}', 'not json', undefined]) {
     assert.deepEqual(await post(bootstrap, body), { status: 400, body: invalid }, String(body));
   }
-  assert.deepEqual(await authorityAfter(before), [], 'a refused registration records nothing');
+  assert.deepEqual(
+    await authoritySince(daemon, before),
+    [],
+    'a refused registration records nothing',
+  );
 
   const a = await post(bootstrap, '{"commands":false}');
   const b = await post(bootstrap, '{"commands":true}');
@@ -350,7 +338,7 @@ test('registering an attachment takes the bootstrap token and a boolean commands
     listed.filter((x) => x.id === a.body.surface.id || x.id === b.body.surface.id),
     [a.body.surface, b.body.surface],
   );
-  const acts = await authorityAfter(before);
+  const acts = await authoritySince(daemon, before);
   assert.deepEqual(
     acts.map(({ type, by, ...rest }) => ({ type, by, id: (rest as { id: string }).id })),
     [
@@ -424,7 +412,7 @@ test('a missing, unknown or bootstrap token is refused on every route', async ()
 test('an attachment detaches itself and nobody else', async () => {
   const a = await register(false);
   const b = await register(false);
-  const before = await lastAuthoritySeq();
+  const before = await authorityMark(daemon);
   for (const target of [b.id, daemon.surfaceId, 'not-an-attachment']) {
     const refused = await daemon.raw('DELETE', `/surfaces/${target}`, undefined, a.token);
     assert.equal(refused.status, 403, target);
@@ -454,7 +442,7 @@ test('an attachment detaches itself and nobody else', async () => {
   assert.ok(!listed.includes(b.id));
   assert.ok(listed.includes(a.id));
   const acts = await until(
-    () => authorityAfter(before),
+    () => authoritySince(daemon, before),
     (es) => es.length >= 1,
     'the detach being recorded',
   );
@@ -515,7 +503,7 @@ test("a realm's open stream carries nothing more once its app is disabled", asyn
 });
 
 test('an attachment lives while its stream is open, and for the grace after', async () => {
-  const before = await lastAuthoritySeq();
+  const before = await authorityMark(daemon);
   const silent = await register(false);
   const holder = await register(false);
   let stream = await openStream(daemon.url, holder.token);
@@ -556,7 +544,7 @@ test('an attachment lives while its stream is open, and for the grace after', as
     20_000,
   );
   assert.ok(Date.now() - closed >= 9_000, 'the grace ran after the stream closed');
-  const detached = (await authorityAfter(before)).filter(
+  const detached = (await authoritySince(daemon, before)).filter(
     (e) => e.type === 'surface.detached' && (e.id === silent.id || e.id === holder.id),
   );
   assert.deepEqual(
@@ -762,7 +750,9 @@ test('the text deltas of one part arrive whole, in order, beside the entries', a
   assert.ok(order.indexOf('turn.started') < order.indexOf('delta'), 'turn.started comes first');
   assert.ok(order.lastIndexOf('delta') < order.indexOf('agent.message'), 'the message after');
   const entries = await daemon.client.sessions.entries(session.id);
-  assert.equal(text(entries.find((e) => e.type === 'agent.message')), answer);
+  const reply = entries.find((e) => e.type === 'agent.message');
+  assert.ok(reply?.type === 'agent.message', 'an agent message');
+  assert.equal(textOf(reply), answer);
   const snapshots = entries.filter((e) => e.type === 'agent.part');
   assert.ok(snapshots.length > 0);
   assert.ok(
@@ -775,7 +765,7 @@ test('the text deltas of one part arrive whole, in order, beside the entries', a
 test("a realm token's stream carries its own app's events and nothing else", async () => {
   const window = await register(true);
   const windowStream = await openStream(daemon.url, window.token);
-  const before = await lastAuthoritySeq();
+  const before = await authorityMark(daemon);
   const refusedMint = await daemon.raw(
     'POST',
     '/tokens',
@@ -789,7 +779,7 @@ test("a realm token's stream carries its own app's events and nothing else", asy
   });
   const realm = await window.client.tokens.realm('alpha', 'guest-alpha');
   assert.match(realm, /^[0-9a-f]{64}$/);
-  const minted = await authorityAfter(before);
+  const minted = await authoritySince(daemon, before);
   assert.deepEqual(
     minted.map(({ seq: _s, at: _a, ...rest }) => rest),
     [{ by: { kind: 'surface', id: window.id }, type: 'token.minted', kind: 'realm', app: 'alpha' }],

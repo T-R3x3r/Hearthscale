@@ -116,7 +116,7 @@ export function tokensOf(text: string): number {
 
 /** Polls until the predicate holds; fails with what was seen last. */
 export async function until<T>(
-  read: () => Promise<T>,
+  read: () => Promise<T> | T,
   holds: (value: T) => boolean,
   what: string,
   ms = 30_000,

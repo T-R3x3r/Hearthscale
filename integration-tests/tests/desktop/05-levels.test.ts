@@ -21,6 +21,7 @@ import {
   visible,
   type Desktop,
 } from '../../lib/desktop.ts';
+import { authoritySince } from '../../lib/attach.ts';
 import type { AuthorityEntry, PermissionLevel } from '../../../packages/contract/src/index.ts';
 
 let daemon: Daemon;
@@ -61,7 +62,7 @@ async function markShows(page: Page, level: PermissionLevel): Promise<void> {
 
 /** The newest level act in the authority log. */
 async function lastLevelAct(): Promise<AuthorityEntry & { type: 'level.set' }> {
-  const entry = (await daemon.client.authority()).filter((e) => e.type === 'level.set').at(-1);
+  const entry = (await authoritySince(daemon, 0)).filter((e) => e.type === 'level.set').at(-1);
   assert.ok(entry && entry.type === 'level.set', 'a level act is logged');
   return entry;
 }
