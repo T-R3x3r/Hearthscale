@@ -102,11 +102,6 @@ export class Reach {
       ? DENY_READ_WORDS
       : 'This path is outside every folder you have granted. Approve the card to open it.';
   }
-
-  /** A path a surface's own dialog produced, remembered as approved. */
-  approve(path: string): void {
-    this.approved.add(path);
-  }
 }
 
 /** The refusal of a path in the deny-read set, as a panel shows it. */

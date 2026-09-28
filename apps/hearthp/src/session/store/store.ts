@@ -215,7 +215,6 @@ export class SessionStore {
       updatedAt: last?.at ?? created.at,
       entries: state.entries.length,
       bytes: state.bytes,
-      lastSeq: last?.seq ?? 0,
       leaf: state.leaf,
       forkedFrom: created.forkedFrom?.session ?? null,
       spawnedBy: created.spawnedBy?.session ?? null,

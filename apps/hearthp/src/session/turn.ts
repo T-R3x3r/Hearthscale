@@ -134,8 +134,6 @@ interface Queued {
 
 interface ActiveTurn {
   app: string;
-  /** The turn's id once its body has minted it. */
-  id: string;
   controller: AbortController;
   queue: Queued[];
   done: Promise<void>;
@@ -360,7 +358,6 @@ export class TurnRunner {
     const controller = new AbortController();
     const turn: ActiveTurn = {
       app,
-      id: '',
       controller,
       queue: [],
       done: Promise.resolve(),
@@ -899,7 +896,6 @@ export class TurnRunner {
     const by: PrincipalRef = { kind: 'core' };
     const signal = turn.controller.signal;
     const turnId = resumeTurn ?? shortId();
-    turn.id = turnId;
     const state = await store.open(sessionId);
     if (!state) return;
     const appId = state.created.app;
@@ -1614,10 +1610,9 @@ export class TurnRunner {
       let reasoning = '';
       let writtenAt = 0;
       let writtenLen = 0;
-      const snapshot = async (force = false) => {
+      const snapshot = async () => {
         if (!text) return;
         const due =
-          force ||
           Date.now() - writtenAt >= PART_SNAPSHOT_MS ||
           text.length - writtenLen >= PART_SNAPSHOT_CHARS;
         if (!due) return;

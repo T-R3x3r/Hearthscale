@@ -73,14 +73,6 @@ export class AssetStore {
     return rows.map((r) => this.get(r.id)!);
   }
 
-  /** The assets an owner holds a reference to. */
-  ownedBy(owner: AssetOwner): Asset[] {
-    const rows = this.db
-      .prepare(`SELECT asset_id FROM asset_refs WHERE owner_kind = ? AND owner_id = ?`)
-      .all(owner.kind, owner.id) as { asset_id: string }[];
-    return rows.map((r) => this.get(r.asset_id)!);
-  }
-
   get(id: string): Asset | null {
     if (!SHA256.test(id)) return null;
     const row = this.db.prepare(`SELECT id, bytes, media_type FROM assets WHERE id = ?`).get(id) as

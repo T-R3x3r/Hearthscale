@@ -145,7 +145,7 @@ function namedText(part: Extract<UserPart, { kind: 'file' | 'skill' }>): string 
 }
 
 /** The text of one tree entry as the model reads it, for the estimator. */
-function entryText(entry: Entry, vision: boolean, described: Map<string, string>): string {
+function entryText(entry: Entry, described: Map<string, string>): string {
   switch (entry.type) {
     case 'user.message':
       return entry.parts
@@ -154,9 +154,7 @@ function entryText(entry: Entry, vision: boolean, described: Map<string, string>
             ? p.text
             : p.kind === 'file' || p.kind === 'skill'
               ? namedText(p)
-              : vision && p.mediaType.startsWith('image/')
-                ? 'x'.repeat(IMAGE_TOKENS * 4)
-                : (described.get(p.asset) ?? p.name),
+              : (described.get(p.asset) ?? p.name),
         )
         .join('\n');
     case 'agent.message':
@@ -338,7 +336,7 @@ export class Compaction {
     const start = path.map((e) => e.type).lastIndexOf('user.message');
     if (start === -1) return path;
     const round = path.slice(start);
-    const cost = round.reduce((sum, e) => sum + tokensOf(entryText(e, false, new Map())), 0);
+    const cost = round.reduce((sum, e) => sum + tokensOf(entryText(e, new Map())), 0);
     if (cost <= budget) return path;
     return [
       ...path.slice(0, start),
@@ -376,7 +374,7 @@ export class Compaction {
     if (!measure || measure.key !== key) return messageTokens(messages);
     const since = projection.path
       .filter((e) => e.seq > measure.seq)
-      .reduce((sum, e) => sum + tokensOf(entryText(e, false, new Map())), 0);
+      .reduce((sum, e) => sum + tokensOf(entryText(e, new Map())), 0);
     return Math.max(0, measure.tokens - prompt) + since;
   }
 
@@ -472,7 +470,7 @@ export class Compaction {
     const view = projection.path;
     const described = new Map<string, string>();
     for (const [asset, d] of state.descriptions) if (d.text) described.set(asset, d.text);
-    const cost = (e: Entry) => tokensOf(entryText(e, false, described));
+    const cost = (e: Entry) => tokensOf(entryText(e, described));
 
     // The tail: the newest round at least, then as much before it as the
     // tail budget holds, starting on a user or agent entry.

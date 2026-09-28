@@ -24,13 +24,7 @@ export interface ForkDeps {
 function assetsOf(entry: Entry): { asset: string; name?: string }[] {
   const out: { asset: string; name?: string }[] = [];
   const parts =
-    entry.type === 'user.message'
-      ? entry.parts
-      : entry.type === 'tool.result' || entry.type === 'agent.message'
-        ? entry.type === 'tool.result'
-          ? entry.content
-          : entry.parts
-        : [];
+    entry.type === 'user.message' ? entry.parts : entry.type === 'tool.result' ? entry.content : [];
   for (const part of parts) {
     if (part.kind === 'asset')
       out.push({ asset: part.asset, ...(part.name && { name: part.name }) });
