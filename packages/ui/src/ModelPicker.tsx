@@ -1,11 +1,11 @@
 /**
  * The models an app runs, in the inner window's header: one trigger per
- * model kind the app uses, the third and later kinds sharing one. A
- * trigger shows the model's publisher mark and its name. A press opens the
+ * model kind for an app that uses one or two kinds; from three kinds on,
+ * the first kind keeps its own trigger and the rest share one. A trigger
+ * shows the model's publisher mark and its name. A press opens the
  * picker: the providers on a rail, a search above long lists, and a row
  * per model with where it runs; the first row is the platform's own
  * choice, Automatic, with the model it picks.
- * @category Models
  */
 import { useMemo, useState } from 'react';
 import type { ModelCard, ModelKind, ProviderSummary } from '@hearthscale/contract';
@@ -230,6 +230,7 @@ function Trigger({
   );
 }
 
+/** @category Models */
 export function ModelPicker({ kinds, providers, waiting, onPick }: ModelPickerProps) {
   const [open, setOpen] = useState<{ kind: ModelKind; anchor: MenuAnchor } | null>(null);
   const [more, setMore] = useState<MenuAnchor | null>(null);

@@ -7,7 +7,6 @@
  * their number keys. Docked on a composer or anchored on an app's page,
  * the panel ignores presses for a moment after it appears or moves, so a
  * click meant for something else cannot land on an answer.
- * @category Chat
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Ask, AskAnswer, AskOption } from '@hearthscale/contract';
@@ -179,6 +178,7 @@ const editable = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
 
+/** @category Chat */
 export function AskPanel({
   ask,
   appName,

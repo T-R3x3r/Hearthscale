@@ -46,7 +46,8 @@ export function WorkBanner({
   );
 }
 
-/** An agent's proposal: install something from the Marketplace, or not. */
+/** An agent's proposal: install something from the Marketplace, or not.
+ *  @category Chat */
 export function SuggestionDrawer({
   name,
   note,

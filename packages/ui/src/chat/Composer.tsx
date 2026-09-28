@@ -43,7 +43,6 @@ interface ComposerProps {
   fileIcon?: FileIconSource;
 }
 
-/** @category Chat */
 export const Composer = forwardRef<PromptEditorHandle, ComposerProps>(
   function Composer(props, ref) {
     const tips = useFloatingTips();
