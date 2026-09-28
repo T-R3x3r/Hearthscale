@@ -3,7 +3,7 @@ title: Welcome to Hearthscale
 description: Work with AI models, your files and connected tools from one desktop app.
 ---
 
-Hearthscale brings conversations and tools together on your computer. Ask **Ash**, the built-in assistant, to explain a document, research a question, write something, or work on files with you.
+Hearthscale brings conversations and tools together on your computer. Ask **Ash**, a free assistant you install from the Marketplace, to explain a document, research a question, write something, or work on files with you.
 
 Choose a model running on this computer, use one from another computer running Hearthscale Server, or connect a provider you already use.
 

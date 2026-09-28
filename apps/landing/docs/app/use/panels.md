@@ -79,7 +79,7 @@ Commands you type here run with your own access, outside the agent's sandbox. Th
 
 Right-click in the terminal for **Copy**, **Paste** and **Send selection to the composer**, which adds the selected lines to your next message as a chip. **Ctrl+C** stops the running command; copy with **Ctrl+Shift+C** and paste with **Ctrl+V**, or **⌘C** and **⌘V** on macOS. When the shell exits, the tab says so and offers **Restart**. Closing the tab ends its shell.
 
-An app's own page can open a terminal too. At **Supervised** it asks first, with the folder and the shell; at **Auto** a review decides; at **Full access** it opens.
+An app's own page can open a terminal too, and type into it. At **Supervised** it asks first, with the folder and the shell, and again for each line the page types. At **Auto** a review decides on the open, and on each line the built-in check does not let through at once. At **Full access** the terminal opens and every line runs.
 
 ## Panels from apps {#apps}
 

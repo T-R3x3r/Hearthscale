@@ -11,7 +11,7 @@ An agent that keeps notes remembers what it learns in a project for the next con
 
 ## How an agent keeps notes
 
-In a conversation filed in a [project](/docs/app/use/conversations#projects), the agent keeps notes for that app and that project. It saves a fact, or forgets one, with its note tool; the transcript shows the step as "Keep a note". At the start of each conversation in the project, it reads the list of its notes, as notes to weigh and check rather than as instructions, and opens a note only when its line matters.
+In a conversation filed in a [project](/docs/app/use/conversations#projects), the agent keeps notes for that app and that project. It saves a fact, or forgets one, with its note tool; the transcript shows the step as "Saved a note" or "Forgot a note". At the start of each conversation in the project, it reads the list of its notes, as notes to weigh and check rather than as instructions, and opens a note only when its line matters.
 
 A conversation outside a project keeps no notes. It reads your own notes for that app, if you give them to it (see below).
 

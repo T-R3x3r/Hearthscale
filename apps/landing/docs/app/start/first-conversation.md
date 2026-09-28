@@ -10,7 +10,7 @@ Start with a small task whose result you can check. You need a model that is rea
 
 ### Open Ash
 
-Select **Ash** in the sidebar. Use the **+** on its row and choose **New conversation**.
+Select **Ash** in the sidebar. If the sidebar has no apps yet, choose **Marketplace**, open **Ash** and choose **Install** first. Use the **+** on Ash's row and choose **New conversation**.
 :::
 :::step
 

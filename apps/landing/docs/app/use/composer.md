@@ -58,7 +58,7 @@ The left of the footer shows the permission level of this conversation's app, su
 
 ## The context ring {#context}
 
-The ring beside **Send** shows how full the model's context window is: how much of what the model can read at once this conversation already uses. It turns to the warning colour when more than nine tenths are used. When the window fills up, Hearthscale compacts older messages into a summary by itself.
+The ring beside **Send** shows how full the model's context window is: how much of what the model can read at once this conversation already uses. It turns to the error colour when more than nine tenths are used. When the window fills up, Hearthscale compacts older messages into a summary by itself.
 
 Click the ring to see the share used in words and to **Compact** now. The answer shows beside the button: **Compacted**, **Nothing to compact yet**, or **Wait for the reply to finish**. Open **Details** for:
 
