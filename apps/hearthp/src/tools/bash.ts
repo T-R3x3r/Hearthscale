@@ -25,7 +25,7 @@ import {
   type RunPolicy,
   type Violations,
 } from '../env/fence.ts';
-import { findBash } from '../env/runs.ts';
+import { findBash, shellQuote } from '../env/runs.ts';
 import { isInside } from './paths.ts';
 import type { Got, Proc, Processes, ProcessSpec } from '../harness/processes.ts';
 import {
@@ -211,7 +211,7 @@ export function bashTools(fence: Fence, processes: Processes): CoreTool[] {
           // Windows tree loses once a process it started outlives its parent.
           const group =
             process.platform === 'win32'
-              ? `printf '%s' "$$" > '${processes.groupFile(ctx.context.session!, ctx.context.call).replace(/\\/g, '/')}'\n`
+              ? `printf '%s' "$$" > ${shellQuote(processes.groupFile(ctx.context.session!, ctx.context.call).replace(/\\/g, '/'))}\n`
               : '';
           return {
             argv: [findBash(), '-c', `${group}${command}`],
@@ -225,10 +225,11 @@ export function bashTools(fence: Fence, processes: Processes): CoreTool[] {
           label: commandLabel(ctx.app),
           ...(ctx.onUpdate && { onWait: ctx.onUpdate }),
           policy: commandPolicy(fence, ctx.app, ctx.context.authoritySession!, ctx.roots),
+          env: SHELL_ENV,
         });
         return {
           argv: fenced.argv,
-          env: { ...fenced.env, ...SHELL_ENV },
+          env: fenced.env,
           command,
           release: () => fenced.release(),
           violations: (stderr) => fenced.violations(stderr),

@@ -99,7 +99,7 @@ export class PosixSandbox implements PlatformSandbox {
     );
     const credential = credentialed(this.ports, proxy);
     const argv = wrapped.argv.map(credential.apply);
-    const env: NodeJS.ProcessEnv = { ...process.env };
+    const env: NodeJS.ProcessEnv = { ...process.env, ...options.env };
     for (const [key, value] of Object.entries(wrapped.env)) {
       if (value !== undefined) env[key] = credential.apply(value);
     }

@@ -79,7 +79,7 @@ export const grepTool: CoreTool = {
     );
     const cap = outputCap(run.contextTokens);
 
-    const { entries, truncated } = await walkRoot(start, deny);
+    const { entries, truncated } = await walkRoot(start, deny, { fresh: true });
     const files = entries.filter((e) => !e.dir).map((e) => e.path);
     const single = !(await stat(start)).isDirectory();
     const candidates = single ? [start] : files;

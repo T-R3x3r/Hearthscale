@@ -183,6 +183,7 @@ export class WindowsSandbox implements PlatformSandbox {
     // through OpenSSL, which does not check it.
     await writeFile(join(own, '.curlrc'), 'ssl-revoke-best-effort\n');
     const env: Record<string, string> = {
+      ...options.env,
       PATH: process.env.PATH ?? '',
       PATHEXT: process.env.PATHEXT ?? '',
       HOME: own,

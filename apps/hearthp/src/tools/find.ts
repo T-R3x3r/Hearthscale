@@ -67,7 +67,7 @@ export const findTool: CoreTool = {
     // A protected folder the ladder let through is walked; protected
     // folders beneath any other are pruned.
     const deny = run.denyRead.filter((d) => !isInside(start, d));
-    const { entries, truncated } = await walkRoot(start, deny);
+    const { entries, truncated } = await walkRoot(start, deny, { fresh: true });
     const limit = Math.min(
       Math.max(1, Math.floor(numberArg(args, 'limit') ?? DEFAULT_LIMIT)),
       MAX_LIMIT,

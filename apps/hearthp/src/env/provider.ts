@@ -22,6 +22,9 @@ export interface EnvironmentSpec {
   host?: string;
   /** The log line prefix; `app:<id>` when absent. */
   label?: string;
+  /** The owner the fence gives the process's folders by; the app's own
+   *  when absent. */
+  owner?: string;
   /** Folders the process reads beyond its own: the packages a connector's
    *  entry resolves through a link in its folder. */
   readable?: string[];

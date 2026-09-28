@@ -346,6 +346,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       authority,
       log,
       provider,
+      fence,
       hostPath: connectorHostPath(),
       emit: (event) => bus.emit(event),
       registryChanged: (config) => market.connectorChanged(config),

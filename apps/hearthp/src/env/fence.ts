@@ -2,13 +2,14 @@
  * The fence: the core computes each fenced process's policy, a platform
  * sandbox enforces it, and an app never authors one. A policy is fixed
  * when its process starts: the folders it writes and reads, each given
- * by an owner (an app, one of its conversations, or the fence itself),
- * and the hosts it reaches. On macOS and Linux the folders belong to that
- * process alone. On Windows they are given to the one sandbox account and
- * kept for their owner until the owner is forgotten, so a fenced process
- * there reaches every folder a live owner was given. Every fenced process
- * reaches the network through the fence's own proxy, with a credential of
- * its own bound to its hosts; the credential ends with the process.
+ * by an owner (an app, one of its conversations, a connector, or the
+ * fence itself), and the hosts it reaches. On macOS and Linux the folders
+ * belong to that process alone. On Windows they are given to the one
+ * sandbox account and kept for their owner until the owner is forgotten,
+ * so a fenced process there reaches every folder a live owner was given.
+ * Every fenced process reaches the network through the fence's own proxy,
+ * with a credential of its own bound to its hosts; the credential ends
+ * with the process.
  *
  * What the person allowed on a violation card widens the policies of the
  * later processes of the same scope, a conversation's tree or an app
@@ -110,6 +111,9 @@ export interface RunPolicy {
 /** The owner an app's own folders are given by. */
 export const appOwner = (app: string): string => `app:${app}`;
 
+/** The owner a connector's own folders are given by. */
+export const connectorOwner = (connector: string): string => `connector:${connector}`;
+
 /** The owner one conversation's folders are given by, inside its app's. */
 export const conversationOwner = (app: string, session: string): string =>
   `${appOwner(app)}/session:${session}`;
@@ -139,11 +143,13 @@ interface Fenced {
   release(): Promise<void>;
 }
 
-/** How one fenced process starts: its words in logs, and what to say
- *  while it waits for its folders. */
+/** How one fenced process starts: its words in logs, what to say while
+ *  it waits for its folders, and variables it runs with beyond the
+ *  sandbox's own. */
 export interface WrapOptions {
   label: string;
   onWait?: (words: string) => void;
+  env?: Record<string, string>;
 }
 
 /** What a platform's sandbox does for the fence. */
@@ -452,7 +458,8 @@ export class Fence {
       }
       let above = dirname(p);
       while (!existsSync(above) && dirname(above) !== above) above = dirname(above);
-      create.add(above);
+      // A volume root is never given as a folder to create in.
+      if (dirname(above) !== above) create.add(above);
     }
     return { write, create: [...create], hosts: [...held.hosts] };
   }
@@ -481,6 +488,7 @@ export class Fence {
       wrapped = await this.sandbox.wrap(command, opts.cwd, policy, pass, {
         label: opts.label,
         ...(opts.onWait && { onWait: opts.onWait }),
+        ...(opts.env && { env: opts.env }),
       });
     } catch (e) {
       pass.close();
@@ -515,7 +523,7 @@ export class Fence {
     const lines: string[] = [];
     const floor = [this.options.dataRoot];
     const pathOf = (raw: string): string => {
-      const trimmed = fromPosix(raw.trim());
+      const trimmed = process.platform === 'win32' ? fromPosix(raw.trim()) : raw.trim();
       return !isAbsoluteLike(trimmed)
         ? resolve(cwd, trimmed)
         : trimmed.startsWith('/')
@@ -526,8 +534,11 @@ export class Fence {
       if (!raw.trim()) return;
       const path = pathOf(raw);
       if (isInsideAny(path, floor) || (!read && isInsideAny(path, own))) return;
-      (read ? reads : writes).add(path);
       lines.push(line);
+      // On Windows a write to a path Git Bash keeps outside the drives,
+      // such as /usr/bin, names no folder a card can allow.
+      if (!read && process.platform === 'win32' && path.startsWith('/')) return;
+      (read ? reads : writes).add(path);
     };
     for (const line of logged) {
       const path = line.match(/((?:[A-Za-z]:)?[\\/][^\s'"`]+)/);

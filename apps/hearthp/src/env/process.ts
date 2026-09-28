@@ -152,6 +152,7 @@ export class ProcessProvider implements EnvironmentProvider {
     const { fence, log } = this.options;
     const hostPath = spec.host ?? this.options.hostPath;
     const label = spec.label ?? `app:${spec.app}`;
+    const owner = spec.owner ?? appOwner(spec.app);
     await mkdir(spec.appDataDir, { recursive: true });
     const token = randomBytes(24).toString('hex');
     // The channel's name crosses as a plain word: the host composes the
@@ -267,7 +268,7 @@ export class ProcessProvider implements EnvironmentProvider {
           policy: {
             folders: [
               {
-                owner: appOwner(spec.app),
+                owner,
                 write: writable,
                 read: [dirname(process.execPath), ...readable],
               },
@@ -282,7 +283,16 @@ export class ProcessProvider implements EnvironmentProvider {
         await fenced.release();
         throw e;
       }
-      void launched.ended.then(() => fenced.release());
+      void launched.ended
+        .then(() => fenced.release())
+        .catch(
+          (e) =>
+            void log.write(
+              label,
+              'warn',
+              `the fence did not release the host: ${e instanceof Error ? e.message : String(e)}`,
+            ),
+        );
     } else {
       launched = await launchHost({ argv: plain, env: {} });
     }
@@ -309,7 +319,7 @@ export class ProcessProvider implements EnvironmentProvider {
         policy: {
           folders: [
             {
-              owner: appOwner(spec.app),
+              owner,
               write: [spec.appDataDir, ...own],
               read: [spec.appDir, ...spec.mounts.map((m) => m.path)],
             },
