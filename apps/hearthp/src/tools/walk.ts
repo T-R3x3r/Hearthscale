@@ -22,7 +22,7 @@ interface WalkResult {
 
 /** The caps: a walk answers a keystroke, so it stops at whichever comes
  *  first and says so. A tree this size is walked again at most once every
- *  15 seconds, unless the walk asks for the tree as it is now. */
+ *  15 seconds, unless the walk asks for the tree as it is on disk. */
 const MAX_ENTRIES = 20_000;
 const MAX_MS = 250;
 const CACHE_MS = 15_000;

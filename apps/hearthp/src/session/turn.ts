@@ -258,8 +258,8 @@ interface Pending {
   arguments: string;
   args: Record<string, unknown>;
   tool: CoreTool | null;
-  /** Why a call of a resumed turn never runs: its name no longer
-   *  resolves through the bridge. */
+  /** Why a call of a resumed turn never runs: the bridge refuses its
+   *  name. */
   refusal?: string;
   /** The ask the log holds open for the call, on a resumed turn. */
   ask?: Ask;
