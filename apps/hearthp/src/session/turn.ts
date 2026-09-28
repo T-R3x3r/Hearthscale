@@ -14,9 +14,9 @@
  * only read run concurrently with the reads next to them; a call that
  * changes something or reaches out runs on its own in call order, and a
  * batch whose writer touches a path another call touches runs one at a
- * time. Three calls in a row with one name and one
- * set of arguments are refused. A turn the log holds open after a restart
- * resumes at its batch when every dispatched call has a result.
+ * time. Three calls in a row with one name and one set of arguments are
+ * refused. A turn the log holds open after a restart resumes at its batch
+ * when every dispatched call has a result.
  */
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';

@@ -109,7 +109,7 @@ export class Budgets {
           if (l.spentRounds + l.reservedRounds + rounds > l.budget.rounds) wait = true;
         }
         if (l.budget.tokens !== undefined) {
-          // The request must leave room for its input and one output token.
+          // The request must fit its input and its longest reply.
           if (l.spentTokens + tokens > l.budget.tokens) return 'tokens';
           if (l.spentTokens + l.reservedTokens + tokens > l.budget.tokens) wait = true;
         }

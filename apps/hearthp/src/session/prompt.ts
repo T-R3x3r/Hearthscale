@@ -1,8 +1,8 @@
 /**
  * Prompt composition. The system string and the tool schemas are stable
- * between definition changes: built when a session adopts a definition, a
- * fold or a change of the agent's revision, its card, its window or its
- * roots, so a runtime's prefix cache holds across ordinary turns.
+ * between definition changes: built when a session adopts a definition or
+ * a change of the agent's revision, its card, its window or its roots, so
+ * a runtime's prefix cache holds across ordinary turns.
  * Everything that changes per turn goes into one turn block fenced on the
  * newest user message. Layers come in a fixed order, most stable first,
  * each under a ceiling measured by the shared estimator and cut with a

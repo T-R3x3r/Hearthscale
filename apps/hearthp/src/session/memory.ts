@@ -167,8 +167,8 @@ export class Memory {
     return { app, scope, path: join(this.rootsDir, app, scope) };
   }
 
-  /** Keeps the current version of a file about to change, and says which
-   *  store it is in. Nothing happens for a path outside every store. */
+  /** Keeps the current version of a file about to change. Nothing happens
+   *  for a path outside every store. */
   async keepPrevious(target: string): Promise<void> {
     const store = this.storeOf(target);
     if (!store) return;

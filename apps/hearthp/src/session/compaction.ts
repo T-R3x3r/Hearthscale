@@ -6,8 +6,8 @@
  * model as a one-line placeholder, and reads made obsolete by a later read
  * or write of the same path go the same way. Tier 2 folds: the span that
  * leaves the view is summarised by a model into fixed sections, updating
- * the previous summary, while the first message, pinned messages, recent
- * user messages and a tail stay verbatim. Both tiers are appended entries;
+ * the previous summary, while the first message, recent user messages
+ * and a tail stay verbatim. Both tiers are appended entries;
  * the log is never rewritten, and every projection is reproducible from
  * the entries alone.
  */

@@ -7,8 +7,8 @@
  * with a saved result projected and never re-run. A call that waits on
  * the agent's question has changed nothing, so it counts as not run yet:
  * its turn resumes and the question comes back under its id. A turn cut
- * mid-stream
- * ends `interrupted` with the text its last streamed part kept. A call
+ * mid-stream ends `interrupted` with the text its last streamed part
+ * kept. A call
  * made inside another call is never resumed, because the body that made
  * it is gone: a dispatched one settles `unknown` and a prepared one
  * `skipped`, beside the tree.

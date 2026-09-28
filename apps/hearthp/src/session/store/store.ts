@@ -591,12 +591,12 @@ export function pathTo(state: Loaded, leaf: string | null): Entry[] {
   return path.reverse();
 }
 
-/** `held` says a call of the open turn waits for a window to run its
- *  surface command. */
 /** A session as the log and the index know it; the routes add what the
  *  installed app and the models say about it. */
 export type SessionRecord = Omit<Session, 'agentName' | 'effective'>;
 
+/** `held` says a call of the open turn waits for a window to run its
+ *  surface command. */
 function toSession(row: SessionRow, reserved: number, held: boolean): SessionRecord {
   return {
     id: row.id,

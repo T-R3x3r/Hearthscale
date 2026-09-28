@@ -1,11 +1,12 @@
 /**
- * The content-addressed asset store: bytes under `<data>/assets/<xx>/<sha256>`,
- * fanned out by the hash's first two characters, and the authoritative
- * registry `<data>/assets.db` beside them, with one reference per owner. The core is the sole writer. Publication writes
- * bytes to a partial file, hashes while writing, fsyncs, renames into
- * place, and commits the row and the first reference in one transaction
- * before it answers. Cleanup runs at boot and after a release that leaves
- * zero references, serialised with publication. Missing bytes for a
+ * The content-addressed asset store: bytes under
+ * `<data>/assets/<xx>/<sha256>`, fanned out by the hash's first two
+ * characters, and the authoritative registry `<data>/assets.db` beside
+ * them, with one reference per owner. The core is the sole writer.
+ * Publication writes bytes to a partial file, hashes while writing,
+ * fsyncs, renames into place, and commits the row and the first reference
+ * in one transaction before it answers. Cleanup runs at boot and after
+ * every release, serialised with publication. Missing bytes for a
  * referenced asset are a storage error, never grounds for a sweep.
  */
 import { createHash, randomBytes } from 'node:crypto';

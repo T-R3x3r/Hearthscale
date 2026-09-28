@@ -1,14 +1,14 @@
 /**
  * Stage two of the Auto review: one completion on the utility card,
- * answering three orthogonal axes for an action the judge abstained on: a
- * shell command, a file the agent would change or read outside the silent
- * rules, or an act outside any conversation. The request carries the
- * verdict's JSON schema with thinking off, so a model that honours the
- * schema always answers one object. The reviewer sees the person's own
- * words first and the assistant's second, never tool results; only `user`
- * and `steer` entries count as authorisation, and the ids it read are
- * recorded. A reply that does not parse is no review at all; its head goes
- * to the log.
+ * answering a risk, an authorisation and a reason for an action the judge
+ * abstained on: a shell command, a file the agent would change or read
+ * outside the silent rules, or an act outside any conversation. The
+ * request carries the verdict's JSON schema with thinking off, so a model
+ * that honours the schema always answers one object. The reviewer sees
+ * the person's own words first and the assistant's second, never tool
+ * results; only `user` and `steer` entries count as authorisation, and the
+ * ids it read are recorded. A reply that does not parse is no review at
+ * all; its head goes to the log.
  */
 import type {
   CompletionDelta,
