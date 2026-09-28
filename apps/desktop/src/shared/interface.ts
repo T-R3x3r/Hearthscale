@@ -63,7 +63,6 @@ function manifestName(dir: string): string | null {
 export function listSets(dirs: string[]): string[] {
   const seen = new Set<string>();
   for (const dir of dirs) {
-    if (!dir) continue;
     let entries;
     try {
       entries = readdirSync(dir, { withFileTypes: true });
@@ -88,10 +87,10 @@ function setDir(
   kind: 'icons' | 'fonts',
 ): string | null {
   for (const dir of dirs) {
-    if (dir && manifestName(join(dir, folder))) return join(dir, folder);
+    if (manifestName(join(dir, folder))) return join(dir, folder);
   }
   for (const dir of themeDirs) {
-    if (dir && manifestName(join(dir, folder, kind))) return join(dir, folder, kind);
+    if (manifestName(join(dir, folder, kind))) return join(dir, folder, kind);
   }
   return null;
 }

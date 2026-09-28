@@ -21,7 +21,13 @@ import {
   Tip,
   TrashGlyph,
 } from '@hearthscale/ui';
-import { hex, parseHex, validColourwayName, type Hsl } from '../../../../../shared/colourway.ts';
+import {
+  colourwayFolder,
+  hex,
+  parseHex,
+  validColourwayName,
+  type Hsl,
+} from '../../../../../shared/colourway.ts';
 import { BUILT_IN, CHAT_SIZE, GLASS, UI_SIZE } from '../../../../../shared/palette.ts';
 import { client } from '../../../platform.ts';
 import {
@@ -366,8 +372,10 @@ export function AppearancePage() {
     return () => document.removeEventListener('mousedown', onPress);
   }, [drafting]);
   const complete = draft !== null && draft.light !== null && draft.dark !== null;
+  // The name's folder is the colourway's id, which no two themes share.
+  const taken = draft !== null && themes.some((t) => t.folder === colourwayFolder(draft.name));
   const saveDraft = () => {
-    if (!draft || !draft.light || !draft.dark || !validColourwayName(draft.name)) return;
+    if (!draft || !draft.light || !draft.dark || !validColourwayName(draft.name) || taken) return;
     const folder = window.hearthscale.saveColourway(
       draft.name.trim(),
       hex(draft.light),
@@ -566,7 +574,7 @@ export function AppearancePage() {
             </Button>
             <Button
               variant="primary"
-              disabled={!complete || !validColourwayName(draft.name)}
+              disabled={!complete || !validColourwayName(draft.name) || taken}
               onClick={saveDraft}
             >
               Save colourway
@@ -577,11 +585,12 @@ export function AppearancePage() {
             value={draft[draft.editing] ?? startAccent(draft.editing)}
             onChange={(accent) => setDraft({ ...draft, [draft.editing]: accent })}
           />
-          {(!validColourwayName(draft.name) || !complete) && (
+          {(!validColourwayName(draft.name) || taken || !complete) && (
             <span className="hs-colourway-error">
               {[
                 !validColourwayName(draft.name) &&
                   "A name is needed; its lowercase form becomes the folder's name.",
+                taken && 'A theme already uses this name; pick another.',
                 !complete &&
                   `Pick the ${draft.light ? 'dark' : 'light'} orb too, so both schemes have a colour.`,
               ]

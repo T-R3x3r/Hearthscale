@@ -1,6 +1,6 @@
 /**
  * The Server app, which holds `hearthd`, supervised as one state that
- * every listener hears on each change. The client probes the engine's
+ * its listener hears on each change. The client probes the engine's
  * loopback port from its first moment and keeps probing: an engine that
  * answers is attached to, owned by nobody, and watched, and when it goes
  * silent with "Start Server automatically" on the client starts its own;
@@ -104,7 +104,7 @@ async function lastLogLine(): Promise<string> {
 
 export class ServerApp {
   private state: ServerAppState = { kind: 'starting' };
-  private readonly listeners = new Set<(state: ServerAppState) => void>();
+  private listener: ((state: ServerAppState) => void) | null = null;
   private child: ChildProcess | null = null;
   /** Whether the owned Server's engine was asked to start and has not
    *  answered since. */
@@ -155,7 +155,7 @@ export class ServerApp {
 
   /** Hears every change of the state. */
   onChange(fn: (state: ServerAppState) => void): void {
-    this.listeners.add(fn);
+    this.listener = fn;
   }
 
   getAutomatic(): boolean {
@@ -239,7 +239,7 @@ export class ServerApp {
     if (JSON.stringify(state) === JSON.stringify(this.state)) return;
     this.state = state;
     console.log(`server app: ${state.kind}`);
-    for (const fn of this.listeners) fn(state);
+    this.listener?.(state);
   }
 
   /** Probes now: at once, or right after the probe in flight. */

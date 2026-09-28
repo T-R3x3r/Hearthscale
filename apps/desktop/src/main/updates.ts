@@ -104,16 +104,12 @@ function initial(currentVersion: string, packaged: boolean, auto: boolean): Upda
   };
 }
 
-/** A check keeps an offer the user has already seen: a routine poll that
- *  wiped a ready install would take the Restart button away mid-press. */
+/** A check keeps a ready install on offer: a routine poll that hid it
+ *  would take the Restart button away mid-press. */
 function onCheckStart(state: UpdateState, at: string): UpdateState {
-  return {
-    ...state,
-    status: 'checking',
-    checkedAt: at,
-    message: null,
-    percent: state.downloadedVersion ? 100 : null,
-  };
+  return state.downloadedVersion
+    ? { ...state, checkedAt: at, message: null }
+    : { ...state, status: 'checking', checkedAt: at, message: null, percent: null };
 }
 
 /** A network blip must not hide a download that is already on disk. */
@@ -174,9 +170,7 @@ function onDownloadComplete(
 }
 
 function onDownloadFailure(state: UpdateState, message: string): UpdateState {
-  return state.availableVersion
-    ? { ...state, status: 'available', percent: null, message }
-    : { ...state, status: 'error', percent: null, message };
+  return { ...state, status: 'available', percent: null, message };
 }
 
 function onInstallStart(state: UpdateState, running: number | null): UpdateState {
@@ -185,10 +179,6 @@ function onInstallStart(state: UpdateState, running: number | null): UpdateState
 
 function onDrainProgress(state: UpdateState, running: number): UpdateState {
   return { ...state, draining: running };
-}
-
-function onInstallFailure(state: UpdateState, message: string): UpdateState {
-  return { ...state, status: 'downloaded', draining: null, message };
 }
 
 function reason(e: unknown): string {
@@ -245,7 +235,7 @@ async function cached(info: UpdateInfo): Promise<boolean> {
 export interface UpdateHost {
   /** The window every transition is pushed to. */
   window: BrowserWindow;
-  /** The turns running now, or null when the platform does not say. */
+  /** The turns running now, or null when no attachment answers. */
   running(): Promise<number | null>;
   /** The one shutdown path. `onDraining` hears the count of turns still
    *  running as it falls; `after` runs once the drain and the teardown are
@@ -256,10 +246,12 @@ export interface UpdateHost {
 export class Updates {
   private state: UpdateState;
   private host: UpdateHost | null = null;
-  /** The three actions never interleave: an action that arrives while one
-   *  runs is ignored, and the renderer derives the single available
-   *  action from the status, so it never sends another. */
+  /** The three actions never interleave: an install waits for a check in
+   *  flight, any other action that arrives while one runs is ignored, and
+   *  the renderer derives the single available action from the status, so
+   *  it never sends another. */
   private busy: 'check' | 'download' | 'install' | null = null;
+  private checking: Promise<UpdateState> | null = null;
   private first: NodeJS.Timeout | null = null;
   private every: NodeJS.Timeout | null = null;
   private idle: NodeJS.Timeout | null = null;
@@ -397,9 +389,16 @@ export class Updates {
 
   /** Checks the feed; a version whose package the cache already holds is
    *  taken from the cache at once, with nothing to download. */
-  private async check(): Promise<UpdateState> {
-    if (this.state.status === 'disabled' || this.busy) return this.state;
+  private check(): Promise<UpdateState> {
+    if (this.state.status === 'disabled' || this.busy) return Promise.resolve(this.state);
     this.busy = 'check';
+    this.checking = this.runCheck().finally(() => {
+      this.checking = null;
+    });
+    return this.checking;
+  }
+
+  private async runCheck(): Promise<UpdateState> {
     this.push(onCheckStart(this.state, new Date().toISOString()));
     let found: UpdateInfo | null = null;
     try {
@@ -440,24 +439,21 @@ export class Updates {
     await this.download();
   }
 
+  /** Installs the ready download once a check in flight has ended. */
   private async install(): Promise<UpdateState> {
+    await this.checking;
     const host = this.host;
     if (!host || this.state.status !== 'downloaded' || this.busy) return this.state;
     this.busy = 'install';
     this.push(onInstallStart(this.state, await host.running()));
-    try {
-      await host.shutdown({
-        onDraining: (running) => this.push(onDrainProgress(this.state, running)),
-        // The installer replaces the tree this process runs from, so it
-        // starts only once every part of the process is down.
-        after: () => {
-          if (!handOver(true)) app.exit(0);
-        },
-      });
-    } catch (e) {
-      this.busy = null;
-      this.push(onInstallFailure(this.state, reason(e)));
-    }
+    await host.shutdown({
+      onDraining: (running) => this.push(onDrainProgress(this.state, running)),
+      // The installer replaces the tree this process runs from, so it
+      // starts only once every part of the process is down.
+      after: () => {
+        if (!handOver(true)) app.exit(0);
+      },
+    });
     return this.state;
   }
 

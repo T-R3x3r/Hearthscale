@@ -25,19 +25,11 @@ import type {
   UserPart,
 } from '@hearthscale/contract';
 import type { ViewPlacement, ViewTarget } from '@hearthscale/ui';
-import {
-  ClientError,
-  checkAnswer,
-  connect,
-  type ErrorCode,
-  type Transport,
-} from '@hearthscale/client';
-import type { StreamOpened } from '../main/daemon.ts';
+import { ClientError, checkAnswer, connect } from '@hearthscale/client';
+import type { StreamFrame } from '../main/daemon.ts';
 import { attacher } from '../shared/attach.ts';
+import { relayTransport } from '../shared/relay.ts';
 import { wearAppearance } from './appearance.ts';
-
-/** One frame of a streamed answer relayed from the main process. */
-type StreamFrame = { chunk: Uint8Array } | { end: true } | { error: string };
 
 const info = ipcRenderer.sendSync('hs:realm:info') as {
   app: { id: string; name: string; version: string };
@@ -49,67 +41,19 @@ wearAppearance('hs:realm:appearance', '.hs-realm');
 
 // ---- The client over the main process -----------------------------------
 
-const streams = new Map<
-  string,
-  { push(chunk: Uint8Array): void; end(): void; fail(reason: string): void }
->();
-ipcRenderer.on('hs:platform:stream', (_event, id: string, frame: StreamFrame) => {
-  const held = streams.get(id);
-  if (!held) return;
-  if ('chunk' in frame) held.push(frame.chunk);
-  else if ('end' in frame) held.end();
-  else held.fail(frame.error);
-});
-
-function stream(id: string): ReadableStream<Uint8Array> {
-  return new ReadableStream<Uint8Array>({
-    start(controller) {
-      streams.set(id, {
-        push: (chunk) => controller.enqueue(chunk),
-        end: () => {
-          streams.delete(id);
-          controller.close();
-        },
-        fail: (reason) => {
-          streams.delete(id);
-          controller.error(new Error(reason));
-        },
-      });
-    },
-    cancel() {
-      streams.delete(id);
-      ipcRenderer.send('hs:platform:stream-abort', id);
-    },
-  });
-}
-
-const transport: Transport = {
+const transport = relayTransport({
   request: (method, path, body) => ipcRenderer.invoke('hs:platform:request', method, path, body),
   upload: (path, bytes, mediaType) =>
     ipcRenderer.invoke('hs:platform:upload', path, bytes, mediaType),
-  async stream(method, path, body, signal) {
-    const id = crypto.randomUUID();
-    const readable = stream(id);
-    const opened = (await ipcRenderer.invoke(
-      'hs:platform:stream-open',
-      id,
-      method,
-      path,
-      body,
-    )) as StreamOpened;
-    if ('refused' in opened) {
-      streams.delete(id);
-      throw new ClientError(
-        opened.refused.code as ErrorCode,
-        opened.refused.message,
-        opened.refused.status,
-        {},
-      );
-    }
-    signal.addEventListener('abort', () => void readable.cancel().catch(() => {}), { once: true });
-    return readable;
+  streamOpen: (id, method, path, body) =>
+    ipcRenderer.invoke('hs:platform:stream-open', id, method, path, body),
+  streamAbort: (id) => ipcRenderer.send('hs:platform:stream-abort', id),
+  onStream: (fn) => {
+    const listener = (_event: unknown, id: string, frame: StreamFrame) => fn(id, frame);
+    ipcRenderer.on('hs:platform:stream', listener);
+    return () => ipcRenderer.off('hs:platform:stream', listener);
   },
-};
+});
 const client = connect({ transport });
 
 /** One event stream for the page, opened on the first listener; the
@@ -123,14 +67,8 @@ const follow = () => {
   if (following) return;
   following = true;
   void (async () => {
-    const controller = new AbortController();
-    let after = 0;
-    try {
-      after = (await client.hello()).seq;
-    } catch {
-      after = 0;
-    }
-    for await (const event of client.events(after, controller.signal)) {
+    // The daemon replays nothing on a realm's stream, whatever the cursor.
+    for await (const event of client.events(0, new AbortController().signal)) {
       for (const fn of streamHooks) fn(event);
       if (event.type === 'job.progress') {
         for (const fn of jobHooks) fn(event.job);
@@ -143,17 +81,18 @@ const follow = () => {
   })();
 };
 
-const mediaTypeOf = async (asset: string): Promise<string> => {
-  const id = crypto.randomUUID();
-  const opened = (await ipcRenderer.invoke(
-    'hs:platform:stream-open',
-    id,
-    'HEAD',
-    `/assets/${asset}`,
-  )) as StreamOpened;
-  if ('refused' in opened) throw new Error(opened.refused.message);
-  ipcRenderer.send('hs:platform:stream-abort', id);
-  return opened.mediaType ?? 'application/octet-stream';
+/** An asset's bytes and media type, fetched on this realm's token. */
+const assetOf = async (id: string): Promise<{ bytes: Uint8Array; mediaType: string }> => {
+  const opened = await transport.open(
+    'GET',
+    `/assets/${id}`,
+    undefined,
+    new AbortController().signal,
+  );
+  return {
+    bytes: new Uint8Array(await new Response(opened.body).arrayBuffer()),
+    mediaType: opened.mediaType ?? 'application/octet-stream',
+  };
 };
 
 const textParts = (text: string): UserPart[] => [{ kind: 'text', text }];
@@ -182,10 +121,7 @@ ipcRenderer.on('hs:realm:view-size', (_event, call: string, height: number) => {
 /** A picture of the chat, fetched on this realm's token and kept as a
  *  blob of this document. */
 const assetUrl = async (id: string): Promise<string> => {
-  const [bytes, mediaType] = await Promise.all([
-    client.assets.bytes(id, new AbortController().signal),
-    mediaTypeOf(id),
-  ]);
+  const { bytes, mediaType } = await assetOf(id);
   return URL.createObjectURL(new Blob([bytes as BlobPart], { type: mediaType }));
 };
 
@@ -343,14 +279,9 @@ contextBridge.exposeInMainWorld('hearthscale', {
   composer: { draft },
 
   invoke: async (method: string, params?: unknown): Promise<unknown> => {
-    const answer = await transport.request('POST', `/apps/${appId}/invoke`, {
-      method,
-      params: params ?? null,
-    });
-    if (answer.status >= 300) {
-      const body = answer.body as { message?: string } | null;
-      throw new Error(body?.message ?? `invoke answered HTTP ${answer.status}`);
-    }
+    const path = `/apps/${appId}/invoke`;
+    const answer = await transport.request('POST', path, { method, params: params ?? null });
+    checkAnswer(answer, path);
     return (answer.body as { value: unknown }).value;
   },
 
@@ -378,10 +309,7 @@ contextBridge.exposeInMainWorld('hearthscale', {
   },
 
   assets: {
-    get: async (id: string) => ({
-      bytes: await client.assets.bytes(id, new AbortController().signal),
-      mediaType: await mediaTypeOf(id),
-    }),
+    get: assetOf,
     put: async (bytes: Uint8Array, mediaType: string, name?: string) => {
       const path = `/assets${name ? `?name=${encodeURIComponent(name)}` : ''}`;
       const answer = await transport.upload(path, bytes, mediaType);
@@ -504,5 +432,3 @@ contextBridge.exposeInMainWorld('hearthscale', {
 // The shell answers with the appearance to wear before the page's module
 // has drawn anything.
 ipcRenderer.sendToHost('hs:realm:hello');
-
-export type { PlatformEvent };

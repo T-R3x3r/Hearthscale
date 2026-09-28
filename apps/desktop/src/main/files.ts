@@ -6,7 +6,7 @@
  */
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } from 'electron';
+import { app, dialog, ipcMain, nativeImage, shell, type BrowserWindow } from 'electron';
 import { mediaTypeOf, openingExtension } from '../shared/file-types.ts';
 import type { Daemon } from './daemon.ts';
 import { defaultAppOf } from './default-app.ts';
@@ -65,8 +65,7 @@ export function registerFiles(win: BrowserWindow, daemon: Daemon): void {
   // may ask for any of the files it attaches.
   const chosen = new WeakMap<Electron.WebContents, Set<string>>();
   ipcMain.handle('hs:pick-files', async (event) => {
-    const owner = BrowserWindow.fromWebContents(event.sender);
-    const picked = await dialog.showOpenDialog(owner ?? win, {
+    const picked = await dialog.showOpenDialog(win, {
       properties: ['openFile', 'multiSelections'],
     });
     if (picked.canceled) return [];

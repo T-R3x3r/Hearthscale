@@ -6,8 +6,8 @@
  * combination, or to null for a command the user unbound. A command absent
  * from the file uses its code default.
  */
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { readUtf8 } from './interface.ts';
 
 export type KeybindingOverrides = Record<string, string | null>;
 
@@ -17,8 +17,7 @@ export function keybindingsFile(sharedDir: string): string {
 
 export function readKeybindings(sharedDir: string): KeybindingOverrides {
   try {
-    const text = readFileSync(keybindingsFile(sharedDir), 'utf8');
-    const parsed: unknown = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+    const parsed: unknown = JSON.parse(readUtf8(keybindingsFile(sharedDir)));
     if (typeof parsed !== 'object' || parsed === null) return {};
     const out: KeybindingOverrides = {};
     for (const [id, combo] of Object.entries(parsed)) {

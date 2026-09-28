@@ -1,8 +1,7 @@
 /**
  * The install's one inference token, which the Server supervisor sends
- * when it probes the engine's port: the keychain where the OS has one,
- * and an owner-only file on the headless shape that has no Secret Service
- * to answer.
+ * when it probes the engine's port: the keychain on Windows and macOS,
+ * and an owner-only file on Linux.
  */
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
