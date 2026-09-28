@@ -1098,7 +1098,7 @@
 .hs-turn-preview {
   position: absolute;
   left: calc(100% + 6px);
-  transform: translateY(-50%);
+  translate: 0 -50%;
   width: 320px;
   padding: 11px 13px;
   background: var(--tipbg);
@@ -6521,7 +6521,7 @@ h5.hs-docs-heading,
 h6.hs-docs-heading {
   font-size: 1em;
 }
-.hs-docs-anchor {
+.hs-docs-prose a.hs-docs-anchor {
   display: inline-flex;
   align-items: center;
   margin-left: 8px;
@@ -6532,7 +6532,7 @@ h6.hs-docs-heading {
   transition: opacity var(--dur-fast) var(--ease);
 }
 .hs-docs-heading:hover .hs-docs-anchor,
-.hs-docs-anchor:focus-visible {
+.hs-docs-prose a.hs-docs-anchor:focus-visible {
   opacity: 1;
 }
 .hs-docs-image {
