@@ -4170,8 +4170,6 @@ span.hs-chip[data-tone]:hover {
   background: transparent;
 }
 
-/* The box a realm's chat keeps for a view the shell draws over it: the
-   frame's place in the transcript, painted by the host above. */
 /* A view over the inner window, its toolbar included: a bar naming it
    above the frame. The platform notice stays above it. */
 .hs-view-sheet {
@@ -9283,7 +9281,7 @@ a.hs-docs-card:hover {
   left: 0;
 }
 
-/* Settings: Connectors, Skills, Memory, Keybindings, Providers, Appearance. */
+/* Settings: Connectors, Skills, Keybindings, Providers. */
 
 /* A field as a row's value: one width on every settings page. */
 .hs-info-row > .hs-setting-value > .hs-input {
@@ -9359,9 +9357,8 @@ a.hs-docs-card:hover {
   color: var(--warn);
 }
 
-/* A provider's name behind its mark, a line of the add form, its button
-   at the width of its words, and a computer on the account the page
-   offers to add. */
+/* A provider's name behind its mark, and a computer on the account the
+   page offers to add. */
 .hs-provider-title {
   display: flex;
   align-items: center;

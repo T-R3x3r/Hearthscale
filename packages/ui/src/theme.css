@@ -303,11 +303,11 @@
     --scrim: rgba(0, 0, 0, 0.78);
     /* What lies under a walkthrough over the window: a blue-black veil. */
     --scrim-walk: rgba(4, 9, 18, 0.45);
-    /* What lies under a request floating over the window or files dragged
-       over the chat: the window itself, thinned. */
     /* The plate under a model publisher's picture, which is drawn for a
        white page. */
     --avatar-plate: #fff;
+    /* What lies under a request floating over the window or files dragged
+       over the chat: the window itself, thinned. */
     --scrim-soft: color-mix(in srgb, var(--win) 55%, transparent);
     /* The composer's chips, one soft tint per kind, mixed from the status
        hues so a colourway that recolours those recolours them. */
@@ -1261,7 +1261,7 @@
    * press never draws it; a surface that already casts a shadow keeps it
    * under the ring. The address field is absent because it answers focus with
    * its own `:focus-within` treatment, and `.hs-urlin` is the input inside it.
-   * The composer's textarea is absent because a text control matches
+   * The composer's editor is absent because a text control matches
    * `:focus-visible` on a click as well, and its caret already shows focus. */
   .hs-shell .hs-utilbtn:focus-visible,
   .hs-shell .hs-mitem:focus-visible,
