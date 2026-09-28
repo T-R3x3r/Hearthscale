@@ -6,7 +6,7 @@
  * a connector sign-in's loopback, the headless browser, the updates, the
  * quit, and the window's caption and zoom.
  */
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { contextBridge, ipcRenderer, webUtils, webFrame } from 'electron';
@@ -57,6 +57,13 @@ const fontDirs = [fontsDir, named('HEARTHSCALE_BUNDLED_FONTS_DIR')];
 const docsOrigin = named('HEARTHSCALE_DOCS_ORIGIN');
 
 const worn = (prefs: Appearance) => readWornAppearance(prefs, themeDirs, [iconsDir], fontDirs);
+
+/** Whether a colourway name's folder is taken: a theme holds it, or the
+ *  themes folder has a folder of that name, theme or not. */
+const colourwayTaken = (name: string): boolean => {
+  const folder = colourwayFolder(name);
+  return readTheme(themeDirs, folder) !== null || existsSync(join(themesDir, folder));
+};
 
 interface OverlayGeometry {
   getTitlebarAreaRect: () => DOMRect;
@@ -369,12 +376,13 @@ const bridge = {
   /** The user's fonts first, then the ones that ship with the app. */
   listFontSets: () => listSets(fontDirs),
   loadFontSet: (folder: string) => readFontSet(fontDirs, themeDirs, folder),
+  colourwayTaken,
   /** Writes a colourway folder from one accent per scheme: the same three
-   *  files a hand-authored one holds. Returns the folder name. A folder a
-   *  theme already holds is refused. */
+   *  files a hand-authored one holds. Returns the folder name. A taken
+   *  folder is refused. */
   saveColourway: (name: string, lightAccent: string, darkAccent: string): string => {
     const folder = colourwayFolder(name.trim());
-    if (readTheme(themeDirs, folder)) throw new Error(`a theme already holds the folder ${folder}`);
+    if (colourwayTaken(name)) throw new Error(`the folder ${folder} is taken`);
     const dir = join(themesDir, folder);
     const made = generateColourway(name.trim(), lightAccent, darkAccent);
     mkdirSync(dir, { recursive: true });

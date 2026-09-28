@@ -22,13 +22,7 @@ import {
   Tip,
   TrashGlyph,
 } from '@hearthscale/ui';
-import {
-  colourwayFolder,
-  hex,
-  parseHex,
-  validColourwayName,
-  type Hsl,
-} from '../../../../../shared/colourway.ts';
+import { hex, parseHex, validColourwayName, type Hsl } from '../../../../../shared/colourway.ts';
 import { BUILT_IN, CHAT_SIZE, GLASS, UI_SIZE } from '../../../../../shared/palette.ts';
 import {
   applyAppearance,
@@ -362,7 +356,7 @@ export function AppearancePage() {
   }, [drafting]);
   const complete = draft !== null && draft.light !== null && draft.dark !== null;
   // The name's folder is the colourway's id, which no two themes share.
-  const taken = draft !== null && themes.some((t) => t.folder === colourwayFolder(draft.name));
+  const taken = draft !== null && window.hearthscale.colourwayTaken(draft.name);
   const saveDraft = () => {
     if (!draft || !draft.light || !draft.dark || !validColourwayName(draft.name) || taken) return;
     const folder = window.hearthscale.saveColourway(
@@ -574,7 +568,7 @@ export function AppearancePage() {
               {[
                 !validColourwayName(draft.name) &&
                   "A name is needed; its lowercase form becomes the folder's name.",
-                taken && 'A theme already uses this name; pick another.',
+                taken && 'A theme or a folder already uses this name; pick another.',
                 !complete &&
                   `Pick the ${draft.light ? 'dark' : 'light'} orb too, so both schemes have a colour.`,
               ]
