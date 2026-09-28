@@ -3,7 +3,6 @@
  * nav row above it. The webview stays mounted per tab so navigation
  * history survives tab switches, and the element is registered with the
  * host under the tab's id so an agent's commands can drive the page.
- * @category Panel
  */
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -51,6 +50,23 @@ function hostOf(url: string): string {
   } catch {
     return url;
   }
+}
+
+/** This machine by name or address, with an optional port and path. */
+const LOOPBACK = /^(localhost|127(\.\d{1,3}){3}|\[::1\])(:\d+)?([/?#]|$)/i;
+/** A host with a port, with an optional path. */
+const HOST_PORT = /^[^/?#]+:\d+([/?#]|$)/;
+
+/** The page a typed line opens: an address with a scheme as typed, this
+ *  machine over `http:`, another host over `https:`, and any other text
+ *  as a search. */
+function addressOf(typed: string): string {
+  if (/^[a-z]+:\/\//i.test(typed)) return typed;
+  if (!typed.includes(' ')) {
+    if (LOOPBACK.test(typed)) return `http://${typed}`;
+    if (typed.includes('.') || HOST_PORT.test(typed)) return `https://${typed}`;
+  }
+  return `https://www.google.com/search?q=${encodeURIComponent(typed)}`;
 }
 
 function ZoomStep({ label, onClick }: { label: string; onClick: () => void }) {
@@ -183,11 +199,7 @@ export function BrowserTab({
   const go = () => {
     const raw = input.trim();
     if (!raw) return;
-    const url = /^[a-z]+:\/\//i.test(raw)
-      ? raw
-      : raw.includes('.') && !raw.includes(' ')
-        ? `https://${raw}`
-        : `https://www.google.com/search?q=${encodeURIComponent(raw)}`;
+    const url = addressOf(raw);
     if (webviewRef.current) {
       void webviewRef.current.loadURL(url).catch(() => {});
     } else {

@@ -3581,6 +3581,11 @@ span.hs-chip[data-tone]:hover {
   padding: 10px 10px 6px;
 }
 
+.hs-file-refusal {
+  flex: none;
+  padding: 0 16px 6px;
+}
+
 .hs-file-tree-scroll {
   flex: 1;
   min-height: 0;
