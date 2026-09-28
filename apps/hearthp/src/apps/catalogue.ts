@@ -418,9 +418,6 @@ export class AppCatalogue {
     this.emitGone(id, 'removed');
   }
 
-  /** Links a folder outside the apps folder as an app, enabled at once
-   *  with its facts accepted; the card that let it in was answered before
-   *  this is called. An installed app's id is never taken. */
   /** Why a folder cannot be dev-linked, or null when it can; checked
    *  before the person is asked, so no card asks about a folder that
    *  cannot link. */
@@ -440,6 +437,9 @@ export class AppCatalogue {
     }
   }
 
+  /** Links a folder outside the apps folder as an app, enabled at once
+   *  with its facts accepted; the card that let it in was answered before
+   *  this is called. An installed app's id is never taken. */
   async devLink(rawPath: string, by: PrincipalRef): Promise<AppRecord> {
     const refusal = await this.devRefusal(rawPath);
     if (refusal) throw new Error(refusal);

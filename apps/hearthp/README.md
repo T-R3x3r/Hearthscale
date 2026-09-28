@@ -49,7 +49,7 @@ src/
                (tool_search, tool_call); the helper tools live in session/
   capabilities/ the catalogue of what apps offer each other: app tools, views
                and skills, connector tools, and what Marketplace listings
-               promise; the search and the per-session describes
+               promise; the search, and the listing a turn's prefix carries
   harness/     the dispatcher: the one path of every tool call, from a turn,
                a tool body, a view, a window or a backend, with the call it
                runs under, the schemas, the consent, the records and the

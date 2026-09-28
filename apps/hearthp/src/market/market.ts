@@ -281,7 +281,9 @@ export class Market {
           }
           const kind = isPlugin(manifest) ? 'plugin' : 'app';
           if (kind !== entry.kind) {
-            throw new Error(`market.mismatch: the package is a ${kind}, listed as a ${entry.kind}`);
+            throw new Error(
+              `market.mismatch: the package is ${article(kind)}, listed as ${article(entry.kind)}`,
+            );
           }
         },
         () => this.options.stopForUpdate(id),
@@ -564,6 +566,11 @@ export class Market {
     this.saving = written.catch(() => undefined);
     return written;
   }
+}
+
+/** A package kind with its article: "an app", "a plugin". */
+function article(kind: 'app' | 'plugin'): string {
+  return kind === 'app' ? 'an app' : 'a plugin';
 }
 
 /** A full disk is one refusal, wherever the write was. */

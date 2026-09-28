@@ -8,8 +8,7 @@
  * offers the device authorization grant takes it instead: the card shows
  * the code and the address, and the daemon polls for the token. Tokens
  * live in the platform keychain under `connector:<id>/oauth` and are
- * refreshed at half their lifetime whenever the daemon runs. The relay
- * is also what an app's backend reaches through `oauth.login`.
+ * refreshed at half their lifetime whenever the daemon runs.
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { lookup } from 'node:dns/promises';

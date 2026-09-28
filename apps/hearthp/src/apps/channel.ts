@@ -5,7 +5,7 @@
  * `net.*` needs `outbound`, a write, an export, a run or a session write
  * needs `mutating`. Files are handles inside mounts; assets are ids owned
  * by the app; the relay carries every byte out; a sandboxed run raises a
- * violation card at Supervised and is refused at Auto and Full access.
+ * violation card at Supervised and is refused at every other level.
  */
 import { mkdir, readFile, readdir } from 'node:fs/promises';
 import { basename, isAbsolute, join, resolve } from 'node:path';

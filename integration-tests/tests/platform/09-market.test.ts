@@ -596,7 +596,7 @@ test('a package whose facts or kind differ from its listing is refused, and an a
       daemon.client.market.install('writer'),
       'refused',
       403,
-      'market.mismatch: the package is a app, listed as a plugin',
+      'market.mismatch: the package is an app, listed as a plugin',
     );
   } finally {
     catalogue.list(catalogue.listed.map((e) => (e.id === 'writer' ? entries.get('writer')! : e)));
