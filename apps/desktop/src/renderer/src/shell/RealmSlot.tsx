@@ -14,7 +14,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { PermissionLevel, RealmAppearance, RealmSlot as Slot } from '@hearthscale/contract';
 import { LevelMenu, type ViewMode, type ViewPlacement, type ViewTarget } from '@hearthscale/ui';
 import { VIEW_HOST_PARTITION, VIEW_HOST_URL } from '../../../shared/view-host.ts';
-import type { RealmRecord } from './records.ts';
+import type { RealmRecord, RealmRecords } from './records.ts';
 
 /** The webview element's own methods the shell drives. */
 interface Guest extends HTMLElement {
@@ -118,11 +118,7 @@ export function RealmSlot({
   onOpenView: (target: ViewTarget, mode: ViewMode) => void;
   /** A web address the page's chat links to. */
   onOpenLink: (url: string) => void;
-  /** Where the page's chat keeps its drafts and reading places. */
-  records: {
-    read(key: string): Promise<RealmRecord | null>;
-    write(key: string, record: RealmRecord): Promise<void>;
-  };
+  records: RealmRecords;
   /** The app's level in force, and why Auto cannot be chosen. */
   level: { inForce: PermissionLevel; autoUnavailable?: string } | null;
   onLevel: (level: Exclude<PermissionLevel, 'bypass'>) => void;
@@ -145,26 +141,9 @@ export function RealmSlot({
   /** The page's level mark, while the level menu is open on it. */
   const [levelAt, setLevelAt] = useState<Rect | null>(null);
   const [levelMark, setLevelMark] = useState<HTMLDivElement | null>(null);
-  const latest = useRef({
-    slot,
-    appearance,
-    onSession,
-    onOpenLink,
-    records,
-    level,
-    onAnchor,
-    answerText,
-  });
-  latest.current = {
-    slot,
-    appearance,
-    onSession,
-    onOpenLink,
-    records,
-    level,
-    onAnchor,
-    answerText,
-  };
+  const now = { slot, appearance, onSession, onOpenLink, records, level, onAnchor, answerText };
+  const latest = useRef(now);
+  latest.current = now;
 
   useEffect(() => {
     const guest = ref.current;

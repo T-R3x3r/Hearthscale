@@ -3,9 +3,19 @@
  * card, drawn in the window where the app's chat would be until the
  * person enables it.
  */
+import { useState } from 'react';
 import { isPlugin, type AppRecord } from '@hearthscale/contract';
-import { FactRow, SettingsButton, SettingsSection, factLines } from '@hearthscale/ui';
+import {
+  FactRow,
+  SettingsActions,
+  SettingsButton,
+  SettingsNote,
+  SettingsSection,
+  SettingsTitle,
+  factLines,
+} from '@hearthscale/ui';
 import { client } from '../platform.ts';
+import { problemWords } from './words.ts';
 
 const STATE: Record<AppRecord['state'], [string, 'ok' | 'mut' | 'warn' | 'bad']> = {
   enabled: ['Enabled', 'ok'],
@@ -26,12 +36,20 @@ export function EnableCard({
   apps: AppRecord[];
   onEnabled: () => void;
 }) {
+  const [problem, setProblem] = useState<string | null>(null);
   const [stateLabel, stateTone] = STATE[app.state];
   const lines = factLines(app.manifest, (id) => apps.find((a) => a.id === id)?.manifest.name ?? id);
+  const enable = () => {
+    setProblem(null);
+    void client.apps
+      .enable(app.id)
+      .then(onEnabled)
+      .catch((e: unknown) => setProblem(problemWords(e)));
+  };
   return (
     <div className="hs-scroll hs-settings-scroll">
       <div className="hs-settings-content">
-        <span className="hs-settings-title">{app.manifest.name}</span>
+        <SettingsTitle title={app.manifest.name} />
         <SettingsSection first>Information</SettingsSection>
         <FactRow label="Description" value={app.manifest.description} />
         <FactRow label="Kind" value={isPlugin(app.manifest) ? 'Plugin' : 'App'} />
@@ -57,14 +75,11 @@ export function EnableCard({
           }
         />
         {(app.state === 'found' || app.state === 'needs-review') && (
-          <div className="hs-setrow hs-settings-actions">
-            <SettingsButton
-              strong
-              label={`Enable ${app.manifest.name}`}
-              onClick={() => void client.apps.enable(app.id).then(onEnabled)}
-            />
-          </div>
+          <SettingsActions>
+            <SettingsButton strong label={`Enable ${app.manifest.name}`} onClick={enable} />
+          </SettingsActions>
         )}
+        {problem && <SettingsNote tone="bad">{problem}</SettingsNote>}
       </div>
     </div>
   );

@@ -293,6 +293,9 @@ export function Sidebar(props: SidebarProps) {
   const scrollFrame = useRef<number | null>(null);
   const onListScroll = () => {
     if (scrollFrame.current !== null) return;
+    // A block short enough to render whole draws the same rows at any
+    // scroll position.
+    if (![...rowsRef.current.values()].some((rows) => rows.length > WINDOWED)) return;
     scrollFrame.current = requestAnimationFrame(() => {
       scrollFrame.current = null;
       setScrollY(scrollRef.current?.scrollTop ?? 0);

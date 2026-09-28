@@ -2,14 +2,15 @@
  * The executor of surface commands: the window runs each command the
  * daemon sends it against the session's tab and answers once. A session
  * on screen with its tab in the panel drives the panel's own webview; a
- * tab the person has not asked to see, or a session off screen, drives a
- * hidden window in the main process on the same profile, so nothing
- * steals focus. Only what needs the page is a command; every piece of
- * page logic is a script the app sends.
+ * tab the person has not asked to see drives a hidden window in the main
+ * process on the same profile, so nothing steals focus. A shown tab whose
+ * session is off screen is driven through a new hidden window, which holds
+ * no page until the next navigation. Only what needs the page is a
+ * command; every piece of page logic is a script the app sends.
  */
 import { useEffect, useRef } from 'react';
 import type { PlatformEvent, SurfaceCommand, SurfaceResult } from '@hearthscale/contract';
-import type { DrivableWebview, PanelState, PanelTab } from '@hearthscale/ui';
+import type { DrivableWebview, PanelChange, PanelState, PanelTab } from '@hearthscale/ui';
 import { client } from '../platform.ts';
 
 /** Cap on what one script result feeds back into the context window. */
@@ -137,7 +138,7 @@ interface ExecutorBridge {
   subscribe(fn: (event: PlatformEvent) => void): () => void;
   selectedSession(): string | null;
   getPanel(sessionId: string): PanelState;
-  patchPanel(sessionId: string, patch: Partial<PanelState>): void;
+  patchPanel(sessionId: string, change: PanelChange): void;
 }
 
 /** Mounts the command loop for the window's lifetime. */
@@ -156,12 +157,10 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): void {
       void window.hearthscale.hbClose(sessionId);
     };
 
-    const patchTab = (sessionId: string, tabId: string, patch: Partial<PanelTab>) => {
-      const panel = b().getPanel(sessionId);
-      b().patchPanel(sessionId, {
+    const patchTab = (sessionId: string, tabId: string, patch: Partial<PanelTab>) =>
+      b().patchPanel(sessionId, (panel) => ({
         tabs: panel.tabs.map((t) => (t.id === tabId ? { ...t, ...patch } : t)),
-      });
-    };
+      }));
 
     /** What holds this session's driven page: the panel's visible webview
      *  when the session is on screen and the tab is shown, else the
