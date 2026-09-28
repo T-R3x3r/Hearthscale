@@ -118,19 +118,16 @@ export function DocsNav(props: {
 
 /** One chapter row: its name on one line, fading out where it runs past
  *  the row and sliding into view while the pointer rests on it, the way
- *  a session's title does; what may stand before it; and what may stand
- *  at its end. */
+ *  a session's title does; and what may stand at its end. */
 function Row({
   name,
   selected,
   onClick,
-  leading,
   trailing,
 }: {
   name: string;
   selected: boolean;
   onClick: () => void;
-  leading?: ReactNode;
   trailing?: ReactNode;
 }) {
   const text = useRef<HTMLSpanElement>(null);
@@ -146,7 +143,6 @@ function Row({
       }}
       onMouseLeave={() => setShift(0)}
     >
-      {leading && <span className="hs-nav-icon">{leading}</span>}
       <span
         ref={text}
         className={shift > 0 ? undefined : 'hs-stitle'}

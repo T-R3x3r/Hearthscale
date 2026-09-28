@@ -33,7 +33,7 @@ interface DocsHeading {
   depth: number;
 }
 
-export interface DocsPageEntry {
+interface DocsPageEntry {
   /** `app`, `app/start/install`, `cli` and so on. */
   slug: string;
   /** The page's address on the site, without the origin. */

@@ -144,11 +144,30 @@ function ModelRow({
 /** The card id a library row pulls under. */
 const cardOf = (model: CatalogModel): string => `${model.provider}/${model.id}`;
 
-/** The share of each file a download has, kept from the residency frames
- *  by card id. */
-function usePulls(): Record<string, number> {
+/** This computer's model library while `read` holds, and the share of
+ *  each file a download has, kept from the residency frames by card id.
+ *  A download's finish arrives on a residency frame, so every frame that
+ *  is not a download's reads the library again. */
+function useDeviceLibrary(read: boolean): {
+  library: ModelCatalog | null;
+  problem: string | null;
+  pulling: Record<string, number>;
+  retry: () => void;
+} {
   const subscribe = useContext(PlatformEvents);
+  const [library, setLibrary] = useState<ModelCatalog | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   const [pulling, setPulling] = useState<Record<string, number>>({});
+  const retry = useCallback(() => {
+    setProblem(null);
+    void client.models
+      .device()
+      .then(setLibrary)
+      .catch((e: unknown) => setProblem(engineWords(e)));
+  }, []);
+  useEffect(() => {
+    if (read) retry();
+  }, [read, retry]);
   useEffect(
     () =>
       subscribe((event) => {
@@ -160,10 +179,11 @@ function usePulls(): Record<string, number> {
           } else delete next[event.model];
           return next;
         });
+        if (read && event.state !== 'downloading') retry();
       }),
-    [subscribe],
+    [subscribe, read, retry],
   );
-  return pulling;
+  return { library, problem, pulling, retry };
 }
 
 /** A picture out of an app's own package, in the card's picture band. */
@@ -184,28 +204,17 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
   const intro = app.manifest.onboarding;
   const id = app.manifest.id;
   const [index, setIndex] = useState(0);
-  const [library, setLibrary] = useState<ModelCatalog | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const pulling = usePulls();
   const wanted = (intro?.cards ?? []).some((card) => card.download);
-
-  const readLibrary = useCallback(() => {
-    setProblem(null);
-    void client.models
-      .device()
-      .then(setLibrary)
-      .catch((e: unknown) => setProblem(engineWords(e)));
-  }, []);
-  useEffect(() => {
-    if (wanted) readLibrary();
-  }, [wanted, readLibrary]);
+  const { library, problem: libraryProblem, pulling, retry } = useDeviceLibrary(wanted);
+  const [pullProblem, setPullProblem] = useState<string | null>(null);
 
   if (!intro) return null;
 
   const download = (model: CatalogModel) => {
-    setProblem(null);
-    void client.models.pull(cardOf(model)).catch((e: unknown) => setProblem(engineWords(e)));
+    setPullProblem(null);
+    void client.models.pull(cardOf(model)).catch((e: unknown) => setPullProblem(engineWords(e)));
   };
+  const problem = pullProblem ?? libraryProblem;
 
   const cards: WalkthroughCard[] = intro.cards.map((card) => {
     const model = card.download
@@ -240,7 +249,15 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
                 value={null}
               />
             )}
-            {problem && <Retry message={problem} onRetry={readLibrary} />}
+            {problem && (
+              <Retry
+                message={problem}
+                onRetry={() => {
+                  setPullProblem(null);
+                  retry();
+                }}
+              />
+            )}
           </>
         ),
       }),
@@ -266,11 +283,12 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
   // Undefined until `hello` has answered; null where the daemon could not
   // be asked.
   const [sandbox, setSandbox] = useState<SandboxReport | null | undefined>(undefined);
-  const [account, setAccount] = useState<AccountState | null>(null);
+  // Undefined until the account has answered; null where it could not be
+  // read.
+  const [account, setAccount] = useState<AccountState | null | undefined>(undefined);
   /** The name on the linked account, once the directory has answered. */
   const [accountName, setAccountName] = useState<string | null>(null);
-  const [library, setLibrary] = useState<ModelCatalog | null>(null);
-  const [libraryProblem, setLibraryProblem] = useState<string | null>(null);
+  const { library, problem: libraryProblem, pulling, retry: readLibrary } = useDeviceLibrary(true);
   const [modelProblem, setModelProblem] = useState<string | null>(null);
   const [accountProblem, setAccountProblem] = useState<string | null>(null);
   /** The elevated sandbox step: whether its prompt is up, and what it
@@ -279,7 +297,6 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
   const [sandboxNote, setSandboxNote] = useState<string | null>(null);
   const [at, setAt] = useState<number | null>(null);
   const [showModels, setShowModels] = useState(false);
-  const pulling = usePulls();
 
   const readSandbox = useCallback(() => {
     void client
@@ -302,32 +319,13 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
     void client.account
       .state()
       .then(setAccount)
-      .catch(() => {});
-  }, []);
-  const readLibrary = useCallback(() => {
-    setLibraryProblem(null);
-    void client.models
-      .device()
-      .then(setLibrary)
-      .catch((e: unknown) => setLibraryProblem(engineWords(e)));
+      .catch(() => setAccount((held) => held ?? null));
   }, []);
 
   useEffect(() => {
     readSandbox();
     readAccount();
-    readLibrary();
-  }, [readSandbox, readAccount, readLibrary]);
-
-  // A download's finish arrives on the residency frame, so the library is
-  // read again when the frame that carries it lands.
-  const subscribe = useContext(PlatformEvents);
-  useEffect(
-    () =>
-      subscribe((event) => {
-        if (event.type === 'model.residency' && event.state !== 'downloading') readLibrary();
-      }),
-    [subscribe, readLibrary],
-  );
+  }, [readSandbox, readAccount]);
 
   const linked = account?.linked === true;
   useEffect(() => {
@@ -372,10 +370,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
     void client.models.pull(card).catch((e: unknown) => setModelProblem(engineWords(e)));
   };
 
-  /** Each card, and whether the product already holds what it offers. An
-   *  introduction card holds nothing and is never done, so a first run
-   *  opens on it. */
-  const steps: (WalkthroughCard & { done: boolean })[] = [];
+  const steps: WalkthroughCard[] = [];
 
   steps.push({
     image: <HeatmapPicture scale={0.83} />,
@@ -384,8 +379,6 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
     text: 'The simple way to run AI locally and privately.',
     rowLayout: 'grid',
     scrollable: false,
-    done: false,
-    nextLabel: 'Next',
     rows: [
       { icon: <MarketGlyph size={28} />, title: 'AI apps that get things done' },
       { icon: <NetworkGlyph size={28} />, title: 'Local or remote AI. No network setup.' },
@@ -411,8 +404,6 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
     ),
     rowLayout: 'open',
     scrollable: false,
-    done: false,
-    nextLabel: 'Next',
     rows: [
       {
         icon: <Mark width={26} height={20} mono />,
@@ -431,7 +422,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
     title: 'Link your computers.',
     text: 'Sign in and your computers will find each other.',
     rowLayout: 'open',
-    done: linked,
+    nextLabel: linked ? 'Next' : 'Skip',
     rows: [
       {
         icon: <NetworkGlyph size={24} />,
@@ -485,8 +476,6 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
     title: 'Privacy and security.',
     text: 'Hearthscale is built with privacy & security at its core.',
     rowLayout: 'open',
-    done: false,
-    nextLabel: 'Next',
     rows: [
       {
         icon: <LockClosedGlyph size={24} />,
@@ -559,7 +548,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
       text: modelsReady
         ? 'Your local models are ready.'
         : 'Finish downloading, or skip to use another Server.',
-      done: modelsReady,
+      nextLabel: modelsReady ? 'Next' : 'Skip',
       body: (
         <>
           {library === null && libraryProblem === null && (
@@ -596,7 +585,6 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
     text: 'A toolbox you can make into whatever you want.',
     rowLayout: 'open',
     scrollable: false,
-    done: false,
     rows: [
       {
         icon: <MarketGlyph size={24} />,
@@ -617,7 +605,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
   });
 
   const allRead =
-    sandbox !== undefined && account !== null && (library !== null || libraryProblem !== null);
+    sandbox !== undefined && account !== undefined && (library !== null || libraryProblem !== null);
   useEffect(() => {
     if (at !== null || !allRead) return;
     setShowModels(needsModels);
@@ -627,10 +615,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
   if (at === null) return null;
   return (
     <Walkthrough
-      cards={steps.map(({ done, ...card }) => ({
-        ...card,
-        nextLabel: card.nextLabel ?? (done ? 'Next' : 'Skip'),
-      }))}
+      cards={steps}
       // The picture band takes two fifths, so the client's card stands
       // taller than the plate a settings walkthrough draws.
       size={{ width: 520, height: 660 }}

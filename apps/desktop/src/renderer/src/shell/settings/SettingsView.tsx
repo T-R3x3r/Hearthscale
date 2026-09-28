@@ -4,12 +4,11 @@
  * column holding the page, or, while the search field has text, the
  * result list. Escape clears the search first and leaves the mode second.
  */
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AppRecord } from '@hearthscale/contract';
-import { GearGlyph, SettingsDocs, SideNarrowGlyph, SideWideGlyph, Tip } from '@hearthscale/ui';
+import { GearGlyph, ModeCrumbs, SettingsDocs, SettingsTitle, useEscape } from '@hearthscale/ui';
 import { rowDocs, type DocsTarget } from '../docs/targets.ts';
-import { bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
-import { client } from '../../platform.ts';
+import { plural } from '../words.ts';
 import {
   appOfPage,
   connectorOfPage,
@@ -40,12 +39,13 @@ export function SettingsView(props: {
   onAppsChanged: () => void;
   /** Opens the Marketplace on one entry. */
   onMarket: (id: string) => void;
-  /** A `data-row` to scroll to and flash once the page is up. */
-  reveal: string | null;
   /** The search results while the query has text; null otherwise. */
   hits: SettingsHit[] | null;
-  collapsed: boolean;
-  onToggleCollapsed: () => void;
+  /** The names the trail and the results show for pages with a name of
+   *  their own. */
+  names: PageNames;
+  /** The header's press that folds the sidebar. */
+  sidebarToggle: ReactNode;
   onPage: (page: string) => void;
   onQuery: (query: string) => void;
   onClose: () => void;
@@ -55,19 +55,7 @@ export function SettingsView(props: {
    *  onboarding. */
   onIntroduction: (app: string | null) => void;
 }) {
-  const keyOverrides = useKeybindingOverrides();
-  const sidebarCombo = bindingOf('sidebar.toggle', keyOverrides);
-  const latest = useRef(props);
-  latest.current = props;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (latest.current.query) latest.current.onQuery('');
-      else latest.current.onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  useEscape(() => (props.query ? props.onQuery('') : props.onClose()));
 
   // A hit lands on its row: once the page has rendered it, scroll there
   // and flash it. Rows that arrive with fetched data are waited for.
@@ -93,9 +81,6 @@ export function SettingsView(props: {
       shown?.classList.remove('hs-flash');
     };
   }, [flash]);
-  useEffect(() => {
-    if (props.reveal) setFlash(props.reveal);
-  }, [props.reveal]);
 
   // Each page starts at its top; the column is one element across pages.
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -109,37 +94,7 @@ export function SettingsView(props: {
     if (hit.id !== 'page') setFlash(hit.id);
   };
 
-  // The names of connectors and skills, read again on every page change,
-  // so a page opened after an install or a rename names it.
-  const [known, setKnown] = useState<Omit<PageNames, 'apps'>>({ connectors: [], skills: [] });
-  useEffect(() => {
-    void client.connectors
-      .list()
-      .then((list) =>
-        setKnown((k) => ({
-          ...k,
-          connectors: list.map((c) => ({ id: c.config.id, name: c.config.name })),
-        })),
-      )
-      .catch(() => {});
-    void client.skills
-      .list()
-      .then((index) =>
-        setKnown((k) => ({
-          ...k,
-          skills: index.skills.map((s) => ({
-            owner: s.app ?? 'user',
-            name: s.name,
-            title: s.title,
-          })),
-        })),
-      )
-      .catch(() => {});
-  }, [props.page]);
-  const names: PageNames = {
-    apps: props.apps.map((a) => ({ id: a.id, name: a.manifest.name })),
-    ...known,
-  };
+  const names = props.names;
   const docsOf = (row: string) => {
     const target = rowDocs(navPage(props.page), row);
     return target ? () => props.onDocs(target) : undefined;
@@ -149,11 +104,11 @@ export function SettingsView(props: {
   const appRecord = pageApp ? (props.apps.find((a) => a.id === pageApp) ?? null) : null;
   const body = props.hits ? (
     <>
-      <span className="hs-settings-title">Search</span>
+      <SettingsTitle title="Search" />
       <span className="hs-search-summary">
         {props.hits.length === 0
           ? `Nothing matches “${props.query.trim()}”.`
-          : `${props.hits.length} result${props.hits.length === 1 ? '' : 's'} for “${props.query.trim()}”`}
+          : `${plural(props.hits.length, 'result')} for “${props.query.trim()}”`}
       </span>
       {props.hits.map((hit) => (
         <div
@@ -175,7 +130,7 @@ export function SettingsView(props: {
       ))}
     </>
   ) : props.page === 'general' ? (
-    <GeneralPage onShowOnboarding={() => props.onIntroduction(null)} />
+    <GeneralPage apps={props.apps} onShowOnboarding={() => props.onIntroduction(null)} />
   ) : props.page === 'appearance' ? (
     <AppearancePage />
   ) : props.page === 'keys' ? (
@@ -183,7 +138,7 @@ export function SettingsView(props: {
   ) : props.page === 'providers' ? (
     <ProvidersPage />
   ) : props.page === 'permissions' ? (
-    <PermissionsPage reveal={flash} />
+    <PermissionsPage apps={props.apps} reveal={flash} />
   ) : props.page === 'connectors' || connectorOfPage(props.page) !== null ? (
     <ConnectorsPage
       apps={props.apps}
@@ -202,6 +157,7 @@ export function SettingsView(props: {
     <AppPage
       key={appRecord.id}
       app={appRecord}
+      apps={props.apps}
       onChanged={props.onAppsChanged}
       onRemoved={() => {
         props.onPage('permissions');
@@ -215,36 +171,16 @@ export function SettingsView(props: {
   return (
     <>
       <div className="hs-toolbar">
-        <span className="hs-tipwrap hs-hovmut hs-toolbar-button" onClick={props.onToggleCollapsed}>
-          {props.collapsed ? <SideNarrowGlyph size={16} /> : <SideWideGlyph size={16} />}
-          <Tip
-            style={{ top: 34, left: 0 }}
-            title="Toggle sidebar"
-            chip={sidebarCombo ? displayCombo(sidebarCombo) : undefined}
-          />
-        </span>
-        <span className="hs-hovbox hs-settings-home" onClick={() => props.onPage('general')}>
-          <span className="hs-settings-home-mark">
-            <GearGlyph size={17} />
-          </span>
-          <span className="hs-toolbar-label">Settings</span>
-        </span>
-        {crumbs.map((crumb, i) => (
-          <Fragment key={`${i}|${crumb.page}`}>
-            <span className="hs-breadcrumb-separator">/</span>
-            {i < crumbs.length - 1 ? (
-              <button
-                type="button"
-                className="hs-settings-crumb-link"
-                onClick={() => props.onPage(crumb.page)}
-              >
-                {crumb.name}
-              </button>
-            ) : (
-              <span className="hs-settings-crumb">{crumb.name}</span>
-            )}
-          </Fragment>
-        ))}
+        {props.sidebarToggle}
+        <ModeCrumbs
+          icon={<GearGlyph size={17} />}
+          label="Settings"
+          onHome={() => props.onPage('general')}
+          crumbs={crumbs.map((crumb) => ({
+            name: crumb.name,
+            onOpen: () => props.onPage(crumb.page),
+          }))}
+        />
       </div>
       <div ref={scrollRef} className="hs-scroll hs-settings-scroll">
         <div className="hs-settings-content">

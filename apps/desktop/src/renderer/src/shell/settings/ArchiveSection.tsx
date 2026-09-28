@@ -3,17 +3,21 @@
  * log, restored or deleted from here. Archiving or restoring one moves
  * the helper conversations it started with it.
  */
-import { useCallback, useContext, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@hearthscale/contract';
-import { Button, ListRow, SettingsCard, SettingsSection, TrashGlyph } from '@hearthscale/ui';
+import {
+  Button,
+  ListRow,
+  SettingsCard,
+  SettingsNote,
+  SettingsSection,
+  TrashGlyph,
+} from '@hearthscale/ui';
 import { client } from '../../platform.ts';
-import { PlatformEvents } from '../../events.ts';
-
-const shortDate = (iso: string) =>
-  new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+import { usePlatformEvent } from '../../events.ts';
+import { plural, problemWords, shortDate } from '../words.ts';
 
 export function ArchiveSection({ app }: { app: string }) {
-  const subscribe = useContext(PlatformEvents);
   const [rows, setRows] = useState<Session[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const refresh = useCallback(() => {
@@ -23,23 +27,17 @@ export function ArchiveSection({ app }: { app: string }) {
       .catch(() => {});
   }, [app]);
   useEffect(refresh, [refresh]);
-  useEffect(
-    () =>
-      subscribe((event) => {
-        if (event.type === 'session.changed' || event.type === 'session.deleted') refresh();
-      }),
-    [subscribe, refresh],
-  );
+  usePlatformEvent(['session.changed', 'session.deleted'], refresh);
   const act = (work: Promise<unknown>) => {
     setNotice(null);
-    void work.catch((e: unknown) => setNotice(e instanceof Error ? e.message : String(e)));
+    void work.catch((e: unknown) => setNotice(problemWords(e)));
   };
 
   return (
     <>
       <SettingsSection>Archived conversations</SettingsSection>
       <SettingsCard>
-        {rows.length === 0 && <span className="hs-settings-note">Nothing archived.</span>}
+        {rows.length === 0 && <SettingsNote>Nothing archived.</SettingsNote>}
         {rows.map((s) => (
           <ListRow
             key={s.id}
@@ -48,9 +46,7 @@ export function ArchiveSection({ app }: { app: string }) {
             sub={
               <span className="hs-archive-facts">
                 <span>{shortDate(s.updatedAt)}</span>
-                <span>
-                  {s.entries} {s.entries === 1 ? 'entry' : 'entries'}
-                </span>
+                <span>{plural(s.entries, 'entry', 'entries')}</span>
               </span>
             }
             actions={
@@ -69,7 +65,7 @@ export function ArchiveSection({ app }: { app: string }) {
             }
           />
         ))}
-        {notice && <span className="hs-settings-note hs-inkbad">{notice}</span>}
+        {notice && <SettingsNote tone="bad">{notice}</SettingsNote>}
       </SettingsCard>
     </>
   );

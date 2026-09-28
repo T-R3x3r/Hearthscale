@@ -9,6 +9,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { SHUTDOWN_MS } from '@hearthscale/contract';
 import { ShellConfirm, ShellWait } from '@hearthscale/ui';
+import { plural } from './words.ts';
 
 export interface Updates {
   state: UpdateState | null;
@@ -23,7 +24,7 @@ export interface Updates {
 
 /** Where an install's drain is, in words. */
 export function drainWords(running: number | null): string {
-  return running ? `Finishing ${running} turn${running === 1 ? '' : 's'}…` : 'Restarting…';
+  return running ? `Finishing ${plural(running, 'turn')}…` : 'Restarting…';
 }
 
 /** The release notes as plain text: the feed's HTML parsed inert, a line

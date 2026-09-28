@@ -49,10 +49,10 @@ export interface ShellApp {
  *  them, a slot between two rows of one list re-ranks them there. */
 export type DropTarget =
   | { kind: 'project'; id: string }
-  | { kind: 'app'; id: string }
+  | { kind: 'app' }
   | { kind: 'between'; project: string | null; above: string | null; below: string | null };
 
-export interface SidebarProps {
+interface SidebarProps {
   collapsed: boolean;
   /** Opens the Marketplace mode. */
   onMarketplace: () => void;
@@ -128,7 +128,7 @@ const WINDOWED = 60;
 const OVERSCAN = 15;
 
 type Row =
-  | { kind: 'new-project'; app: string }
+  | { kind: 'new-project' }
   | { kind: 'project'; project: ProjectRecord; open: boolean; count: number }
   | { kind: 'session'; session: Session; list: string | null }
   | { kind: 'helper'; session: Session; list: string | null };
@@ -253,7 +253,7 @@ export function Sidebar(props: SidebarProps) {
   const rowsOf = (app: ShellApp): Row[] => {
     if (!app.sessions) return [];
     const rows: Row[] = [];
-    if (props.creatingProject === app.id) rows.push({ kind: 'new-project', app: app.id });
+    if (props.creatingProject === app.id) rows.push({ kind: 'new-project' });
     const sessions = props.sessions.filter((s) => s.app === app.id && !s.spawnedBy);
     const push = (session: Session, list: string | null) => {
       rows.push({ kind: 'session', session, list });
@@ -293,6 +293,9 @@ export function Sidebar(props: SidebarProps) {
   const scrollFrame = useRef<number | null>(null);
   const onListScroll = () => {
     if (scrollFrame.current !== null) return;
+    // A block short enough to render whole draws the same rows at any
+    // scroll position.
+    if (![...rowsRef.current.values()].some((rows) => rows.length > WINDOWED)) return;
     scrollFrame.current = requestAnimationFrame(() => {
       scrollFrame.current = null;
       setScrollY(scrollRef.current?.scrollTop ?? 0);
@@ -359,7 +362,7 @@ export function Sidebar(props: SidebarProps) {
     if (drop.startsWith('project:')) {
       return { key: drop, target: { kind: 'project', id: drop.slice('project:'.length) } };
     }
-    if (drop.startsWith('app:')) return { key: drop, target: { kind: 'app', id: state.app } };
+    if (drop.startsWith('app:')) return { key: drop, target: { kind: 'app' } };
     const rowId = drop.slice('row:'.length);
     if (state.ids.includes(rowId)) return null;
     const rows = rowsRef.current.get(state.app) ?? [];
@@ -952,7 +955,7 @@ export function Sidebar(props: SidebarProps) {
                               ? renderHelper(row.session, row.list)
                               : row.kind === 'project'
                                 ? renderProject(row, p.id)
-                                : renderNewProject(row.app),
+                                : renderNewProject(p.id),
                         )}
                       {end < rows.length && (
                         <div className="hs-sidebar-spacer" style={{ height: total - tops[end]! }} />

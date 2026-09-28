@@ -461,3 +461,31 @@ export function SettingsButton({
     </button>
   );
 }
+
+/** A line of words on a settings page, in a card or on its own: what an
+ *  empty list holds, or with `tone="bad"` a request that failed, read out
+ *  as an alert. @category Settings */
+export function SettingsNote({
+  id,
+  tone,
+  children,
+}: {
+  id?: string;
+  tone?: 'bad';
+  children: ReactNode;
+}) {
+  return tone === 'bad' ? (
+    <p className="hs-settings-note hs-model-error" role="alert" data-row={id}>
+      {children}
+    </p>
+  ) : (
+    <div className="hs-settings-note" data-row={id}>
+      {children}
+    </div>
+  );
+}
+
+/** The presses of a settings card, in one row at its foot. @category Settings */
+export function SettingsActions({ children }: { children: ReactNode }) {
+  return <div className="hs-setrow hs-settings-actions">{children}</div>;
+}

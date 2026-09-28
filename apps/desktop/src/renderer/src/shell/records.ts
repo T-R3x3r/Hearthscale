@@ -14,7 +14,7 @@ const PREFIX = 'shell:mem:';
 const KEPT = 100;
 
 /** A composer's part of the record. */
-export interface ComposerRecord {
+interface ComposerRecord {
   draft: ChatDraft | null;
   shelf: ShelfItem[];
 }
@@ -99,12 +99,15 @@ export type RealmRecord = ChatRecord & ComposerRecord;
 
 const SESSION_ID = /^[0-9a-f-]{36}$/i;
 
-/** One app's realm chat records: `new` for its unsaved screen, else a
- *  conversation of that app, and nothing else the page names. */
-export function realmRecords(app: string): {
+/** Where a realm chat keeps its drafts and reading places, by key. */
+export interface RealmRecords {
   read(key: string): Promise<RealmRecord | null>;
   write(key: string, record: RealmRecord): Promise<void>;
-} {
+}
+
+/** One app's realm chat records: `new` for its unsaved screen, else a
+ *  conversation of that app, and nothing else the page names. */
+export function realmRecords(app: string): RealmRecords {
   const owned = new Map<string, Promise<boolean>>();
   const owns = (key: string) => {
     if (key === 'new') return Promise.resolve(true);

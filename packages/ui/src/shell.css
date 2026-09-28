@@ -4846,7 +4846,7 @@ span.hs-chip[data-tone]:hover {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--gap-stack);
   padding: 8px;
   border-radius: var(--r-mark);
   background: var(--card);
@@ -4874,6 +4874,27 @@ span.hs-chip[data-tone]:hover {
   color: var(--mut);
 }
 
+.hs-orb {
+  position: relative;
+  width: 66px;
+  height: 66px;
+  border-radius: var(--r-round);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.5),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.16),
+    0 2px 8px rgba(0, 0, 0, 0.18);
+  cursor: pointer;
+  flex: none;
+}
+.hs-orb[data-sel='true'] {
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.5),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.16),
+    0 0 0 5px var(--card),
+    0 0 0 7px var(--accent);
+  cursor: auto;
+}
+
 .hs-colourway-check,
 .hs-colourway-custom-check {
   position: absolute;
@@ -4890,15 +4911,9 @@ span.hs-chip[data-tone]:hover {
 }
 
 .hs-colourway-custom {
-  position: relative;
   display: grid;
   place-items: center;
-  width: 66px;
-  height: 66px;
-  border-radius: var(--r-round);
   box-shadow: var(--ring);
-  cursor: pointer;
-  flex: none;
 }
 
 .hs-colourway-custom-check {
@@ -5056,16 +5071,8 @@ span.hs-chip[data-tone]:hover {
   display: contents;
 }
 
-.hs-colourway-name-input {
+.hs-colourway-editor-toolbar > .hs-input {
   width: 200px;
-  height: var(--h-ctl);
-  padding: 0 10px;
-  border-radius: var(--r-row);
-  background: var(--hov);
-  border: var(--bw) solid var(--tipline);
-  outline: none;
-  font-size: var(--fs-row);
-  color: var(--text);
 }
 
 .hs-colourway-error {
@@ -6302,7 +6309,7 @@ span.hs-chip[data-tone]:hover {
   display: flex;
   justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--gap-stack);
   margin-top: 18px;
 }
 .hs-settings-card-header {

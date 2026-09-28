@@ -64,9 +64,8 @@ import {
   RestartGlyph,
   ShellConfirm,
   ShellTextSheet,
-  SideNarrowGlyph,
   shelfKey,
-  SideWideGlyph,
+  SidebarToggle,
   SuggestionDrawer,
   survives,
   textDraft,
@@ -108,6 +107,7 @@ import {
   dropRecord,
   readShellRecord,
   realmRecords,
+  type RealmRecords,
   writeComposer,
   writePanel,
 } from './records.ts';
@@ -153,6 +153,16 @@ function dropFrom(set: Set<string>, id: string): Set<string> {
 
 function sortSessions(list: Session[]): Session[] {
   return [...list].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.rank - a.rank);
+}
+
+/** The apps with a window, in the order drags left them; an app the order
+ *  has not met follows in the catalogue's order. */
+function windowApps(apps: AppRecord[], order: string[]): AppRecord[] {
+  const place = (id: string) => {
+    const at = order.indexOf(id);
+    return at === -1 ? order.length : at;
+  };
+  return apps.filter((a) => a.manifest.contributes?.main).sort((a, b) => place(a.id) - place(b.id));
 }
 
 /** The identity of an app's realm guest: a new daemon or a new version of
@@ -295,11 +305,6 @@ export function Shell() {
       return {};
     }
   });
-  const [menuProject, setMenuProject] = useState<string | null>(null);
-  /** The app whose row menu is open, and the app whose selection the
-   *  Move to menu files. */
-  const [menuApp, setMenuApp] = useState<string | null>(null);
-  const [menuMoveApp, setMenuMoveApp] = useState<string | null>(null);
   /** The app whose permissions are about to be revoked. */
   const [revoking, setRevoking] = useState<string | null>(null);
   const [renamingProject, setRenamingProject] = useState<string | null>(null);
@@ -309,14 +314,14 @@ export function Shell() {
   const [pendingProject, setPendingProject] = useState<string | null>(null);
   /** The project whose instructions sheet is open. */
   const [instructionsFor, setInstructionsFor] = useState<string | null>(null);
-  /** The app whose `+` opened the conversation-or-project choice. */
-  const [menuNewApp, setMenuNewApp] = useState<string | null>(null);
   const [selAppId, setSelAppId] = useState<string | null>(null);
   const [selSession, setSelSession] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
-  const [menuSession, setMenuSession] = useState<string | null>(null);
-  /** The file a Files tab row's menu is open on. */
-  const [menuFile, setMenuFile] = useState<string | null>(null);
+  /** What the open menu acts on, by the menu's key: a session, an app, a
+   *  project, a file of the Files tab, the app whose `+` opened the
+   *  conversation-or-project choice, or the app whose selection Move to
+   *  files. */
+  const [menuTarget, setMenuTarget] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [appOrder, setAppOrder] = useState<string[]>(() => {
     try {
@@ -340,20 +345,18 @@ export function Shell() {
   const [memory, setMemory] = useState<Record<string, SessionMemory>>({});
   const memoryRef = useRef(memory);
   memoryRef.current = memory;
-  const [settings, setSettings] = useState<{
-    page: string;
-    query: string;
-    reveal: string | null;
-  } | null>(null);
+  const [settings, setSettings] = useState<{ page: string; query: string } | null>(null);
   /** The documentation on screen, over whatever was there. */
   const [docs, setDocs] = useState<DocsTarget | null>(null);
   /** The Marketplace mode: the browse screen, or one entry's page. */
   const [market, setMarket] = useState<{ id: string | null } | null>(null);
   /** The catalogue entries agents proposed, by session, until one is
-   *  installed or let go, and what an accepted proposal's install says. */
+   *  installed or let go; the accepted ones still installing; and why an
+   *  accepted proposal's install failed. */
   const [suggestions, setSuggestions] = useState<Record<string, { entry: string; name: string }[]>>(
     {},
   );
+  const [installing, setInstalling] = useState<Set<string>>(() => new Set());
   const [suggestionNote, setSuggestionNote] = useState<Record<string, string>>({});
   const [docsQuery, setDocsQuery] = useState('');
   const [manifest, setManifest] = useState<DocsManifest | 'failed' | null>(null);
@@ -579,8 +582,8 @@ export function Shell() {
     return window.hearthscale.platform.onDaemon(setDaemon);
   }, []);
 
-  // Boot: sessions, projects, the app catalogue and the models. Brief
-  // retries cover the daemon still binding.
+  // Boot: sessions, projects, the app catalogue and the models, read again
+  // a few times while a read fails.
   useEffect(() => {
     void (async () => {
       for (let attempt = 0; ; attempt++) {
@@ -593,8 +596,8 @@ export function Shell() {
           await refreshLevels();
           await refreshProjects();
           setUnread((s) => new Set([...s].filter((id) => list.some((row) => row.id === id))));
-          // The first app with a chat window opens, on its first session.
-          const first = catalogue.find((a) => a.manifest.contributes?.main)?.id ?? null;
+          // The sidebar's first app opens, on its first session.
+          const first = windowApps(catalogue, appOrder)[0]?.id ?? null;
           setSelAppId(first);
           setOpenLists(first ? { [first]: true } : {});
           const own = list.filter((s) => s.app === first);
@@ -649,23 +652,18 @@ export function Shell() {
   // the apps; an app the order has not met follows in the catalogue's
   // order. An app that is not enabled yet still shows: its row opens the
   // enable card.
-  const shellApps: ShellApp[] = useMemo(() => {
-    const place = (id: string) => {
-      const at = appOrder.indexOf(id);
-      return at === -1 ? appOrder.length : at;
-    };
-    return apps
-      .filter((a) => a.manifest.contributes?.main)
-      .sort((a, b) => place(a.id) - place(b.id))
-      .map((a) => ({
+  const shellApps: ShellApp[] = useMemo(
+    () =>
+      windowApps(apps, appOrder).map((a) => ({
         id: a.id,
         name: a.manifest.contributes?.main?.title ?? a.manifest.name,
         logo: <AppMark app={a} size={18} />,
         sessions: a.manifest.agent !== undefined,
         projects: a.manifest.agent?.projects === true,
         bypass: levels?.apps[a.id] === 'bypass',
-      }));
-  }, [apps, appOrder, levels]);
+      })),
+    [apps, appOrder, levels],
+  );
 
   // The selection follows the catalogue: an app that arrives while none is
   // selected is selected, and one that leaves hands over to the first.
@@ -682,19 +680,18 @@ export function Shell() {
       clearTimeout(menuTimer.current);
       menuTimer.current = setTimeout(() => {
         setMenu(null);
-        setMenuSession(null);
-        setMenuProject(null);
-        setMenuApp(null);
-        setMenuMoveApp(null);
-        setMenuFile(null);
+        setMenuTarget(null);
       }, 140);
       return { ...m, closing: true };
     });
   }, []);
 
-  const openMenu = (key: string, e: ReactMouseEvent<HTMLElement>) => {
+  /** Opens the menu of one key on one target, or closes it when the same
+   *  menu is open. */
+  const openMenu = (key: string, target: string, e: ReactMouseEvent<HTMLElement>) => {
     e.stopPropagation();
     clearTimeout(menuTimer.current);
+    setMenuTarget(target);
     if (menu?.key === key && !menu.closing) {
       closeMenus();
       return;
@@ -702,13 +699,6 @@ export function Shell() {
     setMenu(anchorFrom(key, e));
   };
 
-  // Settings is a mode of the window: the sidebar becomes its nav and the
-  // body its pages. The gear reopens the page last visited.
-  const openSettings = (page?: string) => {
-    if (page) lastSettingsPage.current = page;
-    setMarket(null);
-    setSettings({ page: lastSettingsPage.current, query: '', reveal: null });
-  };
   const closeSettings = () => setSettings(null);
   // The documentation's chapters have no icons for a rail, so the mode
   // opens with the sidebar wide.
@@ -723,6 +713,20 @@ export function Shell() {
     setDocs(null);
     if (collapsedBeforeDocs.current !== null) setCollapsed(collapsedBeforeDocs.current);
     collapsedBeforeDocs.current = null;
+  };
+  /** Ends whichever mode is on screen; the documentation gives the rail
+   *  back as it found it. */
+  const leaveModes = () => {
+    closeDocs();
+    setSettings(null);
+    setMarket(null);
+  };
+  // Settings is a mode of the window: the sidebar becomes its nav and the
+  // body its pages. The gear reopens the page last visited.
+  const openSettings = (page?: string) => {
+    if (page) lastSettingsPage.current = page;
+    leaveModes();
+    setSettings({ page: lastSettingsPage.current, query: '' });
   };
   /** The account page when this computer is linked; else the link in
    *  flight, or a link started now. */
@@ -741,8 +745,7 @@ export function Shell() {
   // the ordinary sidebar standing and nothing in it marked: what was open
   // stays remembered, and picking any app or session there ends the mode.
   const openMarket = (id: string | null = null) => {
-    setDocs(null);
-    setSettings(null);
+    leaveModes();
     setMarket({ id });
   };
   const closeMarket = () => setMarket(null);
@@ -787,17 +790,12 @@ export function Shell() {
   }, [docs]);
   const setSettingsPage = (page: string) => {
     lastSettingsPage.current = page;
-    setSettings({ page, query: '', reveal: null });
+    setSettings({ page, query: '' });
   };
   const setSettingsQuery = (query: string) => setSettings((s) => (s ? { ...s, query } : s));
-  const appsForIndex = useMemo(
-    () =>
-      apps.map((a) => ({ id: a.id, name: a.manifest.name, description: a.manifest.description })),
-    [apps],
-  );
-  const settingsIndex = useSettingsIndex(settings !== null, appsForIndex, subscribeTurn);
+  const settingsIndex = useSettingsIndex(settings !== null, apps, subscribeTurn);
   const settingsHits = settings?.query.trim()
-    ? searchSettings(settingsIndex, settings.query)
+    ? searchSettings(settingsIndex.hits, settings.query)
     : null;
   const settingsPages = settingsHits ? new Set(settingsHits.map((h) => navPage(h.page))) : null;
 
@@ -895,17 +893,21 @@ export function Shell() {
   const panelState = mem.panel ?? PANEL_DEFAULT;
   const memKeyRef = useRef(memKey);
   memKeyRef.current = memKey;
-  /** Changes the panel of the conversation on screen, reading the panel
-   *  as it stands when the change applies, so changes made in one moment
-   *  all hold. */
-  const patchPanel = useCallback((change: PanelChange) => {
-    const key = memKeyRef.current;
+  /** Changes the panel of one conversation, reading the panel as it
+   *  stands when the change applies, so changes made in one moment all
+   *  hold. */
+  const patchPanelOf = useCallback((key: string, change: PanelChange) => {
     setMemory((m) => {
       const held = m[key]?.panel ?? PANEL_DEFAULT;
       const patch = typeof change === 'function' ? change(held) : change;
       return { ...m, [key]: { ...(m[key] ?? {}), panel: { ...held, ...patch } } };
     });
   }, []);
+  /** Changes the panel of the conversation on screen. */
+  const patchPanel = useCallback(
+    (change: PanelChange) => patchPanelOf(memKeyRef.current, change),
+    [patchPanelOf],
+  );
   const draftRef = useRef(setDraft);
   draftRef.current = setDraft;
   /** The view source, for the panel's tabs, once it is built below. */
@@ -955,24 +957,9 @@ export function Shell() {
     });
   };
   const scheme = useScheme();
-  const chatLive = useRef({
-    app: selAppId,
-    apps,
-    models,
-    scheme,
-    openLink,
-    showChanges,
-    openSettings,
-  });
-  chatLive.current = {
-    app: selAppId,
-    apps,
-    models,
-    scheme,
-    openLink,
-    showChanges,
-    openSettings,
-  };
+  const chatState = { app: selAppId, apps, models, scheme, openLink, showChanges, openSettings };
+  const chatLive = useRef(chatState);
+  chatLive.current = chatState;
   const openViewRef = useRef(openView);
   openViewRef.current = openView;
   const openViewStable = useCallback(
@@ -1015,10 +1002,17 @@ export function Shell() {
     const combo = bindingOf(command, keyOverrides);
     return combo ? displayCombo(combo) : undefined;
   };
+  const sidebarToggle = (
+    <SidebarToggle
+      collapsed={collapsed}
+      onToggle={() => setCollapsed((c) => !c)}
+      chip={keyChip('sidebar.toggle')}
+    />
+  );
 
   // A realm guest keeps its chat's records in this window and shows its
   // app's level, which only the window's menu changes.
-  const realmRecordsOf = useRef(new Map<string, ReturnType<typeof realmRecords>>());
+  const realmRecordsOf = useRef(new Map<string, RealmRecords>());
   const realmHost = (app: string) => {
     let records = realmRecordsOf.current.get(app);
     if (!records) {
@@ -1154,30 +1148,24 @@ export function Shell() {
     ],
   );
 
-  // A realm opens and closes tabs of its own panels in this window: a
-  // one-instance panel opens once, and a many-instance panel once per key
-  // or anew when the opening names no key.
-  const patchPanelRef = useRef(patchPanel);
-  patchPanelRef.current = patchPanel;
   // The window executes the daemon's surface commands for any app,
   // against the panel of the session each command names.
   useSurfaceExecutor({
     subscribe: subscribeTurn,
     selectedSession: () => selSessionRef.current,
     getPanel: (id) => memoryRef.current[id]?.panel ?? PANEL_DEFAULT,
-    patchPanel: (id, patch) =>
-      setMemory((m) => ({
-        ...m,
-        [id]: { ...(m[id] ?? {}), panel: { ...(m[id]?.panel ?? PANEL_DEFAULT), ...patch } },
-      })),
+    patchPanel: patchPanelOf,
   });
+  // A realm opens and closes tabs of its own panels in this window: a
+  // one-instance panel opens once, and a many-instance panel once per key
+  // or anew when the opening names no key.
   useEffect(
     () =>
       window.hearthscale.realm.onPanel((request) => {
         // Only a panel this window offers opens in it.
         const declared = appPanels.find((p) => p.app === request.app && p.id === request.id);
         if (request.action !== 'close' && !declared) return;
-        patchPanelRef.current((state): Partial<PanelState> => {
+        patchPanel((state): Partial<PanelState> => {
           if (request.action === 'close') {
             const found = state.tabs.find(
               (t) =>
@@ -1225,7 +1213,7 @@ export function Shell() {
           };
         });
       }),
-    [appPanels],
+    [appPanels, patchPanel],
   );
 
   const commandRef = useRef<(command: string) => boolean>(() => false);
@@ -1300,8 +1288,7 @@ export function Shell() {
       id ? (models.cards.find((c) => c.id === id) ?? null) : null;
     return [...kinds].map((kind) => {
       const own = models.appEffective[selApp.id]?.[kind];
-      const chosen: EffectiveModel | undefined =
-        kind === agentKind && session ? session.effective : kind === agentKind ? effective : own;
+      const chosen: EffectiveModel | undefined = kind === agentKind ? effective : own;
       const card = cardOf(chosen?.card);
       return {
         kind,
@@ -1320,7 +1307,7 @@ export function Shell() {
         cards: (own?.candidates ?? []).flatMap((id) => cardOf(id) ?? []),
       };
     });
-  }, [selApp, models, session, effective]);
+  }, [selApp, models, effective]);
   const pickModel = (kind: ModelKind, card: string | null) => {
     const agentKind = selApp?.manifest.agent?.model.kind;
     if (kind === agentKind && selSession) {
@@ -1345,11 +1332,14 @@ export function Shell() {
     (showChat || showOwn) &&
     (corePanels.length > 0 || appPanels.length > 0 || panelState.tabs.length > 0);
   const togglePanel = () => patchPanel((panel) => ({ open: !panel.open }));
-  /** Runs a bound command; answers whether it applied. A core panel's
-   *  command applies to an app that declares that panel. */
+  const inMode = !docs && !market && !settings;
+  /** Runs a bound command; answers whether it applied. A panel's command
+   *  applies while no mode covers the window, and a core panel's to an
+   *  app that declares that panel. */
   const runCommand = (command: string): boolean => {
+    const panelShown = inMode && hasPanel;
     const core = (kind: 'browser' | 'files' | 'terminal', title: string) => {
-      if (!hasPanel || !corePanels.includes(kind)) return false;
+      if (!panelShown || !corePanels.includes(kind)) return false;
       openTab({ id: newTabId(), kind, title });
       return true;
     };
@@ -1361,7 +1351,7 @@ export function Shell() {
         setCollapsed((c) => !c);
         return true;
       case 'panel.toggle':
-        if (!hasPanel) return false;
+        if (!panelShown) return false;
         togglePanel();
         return true;
       case 'tab.new':
@@ -1419,6 +1409,7 @@ export function Shell() {
   const openSession = (id: string) => {
     const known = sessions.find((x) => x.id === id);
     const show = (summary: Session) => {
+      leaveModes();
       setSelSession(id);
       setUnread((set) => dropFrom(set, id));
       setSelAppId(summary.app);
@@ -1578,7 +1569,7 @@ export function Shell() {
 
   const openApp = (appId: string) => {
     closeMenus();
-    setMarket(null);
+    leaveModes();
     setSelAppId(appId);
     setPendingProject(null);
     setOpenLists((m) => ({ ...m, [appId]: true }));
@@ -1590,7 +1581,7 @@ export function Shell() {
   // Starting a session is an intent, not a record: nothing is written
   // until the first message, so an abandoned one leaves no trace.
   const newSession = (appId: string, project: string | null = null) => {
-    setMarket(null);
+    leaveModes();
     setSelAppId(appId);
     setSelSession(null);
     setPendingProject(project);
@@ -1603,6 +1594,7 @@ export function Shell() {
     const forked = await client.sessions.fork(id).catch(() => null);
     if (!forked) return;
     await refreshSessions();
+    leaveModes();
     setSelSession(forked.id);
     selectOnly(forked.id);
   };
@@ -1616,8 +1608,6 @@ export function Shell() {
   openPrompt.current = (text, named) => {
     const app = named ?? selAppId ?? shellApps[0]?.id;
     if (!app) return;
-    setDocs(null);
-    setSettings(null);
     newSession(app);
     const key = `new:${app}`;
     setMemory((m) => ({
@@ -1644,7 +1634,8 @@ export function Shell() {
   /** Accepting a proposal installs the entry; an installed app opens on
    *  its enable card, a plugin on its settings page. */
   const acceptSuggestion = async (entry: string) => {
-    setSuggestionNote((m) => ({ ...m, [entry]: 'Installing…' }));
+    setInstalling((set) => new Set(set).add(entry));
+    setSuggestionNote((m) => dropKey(m, entry));
     try {
       await client.market.install(entry, [], false);
       const list = await client.apps.list();
@@ -1653,10 +1644,10 @@ export function Shell() {
       if (installed?.manifest.contributes?.main) openApp(entry);
       else if (installed) openSettings(appPage(entry));
       dropSuggestion(entry);
-      setSuggestionNote((m) => dropKey(m, entry));
     } catch (e) {
-      setSuggestionNote((m) => ({ ...m, [entry]: e instanceof Error ? e.message : String(e) }));
+      setSuggestionNote((m) => ({ ...m, [entry]: problemWords(e) }));
     }
+    setInstalling((set) => dropFrom(set, entry));
   };
   useEffect(
     () =>
@@ -1838,7 +1829,6 @@ export function Shell() {
   // belongs to, directly or through a helper; on an own app's page, it
   // docks where the page placed its composer; every other one floats over
   // the inner window.
-  const inMode = !docs && !market && !settings;
   const shownHere = (ask: Ask) =>
     inMode &&
     selSession !== null &&
@@ -1900,9 +1890,8 @@ export function Shell() {
           <SuggestionDrawer
             key={s.entry}
             name={s.name}
-            busy={suggestionNote[s.entry] === 'Installing…'}
-            {...(suggestionNote[s.entry] !== undefined &&
-              suggestionNote[s.entry] !== 'Installing…' && { note: suggestionNote[s.entry] })}
+            busy={installing.has(s.entry)}
+            {...(suggestionNote[s.entry] !== undefined && { note: suggestionNote[s.entry] })}
             onInstall={() => void acceptSuggestion(s.entry)}
             onDismiss={() => dropSuggestion(s.entry)}
           />
@@ -1916,7 +1905,7 @@ export function Shell() {
   selSessionRef.current = selSession;
 
   return (
-    <>
+    <PlatformEvents.Provider value={subscribeTurn}>
       <div
         className="hs-shell-frame"
         data-collapsed={collapsed ? 'true' : 'false'}
@@ -1934,11 +1923,7 @@ export function Shell() {
           onHelp={() => openDocs(market ? marketHelp() : helpTarget(settings?.page ?? null))}
           onProfile={() => void openAccount()}
           settingsOpen={settings !== null}
-          onSettings={() => {
-            setDocs(null);
-            if (settings) closeSettings();
-            else openSettings();
-          }}
+          onSettings={() => (settings ? leaveModes() : openSettings())}
         />
 
         <div className="hs-frame-body">
@@ -1979,10 +1964,7 @@ export function Shell() {
                 onDragging={setSdrag}
                 onDrop={(ids, target) => void dropSessions(ids, target)}
                 onReorderApps={setAppOrder}
-                onSelectionMove={(id, e) => {
-                  setMenuMoveApp(id);
-                  openMenu('move', e);
-                }}
+                onSelectionMove={(id, e) => openMenu('move', id, e)}
                 onSelectionArchive={archiveSelection}
                 onSelectionDelete={() => setDeleting(selectedIds())}
                 running={running}
@@ -1991,38 +1973,26 @@ export function Shell() {
                 renaming={renaming}
                 onRename={(id, title) => {
                   setRenaming(null);
-                  if (title.trim()) void client.sessions.patch(id, { title: title.trim() });
+                  void client.sessions.patch(id, { title });
                 }}
                 onRenameCancel={() => setRenaming(null)}
                 onPin={(id, pinned) => void client.sessions.patch(id, { pinned })}
                 selectedApp={market ? null : selAppId}
                 openLists={openLists}
-                menuApp={menuApp}
-                menuSession={menuSession}
+                menuApp={menu?.key === 'app' ? menuTarget : null}
+                menuSession={menu?.key === 'session' ? menuTarget : null}
                 onToggleList={(id) => setOpenLists((m) => ({ ...m, [id]: !(m[id] ?? false) }))}
                 onOpenApp={openApp}
-                onAppMenu={(id, e) => {
-                  setMenuApp(id);
-                  openMenu('app', e);
-                }}
+                onAppMenu={(id, e) => openMenu('app', id, e)}
                 onNewSession={newSession}
-                onNewChoice={(id, e) => {
-                  setMenuNewApp(id);
-                  openMenu('new', e);
-                }}
-                onSessionMenu={(id, e) => {
-                  setMenuSession(id);
-                  openMenu('session', e);
-                }}
+                onNewChoice={(id, e) => openMenu('new', id, e)}
+                onSessionMenu={(id, e) => openMenu('session', id, e)}
                 projects={projects}
                 openProjects={openProjects}
                 onProjectClick={clickProject}
                 onOpenProject={(id) => setOpenProjects((m) => ({ ...m, [id]: true }))}
-                menuProject={menuProject}
-                onProjectMenu={(id, e) => {
-                  setMenuProject(id);
-                  openMenu('project', e);
-                }}
+                menuProject={menu?.key === 'project' ? menuTarget : null}
+                onProjectMenu={(id, e) => openMenu('project', id, e)}
                 renamingProject={renamingProject}
                 onRenameProject={(id, name) => {
                   setRenamingProject(null);
@@ -2042,282 +2012,255 @@ export function Shell() {
             )}
           </div>
 
-          <PlatformEvents.Provider value={subscribeTurn}>
-            <div className="hs-window-wrap">
-              <div className="hs-window">
-                {daemon?.kind === 'stopped' && (
-                  <div className="hs-window-notice" role="alert">
-                    <Card variant="gate">
-                      <span className="hs-window-notice-text">{daemon.reason}</span>
-                      <Button
-                        variant="primary"
-                        icon={<RestartGlyph size={14} />}
-                        disabled={restarting}
-                        onClick={() => {
-                          setRestarting(true);
-                          void window.hearthscale.platform
-                            .restartDaemon()
-                            .finally(() => setRestarting(false));
-                        }}
+          <div className="hs-window-wrap">
+            <div className="hs-window">
+              {daemon?.kind === 'stopped' && (
+                <div className="hs-window-notice" role="alert">
+                  <Card variant="gate">
+                    <span className="hs-window-notice-text">{daemon.reason}</span>
+                    <Button
+                      variant="primary"
+                      icon={<RestartGlyph size={14} />}
+                      disabled={restarting}
+                      onClick={() => {
+                        setRestarting(true);
+                        void window.hearthscale.platform
+                          .restartDaemon()
+                          .finally(() => setRestarting(false));
+                      }}
+                    >
+                      {restarting ? 'Restarting…' : 'Restart'}
+                    </Button>
+                  </Card>
+                </div>
+              )}
+              {floatingAsks.length > 0 && (
+                <div className="hs-ask-float">{askPanel(floatingAsks, 'floating')}</div>
+              )}
+              {sheetView && (
+                <ViewSheet
+                  target={sheetView.target}
+                  source={views}
+                  title={sheetView.title}
+                  onClose={closeSheet}
+                />
+              )}
+              {docs ? (
+                <DocsView
+                  manifest={manifest}
+                  onRetry={readManifest}
+                  slug={docs.slug}
+                  hash={docs.hash}
+                  sidebarToggle={sidebarToggle}
+                  onPage={(slug, hash) => setDocs({ slug, hash })}
+                  onExternal={(url) => void window.hearthscale.openExternal(url)}
+                  askIn={askIn}
+                  onAsk={(app, text) => openPrompt.current(text, app)}
+                  onClose={closeDocs}
+                />
+              ) : market ? (
+                <MarketView
+                  apps={apps}
+                  openId={market.id}
+                  onOpen={(id) => setMarket({ id })}
+                  sidebarToggle={sidebarToggle}
+                  onExternal={(url) => void window.hearthscale.openExternal(url)}
+                  onSettings={(page) => openSettings(page)}
+                  onClose={closeMarket}
+                />
+              ) : settings ? (
+                <SettingsView
+                  page={settings.page}
+                  query={settings.query}
+                  apps={apps}
+                  onAppsChanged={() => void refreshApps()}
+                  onMarket={(id) => openMarket(id)}
+                  hits={settingsHits}
+                  names={settingsIndex.names}
+                  sidebarToggle={sidebarToggle}
+                  onPage={setSettingsPage}
+                  onQuery={setSettingsQuery}
+                  onClose={closeSettings}
+                  onDocs={openDocs}
+                  onIntroduction={(app) => {
+                    closeSettings();
+                    setWalk({ app });
+                  }}
+                />
+              ) : (
+                <>
+                  <div className="hs-toolbar">
+                    {sidebarToggle}
+
+                    {selApp && (
+                      <span
+                        className={[showChat ? 'hs-tipwrap hs-hovbox' : undefined, 'hs-app-picker']
+                          .filter(Boolean)
+                          .join(' ')}
+                        onClick={showChat ? () => newSession(selApp.id) : undefined}
+                        style={{ cursor: showChat ? 'pointer' : undefined }}
                       >
-                        {restarting ? 'Restarting…' : 'Restart'}
-                      </Button>
-                    </Card>
-                  </div>
-                )}
-                {floatingAsks.length > 0 && (
-                  <div className="hs-ask-float">{askPanel(floatingAsks, 'floating')}</div>
-                )}
-                {sheetView && (
-                  <ViewSheet
-                    target={sheetView.target}
-                    source={views}
-                    title={sheetView.title}
-                    onClose={closeSheet}
-                  />
-                )}
-                {docs ? (
-                  <DocsView
-                    manifest={manifest}
-                    onRetry={readManifest}
-                    slug={docs.slug}
-                    hash={docs.hash}
-                    collapsed={collapsed}
-                    onToggleCollapsed={() => setCollapsed((c) => !c)}
-                    onPage={(slug, hash) => setDocs({ slug, hash })}
-                    onExternal={(url) => void window.hearthscale.openExternal(url)}
-                    askIn={askIn}
-                    onAsk={(app, text) => openPrompt.current(text, app)}
-                    onClose={closeDocs}
-                  />
-                ) : market ? (
-                  <MarketView
-                    apps={apps}
-                    openId={market.id}
-                    onOpen={(id) => setMarket({ id })}
-                    collapsed={collapsed}
-                    onToggleCollapsed={() => setCollapsed((c) => !c)}
-                    onExternal={(url) => void window.hearthscale.openExternal(url)}
-                    onSettings={(page) => openSettings(page)}
-                    onClose={closeMarket}
-                  />
-                ) : settings ? (
-                  <SettingsView
-                    page={settings.page}
-                    query={settings.query}
-                    apps={apps}
-                    onAppsChanged={() => void refreshApps()}
-                    onMarket={(id) => openMarket(id)}
-                    reveal={settings.reveal}
-                    hits={settingsHits}
-                    collapsed={collapsed}
-                    onToggleCollapsed={() => setCollapsed((c) => !c)}
-                    onPage={setSettingsPage}
-                    onQuery={setSettingsQuery}
-                    onClose={closeSettings}
-                    onDocs={openDocs}
-                    onIntroduction={(app) => {
-                      closeSettings();
-                      setWalk({ app });
-                    }}
-                  />
-                ) : (
-                  <>
-                    <div className="hs-toolbar">
+                        <span className="hs-toolbar-mark">
+                          <AppMark app={selApp} size={18} />
+                        </span>
+                        <span className="hs-toolbar-label">{appName}</span>
+                        {showChat && <Tip style={{ top: 34, left: 0 }} title="New session" />}
+                      </span>
+                    )}
+                    {selAppId && session && (
+                      <>
+                        <span className="hs-breadcrumb-separator">/</span>
+                        <span className="hs-session-title">{session.title}</span>
+                      </>
+                    )}
+
+                    <span className="hs-flex-spacer" />
+                    {pickerKinds.length > 0 && models && (
+                      <ModelPicker
+                        kinds={pickerKinds}
+                        providers={models.providers}
+                        {...(serverStarting && { waiting: 'Starting the Server…' })}
+                        onPick={pickModel}
+                      />
+                    )}
+                    {hasPanel && (
                       <span
                         className="hs-tipwrap hs-hovmut hs-toolbar-button"
-                        onClick={() => setCollapsed((c) => !c)}
+                        onClick={togglePanel}
                       >
-                        {collapsed ? <SideNarrowGlyph size={16} /> : <SideWideGlyph size={16} />}
+                        {panelState.open ? (
+                          <PanelOpenGlyph size={16} />
+                        ) : (
+                          <PanelClosedGlyph size={16} />
+                        )}
                         <Tip
-                          style={{ top: 34, left: 0 }}
-                          title="Toggle sidebar"
-                          chip={keyChip('sidebar.toggle')}
+                          style={{ top: 34, right: 0 }}
+                          title="Toggle panel"
+                          chip={keyChip('panel.toggle')}
                         />
                       </span>
+                    )}
+                  </div>
 
-                      {selApp && (
-                        <span
-                          className={[
-                            showChat ? 'hs-tipwrap hs-hovbox' : undefined,
-                            'hs-app-picker',
-                          ]
-                            .filter(Boolean)
-                            .join(' ')}
-                          onClick={showChat ? () => newSession(selApp.id) : undefined}
-                          style={{ cursor: showChat ? 'pointer' : undefined }}
-                        >
-                          <span className="hs-toolbar-mark">
-                            <AppMark app={selApp} size={18} />
-                          </span>
-                          <span className="hs-toolbar-label">{appName}</span>
-                          {showChat && <Tip style={{ top: 34, left: 0 }} title="New session" />}
-                        </span>
-                      )}
-                      {selAppId && session && (
-                        <>
-                          <span className="hs-breadcrumb-separator">/</span>
-                          <span className="hs-session-title">{session.title}</span>
-                        </>
-                      )}
-
-                      <span className="hs-flex-spacer" />
-                      {pickerKinds.length > 0 && models && (
-                        <ModelPicker
-                          kinds={pickerKinds}
-                          providers={models.providers}
-                          {...(serverStarting && { waiting: 'Starting the Server…' })}
-                          onPick={pickModel}
-                        />
-                      )}
-                      {hasPanel && (
-                        <span
-                          className="hs-tipwrap hs-hovmut hs-toolbar-button"
-                          onClick={togglePanel}
-                        >
-                          {panelState.open ? (
-                            <PanelOpenGlyph size={16} />
-                          ) : (
-                            <PanelClosedGlyph size={16} />
-                          )}
-                          <Tip
-                            style={{ top: 34, right: 0 }}
-                            title="Toggle panel"
-                            chip={keyChip('panel.toggle')}
-                          />
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="hs-crow">
-                      <div className="hs-main-view">
-                        {showChat ? (
-                          <Chat
-                            sessionId={selSession}
-                            source={source}
-                            ensureSession={ensureSession}
-                            app={selAppId!}
-                            {...(!selSession &&
-                              pendingProject && {
-                                project: pendingProject,
-                                ...(pendingName && { destination: pendingName }),
-                              })}
-                            draft={mem.draft ?? null}
-                            onDraftChange={setDraft}
-                            shelf={mem.shelf ?? []}
-                            onShelfChange={(items) => patchShelf(() => items)}
-                            dock={chatDock}
-                            answering={dockedAsks.length > 0}
-                            {...(chatWords && { answerText: chatWords })}
-                            greeting={greeting}
-                            {...(waiting && { waiting })}
-                            stopped={daemon?.kind === 'stopped'}
-                            {...(forkedFrom && { forkedFrom })}
-                            onOpenSession={openSession}
-                            records={chatRecords}
-                            {...(selApp?.manifest.agent &&
-                              levels && {
-                                composerLeading: (
-                                  <PermissionLevelControl
-                                    scope="app"
-                                    plain
-                                    dir="up"
-                                    appName={selApp.manifest.name}
-                                    level={levels.apps[selApp.id] ?? null}
-                                    inForce={levels.apps[selApp.id] ?? levels.global}
-                                    {...(levels.autoUnavailable && {
-                                      autoUnavailable: levels.autoUnavailable,
-                                    })}
-                                    onChange={(next) =>
-                                      void client.levels.set(selApp.id, next).catch(() => {})
-                                    }
-                                  />
-                                ),
-                              })}
-                          />
-                        ) : showEnable && selApp ? (
-                          <EnableCard
-                            app={selApp}
-                            apps={apps}
-                            onEnabled={() => void refreshApps()}
-                          />
-                        ) : (
-                          !showOwn && (
-                            <div className="hs-empty-view">
-                              <UiIcon name="app" size={30} />
-                              <span className="hs-empty-view-title">No apps yet</span>
-                            </div>
-                          )
-                        )}
-                        {daemonUrl &&
-                          keptRealms
-                            .filter((id) => ownApps.has(id))
-                            .map((id) => {
-                              const onScreen = showOwn && selAppId === id;
-                              return (
-                                <RealmSlot
-                                  key={realmKey(daemonUrl, id, apps)}
-                                  url={daemonUrl}
-                                  app={id}
-                                  slot={{ kind: 'main', ...(onScreen && { session: selSession }) }}
-                                  shown={onScreen}
-                                  appearance={guestAppearance}
-                                  onSession={(session) => realmSession(id, session)}
-                                  onOpenView={openViewStable}
-                                  onOpenLink={(url) => chatLive.current.openLink(url)}
-                                  {...realmHost(id)}
-                                  dock={
-                                    onScreen && anchoredAsks.length > 0
-                                      ? (movedAt) => askPanel(anchoredAsks, 'docked', movedAt)
-                                      : null
-                                  }
-                                  answerText={onScreen ? wordsFor(anchoredAsks) : undefined}
-                                  onAnchor={(placed) =>
-                                    setAnchored((held) =>
-                                      placed === held.has(id)
-                                        ? held
-                                        : placed
-                                          ? new Set(held).add(id)
-                                          : dropFrom(held, id),
-                                    )
+                  <div className="hs-crow">
+                    <div className="hs-main-view">
+                      {showChat ? (
+                        <Chat
+                          sessionId={selSession}
+                          source={source}
+                          ensureSession={ensureSession}
+                          app={selAppId!}
+                          {...(!selSession &&
+                            pendingProject && {
+                              project: pendingProject,
+                              ...(pendingName && { destination: pendingName }),
+                            })}
+                          draft={mem.draft ?? null}
+                          onDraftChange={setDraft}
+                          shelf={mem.shelf ?? []}
+                          onShelfChange={(items) => patchShelf(() => items)}
+                          dock={chatDock}
+                          answering={dockedAsks.length > 0}
+                          {...(chatWords && { answerText: chatWords })}
+                          greeting={greeting}
+                          {...(waiting && { waiting })}
+                          stopped={daemon?.kind === 'stopped'}
+                          {...(forkedFrom && { forkedFrom })}
+                          onOpenSession={openSession}
+                          records={chatRecords}
+                          {...(selApp?.manifest.agent &&
+                            levels && {
+                              composerLeading: (
+                                <PermissionLevelControl
+                                  scope="app"
+                                  plain
+                                  dir="up"
+                                  appName={selApp.manifest.name}
+                                  level={levels.apps[selApp.id] ?? null}
+                                  inForce={levels.apps[selApp.id] ?? levels.global}
+                                  {...(levels.autoUnavailable && {
+                                    autoUnavailable: levels.autoUnavailable,
+                                  })}
+                                  onChange={(next) =>
+                                    void client.levels.set(selApp.id, next).catch(() => {})
                                   }
                                 />
-                              );
+                              ),
                             })}
-                      </div>
-                      {hasPanel && (
-                        <Panel
-                          state={panelState}
-                          onChange={patchPanel}
-                          onResizing={setRdrag}
-                          source={panelSource}
-                          onAttach={attachFromPanel}
-                          onFileMenu={(path, e) => {
-                            setMenuFile(path);
-                            openMenu('file', e);
-                          }}
-                          onQuote={(shell, text) =>
-                            addToShelf([
-                              { kind: 'selection', id: crypto.randomUUID(), shell, text },
-                            ])
-                          }
-                          onComment={(comment) => addToShelf([{ kind: 'comment', comment }])}
-                          onPatchRead={(diff, patch) =>
-                            patchShelf((items) => {
-                              const kept = items.filter(
-                                (i) => i.kind !== 'comment' || survives(patch, diff, i.comment),
-                              );
-                              return kept.length === items.length ? items : kept;
-                            })
-                          }
                         />
+                      ) : showEnable && selApp ? (
+                        <EnableCard app={selApp} apps={apps} onEnabled={() => void refreshApps()} />
+                      ) : (
+                        !showOwn && (
+                          <div className="hs-empty-view">
+                            <UiIcon name="app" size={30} />
+                            <span className="hs-empty-view-title">No apps yet</span>
+                          </div>
+                        )
                       )}
+                      {daemonUrl &&
+                        keptRealms
+                          .filter((id) => ownApps.has(id))
+                          .map((id) => {
+                            const onScreen = showOwn && selAppId === id;
+                            return (
+                              <RealmSlot
+                                key={realmKey(daemonUrl, id, apps)}
+                                url={daemonUrl}
+                                app={id}
+                                slot={{ kind: 'main', ...(onScreen && { session: selSession }) }}
+                                shown={onScreen}
+                                appearance={guestAppearance}
+                                onSession={(session) => realmSession(id, session)}
+                                onOpenView={openViewStable}
+                                onOpenLink={(url) => chatLive.current.openLink(url)}
+                                {...realmHost(id)}
+                                dock={
+                                  onScreen && anchoredAsks.length > 0
+                                    ? (movedAt) => askPanel(anchoredAsks, 'docked', movedAt)
+                                    : null
+                                }
+                                answerText={onScreen ? wordsFor(anchoredAsks) : undefined}
+                                onAnchor={(placed) =>
+                                  setAnchored((held) =>
+                                    placed === held.has(id)
+                                      ? held
+                                      : placed
+                                        ? new Set(held).add(id)
+                                        : dropFrom(held, id),
+                                  )
+                                }
+                              />
+                            );
+                          })}
                     </div>
-                  </>
-                )}
-              </div>
+                    {hasPanel && (
+                      <Panel
+                        state={panelState}
+                        onChange={patchPanel}
+                        onResizing={setRdrag}
+                        source={panelSource}
+                        onAttach={attachFromPanel}
+                        onFileMenu={(path, e) => openMenu('file', path, e)}
+                        onQuote={(shell, text) =>
+                          addToShelf([{ kind: 'selection', id: crypto.randomUUID(), shell, text }])
+                        }
+                        onComment={(comment) => addToShelf([{ kind: 'comment', comment }])}
+                        onPatchRead={(diff, patch) =>
+                          patchShelf((items) => {
+                            const kept = items.filter(
+                              (i) => i.kind !== 'comment' || survives(patch, diff, i.comment),
+                            );
+                            return kept.length === items.length ? items : kept;
+                          })
+                        }
+                      />
+                    )}
+                  </div>
+                </>
+              )}
             </div>
-          </PlatformEvents.Provider>
+          </div>
         </div>
 
         {deleting && (
@@ -2354,13 +2297,13 @@ export function Shell() {
           />
         )}
 
-        {menu?.key === 'file' && menuFile && (
+        {menu?.key === 'file' && menuTarget && (
           <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={170}>
             <MItem
               icon={<AttachPlusGlyph size={14} />}
               label="Add to chat"
               onClick={() => {
-                const path = menuFile;
+                const path = menuTarget;
                 closeMenus();
                 attachFromPanel(path);
               }}
@@ -2368,13 +2311,13 @@ export function Shell() {
           </MenuSurface>
         )}
 
-        {menu?.key === 'session' && menuSession && (
+        {menu?.key === 'session' && menuTarget && (
           <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={170}>
             <MItem
               icon={<PencilGlyph size={14} />}
               label="Rename"
               onClick={() => {
-                const id = menuSession;
+                const id = menuTarget;
                 closeMenus();
                 setRenaming(id);
               }}
@@ -2383,16 +2326,16 @@ export function Shell() {
               icon={<ArchiveGlyph size={14} />}
               label="Archive"
               onClick={() => {
-                const id = menuSession;
+                const id = menuTarget;
                 closeMenus();
                 void client.sessions.patch(id, { archived: true });
               }}
             />
             <MItem
               icon={<PinGlyph size={14} />}
-              label={sessions.find((s) => s.id === menuSession)?.pinned ? 'Unpin' : 'Pin'}
+              label={sessions.find((s) => s.id === menuTarget)?.pinned ? 'Unpin' : 'Pin'}
               onClick={() => {
-                const id = menuSession;
+                const id = menuTarget;
                 const pinned = sessions.find((s) => s.id === id)?.pinned ?? false;
                 closeMenus();
                 void client.sessions.patch(id, { pinned: !pinned });
@@ -2402,13 +2345,13 @@ export function Shell() {
               icon={<ForkGlyph size={14} />}
               label="Fork"
               onClick={() => {
-                const id = menuSession;
+                const id = menuTarget;
                 closeMenus();
                 void forkSession(id);
               }}
             />
             {(() => {
-              const s = sessions.find((row) => row.id === menuSession);
+              const s = sessions.find((row) => row.id === menuTarget);
               const choices = s ? projects.filter((p) => p.app === s.app) : [];
               if (!s || (choices.length === 0 && !s.project)) return null;
               return (
@@ -2446,7 +2389,7 @@ export function Shell() {
               icon={<TrashGlyph size={14} />}
               label="Delete"
               onClick={() => {
-                const id = menuSession;
+                const id = menuTarget;
                 closeMenus();
                 setDeleting([id]);
               }}
@@ -2454,13 +2397,13 @@ export function Shell() {
           </MenuSurface>
         )}
 
-        {menu?.key === 'app' && menuApp && (
+        {menu?.key === 'app' && menuTarget && (
           <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={180}>
             <MItem
               icon={<GearGlyph size={14} />}
               label="App settings"
               onClick={() => {
-                const id = menuApp;
+                const id = menuTarget;
                 closeMenus();
                 openSettings(appPage(id));
               }}
@@ -2471,7 +2414,7 @@ export function Shell() {
               icon={<TrashGlyph size={14} />}
               label="Revoke permissions"
               onClick={() => {
-                const id = menuApp;
+                const id = menuTarget;
                 closeMenus();
                 setRevoking(id);
               }}
@@ -2479,10 +2422,10 @@ export function Shell() {
           </MenuSurface>
         )}
 
-        {menu?.key === 'move' && menuMoveApp && (
+        {menu?.key === 'move' && menuTarget && (
           <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={180}>
             {projects
-              .filter((p) => p.app === menuMoveApp)
+              .filter((p) => p.app === menuTarget)
               .map((p) => (
                 <MItem
                   key={p.id}
@@ -2516,13 +2459,13 @@ export function Shell() {
           />
         )}
 
-        {menu?.key === 'new' && menuNewApp && (
+        {menu?.key === 'new' && menuTarget && (
           <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={170}>
             <MItem
               icon={<PencilGlyph size={14} />}
               label="New conversation"
               onClick={() => {
-                const app = menuNewApp;
+                const app = menuTarget;
                 closeMenus();
                 newSession(app, null);
               }}
@@ -2531,7 +2474,7 @@ export function Shell() {
               icon={<ProjectGlyph open={false} empty size={14} />}
               label="New project"
               onClick={() => {
-                const app = menuNewApp;
+                const app = menuTarget;
                 closeMenus();
                 setOpenLists((m) => ({ ...m, [app]: true }));
                 setCreatingProject(app);
@@ -2540,13 +2483,13 @@ export function Shell() {
           </MenuSurface>
         )}
 
-        {menu?.key === 'project' && menuProject && (
+        {menu?.key === 'project' && menuTarget && (
           <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={180}>
             <MItem
               icon={<PencilGlyph size={14} />}
               label="Rename"
               onClick={() => {
-                const id = menuProject;
+                const id = menuTarget;
                 closeMenus();
                 setRenamingProject(id);
               }}
@@ -2555,7 +2498,7 @@ export function Shell() {
               icon={<DocGlyph size={14} />}
               label="Instructions"
               onClick={() => {
-                const id = menuProject;
+                const id = menuTarget;
                 closeMenus();
                 setInstructionsFor(id);
               }}
@@ -2564,7 +2507,7 @@ export function Shell() {
               icon={<FolderGlyph size={14} />}
               label="Open folder"
               onClick={() => {
-                const folder = projects.find((p) => p.id === menuProject)?.folder;
+                const folder = projects.find((p) => p.id === menuTarget)?.folder;
                 closeMenus();
                 if (folder) void window.hearthscale.openPath(folder);
               }}
@@ -2575,7 +2518,7 @@ export function Shell() {
               icon={<TrashGlyph size={14} />}
               label="Delete project"
               onClick={() => {
-                const id = menuProject;
+                const id = menuTarget;
                 closeMenus();
                 setDeletingProject(id);
               }}
@@ -2601,16 +2544,13 @@ export function Shell() {
             ) : null;
           })()}
 
-        {walk && (
-          <PlatformEvents.Provider value={subscribeTurn}>
-            {walk.app === null ? (
-              <ClientOnboarding onClose={closeWalk} />
-            ) : walkApp ? (
-              <AppOnboarding app={walkApp} onClose={closeWalk} />
-            ) : null}
-          </PlatformEvents.Provider>
-        )}
+        {walk &&
+          (walk.app === null ? (
+            <ClientOnboarding onClose={closeWalk} />
+          ) : walkApp ? (
+            <AppOnboarding app={walkApp} onClose={closeWalk} />
+          ) : null)}
       </div>
-    </>
+    </PlatformEvents.Provider>
   );
 }
