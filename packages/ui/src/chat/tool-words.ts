@@ -187,21 +187,6 @@ function commandProgram(command: string, depth = 0): string | null {
   return null;
 }
 
-/** The tool a bus call reaches: `tool_call`'s first call. */
-function targetOf(entry: WorkEntry): { name: string; args: Record<string, unknown> } | null {
-  if (entry.name === 'tool_call') {
-    const calls = entry.args.calls;
-    const first = Array.isArray(calls) ? (calls[0] as Record<string, unknown> | undefined) : null;
-    if (!first || typeof first.name !== 'string') return null;
-    const args = first.arguments;
-    return {
-      name: first.name,
-      args: args && typeof args === 'object' ? (args as Record<string, unknown>) : {},
-    };
-  }
-  return null;
-}
-
 /** A form of a verb for a status. */
 function form(verb: Verb, status: WorkStatus): string {
   switch (status) {
@@ -270,8 +255,6 @@ export function workLabel(
   ctx: WordContext,
 ): { label: string; mark: WorkMark } {
   const { name, args } = entry;
-  const target = targetOf(entry as WorkEntry);
-  if (target) return workLabel({ name: target.name, args: target.args }, status, ctx);
   if (name === 'read' && text(args.root) === MEMORY_ROOT) {
     return {
       label: status === 'running' ? 'Reading your notes' : 'Read your notes',
@@ -364,8 +347,7 @@ type Action =
   | 'other';
 
 function actionOf(entry: WorkEntry, ctx: WordContext): { action: Action; source?: string } {
-  const target = targetOf(entry);
-  const name = target && entry.name === 'tool_call' ? target.name : entry.name;
+  const name = entry.name;
   if (name === 'read') return { action: text(entry.args.root) === MEMORY_ROOT ? 'note' : 'read' };
   if (name === 'write' || name === 'edit') return { action: 'change' };
   if (name === 'bash') return { action: 'command' };

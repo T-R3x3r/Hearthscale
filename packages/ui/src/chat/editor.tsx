@@ -49,7 +49,6 @@ export interface EditorMessage {
 }
 
 export interface PromptEditorHandle {
-  focus(): void;
   clear(): void;
   /** Puts text in place of the draft, the caret at its end. */
   setText(text: string): void;
@@ -257,7 +256,6 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(
     useImperativeHandle(
       ref,
       () => ({
-        focus: () => editor.commands.focus('end'),
         clear: () => {
           editor.commands.clearContent(true);
         },

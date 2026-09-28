@@ -159,7 +159,6 @@ const LIVE_ROW = 'live-activity-row';
 const ENDINGS: Partial<Record<Extract<Entry, { type: 'agent.message' }>['stop'], string>> = {
   interrupted: 'Hearthscale stopped while this reply was being written.',
   length: 'The reply reached the model’s length limit.',
-  budget: 'This conversation used all it may spend.',
 };
 
 /** The prompt's text, its text parts one per line. */
@@ -713,17 +712,6 @@ export function timelineRowsOf(input: TimelineInput): TimelineRow[] {
           text: entry.text,
           streaming: entry.streaming,
           meta: !entry.streaming && entry.turn !== liveTurn && isFinalAnswer(entries, entry),
-        });
-        break;
-      case 'reasoning':
-        rows.push({
-          kind: 'activity-group',
-          id: `activity:${entry.id}`,
-          groupId: `activity:${entry.id}`,
-          turn: entry.turn,
-          entries: [entry],
-          expanded: open.has(`activity:${entry.id}`),
-          active: false,
         });
         break;
       case 'media':

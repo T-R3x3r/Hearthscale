@@ -33,18 +33,3 @@ export function UnknownPart({
     </div>
   );
 }
-
-export type PartRenderer = (props: { data: unknown; context?: string }) => unknown;
-
-/**
- * The part-to-view derivation: app-declared part kinds map to registered
- * renderers, and everything else falls to the host renderer above. The
- * registry is filled from `contributes.partKinds`; a kind nobody
- * registered still renders, always.
- */
-export function derivePartView(
-  registry: Map<string, PartRenderer>,
-  kind: string,
-): PartRenderer | null {
-  return registry.get(kind) ?? null;
-}

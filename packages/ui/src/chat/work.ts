@@ -46,7 +46,6 @@ export interface WorkEntry {
   media: MediaItem[];
   view?: { app: string; id: string };
   changedFiles: string[];
-  readFiles: string[];
   /** Who let the call run or refused it, and the reason given. */
   decision?: { decision: 'run' | 'refused'; by: DecisionBy; reason?: string };
   /** The share done of the job the call runs, while it runs. */
@@ -271,7 +270,6 @@ export function workEntriesOf(path: Entry[], all: Entry[], live: WorkLive): Map<
       ),
       ...(result?.view && { view: result.view }),
       changedFiles: result?.wrote ?? [],
-      readFiles: result?.read ?? [],
       ...(decision && {
         decision: {
           decision: decision.decision,
