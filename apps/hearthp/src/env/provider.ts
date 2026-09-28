@@ -63,7 +63,6 @@ export interface RunResult {
 }
 
 export interface Environment {
-  kind: EnvironmentKind;
   /** The executor instance a dispatched call is bound to. */
   instance: string;
   pid: number;
@@ -74,7 +73,7 @@ export interface Environment {
   /** One program under the fence, run once to its end. */
   run(input: RunInEnvironment): Promise<RunResult>;
   /** Asks the host to dispose, then ends the process. */
-  stop(reason: string): Promise<void>;
+  stop(): Promise<void>;
 }
 
 export interface EnvironmentProvider {

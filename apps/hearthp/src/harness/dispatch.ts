@@ -152,7 +152,6 @@ export function contextOf(
     origin: invocation.origin,
     chain,
     call: invocation.id,
-    ...(invocation.under !== null && { under: invocation.under }),
     ...(session && {
       session: session.id,
       turn: session.turn,
@@ -241,6 +240,22 @@ export class Dispatcher {
     if (!session) return null;
     const scope = this.scopes.get(session.id);
     return scope?.turn === session.turn ? scope : null;
+  }
+
+  /** A call an app makes outside any conversation and any call: the root
+   *  of its own tree, acting as the app. */
+  root(app: string, origin: Origin, signal: AbortSignal): Invocation {
+    return {
+      id: shortId(),
+      under: null,
+      app,
+      caller: app,
+      chain: [{ kind: 'app', id: app }],
+      depth: 0,
+      origin,
+      session: null,
+      signal,
+    };
   }
 
   /** A call made inside a running one: a tool body's, a reader's or a

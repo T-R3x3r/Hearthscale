@@ -1,5 +1,5 @@
 import { useRef, type CSSProperties, type ReactNode } from 'react';
-import { CATEGORIES, PAYMENT_LABELS, type MarketEntry } from '@hearthscale/contract';
+import { CATEGORIES, PAYMENT_LABELS, recommendsOf, type MarketEntry } from '@hearthscale/contract';
 import { sizeWords } from '../chat/tool-words.js';
 import { DocsMarkdown } from '../docs/DocsMarkdown.js';
 import { HelpTip } from '../settings.js';
@@ -8,7 +8,7 @@ import { MarketRows, Link, kindLabel, type MarketLinking } from './MarketBrowse.
 import { MarketMark } from './MarketMark.js';
 import { MarketShots } from './MarketShots.js';
 import { useEdges } from './edges.js';
-import { absoluteReadme, factLines, recommendsOf } from './facts.js';
+import { absoluteReadme, factLines } from './facts.js';
 import { usePalette, type Palette } from './palette.js';
 
 /**

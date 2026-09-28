@@ -44,8 +44,7 @@ export function ModelsPage({
   const [kind, setKind] = useState('all');
   const [pending, setPending] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<{ id: string; message: string } | null>(null);
-  const labels = catalogLabels(models);
-  const nameOf = (model: CatalogModel) => labels.get(model.id)!;
+  const nameOf = catalogLabels(models);
   const installed = new Set(installedIds);
   const incomplete = new Set(pendingIds);
   const imports = new Set(importIds);
@@ -53,6 +52,7 @@ export function ModelsPage({
     (model) =>
       model.capabilities.vision && (model.state === 'present' || model.state === 'resident'),
   );
+  const visionRow = models.find((model) => model.id === visionModel);
   const library = models.filter(
     (model) =>
       installed.has(model.id) ||
@@ -253,7 +253,7 @@ export function ModelsPage({
                     ? [
                         {
                           value: visionModel,
-                          label: labels.get(visionModel) ?? 'Unavailable model',
+                          label: visionRow ? nameOf(visionRow) : 'Unavailable model',
                           disabled: true,
                         },
                       ]

@@ -77,8 +77,6 @@ export interface CallContext {
   session?: string;
   turn?: string;
   call?: string;
-  /** The call this one runs under, for a call a tool body or a view made. */
-  under?: string;
   authoritySession?: string;
 }
 
@@ -475,6 +473,37 @@ export interface AppLeftover {
 
 // ---------- Connectors ----------
 
+/** One connector as `<data>/connectors.json` records it and as a
+ *  Marketplace connector entry templates it. */
+export interface ConnectorConfig {
+  id: string;
+  /** The name people see: the one its `connector.json` or its Marketplace
+   *  listing declares, or the one the person gave it. */
+  name: string;
+  transport:
+    /** A JavaScript entry inside `<data>/connectors/<id>/`, run by the
+     *  platform's own Node inside its own environment. */
+    | { kind: 'stdio'; entry: string }
+    /** `headers` rides every request to the server. An `Authorization`
+     *  key is refused when the connector is written, so OAuth stays the
+     *  only credential path. */
+    | { kind: 'http'; url: string; headers?: Record<string, string> };
+  enabled: boolean;
+  timeouts?: { connectMs?: number; callMs?: number };
+  /** Environment variable → keychain reference; the reference must match
+   *  `connector:<own id>/…`. */
+  envSecrets?: Record<string, string>;
+  /** The remote endpoints a stdio server talks to; its environment can
+   *  reach nothing else. */
+  endpoints?: string[];
+  /** A pre-registered OAuth client id, when the server issued one. */
+  clientId?: string;
+  /** The space-separated scope every authorization request for this
+   *  connector asks for. It wins over the scope a `WWW-Authenticate`
+   *  challenge names, and only a registry entry authors it. */
+  scope?: string;
+}
+
 export type ConnectorState =
   | 'disabled'
   | 'connecting'
@@ -521,6 +550,14 @@ export interface ConnectorInfo {
   /** The icon its `connector.json` declares, as a data URL per scheme. */
   icon?: { light: string; dark: string };
 }
+
+/** What a started sign-in answers: an address the surface opens after the
+ *  loopback grant's card, whose callback it posts back under `loginId`, or
+ *  a code the person types after the device grant's card, which the daemon
+ *  completes on its own. */
+export type ConnectorLogin =
+  | { kind: 'loopback'; loginId: string; authorizationUrl: string }
+  | { kind: 'device'; userCode: string; verificationUri: string };
 
 // ---------- The capability catalogue ----------
 
@@ -699,8 +736,6 @@ export interface ProviderSummary {
   /** The upstream's own words, rendered as quoted untrusted text. */
   message?: string;
   checkedAt: number;
-  /** False for a record the daemon derives at every start. */
-  removable: boolean;
   hasKey: boolean;
   baseUrl?: string;
   /** The window every card of this provider takes when the provider
@@ -762,7 +797,7 @@ export interface JobInputs {
   embedding: { texts: string[] };
 }
 
-export type JobInput<K extends JobKind = JobKind> = JobInputs[K];
+export type JobInput = JobInputs[JobKind];
 
 /** One job as `POST /jobs` answers it and `job.progress` frames it. The
  *  result is one asset per output: a picture, a WAV, a text or a JSON
@@ -804,7 +839,6 @@ export interface AccountDevice {
   endpointId: string;
   kind: 'platform' | 'inference';
   name: string;
-  linkedAt: string;
 }
 
 /** `GET /account/directory`. */
@@ -851,7 +885,7 @@ export interface CompletionRequest {
    *  reason. */
   format?: { name?: string; schema: Record<string, unknown> };
   sampling?: Sampling;
-  reasoning?: 'none' | 'auto' | 'high';
+  reasoning?: AgentDefinition['model']['reasoning'];
 }
 
 /** Token counts as the runtime reported them, or as the shared estimator
@@ -961,12 +995,9 @@ export interface Asset {
 export type SessionStatus = 'idle' | 'running' | 'requires_action' | 'terminated';
 
 /** One folder a session's tools reach, by the handle the model names. */
-export interface SessionRoot {
-  handle: string;
-  path: string;
-  mode: 'read' | 'read-write';
+export type SessionRoot = Mount & {
   kind: 'home' | 'workspace' | 'project' | 'memory' | 'skill' | 'folder' | 'file';
-}
+};
 
 export type StopReason =
   | 'end_turn'
@@ -982,14 +1013,7 @@ export type StopReason =
   | 'no_result';
 
 export type AgentStop =
-  | 'end_turn'
-  | 'tool_calls'
-  | 'length'
-  | 'cancelled'
-  | 'error'
-  | 'refused'
-  | 'interrupted'
-  | 'budget';
+  'end_turn' | 'tool_calls' | 'length' | 'cancelled' | 'error' | 'refused' | 'interrupted';
 
 /** The limits of a session and its descendants, as the manifest declares
  *  them; a field that is absent is no cap. */
@@ -1339,11 +1363,11 @@ export type Entry = EntryBase &
     | { type: 'repair.tail'; cut: number; skipped: number }
   );
 
-/** The prompt as the next turn will send it, for the harness view. */
 /** What a fold did: it folded, or why not: `nothing-to-fold` while the
  *  newest round holds the whole history, else the failure in words. */
 export type CompactResult = { folded: true } | { folded: false; reason: string };
 
+/** The prompt as the next turn will send it, for the harness view. */
 export interface HarnessView {
   model: string;
   contextTokens: number;
@@ -1371,8 +1395,6 @@ export interface HarnessView {
    *  and deferred, and the names the session's searches found. */
   deferred: { tokens: number; eager: number; deferred: number; found: string[] };
 }
-
-export type EntryType = Entry['type'];
 
 /** Whether an entry is a node of the branch tree. */
 export function isTreeEntry(entry: Entry): entry is Entry & { parent: string | null } {
@@ -1404,36 +1426,3 @@ export interface UserBudgetEvent {
 }
 
 export type SessionEvent = UserMessageEvent | UserInterruptEvent | UserBudgetEvent;
-
-// ---------- Connectors ----------
-
-/** One connector as `<data>/connectors.json` records it and as a
- *  Marketplace connector entry templates it. */
-export interface ConnectorConfig {
-  id: string;
-  /** The name people see: the one its `connector.json` or its Marketplace
-   *  listing declares, or the one the person gave it. */
-  name: string;
-  transport:
-    /** A JavaScript entry inside `<data>/connectors/<id>/`, run by the
-     *  platform's own Node inside its own environment. */
-    | { kind: 'stdio'; entry: string }
-    /** `headers` rides every request to the server. An `Authorization`
-     *  key is refused when the connector is written, so OAuth stays the
-     *  only credential path. */
-    | { kind: 'http'; url: string; headers?: Record<string, string> };
-  enabled: boolean;
-  timeouts?: { connectMs?: number; callMs?: number };
-  /** Environment variable → keychain reference; the reference must match
-   *  `connector:<own id>/…`. */
-  envSecrets?: Record<string, string>;
-  /** The remote endpoints a stdio server talks to; its environment can
-   *  reach nothing else. */
-  endpoints?: string[];
-  /** A pre-registered OAuth client id, when the server issued one. */
-  clientId?: string;
-  /** The space-separated scope every authorization request for this
-   *  connector asks for. It wins over the scope a `WWW-Authenticate`
-   *  challenge names, and only a registry entry authors it. */
-  scope?: string;
-}

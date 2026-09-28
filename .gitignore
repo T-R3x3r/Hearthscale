@@ -54,4 +54,3 @@ apps/desktop/resources/inference
 
 electron.vite.config.*.mjs
 apps/landing/docs/last-updated.json
-packages/app/app.schema.json

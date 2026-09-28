@@ -6,14 +6,15 @@
  * consumer never sees a partial call; the runtime's own token counts
  * arrive on the frame that closes the reply.
  */
-import type {
-  ChatMessage,
-  CompletionDelta,
-  CompletionRequest,
-  CompletionStop,
-  InferenceErrorCode,
-  ToolCall,
-  Usage,
+import {
+  INFERENCE_ERROR_CODES,
+  type ChatMessage,
+  type CompletionDelta,
+  type CompletionRequest,
+  type CompletionStop,
+  type InferenceErrorCode,
+  type ToolCall,
+  type Usage,
 } from '@hearthscale/contract';
 
 /** How long a stream may go without a frame before the request aborts:
@@ -21,7 +22,10 @@ import type {
  *  a turn forever. */
 const IDLE_DEADLINE_MS = 60_000;
 
-export type ModelErrorCode = InferenceErrorCode | 'upstream_unavailable' | 'cancelled';
+/** The contract's codes, and the ones read off the status of a provider
+ *  that states none of them. */
+type ModelErrorCode =
+  InferenceErrorCode | 'tools_unsupported' | 'upstream_auth' | 'upstream_rate_limit';
 
 /** A refusal or a failure a provider answered, classified for the caller
  *  that keys on the code; the words shown are always the upstream's own. */
@@ -49,17 +53,21 @@ export interface Endpoint {
   headers(): Promise<Record<string, string>>;
 }
 
+/** A picture as a data URL, which is how an image part reaches a runtime
+ *  that holds no asset. */
+export function dataUrl(image: { bytes: Uint8Array; mediaType: string }): string {
+  return `data:${image.mediaType};base64,${Buffer.from(image.bytes).toString('base64')}`;
+}
+
 /** A message as it goes to the runtime: an image part carries its data
  *  URL, because the runtime holds no asset. */
 export interface WireMessage extends Omit<ChatMessage, 'content'> {
   content: string | ({ type: 'text'; text: string } | { type: 'image'; url: string })[];
 }
 
-export interface WireRequest extends Omit<CompletionRequest, 'messages'> {
+interface WireRequest extends Omit<CompletionRequest, 'messages'> {
   model: string;
   messages: WireMessage[];
-  /** Sent where the card's template supports it. */
-  parallelToolCalls?: boolean;
 }
 
 /** One request to a path under the endpoint's base URL. A connection
@@ -212,28 +220,9 @@ function reason(e: unknown): string {
   return cause instanceof Error ? cause.message : e.message;
 }
 
-/** Every code the contract names. A third party answers in a vocabulary
- *  of its own, so a body is only read as the contract's when the code it
- *  states is one of these. */
-const CONTRACT_CODES = new Set<string>([
-  'contract_version',
-  'invalid_request',
-  'invalid_config',
-  'model_unknown',
-  'model_unavailable',
-  'context_overflow',
-  'no_capacity',
-  'engine_failed',
-  'tools_unsupported',
-  'upstream_auth',
-  'upstream_rate_limit',
-  'upstream_unavailable',
-  'disk_full',
-  'checksum_mismatch',
-  'checksum_unavailable',
-  'engine_absent',
-  'not_approved',
-]);
+/** A third party answers in a vocabulary of its own, so a body is only
+ *  read as the contract's when the code it states is one of these. */
+const CONTRACT_CODES = new Set<string>(INFERENCE_ERROR_CODES);
 
 async function refusal(res: Response, provider: string, sentTools: boolean): Promise<ModelError> {
   const text = await res.text().catch(() => '');
@@ -349,9 +338,6 @@ function toWire(request: WireRequest): unknown {
     }),
     ...(request.sampling?.topP !== undefined && { top_p: request.sampling.topP }),
     ...(request.reasoning !== undefined && { reasoning_effort: request.reasoning }),
-    ...(request.parallelToolCalls !== undefined && {
-      parallel_tool_calls: request.parallelToolCalls,
-    }),
     ...(request.format && {
       response_format: {
         type: 'json_schema',

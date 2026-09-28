@@ -21,7 +21,7 @@ export { SignInEmail, type SignInEmailProps } from './SignInEmail.js';
 
 export { MARKET_KINDS, MarketBrowse } from './market/MarketBrowse.js';
 export { MarketDetail, information as entryInformation } from './market/MarketDetail.js';
-export { factLines, recommendsOf } from './market/facts.js';
+export { factLines } from './market/facts.js';
 export { kindLabel } from './market/MarketBrowse.js';
 export { MarketOpenInClient } from './market/MarketOpenInClient.js';
 export { KIND_SEGMENTS, entryAt, entryHref, filtersAt } from './market/address.js';

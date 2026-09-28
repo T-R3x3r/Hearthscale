@@ -9,7 +9,8 @@
  * person ticked them on the install confirm, and a connector already
  * installed is reused and attached. A fetched catalogue that lists
  * another version of something installed from it installs that version
- * the same way. A theme is the client's to install and is refused here.
+ * and enables nothing: an app the person switched off or never enabled
+ * stays that way. A theme is the client's to install and is refused here.
  */
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -17,6 +18,7 @@ import { mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { unzipSync } from 'fflate';
 import {
+  MANIFEST_API,
   archiveFilter,
   consentFacts,
   assetAllowed,
@@ -25,6 +27,7 @@ import {
   packageProblems,
   parseConnectorManifest,
   parseManifest,
+  recommendsOf,
   type ConnectorConfig,
   type MarketConnectorEntry,
   type MarketEntry,
@@ -34,7 +37,8 @@ import {
   type PlatformEvent,
   type PrincipalRef,
 } from '@hearthscale/contract';
-import type { ConnectorSupervisor } from '../connectors/connectors.ts';
+import { folderFiles } from '../apps/catalogue.ts';
+import { stdioConfig, type ConnectorSupervisor } from '../connectors/connectors.ts';
 import { safeFetch } from '../connectors/oauth.ts';
 import { atomicWrite } from '../tools/write.ts';
 
@@ -59,10 +63,8 @@ interface MarketCache {
   installed: string[];
 }
 
-export interface MarketOptions {
+interface MarketOptions {
   dataRoot: string;
-  /** The manifest major this host runs. */
-  api: number;
   /** Whether `hearthscale dev` holds the id: a linked folder is the
    *  developer's own and no install writes over one. */
   devLinked(id: string): boolean;
@@ -102,7 +104,7 @@ export class Market {
     void this.refreshLogged();
   }
 
-  entry(id: string): MarketEntry | undefined {
+  private entry(id: string): MarketEntry | undefined {
     return this.cache.entries.find((e) => e.id === id);
   }
 
@@ -113,13 +115,6 @@ export class Market {
       stale: this.stale(),
       installed: this.cache.installed,
     };
-  }
-
-  /** The ids a package's listing recommends. */
-  recommendsOf(entry: MarketPackageEntry): string[] {
-    return entry.facts
-      .filter((f) => f.startsWith('recommends:'))
-      .map((f) => f.slice('recommends:'.length));
   }
 
   /**
@@ -144,7 +139,7 @@ export class Market {
       return;
     }
     await this.installArtifact(entry, by, enable);
-    for (const extra of this.recommendsOf(entry)) {
+    for (const extra of recommendsOf(entry)) {
       const wanted = this.entry(extra);
       if (!wanted || wanted.kind === 'theme') continue;
       const ticked = recommends.includes(extra);
@@ -160,29 +155,32 @@ export class Market {
     }
   }
 
+  /** One install under the busy guard: a failure is an event and a log
+   *  line; a success is marked as taken from the catalogue, logged and
+   *  announced once `place` has put it to use. */
+  private async run(id: string, words: string, place: () => Promise<void>): Promise<void> {
+    if (this.installing.has(id)) throw new Error('market.busy');
+    this.installing.add(id);
+    try {
+      await place();
+    } catch (e) {
+      const error = e instanceof Error ? e.message : String(e);
+      this.options.emit({ type: 'market.install', id, phase: 'failed', error });
+      this.options.log(`installing ${words} failed: ${error}`);
+      throw e;
+    } finally {
+      this.installing.delete(id);
+    }
+    await this.markInstalled(id);
+    this.options.log(`installed ${words} from the catalogue`);
+    this.options.emit({ type: 'market.install', id, phase: 'installed' });
+  }
+
   /** A connector entry: an http address becomes a configuration; an
    *  artifact is fetched, verified and unpacked into the connector's
    *  folder, whose `connector.json` becomes the configuration. */
   private async installConnector(entry: MarketConnectorEntry, by: PrincipalRef): Promise<void> {
-    if (this.installing.has(entry.id)) throw new Error('market.busy');
-    this.installing.add(entry.id);
-    try {
-      await this.placeConnector(entry, by);
-    } catch (e) {
-      const error = e instanceof Error ? e.message : String(e);
-      this.options.emit({ type: 'market.install', id: entry.id, phase: 'failed', error });
-      this.options.log(`installing the connector ${entry.id} failed: ${error}`);
-      throw e;
-    } finally {
-      this.installing.delete(entry.id);
-    }
-    await this.markInstalled(entry.id);
-    this.options.log(`installed the connector ${entry.id} from the catalogue`);
-    this.options.emit({ type: 'market.install', id: entry.id, phase: 'installed' });
-  }
-
-  private async placeConnector(entry: MarketConnectorEntry, by: PrincipalRef): Promise<void> {
-    {
+    await this.run(entry.id, `the connector ${entry.id}`, async () => {
       if ('http' in entry) {
         await this.options.connectors.upsert(
           {
@@ -199,47 +197,40 @@ export class Market {
           },
           by,
         );
-      } else {
-        const folder = this.options.connectors.folderOf(entry.id);
-        await this.stageAndSwap(
-          entry.id,
-          entry.artifact,
-          folder,
-          async (unpacked) => {
-            const manifest = parseConnectorManifest(
-              JSON.parse(await readFile(join(unpacked, 'connector.json'), 'utf8')),
-            );
-            if (manifest.id !== entry.id)
-              throw new Error(`market.mismatch: the folder is not ${entry.id}`);
-            if (manifest.version !== entry.artifact.version) {
-              throw new Error(
-                `market.mismatch: the folder is version ${manifest.version}, not the ${entry.artifact.version} the catalogue lists`,
-              );
-            }
-            if (manifest.entry !== entry.artifact.entry) {
-              throw new Error('market.mismatch: the folder names another entry than the listing');
-            }
-          },
-          () => this.options.connectors.disconnect(entry.id),
-        );
-        const manifest = parseConnectorManifest(
-          JSON.parse(await readFile(join(folder, 'connector.json'), 'utf8')),
-        );
-        const config: ConnectorConfig = {
-          id: entry.id,
-          name: manifest.name,
-          transport: { kind: 'stdio', entry: manifest.entry },
-          enabled: true,
-          ...(manifest.endpoints && { endpoints: manifest.endpoints }),
-          ...(manifest.env && {
-            envSecrets: Object.fromEntries(
-              manifest.env.map((n) => [n, `connector:${entry.id}/${n}`]),
-            ),
-          }),
-        };
-        await this.options.connectors.upsert(config, by);
+        return;
       }
-    }
+      const wasOn = this.options.connectors.configOf(entry.id)?.enabled === true;
+      const manifest = await this.stageAndSwap(
+        entry.id,
+        entry.artifact,
+        this.options.connectors.folderOf(entry.id),
+        async (unpacked) => {
+          const manifest = parseConnectorManifest(
+            JSON.parse(await readFile(join(unpacked, 'connector.json'), 'utf8')),
+          );
+          if (manifest.id !== entry.id)
+            throw new Error(`market.mismatch: the folder is not ${entry.id}`);
+          if (manifest.version !== entry.artifact.version) {
+            throw new Error(
+              `market.mismatch: the folder is version ${manifest.version}, not the ${entry.artifact.version} the catalogue lists`,
+            );
+          }
+          if (manifest.entry !== entry.artifact.entry) {
+            throw new Error('market.mismatch: the folder names another entry than the listing');
+          }
+          return manifest;
+        },
+        () => this.options.connectors.disconnect(entry.id),
+      ).catch(async (e: unknown) => {
+        // A swap that failed after the connector was switched off puts its
+        // folder back, and the connector runs from it again.
+        if (wasOn && this.options.connectors.configOf(entry.id)?.enabled === false) {
+          await this.options.connectors.reconnect(entry.id);
+        }
+        throw e;
+      });
+      await this.options.connectors.upsert(stdioConfig(manifest), by);
+    });
   }
 
   /** An app or plugin entry: fetched, weighed, hashed and unpacked in
@@ -252,16 +243,14 @@ export class Market {
   ): Promise<void> {
     const id = entry.id;
     if (this.options.devLinked(id)) throw new Error(`${id} is a dev-link on this machine`);
-    if (this.installing.has(id)) throw new Error('market.busy');
-    if (entry.api !== this.options.api) {
+    if (entry.api !== MANIFEST_API) {
       throw new Error(
-        entry.api > this.options.api
+        entry.api > MANIFEST_API
           ? `api.mismatch: ${entry.name} needs a newer Hearthscale`
           : `api.mismatch: ${entry.name} was built for an older Hearthscale`,
       );
     }
-    this.installing.add(id);
-    try {
+    await this.run(id, `${id} ${entry.version}`, async () => {
       await this.stageAndSwap(
         id,
         entry,
@@ -279,7 +268,7 @@ export class Market {
           if (manifest.api !== entry.api) {
             throw new Error(`market.mismatch: the package is built for api ${manifest.api}`);
           }
-          const files = await packageFiles(unpacked);
+          const files = await folderFiles(unpacked);
           const problems = packageProblems(manifest, files);
           if (problems.length > 0) {
             throw new Error(`market.mismatch: the package is incomplete: ${problems.join('; ')}`);
@@ -292,23 +281,15 @@ export class Market {
           }
           const kind = isPlugin(manifest) ? 'plugin' : 'app';
           if (kind !== entry.kind) {
-            throw new Error(`market.mismatch: the package is a ${kind}, listed as a ${entry.kind}`);
+            throw new Error(
+              `market.mismatch: the package is ${article(kind)}, listed as ${article(entry.kind)}`,
+            );
           }
         },
         () => this.options.stopForUpdate(id),
       );
-    } catch (e) {
-      const error = e instanceof Error ? e.message : String(e);
-      this.options.emit({ type: 'market.install', id, phase: 'failed', error });
-      this.options.log(`installing ${id} failed: ${error}`);
-      throw e;
-    } finally {
-      this.installing.delete(id);
-    }
-    await this.markInstalled(id);
-    this.options.log(`installed ${id} ${entry.version} from the catalogue`);
-    await this.options.adopt(id, by, enable);
-    this.options.emit({ type: 'market.install', id, phase: 'installed' });
+      await this.options.adopt(id, by, enable);
+    });
   }
 
   /** Installs every catalogue version that differs from the folder this
@@ -322,7 +303,7 @@ export class Market {
       if (installed === null || installed === entry.version || this.installing.has(id)) continue;
       this.options.log(`${id} ${installed} is installed and the catalogue lists ${entry.version}`);
       try {
-        await this.installArtifact(entry, { kind: 'core' }, true);
+        await this.installArtifact(entry, { kind: 'core' }, false);
       } catch (e) {
         this.options.log(`updating ${id} failed: ${e instanceof Error ? e.message : String(e)}`);
       }
@@ -330,15 +311,16 @@ export class Market {
   }
 
   /** The whole of one artifact install, from the first byte to the folder
-   *  in its place. Every path it writes is under `<data>/market-staging`,
-   *  outside the watched tree, and it leaves none behind. */
-  private async stageAndSwap(
+   *  in its place, answering what the check of the unpacked folder found.
+   *  Every path it writes is under `<data>/market-staging`, outside the
+   *  watched tree, and it leaves none behind. */
+  private async stageAndSwap<T>(
     id: string,
     artifact: { url: string; sha256: string; bytes: number; version: string },
     target: string,
-    check: (unpacked: string) => Promise<void>,
+    check: (unpacked: string) => Promise<T>,
     stopFirst: () => Promise<void>,
-  ): Promise<void> {
+  ): Promise<T> {
     if (!assetAllowed(REGISTRY_URL, artifact.url)) {
       throw new Error(`market.artifact: ${artifact.url} is not an https URL`);
     }
@@ -361,8 +343,9 @@ export class Market {
       }
       this.options.emit({ type: 'market.install', id, phase: 'unpacking' });
       await this.unpack(id, part, unpacked);
-      await check(unpacked);
+      const checked = await check(unpacked);
       await this.swap(unpacked, target, aside, stopFirst);
+      return checked;
     } finally {
       await rm(part, { force: true });
       await rm(unpacked, { recursive: true, force: true });
@@ -554,11 +537,23 @@ export class Market {
     }
   }
 
+  /** The cache, or null while the file does not exist; one that does not
+   *  parse stops the boot with its path rather than loading as empty and
+   *  being overwritten. */
   private async read(): Promise<MarketCache | null> {
+    let text: string;
     try {
-      return JSON.parse(await readFile(this.file, 'utf8')) as MarketCache;
-    } catch {
-      return null;
+      text = await readFile(this.file, 'utf8');
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw e;
+    }
+    try {
+      return JSON.parse(text) as MarketCache;
+    } catch (e) {
+      throw new Error(
+        `${this.file} does not parse (${e instanceof Error ? e.message : String(e)})`,
+      );
     }
   }
 
@@ -573,10 +568,9 @@ export class Market {
   }
 }
 
-/** The files of an unpacked package, as the consent facts need them. */
-async function packageFiles(dir: string) {
-  const { folderFiles } = await import('../apps/catalogue.ts');
-  return folderFiles(dir);
+/** A package kind with its article: "an app", "a plugin". */
+function article(kind: 'app' | 'plugin'): string {
+  return kind === 'app' ? 'an app' : 'a plugin';
 }
 
 /** A full disk is one refusal, wherever the write was. */

@@ -223,14 +223,6 @@ function quoted(items: string[]): string {
   return listed(items.map((item) => `"${item}"`));
 }
 
-/** The ids an entry recommends, read out of the facts the listing carries. */
-export function recommendsOf(entry: MarketEntry): string[] {
-  if (!('facts' in entry)) return [];
-  return entry.facts
-    .filter((fact) => fact.startsWith('recommends:'))
-    .map((fact) => fact.slice('recommends:'.length));
-}
-
 /** A README's relative image and link addresses, made absolute against
  *  the folder the README was read from, so a picture beside it draws. */
 export function absoluteReadme(markdown: string, readmeUrl: string): string {

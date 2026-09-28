@@ -5,10 +5,10 @@
  */
 import type {
   CatalogModel,
-  InstallPlan,
   ModelIdentity,
   RenderKind,
   RenderState,
+  RuntimeSpec,
 } from '@hearthscale/contract';
 
 export interface Host {
@@ -44,8 +44,6 @@ export interface DirectoryDevice {
   name: string;
   self: boolean;
 }
-
-export type RuntimeSpec = InstallPlan['runtime'];
 
 export interface EngineRow extends RuntimeSpec {
   installed: boolean;

@@ -57,7 +57,6 @@ export class FakeAccount {
         endpointId: 'a'.repeat(64),
         kind: 'inference',
         name: 'Workstation',
-        linkedAt: '2026-09-01T10:00:00.000Z',
       },
     ],
     plan: 'free',

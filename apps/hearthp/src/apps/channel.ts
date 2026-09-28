@@ -5,7 +5,7 @@
  * `net.*` needs `outbound`, a write, an export, a run or a session write
  * needs `mutating`. Files are handles inside mounts; assets are ids owned
  * by the app; the relay carries every byte out; a sandboxed run raises a
- * violation card at Supervised and is refused at Auto and Full access.
+ * violation card at Supervised and is refused at every other level.
  */
 import { mkdir, readFile, readdir } from 'node:fs/promises';
 import { basename, isAbsolute, join, resolve } from 'node:path';
@@ -32,7 +32,7 @@ import { fenceRefusal } from '../consent/ladder.ts';
 import { appOwner, conversationOwner, type Fence } from '../env/fence.ts';
 import type { Relay } from '../env/relay.ts';
 import type { Jobs } from '../models/jobs.ts';
-import type { ModelRegistry } from '../models/registry.ts';
+import { completionOf, type ModelRegistry } from '../models/registry.ts';
 import type { AssetStore } from '../session/assets.ts';
 import type { EventBus } from '../session/bus.ts';
 import type { Surface } from '../surface/surface.ts';
@@ -52,8 +52,7 @@ import { HostSupervisor, type Running, type RunningCall } from './hosts.ts';
 import type { ProjectStore } from '../projects/projects.ts';
 import type { Readers } from '../readers/readers.ts';
 import type { Capabilities } from '../capabilities/index.ts';
-import { type Dispatcher, type Invocation } from '../harness/dispatch.ts';
-import { shortId } from '../session/store/ids.ts';
+import type { Dispatcher } from '../harness/dispatch.ts';
 
 /** The most one `fs.read` answers. */
 const READ_MAX_BYTES = 256 * 1024;
@@ -61,7 +60,7 @@ const READ_MAX_BYTES = 256 * 1024;
 const RUN_WALL_MS = 120_000;
 const RUN_WALL_MAX_MS = 600_000;
 
-export interface ChannelDeps {
+interface ChannelDeps {
   catalogue: AppCatalogue;
   hosts: HostSupervisor;
   grants: GrantStore;
@@ -101,6 +100,19 @@ function asObject(value: unknown): Record<string, unknown> {
 function str(value: unknown, name: string): string {
   if (typeof value !== 'string') throw new Error(`"${name}" is a string`);
   return value;
+}
+
+/** Whether an app, or one of its own sessions, holds an asset. */
+export function appHolds(
+  assets: AssetStore,
+  store: SessionStore,
+  app: string,
+  id: string,
+): boolean {
+  return (
+    assets.held(id, { kind: 'app', id: app }) ||
+    store.list({ app }).some((s) => assets.held(id, { kind: 'session', id: s.id }))
+  );
 }
 
 /** Builds the request handler for one running host. */
@@ -167,10 +179,12 @@ export function channelHandlers(deps: ChannelDeps) {
         throw denied('not a session of this app');
       return summary;
     };
-    /** Another app this one may start conversations in, under its
-     *  `sessions.create` grant: every app, or the ones the person named.
-     *  An app that holds no conversations is refused with the choices. */
-    const creatableIn = (target: string): string => {
+    /** The app a request names, or this app when it names none; another
+     *  app only under this one's `sessions.create` grant: every app, or the
+     *  ones the person named. An app that holds no conversations is
+     *  refused with the choices. */
+    const creatableIn = (named: unknown): string => {
+      const target = typeof named === 'string' && named ? named : app;
       if (target === app) return target;
       needs('sessions.create');
       const rights = deps.grants
@@ -221,7 +235,7 @@ export function channelHandlers(deps: ChannelDeps) {
               principal,
               chain: [principal],
               origin: 'app',
-              signal: new AbortController().signal,
+              signal: call.signal,
             })
           : deps.asks.askOutside({ ...input, principal, chain: [principal] });
       return call ? call.deadline.hold(asked) : asked;
@@ -270,7 +284,9 @@ export function channelHandlers(deps: ChannelDeps) {
       // what is picked; any other asks to read it.
       'roots.request': async (p, call) => {
         needs('roots');
-        const shape = p.shape === 'file' ? 'file' : 'folder';
+        const shape = p.shape;
+        if (shape !== 'folder' && shape !== 'file')
+          throw new Error('"shape" is "folder" or "file"');
         const resolution = await askFor(call, {
           kind: 'root',
           facts: { purpose: str(p.purpose, 'purpose'), shape },
@@ -309,7 +325,7 @@ export function channelHandlers(deps: ChannelDeps) {
           p.limit === undefined
             ? lines.length
             : Math.min(lines.length, start + Math.floor(p.limit));
-        return { text: lines.slice(start, end).join('\n'), lines: lines.length };
+        return { text: lines.slice(start, end).join('\n') };
       },
 
       'fs.list': async (p) => {
@@ -366,11 +382,7 @@ export function channelHandlers(deps: ChannelDeps) {
       'assets.get': async (p) => {
         const id = str(p.id, 'id');
         const asset = deps.assets.get(id);
-        const heldByApp = deps.assets.held(id, { kind: 'app', id: app });
-        const heldBySession = deps.store
-          .list({ app })
-          .some((s) => deps.assets.held(id, { kind: 'session', id: s.id }));
-        if (!asset || (!heldByApp && !heldBySession))
+        if (!asset || !appHolds(deps.assets, deps.store, app, id))
           throw new Error(`this app holds no asset ${id}`);
         const bytes = await readFile(deps.assets.path(id));
         const slice = p.range
@@ -519,19 +531,15 @@ export function channelHandlers(deps: ChannelDeps) {
         return null;
       },
 
-      'store.get': async (p) => (await readStore(dataDir))[str(p.key, 'key')] ?? null,
+      'store.get': (p) => storeGet(dataDir, str(p.key, 'key')),
 
       'store.set': async (p) => {
-        const data = await readStore(dataDir);
-        data[str(p.key, 'key')] = p.value;
-        await atomicWrite(join(dataDir, 'store.json'), `${JSON.stringify(data, null, 2)}\n`);
+        await storeSet(dataDir, str(p.key, 'key'), p.value);
         return null;
       },
 
       'store.delete': async (p) => {
-        const data = await readStore(dataDir);
-        delete data[str(p.key, 'key')];
-        await atomicWrite(join(dataDir, 'store.json'), `${JSON.stringify(data, null, 2)}\n`);
+        await storeDelete(dataDir, str(p.key, 'key'));
         return null;
       },
 
@@ -600,25 +608,15 @@ export function channelHandlers(deps: ChannelDeps) {
       // charged to the calling body's session when it runs inside one.
       'models.complete': async (p, call) => {
         const stream = str(p.stream, 'stream');
-        if (!Array.isArray(p.messages) || p.messages.length === 0)
-          throw new Error('messages is required');
+        const request = completionOf(p);
+        if (typeof request === 'string') throw new Error(request);
         if (streams.has(stream)) throw new Error(`stream ${stream} is already running`);
         const card = deps.models.chatCardFor(app);
         if (typeof card === 'string') throw new Error(card);
         const controller = new AbortController();
         streams.set(stream, controller);
         try {
-          for await (const delta of deps.models.complete(
-            card,
-            {
-              messages: p.messages,
-              ...(p.tools && { tools: p.tools }),
-              ...(p.format && { format: p.format }),
-              ...(p.sampling && { sampling: p.sampling }),
-              ...(p.reasoning && { reasoning: p.reasoning }),
-            },
-            controller.signal,
-          )) {
+          for await (const delta of deps.models.complete(card, request, controller.signal)) {
             if ('done' in delta && delta.usage && call) {
               call.usage = {
                 input: (call.usage?.input ?? 0) + delta.usage.input,
@@ -655,6 +653,9 @@ export function channelHandlers(deps: ChannelDeps) {
         if (kind === 'chat' || !(MODEL_KINDS as readonly string[]).includes(kind))
           throw new Error(`kind is one of ${MODEL_KINDS.filter((k) => k !== 'chat').join(', ')}`);
         if (!p.input || typeof p.input !== 'object') throw new Error('input is an object');
+        const audio = kind === 'transcription' ? (p.input as { audio?: unknown }).audio : null;
+        if (typeof audio === 'string' && !appHolds(deps.assets, deps.store, app, audio))
+          throw new Error(`this app holds no asset ${audio}`);
         const card = deps.models.cardFor(app, kind as JobKind);
         if (typeof card === 'string') throw new Error(card);
         return deps.jobs.submit(kind as JobKind, p.input, card, {
@@ -716,7 +717,7 @@ export function channelHandlers(deps: ChannelDeps) {
       'sessions.create': async (p, call) => {
         needs('sessions');
         mutating(call);
-        const target = creatableIn(typeof p.app === 'string' && p.app ? p.app : app);
+        const target = creatableIn(p.app);
         const agentName = typeof p.agent === 'string' && p.agent ? p.agent : 'agent';
         const agent = deps.catalogue.agentOf(target, agentName);
         if (typeof agent === 'string') throw new Error(agent);
@@ -796,14 +797,14 @@ export function channelHandlers(deps: ChannelDeps) {
           })),
 
       'projects.list': async (p) => {
-        const target = creatableIn(typeof p.app === 'string' && p.app ? p.app : app);
+        const target = creatableIn(p.app);
         return deps.projects
           .list(target)
           .map((r) => ({ id: r.id, name: r.name, folder: r.folder }));
       },
 
       'models.effective': async (p) => {
-        const target = creatableIn(typeof p.app === 'string' && p.app ? p.app : app);
+        const target = creatableIn(p.app);
         const kind = str(p.kind, 'kind') as ModelKind;
         if (!MODEL_KINDS.includes(kind))
           throw new Error(`"kind" is one of ${MODEL_KINDS.join(', ')}`);
@@ -815,7 +816,7 @@ export function channelHandlers(deps: ChannelDeps) {
       },
 
       'models.for': async (p) => {
-        const target = creatableIn(typeof p.app === 'string' && p.app ? p.app : app);
+        const target = creatableIn(p.app);
         const record = deps.catalogue.record(target);
         if (!record?.manifest.agent) throw new Error(`${target} has no agent`);
         return deps.models
@@ -847,19 +848,9 @@ export function channelHandlers(deps: ChannelDeps) {
         const name = str(p.name, 'name');
         const input = asObject(p.input ?? {});
         const controller = new AbortController();
-        const invocation: Invocation | null = call
+        const invocation = call
           ? deps.dispatcher.nested(call.callId, app, 'app', controller.signal)
-          : {
-              id: shortId(),
-              under: null,
-              app,
-              caller: app,
-              chain: [principal],
-              depth: 0,
-              origin: 'app',
-              session: null,
-              signal: controller.signal,
-            };
+          : deps.dispatcher.root(app, 'app', controller.signal);
         if (!invocation) throw new Error('the call this request was made in has ended');
         capabilityCalls.set(id, controller);
         try {
@@ -950,19 +941,31 @@ export function channelHandlers(deps: ChannelDeps) {
   };
 }
 
-/** The app's key-value store, `app-data/<id>/store.json`. */
+/** The app's key-value store, `app-data/<id>/store.json`: empty while the
+ *  file does not exist, and refused with its path when it does not parse,
+ *  rather than read as empty and overwritten. */
 async function readStore(dataDir: string): Promise<Record<string, unknown>> {
+  const file = join(dataDir, 'store.json');
+  let text: string;
   try {
-    return JSON.parse(await readFile(join(dataDir, 'store.json'), 'utf8')) as Record<
-      string,
-      unknown
-    >;
-  } catch {
-    return {};
+    text = await readFile(file, 'utf8');
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return {};
+    throw e;
+  }
+  try {
+    return JSON.parse(text) as Record<string, unknown>;
+  } catch (e) {
+    throw new Error(`${file} does not parse (${e instanceof Error ? e.message : String(e)})`);
   }
 }
 
-/** Reads a store value for the realm's store route. */
+async function writeStore(dataDir: string, data: Record<string, unknown>): Promise<void> {
+  await mkdir(dataDir, { recursive: true });
+  await atomicWrite(join(dataDir, 'store.json'), `${JSON.stringify(data, null, 2)}\n`);
+}
+
+/** One value of the store, for the channel and the realm's store route. */
 export async function storeGet(dataDir: string, key: string): Promise<unknown> {
   return (await readStore(dataDir))[key] ?? null;
 }
@@ -970,6 +973,11 @@ export async function storeGet(dataDir: string, key: string): Promise<unknown> {
 export async function storeSet(dataDir: string, key: string, value: unknown): Promise<void> {
   const data = await readStore(dataDir);
   data[key] = value;
-  await mkdir(dataDir, { recursive: true });
-  await atomicWrite(join(dataDir, 'store.json'), `${JSON.stringify(data, null, 2)}\n`);
+  await writeStore(dataDir, data);
+}
+
+async function storeDelete(dataDir: string, key: string): Promise<void> {
+  const data = await readStore(dataDir);
+  delete data[key];
+  await writeStore(dataDir, data);
 }

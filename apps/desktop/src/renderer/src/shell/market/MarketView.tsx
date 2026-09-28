@@ -9,6 +9,7 @@ import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
   MANIFEST_API,
+  recommendsOf,
   type AppRecord,
   type ConnectorInfo,
   type MarketEntry,
@@ -31,7 +32,6 @@ import {
   ShellConfirm,
   Toggle,
   factLines,
-  recommendsOf,
   useEscape,
   type MarketFilters,
 } from '@hearthscale/ui';

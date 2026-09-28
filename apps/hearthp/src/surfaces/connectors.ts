@@ -15,7 +15,7 @@ import {
 } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import { Refusal, refusing, scoped, type Variables } from '../authority/principals.ts';
-import type { ConnectorSupervisor } from '../connectors/connectors.ts';
+import { stdioConfig, type ConnectorSupervisor } from '../connectors/connectors.ts';
 
 export interface ConnectorRoutesOptions {
   connectors: ConnectorSupervisor;
@@ -95,18 +95,7 @@ export function connectorRoutes(options: ConnectorRoutesOptions): Hono<{ Variabl
       if (typeof value !== 'string') throw new Refusal('invalid', `the secret ${name} is text`);
       secrets[`connector:${manifest.id}/${name}`] = value;
     }
-    const config: ConnectorConfig = {
-      id: manifest.id,
-      name: manifest.name,
-      transport: { kind: 'stdio', entry: manifest.entry },
-      enabled: true,
-      ...(manifest.endpoints && { endpoints: manifest.endpoints }),
-      ...(manifest.env && {
-        envSecrets: Object.fromEntries(
-          manifest.env.map((n) => [n, `connector:${manifest.id}/${n}`]),
-        ),
-      }),
-    };
+    const config = stdioConfig(manifest);
     const target = connectors.folderOf(manifest.id);
     if (resolve(target) !== source) await cp(source, target, { recursive: true });
     await refusing('invalid', () => connectors.upsert(config, c.get('caller').principal, secrets));

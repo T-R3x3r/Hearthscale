@@ -584,7 +584,7 @@ test('a package whose facts or kind differ from its listing is refused, and an a
       daemon.client.market.install('writer'),
       403,
       'refused',
-      'market.mismatch: the package is a app, listed as a plugin',
+      'market.mismatch: the package is an app, listed as a plugin',
     );
   } finally {
     catalogue.list(catalogue.listed.map((e) => (e.id === 'writer' ? entries.get('writer')! : e)));
@@ -746,6 +746,17 @@ test('the next fetch installs a new version of a package, and one that asks for 
   });
   assert.equal(reviewed.state, 'needs-review');
   assert.deepEqual(reviewed.review, ['root:workspace']);
+
+  await daemon.client.apps.disable('notes');
+  const v13 = { ...v12, version: '1.3.0' };
+  const zip13 = await packApp('v13', v13);
+  catalogue.list(catalogue.listed.map((e) => (e.id === 'notes' ? listApp(v13, zip13) : e)));
+  await daemon.client.market.refresh();
+  const switchedOff = await until('notes 1.3.0 is installed', async () => {
+    const notes = await daemon.client.apps.get('notes');
+    return notes.manifest.version === '1.3.0' ? notes : null;
+  });
+  assert.equal(switchedOff.state, 'disabled', 'an update leaves a switched-off app off');
 });
 
 test('removing an installed app forgets it in the listing and takes its connectors away', async () => {

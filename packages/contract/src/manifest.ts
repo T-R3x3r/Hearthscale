@@ -12,7 +12,7 @@
 import { z } from 'zod';
 import { schemaError } from './schemas.ts';
 
-/** The session API major a manifest must be built against. */
+/** The major of the app manifest format. */
 export const MANIFEST_API = 4;
 
 /** An app id, a connector id: lowercase kebab-case, never an underscore,
@@ -21,7 +21,7 @@ export const MANIFEST_API = 4;
 export const APP_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 
 /** A tool name may keep an underscore: third-party MCP tool names use it. */
-export const TOOL_NAME_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
+const TOOL_NAME_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
 
 const AGENT_NAME_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 
@@ -33,7 +33,7 @@ const NETWORK_HOST_PATTERN =
  *  app's own tool may never take one of these names. `finish` is never
  *  named: an agent that declares a `result` gets it where one is asked of
  *  it. */
-export const CORE_TOOL_NAMES = [
+const CORE_TOOL_NAMES = [
   'read',
   'write',
   'edit',
@@ -75,13 +75,13 @@ export const ROLE_KINDS = [...MODEL_KINDS, 'utility'] as const;
 
 /** The well-known roots an agent may name; a project adds `project` on
  *  its own. */
-export const AGENT_ROOTS = ['home', 'workspace', 'memory'] as const;
+const AGENT_ROOTS = ['home', 'workspace', 'memory'] as const;
 
 export type AgentRoot = (typeof AGENT_ROOTS)[number];
 
 /** The backend namespaces `uses` may name. Naming a core tool implies its
  *  namespace, so this list holds only what a backend calls directly. */
-export const USES = [
+const USES = [
   'sessions',
   'sessions.create',
   'secrets',
@@ -159,7 +159,7 @@ export const CATEGORY_NAMES = Object.keys(CATEGORIES) as [Category, ...Category[
 
 /** What a listing discloses about money, never a price: nothing is paid,
  *  something behind it is, or the whole of it is. */
-export const PAYMENT_KINDS = ['free', 'optional', 'paid'] as const;
+const PAYMENT_KINDS = ['free', 'optional', 'paid'] as const;
 
 export type PaymentKind = (typeof PAYMENT_KINDS)[number];
 
@@ -170,7 +170,7 @@ export const PAYMENT_LABELS: Record<PaymentKind, string> = {
 };
 
 /** One to three categories, each once. */
-export const categoriesSchema = z
+const categoriesSchema = z
   .array(z.enum(CATEGORY_NAMES))
   .min(1)
   .max(3)
@@ -264,7 +264,7 @@ const toolSchema = z.strictObject({
   icon: z.enum(CHAT_ICON_NAMES).optional(),
 });
 
-export const VIEW_SIZES = ['inline', 'panel', 'fullscreen'] as const;
+const VIEW_SIZES = ['inline', 'panel', 'fullscreen'] as const;
 
 export type ViewSize = (typeof VIEW_SIZES)[number];
 
@@ -367,13 +367,20 @@ export const manifestSchema = z.strictObject({
 export type Manifest = z.infer<typeof manifestSchema>;
 export type AgentDefinition = z.infer<typeof agentSchema>;
 export type ToolDeclaration = z.infer<typeof toolSchema>;
-export type ViewDeclaration = z.infer<typeof viewSchema>;
-export type OnboardingCard = z.infer<typeof onboardingCardSchema>;
 
 /** One problem in words, prefixed by the path that has it. */
 function issueWords(issue: z.core.$ZodIssue): string {
   const path = issue.path.map(String).join('.');
   return path ? `"${path}" ${issue.message}` : issue.message;
+}
+
+/** The value a schema accepts, or an error that names the file and every
+ *  problem with it. */
+export function parsed<T extends z.ZodType>(schema: T, file: string, value: unknown): z.infer<T> {
+  const result = schema.safeParse(value);
+  if (!result.success)
+    throw new Error(`${file}: ${result.error.issues.map(issueWords).join('; ')}`);
+  return result.data;
 }
 
 const coreNames = new Set<string>(CORE_TOOL_NAMES);
@@ -448,13 +455,11 @@ function crossChecks(m: Manifest): string[] {
   return problems;
 }
 
-/** Parses and validates a manifest object; throws with every problem on
- *  the first violation, so a developer fixes them in one pass. */
 /** `connector.json`: what a stdio connector's folder declares. The
  *  entry is a JavaScript file the platform runs on its own Node; the
  *  endpoints are the only hosts its environment reaches; `env` names
  *  the secrets the person supplies, one environment variable each. */
-export const connectorManifestSchema = z.strictObject({
+const connectorManifestSchema = z.strictObject({
   id: z.string().regex(APP_ID_PATTERN),
   name: z.string().min(1),
   description: z.string().min(1),
@@ -470,23 +475,16 @@ export const connectorManifestSchema = z.strictObject({
 export type ConnectorManifest = z.infer<typeof connectorManifestSchema>;
 
 export function parseConnectorManifest(value: unknown): ConnectorManifest {
-  const parsed = connectorManifestSchema.safeParse(value);
-  if (!parsed.success) {
-    throw new Error(
-      `connector.json: ${parsed.error.issues.map((i) => `${i.path.join('.') || 'root'}: ${i.message}`).join('; ')}`,
-    );
-  }
-  return parsed.data;
+  return parsed(connectorManifestSchema, 'connector.json', value);
 }
 
+/** Parses and validates a manifest object; throws with every problem it
+ *  finds, so a developer fixes them in one pass. */
 export function parseManifest(value: unknown): Manifest {
-  const result = manifestSchema.safeParse(value);
-  if (!result.success) {
-    throw new Error(`app.json: ${result.error.issues.map(issueWords).join('; ')}`);
-  }
-  const problems = crossChecks(result.data);
+  const manifest = parsed(manifestSchema, 'app.json', value);
+  const problems = crossChecks(manifest);
   if (problems.length > 0) throw new Error(`app.json: ${problems.join('; ')}`);
-  return result.data;
+  return manifest;
 }
 
 /** A plugin is a package with no window of its own. */

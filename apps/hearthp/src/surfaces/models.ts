@@ -23,8 +23,10 @@ import {
 import { Refusal, ownApp, scoped, type Caller, type Variables } from '../authority/principals.ts';
 import type { Jobs } from '../models/jobs.ts';
 import { send } from '../models/openai.ts';
-import type { ModelRegistry, ResolvedCard } from '../models/registry.ts';
+import { completionOf, type ModelRegistry, type ResolvedCard } from '../models/registry.ts';
 import type { AppCatalogue } from '../apps/catalogue.ts';
+import { appHolds } from '../apps/channel.ts';
+import type { AssetStore } from '../session/assets.ts';
 import type { SessionStore } from '../session/store/store.ts';
 
 const ROLES = new Set<string>(ROLE_KINDS);
@@ -36,23 +38,7 @@ export interface ModelRoutesOptions {
   jobs: Jobs;
   store: SessionStore;
   apps: AppCatalogue;
-}
-
-/** The completion body a caller sent, checked. */
-function completionOf(body: Partial<CompletionRequest>): CompletionRequest {
-  if (!Array.isArray(body.messages) || body.messages.length === 0)
-    throw new Refusal('invalid', 'messages is required');
-  if (body.format !== undefined) {
-    if (!body.format || typeof body.format !== 'object' || typeof body.format.schema !== 'object')
-      throw new Refusal('invalid', 'format names a schema');
-  }
-  return {
-    messages: body.messages,
-    ...(body.tools && { tools: body.tools }),
-    ...(body.format && { format: body.format }),
-    ...(body.sampling && { sampling: body.sampling }),
-    ...(body.reasoning && { reasoning: body.reasoning }),
-  };
+  assets: AssetStore;
 }
 
 /** Relays one answer of the Server's plane as it came. */
@@ -153,6 +139,7 @@ export function modelRoutes(options: ModelRoutesOptions): Hono<{ Variables: Vari
       app?: unknown;
     };
     const request = completionOf(body);
+    if (typeof request === 'string') throw new Refusal('invalid', request);
     const forApp = appOf(caller, body.app);
     let card;
     if (caller.scope === 'surface' && typeof body.model === 'string') {
@@ -236,6 +223,14 @@ export function modelRoutes(options: ModelRoutesOptions): Hono<{ Variables: Vari
       throw new Refusal('invalid', 'input is an object');
     const forApp = appOf(caller, body.app);
     if (!forApp) throw new Refusal('invalid', 'app is required');
+    // A realm reads only what its app or the app's sessions hold.
+    const audio = body.kind === 'transcription' ? (body.input as { audio?: unknown }).audio : null;
+    if (
+      caller.scope === 'realm' &&
+      typeof audio === 'string' &&
+      !appHolds(options.assets, store, forApp, audio)
+    )
+      throw new Refusal('not-found', 'no such asset');
     let session: string | undefined;
     if (typeof body.session === 'string' && body.session) {
       const summary = store.summary(body.session);

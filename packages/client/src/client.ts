@@ -22,6 +22,7 @@ import type {
   ComposerTarget,
   ConnectorConfig,
   ConnectorInfo,
+  ConnectorLogin,
   Content,
   Structured,
   FoundFiles,
@@ -74,11 +75,6 @@ import { checkAnswer, httpTransport, sseFrames, type Transport } from './transpo
 
 /** How long a dropped stream waits before it dials again, at most. */
 const RECONNECT_MAX_MS = 30_000;
-
-/** What a started sign-in answers. */
-export type ConnectorLogin =
-  | { kind: 'loopback'; loginId: string; authorizationUrl: string }
-  | { kind: 'device'; loginId: string; userCode: string; verificationUri: string };
 
 export interface SessionPatch {
   title?: string;

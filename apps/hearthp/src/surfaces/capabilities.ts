@@ -7,7 +7,6 @@ import { Hono } from 'hono';
 import type { Capabilities } from '../capabilities/index.ts';
 import type { Dispatcher } from '../harness/dispatch.ts';
 import { Refusal, ownApp, scoped, type Variables } from '../authority/principals.ts';
-import { shortId } from '../session/store/ids.ts';
 
 export interface CapabilityRoutesOptions {
   capabilities: Capabilities;
@@ -38,17 +37,11 @@ export function capabilityRoutes(options: CapabilityRoutesOptions): Hono<{ Varia
         ? (body.input as Record<string, unknown>)
         : {};
     const settled = await dispatcher.callNamed(
-      {
-        id: shortId(),
-        under: null,
-        app: asApp,
-        caller: asApp,
-        chain: [{ kind: 'app', id: asApp }],
-        depth: 0,
-        origin: caller.scope === 'realm' ? 'realm' : 'surface',
-        session: null,
-        signal: new AbortController().signal,
-      },
+      dispatcher.root(
+        asApp,
+        caller.scope === 'realm' ? 'realm' : 'surface',
+        new AbortController().signal,
+      ),
       c.req.param('name'),
       input,
     );

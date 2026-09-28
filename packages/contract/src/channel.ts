@@ -18,6 +18,8 @@ import type {
   JobInput,
   JobKind,
   Mount,
+  SurfaceOp,
+  SurfaceResult,
   Usage,
 } from './session.ts';
 
@@ -59,11 +61,107 @@ export interface FetchAnswer {
   body: string;
 }
 
-/** The methods a host calls on the core, each with its parameters and
- *  its answer. The namespace the manifest's `uses` must name is in the
- *  contract's prose; a method outside it answers `capability.denied`. */
-import type { SurfaceOp, SurfaceResult } from './session.ts';
+/** What a surface command answers a body. */
+export type SurfaceAnswer = Omit<SurfaceResult, 'id' | 'error'>;
 
+/** One session as `sessions.list` lists it. */
+export interface SessionListing {
+  id: string;
+  app: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One session with its entries, as `sessions.open` answers it. */
+export interface OpenedSession {
+  id: string;
+  title: string;
+  entries: unknown[];
+}
+
+/** A conversation `sessions.create` starts: in this app, or in another
+ *  app under the `sessions.create` grant, for a named agent and in a
+ *  project. */
+export interface SessionCreate {
+  app?: string;
+  agent?: string;
+  project?: string;
+  title?: string;
+  message?: string;
+  /** A chat card `models.for` lists for the app. */
+  model?: string;
+}
+
+/** A session's last turn: how it ended, its last reply, and the result its
+ *  agent answered through `finish`. */
+export interface TurnOutcome {
+  turn: string;
+  stopReason: string;
+  text: string;
+  result?: Structured;
+}
+
+/** One enabled app as `apps.list` lists it. */
+export interface AppListing {
+  id: string;
+  name: string;
+  description: string;
+  /** The icon's file in the app's package per colour scheme, which a page
+   *  loads from `/apps/<id>/ui/<file>`; null when it has none. */
+  icon: { light: string; dark: string } | null;
+  agent: boolean;
+  capabilities: string[];
+}
+
+/** One chat card an app's sessions may run on, as `models.for` lists it. */
+export interface ModelListing {
+  id: string;
+  name: string;
+  provider: string;
+}
+
+/** One project as `projects.list` lists it. */
+export interface ProjectListing {
+  id: string;
+  name: string;
+  folder: string;
+}
+
+/** An app's own question to the person during a tool call: a choice, a
+ *  sign-in, a handoff; `kind` is one the manifest's `contributes.asks`
+ *  declares. It widens nothing. */
+export interface AppQuestion {
+  kind: string;
+  text: string;
+}
+
+export interface AppAnswer {
+  allow: boolean;
+  option?: string;
+}
+
+/** A durable entry in one of the app's own sessions, or a transient event
+ *  for the app's realms. */
+export interface AppEvent {
+  name: string;
+  session?: string;
+  data: unknown;
+  durable: boolean;
+  context?: string;
+}
+
+/** An OS notification an app asks for. */
+export interface AppNotice {
+  title: string;
+  body: string;
+  session?: string;
+}
+
+/** The methods a host calls on the core, each with its parameters and its
+ *  answer. The namespace each method needs in the manifest's `uses` is in
+ *  the developer documentation's permissions page; a method outside the
+ *  namespaces the manifest names answers `capability.denied`. */
 export interface ChannelToCore {
   log: { params: { level: 'debug' | 'info' | 'warn' | 'error'; message: string }; result: null };
   'roots.list': { params: Record<never, never>; result: Mount[] };
@@ -73,7 +171,7 @@ export interface ChannelToCore {
   };
   'fs.read': {
     params: MountPath & { offset?: number; limit?: number };
-    result: { text: string; lines: number };
+    result: { text: string };
   };
   'fs.list': { params: MountPath; result: { dirs: string[]; files: string[] } };
   'fs.write': { params: MountPath & { text: string }; result: null };
@@ -91,7 +189,7 @@ export interface ChannelToCore {
    *  whose tool is declared outbound; `show` runs inside any body. */
   'surface.command': {
     params: { op: SurfaceOp; args: Record<string, unknown> };
-    result: Omit<SurfaceResult, 'id' | 'error'>;
+    result: SurfaceAnswer;
   };
   'net.connect': {
     params: { host: string; port: number; tls: boolean };
@@ -114,18 +212,9 @@ export interface ChannelToCore {
   'store.delete': { params: { key: string }; result: null };
   'secrets.get': { params: { name: string }; result: string | null };
   'secrets.set': { params: { name: string; value: string }; result: null };
-  /** An app's own question to the person during a tool call: a choice,
-   *  a sign-in, a handoff; `kind` is one the manifest's `contributes.asks`
-   *  declares. It widens nothing. */
-  ask: {
-    params: { kind: string; text: string };
-    result: { allow: boolean; option?: string };
-  };
-  'events.emit': {
-    params: { name: string; session?: string; data: unknown; durable: boolean; context?: string };
-    result: null;
-  };
-  notify: { params: { title: string; body: string; session?: string }; result: null };
+  ask: { params: AppQuestion; result: AppAnswer };
+  'events.emit': { params: AppEvent; result: null };
+  notify: { params: AppNotice; result: null };
   'tool.progress': { params: { output: string }; result: null };
   /** One streaming completion on the app's chosen chat card or the chat
    *  role; the frames arrive as `models.delta` events carrying `stream`,
@@ -135,56 +224,16 @@ export interface ChannelToCore {
   'jobs.submit': { params: { kind: JobKind; input: JobInput }; result: Job };
   'jobs.get': { params: { id: string }; result: Job };
   'jobs.cancel': { params: { id: string }; result: Job };
-  'sessions.list': {
-    params: Record<never, never>;
-    result: { id: string; app: string; title: string; createdAt: string; updatedAt: string }[];
-  };
-  'sessions.open': {
-    params: { id: string };
-    result: { id: string; title: string; entries: unknown[] };
-  };
-  'sessions.create': {
-    params: {
-      app?: string;
-      agent?: string;
-      project?: string;
-      title?: string;
-      message?: string;
-      /** A chat card `models.for` lists for the app. */
-      model?: string;
-    };
-    result: { id: string };
-  };
-  'projects.list': {
-    params: { app?: string };
-    result: { id: string; name: string; folder: string }[];
-  };
-  'models.for': {
-    params: { app?: string };
-    result: { id: string; name: string; provider: string }[];
-  };
+  'sessions.list': { params: Record<never, never>; result: SessionListing[] };
+  'sessions.open': { params: { id: string }; result: OpenedSession };
+  'sessions.create': { params: SessionCreate; result: { id: string } };
+  'projects.list': { params: { app?: string }; result: ProjectListing[] };
+  'models.for': { params: { app?: string }; result: ModelListing[] };
   'readers.register': { params: { format: string }; result: null };
   'readers.unregister': { params: { format: string }; result: null };
   'sessions.send': { params: { id: string; text: string }; result: null };
-  /** The session's last turn: how it ended, its last reply, and the
-   *  result it answered through `finish`. */
-  'sessions.wait': {
-    params: { id: string };
-    result: { turn: string; stopReason: string; text: string; result?: Structured };
-  };
-  'apps.list': {
-    params: Record<never, never>;
-    result: {
-      id: string;
-      name: string;
-      description: string;
-      /** The icon's file in the app's package per colour scheme, which a
-       *  page loads from `/apps/<id>/ui/<file>`; null when it has none. */
-      icon: { light: string; dark: string } | null;
-      agent: boolean;
-      capabilities: string[];
-    }[];
-  };
+  'sessions.wait': { params: { id: string }; result: TurnOutcome };
+  'apps.list': { params: Record<never, never>; result: AppListing[] };
   /** The card an app runs a kind on: this app's, or another app's under
    *  the `sessions.create` grant, for that app's agent on its own kind. */
   'models.effective': {
@@ -210,7 +259,7 @@ export interface ChannelToHost {
       version: string;
       api: number;
       mounts: Mount[];
-      environment: { kind: string; network: string[] };
+      environment: { network: string[] };
       uses: string[];
       /** The tools the manifest declares, whose bodies the backend must
        *  export, one for one. */
@@ -224,7 +273,7 @@ export interface ChannelToHost {
   };
   'tool.cancel': { params: { callId: string }; result: null };
   invoke: {
-    params: { callId: string; method: string; params: unknown; context: CallContext };
+    params: { callId: string; method: string; params: unknown };
     result: unknown;
   };
   /** A file of a claimed format, read through the app's reader; the bytes
@@ -233,7 +282,7 @@ export interface ChannelToHost {
     params: { callId: string; format: string; name: string; bytes: string };
     result: { text: string };
   };
-  dispose: { params: { reason: string }; result: null };
+  dispose: { params: Record<never, never>; result: null };
 }
 
 /** The events the core sends a host. */
@@ -250,5 +299,5 @@ export type ChannelEvent =
   | { name: 'apps.changed'; data: Record<never, never> }
   | {
       name: 'session.finished';
-      data: { session: string; turn: string; stopReason: string; lastReplyEntry?: string };
+      data: { session: string; turn: string; stopReason: string };
     };

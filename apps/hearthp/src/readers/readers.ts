@@ -16,7 +16,7 @@ import type { HostSupervisor } from '../apps/hosts.ts';
 /** The most a reader is handed, so a JSON line stays a message. */
 const READER_MAX_BYTES = 16 * 1024 * 1024;
 
-export interface ReadersOptions {
+interface ReadersOptions {
   catalogue: AppCatalogue;
   grants: GrantStore;
   hosts: HostSupervisor;

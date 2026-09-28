@@ -104,7 +104,6 @@ function bootScript(id: string): string {
     models: bridge.models,
     jobs: bridge.jobs,
     terminals: bridge.terminals,
-    ready: bridge.ready,
   };
   bridge.onSlot((slot) => {
     const same = drawn && drawn.kind === slot.kind && drawn.id === slot.id && drawn.key === slot.key;

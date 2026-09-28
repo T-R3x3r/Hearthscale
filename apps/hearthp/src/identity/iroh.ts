@@ -48,7 +48,7 @@ export interface EngineDial {
   close(): Promise<void>;
 }
 
-export interface IrohDialerOptions {
+interface IrohDialerOptions {
   /** This machine's iroh secret, hex. */
   secretKey: string;
   /** The remote Server's address: its endpoint id, which the relay
@@ -126,9 +126,15 @@ export class IrohDialer implements EngineDial {
     return this.peerClose;
   }
 
-  /** Binds the local proxy and sets `baseUrl` to its loopback address. */
+  /** Binds the local proxy and sets `baseUrl` to its loopback address. A
+   *  dial that fails ends the worker and its endpoint. */
   async listen(): Promise<this> {
-    await this.ready;
+    try {
+      await this.ready;
+    } catch (e) {
+      await this.close();
+      throw e;
+    }
     const server = createServer((socket) => this.bridge(socket));
     this.server = server;
     const port = await new Promise<number>((resolve, reject) => {

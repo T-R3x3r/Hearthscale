@@ -1,7 +1,7 @@
 /**
- * Control: the first-party half of the contract — everything the OpenAI
- * shape cannot express. Served by the inference client beside the generation
- * routes.
+ * Control: the first-party half of the inference contract — everything the
+ * OpenAI shape cannot express. Served by the Server (`hearthd`) beside the
+ * generation routes.
  */
 
 /** The handshake. Version mismatch is answered, never silently dropped. */
@@ -11,9 +11,9 @@ export interface HelloRequest {
 
 export interface HelloResponse {
   contractVersion: string;
-  /** Set when the requester's major version is older than the server's:
-   *  a human-readable statement that the requester must update. The
-   *  requester surfaces it; it does not retry. */
+  /** Set when the requester's major version differs from the server's: a
+   *  human-readable statement of the mismatch. The requester surfaces it;
+   *  it does not retry. */
   outdated?: string;
 }
 
@@ -104,8 +104,8 @@ export interface CatalogModel {
   params: number | null;
   /** What the weights support, never a budget. */
   maxContextLength: number | null;
-  /** The load config the host resolved and will ask the engine for: the
-   *  whole pool its parallel slots share. */
+  /** The window one request gets under the plan: the context of the load
+   *  config the host resolved, divided among its parallel slots. */
   plannedContextLength: number | null;
   /** The window one request gets: the pool divided by the slots, from
    *  the loaded instance while one is resident and from the plan before. */
@@ -158,50 +158,45 @@ export interface ModelCatalog {
  *  that names its file format, words split on dashes and underscores, with
  *  its quantization beside it when the library holds the repository in
  *  more than one file. */
-export function catalogLabels(models: CatalogModel[]): Map<string, string> {
+export function catalogLabels(models: CatalogModel[]): (row: CatalogModel) => string {
   const held = new Map<string, number>();
   for (const row of models) {
     if (!row.curated) held.set(row.name, (held.get(row.name) ?? 0) + 1);
   }
-  const labels = new Map<string, string>();
-  for (const row of models) {
-    if (row.curated) {
-      labels.set(row.id, row.name);
-      continue;
-    }
+  return (row) => {
+    if (row.curated) return row.name;
     const suffix = `-${row.format}`.toLowerCase();
     const bare = row.name.toLowerCase().endsWith(suffix)
       ? row.name.slice(0, -suffix.length)
       : row.name;
     const name = bare.replace(/[-_]+/g, ' ').trim();
-    labels.set(
-      row.id,
-      (held.get(row.name) ?? 0) > 1 && row.quantization ? `${name} ${row.quantization}` : name,
-    );
-  }
-  return labels;
+    return (held.get(row.name) ?? 0) > 1 && row.quantization ? `${name} ${row.quantization}` : name;
+  };
 }
 
-export type InferenceErrorCode =
-  | 'contract_version'
-  | 'invalid_request'
-  | 'invalid_config'
-  | 'model_unknown'
-  | 'model_unavailable'
-  | 'context_overflow'
-  | 'no_capacity'
-  | 'engine_failed'
-  | 'tools_unsupported'
-  | 'upstream_auth'
-  | 'upstream_rate_limit'
-  | 'upstream_unavailable'
-  | 'disk_full'
-  | 'checksum_mismatch'
-  | 'checksum_unavailable'
-  | 'engine_absent'
-  | 'not_approved';
+/** Every code an error body of the Server states. */
+export const INFERENCE_ERROR_CODES = [
+  'contract_version',
+  'invalid_request',
+  'invalid_config',
+  'model_unknown',
+  'model_unavailable',
+  'context_overflow',
+  'no_capacity',
+  'engine_failed',
+  'upstream_unavailable',
+  'disk_full',
+  'checksum_mismatch',
+  'checksum_unavailable',
+  'engine_absent',
+  'not_approved',
+  'cancelled',
+  'plan_unknown',
+] as const;
 
-/** Every error body the inference client answers. */
+export type InferenceErrorCode = (typeof INFERENCE_ERROR_CODES)[number];
+
+/** Every error body the Server answers. */
 export interface InferenceError {
   error: { code: InferenceErrorCode; message: string };
 }

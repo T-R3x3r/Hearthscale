@@ -8,14 +8,18 @@
  * offers the device authorization grant takes it instead: the card shows
  * the code and the address, and the daemon polls for the token. Tokens
  * live in the platform keychain under `connector:<id>/oauth` and are
- * refreshed at half their lifetime whenever the daemon runs. The relay
- * is also what an app's backend reaches through `oauth.login`.
+ * refreshed at half their lifetime whenever the daemon runs.
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { Agent } from 'undici';
-import { isLoopbackUrl, type ConnectorConfig, type PrincipalRef } from '@hearthscale/contract';
+import {
+  isLoopbackUrl,
+  type ConnectorConfig,
+  type ConnectorLogin,
+  type PrincipalRef,
+} from '@hearthscale/contract';
 import type { KeychainStore } from '../boot/secrets.ts';
 import type { LocalLog } from '../boot/log.ts';
 import type { Asks } from '../consent/asks.ts';
@@ -60,14 +64,7 @@ interface OpenLogin {
   timer: NodeJS.Timeout;
 }
 
-/** What `startLogin` answers: an address the surface opens after the
- *  loopback grant's card, or a code the person types after the device
- *  grant's card, which the daemon completes on its own. */
-export type LoginStart =
-  | { kind: 'loopback'; loginId: string; authorizationUrl: string }
-  | { kind: 'device'; loginId: string; userCode: string; verificationUri: string };
-
-export interface OAuthRelayOptions {
+interface OAuthRelayOptions {
   secrets: KeychainStore;
   asks: Asks;
   log: LocalLog;
@@ -132,12 +129,11 @@ export class OAuthRelay {
 
   /** One sweep over the given connectors on an interval, so refreshes
    *  happen while the daemon is up. */
-  startSweep(ids: () => string[]): NodeJS.Timeout {
+  startSweep(ids: () => string[]): void {
     const timer = setInterval(() => {
       for (const id of ids()) void this.accessToken(id);
     }, REFRESH_SWEEP_MS);
     timer.unref();
-    return timer;
   }
 
   private async refresh(connectorId: string, tokens: StoredTokens): Promise<StoredTokens | null> {
@@ -209,7 +205,7 @@ export class OAuthRelay {
     config: ConnectorConfig,
     redirectUri: string | null,
     principal: PrincipalRef,
-  ): Promise<LoginStart> {
+  ): Promise<ConnectorLogin> {
     if (config.transport.kind !== 'http') throw new Error('only an http connector signs in');
     // A connector the person pointed at their own machine may keep its
     // issuer there too; a remote connector's metadata must not steer the
@@ -292,7 +288,7 @@ export class OAuthRelay {
     scope: string | undefined,
     principal: PrincipalRef,
     allowLoopback: boolean,
-  ): Promise<LoginStart> {
+  ): Promise<ConnectorLogin> {
     const body = new URLSearchParams({ client_id: clientId, resource: meta.resource });
     if (scope) body.set('scope', scope);
     const res = await safeFetch(meta.deviceAuthorizationEndpoint!, allowLoopback, {
@@ -313,9 +309,8 @@ export class OAuthRelay {
       throw new Error('the device authorization endpoint answered without a code');
     }
     const verificationUri = device.verification_uri_complete ?? device.verification_uri;
-    const loginId = randomUUID();
     const deadline = Date.now() + (device.expires_in ?? 600) * 1000;
-    const interval = (device.interval ?? DEVICE_POLL_MS / 1000) * 1000;
+    const interval = device.interval !== undefined ? device.interval * 1000 : DEVICE_POLL_MS;
     // The card carries the code; the person approves it in a browser of
     // their own, and the poll below lands the token.
     void this.options.asks
@@ -342,7 +337,7 @@ export class OAuthRelay {
       deadline,
       principal,
     );
-    return { kind: 'device', loginId, userCode: device.user_code, verificationUri };
+    return { kind: 'device', userCode: device.user_code, verificationUri };
   }
 
   private async pollDevice(
@@ -530,7 +525,7 @@ async function discover(serverUrl: string, allowLoopback: boolean): Promise<Disc
   if (!issuer) throw new Error(`${resourceMetadataUrl} names no authorization server`);
   const issuerUrl = new URL(issuer);
   const issuerLoopback = allowLoopback && isLoopbackUrl(issuer);
-  if (!issuerLoopback) await assertPublicHost(issuerUrl.hostname);
+  if (!issuerLoopback) await checkedAddress(issuerUrl.hostname, false);
   const path = issuerUrl.pathname === '/' ? '' : issuerUrl.pathname;
   const meta =
     (await fetchJson(
@@ -668,10 +663,6 @@ async function checkedAddress(host: string, allowLoopback: boolean): Promise<str
     }
   }
   return addresses[0] ?? null;
-}
-
-async function assertPublicHost(host: string): Promise<void> {
-  await checkedAddress(host, false);
 }
 
 async function resolveAll(host: string): Promise<string[]> {

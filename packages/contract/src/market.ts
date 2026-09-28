@@ -9,6 +9,7 @@
 import { z } from 'zod';
 import {
   APP_ID_PATTERN,
+  parsed,
   paymentSchema,
   type Category,
   type PaymentKind,
@@ -77,7 +78,7 @@ interface MarketArtifactBase {
 
 /** An app or a plugin: one release artifact, and every consent fact the
  *  enable card would ask for. `kind` is computed from the manifest, and
- *  `facts` is `consentedFacts` of it, so the browse card cannot promise
+ *  `facts` is `consentFacts` of it, so the browse card cannot promise
  *  less than the installer enables. */
 export interface MarketPackageEntry extends MarketArtifactBase {
   kind: 'app' | 'plugin';
@@ -144,6 +145,14 @@ export type MarketConnectorEntry = {
 
 /** One row of the catalogue. Ids are global across the four kinds. */
 export type MarketEntry = MarketPackageEntry | MarketThemeEntry | MarketConnectorEntry;
+
+/** The ids an entry recommends, read out of the facts its listing carries. */
+export function recommendsOf(entry: MarketEntry): string[] {
+  if (!('facts' in entry)) return [];
+  return entry.facts
+    .filter((fact) => fact.startsWith('recommends:'))
+    .map((fact) => fact.slice('recommends:'.length));
+}
 
 /** What `GET /market` answers. */
 export interface MarketListing {
@@ -221,18 +230,10 @@ const themeManifestSchema = z.strictObject({
 
 export type ThemeManifest = z.infer<typeof themeManifestSchema>;
 
-/** Parses and validates a theme's `manifest.json`; throws with the
- *  reason on the first violation. */
+/** Parses and validates a theme's `manifest.json`; throws with every
+ *  problem it finds. */
 export function parseThemeManifest(value: unknown): ThemeManifest {
-  const result = themeManifestSchema.safeParse(value);
-  if (!result.success) {
-    const words = result.error.issues.map((issue) => {
-      const path = issue.path.map(String).join('.');
-      return path ? `"${path}" ${issue.message}` : issue.message;
-    });
-    throw new Error(`manifest.json: ${words.join('; ')}`);
-  }
-  return result.data;
+  return parsed(themeManifestSchema, 'manifest.json', value);
 }
 
 /** What a sheet may never contain: a reach off the machine, a declaration

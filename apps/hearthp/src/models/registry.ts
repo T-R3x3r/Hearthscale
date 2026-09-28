@@ -9,9 +9,9 @@
  * The daemon starts with every provider down and serves through an
  * unreachable one: sessions stay readable and a turn refuses in words.
  */
-import { readFile, rename, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { CONTRACT_VERSION, LOOPBACK_PORT, ROLE_KINDS } from '@hearthscale/contract';
+import { LOOPBACK_PORT, ROLE_KINDS } from '@hearthscale/contract';
 import type {
   AgentDefinition,
   AppCards,
@@ -20,7 +20,6 @@ import type {
   CompletionDelta,
   CompletionRequest,
   EffectiveModel,
-  HelloRequest,
   ModelCard,
   ModelKind,
   ModelSource,
@@ -34,10 +33,19 @@ import type {
 } from '@hearthscale/contract';
 import type { KeychainStore } from '../boot/secrets.ts';
 import { DialFailed, type EngineDial } from '../identity/iroh.ts';
+import { atomicWrite } from '../tools/write.ts';
 import { RUNTIMES, answers, cardsFrom, place, type Runtime } from './adapters.ts';
-import { EngineLink, cardsOf, endpointIdOf, readInferenceToken } from './hearthd.ts';
+import {
+  ContractRefused,
+  EngineLink,
+  cardsOf,
+  endpointIdOf,
+  hello,
+  readInferenceToken,
+} from './hearthd.ts';
 import {
   ModelError,
+  dataUrl,
   send,
   streamChat,
   type Endpoint,
@@ -117,7 +125,7 @@ export type ResolvedCard = ModelCard & { contextTokens: number };
 
 /** A chosen card and where the choice came from. A chat or utility choice
  *  holds a resolved card. */
-export interface ModelChoice {
+interface ModelChoice {
   card: ModelCard;
   source: ModelSource;
 }
@@ -133,7 +141,7 @@ export interface VisionTarget {
   hold: LoadHold;
 }
 
-export interface RegistryOptions {
+interface RegistryOptions {
   dataRoot: string;
   inferenceDataRoot: string;
   /** Where `provider:<id>` keys live; never the file. */
@@ -144,6 +152,23 @@ export interface RegistryOptions {
    *  is not on this machine. */
   assetBytes(id: string): Promise<{ bytes: Uint8Array; mediaType: string } | null>;
   emit(event: PlatformEvent): void;
+}
+
+/** The completion body a caller sent, checked, with only the fields a
+ *  request carries; or the refusal in words. */
+export function completionOf(body: Partial<CompletionRequest>): CompletionRequest | string {
+  if (!Array.isArray(body.messages) || body.messages.length === 0) return 'messages is required';
+  if (body.format !== undefined) {
+    if (!body.format || typeof body.format !== 'object' || typeof body.format.schema !== 'object')
+      return 'format names a schema';
+  }
+  return {
+    messages: body.messages,
+    ...(body.tools && { tools: body.tools }),
+    ...(body.format && { format: body.format }),
+    ...(body.sampling && { sampling: body.sampling }),
+    ...(body.reasoning && { reasoning: body.reasoning }),
+  };
 }
 
 export class ModelRegistry {
@@ -256,7 +281,7 @@ export class ModelRegistry {
     return null;
   }
 
-  label(providerId: string): string {
+  private label(providerId: string): string {
     return this.states.get(providerId)?.record.label ?? providerId;
   }
 
@@ -294,7 +319,7 @@ export class ModelRegistry {
   /** The card an id names, or the reason in words it cannot serve a
    *  request. A chat card without a window is listed and cannot run,
    *  because everything a turn sends is sized on that number. */
-  usable(id: string): ModelCard | string {
+  private usable(id: string): ModelCard | string {
     const state = [...this.states.values()].find((s) => s.cards.some((m) => m.id === id));
     const card = state?.cards.find((m) => m.id === id);
     if (!state || !card) {
@@ -613,7 +638,7 @@ export class ModelRegistry {
    *  just happened agree. */
   complete(
     card: ResolvedCard,
-    request: CompletionRequest & { parallelToolCalls?: boolean },
+    request: CompletionRequest,
     signal: AbortSignal,
   ): AsyncGenerator<CompletionDelta> {
     const state = this.states.get(card.provider);
@@ -645,7 +670,7 @@ export class ModelRegistry {
         if (!asset) throw new Error(`the image ${part.asset} is not on this computer`);
         return {
           type: 'image' as const,
-          url: `data:${asset.mediaType};base64,${Buffer.from(asset.bytes).toString('base64')}`,
+          url: dataUrl(asset),
         };
       }),
     );
@@ -677,7 +702,6 @@ export class ModelRegistry {
       status: state.status,
       ...(state.message && { message: state.message }),
       checkedAt: state.checkedAt,
-      removable: !record.derived,
       hasKey: state.hasKey,
       ...(record.baseUrl && !record.remote && { baseUrl: record.baseUrl }),
       ...(record.contextTokens !== undefined && { contextTokens: record.contextTokens }),
@@ -721,10 +745,13 @@ export class ModelRegistry {
     const base = record.baseUrl;
     const openai = record.kind === 'openai-compatible' ? base : `${base}/v1`;
     let token: string | null | undefined;
-    const key = async (): Promise<string | null> => {
+    const key = async (): Promise<string | null | undefined> => {
       if (record.remote) return null;
+      // This device's Server mints its token at its first start, which may
+      // come after the daemon's: a token not minted yet is read again on
+      // the next request.
       if (record.id === LOCAL_ENGINE_ID) {
-        return readInferenceToken(this.options.inferenceDataRoot).catch(() => null);
+        return readInferenceToken(this.options.inferenceDataRoot).catch(() => undefined);
       }
       return this.options.secrets.get(keyAccount(record.id));
     };
@@ -811,6 +838,12 @@ export class ModelRegistry {
         }
         if (answerOf(state) !== before) this.changed(record.id);
       },
+      onRefused: (message) => {
+        state.loads.clear();
+        for (const watcher of state.loadWatchers) watcher();
+        this.refuse(state, message);
+        this.changed(record.id);
+      },
       onResidency: (frame) => {
         const loading = frame.state === 'loading';
         if (loading !== state.loads.has(frame.modelId)) {
@@ -849,19 +882,21 @@ export class ModelRegistry {
     state.record.baseUrl = dial.baseUrl;
     state.endpoint = this.endpointFor(state.record);
     try {
-      const hello: HelloRequest = { contractVersion: CONTRACT_VERSION };
-      const res = await send(state.endpoint!, '/hello', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(hello),
-      });
-      if (!res.ok) throw new Error(`the engine answered HTTP ${res.status}`);
-      await res.json();
-    } catch {
-      this.wordMachine(state, dial.closeReason());
+      await hello(state.endpoint!);
+    } catch (e) {
+      if (e instanceof ContractRefused) this.refuse(state, e.message);
+      else this.wordMachine(state, dial.closeReason());
       return false;
     }
     return true;
+  }
+
+  /** A Server of another contract major serves nothing here; its row says
+   *  so in the Server's words. */
+  private refuse(state: ProviderState, message: string): void {
+    state.status = 'error';
+    state.message = message;
+    state.checkedAt = Date.now();
   }
 
   /** What a paired Server's row says when it is not serving. A refusal
@@ -931,10 +966,10 @@ export class ModelRegistry {
   }
 
   private async write(): Promise<void> {
-    const file = join(this.options.dataRoot, 'providers.json');
-    const temp = `${file}.tmp`;
-    await writeFile(temp, `${JSON.stringify(this.file, null, 2)}\n`, 'utf8');
-    await rename(temp, file);
+    await atomicWrite(
+      join(this.options.dataRoot, 'providers.json'),
+      `${JSON.stringify(this.file, null, 2)}\n`,
+    );
   }
 }
 

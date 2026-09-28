@@ -6,7 +6,7 @@
  * the model that wrote them, so a reply shaped by them can be judged.
  */
 import type { Usage } from '@hearthscale/contract';
-import { streamChat } from './openai.ts';
+import { dataUrl, streamChat } from './openai.ts';
 import type { VisionTarget } from './registry.ts';
 
 /** The share of the usable window one message's images may take
@@ -48,7 +48,7 @@ export async function describeImage(
           content: [
             {
               type: 'image',
-              url: `data:${image.mediaType};base64,${Buffer.from(image.bytes).toString('base64')}`,
+              url: dataUrl(image),
             },
             { type: 'text', text: 'Describe the picture.' },
           ],

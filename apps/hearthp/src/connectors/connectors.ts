@@ -36,6 +36,7 @@ import type {
   ConnectorBinding,
   ConnectorConfig,
   ConnectorInfo,
+  ConnectorManifest,
   ConnectorState,
   ConnectorTool,
   Content,
@@ -43,7 +44,6 @@ import type {
   PrincipalRef,
   ReviewRecord,
   Structured,
-  ToolDefinition,
 } from '@hearthscale/contract';
 import { schemaError } from '@hearthscale/contract';
 import type { LevelStore } from '../authority/levels.ts';
@@ -136,6 +136,22 @@ async function packageDir(from: string, name: string): Promise<string | null> {
 
 type StoredConfig = Omit<ConnectorConfig, 'id'>;
 
+/** A stdio connector's configuration as its `connector.json` declares it:
+ *  its entry, its endpoints, and a keychain reference under its own
+ *  prefix for each secret it names. */
+export function stdioConfig(manifest: ConnectorManifest): ConnectorConfig {
+  return {
+    id: manifest.id,
+    name: manifest.name,
+    transport: { kind: 'stdio', entry: manifest.entry },
+    enabled: true,
+    ...(manifest.endpoints && { endpoints: manifest.endpoints }),
+    ...(manifest.env && {
+      envSecrets: Object.fromEntries(manifest.env.map((n) => [n, `connector:${manifest.id}/${n}`])),
+    }),
+  };
+}
+
 interface GrantsFile {
   bindings: ConnectorBinding[];
   /** connector → attached app → tool name → the pin of the tool as that
@@ -145,7 +161,7 @@ interface GrantsFile {
   off: Record<string, string[]>;
 }
 
-export interface LiveTool {
+interface LiveTool {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
@@ -175,7 +191,7 @@ interface Runtime {
   icon?: { light: string; dark: string };
 }
 
-export interface ConnectorSupervisorOptions {
+interface ConnectorSupervisorOptions {
   dataRoot: string;
   secrets: KeychainStore;
   asks: Asks;
@@ -193,11 +209,14 @@ export interface ConnectorSupervisorOptions {
   emit(event: PlatformEvent): void;
   /** Whether the catalogue entry a connector came from differs from it. */
   registryChanged(config: ConnectorConfig): boolean;
+  /** Drops a removed connector from what this machine took from the
+   *  catalogue, so no fetch updates it. */
+  removed(id: string): Promise<void>;
 }
 
 /** What a connector call answers: the content and the structured object,
  *  or the reason it failed. */
-export interface ConnectorCallResult {
+interface ConnectorCallResult {
   content: Content[];
   structured?: Structured;
   isError: boolean;
@@ -232,7 +251,7 @@ class ChannelTransport implements Transport {
   }
 
   async close(): Promise<void> {
-    await this.env.stop('closed');
+    await this.env.stop();
   }
 }
 
@@ -468,6 +487,7 @@ export class ConnectorSupervisor {
     this.options.secrets.delete(tokenAccount(id));
     await rm(this.folderOf(id), { recursive: true, force: true });
     this.options.fence.forget(connectorOwner(id));
+    await this.options.removed(id);
     await this.options.authority.append(by, { type: 'connector.removed', connector: id });
     this.options.emit({ type: 'connector.changed', connector: id });
   }
@@ -523,9 +543,15 @@ export class ConnectorSupervisor {
       r.client = client;
       r.retries = 0;
       r.everConnected = true;
-      client.setNotificationHandler(ToolListChangedNotificationSchema, () => {
-        void this.refreshTools(id);
-      });
+      client.setNotificationHandler(ToolListChangedNotificationSchema, () =>
+        this.refreshTools(id).catch((e: unknown) =>
+          this.options.log.write(
+            `connector:${id}`,
+            'error',
+            `the changed tool list could not be read: ${e instanceof Error ? e.message : String(e)}`,
+          ),
+        ),
+      );
       client.onclose = () => {
         if (epoch === r.epoch && r.state === 'connected') this.scheduleReconnect(id);
       };
@@ -703,7 +729,7 @@ export class ConnectorSupervisor {
     r.env = null;
     r.tools.clear();
     if (client) await client.close().catch(() => {});
-    if (env) await env.stop('disconnected').catch(() => {});
+    if (env) await env.stop().catch(() => {});
   }
 
   async closeAll(): Promise<void> {
@@ -919,7 +945,7 @@ export class ConnectorSupervisor {
     return this.grants.bindings.some((b) => b.app === app && b.connector === connector);
   }
 
-  bindingsOf(connector: string): ConnectorBinding[] {
+  private bindingsOf(connector: string): ConnectorBinding[] {
     return this.grants.bindings.filter((b) => b.connector === connector);
   }
 
@@ -975,16 +1001,16 @@ export class ConnectorSupervisor {
 
   // ---- What the catalogue and the bridge read --------------------------
 
-  /** Every tool of every connector as one app sees it, with its
-   *  definition under the `<connector>_<tool>` name the model sees,
-   *  whether the connector is up, and whether the app waits to take it.
-   *  A connector the person switched off for the app gives it none. */
+  /** Every tool of every connector as one app sees it, under the
+   *  `<connector>_<tool>` name the model sees, with whether the connector
+   *  is up and whether the app waits to take it. A connector the person
+   *  switched off for the app gives it none. */
   tools(app: string): {
     connector: string;
     /** The connector's name people see. */
     connectorName: string;
     tool: LiveTool;
-    definition: ToolDefinition;
+    name: string;
     mutating: boolean;
     available: boolean;
     pending: boolean;
@@ -1002,11 +1028,7 @@ export class ConnectorSupervisor {
           connector: id,
           connectorName: r.config.name,
           tool: t,
-          definition: {
-            name: `${id}_${t.name}`,
-            description: t.description,
-            parameters: t.inputSchema,
-          },
+          name: `${id}_${t.name}`,
           mutating: !t.readOnly,
           available: r.state === 'connected' && t.problem === undefined,
           pending: attached && pins[t.name] !== toolPin(t),
@@ -1027,7 +1049,7 @@ export class ConnectorSupervisor {
             connector: id,
             connectorName: r.config.name,
             tool,
-            definition: { name: `${id}_${name}`, description: '', parameters: tool.inputSchema },
+            name: `${id}_${name}`,
             mutating: true,
             available: false,
             pending: false,

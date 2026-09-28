@@ -353,16 +353,15 @@ export class ProcessProvider implements EnvironmentProvider {
     };
 
     return {
-      kind: 'process',
       instance: `${child.pid}:${since}`,
       pid: child.pid!,
       since,
       channel,
       ended,
       run: runIn,
-      stop: async (reason) => {
+      stop: async () => {
         if (child.exitCode !== null) return;
-        await channel.request('dispose', { reason }, 2_000).catch(() => {});
+        await channel.request('dispose', {}, 2_000).catch(() => {});
         await Promise.race([
           ended,
           new Promise<void>((resolve) => setTimeout(resolve, 500).unref()),

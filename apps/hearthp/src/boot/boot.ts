@@ -12,13 +12,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import {
-  IROH_ALPN,
-  MANIFEST_API,
-  PLATFORM_API,
-  SHUTDOWN_MS,
-  type ReviewRecord,
-} from '@hearthscale/contract';
+import { IROH_ALPN, PLATFORM_API, SHUTDOWN_MS, type ReviewRecord } from '@hearthscale/contract';
 import { AppCatalogue } from '../apps/catalogue.ts';
 import { channelHandlers } from '../apps/channel.ts';
 import { HostSupervisor } from '../apps/hosts.ts';
@@ -349,11 +343,11 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       hostPath: connectorHostPath(),
       emit: (event) => bus.emit(event),
       registryChanged: (config) => market.connectorChanged(config),
+      removed: (id) => market.dropInstalled(id),
     });
     started.push({ name: 'the connectors', stop: () => connectors.closeAll() });
     const market: Market = new Market({
       dataRoot,
-      api: MANIFEST_API,
       devLinked: (id) => apps.isDev(id),
       installedVersion: (id) => apps.record(id)?.manifest.version ?? null,
       adopt: (id, by, enable) => apps.adopt(id, by, enable),

@@ -146,6 +146,4 @@ export interface RealmClient<E = object> {
     resize(id: string, cols: number, rows: number): Promise<void>;
     close(id: string): Promise<void>;
   };
-  /** The handshake: the page has registered its renderers. */
-  ready(): void;
 }

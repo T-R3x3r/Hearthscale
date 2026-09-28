@@ -13,7 +13,7 @@ import { access, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import type { ModelCard, ProviderKind } from '@hearthscale/contract';
-import { ModelError, send, type Endpoint } from './openai.ts';
+import { ModelError, refusalOf, send, type Endpoint } from './openai.ts';
 
 /** How long a well-known port has to answer before the runtime behind it
  *  counts as absent. */
@@ -33,7 +33,7 @@ const REQUIRE_AUTH =
   "LM Studio's Require Authentication is on. Paste the token from LM Studio's own settings on this row.";
 
 /** The record fields an adapter reads. */
-export interface RecordFacts {
+interface RecordFacts {
   id: string;
   kind: ProviderKind;
   contextTokens?: number;
@@ -199,36 +199,16 @@ async function within(endpoint: Endpoint, path: string, init?: RequestInit): Pro
   return send(endpoint, path, { ...init, signal: AbortSignal.timeout(REACH_DEADLINE_MS) });
 }
 
+/** A catalogue read's refusal, with LM Studio's own remedies. */
 async function catalogueRefusal(res: Response, record: RecordFacts): Promise<ModelError> {
-  const text = await res.text().catch(() => '');
   if (res.status === 404 && record.kind === 'lmstudio') {
     return new ModelError('engine_failed', LMSTUDIO_OLD, record.id, false);
   }
-  let message = text.trim();
-  try {
-    const body = JSON.parse(text) as { error?: unknown };
-    if (typeof body.error === 'string') message = body.error;
-    else if (body.error && typeof body.error === 'object') {
-      const stated = (body.error as { message?: unknown }).message;
-      if (typeof stated === 'string') message = stated;
-    }
-  } catch {
-    // Not JSON: the text itself is the message.
+  const refusal = await refusalOf(res, record.id);
+  if (refusal.code === 'upstream_auth' && record.kind === 'lmstudio') {
+    return new ModelError('upstream_auth', REQUIRE_AUTH, record.id, false);
   }
-  if (res.status === 401 || res.status === 403) {
-    return new ModelError(
-      'upstream_auth',
-      record.kind === 'lmstudio' ? REQUIRE_AUTH : message || `HTTP ${res.status}`,
-      record.id,
-      false,
-    );
-  }
-  return new ModelError(
-    res.status >= 500 ? 'upstream_unavailable' : 'engine_failed',
-    message || `HTTP ${res.status}`,
-    record.id,
-    res.status >= 500,
-  );
+  return refusal;
 }
 
 function cardHead(

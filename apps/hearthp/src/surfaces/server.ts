@@ -459,7 +459,13 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   app.route('/market', marketRoutes(options.market));
   app.route(
     '/models',
-    modelRoutes({ models: options.models, jobs: options.jobs, store, apps: options.apps }),
+    modelRoutes({
+      models: options.models,
+      jobs: options.jobs,
+      store,
+      apps: options.apps,
+      assets: options.assets,
+    }),
   );
   app.route('/account', accountRoutes(options.account));
   const appRouteOptions = {

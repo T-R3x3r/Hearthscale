@@ -386,9 +386,7 @@ export function App() {
                     label: PAGES.find((entry) => entry.id === page)?.name ?? '',
                     ...(selectedModel ? { onPick: () => navigate('models') } : {}),
                   },
-                  ...(selectedModel
-                    ? [{ label: catalogLabels(models).get(selectedModel.id)! }]
-                    : []),
+                  ...(selectedModel ? [{ label: catalogLabels(models)(selectedModel) }] : []),
                 ]}
               />
             )}
