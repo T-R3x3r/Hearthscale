@@ -327,9 +327,6 @@ const RULES: Rule[] = [
     no: ['date -s 2026-01-01'],
   },
   { cmd: 'cal', free: 'all', yes: ['cal', 'cal 2026'], no: [] },
-  { cmd: 'printenv', free: 'all', yes: ['printenv', 'printenv PATH'], no: [] },
-  { cmd: 'env', bare: true, yes: ['env'], no: ['env ls', 'env FOO=1 ls', 'env -i ls'] },
-  { cmd: 'ps', free: 'all', yes: ['ps aux', 'ps -o pid,cmd -p 1'], no: [] },
   { cmd: 'ss', free: 'all', yes: ['ss -tlnp'], no: [] },
   { cmd: 'netstat', free: 'all', yes: ['netstat -an'], no: [] },
   // Words, numbers and time.
