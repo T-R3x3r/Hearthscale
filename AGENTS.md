@@ -57,12 +57,15 @@ must fail visibly. Required fields are never added to existing messages. Do
 not add capability negotiation or optional-field gates to accommodate a peer
 nobody is running.
 
-### 4. No programmatic tests
+### 4. Tests live only in `integration-tests/`, and only when asked
 
-Do not write unit, integration, or browser tests, and do not add test
-runners. Verification is done by hand, on the real machine, through the real
-UI. Tools a person runs (`hearthscale fsck`, the release scripts under
-`tools/`) are not tests.
+Do not write unit or browser tests, and do not add test runners. The one
+exception is `integration-tests/`: add a test there only when a person
+explicitly asks for it. Never change a test to make a failing run pass; a
+failing test points at the code. When the behaviour a test checks changes on
+purpose, change the test with it. Verification is still done by hand, on the
+real machine, through the real UI. Tools a person runs (`hearthscale fsck`,
+the release scripts under `tools/`) are not tests.
 
 ### 5. And the rest
 
@@ -165,6 +168,8 @@ tools/         Person-run scripts: release/ (the version stamp, the resources
                mock-engine.mjs (a stand-in OpenAI-compatible endpoint for the
                compaction failure paths).
 docs/          BACKLOG.md, the one list of what is not built.
+integration-tests/  The integration tests of the daemon and the desktop client
+               (rule 4), run against the built programs.
 web/brand/     Brand assets and the scripts that regenerate them.
 infra/caddy/   The public router container for the site and the api.
 .design-sync/  The design system's vocabulary and conventions.
