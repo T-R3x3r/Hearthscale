@@ -1,6 +1,6 @@
 /**
  * Where the programs under test live in this checkout. The tests run the
- * built daemon bundle and the built desktop client, so a stale build is
+ * built daemon bundle and the built desktop client, so a missing build is
  * refused up front instead of failing somewhere deep inside a test.
  */
 import { existsSync, statSync } from 'node:fs';

@@ -193,7 +193,7 @@ const reviewText = (model: ScriptedModel, index: number): string =>
     .map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)))
     .join('\n');
 
-describe('a window opens the person own shell', () => {
+describe('a window opens the person’s own shell', () => {
   let daemon: Daemon;
   const tails: Tail[] = [];
 

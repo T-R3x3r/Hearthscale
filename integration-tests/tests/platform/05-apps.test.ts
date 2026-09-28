@@ -88,7 +88,6 @@ async function devCard(d: Daemon, path: string): Promise<Ask> {
   );
 }
 
-/** A link the person allows, answered with the refusal the daemon gave. */
 /** A link the daemon refuses before it raises any card: nobody is asked
  *  about a folder that cannot link. */
 async function linkRefused(d: Daemon, dir: string): Promise<ClientError> {
