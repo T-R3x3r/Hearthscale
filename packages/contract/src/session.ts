@@ -464,6 +464,37 @@ export interface AppLeftover {
 
 // ---------- Connectors ----------
 
+/** One connector as `<data>/connectors.json` records it and as a
+ *  Marketplace connector entry templates it. */
+export interface ConnectorConfig {
+  id: string;
+  /** The name people see: the one its `connector.json` or its Marketplace
+   *  listing declares, or the one the person gave it. */
+  name: string;
+  transport:
+    /** A JavaScript entry inside `<data>/connectors/<id>/`, run by the
+     *  platform's own Node inside its own environment. */
+    | { kind: 'stdio'; entry: string }
+    /** `headers` rides every request to the server. An `Authorization`
+     *  key is refused when the connector is written, so OAuth stays the
+     *  only credential path. */
+    | { kind: 'http'; url: string; headers?: Record<string, string> };
+  enabled: boolean;
+  timeouts?: { connectMs?: number; callMs?: number };
+  /** Environment variable → keychain reference; the reference must match
+   *  `connector:<own id>/…`. */
+  envSecrets?: Record<string, string>;
+  /** The remote endpoints a stdio server talks to; its environment can
+   *  reach nothing else. */
+  endpoints?: string[];
+  /** A pre-registered OAuth client id, when the server issued one. */
+  clientId?: string;
+  /** The space-separated scope every authorization request for this
+   *  connector asks for. It wins over the scope a `WWW-Authenticate`
+   *  challenge names, and only a registry entry authors it. */
+  scope?: string;
+}
+
 export type ConnectorState =
   | 'disabled'
   | 'connecting'
@@ -1323,11 +1354,11 @@ export type Entry = EntryBase &
     | { type: 'repair.tail'; cut: number; skipped: number }
   );
 
-/** The prompt as the next turn will send it, for the harness view. */
 /** What a fold did: it folded, or why not: `nothing-to-fold` while the
  *  newest round holds the whole history, else the failure in words. */
 export type CompactResult = { folded: true } | { folded: false; reason: string };
 
+/** The prompt as the next turn will send it, for the harness view. */
 export interface HarnessView {
   model: string;
   contextTokens: number;
@@ -1386,36 +1417,3 @@ export interface UserBudgetEvent {
 }
 
 export type SessionEvent = UserMessageEvent | UserInterruptEvent | UserBudgetEvent;
-
-// ---------- Connectors ----------
-
-/** One connector as `<data>/connectors.json` records it and as a
- *  Marketplace connector entry templates it. */
-export interface ConnectorConfig {
-  id: string;
-  /** The name people see: the one its `connector.json` or its Marketplace
-   *  listing declares, or the one the person gave it. */
-  name: string;
-  transport:
-    /** A JavaScript entry inside `<data>/connectors/<id>/`, run by the
-     *  platform's own Node inside its own environment. */
-    | { kind: 'stdio'; entry: string }
-    /** `headers` rides every request to the server. An `Authorization`
-     *  key is refused when the connector is written, so OAuth stays the
-     *  only credential path. */
-    | { kind: 'http'; url: string; headers?: Record<string, string> };
-  enabled: boolean;
-  timeouts?: { connectMs?: number; callMs?: number };
-  /** Environment variable → keychain reference; the reference must match
-   *  `connector:<own id>/…`. */
-  envSecrets?: Record<string, string>;
-  /** The remote endpoints a stdio server talks to; its environment can
-   *  reach nothing else. */
-  endpoints?: string[];
-  /** A pre-registered OAuth client id, when the server issued one. */
-  clientId?: string;
-  /** The space-separated scope every authorization request for this
-   *  connector asks for. It wins over the scope a `WWW-Authenticate`
-   *  challenge names, and only a registry entry authors it. */
-  scope?: string;
-}

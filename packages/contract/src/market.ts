@@ -78,7 +78,7 @@ interface MarketArtifactBase {
 
 /** An app or a plugin: one release artifact, and every consent fact the
  *  enable card would ask for. `kind` is computed from the manifest, and
- *  `facts` is `consentedFacts` of it, so the browse card cannot promise
+ *  `facts` is `consentFacts` of it, so the browse card cannot promise
  *  less than the installer enables. */
 export interface MarketPackageEntry extends MarketArtifactBase {
   kind: 'app' | 'plugin';
@@ -222,8 +222,8 @@ const themeManifestSchema = z.strictObject({
 
 export type ThemeManifest = z.infer<typeof themeManifestSchema>;
 
-/** Parses and validates a theme's `manifest.json`; throws with the
- *  reason on the first violation. */
+/** Parses and validates a theme's `manifest.json`; throws with every
+ *  problem it finds. */
 export function parseThemeManifest(value: unknown): ThemeManifest {
   return parsed(themeManifestSchema, 'manifest.json', value);
 }

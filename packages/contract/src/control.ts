@@ -1,7 +1,7 @@
 /**
- * Control: the first-party half of the contract — everything the OpenAI
- * shape cannot express. Served by the inference client beside the generation
- * routes.
+ * Control: the first-party half of the inference contract — everything the
+ * OpenAI shape cannot express. Served by the Server (`hearthd`) beside the
+ * generation routes.
  */
 
 /** The handshake. Version mismatch is answered, never silently dropped. */
@@ -11,9 +11,9 @@ export interface HelloRequest {
 
 export interface HelloResponse {
   contractVersion: string;
-  /** Set when the requester's major version is older than the server's:
-   *  a human-readable statement that the requester must update. The
-   *  requester surfaces it; it does not retry. */
+  /** Set when the requester's major version differs from the server's: a
+   *  human-readable statement of the mismatch. The requester surfaces it;
+   *  it does not retry. */
   outdated?: string;
 }
 
@@ -104,8 +104,8 @@ export interface CatalogModel {
   params: number | null;
   /** What the weights support, never a budget. */
   maxContextLength: number | null;
-  /** The load config the host resolved and will ask the engine for: the
-   *  whole pool its parallel slots share. */
+  /** The window one request gets under the plan: the context of the load
+   *  config the host resolved, divided among its parallel slots. */
   plannedContextLength: number | null;
   /** The window one request gets: the pool divided by the slots, from
    *  the loaded instance while one is resident and from the plan before. */

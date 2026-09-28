@@ -2,9 +2,9 @@
  * How a client reaches the daemon: over HTTP with an attachment token, or
  * over a transport another process provides, such as the desktop's main
  * process relaying for its renderer so the window's token and its one
- * event stream stay in main. Every transport answers the same two things:
- * one request with a JSON answer, and one request whose answer is a byte
- * stream, which carries the event stream and a completion.
+ * event stream stay in main. Every transport answers the same three things:
+ * one request with a JSON answer, one upload of bytes, and one request whose
+ * answer is a byte stream, which carries the event stream and a completion.
  */
 import type { ErrorBody, ErrorCode } from '@hearthscale/contract';
 

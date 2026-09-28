@@ -12,7 +12,7 @@
 import { z } from 'zod';
 import { schemaError } from './schemas.ts';
 
-/** The session API major a manifest must be built against. */
+/** The major of the app manifest format. */
 export const MANIFEST_API = 4;
 
 /** An app id, a connector id: lowercase kebab-case, never an underscore,
@@ -451,8 +451,6 @@ function crossChecks(m: Manifest): string[] {
   return problems;
 }
 
-/** Parses and validates a manifest object; throws with every problem on
- *  the first violation, so a developer fixes them in one pass. */
 /** `connector.json`: what a stdio connector's folder declares. The
  *  entry is a JavaScript file the platform runs on its own Node; the
  *  endpoints are the only hosts its environment reaches; `env` names
@@ -476,6 +474,8 @@ export function parseConnectorManifest(value: unknown): ConnectorManifest {
   return parsed(connectorManifestSchema, 'connector.json', value);
 }
 
+/** Parses and validates a manifest object; throws with every problem it
+ *  finds, so a developer fixes them in one pass. */
 export function parseManifest(value: unknown): Manifest {
   const manifest = parsed(manifestSchema, 'app.json', value);
   const problems = crossChecks(manifest);

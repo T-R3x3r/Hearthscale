@@ -1,5 +1,8 @@
-//! Rust mirror of `packages/contract`. The TS package is the canonical
-//! statement of the shapes; the two are kept in sync by hand, loudly.
+//! Rust mirror of the inference half of `packages/contract`: `control.ts`,
+//! `generation.ts` and the constants of `index.ts`. The model settings, the
+//! plans, the runtime spec and the render jobs are mirrored where the Server
+//! uses them. The TS package is the canonical statement of the shapes; the
+//! two are kept in sync by hand, loudly.
 
 use serde::{Deserialize, Serialize};
 

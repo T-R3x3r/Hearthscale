@@ -7,8 +7,9 @@ carries no runtime: the app host serves `require('@hearthscale/app')` from
 itself, so a bundle with the package marked external ships nothing of the
 platform.
 
-`app.schema.json` is written by `pnpm --filter @hearthscale/app build` from
-the manifest parser in `@hearthscale/contract`; it is never edited by hand.
+`pnpm --filter @hearthscale/app build` writes `apps/landing/public/app.schema.json`
+from the manifest parser in `@hearthscale/contract`; the schema is never
+edited by hand.
 
 ## Traps
 

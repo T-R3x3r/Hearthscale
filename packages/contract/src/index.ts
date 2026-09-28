@@ -1,8 +1,10 @@
 /**
- * The inference contract: the single shared boundary between the inference
- * client (Rust/Tauri) and every requester (the desktop app, the platform daemon).
+ * The shared contracts: the inference contract between the Server
+ * (`hearthd`) and every requester, the session API between the platform
+ * daemon and every surface, the app manifest, the app channel, the realm
+ * bridge and the Marketplace's entries.
  *
- * Versioned, and versioned loudly: a peer speaking an older major version is
+ * Versioned, and versioned loudly: a peer speaking another major version is
  * told so in the handshake response; it must never fail as if it had never
  * connected. Required fields are never added to existing messages.
  */
