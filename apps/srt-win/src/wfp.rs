@@ -300,8 +300,8 @@ pub const FILTER_COUNT: usize = 4;
 
 // Filter weights — kept below 2^60 so they stay in WFP's
 // "manual weight" class (top 4 bits are auto-classifier). The
-// loopback PERMIT must sit **above** the BLOCK so a sandbox account
-// can still reach the proxy.
+// loopback PERMIT must sit **above** the BLOCK so the sandbox
+// account can still reach the proxy.
 pub(crate) const W_LOOPBACK: u64 = 0x0F80_0000_0000_0000;
 pub(crate) const W_BLOCK: u64 = 0x0F40_0000_0000_0000;
 

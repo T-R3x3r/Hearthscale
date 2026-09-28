@@ -3,7 +3,7 @@
 
 //! Path canonicalization and file-identity (`FILE_ID_INFO`)
 //! helpers — the "which file is this, exactly" layer that
-//! `state_db.rs` keys on and `main.rs` validates with. Nothing here
+//! `state_db.rs` keys on and `keep.rs` canonicalizes requests with. Nothing here
 //! touches ACL/ACE/SD types; the ACL machinery lives in
 //! [`crate::acl`].
 
@@ -27,7 +27,7 @@ fn utf16_roundtrips(original: &[u16], decoded: &str) -> bool {
 }
 
 /// Typed [`canonicalize_path`] error. The hard-error vs
-/// soft-skip decision in `main.rs` matches on the variant rather
+/// soft-skip decision in `keep.rs` matches on the variant rather
 /// than a substring of the formatted message, so a wording change
 /// here cannot silently downgrade a glob to a skip.
 #[derive(Debug)]
@@ -179,9 +179,9 @@ pub fn canonical_parent_of(canonical_path: &str) -> Option<String> {
 /// A file's stable identity on a volume — the
 /// `(VolumeSerialNumber, FileId128)` pair from `FILE_ID_INFO`. On
 /// NTFS this is the MFT record identity, so it survives rename
-/// and lets us both VALIDATE at restore time (the path still
-/// resolves to the same file we stamped) and LOCATE a relocated
-/// file for reporting. Stored as a 24-byte blob (8 + 16).
+/// and lets `state_db.rs` both VALIDATE a row (the path still
+/// resolves to the object its ACE was written on) and LOCATE a moved
+/// object. Stored as a 24-byte blob (8 + 16).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FileId {
     pub volume_serial: u64,
@@ -276,10 +276,10 @@ pub fn capture_id_and_links(canonical_path: &str) -> Result<(FileId, u32, bool)>
 /// `(volume_serial, file_id)`. Opens the volume root (`\\?\X:\`),
 /// `OpenFileById` with an `ExtendedFileId` descriptor, then
 /// `GetFinalPathNameByHandleW`. Returns `None` if the file was
-/// deleted or the open fails for any reason. Used ONLY for
-/// reporting `movedTo` — restore is path-anchored and never
-/// relocates by inode (chasing the file by ID to remove its stamp
-/// would re-expose a relocated secret).
+/// deleted or the open fails for any reason. `state_db.rs` uses it to
+/// take a grant off an object that moved; a deny stays on its object
+/// (chasing it by ID to remove the deny would re-expose a moved
+/// secret).
 pub fn locate_by_file_id(file_id: &FileId) -> Option<String> {
     use windows::Win32::Storage::FileSystem::{
         ExtendedFileIdType, FILE_ID_128, FILE_ID_DESCRIPTOR, FILE_ID_DESCRIPTOR_0, OpenFileById,

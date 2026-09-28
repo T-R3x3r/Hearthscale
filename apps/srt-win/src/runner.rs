@@ -4,7 +4,7 @@
 //! `srt-win runner` — the inside-the-logon half of the two-hop
 //! launch.
 //!
-//! The broker (running as the **real** user) decrypts a sandbox
+//! The broker (running as the **real** user) decrypts the sandbox
 //! account's password and `CreateProcessWithLogonW`s **this**
 //! subcommand under that account. The runner reads a [`RunnerCmd`]
 //! from stdin and runs [`crate::launch::run_lockdown`] (restricted

@@ -20,8 +20,8 @@
 //! - `…\Accounts\<name>\Cred`: one `Blob` (BINARY, machine-scope
 //!   DPAPI). Created with an explicit SA — DACL atomic with creation
 //!   — SYSTEM/Administrators full, Users READ (machine DPAPI means
-//!   readable ⇒ decryptable), sandbox group DENY (an account must
-//!   never read a credential blob: with it, it could
+//!   readable ⇒ decryptable), sandbox group DENY (the account must
+//!   never read its credential blob: with it, it could
 //!   CreateProcessWithLogonW itself a fresh logon session outside the
 //!   job/desktop confinement).
 

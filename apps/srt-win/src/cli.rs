@@ -114,8 +114,8 @@ enum Cmd {
     ///
     /// Two-hop launch: this process (the broker, real user) reads the
     /// account's credential then `CreateProcessWithLogonW`s `srt-win
-    /// runner` under it. The child runs under the shape-G restricted
-    /// token (see [`crate::token`]); its exit code is propagated. It
+    /// runner` under it. The child runs under the restricted token
+    /// (see [`crate::token`]); its exit code is propagated. It
     /// reaches the folders the kept grants give the account.
     ///
     /// Requires `srt-win install`; otherwise exits **15**. A

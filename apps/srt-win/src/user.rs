@@ -38,7 +38,7 @@ use windows::core::{PCWSTR, PWSTR};
 use crate::util::{pcwstr, wstr};
 use crate::{sam, sid};
 
-/// Local group that holds every sandbox account. Trustee for the
+/// Local group that holds the sandbox account. Trustee for the
 /// credential-file DENY ACE, the ambient write-denies, and the
 /// logon-type denials.
 pub const SANDBOX_GROUP: &str = "hearthscale-sandbox";
@@ -400,7 +400,7 @@ fn set_logon_ui_hidden(user: &str, hide: bool) -> Result<()> {
 ///   needs a batch logon to RUN. Denying it turns registration into
 ///   inert persistence-spam.
 /// - `SeDenyServiceLogonRight` / `SeDenyRemoteInteractiveLogonRight`:
-///   no legitimate flow runs an account as a service or over RDP.
+///   no legitimate flow runs the account as a service or over RDP.
 const LOGON_DENIALS: [&str; 4] = [
     "SeDenyNetworkLogonRight",
     "SeDenyBatchLogonRight",

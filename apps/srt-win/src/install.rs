@@ -219,7 +219,7 @@ impl Drop for SandboxCred {
 
 /// Decrypt and return `account`'s credential. Fails if the caller
 /// cannot read the `Cred` key — by design, the sandbox group is
-/// DENY'd on it and so an account cannot call this to learn a
+/// DENY'd on it and so the account cannot call this to learn its
 /// password. Also checks the marker version matches.
 pub fn read_cred(account: &str) -> Result<SandboxCred> {
     let info =

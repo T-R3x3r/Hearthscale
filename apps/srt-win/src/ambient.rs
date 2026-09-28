@@ -8,10 +8,9 @@
 //! inheritance-protected profiles but NOT in Windows' stock
 //! world-writable corners: directories whose DACLs grant
 //! Users/Authenticated Users write access to every local account,
-//! the sandbox accounts included. `srt-win install` stamps each of
+//! the sandbox account included. `srt-win install` stamps each of
 //! these with `(D;OICI;WriteDeny;;;<group-SID>)` (scoped to the
-//! sandbox group, so it covers every account at once; reads
-//! unaffected) and records them in the registry (`AmbientDenies`);
+//! sandbox group, which holds the account; reads unaffected) and records them in the registry (`AmbientDenies`);
 //! `uninstall` removes them. Keyed on the GROUP, no recompose of the
 //! account's kept grants touches them, so a grant, deny or release
 //! can never strip an install-time deny.
@@ -21,7 +20,7 @@
 //!   compose correctly with grants (nearer-ancestor allow wins) — but
 //!   `SetNamedSecurityInfoW` materializes inheritable ACEs onto every
 //!   unprotected descendant, so stamping a volume root rewrites DACLs
-//!   volume-wide at stamp and unstamp time. Tracked separately.
+//!   volume-wide at stamp and unstamp time.
 //! - Third-party subtrees that sever inheritance and grant Users
 //!   (`C:\ProgramData\<app>` with its own permissive protected DACL):
 //!   unreachable by any ancestor stamp. Write confinement comes from

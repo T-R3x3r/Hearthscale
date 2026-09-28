@@ -17,7 +17,7 @@
 //! - `create` ⇒ `(A;;ADD_FILE|ADD_SUBDIRECTORY|TRAVERSE;;;<sid>)` (this
 //!   folder only) so the account can add an entry to a folder without
 //!   any right on what the folder already holds;
-//! - `stamp` ⇒ `(D;OICI;mask;;;<sid>)` on a deny target plus
+//! - `deny` ⇒ `(D;OICI;mask;;;<sid>)` on a deny target plus
 //!   `(D;OICI;FILE_DELETE_CHILD;;;<sid>)` on the parent;
 //! - install-time ambient write-denies (`ambient.rs`) reuse the deny
 //!   shape on the GROUP SID, recorded in `AmbientDenies` with no
@@ -30,12 +30,11 @@
 //! [`apply_sandbox_aces`] ([`SbAceSet`]): converge the path to
 //! exactly the wanted ALLOW + DENY for one `<sid>`, idempotently.
 //!
-//! The PROTECTED allow-lists in [`set_path_dacl_from_sddl`]'s
-//! callers are the ONE remaining `PROTECTED` consumer — they
-//! protect the state stores from the sandbox accounts, not user
-//! files. (Cross-broker serialization uses a file lock inside the
-//! protected session dir, not a named mutex — named objects are
-//! create-first squattable by a same-session sandbox child.)
+//! The PROTECTED allow-list of [`stamp_dir_inheriting`] protects the
+//! state-DB directory from the sandbox account; it never touches user
+//! files. (Cross-broker serialization uses a file lock inside that
+//! directory, not a named mutex — named objects are create-first
+//! squattable by a same-session sandbox child.)
 //!
 //! Globs are **rejected**. Directory targets get `(OI)(CI)` ACEs
 //! so the additive grant/deny inherits to the whole subtree.
@@ -176,8 +175,8 @@ impl BuiltAcl {
 
     /// Wrap this ACL in an absolute-format SD with `SE_DACL_PROTECTED`
     /// set, plus a `SECURITY_ATTRIBUTES` borrowing it — for
-    /// `CreateMutexExW` and similar object-creation APIs that take
-    /// a `*const SECURITY_ATTRIBUTES`. The returned [`OwnedSa`] owns
+    /// `CreateDesktopW` and other object-creation APIs that take a
+    /// `*const SECURITY_ATTRIBUTES`. The returned [`OwnedSa`] owns
     /// the ACL, the SD, and the SA; pass [`OwnedSa::as_ptr`] and
     /// keep the [`OwnedSa`] alive until the call returns.
     ///
@@ -503,7 +502,7 @@ pub fn stamp_dir_inheriting(canonical_path: &str, deny_sid: Option<&str>) -> Res
         .map(|s| format!("(D;OICI;FA;;;{s})"))
         .unwrap_or_default();
     // Trustee = the **real user** (the broker matches; the
-    // the account child does not). SY/BA = FILE_ALL `(OI)(CI)`;
+    // account's child does not). SY/BA = FILE_ALL `(OI)(CI)`;
     // OWNER_RIGHTS = READ_CONTROL `(OI)(CI)`. SDDL's `FA` =
     // `FILE_ALL_ACCESS`; `RC` = `READ_CONTROL`; `S-1-3-4` =
     // OWNER_RIGHTS. Canonical ACE order = DENY before ALLOW.

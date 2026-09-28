@@ -7,10 +7,10 @@
 //! stack + explicit handle whitelist, resume, wait, propagate exit
 //! code.
 //!
-//! Stateless — no marker file, no proxy thread, no FS-deny
-//! handling here. Network egress for the child reaches the host's
-//! JS-side proxies (whose ports the caller passes via the env
-//! overlay) via the WFP loopback permit installed by `srt-win
+//! Stateless: the broker keeps the folder grants ([`crate::keep`])
+//! before the launch. Network egress for the child reaches the
+//! platform's proxy (whose address the caller passes in the env
+//! overlay) through the WFP loopback permit installed by `srt-win
 //! install`.
 
 use anyhow::{Context, Result, anyhow};
@@ -117,7 +117,7 @@ const MITIGATION_IMAGE_LOAD_NO_LOW_LABEL: u64 = 1u64 << 56;
 /// return its exit code.
 ///
 /// Called only from `srt-win runner` — this process is the
-/// the account user (via `CreateProcessWithLogonW`), has NO
+/// sandbox account (via `CreateProcessWithLogonW`), has NO
 /// console (broker spawned it `CREATE_NO_WINDOW`; stdio are
 /// anonymous pipes), and the child runs under a restricted token
 /// with `BUILTIN\Administrators` flipped deny-only (LUA shape).
@@ -296,8 +296,8 @@ pub fn run_lockdown(
     //     hang the broker forever. Check before defusing the
     //     terminate-on-drop guard.
     if let Err(e) = job.assign(child.process()) {
-        // Self-explaining diagnostics for the next CI run: which
-        // job(s) the child landed in despite breakaway.
+        // The error names the job(s) the child landed in despite
+        // breakaway.
         let in_any = is_process_in_job(child.process(), None);
         let in_ours = is_process_in_job(child.process(), Some(job.raw()));
         return Err(e).with_context(|| {
@@ -317,7 +317,7 @@ pub fn run_lockdown(
     child.defuse();
     if dbg {
         // Post-spawn diagnostic — paired with the pre-spawn line above
-        // so a hung CI run can tell whether `WaitForSingleObject` is
+        // so a hung run can tell whether `WaitForSingleObject` is
         // the wait point (this line present) or spawn/assign/resume
         // itself is the stall (this line absent).
         eprintln!(
@@ -414,9 +414,9 @@ fn build_env_block(overlay: &[(String, String)]) -> Vec<u16> {
 
 // ─── Command-line quoting ───────────────────────────────────────────
 
-/// MSVCRT / `CommandLineToArgvW` quoting for one argument.
-/// Public so `main.rs`'s self-elevate path can rebuild
-/// `lpParameters` from `std::env::args()`.
+/// MSVCRT / `CommandLineToArgvW` quoting for one argument. Also
+/// quotes the runner's command line in `logon.rs` and the
+/// `lpParameters` that `cli.rs`'s self-elevate path rebuilds.
 pub fn quote_arg(a: &str) -> String {
     if !a.is_empty() && !a.chars().any(|c| matches!(c, ' ' | '\t' | '"' | '\\')) {
         return a.to_string();

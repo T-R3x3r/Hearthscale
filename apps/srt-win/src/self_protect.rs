@@ -61,11 +61,8 @@ use crate::sid::LocalPsid;
 /// therefore rename-over / `MoveFileEx` /
 /// `SetFileInformationByHandle(FileRenameInfo)` onto it — fails with
 /// `ERROR_SHARING_VIOLATION`. Closes the "sandboxed command
-/// overwrites the broker → next exec runs attacker binary" hole for
-/// standalone `srt-win.exe` consumers under a `.`-granted cwd. Moot
-/// when the consumer sets `srtWin.path = process.execPath` (a running
-/// binary is already section-mapped), but standalone
-/// `vendor/srt-win.exe` needs it.
+/// overwrites the broker → next exec runs attacker binary" hole in
+/// any folder where the account can write the helper.
 ///
 /// Defense-in-depth only — call sites treat failure as
 /// warn-and-continue so a third-party opener holding DELETE access
@@ -82,11 +79,10 @@ pub fn share_lock_current_exe() -> Result<std::fs::File> {
 
 /// Owner-Rights well-known SID (`S-1-3-4`). An ALLOW ACE on this SID
 /// REPLACES the implicit `READ_CONTROL|WRITE_DAC` the object's owner
-/// otherwise gets. Mask is `READ_CONTROL` for consistency with
-/// [`crate::acl::Allow::OWNER_RIGHTS`]; mask-0 would also work here
-/// (this path uses kernel `SetSecurityInfo`, which doesn't drop
-/// mask-0 ACEs the way `SetNamedSecurityInfoW` does), but
-/// `READ_CONTROL` is the project convention.
+/// otherwise gets. Mask is `READ_CONTROL`, as on every
+/// `OWNER_RIGHTS` ACE this crate writes: `SetNamedSecurityInfoW`
+/// drops a mask-0 ALLOW ACE, so mask 0 is never used, although the
+/// kernel `SetSecurityInfo` here would keep it.
 const SID_OWNER_RIGHTS: &str = "S-1-3-4";
 const READ_CONTROL: u32 = 0x0002_0000;
 const SID_SYSTEM: &str = "S-1-5-18";
@@ -157,8 +153,8 @@ pub fn install_broker_dacl(extra_allow: Option<&str>) -> Result<()> {
     // `buf` can drop here — `SetSecurityInfo` copies the ACL into
     // the kernel object's SECURITY_DESCRIPTOR.
 
-    // Diagnostic: read back and dump the DACL as SDDL so CI can
-    // confirm exactly what's on the broker process. Gated on
+    // Diagnostic: read back and dump the DACL as SDDL so a debug run
+    // can confirm exactly what's on the broker process. Gated on
     // SANDBOX_RUNTIME_WIN_DEBUG — production callers (one exec per
     // user command) don't want a stderr line per command.
     if std::env::var_os("SANDBOX_RUNTIME_WIN_DEBUG").is_some() {
