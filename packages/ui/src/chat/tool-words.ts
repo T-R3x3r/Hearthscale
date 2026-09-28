@@ -5,7 +5,7 @@
  * connector's tool takes its words from the capability catalogue and its
  * mark from its manifest; nothing here names an app's tools.
  */
-import type { CapabilityEntry, ChatIconRole } from '@hearthscale/contract';
+import type { CapabilityEntry, ChatIconRole, JobKind } from '@hearthscale/contract';
 import type { WorkEntry, WorkStatus } from './work.js';
 
 /** What words a call needs from outside its own record. */
@@ -85,12 +85,25 @@ const BACKGROUND: Verb = {
   role: 'terminal',
 };
 
-const GENERATED: Record<string, { what: string; role: ChatIconRole }> = {
-  image: { what: 'an image', role: 'image' },
-  music: { what: 'music', role: 'music' },
-  speech: { what: 'speech', role: 'speech' },
-  transcription: { what: 'a transcription', role: 'transcript' },
-};
+interface Generated {
+  /** One of what the kind makes, and several of it. */
+  what: string;
+  many: string;
+  role: ChatIconRole;
+}
+
+const GENERATED: Record<string, Generated> = {
+  image: { what: 'an image', many: 'images', role: 'image' },
+  music: { what: 'music', many: 'pieces of music', role: 'music' },
+  speech: { what: 'speech', many: 'speech files', role: 'speech' },
+  transcription: { what: 'a transcription', many: 'transcriptions', role: 'transcript' },
+  embedding: { what: 'embeddings', many: 'sets of embeddings', role: 'search' },
+} satisfies Record<JobKind, Generated>;
+
+/** What a `generate` call makes, by its kind; an image for a kind the tool
+ *  does not take. */
+const generatedOf = (args: Record<string, unknown>): Generated =>
+  GENERATED[text(args.kind)] ?? GENERATED.image!;
 
 /** The handle of the root a session keeps its notes in. */
 const MEMORY_ROOT = 'memory';
@@ -291,7 +304,7 @@ export function workLabel(
     };
   }
   if (name === 'generate') {
-    const kind = GENERATED[text(args.kind)] ?? GENERATED.image!;
+    const kind = generatedOf(args);
     const input = inputOf(args);
     const verb: Verb = {
       running: `Making ${kind.what}`,
@@ -334,8 +347,7 @@ export function progressLabel(
 ): string {
   const percent = `${Math.round(share * 100)} %`;
   if (entry.name !== 'generate') return `${label}, ${percent}`;
-  const kind = GENERATED[text(entry.args.kind)] ?? GENERATED.image!;
-  return `Making ${kind.what}, ${percent}`;
+  return `Making ${generatedOf(entry.args).what}, ${percent}`;
 }
 
 /** What kind of work a call is, for the sentence a run folds into. */
@@ -412,20 +424,12 @@ export function groupSentence(entries: WorkEntry[], ctx: WordContext): string {
     ),
   ];
   const others = entries.filter((e) => actionOf(e, ctx).action === 'other').length;
-  const madeKinds = new Map<string, number>();
+  const madeKinds = new Map<Generated, number>();
   for (const e of media) {
-    const kind = text(e.args.kind) || 'image';
+    const kind = generatedOf(e.args);
     madeKinds.set(kind, (madeKinds.get(kind) ?? 0) + 1);
   }
-  const made = [...madeKinds].map(([kind, n]) =>
-    kind === 'image'
-      ? count(n, 'an image', 'images')
-      : kind === 'music'
-        ? count(n, 'music', 'pieces of music')
-        : kind === 'speech'
-          ? count(n, 'speech', 'speech files')
-          : count(n, 'a transcription', 'transcriptions'),
-  );
+  const made = [...madeKinds].map(([kind, n]) => count(n, kind.what, kind.many));
   const saved = notes.filter((e) => e.name === 'memory').length;
   const noteReads = notes.length - saved;
   const parts = [
