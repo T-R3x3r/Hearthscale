@@ -42,6 +42,17 @@ it is missing. Nothing here is scheduled.
 
 ## Not built
 
+### Fix first
+
+- **The first model request after a load times out.** The platform gives up
+  on a request after 60 s with no data (`IDLE_DEADLINE_MS` in
+  `apps/hearthp/src/models/openai.ts`), and the engine sends nothing while
+  it reads a long prompt, so the first turn after a model loads often ends
+  with "the inference machine stopped responding". The abandoned request
+  keeps the engine busy, so the requests after it time out too. The
+  deadline must not run before the first token, or the engine must report
+  its progress through the prompt.
+
 ### Next platform layers, in this order
 
 - **Remote surfaces.** The iroh listener and pairing with the confirm as a
@@ -154,6 +165,86 @@ it is missing. Nothing here is scheduled.
   run may create schedules is not decided.
 - **"Always loaded" connectors.** Planned in the rewrite and not built:
   every connector's tools are found through the bus.
+- **One sandbox account per Windows user.** Every Windows user of one
+  computer shares `hs-sandbox` and its folder grants, so one user's agent
+  can read and change the folders kept for another, and any local user can
+  read and decrypt the account's stored password.
+- **A protected folder for the Windows sandbox helper.** Another user can
+  create `C:\ProgramData\hearthscale` first and later replace `srt-win.exe`
+  in it, and two builds on one computer block each other's copy (EBUSY,
+  then "Not enforced" until a restart). The elevated setup should create
+  the folder, owned by Administrators, with one copy per build digest; the
+  three unused guard functions in `apps/srt-win/src/acl.rs` are kept for
+  it.
+- **The floor over other apps' memory stores.** The floor does not cover
+  `<data>/roots`, so at Full access an agent of one app can write into
+  another app's memory store with no card; the memory tool must keep write
+  access to its own app's store.
+- **A page terminal's waiting line after its shell changes.** A line that
+  waits for a card or a review is written into the terminal id when the
+  answer comes; when the window closed and a new shell opened under that
+  id, the line goes into the new shell.
+- **One process-level handler for errors nothing awaits.** A turn that
+  fails after its loop, for example on a full disk, rejects a promise
+  nothing awaits, and the daemon has no `unhandledRejection` handler, so the
+  daemon stops; other crash paths of this kind were fixed one by one.
+- **Turn and call ids with a collision check.** They are 32-bit random ids
+  with no check, so a repeated call id pairs a new call with an old result;
+  entry ids are checked.
+- **Messages queued behind a card, through a shutdown.** Messages queued to
+  a turn that waits on a card are lost when the daemon stops.
+- **An origin for the core's own words.** The core's "Call finish now"
+  reminder is written with origin `steer`, so the reviewer counts it as the
+  person's words; the contract has no origin for the core.
+- **Taking back the fence grants of owners that are gone.** Only an app's
+  removal and a conversation's deletion send the Windows helper's `forget`,
+  in the background and not while the fence is not enforced, so the grants
+  of an owner whose `forget` did not run stay on the sandbox account; a
+  `forget` at boot of the owners that are no longer live would take them
+  back.
+- **The Windows sandbox after an uninstall.** The client's uninstaller
+  removes only its `PATH` entry; the `hs-sandbox` account and its group,
+  the firewall filters, the write-denies on system folders, the helper's
+  registry key and folder, and the grants on the person's folders stay.
+  `srt-win uninstall` does this and has no caller; it needs elevation.
+- **The sandbox helper's unused parts.** Nothing uses `srt-win wfp verify`,
+  the `--proxy-port-range` and `--force` options, the `wfp` and `ambient`
+  parts of `status`, the debug variable `SANDBOX_RUNTIME_WIN_DEBUG`, or the
+  database renamed aside on a schema change, and `exec --quiet` is always
+  given. An install with another port range leaves the platform's proxy
+  outside it, and every fenced connection is blocked.
+- **The Linux fence is never enforced.** Every fenced run fails, because
+  the proxy port inside bubblewrap is 3128 or 1080 and not the host's port,
+  and `SandboxManager.cleanupAfterCommand()` is never called, so empty
+  `.bashrc`, `.gitconfig` and similar files stay in write folders. Neither
+  was checked on a Linux desktop.
+- **Fenced commands on macOS cannot write their workspace.**
+  `denyWrite: [dataRoot]` wins over `allowWrite`, so a fenced command cannot
+  write its workspace or its app's data.
+- **A paired Server after it restarts.** A paired Server whose computer
+  restarts, or whose Server updates, is never dialled again: its row says it
+  did not answer until the person presses Check again. It needs a second
+  device to verify.
+- **Contract fields that nothing reads or writes.** `session.definition`
+  (written only to be compared with itself), review tokens that are not
+  charged and `consent.decision.usage`, `spawnedBy.parentLeaf`,
+  `SurfaceAttachment.peer`, the realm token's required `instance`, the card
+  facts `arguments`, `root` and `port`, the `HarnessView` fields no surface
+  reads, `repair.tail`, `MarketCapabilities.skills` and its tool fields,
+  `MarketListing.stale`, `generation.ts` with only `AudioSpeechRequest`, the
+  recorded audit data, the api's `self`, `plannedContextLength`,
+  `CatalogModel.slots` and `models[kind].recommend`.
+- **One home for the data-root, discovery and keychain names.** The
+  desktop's `data-root.ts`, `inference-token.ts` and `daemon.ts` copy the
+  daemon's paths, discovery file reader and keychain names, and a landing
+  script copies the data root once more, so the processes agree only by
+  copy; a Node-only module both import would hold them once.
+- **Duplicate integration tests.** Six tests, about 280 lines, repeat
+  another test's checks: `04-consent-restart` repeats a `15-restart` test,
+  `04-consent-levels` repeats the level test of `16-cli`, and four more.
+- **The integration tests of a computer without the fence.** They never
+  run on the development computer, where the fence is always enforced, so
+  those branches are unverified.
 
 ### Client
 
@@ -179,6 +270,23 @@ it is missing. Nothing here is scheduled.
   package with status 200, the updater refuses it as not multipart and
   then downloads the whole package again: two full packages after both
   blockmaps.
+- **A polish pass over the design system.** 662 padding, margin and gap
+  values are raw pixels, the settings and Server dashboard cards use seven
+  insets, some small labels are monospace, scrims, blurs and durations are
+  one-offs, the Marketplace's colours are outside the tokens, and the theme
+  root carries defaults only the linter wants.
+- **The Files preview's cut note for a file that is not UTF-8.** "Only its
+  first part shows" can be missing for such a file; the daemon needs a
+  contract field that says the preview was cut.
+- **One state table for the enable card and the App page.** `EnableCard`
+  copies the App settings page's state words and facts, and draws them with
+  its own `hs-app-state` class in place of `StatusWord`.
+- **`SettingsButton` on the settings pages.** It is "a glass action button
+  on a settings page", but no settings page uses it; the Marketplace,
+  onboarding, the enable card and the Server dashboard do.
+- **The desktop README's `platform/` rule.** It says that only `platform/`
+  branches on the operating system, but seven other files do; either the
+  rule goes, or those branches move behind `Platform`.
 - **Adding a Server by its endpoint id.** Settings → Providers → Add a
   computer lists only the computers on the signed-in account and has no
   field for an endpoint id, yet the Server window's endpoint id help ("What
