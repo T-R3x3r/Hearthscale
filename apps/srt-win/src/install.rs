@@ -80,7 +80,7 @@ pub fn ambient_complete(group_sid: &str, raw_targets: &[String]) -> bool {
         Err(_) => return false,
     };
     raw_targets.iter().all(|raw| {
-        let Ok((canon, _)) = crate::path_id::canonicalize_path(raw) else {
+        let Ok(canon) = crate::path_id::canonicalize_path(raw) else {
             return true;
         };
         recorded.contains(&canon)
@@ -108,7 +108,7 @@ pub fn set_ambient_denies(group_sid: &str, raw_paths: &[String]) -> Result<Ambie
     let mut recorded = ambient_recorded_paths()?;
     for raw in raw_paths {
         let canon = match crate::path_id::canonicalize_path(raw) {
-            Ok((c, _)) => c,
+            Ok(c) => c,
             Err(e) => {
                 eprintln!("srt-win: warning: ambient deny target '{raw}': {e:#}");
                 report.failed.push(raw.clone());

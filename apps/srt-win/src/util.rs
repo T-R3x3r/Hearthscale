@@ -215,15 +215,14 @@ impl Drop for OwnedSd {
 }
 
 /// Enable a named privilege (e.g. `SeRestorePrivilege`) in the
-/// current process token. Returns `Ok(true)` when the privilege is
-/// now enabled, `Ok(false)` when the token does not hold it at all
-/// (`ERROR_NOT_ALL_ASSIGNED` — e.g. a non-elevated caller); errors
-/// only on API failure. Enabling is process-wide and deliberately
-/// not reverted: the callers (install-time ambient stamping) are
-/// short-lived CLI invocations.
-pub fn enable_privilege(name: &str) -> anyhow::Result<bool> {
+/// current process token. A token that does not hold the privilege
+/// (e.g. a non-elevated caller) is left as it is; errors only on API
+/// failure. Enabling is process-wide and deliberately not reverted:
+/// the callers (install-time ambient stamping) are short-lived CLI
+/// invocations.
+pub fn enable_privilege(name: &str) -> anyhow::Result<()> {
     use anyhow::Context;
-    use windows::Win32::Foundation::{ERROR_NOT_ALL_ASSIGNED, GetLastError, LUID};
+    use windows::Win32::Foundation::LUID;
     use windows::Win32::Security::{
         AdjustTokenPrivileges, LUID_AND_ATTRIBUTES, LookupPrivilegeValueW, SE_PRIVILEGE_ENABLED,
         TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES, TOKEN_QUERY,
@@ -252,13 +251,8 @@ pub fn enable_privilege(name: &str) -> anyhow::Result<bool> {
     };
     let adjusted = unsafe { AdjustTokenPrivileges(tok, false, Some(&tp), 0, None, None) }
         .with_context(|| format!("AdjustTokenPrivileges('{name}')"));
-    // Success return with ERROR_NOT_ALL_ASSIGNED means the token
-    // doesn't hold the privilege. Read it before CloseHandle can
-    // clobber the thread's last-error.
-    let assigned = unsafe { GetLastError() } != ERROR_NOT_ALL_ASSIGNED;
     unsafe {
         let _ = CloseHandle(tok);
     }
-    adjusted?;
-    Ok(assigned)
+    adjusted
 }

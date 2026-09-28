@@ -176,17 +176,13 @@ pub fn open_db() -> Result<Connection> {
             dir.display()
         );
     }
-    open_db_at(&dir.join("state.db"), SCHEMA_SQL, SCHEMA_VERSION)
+    open_db_at(&dir.join("state.db"))
 }
 
-/// Open at an arbitrary path with the given schema + version.
+/// Open the DB at `path` with [`SCHEMA_SQL`] at [`SCHEMA_VERSION`].
 /// A schema mismatch renames the old DB aside and recreates a fresh
 /// one — no migration.
-pub(crate) fn open_db_at(
-    path: &std::path::Path,
-    schema_sql: &str,
-    schema_version: i64,
-) -> Result<Connection> {
+fn open_db_at(path: &std::path::Path) -> Result<Connection> {
     if path.exists() {
         let probe = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY);
         if let Ok(c) = probe {
@@ -196,7 +192,7 @@ pub(crate) fn open_db_at(
                 .query_row("PRAGMA user_version", [], |r| r.get(0))
                 .unwrap_or(-1);
             drop(c);
-            if ver != 0 && ver != schema_version {
+            if ver != 0 && ver != SCHEMA_VERSION {
                 let dir = path
                     .parent()
                     .ok_or_else(|| anyhow!("state DB path '{}' has no parent", path.display()))?;
@@ -231,7 +227,7 @@ pub(crate) fn open_db_at(
                 }
                 eprintln!(
                     "srt-win: state DB at schema v{ver} found, expected \
-                     v{schema_version}; renamed to {} and created fresh",
+                     v{SCHEMA_VERSION}; renamed to {} and created fresh",
                     bak.display(),
                 );
             }
@@ -243,8 +239,8 @@ pub(crate) fn open_db_at(
     conn.pragma_update(None, "synchronous", "NORMAL")?;
     conn.pragma_update(None, "foreign_keys", "ON")?;
     conn.pragma_update(None, "busy_timeout", 5000)?;
-    conn.execute_batch(schema_sql).context("apply schema")?;
-    conn.pragma_update(None, "user_version", schema_version)?;
+    conn.execute_batch(SCHEMA_SQL).context("apply schema")?;
+    conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     Ok(conn)
 }
 

@@ -11,9 +11,9 @@ use anyhow::{Context, Result, bail};
 use std::mem::size_of;
 use windows::Win32::Foundation::{HANDLE, INVALID_HANDLE_VALUE};
 use windows::Win32::Storage::FileSystem::{
-    CreateFileW, FILE_ATTRIBUTE_DIRECTORY, FILE_FLAG_BACKUP_SEMANTICS, FILE_NAME_NORMALIZED,
-    FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, GETFINALPATHNAMEBYHANDLE_FLAGS,
-    GetFinalPathNameByHandleW, OPEN_EXISTING, VOLUME_NAME_DOS,
+    CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_NAME_NORMALIZED, FILE_SHARE_DELETE,
+    FILE_SHARE_READ, FILE_SHARE_WRITE, GETFINALPATHNAMEBYHANDLE_FLAGS, GetFinalPathNameByHandleW,
+    OPEN_EXISTING, VOLUME_NAME_DOS,
 };
 
 use crate::util::{OwnedHandle, pcwstr, wstr};
@@ -39,7 +39,7 @@ pub enum CanonError {
     /// `CreateFileW`: a path that does not exist, which a request
     /// leaves out rather than fails on.
     NotFound(anyhow::Error),
-    /// Open / final-path / attribute read failed for any other
+    /// Open or final-path read failed for any other
     /// reason (unpaired-surrogate canonical paths, permission
     /// denied, transient IO error).
     Other(anyhow::Error),
@@ -72,7 +72,7 @@ pub fn is_not_found(e: &anyhow::Error) -> bool {
 /// Resolve `path` to its kernel-canonical form via
 /// `GetFinalPathNameByHandleW` (handles symlinks, junctions, 8.3
 /// short names, drive-letter case). Returns the `\\?\`-prefixed
-/// path and whether it's a directory.
+/// path.
 ///
 /// `state_db.rs` uses the canonical path as the DB key so a stamp
 /// via two equivalent paths (e.g. `C:\PROGRA~1\…` and
@@ -82,7 +82,7 @@ pub fn is_not_found(e: &anyhow::Error) -> bool {
 /// including a canonical path that is not UTF-8-representable
 /// (unpaired surrogates) — fail closed rather than round-trip a
 /// U+FFFD-substituted string into the wrong filesystem object.
-pub fn canonicalize_path(path: &str) -> Result<(String, bool), CanonError> {
+pub fn canonicalize_path(path: &str) -> Result<String, CanonError> {
     // Glob check on the INPUT, ignoring the `\\?\` extended-path
     // prefix (its `?` is not a wildcard). Without the strip,
     // canonicalize_path would reject its OWN output (which always
@@ -91,7 +91,7 @@ pub fn canonicalize_path(path: &str) -> Result<(String, bool), CanonError> {
     if glob_in.contains('*') || glob_in.contains('?') {
         return Err(CanonError::Glob);
     }
-    (|| -> Result<(String, bool)> {
+    (|| -> Result<String> {
         // Open without requesting any data access so we don't
         // need read permission on the target.
         // `BACKUP_SEMANTICS` lets directories open too.
@@ -107,26 +107,7 @@ pub fn canonicalize_path(path: &str) -> Result<(String, bool), CanonError> {
                  UTF-8 (contains unpaired surrogates); not supported"
             );
         }
-
-        // Directory check on the OPEN HANDLE (not a path
-        // re-resolve): the handle was opened without
-        // `FILE_FLAG_OPEN_REPARSE_POINT`, so a symlink-to-dir was
-        // already followed and `h` is the directory itself.
-        use windows::Win32::Storage::FileSystem::{
-            FILE_BASIC_INFO, FileBasicInfo, GetFileInformationByHandleEx,
-        };
-        let mut info = FILE_BASIC_INFO::default();
-        unsafe {
-            GetFileInformationByHandleEx(
-                h.raw(),
-                FileBasicInfo,
-                (&mut info as *mut FILE_BASIC_INFO).cast(),
-                size_of::<FILE_BASIC_INFO>() as u32,
-            )
-        }
-        .with_context(|| format!("GetFileInformationByHandleEx(FileBasicInfo) '{path}'"))?;
-        let is_dir = info.FileAttributes & FILE_ATTRIBUTE_DIRECTORY.0 != 0;
-        Ok((canonical, is_dir))
+        Ok(canonical)
     })()
     .map_err(|e| {
         if is_not_found(&e) {
