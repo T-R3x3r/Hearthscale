@@ -370,6 +370,15 @@ function issueWords(issue: z.core.$ZodIssue): string {
   return path ? `"${path}" ${issue.message}` : issue.message;
 }
 
+/** The value a schema accepts, or an error that names the file and every
+ *  problem with it. */
+export function parsed<T extends z.ZodType>(schema: T, file: string, value: unknown): z.infer<T> {
+  const result = schema.safeParse(value);
+  if (!result.success)
+    throw new Error(`${file}: ${result.error.issues.map(issueWords).join('; ')}`);
+  return result.data;
+}
+
 const coreNames = new Set<string>(CORE_TOOL_NAMES);
 
 /** The checks the schema cannot express: names that refer to other names
@@ -464,23 +473,14 @@ const connectorManifestSchema = z.strictObject({
 export type ConnectorManifest = z.infer<typeof connectorManifestSchema>;
 
 export function parseConnectorManifest(value: unknown): ConnectorManifest {
-  const parsed = connectorManifestSchema.safeParse(value);
-  if (!parsed.success) {
-    throw new Error(
-      `connector.json: ${parsed.error.issues.map((i) => `${i.path.join('.') || 'root'}: ${i.message}`).join('; ')}`,
-    );
-  }
-  return parsed.data;
+  return parsed(connectorManifestSchema, 'connector.json', value);
 }
 
 export function parseManifest(value: unknown): Manifest {
-  const result = manifestSchema.safeParse(value);
-  if (!result.success) {
-    throw new Error(`app.json: ${result.error.issues.map(issueWords).join('; ')}`);
-  }
-  const problems = crossChecks(result.data);
+  const manifest = parsed(manifestSchema, 'app.json', value);
+  const problems = crossChecks(manifest);
   if (problems.length > 0) throw new Error(`app.json: ${problems.join('; ')}`);
-  return result.data;
+  return manifest;
 }
 
 /** A plugin is a package with no window of its own. */

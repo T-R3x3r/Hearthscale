@@ -2,6 +2,7 @@
  * What `GET /events` carries: every durable entry as it is appended, and
  * the transient frames that never enter a log.
  */
+import type { CatalogModelState, DownloadProgressBytes } from './control.ts';
 import type { AppState, Entry, Job, SurfaceCommand } from './session.ts';
 
 export type PlatformEvent =
@@ -56,8 +57,8 @@ export type PlatformEvent =
   | {
       type: 'model.residency';
       model: string;
-      state: string;
-      progress?: { receivedBytes: number; totalBytes: number };
+      state: CatalogModelState;
+      progress?: DownloadProgressBytes;
       /** How much of the load is done, 0 to 1, while `loading` and the
        *  Server reports it. */
       load?: number;

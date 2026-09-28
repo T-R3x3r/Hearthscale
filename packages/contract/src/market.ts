@@ -9,6 +9,7 @@
 import { z } from 'zod';
 import {
   APP_ID_PATTERN,
+  parsed,
   paymentSchema,
   type Category,
   type PaymentKind,
@@ -224,15 +225,7 @@ export type ThemeManifest = z.infer<typeof themeManifestSchema>;
 /** Parses and validates a theme's `manifest.json`; throws with the
  *  reason on the first violation. */
 export function parseThemeManifest(value: unknown): ThemeManifest {
-  const result = themeManifestSchema.safeParse(value);
-  if (!result.success) {
-    const words = result.error.issues.map((issue) => {
-      const path = issue.path.map(String).join('.');
-      return path ? `"${path}" ${issue.message}` : issue.message;
-    });
-    throw new Error(`manifest.json: ${words.join('; ')}`);
-  }
-  return result.data;
+  return parsed(themeManifestSchema, 'manifest.json', value);
 }
 
 /** What a sheet may never contain: a reach off the machine, a declaration

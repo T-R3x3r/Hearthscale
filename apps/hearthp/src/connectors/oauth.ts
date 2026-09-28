@@ -15,7 +15,12 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { Agent } from 'undici';
-import { isLoopbackUrl, type ConnectorConfig, type PrincipalRef } from '@hearthscale/contract';
+import {
+  isLoopbackUrl,
+  type ConnectorConfig,
+  type ConnectorLogin,
+  type PrincipalRef,
+} from '@hearthscale/contract';
 import type { KeychainStore } from '../boot/secrets.ts';
 import type { LocalLog } from '../boot/log.ts';
 import type { Asks } from '../consent/asks.ts';
@@ -59,13 +64,6 @@ interface OpenLogin {
   principal: PrincipalRef;
   timer: NodeJS.Timeout;
 }
-
-/** What `startLogin` answers: an address the surface opens after the
- *  loopback grant's card, or a code the person types after the device
- *  grant's card, which the daemon completes on its own. */
-export type LoginStart =
-  | { kind: 'loopback'; loginId: string; authorizationUrl: string }
-  | { kind: 'device'; loginId: string; userCode: string; verificationUri: string };
 
 export interface OAuthRelayOptions {
   secrets: KeychainStore;
@@ -209,7 +207,7 @@ export class OAuthRelay {
     config: ConnectorConfig,
     redirectUri: string | null,
     principal: PrincipalRef,
-  ): Promise<LoginStart> {
+  ): Promise<ConnectorLogin> {
     if (config.transport.kind !== 'http') throw new Error('only an http connector signs in');
     // A connector the person pointed at their own machine may keep its
     // issuer there too; a remote connector's metadata must not steer the
@@ -292,7 +290,7 @@ export class OAuthRelay {
     scope: string | undefined,
     principal: PrincipalRef,
     allowLoopback: boolean,
-  ): Promise<LoginStart> {
+  ): Promise<ConnectorLogin> {
     const body = new URLSearchParams({ client_id: clientId, resource: meta.resource });
     if (scope) body.set('scope', scope);
     const res = await safeFetch(meta.deviceAuthorizationEndpoint!, allowLoopback, {
@@ -313,7 +311,6 @@ export class OAuthRelay {
       throw new Error('the device authorization endpoint answered without a code');
     }
     const verificationUri = device.verification_uri_complete ?? device.verification_uri;
-    const loginId = randomUUID();
     const deadline = Date.now() + (device.expires_in ?? 600) * 1000;
     const interval = (device.interval ?? DEVICE_POLL_MS / 1000) * 1000;
     // The card carries the code; the person approves it in a browser of
@@ -342,7 +339,7 @@ export class OAuthRelay {
       deadline,
       principal,
     );
-    return { kind: 'device', loginId, userCode: device.user_code, verificationUri };
+    return { kind: 'device', userCode: device.user_code, verificationUri };
   }
 
   private async pollDevice(

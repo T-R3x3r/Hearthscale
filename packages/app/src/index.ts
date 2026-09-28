@@ -6,6 +6,11 @@
  * are handles inside mounts, and no callable crosses to the core.
  */
 import type {
+  AppAnswer,
+  AppEvent,
+  AppListing,
+  AppNotice,
+  AppQuestion,
   CallContext,
   CompletionDelta,
   CompletionRequest,
@@ -17,23 +22,31 @@ import type {
   JobInput,
   JobKind,
   ModelKind,
+  ModelListing,
   Mount,
   MountPath,
+  OpenedSession,
+  ProjectListing,
   RealmChat,
   RealmChatOptions,
   RealmClient as Client,
   RealmSlot,
+  SessionCreate,
+  SessionListing,
   SlotRenderer as Renderer,
+  SurfaceAnswer,
   SurfaceOp,
   Structured,
-  SurfaceResult,
   ToolAnswer,
+  TurnOutcome,
 } from '@hearthscale/contract';
 
-/** What a surface command answers a body. */
-export type SurfaceAnswer = Omit<SurfaceResult, 'id' | 'error'>;
-
 export type {
+  AppAnswer,
+  AppEvent,
+  AppListing,
+  AppNotice,
+  AppQuestion,
   CallContext,
   CompletionDelta,
   CompletionRequest,
@@ -43,14 +56,21 @@ export type {
   Job,
   JobInput,
   JobKind,
+  ModelListing,
   Mount,
   MountPath,
+  OpenedSession,
+  ProjectListing,
   RealmChat,
   RealmChatOptions,
   RealmSlot,
+  SessionCreate,
+  SessionListing,
   Structured,
+  SurfaceAnswer,
   SurfaceOp,
   ToolAnswer,
+  TurnOutcome,
 };
 
 /** What `ui.js`'s default export is called with, drawing into DOM elements. */
@@ -136,45 +156,18 @@ export interface AppContext {
     set(name: string, value: string): Promise<void>;
   };
   events: {
-    /** A durable entry in one of the app's own sessions, or a transient
-     *  event for the app's realms. */
-    emit(event: {
-      name: string;
-      session?: string;
-      data: unknown;
-      durable: boolean;
-      context?: string;
-    }): Promise<void>;
+    emit(event: AppEvent): Promise<void>;
   };
-  notify?(notice: { title: string; body: string; session?: string }): Promise<void>;
-  /** The app's own question to the person from inside a tool body: a
-   *  choice, a sign-in, a handoff, of a kind the manifest's
-   *  `contributes.asks` declares. Drawn in the conversation at every
-   *  level; it widens nothing. */
-  ask(question: { kind: string; text: string }): Promise<{ allow: boolean; option?: string }>;
+  notify?(notice: AppNotice): Promise<void>;
+  /** Drawn in the conversation at every level, from inside a tool body. */
+  ask(question: AppQuestion): Promise<AppAnswer>;
   sessions?: {
     /** This app's sessions and the ones it started in other apps. */
-    list(): Promise<
-      { id: string; app: string; title: string; createdAt: string; updatedAt: string }[]
-    >;
-    open(id: string): Promise<{ id: string; title: string; entries: unknown[] }>;
-    /** A conversation in this app, or in another app under the
-     *  `sessions.create` grant, for a named agent and in a project. */
-    create(body: {
-      app?: string;
-      agent?: string;
-      project?: string;
-      title?: string;
-      message?: string;
-      /** A chat card `models.for` lists for the app. */
-      model?: string;
-    }): Promise<{ id: string }>;
+    list(): Promise<SessionListing[]>;
+    open(id: string): Promise<OpenedSession>;
+    create(body: SessionCreate): Promise<{ id: string }>;
     send(id: string, text: string): Promise<void>;
-    /** The session's last turn: how it ended, its last reply, and the
-     *  result its agent answered through `finish`. */
-    wait(
-      id: string,
-    ): Promise<{ turn: string; stopReason: string; text: string; result?: Structured }>;
+    wait(id: string): Promise<TurnOutcome>;
     on(event: 'deleted', fn: (id: string) => void): () => void;
     on(
       event: 'finished',
@@ -183,17 +176,7 @@ export interface AppContext {
   };
   apps: {
     /** The enabled apps. */
-    list(): Promise<
-      {
-        id: string;
-        name: string;
-        description: string;
-        /** The icon's file per colour scheme, served at `/apps/<id>/ui/<file>`, or null. */
-        icon: { light: string; dark: string } | null;
-        agent: boolean;
-        capabilities: string[];
-      }[]
-    >;
+    list(): Promise<AppListing[]>;
     /** Called when the set of enabled apps changed. */
     on(event: 'changed', fn: () => void): () => void;
   };
@@ -204,7 +187,7 @@ export interface AppContext {
     complete(request: CompletionRequest, signal?: AbortSignal): AsyncIterable<CompletionDelta>;
     /** The chat cards an app's sessions may run on: this app's, or
      *  another app's under the `sessions.create` grant. */
-    for(app?: string): Promise<{ id: string; name: string; provider: string }[]>;
+    for(app?: string): Promise<ModelListing[]>;
     /** The card an app runs a kind on, and where the choice came from, or
      *  the reason none can: this app's, or another app's under the
      *  `sessions.create` grant. */
@@ -213,7 +196,7 @@ export interface AppContext {
   /** With `sessions.create`: the projects of an app this one may start
    *  conversations in. */
   projects?: {
-    list(app?: string): Promise<{ id: string; name: string; folder: string }[]>;
+    list(app?: string): Promise<ProjectListing[]>;
   };
   /** With `catalogue`: the bus. A search reads the catalogue, never
    *  asks, and answers the whole definition of each match; a call runs

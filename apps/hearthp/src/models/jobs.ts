@@ -17,6 +17,7 @@ import type {
   JobKind,
   ModelCard,
   PlatformEvent,
+  RenderAccepted,
   RenderKind,
   RenderRequest,
   RenderState,
@@ -226,7 +227,7 @@ export class Jobs {
       signal,
     });
     if (!submitted.ok) throw await refusalOf(submitted, endpoint.provider);
-    const { jobId } = (await submitted.json()) as { jobId: string };
+    const { jobId } = (await submitted.json()) as RenderAccepted;
     const cancel = () => {
       void send(endpoint, `/control/renders/${jobId}/cancel`, { method: 'POST' }).catch(() => {});
     };

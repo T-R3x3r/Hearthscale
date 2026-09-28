@@ -511,6 +511,14 @@ export interface ConnectorInfo {
   icon?: { light: string; dark: string };
 }
 
+/** What a started sign-in answers: an address the surface opens after the
+ *  loopback grant's card, whose callback it posts back under `loginId`, or
+ *  a code the person types after the device grant's card, which the daemon
+ *  completes on its own. */
+export type ConnectorLogin =
+  | { kind: 'loopback'; loginId: string; authorizationUrl: string }
+  | { kind: 'device'; userCode: string; verificationUri: string };
+
 // ---------- The capability catalogue ----------
 
 /** One entry of the catalogue, seen from the calling app: a tool
@@ -749,7 +757,7 @@ export interface JobInputs {
   embedding: { texts: string[] };
 }
 
-export type JobInput<K extends JobKind = JobKind> = JobInputs[K];
+export type JobInput = JobInputs[JobKind];
 
 /** One job as `POST /jobs` answers it and `job.progress` frames it. The
  *  result is one asset per output: a picture, a WAV, a text or a JSON
@@ -837,7 +845,7 @@ export interface CompletionRequest {
    *  reason. */
   format?: { name?: string; schema: Record<string, unknown> };
   sampling?: Sampling;
-  reasoning?: 'none' | 'auto' | 'high';
+  reasoning?: AgentDefinition['model']['reasoning'];
 }
 
 /** Token counts as the runtime reported them, or as the shared estimator
@@ -947,12 +955,9 @@ export interface Asset {
 export type SessionStatus = 'idle' | 'running' | 'requires_action' | 'terminated';
 
 /** One folder a session's tools reach, by the handle the model names. */
-export interface SessionRoot {
-  handle: string;
-  path: string;
-  mode: 'read' | 'read-write';
+export type SessionRoot = Mount & {
   kind: 'home' | 'workspace' | 'project' | 'memory' | 'skill' | 'folder' | 'file';
-}
+};
 
 export type StopReason =
   | 'end_turn'

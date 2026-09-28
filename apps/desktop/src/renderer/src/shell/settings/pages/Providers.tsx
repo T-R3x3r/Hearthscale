@@ -246,7 +246,7 @@ export function ProvidersPage() {
   const patch = (id: string, body: ProviderPatch) => act(() => client.providers.update(id, body));
 
   const cards = models?.cards ?? [];
-  const labels = catalogLabels(library);
+  const labelOf = catalogLabels(library);
   const device = providers.find((p) => p.kind === 'hearthd' && !p.remote);
   const computers = providers.filter((p) => p.kind === 'hearthd' && p.remote);
   const runtimes = providers.filter((p) => p.kind === 'ollama' || p.kind === 'lmstudio');
@@ -536,7 +536,7 @@ export function ProvidersPage() {
               key={row.id}
               id={`device-${row.id}`}
               mark={<ModelAvatar identity={row.identity} size={18} />}
-              title={labels.get(row.id) ?? row.name}
+              title={labelOf(row)}
               sub={[sizeWords(row.sizeBytes), row.quantization, stateWords(row)]
                 .filter(Boolean)
                 .join(', ')}

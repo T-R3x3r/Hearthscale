@@ -35,8 +35,7 @@ export function LoadedPage({
   onModelSettings: (id: string) => void;
   onChanged: () => void;
 }) {
-  const labels = catalogLabels(models);
-  const nameOf = (model: CatalogModel) => labels.get(model.id)!;
+  const nameOf = catalogLabels(models);
   const [refused, setRefused] = useState<{ id: string; message: string } | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const readAt = useRef(Date.now());

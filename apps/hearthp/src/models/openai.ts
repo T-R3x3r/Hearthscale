@@ -6,14 +6,15 @@
  * consumer never sees a partial call; the runtime's own token counts
  * arrive on the frame that closes the reply.
  */
-import type {
-  ChatMessage,
-  CompletionDelta,
-  CompletionRequest,
-  CompletionStop,
-  InferenceErrorCode,
-  ToolCall,
-  Usage,
+import {
+  INFERENCE_ERROR_CODES,
+  type ChatMessage,
+  type CompletionDelta,
+  type CompletionRequest,
+  type CompletionStop,
+  type InferenceErrorCode,
+  type ToolCall,
+  type Usage,
 } from '@hearthscale/contract';
 
 /** How long a stream may go without a frame before the request aborts:
@@ -21,7 +22,10 @@ import type {
  *  a turn forever. */
 const IDLE_DEADLINE_MS = 60_000;
 
-export type ModelErrorCode = InferenceErrorCode | 'upstream_unavailable' | 'cancelled';
+/** The contract's codes, and the ones read off the status of a provider
+ *  that states none of them. */
+type ModelErrorCode =
+  InferenceErrorCode | 'tools_unsupported' | 'upstream_auth' | 'upstream_rate_limit';
 
 /** A refusal or a failure a provider answered, classified for the caller
  *  that keys on the code; the words shown are always the upstream's own. */
@@ -212,28 +216,9 @@ function reason(e: unknown): string {
   return cause instanceof Error ? cause.message : e.message;
 }
 
-/** Every code the contract names. A third party answers in a vocabulary
- *  of its own, so a body is only read as the contract's when the code it
- *  states is one of these. */
-const CONTRACT_CODES = new Set<string>([
-  'contract_version',
-  'invalid_request',
-  'invalid_config',
-  'model_unknown',
-  'model_unavailable',
-  'context_overflow',
-  'no_capacity',
-  'engine_failed',
-  'tools_unsupported',
-  'upstream_auth',
-  'upstream_rate_limit',
-  'upstream_unavailable',
-  'disk_full',
-  'checksum_mismatch',
-  'checksum_unavailable',
-  'engine_absent',
-  'not_approved',
-]);
+/** A third party answers in a vocabulary of its own, so a body is only
+ *  read as the contract's when the code it states is one of these. */
+const CONTRACT_CODES = new Set<string>(INFERENCE_ERROR_CODES);
 
 async function refusal(res: Response, provider: string, sentTools: boolean): Promise<ModelError> {
   const text = await res.text().catch(() => '');

@@ -71,8 +71,7 @@ export function cardsOf(
 ): TakenCatalog {
   const cards: ModelCard[] = [];
   const visionRows = new Map<string, string>();
-  const labels = catalogLabels(catalog.models);
-  const labelOf = (row: CatalogModel): string => labels.get(row.id) ?? row.name;
+  const labelOf = catalogLabels(catalog.models);
   for (const row of catalog.models) {
     const present = row.state !== 'absent' && row.state !== 'unavailable' && row.state !== 'failed';
     if (row.capabilities.vision && present) visionRows.set(row.id, labelOf(row));

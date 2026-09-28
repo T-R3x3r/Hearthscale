@@ -158,48 +158,43 @@ export interface ModelCatalog {
  *  that names its file format, words split on dashes and underscores, with
  *  its quantization beside it when the library holds the repository in
  *  more than one file. */
-export function catalogLabels(models: CatalogModel[]): Map<string, string> {
+export function catalogLabels(models: CatalogModel[]): (row: CatalogModel) => string {
   const held = new Map<string, number>();
   for (const row of models) {
     if (!row.curated) held.set(row.name, (held.get(row.name) ?? 0) + 1);
   }
-  const labels = new Map<string, string>();
-  for (const row of models) {
-    if (row.curated) {
-      labels.set(row.id, row.name);
-      continue;
-    }
+  return (row) => {
+    if (row.curated) return row.name;
     const suffix = `-${row.format}`.toLowerCase();
     const bare = row.name.toLowerCase().endsWith(suffix)
       ? row.name.slice(0, -suffix.length)
       : row.name;
     const name = bare.replace(/[-_]+/g, ' ').trim();
-    labels.set(
-      row.id,
-      (held.get(row.name) ?? 0) > 1 && row.quantization ? `${name} ${row.quantization}` : name,
-    );
-  }
-  return labels;
+    return (held.get(row.name) ?? 0) > 1 && row.quantization ? `${name} ${row.quantization}` : name;
+  };
 }
 
-export type InferenceErrorCode =
-  | 'contract_version'
-  | 'invalid_request'
-  | 'invalid_config'
-  | 'model_unknown'
-  | 'model_unavailable'
-  | 'context_overflow'
-  | 'no_capacity'
-  | 'engine_failed'
-  | 'tools_unsupported'
-  | 'upstream_auth'
-  | 'upstream_rate_limit'
-  | 'upstream_unavailable'
-  | 'disk_full'
-  | 'checksum_mismatch'
-  | 'checksum_unavailable'
-  | 'engine_absent'
-  | 'not_approved';
+/** Every code an error body of the Server states. */
+export const INFERENCE_ERROR_CODES = [
+  'contract_version',
+  'invalid_request',
+  'invalid_config',
+  'model_unknown',
+  'model_unavailable',
+  'context_overflow',
+  'no_capacity',
+  'engine_failed',
+  'upstream_unavailable',
+  'disk_full',
+  'checksum_mismatch',
+  'checksum_unavailable',
+  'engine_absent',
+  'not_approved',
+  'cancelled',
+  'plan_unknown',
+] as const;
+
+export type InferenceErrorCode = (typeof INFERENCE_ERROR_CODES)[number];
 
 /** The frames on `GET /control/events`. */
 export type ControlEvent =
