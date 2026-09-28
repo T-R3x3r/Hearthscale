@@ -16,6 +16,7 @@ import { IROH_ALPN, PLATFORM_API, SHUTDOWN_MS, type ReviewRecord } from '@hearth
 import { AppCatalogue } from '../apps/catalogue.ts';
 import { channelHandlers } from '../apps/channel.ts';
 import { HostSupervisor } from '../apps/hosts.ts';
+import { AppLogins } from '../apps/logins.ts';
 import { GrantStore } from '../authority/grants.ts';
 import { LevelStore } from '../authority/levels.ts';
 import { SkillSwitches } from '../session/skills.ts';
@@ -322,6 +323,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       bus,
       windows: () => attachments.list().filter((a) => a.commands).length,
     });
+    const logins = new AppLogins({ secrets: appSecrets, relay, asks, authority, log });
     const connectors = new ConnectorSupervisor({
       dataRoot,
       secrets,
@@ -432,6 +434,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       relay,
       fence,
       secrets: appSecrets,
+      logins,
       store,
       turns,
       models,
@@ -529,6 +532,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       store,
       apps,
       hosts,
+      logins,
       provider,
       uiDir: uiDistDir(),
       sdkPath: mcpAppsSdkPath(),

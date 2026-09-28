@@ -154,6 +154,7 @@ export type AskKind =
   | 'root'
   | 'connector.tools'
   | 'connector.login'
+  | 'app.login'
   | 'terminal'
   | 'app.dev'
   | 'sandbox.violation'
@@ -217,13 +218,17 @@ export interface AskFacts {
   text?: string;
   /** A connector card: the connector, and the tools waiting on a bulk
    *  card, or the sign-in's issuer and loopback port, or the device
-   *  code the person types at the verification address. */
+   *  code the person types at the verification address. An app's
+   *  sign-in card carries the issuer, the scopes, and the code or the
+   *  sign-in a window starts. */
   connector?: string;
   tools?: { name: string; description: string }[];
   issuer?: string;
   port?: number;
   userCode?: string;
   verificationUri?: string;
+  scopes?: string[];
+  login?: string;
 }
 
 export interface Ask {
@@ -424,6 +429,8 @@ export type AuthorityAct =
   | { type: 'connector.tool-off'; connector: string; tool: string }
   | { type: 'connector.login'; connector: string; issuer: string }
   | { type: 'connector.logout'; connector: string }
+  | { type: 'app.login'; app: string; issuer: string }
+  | { type: 'app.logout'; app: string; issuer: string }
   | { type: 'account.linked'; api: string; endpointId: string; label: string }
   | { type: 'account.unlinked'; api: string };
 
@@ -469,8 +476,15 @@ export interface AppLeftover {
   appData: boolean;
   grants: number;
   level: boolean;
-  /** The app's secrets the keychain still holds. */
+  /** The app's secrets and sign-ins the keychain still holds. */
   secrets: number;
+}
+
+/** A service an app is signed in to, `GET /apps/:id/logins`. */
+export interface AppSignIn {
+  issuer: string;
+  scopes: string[];
+  since: string;
 }
 
 // ---------- Connectors ----------

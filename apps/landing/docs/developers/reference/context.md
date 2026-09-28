@@ -86,14 +86,17 @@ A tool body receives its input as `unknown`: Hearthscale checks it against the t
 
 ## Assets and state
 
-| Member                                                      | Needs     | What it does                                                                                                   |
-| ----------------------------------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------- |
-| `ctx.assets.get(id, range?)`                                |           | `{ bytes, mediaType }` of an asset the app or one of its conversations holds, or a `{ offset, length }` slice. |
-| `ctx.assets.put(bytes, mediaType, name?)`                   |           | Stores bytes or text and answers the asset id.                                                                 |
-| `ctx.assets.import(path, mediaType)`                        | `roots`   | Copies a file out of a mount into the store.                                                                   |
-| `ctx.assets.release(id)`                                    |           | Drops the app's own reference.                                                                                 |
-| `ctx.store.get(key)`, `set`, `delete`                       |           | The app's JSON store; `null` for a key never set.                                                              |
-| `ctx.secrets.get(name)`, `set(name, value)`, `delete(name)` | `secrets` | The keychain; `null` for a name never set.                                                                     |
+| Member                                                      | Needs     | What it does                                                                                                           |
+| ----------------------------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `ctx.assets.get(id, range?)`                                |           | `{ bytes, mediaType }` of an asset the app or one of its conversations holds, or a `{ offset, length }` slice.         |
+| `ctx.assets.put(bytes, mediaType, name?)`                   |           | Stores bytes or text and answers the asset id.                                                                         |
+| `ctx.assets.import(path, mediaType)`                        | `roots`   | Copies a file out of a mount into the store.                                                                           |
+| `ctx.assets.release(id)`                                    |           | Drops the app's own reference.                                                                                         |
+| `ctx.store.get(key)`, `set`, `delete`                       |           | The app's JSON store; `null` for a key never set.                                                                      |
+| `ctx.secrets.get(name)`, `set(name, value)`, `delete(name)` | `secrets` | The keychain; `null` for a name never set.                                                                             |
+| `ctx.oauth.login(request)`                                  | `oauth`   | Signs the person in to a service; `true` once a token covers the scopes. See [Sign in](/docs/developers/apps/sign-in). |
+| `ctx.oauth.token(issuer)`                                   | `oauth`   | The access token, refreshed past half its lifetime; `null` when the app must sign in again.                            |
+| `ctx.oauth.logout(issuer)`                                  | `oauth`   | Forgets the tokens for the issuer.                                                                                     |
 
 ## Network and programs
 
@@ -184,4 +187,4 @@ Each `on` answers a function that stops that listener.
 | `Run`                         | A [run](#runs) from `ctx.exec.run`.                                                                                      |
 | `RealmClient`, `SlotRenderer` | The page's client, and the renderer that `client.view` and `client.panel` take.                                          |
 
-The package also exports the shapes these types name, among them `Content`, `Structured`, `ToolAnswer`, `CallContext`, `Mount`, `MountPath`, `FetchParams`, `FetchAnswer`, `CompletionRequest`, `CompletionDelta`, `Job`, `JobKind`, `JobInput`, `ModelKind`, `EffectiveModel`, `SessionCreate`, `SessionListing`, `OpenedSession`, `TurnOutcome`, `Session`, `TerminalFrame`, `TerminalSnapshot` and `RealmAppearance`.
+The package also exports the shapes these types name, among them `Content`, `Structured`, `ToolAnswer`, `CallContext`, `Mount`, `MountPath`, `FetchParams`, `FetchAnswer`, `OAuthLogin`, `CompletionRequest`, `CompletionDelta`, `Job`, `JobKind`, `JobInput`, `ModelKind`, `EffectiveModel`, `SessionCreate`, `SessionListing`, `OpenedSession`, `TurnOutcome`, `Session`, `TerminalFrame`, `TerminalSnapshot` and `RealmAppearance`.

@@ -29,6 +29,7 @@ import {
 import { client } from '../../../platform.ts';
 import { usePlatformEvent } from '../../../events.ts';
 import { plural, problemWords } from '../../words.ts';
+import { browserSignIn } from '../../sign-in.ts';
 import { ConnectorMark } from '../ConnectorMark.tsx';
 
 const STATE: Record<ConnectorState, [string, StatusTone]> = {
@@ -116,18 +117,19 @@ export function ConnectorsPage({
   const label = (key: string, words: string) => (busy === key ? `${words}…` : words);
 
   const signIn = (id: string) =>
-    act('login', async () => {
-      const redirectUri = await window.hearthscale.oauthLoopback();
-      const started = await client.connectors.login(id, redirectUri);
-      if (started.kind === 'device') {
-        setDevice({ userCode: started.userCode, verificationUri: started.verificationUri });
-        return;
-      }
-      await window.hearthscale.openExternal(started.authorizationUrl);
-      const callback = await window.hearthscale.oauthCallback();
-      if (!callback) throw new Error('the browser never came back');
-      await client.connectors.finishLogin(started.loginId, callback);
-    });
+    act('login', () =>
+      browserSignIn(async (redirectUri) => {
+        const started = await client.connectors.login(id, redirectUri);
+        if (started.kind === 'device') {
+          setDevice({ userCode: started.userCode, verificationUri: started.verificationUri });
+          return null;
+        }
+        return {
+          address: started.authorizationUrl,
+          finish: (callback) => client.connectors.finishLogin(started.loginId, callback),
+        };
+      }),
+    );
 
   const install = () =>
     act('install', async () => {

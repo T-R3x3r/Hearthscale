@@ -29,6 +29,7 @@ const USES_WORDS: Record<Uses, string> = {
   roots: 'Asks for folders to work in',
   exec: 'Runs programs in its sandbox',
   catalogue: 'Finds and uses other apps',
+  oauth: 'Signs in to online services of its own, with your approval',
   surface: 'Can browse as you',
 };
 

@@ -126,7 +126,7 @@ A package with no `contributes.main` is a plugin: it has no window of its own, a
 
 ## What the backend calls
 
-`uses` lists the namespaces the backend calls; a namespace not listed is absent from `ctx`. The values are `sessions`, `sessions.create`, `secrets`, `notifications`, `readers`, `roots`, `exec`, `catalogue` and `surface`. See [permissions](/docs/developers/apps/permissions).
+`uses` lists the namespaces the backend calls; a namespace not listed is absent from `ctx`. The values are `sessions`, `sessions.create`, `secrets`, `oauth`, `notifications`, `readers`, `roots`, `exec`, `catalogue` and `surface`. See [permissions](/docs/developers/apps/permissions).
 
 ## Other packages
 

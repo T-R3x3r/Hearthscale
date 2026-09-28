@@ -8,7 +8,7 @@
  * the panel ignores presses for a moment after it appears or moves, so a
  * click meant for something else cannot land on an answer.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Ask, AskAnswer, AskOption } from '@hearthscale/contract';
 import { Button } from './Button.js';
 import { Card } from './Card.js';
@@ -51,6 +51,11 @@ function Data({ children }: { children: ReactNode }) {
   return <code className="hs-ask-data">{children}</code>;
 }
 
+/** The host of a sign-in's issuer, as the person knows the service. */
+function serviceOf(issuer: string | undefined): string {
+  return (issuer && URL.parse(issuer)?.host) || 'a service';
+}
+
 /** What a request asks, as its title. */
 export function askTitle(ask: Ask, appName: string): string {
   const { facts } = ask;
@@ -70,6 +75,8 @@ export function askTitle(ask: Ask, appName: string): string {
       return `New tools from ${facts.connector ?? 'a connector'}`;
     case 'connector.login':
       return `Sign in to ${facts.connector ?? 'a connector'}?`;
+    case 'app.login':
+      return `Sign in to ${serviceOf(facts.issuer)} for ${appName}?`;
     case 'app.dev':
       return 'Link an app in development?';
     case 'tool': {
@@ -140,6 +147,32 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
         <>
           Your browser opens {facts.issuer ?? 'the sign-in page'}; this card closes when you are
           back.
+        </>
+      );
+    case 'app.login':
+      return (
+        <>
+          {facts.userCode ? (
+            <>
+              Open <Data>{facts.verificationUri ?? ''}</Data> and enter the code{' '}
+              <Data>{facts.userCode}</Data>.
+            </>
+          ) : (
+            <>Your browser opens {serviceOf(facts.issuer)}.</>
+          )}{' '}
+          {appName} gets its own access there
+          {facts.scopes?.length ? (
+            <>
+              , for{' '}
+              {facts.scopes.map((scope, i) => (
+                <Fragment key={scope}>
+                  {i > 0 && ', '}
+                  <Data>{scope}</Data>
+                </Fragment>
+              ))}
+            </>
+          ) : null}
+          .
         </>
       );
     case 'app.dev':

@@ -2,8 +2,8 @@
  * One installed app's page: its state with the Enable or Disable press,
  * the review of facts an update added, the quarantine and its Enable, the
  * facts the person agreed to, the model of each kind it runs, its
- * permission level and grants, the connectors and plugins attached to
- * it, its file readers, the conversations it may start in other apps, the
+ * permission level and grants, the services it signed in to, the
+ * connectors and plugins attached to it, its file readers, the conversations it may start in other apps, the
  * environment it runs in, what it offers to other apps, its archived and
  * stored conversations, and the removal.
  */
@@ -11,6 +11,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type {
   AppEnvironment,
   AppRecord,
+  AppSignIn,
   ConnectorInfo,
   Grant,
   LevelState,
@@ -36,6 +37,7 @@ import {
   MarketGlyph,
   ModelAvatar,
   ModelPicker,
+  PersonGlyph,
   PowerGlyph,
   SettingsActions,
   SettingsCard,
@@ -59,7 +61,7 @@ import {
 import { client } from '../../../platform.ts';
 import { PlatformEvents, usePlatformEvent } from '../../../events.ts';
 import { AppMark, PanelMark } from '../../AppMark.tsx';
-import { listed, plural, problemWords, runningWords } from '../../words.ts';
+import { listed, plural, problemWords, runningWords, shortDate } from '../../words.ts';
 import { ArchiveSection } from '../ArchiveSection.tsx';
 import { ConnectorMark } from '../ConnectorMark.tsx';
 import { GrantGroups, shortPath } from '../GrantGroups.tsx';
@@ -376,6 +378,10 @@ export function AppPage({
             </SettingsActions>
           </SettingsCard>
         </>
+      )}
+
+      {app.state === 'enabled' && manifest.uses?.includes('oauth') && (
+        <SignInSection app={app} busy={busy} act={act} />
       )}
 
       {app.state === 'enabled' && (
@@ -734,6 +740,56 @@ function ModelSection({
           ];
         })}
         {notice && <SettingsNote tone="bad">{notice}</SettingsNote>}
+      </SettingsCard>
+    </>
+  );
+}
+
+/** The services the app signed in to on its own, each with Log out,
+ *  which forgets the app's tokens there. */
+function SignInSection({
+  app,
+  busy,
+  act,
+}: {
+  app: AppRecord;
+  busy: boolean;
+  act: (work: () => Promise<unknown>) => Promise<void>;
+}) {
+  const id = app.id;
+  const [signIns, setSignIns] = useState<AppSignIn[]>([]);
+  const read = useCallback(() => {
+    void client.apps
+      .logins(id)
+      .then(setSignIns)
+      .catch(() => {});
+  }, [id]);
+  useEffect(read, [read]);
+  usePlatformEvent(['authority.appended'], read);
+
+  return (
+    <>
+      <SettingsSection>Sign-ins</SettingsSection>
+      <SettingsCard>
+        {signIns.length === 0 && (
+          <SettingsNote>{app.manifest.name} is not signed in to any service.</SettingsNote>
+        )}
+        {signIns.map((signIn) => (
+          <ListRow
+            key={signIn.issuer}
+            mark={<PersonGlyph size={14} />}
+            title={URL.parse(signIn.issuer)?.host ?? signIn.issuer}
+            sub={`Since ${shortDate(signIn.since)}${signIn.scopes.length > 0 ? `, for ${listed(signIn.scopes)}` : ''}`}
+            actions={
+              <Button
+                disabled={busy}
+                onClick={() => void act(() => client.apps.logout(id, signIn.issuer))}
+              >
+                Log out
+              </Button>
+            }
+          />
+        ))}
       </SettingsCard>
     </>
   );

@@ -136,13 +136,14 @@ export class Asks {
   }
 
   /** Opens an ask that belongs to no session: a surface's own click on a
-   *  file or a folder outside every root. It lives in memory only, so a
-   *  restart drops it, and windows learn of it through `ask.changed`. */
+   *  file or a folder outside every root, or a backend's request outside
+   *  any call. It lives in memory only, so a restart drops it, and windows
+   *  learn of it through `ask.changed`. The signal, when given, closes it. */
   askOutside(
     input: Omit<
       OpenAskInput,
       'session' | 'authoritySession' | 'turn' | 'callId' | 'origin' | 'signal'
-    >,
+    > & { signal?: AbortSignal },
   ): Promise<AskResolution> {
     const now = Date.now();
     const ask: Ask = {
@@ -156,7 +157,7 @@ export class Asks {
       deadline: new Date(now + ASK_DEADLINE_MS).toISOString(),
     };
     this.options.bus.emit({ type: 'ask.changed' });
-    return this.wait(ask, 'user', new AbortController().signal);
+    return this.wait(ask, 'user', input.signal ?? new AbortController().signal);
   }
 
   /** Registers an ask the log holds open after a restart and parks the

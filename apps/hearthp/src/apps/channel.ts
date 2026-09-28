@@ -49,6 +49,7 @@ import { inOneFile, isInside, isOneFile, samePath } from '../tools/paths.ts';
 import { atomicWrite } from '../tools/write.ts';
 import type { AppCatalogue } from './catalogue.ts';
 import { HostSupervisor, type Running, type RunningCall } from './hosts.ts';
+import type { AppLogins } from './logins.ts';
 import type { ProjectStore } from '../projects/projects.ts';
 import type { Readers } from '../readers/readers.ts';
 import type { Capabilities } from '../capabilities/index.ts';
@@ -70,6 +71,7 @@ interface ChannelDeps {
   relay: Relay;
   fence: Fence;
   secrets: KeychainStore;
+  logins: AppLogins;
   store: SessionStore;
   turns: TurnRunner;
   models: ModelRegistry;
@@ -133,8 +135,11 @@ export function channelHandlers(deps: ChannelDeps) {
     const streams = new Map<string, AbortController>();
     /** The capability calls in flight, by the id the host chose. */
     const capabilityCalls = new Map<string, AbortController>();
+    /** Aborts when the host ends, for a request made outside any call. */
+    const hostEnded = new AbortController();
     // What the host started ends with it.
     void running.env.ended.then(() => {
+      hostEnded.abort();
       for (const run of runs.values()) run.controller.abort();
       for (const controller of streams.values()) controller.abort();
       for (const controller of capabilityCalls.values()) controller.abort();
@@ -224,11 +229,14 @@ export function channelHandlers(deps: ChannelDeps) {
 
     /** Asks inside the call that raised the request, so the card docks on
      *  its conversation and the call waits on it; outside any call, as an
-     *  ask of no conversation. The call's time stands still meanwhile. */
+     *  ask of no conversation. The call's time stands still meanwhile. The
+     *  signal, when given, closes the card too. */
     const askFor = (
       call: RunningCall | null,
       input: { kind: AskKind; facts: AskFacts; options: AskOption[] },
+      signal?: AbortSignal,
     ) => {
+      const until = signal && call ? AbortSignal.any([call.signal, signal]) : signal;
       const session = call?.context.session;
       const asked =
         session && call.context.turn && call.context.call
@@ -241,9 +249,14 @@ export function channelHandlers(deps: ChannelDeps) {
               principal,
               chain: [principal],
               origin: 'app',
-              signal: call.signal,
+              signal: until ?? call.signal,
             })
-          : deps.asks.askOutside({ ...input, principal, chain: [principal] });
+          : deps.asks.askOutside({
+              ...input,
+              principal,
+              chain: [principal],
+              ...(until && { signal: until }),
+            });
       return call ? call.deadline.hold(asked) : asked;
     };
 
@@ -562,18 +575,41 @@ export function channelHandlers(deps: ChannelDeps) {
 
       'secrets.get': async (p) => {
         needs('secrets');
-        return deps.secrets.get(`app:${app}/${str(p.name, 'name')}`);
+        return deps.secrets.get(`app:${app}/secret/${str(p.name, 'name')}`);
       },
 
       'secrets.set': async (p) => {
         needs('secrets');
-        deps.secrets.set(`app:${app}/${str(p.name, 'name')}`, str(p.value, 'value'));
+        deps.secrets.set(`app:${app}/secret/${str(p.name, 'name')}`, str(p.value, 'value'));
         return null;
       },
 
       'secrets.delete': async (p) => {
         needs('secrets');
-        deps.secrets.delete(`app:${app}/${str(p.name, 'name')}`);
+        deps.secrets.delete(`app:${app}/secret/${str(p.name, 'name')}`);
+        return null;
+      },
+
+      'oauth.login': async (p, call) => {
+        needs('oauth');
+        outbound(call);
+        const login = deps.logins.login(
+          { app, name: manifest.name, hosts: allowedHosts() },
+          p,
+          (input, signal) => askFor(call, input, signal),
+          call?.signal ?? hostEnded.signal,
+        );
+        return call ? call.deadline.hold(login) : login;
+      },
+
+      'oauth.token': async (p) => {
+        needs('oauth');
+        return deps.logins.token({ app, hosts: allowedHosts() }, str(asObject(p).issuer, 'issuer'));
+      },
+
+      'oauth.logout': async (p) => {
+        needs('oauth');
+        await deps.logins.logout(app, str(asObject(p).issuer, 'issuer'), principal);
         return null;
       },
 

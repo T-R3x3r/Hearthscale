@@ -11,6 +11,7 @@
     "environment",
     "roots",
     "storage",
+    "sign-in",
     "ui",
     "models",
     "jobs",

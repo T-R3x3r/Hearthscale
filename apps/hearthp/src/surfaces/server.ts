@@ -21,6 +21,7 @@ import {
 } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { HostSupervisor } from '../apps/hosts.ts';
+import type { AppLogins } from '../apps/logins.ts';
 import type { AuthorityLog } from '../authority/log.ts';
 import {
   Refusal,
@@ -95,6 +96,7 @@ export interface ServerOptions {
   store: SessionStore;
   apps: AppCatalogue;
   hosts: HostSupervisor;
+  logins: AppLogins;
   provider: EnvironmentProvider;
   /** The design system's build, served to realms. */
   uiDir: string;
@@ -470,6 +472,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   const appRouteOptions = {
     apps: options.apps,
     hosts: options.hosts,
+    logins: options.logins,
     provider: options.provider,
     asks: options.asks,
     attachments,

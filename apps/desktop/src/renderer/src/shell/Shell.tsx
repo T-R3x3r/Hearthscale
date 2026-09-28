@@ -96,6 +96,7 @@ import { client } from '../platform.ts';
 import { PlatformEvents } from '../events.ts';
 import { PREVIEW_PARTITION } from '../../../shared/preview.ts';
 import { AppMark, PanelMark } from './AppMark.tsx';
+import { browserSignIn } from './sign-in.ts';
 import { problemWords } from './words.ts';
 import { QuitSheet } from './QuitSheet.tsx';
 import { appPicture } from './appPicture.ts';
@@ -1849,6 +1850,22 @@ export function Shell() {
   );
   const answerAsk = (ask: Ask, answer: AskAnswer) => {
     setAsks((open) => open.filter((a) => a.id !== ask.id));
+    // Sign in on an app's sign-in card is this window's to run: its start
+    // answers the card, then the browser opens.
+    const login = ask.kind === 'app.login' && answer.allow ? ask.facts.login : undefined;
+    if (login) {
+      void browserSignIn(async (redirectUri) => ({
+        address: await client.apps.startLogin(login, redirectUri),
+        finish: (callback) => client.apps.finishLogin(login, callback),
+      })).catch((e: unknown) => {
+        void refreshAsks();
+        window.hearthscale.notify({
+          title: `Sign in to ${URL.parse(ask.facts.issuer ?? '')?.host ?? 'a service'}`,
+          body: problemWords(e),
+        });
+      });
+      return;
+    }
     void client.asks.answer(ask.id, answer).catch(() => void refreshAsks());
   };
   /** The words that answer the first of these requests, when it is the

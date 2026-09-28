@@ -41,10 +41,12 @@ src/
   identity/    the iroh dialer that reaches a paired Server, and the account link
   apps/        the app catalogue (the scan of <data>/apps, the dev-links,
                states, reviews, updates, quarantine), the host supervisor,
-               the core's side of the app channel, the app tools the loop runs
+               the core's side of the app channel, the apps' sign-ins to
+               their own services, the app tools the loop runs
   env/         the environment provider interface, the process provider that
-               forks the app host, the per-app network relay, sandboxed runs,
-               the fence over the sandbox runtime, terminals, git
+               forks the app host, the per-app network relay, the OAuth steps
+               connectors and apps share, sandboxed runs, the fence over the
+               sandbox runtime, terminals, git
   tools/       the core tools: read, write, edit, find, grep, bash and
                bash_wait, exec and exec_wait, generate, ask, memory, and the
                bridge (tool_search, tool_call); the helper tools live in

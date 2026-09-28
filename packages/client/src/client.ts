@@ -11,6 +11,7 @@ import type {
   AppEnvironment,
   AppLeftover,
   AppRecord,
+  AppSignIn,
   Ask,
   AskAnswer,
   Asset,
@@ -332,6 +333,18 @@ export interface Client {
     /** Dev-links a built folder; the first link of a path raises a card. */
     dev(path: string): Promise<AppRecord>;
     environment(id: string): Promise<AppEnvironment>;
+    /** The services the app is signed in to. */
+    logins(id: string): Promise<AppSignIn[]>;
+    /** Forgets the app's tokens for one service. */
+    logout(id: string, issuer: string): Promise<void>;
+    /** Starts an app's sign-in whose card this window drew: the card is
+     *  answered, and the answer is the address the browser opens. */
+    startLogin(loginId: string, redirectUri: string): Promise<string>;
+    /** What the browser brought back to the loopback listener. */
+    finishLogin(
+      loginId: string,
+      callback: { code?: string; state?: string; iss?: string; error?: string },
+    ): Promise<void>;
     /** A file of the app's own package, such as a picture its manifest
      *  names, with its type by its extension. */
     file(id: string, name: string): Promise<{ bytes: Uint8Array; mediaType: string }>;
@@ -701,6 +714,19 @@ export function connect(
       },
       dev: (path) => call('POST', '/apps/dev', { path }),
       environment: (id) => call('GET', `/apps/${id}/environment`),
+      logins: (id) => call('GET', `/apps/${id}/logins`),
+      logout: async (id, issuer) => {
+        await call('POST', `/apps/${id}/logout`, { issuer });
+      },
+      startLogin: async (loginId, redirectUri) =>
+        (
+          await call<{ authorizationUrl: string }>('POST', `/apps/login/${loginId}/start`, {
+            redirectUri,
+          })
+        ).authorizationUrl,
+      finishLogin: async (loginId, callback) => {
+        await call('POST', `/apps/login/${loginId}/callback`, callback);
+      },
       file: async (id, name) => {
         const path = `/apps/${id}/ui/${name.split('/').map(encodeURIComponent).join('/')}`;
         const body = await transport.stream('GET', path, undefined, new AbortController().signal);

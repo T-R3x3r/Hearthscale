@@ -253,6 +253,13 @@ function buildContext(params) {
       delete: (name) => rpc('secrets.delete', { name }),
     };
   }
+  if (uses.has('oauth')) {
+    ctx.oauth = {
+      login: (request) => rpc('oauth.login', request),
+      token: (issuer) => rpc('oauth.token', { issuer }),
+      logout: (issuer) => rpc('oauth.logout', { issuer }),
+    };
+  }
   if (uses.has('notifications')) {
     ctx.notify = (notice) => rpc('notify', notice);
   }

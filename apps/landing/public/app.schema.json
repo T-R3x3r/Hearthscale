@@ -746,6 +746,7 @@
           "roots",
           "exec",
           "catalogue",
+          "oauth",
           "surface"
         ]
       }

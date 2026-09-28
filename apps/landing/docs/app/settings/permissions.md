@@ -83,6 +83,10 @@ An app's settings page shows the same permissions for that app, with **Revoke ev
 
 Access to files and folders, to the tools of a connector or another app, and to your terminal are separate permissions. Giving one does not give the others.
 
+### Sign-ins {#sign-ins}
+
+An app that works with an online account of yours, such as a calendar, asks you to sign in to that service. The card names the service and what the app asks for there, at every permission level. **Sign in** opens your browser at the service; for some services the card shows a code to enter at the service's address instead. The app's settings page lists the services it is signed in to under **Sign-ins**, and **Log out** makes Hearthscale forget the app's access there. To end the access at the service too, use that service's own account settings.
+
 ## Check the fence {#sandbox}
 
 The fence is Hearthscale's sandbox for the agent's commands. A command inside the fence cannot read your keychain or reach Hearthscale itself. **The fence** section says whether it is enforced on this computer and shows three checks it runs once per start:
@@ -115,7 +119,7 @@ Some apps can read file formats that the agents cannot read on their own. **File
 
 ## Left behind {#left-behind}
 
-When you remove an app, its data folder, its permissions, the secrets it kept in the system keychain, its own level and the record of what you approved stay behind, in case you install it again. **Left behind** lists them, and **Delete** removes them for good.
+When you remove an app, its data folder, its permissions, the secrets and sign-ins it kept in the system keychain, its own level and the record of what you approved stay behind, in case you install it again. **Left behind** lists them, and **Delete** removes them for good.
 
 ## Work that runs on its own
 

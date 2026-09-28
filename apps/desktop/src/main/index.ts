@@ -491,12 +491,12 @@ async function start(): Promise<void> {
   ipcMain.handle('hs:theme-install', (_event, entry: ThemeInstall) =>
     installTheme(themesDir, entry),
   );
-  // The surface's half of a connector sign-in: this process owns the
-  // loopback listener the browser comes back to; the daemon owns
+  // The surface's half of a connector's or an app's sign-in: this process
+  // owns the loopback listener the browser comes back to; the daemon owns
   // discovery, the verifier and the redemption. One sign-in at a time.
   let loopback: {
     server: import('node:http').Server;
-    landed: Promise<{ code?: string; state?: string; iss?: string } | null>;
+    landed: Promise<{ code?: string; state?: string; iss?: string; error?: string } | null>;
   } | null = null;
   ipcMain.handle('hs:oauth-loopback', async () => {
     loopback?.server.close();
@@ -508,23 +508,30 @@ async function start(): Promise<void> {
       });
     });
     const redirectUri = `http://127.0.0.1:${port}/callback`;
-    const landed = new Promise<{ code?: string; state?: string; iss?: string } | null>(
-      (resolveLanding) => {
-        const deadline = setTimeout(() => {
-          server.close();
-          resolveLanding(null);
-        }, OAUTH_WAIT_MS);
-        server.on('request', (req, res) => {
-          const url = new URL(req.url ?? '/', redirectUri);
-          res.end('Signed in. You can return to Hearthscale.');
-          clearTimeout(deadline);
-          server.close();
-          const field = (name: string) =>
-            url.searchParams.has(name) ? { [name]: url.searchParams.get(name)! } : {};
-          resolveLanding({ ...field('code'), ...field('state'), ...field('iss') });
-        });
-      },
-    );
+    const landed = new Promise<{
+      code?: string;
+      state?: string;
+      iss?: string;
+      error?: string;
+    } | null>((resolveLanding) => {
+      const deadline = setTimeout(() => {
+        server.close();
+        resolveLanding(null);
+      }, OAUTH_WAIT_MS);
+      server.on('request', (req, res) => {
+        const url = new URL(req.url ?? '/', redirectUri);
+        res.end(
+          url.searchParams.has('error')
+            ? 'The sign-in did not finish. You can return to Hearthscale.'
+            : 'Signed in. You can return to Hearthscale.',
+        );
+        clearTimeout(deadline);
+        server.close();
+        const field = (name: string) =>
+          url.searchParams.has(name) ? { [name]: url.searchParams.get(name)! } : {};
+        resolveLanding({ ...field('code'), ...field('state'), ...field('iss'), ...field('error') });
+      });
+    });
     loopback = { server, landed };
     return redirectUri;
   });

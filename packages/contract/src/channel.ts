@@ -158,6 +158,30 @@ export interface AppNotice {
   session?: string;
 }
 
+/** A sign-in to an online service of the app's own, with the app's own
+ *  client registered at that service. */
+export interface OAuthLogin {
+  /** The authorization server's identifier, an https address without a
+   *  query or a fragment; its metadata names the endpoints unless
+   *  `endpoints` does. */
+  issuer: string;
+  /** Absent when the server registers clients itself (RFC 7591). */
+  clientId?: string;
+  /** For a server that demands one even from a desktop client. */
+  clientSecret?: string;
+  scopes?: string[];
+  /** The RFC 8707 resource the token is for. */
+  resource?: string;
+  /** The endpoints of a server that publishes no metadata. */
+  endpoints?: { authorization?: string; token: string; device?: string };
+  /** `loopback` opens the person's browser and comes back to this
+   *  computer; `device` shows a code to enter on any device. */
+  grant?: 'loopback' | 'device';
+  /** The server's own fields on the authorization address, such as
+   *  `access_type`. */
+  params?: Record<string, string>;
+}
+
 /** The methods a host calls on the core, each with its parameters and its
  *  answer. The namespace each method needs in the manifest's `uses` is in
  *  the developer documentation's permissions page; a method outside the
@@ -213,6 +237,13 @@ export interface ChannelToCore {
   'secrets.get': { params: { name: string }; result: string | null };
   'secrets.set': { params: { name: string; value: string }; result: null };
   'secrets.delete': { params: { name: string }; result: null };
+  /** True once a token for the issuer covers the scopes: at once when one
+   *  is held, else after the person's card and the grant. */
+  'oauth.login': { params: OAuthLogin; result: boolean };
+  /** The access token for the issuer, refreshed when it is past half its
+   *  lifetime; null when none is held or it can no longer be refreshed. */
+  'oauth.token': { params: { issuer: string }; result: string | null };
+  'oauth.logout': { params: { issuer: string }; result: null };
   ask: { params: AppQuestion; result: AppAnswer };
   'events.emit': { params: AppEvent; result: null };
   notify: { params: AppNotice; result: null };

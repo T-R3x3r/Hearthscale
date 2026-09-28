@@ -91,8 +91,9 @@ export const platformService = (dataRoot: string) => `hearthscale-platform (${da
 
 export const platformSecrets = (dataRoot: string) => new KeychainStore(platformService(dataRoot));
 
-/** The keychain service the apps' secrets live under, one account per
- *  `app:<id>/<name>`. */
+/** The keychain service the apps' secrets live under: an app's secrets
+ *  under `app:<id>/secret/<name>`, its sign-ins under
+ *  `app:<id>/login/<issuer>`. */
 const appsService = (dataRoot: string) => `hearthscale-apps (${dataRoot})`;
 
 export const appsSecrets = (dataRoot: string) => new KeychainStore(appsService(dataRoot));

@@ -14,6 +14,7 @@ List a namespace in `uses` before you call its part of `ctx`; a namespace you do
 | `roots`           | `ctx.roots` and `ctx.fs`: the granted folders, a way to ask for one, and files inside them.                                                   |
 | `exec`            | `ctx.exec`: run a program in the sandbox, inside a mount.                                                                                     |
 | `secrets`         | `ctx.secrets`, stored in the system keychain.                                                                                                 |
+| `oauth`           | `ctx.oauth`: sign the person in to an online service of your app's own; see [Sign in to a service](/docs/developers/apps/sign-in).            |
 | `notifications`   | `ctx.notify`.                                                                                                                                 |
 | `sessions`        | `ctx.sessions`: the app's own conversations and the ones it started elsewhere.                                                                |
 | `sessions.create` | Conversations in other apps with an agent, under a grant the person can narrow per app; `ctx.projects` and `ctx.models.for(app)` for it.      |
@@ -75,7 +76,8 @@ A click inside a view is the person's own act: Full access and Auto run the tool
 Some questions are input only the person can give, so they are asked at every level:
 
 - **A folder or a file.** `ctx.roots.request` raises a card with the picker; see [Ask for a folder](#ask-for-a-folder).
-- **Your own questions.** Declare a kind under `contributes.asks`, then call `ctx.ask({ kind, text })` from inside a tool body. The card shows your text and a **Done** button; it widens nothing. Use it for a handoff, such as a sign-in the person completes in a page.
+- **A sign-in.** `ctx.oauth.login` raises a card that names the service and the scopes; see [Sign in to a service](/docs/developers/apps/sign-in).
+- **Your own questions.** Declare a kind under `contributes.asks`, then call `ctx.ask({ kind, text })` from inside a tool body. The card shows your text and a **Done** button; it widens nothing. Use it for a handoff, such as a step the person completes in your page.
 - **The agent's questions.** An agent that names `ask` puts a question on a card, with up to four choices, and the person answers with one or in their own words. It grants nothing and never expires. See [Questions](/docs/developers/apps/agent#questions).
 
 ## Respect the decision

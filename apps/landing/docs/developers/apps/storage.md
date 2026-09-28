@@ -9,6 +9,7 @@ An app keeps its data in places Hearthscale gives it. Each has one purpose; choo
 | ----------------------------------- | -------------------------------------------- | --------- |
 | Small app-wide values               | `ctx.store`                                  |           |
 | Passwords, keys and tokens          | `ctx.secrets`                                | `secrets` |
+| Sign-ins to the person's accounts   | `ctx.oauth`                                  | `oauth`   |
 | Pictures, documents and other blobs | `ctx.assets`                                 |           |
 | Files the person works with         | A mount the person granted, through `ctx.fs` | `roots`   |
 | What a page keeps between its loads | `client.storage.remote` in the page          |           |
@@ -29,7 +30,7 @@ The page reads the same store through `client.storage.remote.get(key)` and `set(
 
 ## Store secrets
 
-Declare `secrets` and use `ctx.secrets.set(name, value)`, `ctx.secrets.get(name)` and `ctx.secrets.delete(name)`, for example when the person signs out. Values live in the operating system's keychain, and a name that was never set comes back as `null`. When the person removes your app, its secrets stay with its data, in case they install it again, until they delete what it left behind. Keep secret values out of the manifest, the store, events, tool results and the log.
+Declare `secrets` and use `ctx.secrets.set(name, value)`, `ctx.secrets.get(name)` and `ctx.secrets.delete(name)`, for example when the person signs out. Values live in the operating system's keychain, and a name that was never set comes back as `null`. When the person removes your app, its secrets stay with its data, in case they install it again, until they delete what it left behind. Keep secret values out of the manifest, the store, events, tool results and the log. To sign the person in to a service with OAuth, use `ctx.oauth` instead, which keeps and refreshes the tokens for you; see [Sign in to a service](/docs/developers/apps/sign-in).
 
 ## Keep blobs as assets
 

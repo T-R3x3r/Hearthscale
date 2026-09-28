@@ -92,6 +92,7 @@ const USES = [
   'roots',
   'exec',
   'catalogue',
+  'oauth',
   'surface',
 ] as const;
 

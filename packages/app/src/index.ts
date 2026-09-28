@@ -25,6 +25,7 @@ import type {
   ModelListing,
   Mount,
   MountPath,
+  OAuthLogin,
   OpenedSession,
   ProjectListing,
   RealmAppearance,
@@ -65,6 +66,7 @@ export type {
   ModelListing,
   Mount,
   MountPath,
+  OAuthLogin,
   OpenedSession,
   ProjectListing,
   RealmAppearance,
@@ -166,6 +168,16 @@ export interface AppContext {
     get(name: string): Promise<string | null>;
     set(name: string, value: string): Promise<void>;
     delete(name: string): Promise<void>;
+  };
+  oauth?: {
+    /** True once a token for the issuer covers the scopes: at once when
+     *  one is held, else after the person's sign-in card and the grant;
+     *  false when the person turned it down or it failed. */
+    login(request: OAuthLogin): Promise<boolean>;
+    /** The access token, refreshed when it is past half its lifetime;
+     *  null when the app must sign in again. */
+    token(issuer: string): Promise<string | null>;
+    logout(issuer: string): Promise<void>;
   };
   events: {
     emit(event: AppEvent): Promise<void>;
