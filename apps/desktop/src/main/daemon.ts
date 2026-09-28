@@ -257,16 +257,17 @@ export class Daemon {
     }
   }
 
-  /** Registers every window: an attachment lives for one boot of the
-   *  daemon, so one held from before a restart is gone. */
+  /** Registers every window, then announces the daemon running: an
+   *  attachment lives for one boot of the daemon, so one held from before
+   *  a restart is gone, and no call goes out on it meanwhile. */
   private async becomeRunning(url: string, instanceId: string, owned: boolean): Promise<void> {
-    this.setState({ kind: 'running', url, instanceId, owned });
     for (const held of this.windows.values()) {
       held.attachment = await this.registerWindow(url).catch((e: unknown) => {
         console.log(`registering a window failed: ${e instanceof Error ? e.message : String(e)}`);
         return null;
       });
     }
+    this.setState({ kind: 'running', url, instanceId, owned });
   }
 
   /** Starts the child again after a stop; a person's act. */
