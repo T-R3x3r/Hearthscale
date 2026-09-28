@@ -9,6 +9,7 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   MANIFEST_API,
+  recommendsOf,
   type AppRecord,
   type ConnectorInfo,
   type MarketEntry,
@@ -33,7 +34,6 @@ import {
   SideWideGlyph,
   Tip,
   factLines,
-  recommendsOf,
   type MarketFilters,
 } from '@hearthscale/ui';
 import { problemWords } from '../words.ts';

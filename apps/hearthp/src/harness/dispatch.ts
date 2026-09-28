@@ -242,6 +242,22 @@ export class Dispatcher {
     return scope?.turn === session.turn ? scope : null;
   }
 
+  /** A call an app makes outside any conversation and any call: the root
+   *  of its own tree, acting as the app. */
+  root(app: string, origin: Origin, signal: AbortSignal): Invocation {
+    return {
+      id: shortId(),
+      under: null,
+      app,
+      caller: app,
+      chain: [{ kind: 'app', id: app }],
+      depth: 0,
+      origin,
+      session: null,
+      signal,
+    };
+  }
+
   /** A call made inside a running one: a tool body's, a reader's or a
    *  private invoke's. It keeps that call's conversation and level; it is
    *  cancelled with the outer call or by its own signal. Null when no

@@ -36,6 +36,7 @@ import type {
   ConnectorBinding,
   ConnectorConfig,
   ConnectorInfo,
+  ConnectorManifest,
   ConnectorState,
   ConnectorTool,
   Content,
@@ -43,7 +44,6 @@ import type {
   PrincipalRef,
   ReviewRecord,
   Structured,
-  ToolDefinition,
 } from '@hearthscale/contract';
 import { schemaError } from '@hearthscale/contract';
 import type { LevelStore } from '../authority/levels.ts';
@@ -134,6 +134,22 @@ async function packageDir(from: string, name: string): Promise<string | null> {
 }
 
 type StoredConfig = Omit<ConnectorConfig, 'id'>;
+
+/** A stdio connector's configuration as its `connector.json` declares it:
+ *  its entry, its endpoints, and a keychain reference under its own
+ *  prefix for each secret it names. */
+export function stdioConfig(manifest: ConnectorManifest): ConnectorConfig {
+  return {
+    id: manifest.id,
+    name: manifest.name,
+    transport: { kind: 'stdio', entry: manifest.entry },
+    enabled: true,
+    ...(manifest.endpoints && { endpoints: manifest.endpoints }),
+    ...(manifest.env && {
+      envSecrets: Object.fromEntries(manifest.env.map((n) => [n, `connector:${manifest.id}/${n}`])),
+    }),
+  };
+}
 
 interface GrantsFile {
   bindings: ConnectorBinding[];
@@ -970,16 +986,16 @@ export class ConnectorSupervisor {
 
   // ---- What the catalogue and the bridge read --------------------------
 
-  /** Every tool of every connector as one app sees it, with its
-   *  definition under the `<connector>_<tool>` name the model sees,
-   *  whether the connector is up, and whether the app waits to take it.
-   *  A connector the person switched off for the app gives it none. */
+  /** Every tool of every connector as one app sees it, under the
+   *  `<connector>_<tool>` name the model sees, with whether the connector
+   *  is up and whether the app waits to take it. A connector the person
+   *  switched off for the app gives it none. */
   tools(app: string): {
     connector: string;
     /** The connector's name people see. */
     connectorName: string;
     tool: LiveTool;
-    definition: ToolDefinition;
+    name: string;
     mutating: boolean;
     available: boolean;
     pending: boolean;
@@ -997,11 +1013,7 @@ export class ConnectorSupervisor {
           connector: id,
           connectorName: r.config.name,
           tool: t,
-          definition: {
-            name: `${id}_${t.name}`,
-            description: t.description,
-            parameters: t.inputSchema,
-          },
+          name: `${id}_${t.name}`,
           mutating: !t.readOnly,
           available: r.state === 'connected' && t.problem === undefined,
           pending: attached && pins[t.name] !== toolPin(t),
@@ -1022,7 +1034,7 @@ export class ConnectorSupervisor {
             connector: id,
             connectorName: r.config.name,
             tool,
-            definition: { name: `${id}_${name}`, description: '', parameters: tool.inputSchema },
+            name: `${id}_${name}`,
             mutating: true,
             available: false,
             pending: false,

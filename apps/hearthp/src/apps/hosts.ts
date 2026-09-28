@@ -229,7 +229,6 @@ export class HostSupervisor {
    *  that takes it: the call's requests find it by its id while it runs.
    *  A host that ends first raises `HostLost`. */
   private async bound<M extends keyof ChannelToHost>(
-    app: string,
     running: Running,
     call: RunningCall,
     method: M,
@@ -245,7 +244,9 @@ export class HostSupervisor {
       return answer;
     } catch (e) {
       if (call.lostExecutor) throw call.lostExecutor;
-      if (this.running.get(app) !== running || running.stopping) throw new HostLost(app);
+      if (this.running.get(running.app) !== running || running.stopping) {
+        throw new HostLost(running.app);
+      }
       throw e;
     } finally {
       if (onAbort) call.signal.removeEventListener('abort', onAbort);
@@ -275,7 +276,6 @@ export class HostSupervisor {
       deadline: new Deadline(tool.timeoutMs ?? TOOL_MS),
     };
     const answer = await this.bound(
-      app,
       running,
       call,
       'tool.execute',
@@ -302,7 +302,7 @@ export class HostSupervisor {
       usage: null,
       deadline: new Deadline(INVOKE_MS),
     };
-    return this.bound(app, running, call, 'invoke', { callId: context.call, method, params });
+    return this.bound(running, call, 'invoke', { callId: context.call, method, params });
   }
 
   /** Sends an event to a running host; a stopped one has nothing to hear. */
@@ -327,7 +327,7 @@ export class HostSupervisor {
       usage: null,
       deadline: new Deadline(TOOL_MS),
     };
-    return this.bound(app, running, call, 'reader.invoke', { ...params, callId: context.call });
+    return this.bound(running, call, 'reader.invoke', { ...params, callId: context.call });
   }
 
   /** Starts every enabled service that is not up, so its timers run with

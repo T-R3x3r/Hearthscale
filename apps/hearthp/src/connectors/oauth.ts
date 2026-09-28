@@ -311,7 +311,7 @@ export class OAuthRelay {
     }
     const verificationUri = device.verification_uri_complete ?? device.verification_uri;
     const deadline = Date.now() + (device.expires_in ?? 600) * 1000;
-    const interval = (device.interval ?? DEVICE_POLL_MS / 1000) * 1000;
+    const interval = device.interval !== undefined ? device.interval * 1000 : DEVICE_POLL_MS;
     // The card carries the code; the person approves it in a browser of
     // their own, and the poll below lands the token.
     void this.options.asks
@@ -526,7 +526,7 @@ async function discover(serverUrl: string, allowLoopback: boolean): Promise<Disc
   if (!issuer) throw new Error(`${resourceMetadataUrl} names no authorization server`);
   const issuerUrl = new URL(issuer);
   const issuerLoopback = allowLoopback && isLoopbackUrl(issuer);
-  if (!issuerLoopback) await assertPublicHost(issuerUrl.hostname);
+  if (!issuerLoopback) await checkedAddress(issuerUrl.hostname, false);
   const path = issuerUrl.pathname === '/' ? '' : issuerUrl.pathname;
   const meta =
     (await fetchJson(
@@ -664,10 +664,6 @@ async function checkedAddress(host: string, allowLoopback: boolean): Promise<str
     }
   }
   return addresses[0] ?? null;
-}
-
-async function assertPublicHost(host: string): Promise<void> {
-  await checkedAddress(host, false);
 }
 
 async function resolveAll(host: string): Promise<string[]> {

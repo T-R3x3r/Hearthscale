@@ -11,7 +11,7 @@
  * quarantine an app; a dev-link is exempt.
  */
 import { existsSync, watch } from 'node:fs';
-import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join, relative, resolve } from 'node:path';
 import {
@@ -36,6 +36,7 @@ import type { LevelStore } from '../authority/levels.ts';
 import type { AuthorityLog } from '../authority/log.ts';
 import type { LocalLog } from '../boot/log.ts';
 import { isInside } from '../tools/paths.ts';
+import { atomicWrite } from '../tools/write.ts';
 
 /** `<data>/apps.json`: the consent state per app, and the dev-links. */
 type PersistedState = Record<
@@ -377,13 +378,7 @@ export class AppCatalogue {
     delete this.state[id]?.dev;
     await this.persist();
     await this.options.authority.append(by, { type: 'app.removed', app: id });
-    this.options.emit({
-      type: 'app.changed',
-      id,
-      state: 'error',
-      available: false,
-      reason: 'removed',
-    });
+    this.emitGone(id, 'removed');
   }
 
   /** Ids the machine still holds state for with no folder to run. */
@@ -420,13 +415,7 @@ export class AppCatalogue {
     await rm(join(this.options.appDataDir, id), { recursive: true, force: true });
     await this.options.releaseAssets(id);
     await this.options.authority.append(by, { type: 'app.removed', app: id });
-    this.options.emit({
-      type: 'app.changed',
-      id,
-      state: 'error',
-      available: false,
-      reason: 'removed',
-    });
+    this.emitGone(id, 'removed');
   }
 
   /** Links a folder outside the apps folder as an app, enabled at once
@@ -516,10 +505,13 @@ export class AppCatalogue {
     }
   }
 
+  /** An app the catalogue holds no more, with why. */
+  private emitGone(id: string, reason: string): void {
+    this.options.emit({ type: 'app.changed', id, state: 'error', available: false, reason });
+  }
+
   private async persist(): Promise<void> {
-    const temp = `${this.options.stateFile}.tmp`;
-    await writeFile(temp, `${JSON.stringify(this.state, null, 2)}\n`);
-    await rename(temp, this.options.stateFile);
+    await atomicWrite(this.options.stateFile, `${JSON.stringify(this.state, null, 2)}\n`);
   }
 
   private async scanAll(): Promise<void> {
@@ -672,13 +664,7 @@ export class AppCatalogue {
           if (held) {
             await this.options.onChanged(id, 'removed');
             this.held.delete(id);
-            this.options.emit({
-              type: 'app.changed',
-              id,
-              state: 'error',
-              available: false,
-              reason: 'the folder is gone',
-            });
+            this.emitGone(id, 'the folder is gone');
           }
           return;
         }

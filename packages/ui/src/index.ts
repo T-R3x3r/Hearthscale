@@ -299,7 +299,7 @@ export { useAdaptiveGlass } from './adaptive.js';
 export { SchemedImage } from './SchemedImage.js';
 export { MarketOpenInClient } from './market/MarketOpenInClient.js';
 export { KIND_SEGMENTS, browsePath, entryAt, entryHref, filtersAt } from './market/address.js';
-export { factLines, recommendsOf } from './market/facts.js';
+export { factLines } from './market/facts.js';
 
 export { SignInMethod } from './SignInMethod.js';
 export { SidebarAction } from './SidebarAction.js';

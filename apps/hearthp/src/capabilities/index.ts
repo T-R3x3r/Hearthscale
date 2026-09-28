@@ -177,7 +177,7 @@ export class Capabilities {
       const attached = connectors.attached(caller, t.connector);
       out.push({
         id: `connector:${t.connector}/${t.tool.name}`,
-        name: t.definition.name,
+        name: t.name,
         kind: 'tool',
         source: t.connector,
         sourceName: t.connectorName,

@@ -13,10 +13,9 @@ import {
   factLines,
   filtersAt,
   kindLabel,
-  recommendsOf,
   renderToString,
 } from '@hearthscale/ui/server';
-import { PAYMENT_LABELS, perScheme, type MarketEntry } from '@hearthscale/contract';
+import { PAYMENT_LABELS, perScheme, recommendsOf, type MarketEntry } from '@hearthscale/contract';
 import { listedEntries, listedEntry, listedVersions } from './market.js';
 import { ORIGIN, markdownLink, prefersMarkdown } from './site.js';
 

@@ -22,7 +22,7 @@ import {
 import { Refusal, ownApp, scoped, type Caller, type Variables } from '../authority/principals.ts';
 import type { Jobs } from '../models/jobs.ts';
 import { send } from '../models/openai.ts';
-import type { ModelRegistry, ResolvedCard } from '../models/registry.ts';
+import { completionOf, type ModelRegistry, type ResolvedCard } from '../models/registry.ts';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { SessionStore } from '../session/store/store.ts';
 
@@ -35,23 +35,6 @@ export interface ModelRoutesOptions {
   jobs: Jobs;
   store: SessionStore;
   apps: AppCatalogue;
-}
-
-/** The completion body a caller sent, checked. */
-function completionOf(body: Partial<CompletionRequest>): CompletionRequest {
-  if (!Array.isArray(body.messages) || body.messages.length === 0)
-    throw new Refusal('invalid', 'messages is required');
-  if (body.format !== undefined) {
-    if (!body.format || typeof body.format !== 'object' || typeof body.format.schema !== 'object')
-      throw new Refusal('invalid', 'format names a schema');
-  }
-  return {
-    messages: body.messages,
-    ...(body.tools && { tools: body.tools }),
-    ...(body.format && { format: body.format }),
-    ...(body.sampling && { sampling: body.sampling }),
-    ...(body.reasoning && { reasoning: body.reasoning }),
-  };
 }
 
 /** Relays one answer of the Server's plane as it came. */
@@ -152,6 +135,7 @@ export function modelRoutes(options: ModelRoutesOptions): Hono<{ Variables: Vari
       app?: unknown;
     };
     const request = completionOf(body);
+    if (typeof request === 'string') throw new Refusal('invalid', request);
     const forApp = appOf(caller, body.app);
     let card;
     if (caller.scope === 'surface' && typeof body.model === 'string') {

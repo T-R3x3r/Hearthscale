@@ -146,6 +146,14 @@ export type MarketConnectorEntry = {
 /** One row of the catalogue. Ids are global across the four kinds. */
 export type MarketEntry = MarketPackageEntry | MarketThemeEntry | MarketConnectorEntry;
 
+/** The ids an entry recommends, read out of the facts its listing carries. */
+export function recommendsOf(entry: MarketEntry): string[] {
+  if (!('facts' in entry)) return [];
+  return entry.facts
+    .filter((fact) => fact.startsWith('recommends:'))
+    .map((fact) => fact.slice('recommends:'.length));
+}
+
 /** What `GET /market` answers. */
 export interface MarketListing {
   entries: MarketEntry[];

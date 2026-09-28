@@ -53,6 +53,12 @@ export interface Endpoint {
   headers(): Promise<Record<string, string>>;
 }
 
+/** A picture as a data URL, which is how an image part reaches a runtime
+ *  that holds no asset. */
+export function dataUrl(image: { bytes: Uint8Array; mediaType: string }): string {
+  return `data:${image.mediaType};base64,${Buffer.from(image.bytes).toString('base64')}`;
+}
+
 /** A message as it goes to the runtime: an image part carries its data
  *  URL, because the runtime holds no asset. */
 export interface WireMessage extends Omit<ChatMessage, 'content'> {

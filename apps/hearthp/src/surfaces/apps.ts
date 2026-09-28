@@ -14,9 +14,8 @@ import { Refusal, ownApp, scoped, type Variables } from '../authority/principals
 import type { Attachments } from '../authority/tokens.ts';
 import type { Asks } from '../consent/asks.ts';
 import type { EnvironmentProvider } from '../env/provider.ts';
-import type { Dispatcher, Invocation } from '../harness/dispatch.ts';
+import type { Dispatcher } from '../harness/dispatch.ts';
 import type { EventBus } from '../session/bus.ts';
-import { shortId } from '../session/store/ids.ts';
 
 export interface AppRoutesOptions {
   apps: AppCatalogue;
@@ -166,17 +165,7 @@ export function appRoutes(options: AppRoutesOptions): Hono<{ Variables: Variable
     if (typeof body.method !== 'string' || !body.method)
       throw new Refusal('invalid', 'method is required');
     const principal: PrincipalRef = { kind: 'app', id };
-    const invocation: Invocation = {
-      id: shortId(),
-      under: null,
-      app: id,
-      caller: id,
-      chain: [principal],
-      depth: 0,
-      origin: 'realm',
-      session: null,
-      signal: new AbortController().signal,
-    };
+    const invocation = options.dispatcher.root(id, 'realm', new AbortController().signal);
     try {
       const value = await options.dispatcher.hold(invocation, [principal], (context) =>
         hosts.invoke(id, body.method as string, body.params ?? null, context, invocation.signal),

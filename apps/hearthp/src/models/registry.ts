@@ -9,7 +9,7 @@
  * The daemon starts with every provider down and serves through an
  * unreachable one: sessions stay readable and a turn refuses in words.
  */
-import { readFile, rename, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { LOOPBACK_PORT, MODEL_KINDS } from '@hearthscale/contract';
 import type {
@@ -33,6 +33,7 @@ import type {
 } from '@hearthscale/contract';
 import type { KeychainStore } from '../boot/secrets.ts';
 import { DialFailed, type EngineDial } from '../identity/iroh.ts';
+import { atomicWrite } from '../tools/write.ts';
 import { RUNTIMES, answers, cardsFrom, place, type Runtime } from './adapters.ts';
 import {
   ContractRefused,
@@ -44,6 +45,7 @@ import {
 } from './hearthd.ts';
 import {
   ModelError,
+  dataUrl,
   send,
   streamChat,
   type Endpoint,
@@ -150,6 +152,23 @@ interface RegistryOptions {
    *  is not on this machine. */
   assetBytes(id: string): Promise<{ bytes: Uint8Array; mediaType: string } | null>;
   emit(event: PlatformEvent): void;
+}
+
+/** The completion body a caller sent, checked, with only the fields a
+ *  request carries; or the refusal in words. */
+export function completionOf(body: Partial<CompletionRequest>): CompletionRequest | string {
+  if (!Array.isArray(body.messages) || body.messages.length === 0) return 'messages is required';
+  if (body.format !== undefined) {
+    if (!body.format || typeof body.format !== 'object' || typeof body.format.schema !== 'object')
+      return 'format names a schema';
+  }
+  return {
+    messages: body.messages,
+    ...(body.tools && { tools: body.tools }),
+    ...(body.format && { format: body.format }),
+    ...(body.sampling && { sampling: body.sampling }),
+    ...(body.reasoning && { reasoning: body.reasoning }),
+  };
 }
 
 export class ModelRegistry {
@@ -651,7 +670,7 @@ export class ModelRegistry {
         if (!asset) throw new Error(`the image ${part.asset} is not on this computer`);
         return {
           type: 'image' as const,
-          url: `data:${asset.mediaType};base64,${Buffer.from(asset.bytes).toString('base64')}`,
+          url: dataUrl(asset),
         };
       }),
     );
@@ -944,10 +963,10 @@ export class ModelRegistry {
   }
 
   private async write(): Promise<void> {
-    const file = join(this.options.dataRoot, 'providers.json');
-    const temp = `${file}.tmp`;
-    await writeFile(temp, `${JSON.stringify(this.file, null, 2)}\n`, 'utf8');
-    await rename(temp, file);
+    await atomicWrite(
+      join(this.options.dataRoot, 'providers.json'),
+      `${JSON.stringify(this.file, null, 2)}\n`,
+    );
   }
 }
 
