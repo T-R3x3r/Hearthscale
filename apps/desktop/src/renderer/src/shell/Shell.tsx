@@ -285,6 +285,8 @@ export function Shell() {
   loadsRef.current = loads;
   const [levels, setLevels] = useState<LevelState | null>(null);
   const [asks, setAsks] = useState<Ask[]>([]);
+  /** The app sign-ins whose browser half this window runs. */
+  const signingIn = useRef(new Set<string>());
   /** The helpers the selected conversation started, whose requests name
    *  the helper they were raised in. */
   const [children, setChildren] = useState<Session[]>([]);
@@ -1851,19 +1853,24 @@ export function Shell() {
   const answerAsk = (ask: Ask, answer: AskAnswer) => {
     setAsks((open) => open.filter((a) => a.id !== ask.id));
     // Sign in on an app's sign-in card is this window's to run: its start
-    // answers the card, then the browser opens.
+    // answers the card, then the browser opens. A second press on the same
+    // card starts nothing.
     const login = ask.kind === 'app.login' && answer.allow ? ask.facts.login : undefined;
     if (login) {
+      if (signingIn.current.has(login)) return;
+      signingIn.current.add(login);
       void browserSignIn(async (redirectUri) => ({
         address: await client.apps.startLogin(login, redirectUri),
         finish: (callback) => client.apps.finishLogin(login, callback),
-      })).catch((e: unknown) => {
-        void refreshAsks();
-        window.hearthscale.notify({
-          title: `Sign in to ${URL.parse(ask.facts.issuer ?? '')?.host ?? 'a service'}`,
-          body: problemWords(e),
-        });
-      });
+      }))
+        .catch((e: unknown) => {
+          void refreshAsks();
+          window.hearthscale.notify({
+            title: `Sign in to ${URL.parse(ask.facts.issuer ?? '')?.host ?? 'a service'}`,
+            body: problemWords(e),
+          });
+        })
+        .finally(() => signingIn.current.delete(login));
       return;
     }
     void client.asks.answer(ask.id, answer).catch(() => void refreshAsks());

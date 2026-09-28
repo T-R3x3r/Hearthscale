@@ -492,14 +492,14 @@ async function start(): Promise<void> {
     installTheme(themesDir, entry),
   );
   // The surface's half of a connector's or an app's sign-in: this process
-  // owns the loopback listener the browser comes back to; the daemon owns
-  // discovery, the verifier and the redemption. One sign-in at a time.
-  let loopback: {
-    server: import('node:http').Server;
-    landed: Promise<{ code?: string; state?: string; iss?: string; error?: string } | null>;
-  } | null = null;
+  // owns the loopback listeners the browser comes back to, one per
+  // sign-in, by its redirect address; the daemon owns discovery, the
+  // verifier and the redemption.
+  const loopbacks = new Map<
+    string,
+    Promise<{ code?: string; state?: string; iss?: string; error?: string } | null>
+  >();
   ipcMain.handle('hs:oauth-loopback', async () => {
-    loopback?.server.close();
     const { createServer } = await import('node:http');
     const server = createServer();
     const port = await new Promise<number>((resolvePort) => {
@@ -516,6 +516,7 @@ async function start(): Promise<void> {
     } | null>((resolveLanding) => {
       const deadline = setTimeout(() => {
         server.close();
+        loopbacks.delete(redirectUri);
         resolveLanding(null);
       }, OAUTH_WAIT_MS);
       server.on('request', (req, res) => {
@@ -532,10 +533,14 @@ async function start(): Promise<void> {
         resolveLanding({ ...field('code'), ...field('state'), ...field('iss'), ...field('error') });
       });
     });
-    loopback = { server, landed };
+    loopbacks.set(redirectUri, landed);
     return redirectUri;
   });
-  ipcMain.handle('hs:oauth-callback', () => loopback?.landed ?? null);
+  ipcMain.handle('hs:oauth-callback', (_event, redirectUri: string) => {
+    const landed = loopbacks.get(redirectUri) ?? null;
+    loopbacks.delete(redirectUri);
+    return landed;
+  });
 
   // A driven tab's screenshot, captured by the process that owns the
   // guest; an unfocused or occluded webview still paints here.

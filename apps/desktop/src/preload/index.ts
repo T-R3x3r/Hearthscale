@@ -213,17 +213,19 @@ const bridge = {
   pickFile: (): Promise<string | null> => ipcRenderer.invoke('hs:pick-file'),
   /** The OS file picker; empty when the person cancelled. */
   pickFiles: (): Promise<string[]> => ipcRenderer.invoke('hs:pick-files'),
-  /** Starts the loopback listener a sign-in's browser page comes back
-   *  to; the answer is the redirect address to hand the daemon. */
+  /** Starts a loopback listener a sign-in's browser page comes back to;
+   *  the answer is the redirect address to hand the daemon. */
   oauthLoopback: (): Promise<string> => ipcRenderer.invoke('hs:oauth-loopback'),
-  /** The query fields the browser came back with, or null when it never
-   *  did. */
-  oauthCallback: (): Promise<{
+  /** The query fields the browser brought to the listener at this
+   *  redirect address, or null when it never came. */
+  oauthCallback: (
+    redirectUri: string,
+  ): Promise<{
     code?: string;
     state?: string;
     iss?: string;
     error?: string;
-  } | null> => ipcRenderer.invoke('hs:oauth-callback'),
+  } | null> => ipcRenderer.invoke('hs:oauth-callback', redirectUri),
   /** A driven tab's screenshot as base64 PNG, captured in the main
    *  process so occlusion cannot blank it. */
   browserCapture: (webContentsId: number): Promise<string | null> =>

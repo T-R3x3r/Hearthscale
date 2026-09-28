@@ -1,6 +1,6 @@
 /**
  * A sign-in through the person's browser, a connector's or an app's: the
- * main process opens the loopback listener, the daemon answers the
+ * main process opens a loopback listener of its own, the daemon answers the
  * address the browser opens, and what the browser brings back goes to
  * the daemon, which redeems it with the verifier that never left it.
  */
@@ -16,10 +16,11 @@ export async function browserSignIn(
     finish: (callback: OAuthCallback) => Promise<void>;
   } | null>,
 ): Promise<void> {
-  const started = await start(await window.hearthscale.oauthLoopback());
+  const redirectUri = await window.hearthscale.oauthLoopback();
+  const started = await start(redirectUri);
   if (!started) return;
   await window.hearthscale.openExternal(started.address);
-  const callback = await window.hearthscale.oauthCallback();
+  const callback = await window.hearthscale.oauthCallback(redirectUri);
   if (!callback) throw new Error('the browser never came back');
   await started.finish(callback);
 }
