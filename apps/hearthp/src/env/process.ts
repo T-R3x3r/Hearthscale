@@ -29,7 +29,7 @@ import type {
   RunInEnvironment,
   RunResult,
 } from './provider.ts';
-import { run, shellQuote } from './runs.ts';
+import { killTree, run, shellQuote } from './runs.ts';
 
 /** How long a host has to open its channel. */
 const READY_MS = 15_000;
@@ -122,18 +122,9 @@ function channelOver(
   };
 }
 
-/** Kills a host and everything it started. */
-function killTree(child: ChildProcess): void {
-  if (child.exitCode !== null || child.pid === undefined) return;
-  if (process.platform === 'win32') {
-    spawn('taskkill', ['/F', '/T', '/PID', String(child.pid)], { windowsHide: true });
-  } else {
-    try {
-      process.kill(-child.pid, 'SIGKILL');
-    } catch {
-      child.kill('SIGKILL');
-    }
-  }
+/** Kills a host that has not ended and everything it started. */
+function killHost(child: ChildProcess): void {
+  if (child.exitCode === null && child.pid !== undefined) killTree(child.pid);
 }
 
 export class ProcessProvider implements EnvironmentProvider {
@@ -193,7 +184,6 @@ export class ProcessProvider implements EnvironmentProvider {
     ];
     const env: Record<string, string> = {
       HEARTHSCALE_APP_ID: spec.app,
-      HEARTHSCALE_CONNECTOR_ID: spec.app,
       HEARTHSCALE_APP_DIR: spec.appDir,
       HEARTHSCALE_CHANNEL: name,
       HEARTHSCALE_CHANNEL_DIR: tmpdir(),
@@ -255,7 +245,7 @@ export class ProcessProvider implements EnvironmentProvider {
       try {
         await ready;
       } catch (e) {
-        killTree(child);
+        killHost(child);
         throw e;
       }
       return { child, since, ended };
@@ -302,7 +292,7 @@ export class ProcessProvider implements EnvironmentProvider {
       s.once('error', reject);
     });
     socket.write(`${token}\n`);
-    const channel = channelOver(socket, () => killTree(child));
+    const channel = channelOver(socket, () => killHost(child));
     void ended.then(() => {
       channel.fail('the app host ended');
       socket.destroy();
@@ -367,7 +357,7 @@ export class ProcessProvider implements EnvironmentProvider {
           ended,
           new Promise<void>((resolve) => setTimeout(resolve, 500).unref()),
         ]);
-        killTree(child);
+        killHost(child);
         await ended;
       },
     };

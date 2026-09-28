@@ -103,11 +103,12 @@ async function reply(
   }
   if (kept && (kept.paths.length > 0 || kept.hosts.length > 0)) {
     const verdict = await run.violation({
+      command: proc.spec.command,
       ...(kept.paths.length && { paths: kept.paths }),
       ...(kept.hosts.length && { hosts: kept.hosts }),
       stderr: kept.lines.join('\n'),
     });
-    const scope = `session:${run.context.authoritySession ?? run.context.session}`;
+    const scope = `session:${run.context.authoritySession!}`;
     if (verdict.allowed) fence.approve(scope, kept.paths, kept.hosts);
     const then = verdict.allowed
       ? 'The person allowed this for the rest of the conversation: run the command again if it still needs it.'
@@ -223,12 +224,7 @@ export function bashTools(fence: Fence, processes: Processes): CoreTool[] {
           cwd: ctx.cwd,
           label: commandLabel(ctx.app),
           ...(ctx.onUpdate && { onWait: ctx.onUpdate }),
-          policy: commandPolicy(
-            fence,
-            ctx.app,
-            ctx.context.authoritySession ?? ctx.context.session!,
-            ctx.roots,
-          ),
+          policy: commandPolicy(fence, ctx.app, ctx.context.authoritySession!, ctx.roots),
         });
         return {
           argv: fenced.argv,

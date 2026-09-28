@@ -58,6 +58,7 @@ export interface ToolRun {
    *  conversation get what the card named; at Auto and Full access the
    *  answer is a refusal with its reason. */
   violation(facts: {
+    command: string;
     paths?: string[];
     hosts?: string[];
     stderr?: string;

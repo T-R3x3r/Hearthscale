@@ -139,7 +139,7 @@ export function generateTool(jobs: Jobs, models: ModelRegistry): CoreTool {
       const job = jobs.submit(kind as JobKind, input, card, {
         app: run.app,
         ...(run.context.session && { session: run.context.session }),
-        ...(run.context.call && { callId: run.context.call }),
+        callId: run.context.call,
       });
       const cancel = () => jobs.cancel(job.id);
       run.signal.addEventListener('abort', cancel, { once: true });

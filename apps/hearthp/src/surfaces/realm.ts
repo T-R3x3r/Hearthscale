@@ -8,9 +8,10 @@
  */
 import { createHash } from 'node:crypto';
 import { readFile, realpath } from 'node:fs/promises';
-import { join, sep } from 'node:path';
+import { join } from 'node:path';
 import { Hono } from 'hono';
 import type { AppCatalogue } from '../apps/catalogue.ts';
+import { isInside } from '../tools/paths.ts';
 import { mediaTypeOf } from './media.ts';
 
 export interface RealmRoutesOptions {
@@ -29,7 +30,7 @@ export async function fileUnder(root: string, name: string): Promise<Buffer | nu
   try {
     const base = await realpath(root);
     const target = await realpath(join(base, name));
-    if (target !== base && !target.startsWith(base + sep)) return null;
+    if (!isInside(target, base)) return null;
     return await readFile(target);
   } catch {
     return null;

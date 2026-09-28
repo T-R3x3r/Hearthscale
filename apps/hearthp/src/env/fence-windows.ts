@@ -149,7 +149,7 @@ export class WindowsSandbox implements PlatformSandbox {
         write,
         create,
         denyRead: denied.filter((p) => isInsideAny(p, reach)),
-        denyWrite: [this.floor.dataRoot, this.floor.appsDir].filter((p) => isInsideAny(p, write)),
+        denyWrite: isInsideAny(this.floor.dataRoot, write) ? [this.floor.dataRoot] : [],
       };
     });
   }

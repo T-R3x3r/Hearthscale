@@ -843,7 +843,6 @@ export class TurnRunner {
       ...programTools(
         {
           programs: this.options.programs,
-          tools: () => carried,
           found: (app) => this.options.capabilities.callable(app).map((c) => c.name),
         },
         carried,

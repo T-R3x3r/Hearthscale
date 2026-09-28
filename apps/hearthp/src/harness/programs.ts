@@ -193,7 +193,7 @@ export class Programs {
     const cell: Cell = {
       id,
       session,
-      authoritySession: run.context.authoritySession ?? session,
+      authoritySession: run.context.authoritySession!,
       app: run.app,
       callId: run.context.call,
       turn,

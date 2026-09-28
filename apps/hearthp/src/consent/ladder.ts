@@ -408,8 +408,7 @@ ${input.argumentsText.slice(0, 1500)}`,
       GateInput,
       'app' | 'session' | 'authoritySession' | 'turn' | 'callId' | 'origin' | 'signal'
     >,
-    command: string,
-    facts: { paths?: string[]; hosts?: string[]; stderr?: string },
+    facts: { command: string; paths?: string[]; hosts?: string[]; stderr?: string },
   ): Promise<GateResult> {
     const level = this.levelFor(input.app);
     if (level !== 'manual') {
@@ -442,7 +441,7 @@ ${input.argumentsText.slice(0, 1500)}`,
       kind: 'sandbox.violation',
       principal,
       chain: [principal],
-      facts: { tool: 'bash', command, ...facts },
+      facts: { tool: 'bash', ...facts },
       options,
       origin: input.origin,
       signal: input.signal,

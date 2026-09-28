@@ -14,8 +14,6 @@ const OUTPUT_DEFAULT = 10_000;
 
 interface ProgramToolDeps {
   programs: Programs;
-  /** The tools the agent carries, which a program may call. */
-  tools(): CoreTool[];
   /** The names of the other apps' and connectors' tools the agent's app
    *  can call now. */
   found(app: string): string[];
@@ -66,6 +64,8 @@ function description(own: CoreTool[]): string {
   ].join('\n');
 }
 
+/** `exec` and `exec_wait` for an agent that carries `own`, the tools a
+ *  program may call. */
 export function programTools(deps: ProgramToolDeps, own: CoreTool[]): CoreTool[] {
   const exec: CoreTool = {
     title: 'Run a program',
@@ -93,7 +93,7 @@ export function programTools(deps: ProgramToolDeps, own: CoreTool[]): CoreTool[]
     target: () => null,
     async body(args, run) {
       const code = stringArg(args, 'code');
-      const tools = callable(deps.tools());
+      const tools = callable(own);
       const names = [...new Set([...tools.map((t) => t.definition.name), ...deps.found(run.app)])];
       const cell = await deps.programs.start(run, code, tools, names);
       // A stop of the turn while the program is being waited for stops it.

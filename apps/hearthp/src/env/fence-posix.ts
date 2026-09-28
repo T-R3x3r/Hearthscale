@@ -77,7 +77,7 @@ export class PosixSandbox implements PlatformSandbox {
       denyRead: [...this.floor.denyRead],
       allowRead: [...new Set([...policy.folders.flatMap((f) => f.read), ...write])],
       allowWrite: write,
-      denyWrite: [this.floor.dataRoot, this.floor.appsDir],
+      denyWrite: [this.floor.dataRoot],
     };
   }
 

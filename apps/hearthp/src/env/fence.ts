@@ -84,7 +84,6 @@ const READERS = new Set([
 /** What no fenced process reads or writes, and the temp folder all write. */
 export interface FenceFloor {
   dataRoot: string;
-  appsDir: string;
   denyRead: string[];
   tempDir: string;
 }
@@ -190,7 +189,6 @@ export interface PlatformSandbox {
 interface FenceOptions {
   dataRoot: string;
   denyRead: string[];
-  appsDir: string;
   appDataDir: string;
   /** The keychain service the probe tries to read. */
   keychainService: string;
@@ -221,7 +219,6 @@ export class Fence {
   constructor(private readonly options: FenceOptions) {
     const floor = {
       dataRoot: options.dataRoot,
-      appsDir: options.appsDir,
       denyRead: options.denyRead,
       tempDir: this.tempDir,
     };
@@ -516,7 +513,7 @@ export class Fence {
     const writes = new Set<string>();
     const reads = new Set<string>();
     const lines: string[] = [];
-    const floor = [this.options.dataRoot, this.options.appsDir];
+    const floor = [this.options.dataRoot];
     const pathOf = (raw: string): string => {
       const trimmed = fromPosix(raw.trim());
       return !isAbsoluteLike(trimmed)

@@ -14,6 +14,8 @@
  */
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import type { VcsDiff, VcsDiffQuery, VcsRefs, VcsRepo } from '@hearthscale/contract';
+import { killTree } from './runs.ts';
 
 /** The most patch text one read answers with. */
 const VCS_PATCH_BYTES = 4_000_000;
@@ -21,22 +23,6 @@ const VCS_PATCH_BYTES = 4_000_000;
 const STDERR_BYTES = 8_000;
 /** The wall one `git` run gets before its tree is killed. */
 const DEADLINE_MS = 10_000;
-
-/** What one repository answers about itself. */
-export interface RepoHead {
-  root: string;
-  /** The checked-out branch, empty where HEAD is detached. */
-  branch: string;
-}
-
-export interface DiffQuery {
-  root: string;
-  scope: 'working' | 'staged' | 'branch';
-  /** The ref a `branch` scope compares the current branch against. */
-  base?: string;
-  /** Root-relative pathspecs the patch is narrowed to. */
-  paths?: string[];
-}
 
 interface GitOutcome {
   stdout: string;
@@ -66,17 +52,7 @@ function spawnGit(args: string[], cwd: string, signal: AbortSignal): Promise<Git
     let truncated = false;
     let timedOut = false;
 
-    const kill = () => {
-      if (process.platform === 'win32') {
-        spawn('taskkill', ['/F', '/T', '/PID', String(child.pid)], { windowsHide: true });
-      } else {
-        try {
-          process.kill(-child.pid!, 'SIGKILL');
-        } catch {
-          child.kill('SIGKILL');
-        }
-      }
-    };
+    const kill = () => killTree(child.pid!);
 
     child.stdout.on('data', (chunk: Buffer) => {
       if (truncated) return;
@@ -145,7 +121,7 @@ function wholePrefix(text: string): string {
 
 /** What `git` says about a folder: the repository it belongs to and the
  *  branch checked out there, or `null` where it is not in one. */
-export async function repoAt(path: string, signal: AbortSignal): Promise<RepoHead | null> {
+export async function repoAt(path: string, signal: AbortSignal): Promise<VcsRepo | null> {
   const top = await spawnGit(['rev-parse', '--show-toplevel'], path, signal);
   if (top.timedOut) throw new Error('git took longer than ten seconds to read this folder.');
   if (top.code !== 0) return null;
@@ -159,10 +135,7 @@ export async function repoAt(path: string, signal: AbortSignal): Promise<RepoHea
 
 /** The branches a `branch` scope can compare against, and the one checked
  *  out. */
-export async function refsOf(
-  root: string,
-  signal: AbortSignal,
-): Promise<{ current: string; branches: string[] }> {
+export async function refsOf(root: string, signal: AbortSignal): Promise<VcsRefs> {
   const listed = await spawnGit(
     ['branch', '--format=%(refname:short)', '--sort=-committerdate'],
     root,
@@ -178,10 +151,7 @@ export async function refsOf(
 
 /** One scope's patch. `truncated` says the cap cut it, and what comes back
  *  is then whole files up to the cut. */
-export async function diffOf(
-  query: DiffQuery,
-  signal: AbortSignal,
-): Promise<{ patch: string; truncated: boolean }> {
+export async function diffOf(query: VcsDiffQuery, signal: AbortSignal): Promise<VcsDiff> {
   const scope =
     query.scope === 'staged'
       ? ['--cached']
