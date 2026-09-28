@@ -58,6 +58,8 @@ The core tools Hearthscale implements:
 | `ask`                                                       | Put a [question](#questions) to the person and wait for the answer.                                                                                                 |
 | `tool_search`, `tool_call`                                  | Reach the [capability bus](/docs/developers/apps/capabilities): other apps' offered tools and the connectors the person attached.                                   |
 
+Two more core tools come another way, and `tools` refuses their names: `finish`, which an agent gets by declaring a [result](#result), and `memory`, which it gets by naming `memory` in its [roots](#memory).
+
 The agent names each one it gets; naming `bash` does not give it `bash_wait`, and naming `exec` does not give it `exec_wait`. The tools the model is offered stay the same for the whole conversation: a tool found on the bus is called through `tool_call` or from a program, never added to the list.
 
 The app's own tools are the names declared under `tools`. See [Build useful tools](/docs/developers/apps/tools).

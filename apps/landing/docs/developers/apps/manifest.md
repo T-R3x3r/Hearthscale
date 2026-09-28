@@ -58,7 +58,7 @@ Each agent block:
 | `prompt`     | Files under `prompt/`, in order, that make its instructions.                                                                                                                          |
 | `compaction` | `{ focus }`: what a summary of a long conversation must keep.                                                                                                                         |
 | `skills`     | Folders of skills it reads, such as `["skills"]`.                                                                                                                                     |
-| `tools`      | The tools it gets: core tools by name, and the app's own tools by name. An agent gets no tool it does not name.                                                                       |
+| `tools`      | The tools it gets: core tools by name, and the app's own tools by name. An agent gets no tool it does not name. It never names `finish` or `memory`, which come with `result` and `roots`. |
 | `roots`      | The well-known folders it works in: `home`, `workspace`, `memory`. Naming `memory` also gives it the `memory` tool in a project. See [Roots](/docs/developers/apps/roots).            |
 | `budget`     | `{ tokens?, rounds? }`: the most a turn may spend.                                                                                                                                    |
 | `projects`   | `true` to let people file the default agent's conversations into projects.                                                                                                            |
@@ -123,7 +123,7 @@ A package with no `contributes.main` is a plugin: it has no window of its own, a
 
 ## What the backend calls
 
-`uses` lists the namespaces the backend calls; a namespace not listed is absent from `ctx`. The values are `sessions`, `sessions.create`, `secrets`, `notifications`, `readers`, `roots`, `exec`, `catalogue`, `oauth` and `surface`. See [permissions](/docs/developers/apps/permissions).
+`uses` lists the namespaces the backend calls; a namespace not listed is absent from `ctx`. The values are `sessions`, `sessions.create`, `secrets`, `notifications`, `readers`, `roots`, `exec`, `catalogue` and `surface`. See [permissions](/docs/developers/apps/permissions).
 
 ## Other packages
 
