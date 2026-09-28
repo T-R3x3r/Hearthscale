@@ -378,8 +378,8 @@ export function Tip({
 
 /** A tip floated over the shell from its mark: under it and from its left
  *  edge where there is room, or beside it on its right, else on the other
- *  side, and never cut by the box the mark sits in. @category Overlays */
-export function FloatingTip({
+ *  side, and never cut by the box the mark sits in. */
+function FloatingTip({
   anchor,
   text,
   placement = 'bottom-start',
