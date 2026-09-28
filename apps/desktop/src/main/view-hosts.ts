@@ -8,7 +8,7 @@
  * token.
  */
 import type { ViewMode, ViewTarget } from '@hearthscale/ui';
-import { BrowserWindow, app, ipcMain, shell, webContents, type WebContents } from 'electron';
+import { BrowserWindow, ipcMain, shell, webContents, type WebContents } from 'electron';
 import type { Daemon } from './daemon.ts';
 
 const PROXY_URL = 'hs-view://host/sandbox.html';
@@ -73,24 +73,11 @@ export class ViewHosts {
     this.registerIpc();
   }
 
-  /** A view-host guest the shell's window attached: it never navigates
-   *  and opens no window. */
+  /** A view-host guest the shell's window attached, unbound until the
+   *  shell names its view. */
   attach(contents: WebContents): void {
     this.guests.set(contents.id, null);
-    contents.on('will-navigate', (event) => event.preventDefault());
-    contents.setWindowOpenHandler(() => ({ action: 'deny' }));
     contents.once('destroyed', () => this.guests.delete(contents.id));
-    // Half of the headless verification hook: view-host pages print to
-    // the terminal like the shell renderer does. A packaged build never
-    // reads it.
-    if (!app.isPackaged && process.env.HEARTHSCALE_SHOT) {
-      contents.on('console-message', (event) => {
-        console.log(`[view:${event.level}] ${event.message}`);
-      });
-      contents.on('did-fail-load', (_e, code, description, url) => {
-        console.log(`[view] load failed ${code} ${description} ${url}`);
-      });
-    }
   }
 
   private hostOf(sender: WebContents): Host {

@@ -9,7 +9,7 @@
  * facts, the folder picker, a link or a session to open, and its panels.
  */
 import type { WebContents } from 'electron';
-import { BrowserWindow, app, dialog, ipcMain, shell } from 'electron';
+import { BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import type { Daemon } from './daemon.ts';
 
 /** A well-formed panel request from a page, or null. */
@@ -40,22 +40,10 @@ export class Realms {
   }
 
   /** A realm guest the shell's window attached, for the app it renders:
-   *  it never navigates, opens no window, and calls on its own token. */
+   *  it calls on its own token. */
   attach(contents: WebContents, appId: string): void {
     this.guests.set(contents.id, appId);
-    contents.on('will-navigate', (event) => event.preventDefault());
-    contents.setWindowOpenHandler(() => ({ action: 'deny' }));
     contents.once('destroyed', () => this.guests.delete(contents.id));
-    // Half of the headless verification hook: realm pages print to the
-    // terminal like the shell renderer does. A packaged build never reads it.
-    if (!app.isPackaged && process.env.HEARTHSCALE_SHOT) {
-      contents.on('console-message', (event) => {
-        console.log(`[realm:${appId}:${event.level}] ${event.message}`);
-      });
-      contents.on('did-fail-load', (_e, code, description, url) => {
-        console.log(`[realm:${appId}] load failed ${code} ${description} ${url}`);
-      });
-    }
     void this.daemon.addGuest(contents, appId, this.win.webContents).catch((e: unknown) => {
       console.log(`[realm:${appId}] ${e instanceof Error ? e.message : String(e)}`);
     });

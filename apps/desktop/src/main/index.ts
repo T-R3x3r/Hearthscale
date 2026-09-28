@@ -75,17 +75,18 @@ for (const stream of [process.stdout, process.stderr]) stream.on('error', () => 
 /** How long a sign-in's browser page may take to come back. */
 const OAUTH_WAIT_MS = 10 * 60_000;
 
-/** The installed tree's `resources` folder: the daemon's bundle, the
- *  design system's build, the colourways, the fonts, the icons and the
- *  inference programs. A development run reads the same layout from
- *  `apps/desktop/resources`, which `tools/release/link-resources.mjs`
- *  fills, so one set of paths serves both. */
+/** The installed tree's `resources` folder: the daemon's folder, the
+ *  colourways, the fonts, the icons and the inference programs. A
+ *  development run reads the same layout from `apps/desktop/resources`,
+ *  whose daemon folder `tools/release/link-resources.mjs` links, so one
+ *  set of paths serves both. */
 const RESOURCES = app.isPackaged
   ? process.resourcesPath
   : join(import.meta.dirname, '..', '..', 'resources');
-/** The daemon's folder: its bundle, its host scripts, its data and the
- *  design system's build. A packaged tree keeps it outside the archive,
- *  beside the unpacked native modules the bundle resolves by walking up. */
+/** The daemon's folder: its bundle, its host scripts, the Windows sandbox
+ *  helper and the design system's build. A packaged tree keeps it outside
+ *  the archive, beside the unpacked native modules the bundle resolves by
+ *  walking up. */
 const HEARTHP = app.isPackaged
   ? join(RESOURCES, 'app.asar.unpacked', 'hearthp')
   : join(RESOURCES, 'hearthp');
@@ -411,11 +412,13 @@ async function start(): Promise<void> {
       const { button } = mouse as { button?: string };
       if (button === 'back' || button === 'forward') win.webContents.send('hs:panel-step', button);
     });
-    if (contents.session === previews.session) {
-      previews.attach(contents);
+    // Every guest but a browser tab keeps the document it was admitted
+    // with and opens no window.
+    if (contents.session !== session.defaultSession) {
       contents.on('will-navigate', (event) => event.preventDefault());
       contents.setWindowOpenHandler(() => ({ action: 'deny' }));
     }
+    if (contents.session === previews.session) previews.attach(contents);
     const realm = realmPartitions.get(contents.session);
     if (realm) {
       realms.attach(contents, realm);
@@ -456,25 +459,25 @@ async function start(): Promise<void> {
   Menu.setApplicationMenu(null);
   win.setMenuBarVisibility(false);
 
-  // The Appearance page's "open folder" action. shell.openPath resolves to
-  // an empty string on success, an error message otherwise.
+  // A folder or a file opened in the system's own app: the themes, icons
+  // and fonts folders, a file of a conversation or of the Files tab, a
+  // project's folder. shell.openPath resolves to an empty string on
+  // success, an error message otherwise.
   ipcMain.handle('hs:open-path', (_event, path: string) => shell.openPath(path));
 
   // A folder the person picks for a grant or a session root: the picker
   // is the consent, so the path goes straight to the platform.
-  ipcMain.handle('hs:pick-folder', async (event) => {
-    const owner = BrowserWindow.fromWebContents(event.sender);
-    const picked = await dialog.showOpenDialog(owner ?? win, { properties: ['openDirectory'] });
+  ipcMain.handle('hs:pick-folder', async () => {
+    const picked = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
     return picked.canceled ? null : (picked.filePaths[0] ?? null);
   });
   // One file the person picks for a request that asks for a file, by the
   // same consent.
-  ipcMain.handle('hs:pick-file', async (event) => {
-    const owner = BrowserWindow.fromWebContents(event.sender);
-    const picked = await dialog.showOpenDialog(owner ?? win, { properties: ['openFile'] });
+  ipcMain.handle('hs:pick-file', async () => {
+    const picked = await dialog.showOpenDialog(win, { properties: ['openFile'] });
     return picked.canceled ? null : (picked.filePaths[0] ?? null);
   });
-  // Files the person picks to attach to a conversation.
+  // A theme from the Marketplace, checked and put under the themes folder.
   ipcMain.handle('hs:theme-install', (_event, entry: ThemeInstall) =>
     installTheme(themesDir, entry),
   );
@@ -867,7 +870,8 @@ async function start(): Promise<void> {
   // Headless verification hook: capture the window to the given PNG every
   // few seconds, and each realm and view host beside it as
   // `<name>.realm-<app>.png` and `<name>.view-<id>.png`, which the window's
-  // own capture leaves blank; so a build can be checked and driven without
+  // own capture leaves blank; the renderer, the realms and the view hosts
+  // print to the terminal; so a build can be checked and driven without
   // eyes on the screen. A packaged build never reads it.
   if (!app.isPackaged && process.env.HEARTHSCALE_SHOT) {
     const shot = process.env.HEARTHSCALE_SHOT;
@@ -882,6 +886,14 @@ async function start(): Promise<void> {
     win.webContents.on('did-attach-webview', (_event, contents) => {
       const name = pages.get(contents);
       if (!name) return;
+      const realm = realmPartitions.get(contents.session);
+      const tag = realm ? `realm:${realm}` : 'view';
+      contents.on('console-message', (event) => {
+        console.log(`[${tag}:${event.level}] ${event.message}`);
+      });
+      contents.on('did-fail-load', (_e, code, description, url) => {
+        console.log(`[${tag}] load failed ${code} ${description} ${url}`);
+      });
       contents.setBackgroundThrottling(false);
       contents.once('destroyed', () => void rm(pageShot(name), { force: true }));
     });
@@ -943,6 +955,17 @@ function linkIn(argv: string[]): string | null {
 if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId(build.appId);
 
 // One client per user: a second start hands off to the running one, which
-// brings its window forward.
-if (app.requestSingleInstanceLock()) app.whenReady().then(start);
-else app.quit();
+// brings its window forward. A start that fails says why and ends, so no
+// process without a window keeps the lock.
+if (app.requestSingleInstanceLock()) {
+  app
+    .whenReady()
+    .then(start)
+    .catch((e: unknown) => {
+      dialog.showErrorBox(
+        'Hearthscale',
+        `Hearthscale could not start.\n\n${e instanceof Error ? e.message : String(e)}`,
+      );
+      app.exit(1);
+    });
+} else app.quit();
