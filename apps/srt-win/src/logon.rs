@@ -29,6 +29,7 @@
 use anyhow::{Context, Result, anyhow};
 use std::ffi::c_void;
 use std::mem::{size_of, zeroed};
+use std::os::windows::io::AsRawHandle;
 use windows::Win32::Foundation::{
     CloseHandle, ERROR_DIRECTORY, ERROR_LOGON_FAILURE, ERROR_NOT_SUPPORTED, HANDLE,
     HANDLE_FLAG_INHERIT, HANDLE_FLAGS, SetHandleInformation, WAIT_OBJECT_0,
@@ -392,7 +393,7 @@ pub fn spawn_runner(
     }
     // The broker's stdin goes on to the child; its end closes the
     // child's input.
-    let bin = std::io::stdin().as_raw().0 as isize;
+    let bin = std::io::stdin().as_raw_handle() as isize;
     let si = stdin.broker.into_raw().0 as isize;
     std::thread::spawn(move || {
         let h = |v: isize| HANDLE(v as *mut c_void);
@@ -408,8 +409,8 @@ pub fn spawn_runner(
     // the move and reconstruct inside the thread. Broker stdio
     // handles are not OwnedHandle — they're owned by the process,
     // not us.
-    let bout = std::io::stdout().as_raw().0 as isize;
-    let berr = std::io::stderr().as_raw().0 as isize;
+    let bout = std::io::stdout().as_raw_handle() as isize;
+    let berr = std::io::stderr().as_raw_handle() as isize;
     let so = stdout.broker.into_raw().0 as isize;
     let se = stderr.broker.into_raw().0 as isize;
     let h = |v: isize| HANDLE(v as *mut c_void);
@@ -440,24 +441,4 @@ pub fn spawn_runner(
     // runner) then `job`. An explicit `drop(job)` here would close
     // the Job before the fallback terminate.
     Ok(code)
-}
-
-/// `std::io::Stdin`/`Stdout`/`Stderr` → raw `HANDLE` for [`pump`].
-trait AsRawHandle {
-    fn as_raw(&self) -> HANDLE;
-}
-impl AsRawHandle for std::io::Stdin {
-    fn as_raw(&self) -> HANDLE {
-        HANDLE(std::os::windows::io::AsRawHandle::as_raw_handle(self))
-    }
-}
-impl AsRawHandle for std::io::Stdout {
-    fn as_raw(&self) -> HANDLE {
-        HANDLE(std::os::windows::io::AsRawHandle::as_raw_handle(self))
-    }
-}
-impl AsRawHandle for std::io::Stderr {
-    fn as_raw(&self) -> HANDLE {
-        HANDLE(std::os::windows::io::AsRawHandle::as_raw_handle(self))
-    }
 }
