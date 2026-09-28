@@ -2,10 +2,11 @@
 
 The primary product surface: an Electron app. Its main process attaches to a
 running platform daemon through the discovery file (`hearthp.json` plus an
-`instanceId` check on `GET /hello`), otherwise spawns
-`resources/hearthp/hearthp.mjs serve` on the Electron binary as Node and
-supervises it (`src/main/daemon.ts`): a crash shows a bar in every window,
-and only a person's Restart starts the child again. Each window holds one
+`instanceId` check on `GET /hello`), otherwise spawns `hearthp.mjs serve`
+from the daemon's folder (`resources/hearthp` in a development run,
+`resources/app.asar.unpacked/hearthp` once installed) on the Electron binary
+as Node and supervises it (`src/main/daemon.ts`): a crash shows a bar in
+every window, and only a person's Restart starts the child again. Each window holds one
 attachment, registered by main with the bootstrap token from the keychain;
 the renderer is a client of the session API over an IPC transport, so the
 attachment token and the window's one event stream never reach a renderer.
@@ -33,16 +34,21 @@ src/
       windows/ macos/ linux/
   preload/              what the renderer may reach
   renderer/             the product UI (React, @hearthscale/ui components)
-  shared/               appearance and theme loading, used by main and preload
+  shared/               appearance, themes, keybindings, file kinds, commands
+                        and the relayed transport, used by main, the
+                        preloads and the renderer
 ```
 
 ## The resources tree
 
 Everything the client reads from disk that is not its own bundle lives in one
-tree: the design system's build, the daemon's bundle, the colourways, the
-fonts, the icons and the inference programs.
+tree: the daemon's folder (its bundle, its host scripts, the Windows sandbox
+helper and the design system's build), the colourways, the fonts, the icons
+and the inference programs.
 `RESOURCES` in `src/main/index.ts` is `process.resourcesPath` in an installed
-tree and `apps/desktop/resources` otherwise, and no path branches on its own.
+tree and `apps/desktop/resources` otherwise. The only other path that
+branches is the daemon's folder, which an installed tree keeps under
+`app.asar.unpacked`.
 
 ```
 pnpm --filter @hearthscale/desktop dev      a development run, from a fresh clone
@@ -53,14 +59,15 @@ pnpm --filter @hearthscale/desktop package  the Windows installer, the whole lis
 `dev` fetches the Electron binary when it is missing (Electron 43 fetches it
 on first use, which electron-vite never triggers), builds the design system
 and the daemon's bundle, and runs `tools/release/link-resources.mjs`, which
-links `hearthp` to the daemon's build: the bundle, its host scripts, its
-data and the design system's build, which the view host's pages are read
-from. Without the inference programs a development run attaches to a
-Server already answering on port 7283. The staging script copies `hearthd`,
-`Hearthscale Server.exe` and the engine catalogue out of the Cargo target
-directory. Only the icons, the colourways, the fonts and the notices are
-committed. `package` runs the release job's own step list and writes the
-installer to `%LOCALAPPDATA%\hearthscale-package`.
+links `hearthp` to the daemon's build: the bundle, its host scripts, the
+Windows sandbox helper and the design system's build, which the view host's
+pages are read from. Without the inference programs a development run
+attaches to a Server already answering on port 7283. The staging script
+copies `hearthd` and `Hearthscale Server.exe` out of the Cargo target
+directory and the engine catalogue from `apps/inference/catalog.json`. Only
+the icons, the colourways, the fonts and the notices are committed.
+`package` runs the release job's own step list and writes the installer to
+`%LOCALAPPDATA%\hearthscale-package`.
 
 `HEARTHSCALE_DOCS_ORIGIN=http://localhost:4173` makes a development run read Help from a local build of the site (`pnpm --filter @hearthscale/landing build`, then `pnpm --filter @hearthscale/landing preview`); a packaged build always reads https://hearthscale.com.
 
@@ -73,10 +80,12 @@ in a realm: a `<webview>` guest the shell renderer draws in its layout
 `/realm/<id>` document with `src/preload/realm.ts` as its only bridge. It
 takes part in the page's stacking and clipping, so menus, tooltips and
 cards draw over it. Main's `will-attach-webview` sets every guest's
-preferences itself and admits three kinds, told by partition and address:
-a realm, a view host (partition `hs-view-host`, the view-host preload) and
-a browser tab (the default session, no preload); it refuses every other
-request. `did-attach-webview` registers a realm guest with the daemon
+preferences itself and admits four kinds, told by partition and address:
+a realm, a view host (partition `hs-view-host`, the view-host preload), a
+browser tab (the default session, no preload) and the Files tab's preview
+of one file the shell named (its own partition, no preload); it refuses
+every other request. `did-attach-webview` keeps every guest but a browser
+tab on its document and registers a realm guest with the daemon
 (`src/main/realms.ts`): its calls go through the same IPC channels as the
 window's, attributed by its `webContents`, on a realm token minted for it
 on the window's attachment (`POST /tokens`) that the guest never sees.
@@ -104,22 +113,24 @@ app is selected.
 ## Traps
 
 - The main and preload bundles include every workspace dependency; Electron
-  and the keychain, a native module, stay external
-  (`electron.vite.config.ts`).
-- `dependencies` names what the daemon's bundle resolves at run time and
-  nothing the client itself imports beyond the keychain: electron-builder
-  packs those packages with their own dependencies, and `asarUnpack` keeps
-  every module outside the archive, where the daemon, plain Node, walks up
-  from `app.asar.unpacked/hearthp` to find them.
+  and every `dependencies` entry stay external (`electron.vite.config.ts`),
+  the keychain and koffi among them, which carry native binaries.
+- `dependencies` names what the daemon's bundle resolves at run time and,
+  beyond that, only what the client itself loads: the keychain,
+  `electron-updater` and koffi. electron-builder packs those packages with
+  their own dependencies, and `asarUnpack` keeps every module outside the
+  archive, where the daemon, plain Node, walks up from
+  `app.asar.unpacked/hearthp` to find them.
 - `HEARTHSCALE_SHOT` and `HEARTHSCALE_DRIVE` are verification hooks read by the
-  main process; never set them in a build a user runs.
+  main process of a development run; a packaged build never reads them.
 - electron-vite's `dev` rebuilds nothing in main on an edit: a change under
   `src/main/` or `src/preload/` needs the dev run started again.
 - The main process's tool shell may carry `ELECTRON_RUN_AS_NODE`; a dev run
   started with it set is Node, not Electron, and shows no window.
-- The preloads are CommonJS (`out/preload/*.cjs`): the realm's runs under
-  the Chromium sandbox, which loads no ES module preload, and both are built
-  by one config.
+- The three preloads are CommonJS (`out/preload/*.cjs`), built by one
+  config: the realm's and the view host's run under the Chromium sandbox,
+  which loads no ES module preload and nothing a preload requires but
+  `electron`.
 - A `<webview>` loads again when React moves it to another parent; each
   realm and view-host guest keeps one place in the tree. A token minted for
   a guest that went is left to the attachment it was minted on, which ends
@@ -141,8 +152,11 @@ The bundled themes are the folders under `resources/themes`, read-only, and
 the runtime reads them and the user's themes folder without network access.
 Cupertino is a community theme developed and released in
 [T-R3x3r/hearthscale-cupertino](https://github.com/T-R3x3r/hearthscale-cupertino);
-it is not bundled. A theme installs by extracting a release folder into
-Appearance's Themes folder.
+it is not bundled. A theme installs from the Marketplace, or by extracting a
+release folder into Appearance's Themes folder. A theme in the user's themes
+folder under an id the catalogue lists follows the catalogue: at start and
+every six hours the client puts the listed version in place, without
+asking, when it differs.
 
 `shared/worn-appearance.ts` resolves the independent appearance axes;
 `shared/font-faces.ts` renders a font set's faces.
