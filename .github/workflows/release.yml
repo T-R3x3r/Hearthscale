@@ -140,6 +140,8 @@ jobs:
 
       - run: pnpm --filter hearthp build
 
+      - run: node tools/release/link-resources.mjs
+
       - run: pnpm --filter @hearthscale/desktop build
 
       # The Tauri shell embeds this build at compile time, so it precedes the
