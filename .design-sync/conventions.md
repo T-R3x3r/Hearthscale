@@ -37,8 +37,8 @@ insets, gaps, faces and sizes are rules on its `hs-*` class in `shell.css` or
 `theme.css`, where a theme reaches them. `style` carries only what is measured
 at run time: a position, a size a person dragged, a value from content.
 
-`styles.css` is a **compiled** stylesheet: it contains the exact utilities this
-library's own components use and nothing more. A utility class you invent will
+`styles.css` is a **compiled** stylesheet, and of this library's components
+only `Chart` and `Diagram` use utility classes. A utility class you invent will
 not exist. An app's own page (a realm) is the one place where no theme selects
 on the elements, because the elements are the app's. There, for the app's own
 layout and glue, use inline styles that read the tokens:
@@ -65,7 +65,7 @@ layout and glue, use inline styles that read the tokens:
 | Chips        | `--chip-file`, `--chip-folder`, `--chip-skill`, `--chip-comment`, `--chip-terminal` — the composer's chips, one soft tint per kind, mixed from the status hues                                                                  |
 | Plates       | `--avatar-plate` (under a model publisher's picture, which is drawn for a white page)                                                                                                                                           |
 | Scrims       | `--scrim` (dark in every scheme, under a picture shown over the window), `--scrim-soft` (the window thinned, under a floating request or files dragged over the chat), `--scrim-walk` (the blue-black veil under a walkthrough) |
-| Bubbles      | `--bubu` / `--bubut` (the user bubble and its text), `--buba` / `--bubat` (the assistant's)                                                                                                                                     |
+| Bubbles      | `--bubu` / `--bubut` (the user bubble and its text; the assistant's answer has no bubble)                                                                                                                                       |
 | Popups       | `--tiprgb`, `--tipa`, `--tipbg`, `--tipline`                                                                                                                                                                                    |
 | Type faces   | `--font-app` (Inter Variable), `--font-mono` (JetBrains Mono), `--font-brand` (the wordmark's face; it never follows the interface font)                                                                                        |
 | Chat type    | `--chat-size` (the conversation body size, set by the desktop), `--chat-lh` 1.65 (the line height it runs at)                                                                                                                   |
@@ -74,8 +74,10 @@ One helper class ships for text: `hs-link` (a link that runs a handler
 instead of carrying an address).
 
 Shell helper classes: `hs-md` (markdown prose), `hs-doc` (a documentation
-article's prose), `hs-scroll` and `hs-tabscroll` (scrollbars), `hs-tipwrap`
-(hover host for a `<Tip>`), `hs-utilbtn`, `hs-glassbtn`, `hs-hovbox` /
+article's prose), `hs-scroll` (the mark of a scroll container; every element
+under `.hs-shell` wears the shell's scrollbar), `hs-tabscroll` (a tab strip's
+thin scrollbar and edge fades), `hs-tipwrap` (hover host for a `<Tip>`),
+`hs-utilbtn`, `hs-glassbtn`, `hs-hovbox` /
 `hs-hovbox-ink` / `hs-hovink` / `hs-hovmut` (hover fills), `hs-boxsel` /
 `hs-boxact` (held states), `hs-inktext` / `hs-inkmut` / `hs-inkdim` (the ink an
 element rests at), `hs-stitle` (the session-title fade), `hs-jump` (the
@@ -170,12 +172,11 @@ already casts a shadow cannot read it as one.
 rest of the texture axis and sit on the colour side. There is no separate
 background-image token: `--fadeL` **is** the background image.
 
-**Type — 22.** Seventeen sizes, three weights, two line heights. A size names
+**Type — 21.** Sixteen sizes, three weights, two line heights. A size names
 the role it serves, never the pixel it holds.
 
 | Token             | Value  | The role it names                                        |
 | ----------------- | ------ | -------------------------------------------------------- |
-| `--fs-pip`        | 9.5px  | the smallest badge captions                              |
 | `--fs-mono-xs`    | 10.5px | mono captions                                            |
 | `--fs-mono`       | 11px   | mono labels                                              |
 | `--fs-cap`        | 11.5px | captions                                                 |
@@ -346,8 +347,7 @@ uppercase` and no letter-spacing on labels; headers are in sentence case.
   `<SettingsSection>` (`first` on the first one) and sits in one
   `<SettingsCard>`; rows are `<ToggleRow>`, `<InfoRow>`, `<FactRow>` (a row of
   an information table) and `<HelpTip>`, actions are `<Button>`, choices are
-  `<SettingsSelect>` and
-  `<ModeChip>`, search is `<SettingsSearch>`. The whole column is an
+  `<SettingsSelect>`, search is `<SettingsSearch>`. The whole column is an
   `hs-settings-content` element, which shares `--content-width` (778px) with
   the composer.
 - **Menus are `MenuSurface`.** A popup is a `<MenuSurface>` anchored with
@@ -413,21 +413,26 @@ the roles it covers.
 **The interface vocabulary** — `packages/ui/src/shell-icons.tsx`, one
 `<Name>Glyph` component per role, taking `size`, `style` and `className` and
 drawing in `currentColor`. Fill variants by default, line variants where a
-lighter mark reads better. 93 roles:
+lighter mark reads better. 125 roles:
 
 `help`, `person`, `gear`, `dots`, `kebab`, `plus`, `pin`, `pencil`,
-`archive`, `trash`, `run`, `pause`, `stop`, `play`, `chevron-right`,
-`chevron-down`, `chevron-up`, `tree-chevron`, `laptop`, `network`,
-`server`, `cloud`, `check`, `checked`, `unchecked`, `market`, `folder`,
-`doc`, `back`, `forward`, `reload`, `expand`, `compact`, `search`, `go`,
-`send`, `retry`, `restart`, `edit`, `attach-plus`, `lock-closed`,
-`lock-open`, `shield`, `menu`, `palette`, `keyboard`, `package`, `plug`,
-`clock`, `eye`, `terminal`, `brain`, `sun`, `moon`, `chat`, `hammer`,
-`code`, `image`, `table`, `diagram`, `chart`, `fork`, `branch`, `tune`,
-`copy`, `close`, `globe`, `graphics`, `memory`, `level-manual`,
-`level-auto`, `level-skip`, `level-bypass`, `integrations`, `skills`, `update`,
-`download`, `link`, `mail`, `progress-1` … `progress-8`, `project-open`,
-`project-closed`, `project-open-empty`, `project-closed-empty`, `side-wide`,
+`archive`, `trash`, `chevron-right`, `chevron-down`, `laptop`, `network`,
+`cloud`, `check`, `market`, `apps`, `folder`, `graphics`, `memory`,
+`checked`, `unchecked`, `doc`, `file-pdf`, `file-document`, `file-sheet`,
+`file-slides`, `file-picture`, `file-audio`, `file-video`, `file-archive`,
+`file-code`, `file-markdown`, `file-text`, `back`, `forward`, `reload`,
+`expand`, `search`, `go`, `verified`, `scan`, `send`, `edit`, `attach-plus`,
+`lock-closed`, `shield`, `lock-open`, `palette`, `keyboard`, `package`,
+`plug`, `clock`, `eye`, `terminal`, `brain`, `sun`, `moon`, `chat`,
+`hammer`, `code`, `image`, `table`, `diagram`, `chart`, `fork`, `branch`,
+`tree-chevron`, `tune`, `copy`, `done`, `chevron-left`, `external`, `play`,
+`pause`, `run`, `level-manual`, `level-auto`, `level-skip`, `level-bypass`,
+`integrations`, `skills`, `download`, `heart`, `microphone`, `music`,
+`video`, `robot`, `cube`, `translate`, `link`, `mail`, `restart`,
+`progress-1` … `progress-8`, `server`, `power`, `close`, `menu`, `compact`,
+`globe`, `project-open`, `project-closed`, `project-open-empty`,
+`project-closed-empty`, `stop`, `ask`, `attach`, `skill`, `comment`,
+`terminal-lines`, `command`, `file-add`, `folder-add`, `side-wide`,
 `side-narrow`, `panel-closed`, `panel-open`.
 
 The last four are the shell's own rectangles rather than Remix marks. The
@@ -439,14 +444,15 @@ interface talks about — `general`, `appearance`, `keybindings`, `providers`,
 everywhere.
 
 **The transcript vocabulary** — `packages/ui/src/chat-icons.tsx`, drawn through
-`<ChatIcon name>`. Remix line variants, so a running turn's marks read lighter
-than the interface around them. It is replaced on its own, by a drop-in set's
-`chat/` folder, and an app names a mark from this list for its own tools. 20
-roles:
+`<ChatIcon name>`. Remix line variants, `hammer` the one fill, so a running
+turn's marks read lighter than the interface around them. It is replaced on
+its own, by a drop-in set's `chat/` folder, and an app names a mark from this
+list for its own tools. 28 roles:
 
 `back`, `brain`, `camera`, `check`, `chevron-down`, `alert`, `clock`,
-`code`, `eye`, `globe`, `hammer`, `image`, `keyboard`, `click`,
-`scroll`, `search`, `pen`, `terminal`, `wrench`, `x`.
+`code`, `eye`, `globe`, `hammer`, `image`, `keyboard`, `click`, `scroll`,
+`search`, `pen`, `terminal`, `x`, `compact`, `agent`, `lightbulb`, `music`,
+`speech`, `transcript`, `connector`, `question`, `view`.
 
 **The documentation vocabulary** — `packages/ui/src/docs/icons.tsx`, drawn
 through `<DocsIcon name>`. A documentation page, a `meta.json` and a card
