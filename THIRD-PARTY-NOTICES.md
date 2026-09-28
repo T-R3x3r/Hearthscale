@@ -49,7 +49,6 @@ installer.
 | @xterm/xterm, @xterm/addon-fit, @xterm/addon-web-links                                      | MIT                   |
 | DOMPurify                                                                                   | MPL-2.0 OR Apache-2.0 |
 | electron-updater                                                                            | MIT                   |
-| esbuild                                                                                     | MIT                   |
 | fflate                                                                                      | MIT                   |
 | Hono and @hono/node-server                                                                  | MIT                   |
 | input-otp                                                                                   | MIT                   |
@@ -107,9 +106,9 @@ installer.
 ### Anthropic
 
 `apps/srt-win` is derived from srt-win of Anthropic's sandbox-runtime,
-Copyright 2025 Anthropic, and is used under the Apache License 2.0, whose text
-is `apps/srt-win/LICENSE`. Its files are modified; each says so in its first
-lines.
+Copyright 2025 Anthropic, and is used under the Apache License 2.0, whose full
+text is under Paper Shaders below. Its files are modified; each says so in its
+first lines.
 
 ### T3 Tools Inc.
 
