@@ -20,7 +20,9 @@ import {
   formatDuration,
   groupMark,
   groupSentence,
+  inputOf,
   progressLabel,
+  text,
   workLabel,
   type WorkMark,
 } from './tool-words.js';
@@ -37,7 +39,7 @@ const STATUS_WORDS: Partial<Record<WorkStatus, { words: string; tone: StatusTone
 };
 
 /** An app's own icon, once the host has loaded it. */
-function useAppIcon(app: string | null): string | null {
+export function useAppIcon(app: string | null): string | null {
   const { source } = useChat();
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
@@ -100,8 +102,6 @@ function decisionWords(decision: WorkEntry['decision']): string | null {
   return decision.reason ? `${words}: ${decision.reason}` : words;
 }
 
-const text = (value: unknown): string => (typeof value === 'string' ? value : '');
-
 /** What a call did, as blocks: the command and its output, the file, the
  *  prompt, the reason it was refused, and raw arguments only for a tool
  *  the transcript has no words for. */
@@ -110,9 +110,9 @@ function WorkBody({ entry }: { entry: WorkEntry }) {
   const [raw, setRaw] = useState(false);
   const decision = decisionWords(entry.decision);
   const args = entry.args;
-  const input =
-    args.input && typeof args.input === 'object' ? (args.input as Record<string, unknown>) : {};
+  const input = inputOf(args);
   const blocks: ReactNode[] = [];
+  let known = true;
   switch (entry.name) {
     case 'bash':
       blocks.push(
@@ -168,20 +168,9 @@ function WorkBody({ entry }: { entry: WorkEntry }) {
         </span>,
       );
       break;
+    default:
+      known = false;
   }
-  const known = [
-    'bash',
-    'exec',
-    'read',
-    'write',
-    'edit',
-    'find',
-    'grep',
-    'generate',
-    'memory',
-    'spawn_agent',
-    'message_agent',
-  ].includes(entry.name);
   return (
     <div className="hs-work-body">
       {blocks}

@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { DownloadGlyph, ExternalGlyph, CopyGlyph, PauseGlyph, PlayGlyph } from '../shell-icons.js';
 import { useChat, type AssetUrl } from './source.js';
 import type { TimelineRow } from './timeline.js';
+import { inputOf } from './tool-words.js';
 import type { MediaItem } from './work.js';
 
 /** An asset's address, once known. */
@@ -235,10 +236,7 @@ export function MediaRow({
   /** Opens the turn's pictures over the window on one of them. */
   onPicture: (asset: string) => void;
 }) {
-  const input =
-    row.call.args.input && typeof row.call.args.input === 'object'
-      ? (row.call.args.input as Record<string, unknown>)
-      : {};
+  const input = inputOf(row.call.args);
   const pictures = row.items.filter((i) => i.mediaType.startsWith('image/'));
   const sounds = row.items.filter((i) => i.mediaType.startsWith('audio/'));
   return (

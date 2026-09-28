@@ -104,7 +104,15 @@ export function baseName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 }
 
-const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+/** A value as a string, empty when it is not one. */
+export const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+/** The `input` object of a call's arguments, empty when there is none. */
+export function inputOf(args: Record<string, unknown>): Record<string, unknown> {
+  return args.input && typeof args.input === 'object'
+    ? (args.input as Record<string, unknown>)
+    : {};
+}
 
 function cut(value: string, chars: number): string {
   const flat = value.replace(/\s+/g, ' ').trim();
@@ -284,8 +292,7 @@ export function workLabel(
   }
   if (name === 'generate') {
     const kind = GENERATED[text(args.kind)] ?? GENERATED.image!;
-    const input =
-      args.input && typeof args.input === 'object' ? (args.input as Record<string, unknown>) : {};
+    const input = inputOf(args);
     const verb: Verb = {
       running: `Making ${kind.what}`,
       done: `Made ${kind.what}`,

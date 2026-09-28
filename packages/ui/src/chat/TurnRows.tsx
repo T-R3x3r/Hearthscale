@@ -14,7 +14,7 @@ import { SystemIcon } from '../panel/fileIcons.js';
 import { ChevronRightGlyph, DocGlyph } from '../shell-icons.js';
 import { ThreadMark } from '../ThreadMark.js';
 import { Markdown } from './markdown.js';
-import { WorkLabel } from './ActivityRows.js';
+import { useAppIcon, WorkLabel } from './ActivityRows.js';
 import { useChat } from './source.js';
 import type { TimelineRow } from './timeline.js';
 import { baseName, formatDuration } from './tool-words.js';
@@ -165,23 +165,10 @@ export function NoticeRow({ row }: { row: Extract<TimelineRow, { kind: 'notice' 
 /** An app's own entry: its icon and name, what it recorded, and what the
  *  model reads of it behind a disclosure. */
 export function AppEntryRow({ row }: { row: Extract<TimelineRow, { kind: 'app-entry' }> }) {
-  const { source, words } = useChat();
+  const { words } = useChat();
   const [open, setOpen] = useState(false);
-  const [icon, setIcon] = useState<string | null>(null);
   const entry: Extract<Entry, { type: 'app.entry' }> = row.entry;
-  useEffect(() => {
-    if (!source.appIcon) return;
-    let live = true;
-    void source.appIcon(entry.app).then(
-      (url) => {
-        if (live) setIcon(url);
-      },
-      () => undefined,
-    );
-    return () => {
-      live = false;
-    };
-  }, [entry.app, source]);
+  const icon = useAppIcon(entry.app);
   const appName =
     [...words.tools.values()].find((t) => t.source === entry.app)?.sourceName ?? entry.app;
   const what = entry.kind.replace(/[._-]/g, ' ');
