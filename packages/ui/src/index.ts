@@ -41,7 +41,6 @@ export {
   LevelMark,
   LevelMenu,
   PermissionLevelControl,
-  PERMISSION_LEVEL_LABELS,
   type PermissionLevelControlProps,
 } from './PermissionLevelControl.js';
 export { CodeBlock, type CodeBlockProps } from './CodeBlock.js';

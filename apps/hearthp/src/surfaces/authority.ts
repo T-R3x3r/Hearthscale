@@ -5,6 +5,7 @@
  */
 import { Hono } from 'hono';
 import {
+  PERMISSION_LEVEL_LABELS,
   RIGHTS,
   principalWords,
   type Grant,
@@ -14,8 +15,8 @@ import {
 } from '@hearthscale/contract';
 import type { AuthorityLog } from '../authority/log.ts';
 import type { GrantStore } from '../authority/grants.ts';
-import { LEVEL_LABELS, isPermissionLevel, type LevelStore } from '../authority/levels.ts';
-import { Refusal, scoped, type Variables } from '../authority/principals.ts';
+import { isPermissionLevel, type LevelStore } from '../authority/levels.ts';
+import { Refusal, refusing, scoped, type Variables } from '../authority/principals.ts';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { Asks } from '../consent/asks.ts';
 import { setupWindowsSandbox } from '../env/fence-windows.ts';
@@ -154,22 +155,18 @@ export function authorityRoutes(options: AuthorityRoutesOptions): Hono<{ Variabl
       throw new Refusal('invalid', 'level is manual, auto, skip, bypass, or null for an app');
     const appId = typeof body.app === 'string' ? body.app : undefined;
     const level = body.level as Parameters<LevelStore['set']>[1];
-    if (level === null && appId === undefined)
-      throw new Refusal('invalid', 'the global level cannot be cleared');
-    if (level === 'bypass' && appId === undefined)
-      throw new Refusal('invalid', 'Bypass all permissions is set for one app only');
     if (appId !== undefined && level !== null) {
       const manifest = catalogue.manifest(appId);
       if (!manifest) throw new Refusal('not-found', `no app "${appId}"`);
       if (!manifest.agent)
         throw new Refusal('refused', `${manifest.name} has no agent, so it has no level`);
     }
-    await levels.set(appId, level);
+    await refusing('invalid', () => levels.set(appId, level));
     await authority.append(c.get('caller').principal, {
       type: 'level.set',
       ...(appId && { app: appId }),
       level,
-      label: level === null ? 'Follow the global level' : LEVEL_LABELS[level],
+      label: level === null ? 'Follow the global level' : PERMISSION_LEVEL_LABELS[level],
     });
     bus.emit({ type: 'level.changed' });
     return c.json(state());

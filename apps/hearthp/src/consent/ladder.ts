@@ -21,8 +21,9 @@ import type {
   ReviewRecord,
   SessionRoot,
 } from '@hearthscale/contract';
+import { PERMISSION_LEVEL_LABELS } from '@hearthscale/contract';
 import type { GrantStore } from '../authority/grants.ts';
-import { LEVEL_LABELS, type LevelStore } from '../authority/levels.ts';
+import type { LevelStore } from '../authority/levels.ts';
 import type { Fence } from '../env/fence.ts';
 import { isInsideAny } from '../tools/paths.ts';
 import type { CoreTool } from '../tools/types.ts';
@@ -488,5 +489,5 @@ export function fenceRefusal(
     ...(facts.paths ?? []).map((p) => `write to ${p}`),
     ...(facts.hosts ?? []).map((h) => `reach ${h}`),
   ].join(', ');
-  return `refused: the fenced command tried to ${what}; ${LEVEL_LABELS[level]} never widens the fence`;
+  return `refused: the fenced command tried to ${what}; ${PERMISSION_LEVEL_LABELS[level]} never widens the fence`;
 }

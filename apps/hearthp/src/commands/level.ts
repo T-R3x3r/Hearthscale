@@ -5,8 +5,11 @@
  * Bypass all permissions prints its warning and changes nothing without
  * `--confirm`.
  */
-import { bypassWarning, type PermissionLevel } from '@hearthscale/contract';
-import { LEVEL_LABELS } from '../authority/levels.ts';
+import {
+  PERMISSION_LEVEL_LABELS,
+  bypassWarning,
+  type PermissionLevel,
+} from '@hearthscale/contract';
 import { withDaemon } from './daemon.ts';
 
 /** The level names a person types. */
@@ -29,9 +32,9 @@ export async function level(
   await withDaemon(dataRoot, async ({ client }) => {
     if (app === undefined) {
       const state = await client.levels.get();
-      console.log(`global: ${LEVEL_LABELS[state.global]}`);
+      console.log(`global: ${PERMISSION_LEVEL_LABELS[state.global]}`);
       for (const [id, held] of Object.entries(state.apps))
-        console.log(`${id}: ${LEVEL_LABELS[held]}`);
+        console.log(`${id}: ${PERMISSION_LEVEL_LABELS[held]}`);
       if (state.autoUnavailable) console.log(`Auto is unavailable: ${state.autoUnavailable}`);
       return;
     }
@@ -39,7 +42,7 @@ export async function level(
       const state = await client.levels.get();
       const held = state.apps[app];
       console.log(
-        `${app}: ${held ? LEVEL_LABELS[held] : `${LEVEL_LABELS[state.global]} (the global level)`}`,
+        `${app}: ${held ? PERMISSION_LEVEL_LABELS[held] : `${PERMISSION_LEVEL_LABELS[state.global]} (the global level)`}`,
       );
       return;
     }
@@ -54,7 +57,7 @@ export async function level(
     const state = await client.levels.set(app, next);
     const held = state.apps[app];
     console.log(
-      `${app}: ${held ? LEVEL_LABELS[held] : `${LEVEL_LABELS[state.global]} (the global level)`}`,
+      `${app}: ${held ? PERMISSION_LEVEL_LABELS[held] : `${PERMISSION_LEVEL_LABELS[state.global]} (the global level)`}`,
     );
   });
 }
