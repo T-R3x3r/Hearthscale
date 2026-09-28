@@ -1252,7 +1252,8 @@ function TurnRail({
     return () => observer.disconnect();
   }, [shown]);
 
-  // The marks of the turns on screen read in full ink.
+  // The marks of the prompts on screen read in full ink; with none on
+  // screen, the mark of the last prompt above the view.
   useEffect(() => {
     const vp = viewport.current;
     if (!vp || !shown) return;
@@ -1262,7 +1263,7 @@ function TurnRail({
       const box = vp.getBoundingClientRect();
       const seen: string[] = [];
       let above: string | null = null;
-      for (const el of vp.querySelectorAll<HTMLElement>('[data-turn]')) {
+      for (const el of vp.querySelectorAll<HTMLElement>('.hs-user-turn[data-turn]')) {
         const r = el.getBoundingClientRect();
         const id = el.dataset.turn ?? '';
         if (r.bottom > box.top && r.top < box.bottom) seen.push(id);
