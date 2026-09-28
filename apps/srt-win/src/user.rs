@@ -13,18 +13,16 @@
 //! User" COM) that a same-user restricted token cannot.
 //!
 //! This module is the **provisioning** half only: create/delete the
-//! accounts, set/rotate their passwords, hide them from the logon UI,
-//! stamp the group's logon denials, and report status. The runner
-//! that launches the child under an account lives in
-//! [`crate::runner`] / [`crate::logon`].
+//! account, set/rotate its password, hide it from the logon UI, and
+//! stamp the group's logon denials. The runner that launches the
+//! child under the account lives in [`crate::runner`] /
+//! [`crate::logon`].
 //!
 //! The logon denials and the credential-file DENY key on the GROUP
 //! SID.
 
 use anyhow::{Context, Result, anyhow, bail};
-use serde::Serialize;
 use std::ffi::c_void;
-use windows::Win32::Foundation::ERROR_FILE_NOT_FOUND;
 use windows::Win32::NetworkManagement::NetManagement::{
     NERR_PasswordTooShort, NERR_UserExists, NERR_UserNotFound, NetApiBufferFree, NetUserAdd,
     NetUserDel, NetUserGetInfo, NetUserModalsGet, NetUserSetInfo, UF_DONT_EXPIRE_PASSWD, UF_SCRIPT,
@@ -32,8 +30,7 @@ use windows::Win32::NetworkManagement::NetManagement::{
 };
 use windows::Win32::Security::Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom};
 use windows::Win32::System::Registry::{
-    HKEY, HKEY_LOCAL_MACHINE, KEY_READ, KEY_SET_VALUE, REG_DWORD, RegCloseKey, RegDeleteValueW,
-    RegOpenKeyExW, RegQueryValueExW,
+    HKEY, HKEY_LOCAL_MACHINE, KEY_SET_VALUE, REG_DWORD, RegCloseKey, RegDeleteValueW, RegOpenKeyExW,
 };
 use windows::Win32::UI::Shell::DeleteProfileW;
 use windows::core::{PCWSTR, PWSTR};
@@ -60,23 +57,6 @@ pub struct ProvisionedUser {
     /// 32 chars, freshly generated on every call (so re-running
     /// install rotates it).
     pub password: String,
-}
-
-/// Result of [`status`]. Every field is independently observed so a
-/// half-provisioned state (e.g. user exists but not in the group) is
-/// surfaced rather than collapsed to a single boolean.
-#[derive(Debug, Serialize)]
-pub struct UserStatus {
-    pub name: String,
-    pub exists: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sid: Option<String>,
-    /// In `BUILTIN\Users` — required for interactive logon rights.
-    pub in_builtin_users: bool,
-    /// In [`SANDBOX_GROUP`].
-    pub in_sandbox_group: bool,
-    /// Winlogon `SpecialAccounts\UserList\<name>` = 0.
-    pub hidden_from_logon: bool,
 }
 
 const WINLOGON_USERLIST: &str =
@@ -148,30 +128,6 @@ pub fn deprovision_account(name: &str) -> Result<()> {
 /// the account is deprovisioned and the logon denials are removed.
 pub fn delete_group() -> Result<()> {
     sam::delete_local_group(SANDBOX_GROUP)
-}
-
-/// Observe each piece of `name`'s provisioned state independently.
-/// Does not require elevation.
-pub fn status(name: &str) -> Result<UserStatus> {
-    let sid = sid::lookup_account_sid(name).ok();
-    let group_sid = sid::lookup_account_sid(SANDBOX_GROUP).ok();
-    let in_builtin_users = sid
-        .as_deref()
-        .map(|s| sam::is_member_of(SID_BUILTIN_USERS, s))
-        .transpose()?
-        .unwrap_or(false);
-    let in_sandbox_group = match (&sid, &group_sid) {
-        (Some(u), Some(g)) => sam::is_member_of(g, u)?,
-        _ => false,
-    };
-    Ok(UserStatus {
-        name: name.into(),
-        exists: sid.is_some(),
-        sid,
-        in_builtin_users,
-        in_sandbox_group,
-        hidden_from_logon: is_logon_ui_hidden(name),
-    })
 }
 
 // ────────────────────── internals ──────────────────────
@@ -420,42 +376,6 @@ fn set_logon_ui_hidden(user: &str, hide: bool) -> Result<()> {
         }
     }
     Ok(())
-}
-
-fn is_logon_ui_hidden(user: &str) -> bool {
-    let sub_w = wstr(WINLOGON_USERLIST);
-    let val_w = wstr(user);
-    let mut hkey = HKEY::default();
-    let r = unsafe {
-        RegOpenKeyExW(
-            HKEY_LOCAL_MACHINE,
-            pcwstr(&sub_w),
-            None,
-            KEY_READ,
-            &mut hkey,
-        )
-    };
-    if r.is_err() {
-        return false;
-    }
-    let mut data = [0u8; 4];
-    let mut cb: u32 = 4;
-    let r = unsafe {
-        RegQueryValueExW(
-            hkey,
-            pcwstr(&val_w),
-            None,
-            None,
-            Some(data.as_mut_ptr()),
-            Some(&mut cb),
-        )
-    };
-    unsafe {
-        let _ = RegCloseKey(hkey);
-    }
-    // Hidden iff the value exists AND is 0 (a value of 1 explicitly
-    // shows the account; absence = default = shown).
-    r != ERROR_FILE_NOT_FOUND && r.is_ok() && cb == 4 && u32::from_ne_bytes(data) == 0
 }
 
 /// The logon-type denials stamped on [`SANDBOX_GROUP`]. Everything

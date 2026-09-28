@@ -172,16 +172,19 @@ struct KeepInput {
 /// Whether the install is complete: the marker at this version, the
 /// account in the group, and its credential readable.
 fn provisioned() -> bool {
-    use crate::{install, user};
+    use crate::{install, sam, sid, user};
     let marker_ok = install::read_setup()
         .ok()
         .flatten()
         .is_some_and(|s| s.marker_version == install::SETUP_VERSION);
-    marker_ok
-        && user::status(user::SANDBOX_ACCOUNT)
-            .map(|st| st.exists && st.in_sandbox_group)
-            .unwrap_or(false)
-        && install::cred_present(user::SANDBOX_ACCOUNT)
+    let in_group = || match (
+        sid::lookup_account_sid(user::SANDBOX_ACCOUNT),
+        sid::lookup_account_sid(user::SANDBOX_GROUP),
+    ) {
+        (Ok(account), Ok(group)) => sam::is_member_of(&group, &account).unwrap_or(false),
+        _ => false,
+    };
+    marker_ok && in_group() && install::cred_present(user::SANDBOX_ACCOUNT)
 }
 
 /// The account's SID, or exit 15 when it is not provisioned.

@@ -166,30 +166,9 @@ pub fn open_db() -> Result<Connection> {
             dir.display()
         )
     })?;
-    // Include the sandbox-group DENY when the install has provisioned
-    // the group. The lookup distinguishes "group genuinely absent"
-    // (install never run → DENY skipped, the real-user-only allow set
-    // still excludes the account) from a transient SAM/LSA failure —
-    // the latter is surfaced rather than silently dropping a security
-    // ACE.
-    let deny_sid = match crate::sid::lookup_account_sid(crate::user::SANDBOX_GROUP) {
-        Ok(s) => Some(s),
-        Err(e) => match crate::sid::sid_account_exists("S-1-5-32-545") {
-            // BUILTIN\Users always maps; if it does, SAM is up
-            // and the sandbox group is genuinely absent.
-            Ok(crate::sid::SidExistence::Mapped) => None,
-            _ => {
-                eprintln!(
-                    "srt-win: WARNING: cannot resolve '{}' to add the \
-                     state-dir DENY ACE ({e:#}); the real-user-only \
-                     allow set still excludes the account, but the \
-                     explicit DENY is omitted for this stamp",
-                    crate::user::SANDBOX_GROUP,
-                );
-                None
-            }
-        },
-    };
+    // The sandbox-group DENY is added when the group resolves; without
+    // it the real-user-only allow set still excludes the account.
+    let deny_sid = crate::sid::lookup_account_sid(crate::user::SANDBOX_GROUP).ok();
     if let Err(e) = acl::stamp_dir_inheriting(dir_str, deny_sid.as_deref()) {
         eprintln!(
             "srt-win: WARNING: failed to stamp state-DB dir {} \
