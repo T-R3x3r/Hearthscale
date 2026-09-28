@@ -67,7 +67,7 @@ import {
   TurnFoldRow,
   WorkingRow,
 } from './TurnRows.js';
-import { workEntriesOf, type MediaItem, type WorkEntry } from './work.js';
+import { callsUnder, mediaOf, workEntriesOf, type MediaItem, type WorkEntry } from './work.js';
 
 export type { AssetUrl, ChatRecord, ChatRecords, ChatSource, ViewHost } from './source.js';
 
@@ -450,7 +450,8 @@ export function Chat(props: ChatProps) {
   const turnMedia = useMemo(() => {
     const out = new Map<string, MediaItem[]>();
     for (const entry of work.values()) {
-      if (entry.media.length) out.set(entry.turn, [...(out.get(entry.turn) ?? []), ...entry.media]);
+      const items = mediaOf(entry);
+      if (items.length) out.set(entry.turn, [...(out.get(entry.turn) ?? []), ...items]);
     }
     return out;
   }, [work]);
@@ -497,6 +498,7 @@ export function Chat(props: ChatProps) {
     const linksFor = (turn: string): MarkdownLinks => {
       const files = [...work.values()]
         .filter((w) => w.turn === turn)
+        .flatMap(callsUnder)
         .flatMap((w) =>
           w.content.flatMap((part) =>
             part.kind === 'asset'

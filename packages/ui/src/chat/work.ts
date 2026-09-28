@@ -297,6 +297,11 @@ export function workEntriesOf(path: Entry[], all: Entry[], live: WorkLive): Map<
   return out;
 }
 
+/** A call and every call made under it, in the order they were made. */
+export function callsUnder(entry: WorkEntry): WorkEntry[] {
+  return [entry, ...entry.nested.flatMap(callsUnder)];
+}
+
 /** The files a call and every call made under it changed, each once. */
 export function changedOf(entry: WorkEntry): string[] {
   const out = new Set<string>();
