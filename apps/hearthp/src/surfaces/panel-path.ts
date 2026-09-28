@@ -10,7 +10,7 @@ import { Refusal } from '../authority/principals.ts';
 import { isInsideAny } from '../tools/paths.ts';
 
 /** The refusal of a path in the deny-read set, as a panel shows it. */
-export const DENY_READ_WORDS =
+const DENY_READ_WORDS =
   'This path holds credentials or another program’s secrets, so it is not opened.';
 
 /** The path a panel read names in the query `name`, resolved; refused
