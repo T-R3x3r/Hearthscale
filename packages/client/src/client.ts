@@ -16,7 +16,6 @@ import type {
   Asset,
   AttachedHello,
   AuthorityEntry,
-  Budget,
   CompactResult,
   CapabilityEntry,
   ComposerTarget,
@@ -103,8 +102,6 @@ export interface Client {
       project?: string;
       title?: string;
       message?: { parts: UserPart[] };
-      /** Narrows the manifest's budget for this session. */
-      budget?: Budget;
     }): Promise<Session>;
     list(options?: {
       app?: string;
@@ -112,7 +109,7 @@ export interface Client {
       spawnedBy?: string | null;
     }): Promise<Session[]>;
     get(id: string): Promise<Session>;
-    entries(id: string, options?: { path?: 'leaf'; after?: number }): Promise<Entry[]>;
+    entries(id: string, options?: { path?: 'leaf' }): Promise<Entry[]>;
     post(
       id: string,
       event: SessionEvent,
@@ -207,7 +204,6 @@ export interface Client {
   capabilities: {
     /** The catalogue as one app sees it. */
     list(app: string): Promise<CapabilityEntry[]>;
-    search(app: string, query: string): Promise<string>;
     /** A call outside any turn, with the app as the caller. */
     call(
       app: string,
@@ -453,7 +449,7 @@ export function connect(
         ),
       get: (id) => call('GET', `/sessions/${id}`),
       entries: async (id, options = {}) => {
-        const path = `/sessions/${id}/entries${query({ path: options.path, after: options.after })}`;
+        const path = `/sessions/${id}/entries${query({ path: options.path })}`;
         const answer = await transport.request('GET', path);
         checkAnswer(answer, path);
         return answer.text
@@ -571,8 +567,6 @@ export function connect(
     },
     capabilities: {
       list: (app) => call('GET', `/capabilities${query({ app })}`),
-      search: async (app, q) =>
-        (await call<{ answer: string }>('GET', `/capabilities${query({ app, q })}`)).answer,
       call: (app, name, input) => call('POST', `/capabilities/${app}/${name}/call`, { input }),
     },
     market: {

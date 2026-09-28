@@ -43,6 +43,12 @@ const client = connect({ url, token: registered.token });
 
 Every method answers the route's JSON or throws a `ClientError` with the daemon's error code, message and status.
 
+## Start a conversation, call a tool
+
+`client.sessions.create({ app, agent, project, title, message })` starts a conversation of an app, on one of its [named agents](/docs/developers/apps/agent#named-agents) when `agent` names one, and runs the first turn when `message` is given. The agent's budget from the manifest applies.
+
+`client.capabilities.call(app, name, input)` runs a tool from the bus outside any conversation, with `app` as the caller and at that app's permission level: `name` is the tool as that app's agent finds it, such as `lookup_find_word`, and the answer is the tool's content and structured result.
+
 ## What a page gets instead
 
 An app's page never holds a surface token. It receives the realm's client, a narrower bridge served by the desktop; see [the realm bridge](/docs/developers/reference/bridge).

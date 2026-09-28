@@ -104,7 +104,7 @@ People pick a skill themselves with `/` in the composer. The menu lists the comp
 
 ## Budget
 
-`budget` bounds a conversation and the helper conversations it starts: `tokens`, the most they may spend together, and `rounds`, the most requests to the model. The turn that reaches the budget stops and says so. The app's own page may narrow the budget of a conversation it starts, never widen it. A conversation another app starts runs under this budget.
+`budget` bounds a conversation and the helper conversations it starts: `tokens`, the most they may spend together, and `rounds`, the most requests to the model. The turn that reaches the budget stops and says so. A conversation another app starts runs under this budget.
 
 ## Result {#result}
 

@@ -693,12 +693,22 @@ test('max_tokens is the sampling limit or the reserved reply on a local card, an
 });
 
 test('a round budget and a token budget end the turn with budget.reached before the request that would cross them', async () => {
-  const ws = join(daemon.dataRoot, 'workspace', 'tools');
-  await mkdir(join(ws, 'pair'), { recursive: true });
-  await writeFile(join(ws, 'pair', 'a.txt'), 'alpha\n');
+  /** A session of an app like `tools` whose agent declares the budget,
+   *  with a file to read in its workspace. */
+  const capped = async (id: string, budget: { tokens?: number; rounds?: number }) => {
+    await appWith(
+      daemon,
+      { id, agent: { ...TOOLS_AGENT, budget } },
+      { 'prompt.md': 'You use tools.' },
+    );
+    const ws = join(daemon.dataRoot, 'workspace', id);
+    await mkdir(join(ws, 'pair'), { recursive: true });
+    await writeFile(join(ws, 'pair', 'a.txt'), 'alpha\n');
+    return session(id);
+  };
   const readA = { name: 'read', arguments: { root: 'workspace', path: 'pair/a.txt' } };
 
-  const r = await session('tools', { budget: { rounds: 1 } });
+  const r = await capped('rounds-one', { rounds: 1 });
   model.queue({ toolCalls: [readA] });
   const rounds = await turn(r.id, 'Spend one round.');
   const reached = only(rounds, 'budget.reached');
@@ -721,7 +731,7 @@ test('a round budget and a token budget end the turn with budget.reached before 
   const probe = await session('tools');
   const view = await client().sessions.harness(probe.id);
   const limit = view.estimate.prompt + view.estimate.reserve + 200;
-  const k = await session('tools', { budget: { tokens: limit } });
+  const k = await capped('tokens-some', { tokens: limit });
   model.queue({ toolCalls: [readA], usage: { prompt: 3_000, completion: 10 } });
   const tokens = await turn(k.id, 'Spend the tokens.');
   assert.equal(only(tokens, 'budget.reached').what, 'tokens');
@@ -733,7 +743,7 @@ test('a round budget and a token budget end the turn with budget.reached before 
     reserved: 0,
   });
 
-  const z = await session('tools', { budget: { tokens: 100 } });
+  const z = await capped('tokens-none', { tokens: 100 });
   const none = await turn(z.id, 'No room at all.');
   assert.deepEqual(types(none).slice(2), [
     'user.message',
@@ -744,50 +754,6 @@ test('a round budget and a token budget end the turn with budget.reached before 
   ]);
   assert.equal(only(none, 'budget.reached').parent, only(none, 'user.message').id);
   assert.equal(requestsWith(model, 'No room at all.').length, 0);
-});
-
-test('user.budget sets and lifts the limits of a session', async () => {
-  const s = await session('plain', { budget: { tokens: 100 } });
-  const mark = await rec.sync();
-  assert.deepEqual(await client().sessions.post(s.id, { type: 'user.budget', rounds: 5 }), {
-    budget: { tokens: 100, rounds: 5 },
-  } as never);
-  const entry = (await client().sessions.entries(s.id)).at(-1)!;
-  assert.equal(entry.type, 'session.budget');
-  assert.deepEqual(
-    entry.type === 'session.budget' && { tokens: entry.tokens, rounds: entry.rounds },
-    {
-      tokens: 100,
-      rounds: 5,
-    },
-  );
-  await rec.waitFor((e) => e.type === 'session.changed' && e.session === s.id, mark);
-  assert.deepEqual(kinds(rec.about(s.id, mark)), ['entry:session.budget', 'session.changed']);
-  assert.deepEqual(await client().sessions.post(s.id, { type: 'user.budget', tokens: null }), {
-    budget: { rounds: 5 },
-  } as never);
-  assert.deepEqual((await client().sessions.get(s.id)).budget, { rounds: 5 });
-  model.queue({ text: 'Room again.' });
-  const entries = await turn(s.id, 'Run now that tokens are free.');
-  assert.equal(only(entries, 'turn.finished').stopReason, 'end_turn');
-  await refused(
-    client().sessions.post(s.id, { type: 'user.budget', rounds: 0 }),
-    400,
-    'invalid',
-    'rounds is a whole number above zero',
-  );
-  await refused(
-    client().sessions.post(s.id, { type: 'user.budget', tokens: 'many' } as never),
-    400,
-    'invalid',
-    'tokens is a whole number above zero',
-  );
-  await refused(
-    client().sessions.post(s.id, { type: 'user.nothing' } as never),
-    400,
-    'invalid',
-    'the event is user.message, user.interrupt or user.budget',
-  );
 });
 
 test('a message posted while a turn runs is queued and lands as a steer before the next request', async () => {
@@ -862,6 +828,12 @@ test('an interrupt ends the stream at once, keeps the streamed text and records 
     400,
     'invalid',
     'nothing is running',
+  );
+  await refused(
+    client().sessions.post(s.id, { type: 'user.nothing' } as never),
+    400,
+    'invalid',
+    'the event is user.message or user.interrupt',
   );
   model.queue({ text: 'Continuing.' });
   await turn(s.id, 'Go on after the interrupt.');

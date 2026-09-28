@@ -9,7 +9,6 @@ import { stream } from 'hono/streaming';
 import { basename, isAbsolute, relative, resolve, sep } from 'node:path';
 import { stat } from 'node:fs/promises';
 import type {
-  Budget,
   Entry,
   PrincipalRef,
   Session,
@@ -104,32 +103,6 @@ function checkParts(value: unknown, session: string, assets: AssetStore): UserPa
     throw new Refusal('invalid', 'the message has no text, no attachment, no file and no skill');
   }
   return parts;
-}
-
-/** The budget a body asks for, against the one in force: a whole number
- *  above zero per field, null lifts a cap where lifting is allowed, and a
- *  realm may only lower. `lift` allows null on a person's own change. */
-function checkBudget(value: unknown, current: Budget, realm: boolean, lift = false): Budget {
-  if (value === undefined) return current;
-  if (!value || typeof value !== 'object') throw new Refusal('invalid', 'budget is an object');
-  const asked = value as { tokens?: unknown; rounds?: unknown };
-  const next: Budget = { ...current };
-  for (const field of ['tokens', 'rounds'] as const) {
-    const v = asked[field];
-    if (v === undefined) continue;
-    if (v === null) {
-      if (realm || !lift) throw new Refusal('invalid', `${field} cannot be lifted here`);
-      delete next[field];
-      continue;
-    }
-    if (typeof v !== 'number' || !Number.isInteger(v) || v <= 0)
-      throw new Refusal('invalid', `${field} is a whole number above zero`);
-    const limit = current[field];
-    if (realm && (limit === undefined || v > limit))
-      throw new Refusal('invalid', `a realm may only lower ${field}`);
-    next[field] = v;
-  }
-  return next;
 }
 
 export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: Variables }> {
@@ -263,7 +236,6 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
       agent?: unknown;
       title?: unknown;
       message?: unknown;
-      budget?: unknown;
       project?: unknown;
     };
     if (typeof body.app !== 'string' || !body.app) throw new Refusal('invalid', 'app is required');
@@ -277,14 +249,11 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     if (typeof agent === 'string') throw new Refusal('refused', agent);
     const by = c.get('caller').principal;
     const origin = c.get('caller').scope === 'realm' ? 'realm' : 'user';
-    // A budget in the body narrows the manifest's; a realm may not widen
-    // it, and a manifest with no limit gives a realm none to set.
-    const budget = checkBudget(body.budget, agent.agent.budget ?? {}, origin === 'realm');
     const id = await store.create({
       app: body.app,
       appVersion: agent.version,
       agent: agentKey,
-      budget,
+      budget: agent.agent.budget ?? {},
       ...(project && { project }),
       by,
       origin,
@@ -341,8 +310,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
   app.get('/:id', (c) => c.json(present(own(c, c.req.param('id')))));
 
   // The transcript, one JSON entry per line: a bounded response whatever
-  // the session's size. `?path=leaf` narrows to the current branch and
-  // `?after=<seq>` to the increment a client is missing.
+  // the session's size. `?path=leaf` narrows to the current branch.
   app.get('/:id/entries', async (c) => {
     const id = c.req.param('id');
     own(c, id);
@@ -351,11 +319,9 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     const entries =
       c.req.query('path') === 'leaf' ? await store.leafPath(id) : await store.entries(id);
     if (!entries) throw new Refusal('not-found', 'no such session');
-    const after = Number(c.req.query('after'));
-    const chosen = Number.isFinite(after) ? entries.filter((e) => e.seq > after) : entries;
     c.header('content-type', 'application/x-ndjson');
     return stream(c, async (body) => {
-      for (const entry of chosen) await body.write(`${JSON.stringify(entry)}\n`);
+      for (const entry of entries) await body.write(`${JSON.stringify(entry)}\n`);
     });
   });
 
@@ -400,19 +366,8 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
       }
       return c.json({ interrupted: true });
     }
-    if (event.type === 'user.budget') {
-      const next = checkBudget(
-        { tokens: event.tokens, rounds: event.rounds },
-        summary.budget,
-        origin === 'realm',
-        true,
-      );
-      emitEntry(await store.append(id, { type: 'session.budget', ...next }, { by, origin }));
-      bus.emit({ type: 'session.changed', session: id });
-      return c.json({ budget: next });
-    }
     if (event.type !== 'user.message')
-      throw new Refusal('invalid', 'the event is user.message, user.interrupt or user.budget');
+      throw new Refusal('invalid', 'the event is user.message or user.interrupt');
     const parts = checkParts(event.parts, id, options.assets);
     await checkNamed(id, parts);
     const agent = apps.agentOf(summary.app, summary.agent);
@@ -424,19 +379,6 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
       const leaf = await store.leaf(id);
       if (event.expectedLeaf !== undefined && event.expectedLeaf !== leaf) {
         return c.json({ error: 'stale-leaf', message: 'the branch moved', leaf }, 409);
-      }
-      if (typeof event.model === 'string') {
-        if (!models.card(event.model))
-          throw new Refusal('invalid', `no model "${event.model}" in the catalogue`);
-        if (summary.model !== event.model) {
-          emitEntry(
-            await store.append(
-              id,
-              { type: 'session.settings', model: event.model },
-              { by, origin },
-            ),
-          );
-        }
       }
     }
     const outcome = await turns.post(id, { parts, by, origin });

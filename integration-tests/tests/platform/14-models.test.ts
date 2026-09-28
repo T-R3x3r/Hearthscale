@@ -891,10 +891,10 @@ describe('the catalogue, roles and app cards', () => {
       'Reply from model-b.',
     );
 
+    await daemon.client.sessions.patch(second.id, { model: 'local-fake/model-a' });
     await daemon.client.sessions.post(second.id, {
       type: 'user.message',
       parts: say('on the conversation model').parts,
-      model: 'local-fake/model-a',
     });
     await finished(second.id, 2);
     assert.equal(requestWith(local, 'on the conversation model')?.model, 'model-a');

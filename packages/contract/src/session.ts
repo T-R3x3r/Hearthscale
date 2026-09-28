@@ -1420,8 +1420,6 @@ export function isTreeEntry(entry: Entry): entry is Entry & { parent: string | n
 export interface UserMessageEvent {
   type: 'user.message';
   parts: UserPart[];
-  /** The card this and later turns use. */
-  model?: string;
   /** The leaf the client believes is current; a mismatch answers
    *  `stale-leaf` with the real one. */
   expectedLeaf?: string | null;
@@ -1432,12 +1430,4 @@ export interface UserInterruptEvent {
   type: 'user.interrupt';
 }
 
-/** New limits for the session; usage already spent stays. A field that
- *  is null lifts the cap, one that is absent keeps the limit. */
-export interface UserBudgetEvent {
-  type: 'user.budget';
-  tokens?: number | null;
-  rounds?: number | null;
-}
-
-export type SessionEvent = UserMessageEvent | UserInterruptEvent | UserBudgetEvent;
+export type SessionEvent = UserMessageEvent | UserInterruptEvent;

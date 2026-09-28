@@ -1,9 +1,9 @@
 /**
  * Sessions through the session API: create with and without a first
- * message, under a title, a budget, a project and a named agent; the list
- * and its filters; get; patch and its refusals; delete and delete-all with
- * the files and assets they remove; the entries of the leaf path and after
- * a sequence number; moving the leaf and the stale-leaf answer; fork; the
+ * message, under a title, a project and a named agent, with the budget its
+ * agent declares; the list and its filters; get; patch and its refusals;
+ * delete and delete-all with the files and assets they remove; the entries
+ * of the leaf path; moving the leaf and the stale-leaf answer; fork; the
  * harness view against what the model receives; attached folders and
  * files; the events each change emits; and the refusals for sessions and
  * apps that do not exist.
@@ -84,6 +84,19 @@ before(async () => {
       },
     },
     { 'prompt.md': 'You are the other agent.' },
+  );
+  await appWith(
+    daemon,
+    {
+      id: 'capped',
+      agent: {
+        name: 'Capped agent',
+        model: { kind: 'chat' },
+        prompt: ['prompt.md'],
+        budget: { tokens: 50_000, rounds: 7 },
+      },
+    },
+    { 'prompt.md': 'You are the capped agent.' },
   );
   workspace = join(daemon.dataRoot, 'workspace', 'notes');
 });
@@ -214,30 +227,22 @@ test('a first message in the create body is logged and starts a turn at once', a
   }
 });
 
-test('create files a session under a title, a budget and a project', async () => {
+test('create files a session under a title and a project, with the budget its agent declares', async () => {
   const project = await client().projects.create('notes', 'Launch');
   assert.equal(project.folder, join(workspace, 'Launch'));
   const mark = await rec.sync();
   const s = await client().sessions.create({
     app: 'notes',
     title: '  Launch plan  ',
-    budget: { tokens: 50_000, rounds: 7 },
     project: project.id,
   });
   assert.equal(s.title, 'Launch plan');
   assert.equal(s.project, project.id);
-  assert.deepEqual(s.budget, { tokens: 50_000, rounds: 7 });
+  assert.deepEqual(s.budget, {});
   const entries = await client().sessions.entries(s.id);
-  assert.deepEqual(types(entries), ['session.created', 'session.budget', 'session.title']);
-  const [created, budget, title] = entries as [
-    EntryOf<'session.created'>,
-    EntryOf<'session.budget'>,
-    EntryOf<'session.title'>,
-  ];
+  assert.deepEqual(types(entries), ['session.created', 'session.title']);
+  const [created, title] = entries as [EntryOf<'session.created'>, EntryOf<'session.title'>];
   assert.equal(created.project, project.id);
-  assert.equal(budget.tokens, 50_000);
-  assert.equal(budget.rounds, 7);
-  assert.deepEqual(budget.by, { kind: 'surface', id: daemon.surfaceId });
   assert.equal(title.title, 'Launch plan');
   assert.deepEqual(title.by, { kind: 'surface', id: daemon.surfaceId });
   assert.equal(title.origin, 'user');
@@ -250,6 +255,15 @@ test('create files a session under a title, a budget and a project', async () =>
   );
   const long = await client().sessions.create({ app: 'notes', title: 'x'.repeat(250) });
   assert.equal(long.title, 'x'.repeat(200));
+
+  const capped = await client().sessions.create({ app: 'capped' });
+  assert.deepEqual(capped.budget, { tokens: 50_000, rounds: 7 });
+  const cappedEntries = await client().sessions.entries(capped.id);
+  assert.deepEqual(types(cappedEntries), ['session.created', 'session.budget']);
+  const budget = cappedEntries[1] as EntryOf<'session.budget'>;
+  assert.equal(budget.tokens, 50_000);
+  assert.equal(budget.rounds, 7);
+  assert.deepEqual(budget.by, { kind: 'surface', id: daemon.surfaceId });
 });
 
 test('create runs a named agent of an app that declares agents', async () => {
@@ -276,7 +290,7 @@ test('create runs a named agent of an app that declares agents', async () => {
   assert.equal(request.tools, undefined, 'the reviewer names no tools');
 });
 
-test('create refuses a missing or unknown app, agent, project or budget with its code', async () => {
+test('create refuses a missing or unknown app, agent or project with its code', async () => {
   const sessions = client().sessions;
   const other = await client().projects.create('other', 'Elsewhere');
   await refused(sessions.create({} as never), 400, 'invalid', 'app is required');
@@ -310,30 +324,6 @@ test('create refuses a missing or unknown app, agent, project or budget with its
     404,
     'not-found',
     'no such project in this app',
-  );
-  await refused(
-    sessions.create({ app: 'notes', budget: { rounds: 0 } }),
-    400,
-    'invalid',
-    'rounds is a whole number above zero',
-  );
-  await refused(
-    sessions.create({ app: 'notes', budget: { tokens: 1.5 } }),
-    400,
-    'invalid',
-    'tokens is a whole number above zero',
-  );
-  await refused(
-    sessions.create({ app: 'notes', budget: { tokens: null } as never }),
-    400,
-    'invalid',
-    'tokens cannot be lifted here',
-  );
-  await refused(
-    sessions.create({ app: 'notes', budget: 5 as never }),
-    400,
-    'invalid',
-    'budget is an object',
   );
 });
 
@@ -685,16 +675,6 @@ test('entries narrow to the leaf path and to what follows a sequence number', as
     );
   }
   assert.ok(!leafPath.some((e) => e.id === u2!.id), 'the other branch is not on the path');
-  const cut = u2!.seq;
-  assert.deepEqual(
-    await client().sessions.entries(s.id, { after: cut }),
-    full.filter((e) => e.seq > cut),
-  );
-  assert.deepEqual(
-    (await client().sessions.entries(s.id, { path: 'leaf', after: a1!.seq })).map((e) => e.id),
-    [u3.id, a3.id],
-  );
-  assert.deepEqual(await client().sessions.entries(s.id, { after: full.at(-1)!.seq }), []);
 });
 
 test('the leaf moves to an entry, a stale expected leaf is refused with the real one, and the next message continues there', async () => {
