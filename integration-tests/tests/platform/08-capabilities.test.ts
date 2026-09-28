@@ -18,10 +18,10 @@ import type { ScriptedModel } from '../../lib/model.ts';
 import { chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
 import { HttpMcpServer } from '../../lib/mcp.ts';
 import { CatalogueServer, packageEntry, type Packed } from '../../lib/market.ts';
-import { BRIDGE, lastUserOf, nextTurn, runSession, textOf, until } from '../../lib/extensions.ts';
+import { BRIDGE, nextTurn, runSession, textOf, until } from '../../lib/extensions.ts';
 import { openAsk } from '../../lib/consent.ts';
 import { ofType, refused } from '../../lib/sessions.ts';
-import { isRefusal, systemOf } from '../../lib/workspace.ts';
+import { isRefusal, lastUser, systemOf } from '../../lib/workspace.ts';
 import type { CapabilityEntry, Entry } from '../../../packages/contract/src/index.ts';
 
 let daemon: Daemon;
@@ -759,10 +759,10 @@ test('the next turn tells the model that a provider switched on can be called no
   await nextTurn(daemon, model, session, 'After the desk is on.', [{ text: 'two' }]);
   const second = model.turnRequests.at(-1)!;
   assert.ok(
-    lastUserOf(second).includes(
+    lastUser(second).includes(
       'Lookup desk is now enabled: lookup_find_word(word: string), lookup_save_word(word: string, meaning: string)',
     ),
-    lastUserOf(second),
+    lastUser(second),
   );
   assert.ok(systemOf(second).includes(FIND_DECLARATION));
 });
@@ -921,10 +921,10 @@ test('a call that no longer fits a changed tool is refused with its definition a
     assert.equal(retry?.isError, false);
     assert.equal(textOf(retry!.content), 'y: a word in the glossary');
     assert.ok(
-      lastUserOf(model.turnRequests.at(-3)!).includes(
+      lastUser(model.turnRequests.at(-3)!).includes(
         'The tools you can find through the bridge changed since your previous turn.',
       ),
-      lastUserOf(model.turnRequests.at(-3)!),
+      lastUser(model.turnRequests.at(-3)!),
     );
   } finally {
     await writeFile(join(lookupDir, 'app.json'), original);

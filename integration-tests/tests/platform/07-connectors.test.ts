@@ -28,7 +28,6 @@ import {
   BRIDGE,
   dataFile,
   keychainValue,
-  lastUserOf,
   localLog,
   nextTurn,
   runSession,
@@ -37,7 +36,7 @@ import {
 } from '../../lib/extensions.ts';
 import { openAsk } from '../../lib/consent.ts';
 import { ofType, refused } from '../../lib/sessions.ts';
-import { isRefusal, systemOf } from '../../lib/workspace.ts';
+import { isRefusal, lastUser, systemOf } from '../../lib/workspace.ts';
 import { authoritySince } from '../../lib/attach.ts';
 import type {
   AuthorityEntry,
@@ -648,18 +647,18 @@ test('the model is offered what is attached: the listing in its prompt, and a tu
     secondSystem,
   );
   assert.ok(
-    lastUserOf(second).includes(
+    lastUser(second).includes(
       `Echo server can no longer be called: ${ECHO_TOOLS.map((t) => `echo_${t}`).join(', ')}`,
     ),
-    lastUserOf(second),
+    lastUser(second),
   );
 
   await daemon.client.connectors.attach('echo', 'alpha');
   await nextTurn(daemon, model, session.id, 'Third turn.', [{ text: 'three' }]);
   const third = model.turnRequests.at(-1)!;
   assert.ok(
-    lastUserOf(third).includes(`Echo server is now attached: ${ECHO_SIGNATURES.join(', ')}`),
-    lastUserOf(third),
+    lastUser(third).includes(`Echo server is now attached: ${ECHO_SIGNATURES.join(', ')}`),
+    lastUser(third),
   );
   assert.ok(systemOf(third).includes(ECHO_DECLARATION));
 });

@@ -60,11 +60,16 @@ async function markShows(page: Page, level: PermissionLevel): Promise<void> {
   );
 }
 
-/** The newest level act in the authority log. */
-async function lastLevelAct(): Promise<AuthorityEntry & { type: 'level.set' }> {
-  const entry = (await authoritySince(daemon, 0)).filter((e) => e.type === 'level.set').at(-1);
-  assert.ok(entry && entry.type === 'level.set', 'a level act is logged');
-  return entry;
+/** The newest level act in the authority log, once it is the act that set
+ *  `level`: the daemon records the act after the level takes effect. */
+async function levelAct(
+  page: Page,
+  level: PermissionLevel,
+): Promise<AuthorityEntry & { type: 'level.set' }> {
+  return until(page, `the authority log to record ${LABELS[level]}`, async () => {
+    const entry = (await authoritySince(daemon, 0)).filter((e) => e.type === 'level.set').at(-1);
+    return entry?.type === 'level.set' && entry.level === level ? entry : null;
+  });
 }
 
 test('the composer shows the level in force and offers the three levels only', async () => {
@@ -121,9 +126,8 @@ test('a pick in the composer becomes the app’s own level in the daemon', async
   const levels = await daemon.client.levels.get();
   assert.equal(levels.global, 'manual', 'the global level is untouched');
   await markShows(page, 'skip');
-  const act = await lastLevelAct();
+  const act = await levelAct(page, 'skip');
   assert.equal(act.app, 'coder');
-  assert.equal(act.level, 'skip');
   assert.equal(act.label, 'Full access');
   assert.deepEqual(act.by, { kind: 'surface', id: clientSurface }, 'the client set it');
 
@@ -186,9 +190,8 @@ test('Settings → Permissions sets the global level', async () => {
   await until(page, 'the daemon to report the global Full access', async () =>
     (await daemon.client.levels.get()).global === 'skip' ? true : null,
   );
-  const act = await lastLevelAct();
+  const act = await levelAct(page, 'skip');
   assert.equal(act.app, undefined);
-  assert.equal(act.level, 'skip');
   await until(page, 'the row to show Full access', async () =>
     (await row.locator('.hs-level-control').innerText()).trim() === 'Full access' ? true : null,
   );
@@ -235,7 +238,8 @@ test('the app’s page offers Bypass all permissions behind its warning', async 
   await until(page, 'the daemon to report the bypass', async () =>
     (await daemon.client.levels.get()).apps.coder === 'bypass' ? true : null,
   );
-  const act = await lastLevelAct();
+  const act = await levelAct(page, 'bypass');
+  assert.equal(act.app, 'coder');
   assert.equal(act.label, 'Bypass all permissions');
   assert.deepEqual(act.by, { kind: 'surface', id: clientSurface });
   await until(page, 'the row to say the app has its own level', async () =>

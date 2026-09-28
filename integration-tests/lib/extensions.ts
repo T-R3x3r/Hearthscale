@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import type { Content, Entry, Session, UserPart } from '../../packages/contract/src/index.ts';
 import type { Daemon } from './daemon.ts';
 import { keyring, platformService } from './daemon.ts';
-import type { ChatRequest, Reply, ScriptedModel } from './model.ts';
+import type { Reply, ScriptedModel } from './model.ts';
 
 /** The two tools an agent finds and calls the capability bus's tools with. */
 export const BRIDGE = ['tool_search', 'tool_call'];
@@ -39,12 +39,6 @@ export function textOf(content: Content[]): string {
     .filter((c) => c.kind === 'text')
     .map((c) => (c as { text: string }).text)
     .join('\n');
-}
-
-/** The newest user message of a request, as text. */
-export function lastUserOf(request: ChatRequest): string {
-  const user = request.messages.filter((m) => m.role === 'user').at(-1);
-  return typeof user?.content === 'string' ? user.content : JSON.stringify(user?.content);
 }
 
 function message(text: string): { parts: UserPart[] } {
