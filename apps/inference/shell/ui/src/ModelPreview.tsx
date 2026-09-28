@@ -312,19 +312,21 @@ export function ModelPreview({
             : speech
               ? 'speech'
               : 'transcription';
-        let request: RenderRequest | null = null;
+        let request: RenderRequest;
         if (kind === 'image') request = { kind, model: model.id, input: { prompt: input } };
-        if (kind === 'speech') request = { kind, model: model.id, input: { text: input } };
-        if (kind === 'transcription') {
+        else if (kind === 'music')
+          request = { kind, model: model.id, input: { prompt: instructions, lyrics: input } };
+        else if (kind === 'speech') request = { kind, model: model.id, input: { text: input } };
+        else {
           if (!file) throw new Error('Choose a WAV audio file.');
           const data = await readDataUrl(file, active.signal);
           request = { kind, model: model.id, input: { audio: data.slice(data.indexOf(',') + 1) } };
         }
         const started = await readJson<RenderAccepted>(
-          await call(request ? '/control/renders' : '/local/preview/music', {
+          await call('/control/renders', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(request ?? { model: model.id, lyrics: input, instructions }),
+            body: JSON.stringify(request),
           }),
         );
         job.current = started.jobId;
