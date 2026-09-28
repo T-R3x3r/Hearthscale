@@ -21,7 +21,7 @@ List a namespace in `uses` before you call its part of `ctx`; a namespace you do
 | `readers`         | `ctx.readers`: read file formats for every app's `read` tool.                                                                                 |
 | `surface`         | `ctx.surface`: drive a browser tab in the conversation's window from a tool body; see [Surface commands](/docs/developers/reference/surface). |
 
-`ctx.assets`, `ctx.store`, `ctx.events`, `ctx.models`, `ctx.jobs`, `ctx.apps` and `ctx.ask` need no entry. `ctx.net` follows the environment's `network`.
+`ctx.assets`, `ctx.store`, `ctx.events`, `ctx.models`, `ctx.jobs`, `ctx.apps` and `ctx.ask` need no entry, except `ctx.assets.import`, which reads a mount and needs `roots`. `ctx.net` follows the environment's `network`.
 
 ## Declare hosts
 

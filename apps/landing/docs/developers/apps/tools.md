@@ -42,7 +42,7 @@ A tool that declares it answers one object that matches it, and an answer that d
 
 ## Declare effects honestly
 
-`mutating` says whether the tool changes anything. `outbound` says whether it sends data off this computer. Both live in the manifest, and the person agrees to them when the app is enabled; the body cannot lower them, and a body that reaches out through `ctx.net` or the browser must belong to a tool declared `outbound`.
+`mutating` says whether the tool changes anything. `outbound` says whether it sends data off this computer. Both live in the manifest, and the person agrees to them when the app is enabled; the body cannot lower them. A body that reaches out through `ctx.net` or the browser must belong to a tool declared `outbound`, and a body that calls `ctx.fs.write`, `edit` or `export`, `ctx.exec.run`, or `ctx.sessions.create` or `send` must belong to a tool declared `mutating`.
 
 They decide when a person is asked. Under the **Supervised** permission level, a tool that neither changes anything nor sends anything runs without a card, and any other tool asks first. **Auto** never asks: it sends a tool that changes something to a review, which runs it or refuses it with a reason the model reads, and runs a tool that only sends data out. **Full access** runs every tool. A tool that sends a message must not call itself a read-only lookup. See [the permission levels](/docs/developers/apps/permissions#levels).
 
@@ -84,12 +84,12 @@ Check the signal before slow work and pass it to APIs that take one. Report real
 
 A body answers text, content, a structured object, or content with more:
 
-| Answer                            | What it means                                                                                                           |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| A string                          | Text for the model.                                                                                                     |
-| `Content[]`                       | Parts: `{ kind: 'text', text }`, `{ kind: 'asset', asset, mediaType, name? }`, `{ kind: 'resource_link', uri, name? }`. |
-| An object                         | The structured result alone. The model reads it as JSON.                                                                |
-| `{ content, structured?, view? }` | Content, the structured result beside it, and the declared view that renders it.                                        |
+| Answer                            | What it means                                                                                                                                                                  |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A string                          | Text for the model.                                                                                                                                                            |
+| `Content[]`                       | Parts: `{ kind: 'text', text }`, `{ kind: 'asset', asset, mediaType, name? }`, `{ kind: 'resource_link', uri, name? }`.                                                        |
+| An object                         | The structured result alone. The model reads it as JSON. An object with an array `content` is read as the next form, so answer such a result as `{ content: [], structured }`. |
+| `{ content, structured?, view? }` | Content, the structured result beside it, and the declared view that renders it.                                                                                               |
 
 A picture or a file goes into the asset store with `ctx.assets.put` and is answered as an asset part, so the transcript shows it and the model can refer to it. Answer data that a view, a program or another app reads as the structured result, and declare its `output`. A part of another kind, or a structured result that is not one object, is refused. The transcript keeps the content readable whether or not a view renders it.
 

@@ -40,7 +40,7 @@ scratch-echo/
 | `icon`                | `icon.svg`, `icon.png` or a file under `assets/`, or `{ light, dark }` with one per colour scheme. Settings shows it beside the name; absent, a plug mark. |
 | `homepage`, `license` | Listing details.                                                                                                                                           |
 
-The entry requires only `@modelcontextprotocol/sdk` and Node's own modules; bundle anything else into it. The Marketplace scan refuses an entry that requires more.
+The entry imports only `@modelcontextprotocol/sdk`, `zod` and Node's own modules; bundle anything else into it. It starts no program of its own, so it never names `child_process`, `npx` or `uvx`. The Marketplace scan refuses an entry that does.
 
 ```javascript title="server.mjs"
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -91,6 +91,6 @@ A repository's `connectors/<id>/` folders are packed and listed with its apps; s
 
 ## If it does not connect
 
-Hearthscale keeps the connector's log: `hearthscale logs <id>` shows what the server wrote to stderr. After three quick failed starts the connector shows **failed**. Hearthscale runs its own copy of a folder, so fix the folder and install it again from **A folder on this computer**, which replaces the copy; for a server address, fix the server and choose **Reconnect**.
+Hearthscale keeps the connector's log: `hearthscale logs` follows the daemon's log, where each line the server wrote to stderr carries `[connector:<id>]`. After three quick failed starts the connector shows **failed**. Hearthscale runs its own copy of a folder, so fix the folder and install it again from **A folder on this computer**, which replaces the copy; for a server address, fix the server and choose **Reconnect**.
 
 If it connects but an app does not use it, check that it is attached on the connector's page and not switched off for that app. A connector switched off for an app stays attached, and the app's agent sees none of its tools until the person switches it on again. A connector whose tools do not fit the model's context window is left out of that turn.

@@ -81,7 +81,7 @@ The scan checks:
 - The manifest's fields, the release tag and the repository's licence.
 - What the backend, the page and a connector's entry import, concealed code and code built at runtime.
 - Network addresses in the code against the declared hosts.
-- A connector's entry, which must require only the MCP SDK and Node.
+- A connector's entry, which may import only the MCP SDK, `zod` and Node's own modules, and never names `child_process`, `npx` or `uvx`.
 - The icon, README and screenshots.
 - A theme's files and stylesheet rules.
 

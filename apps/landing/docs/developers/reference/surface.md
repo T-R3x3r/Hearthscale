@@ -25,16 +25,16 @@ return [{ kind: 'text', text: String(text.result) }];
 
 ## The commands
 
-| Command      | Arguments         | Answer                                                                                                              |
-| ------------ | ----------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `open`       | `{ url }`         | Opens the session's tab on the address, in the background.                                                          |
-| `navigate`   | `{ url }`         | Moves the tab to the address.                                                                                       |
-| `evaluate`   | `{ js, settle? }` | Runs the script in the page and answers its value as `result`, capped. `settle` waits for the page to settle first. |
-| `screenshot` | none              | A picture of the tab, as the asset id in `asset`.                                                                   |
-| `show`       | none              | Brings the tab into the window's right panel for the person.                                                        |
-| `close`      | none              | Closes the session's tab.                                                                                           |
+| Command      | Arguments         | Answer                                                                                                                                                                                                                                 |
+| ------------ | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `open`       | `{ url }`         | Opens the session's tab on the address, in the background.                                                                                                                                                                             |
+| `navigate`   | `{ url }`         | Moves the tab to the address.                                                                                                                                                                                                          |
+| `evaluate`   | `{ js, settle? }` | Runs the script in the page and answers its value as `result`, capped. With `settle`, the command waits after the script for the page to settle, for a script that may navigate; `result` still comes from the page the script ran in. |
+| `screenshot` | none              | A picture of the tab, as the asset id in `asset`.                                                                                                                                                                                      |
+| `show`       | none              | Brings the tab into the window's right panel for the person.                                                                                                                                                                           |
+| `close`      | none              | Closes the session's tab, and answers an empty object.                                                                                                                                                                                 |
 
-Every answer carries `url` and `title`: the page's address and title after the command.
+Every other answer carries `url` and `title`: the page's address and title after the command.
 
 ## Consent
 
