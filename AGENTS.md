@@ -129,8 +129,8 @@ in an open area, surface it for a human decision instead of guessing.
 ```
 apps/
   desktop/     The Electron client. It attaches to a running platform through
-               the discovery file, otherwise starts it in-process. One realm
-               (a `<webview>` guest) per app draws that app's UI.
+               the discovery file, otherwise starts it as a child process.
+               One realm (a `<webview>` guest) per app draws that app's UI.
   hearthp/     The `hearthp` daemon and the `hearthscale` CLI, one bundle
                with one entry: `serve` runs the daemon, and every other
                command is a client of it except `sandbox`, `fsck`, `logs`,
@@ -158,10 +158,15 @@ packages/
   client/      @hearthscale/client — the typed client of the session API
                for the desktop, the CLI and any surface.
   db/          The Drizzle/Postgres layer behind apps/api.
+  app/         @hearthscale/app — the types an app's backend and page import.
+integration-tests/
+               Tests of the daemon and the desktop client against this
+               checkout's built programs; its own npm project.
 tools/         Person-run scripts: release/ (the version stamp, the resources
-               staging, the Windows package, the mock update server, a local
-               release rehearsal) and mock-engine.mjs (a stand-in
-               OpenAI-compatible endpoint for the compaction failure paths).
+               link and staging, the catalogue staging, the Windows package,
+               the mock update server, a local release rehearsal) and
+               mock-engine.mjs (a stand-in OpenAI-compatible endpoint for the
+               compaction failure paths).
 docs/          BACKLOG.md, the one list of what is not built.
 web/brand/     Brand assets and the scripts that regenerate them.
 infra/caddy/   The public router container for the site and the api.
