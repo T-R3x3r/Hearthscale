@@ -238,6 +238,9 @@ export class AccountClient {
       if (body?.status !== 'linked' || !body.deviceToken) continue;
       const record: DeviceRecord = { token: body.deviceToken, api };
       this.options.secrets.set(ITEM, JSON.stringify(record));
+      // The flow ends with the stored token, so the state never reads as
+      // linked and linking at once.
+      this.flow = null;
       // The label is what the person saw, resolved from the read the new
       // token already authorizes; the origin is the most specific true
       // name left when that read fails.
@@ -247,7 +250,6 @@ export class AccountClient {
         { kind: 'core' },
         { type: 'account.linked', api, endpointId: endpointIdOf(secret), label },
       );
-      this.flow = null;
       await log.write('account', 'info', `linked to ${api} as ${label}`);
       return;
     }
