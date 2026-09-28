@@ -127,7 +127,7 @@ desktop client's Appearance page:
 
 ```text
 <shared>/themes/<folder>/
-  manifest.json     id, name, version, description   required
+  manifest.json     id, name, version, description required
   theme.css         the shape sheet                optional
   light.css         the light colours              optional
   dark.css          the dark colours               optional
