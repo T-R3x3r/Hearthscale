@@ -5,7 +5,7 @@
  */
 import { stat } from 'node:fs/promises';
 import { Hono } from 'hono';
-import { Refusal, ownApp, scoped, type Variables } from '../authority/principals.ts';
+import { Refusal, ownApp, refusing, scoped, type Variables } from '../authority/principals.ts';
 import type { AssetStore } from '../session/assets.ts';
 import type { SessionStore } from '../session/store/store.ts';
 import type { TurnRunner } from '../session/turn.ts';
@@ -47,12 +47,10 @@ export function assetRoutes(options: AssetRoutesOptions): Hono<{ Variables: Vari
     if (length > UPLOAD_MAX) throw new Refusal('invalid', 'an upload carries at most 256 MB');
     const bytes = new Uint8Array(await c.req.arrayBuffer());
     if (bytes.byteLength === 0) throw new Refusal('invalid', 'the upload is empty');
-    try {
-      const asset = await assets.publish(bytes, mediaType, owner, name);
-      return c.json(asset, 201);
-    } catch (e) {
-      throw new Refusal('storage.full', e instanceof Error ? e.message : String(e));
-    }
+    const asset = await refusing('storage.full', () =>
+      assets.publish(bytes, mediaType, owner, name),
+    );
+    return c.json(asset, 201);
   });
 
   // The vision model reads a picture again, ignoring what it said last

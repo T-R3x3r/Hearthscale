@@ -65,6 +65,16 @@ export class Refusal extends Error {
   }
 }
 
+/** Runs one step; any error it throws becomes a refusal with the code and
+ *  the error's words. */
+export async function refusing<T>(code: ErrorCode, step: () => T | Promise<T>): Promise<T> {
+  try {
+    return await step();
+  } catch (e) {
+    throw new Refusal(code, e instanceof Error ? e.message : String(e));
+  }
+}
+
 export function refusalResponse(c: Context, refusal: Refusal) {
   return refuse(c, refusal.code, refusal.message, STATUS[refusal.code]);
 }

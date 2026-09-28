@@ -26,7 +26,7 @@ import type { AssetStore } from '../session/assets.ts';
 import { forkSession } from '../session/fork.ts';
 import type { ProjectStore } from '../projects/projects.ts';
 import type { Surface } from '../surface/surface.ts';
-import { Refusal, ownApp, scoped, type Variables } from '../authority/principals.ts';
+import { Refusal, ownApp, refusing, scoped, type Variables } from '../authority/principals.ts';
 import { STORAGE_FLOOR_BYTES, freeBytes } from '../boot/storage.ts';
 import type { ModelRegistry } from '../models/registry.ts';
 import type { EventBus } from '../session/bus.ts';
@@ -464,17 +464,10 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     const body = (await c.req.json().catch(() => ({}))) as { leaf?: unknown };
     if (body.leaf !== undefined && (typeof body.leaf !== 'string' || !body.leaf))
       throw new Refusal('invalid', 'leaf names an entry');
-    let forked: string;
-    try {
-      forked = await forkSession(
-        { store, assets: options.assets },
-        id,
-        typeof body.leaf === 'string' ? body.leaf : null,
-        c.get('caller').principal,
-      );
-    } catch (e) {
-      throw new Refusal('invalid', e instanceof Error ? e.message : String(e));
-    }
+    const leaf = typeof body.leaf === 'string' ? body.leaf : null;
+    const forked = await refusing('invalid', () =>
+      forkSession({ store, assets: options.assets }, id, leaf, c.get('caller').principal),
+    );
     for (const root of store.summary(forked)?.roots ?? []) {
       await options.authority.append(c.get('caller').principal, {
         type: 'root.attached',

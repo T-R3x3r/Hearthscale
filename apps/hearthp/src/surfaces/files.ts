@@ -13,7 +13,7 @@ import { Hono } from 'hono';
 import type { FoundFiles, FsListing, FsRead } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { LevelStore } from '../authority/levels.ts';
-import { Refusal, scoped, type Variables } from '../authority/principals.ts';
+import { Refusal, refusing, scoped, type Variables } from '../authority/principals.ts';
 import { DENY_READ_WORDS } from '../consent/reach.ts';
 import type { ProjectStore } from '../projects/projects.ts';
 import { projectRoot, type Roots } from '../session/roots.ts';
@@ -88,7 +88,10 @@ export function fileRoutes(options: FileRoutesOptions): Hono<{ Variables: Variab
 
   app.use('*', scoped('surface'));
 
-  app.get('/list', async (c) => {
+  /** The path a panel read names, resolved; refused when it or the app is
+   *  missing, and inside the deny-read set unless the app is at Bypass all
+   *  permissions. */
+  const readable = (c: { req: { query(name: string): string | undefined } }): string => {
     const raw = c.req.query('path');
     const appId = c.req.query('app');
     if (!raw) throw new Refusal('invalid', 'path is required');
@@ -99,12 +102,12 @@ export function fileRoutes(options: FileRoutesOptions): Hono<{ Variables: Variab
     if (isInsideAny(path, denyRead) && levels.levelFor(appId) !== 'bypass') {
       throw new Refusal('refused', DENY_READ_WORDS);
     }
-    let entries;
-    try {
-      entries = await readdir(path, { withFileTypes: true });
-    } catch (e) {
-      throw new Refusal('invalid', e instanceof Error ? e.message : String(e));
-    }
+    return path;
+  };
+
+  app.get('/list', async (c) => {
+    const path = readable(c);
+    const entries = await refusing('invalid', () => readdir(path, { withFileTypes: true }));
     const concealed = await hiddenIn(path);
     const shown = entries.filter((e) => !e.name.startsWith('.') && !concealed.has(e.name));
     const listing: FsListing = {
@@ -125,14 +128,7 @@ export function fileRoutes(options: FileRoutesOptions): Hono<{ Variables: Variab
   // A file whole, for the panel's preview, under the same deny list as
   // a read.
   app.get('/raw', async (c) => {
-    const raw = c.req.query('path');
-    const appId = c.req.query('app');
-    if (!raw) throw new Refusal('invalid', 'path is required');
-    if (!appId) throw new Refusal('invalid', 'app is required');
-    const path = resolve(raw);
-    if (isInsideAny(path, denyRead) && levels.levelFor(appId) !== 'bypass') {
-      throw new Refusal('refused', DENY_READ_WORDS);
-    }
+    const path = readable(c);
     const info = await stat(path).catch(() => null);
     if (!info?.isFile()) throw new Refusal('invalid', `${path} is not a file`);
     c.header('content-type', mediaTypeOf(path));
@@ -140,31 +136,21 @@ export function fileRoutes(options: FileRoutesOptions): Hono<{ Variables: Variab
   });
 
   app.get('/read', async (c) => {
-    const raw = c.req.query('path');
-    const appId = c.req.query('app');
-    if (!raw) throw new Refusal('invalid', 'path is required');
-    if (!appId) throw new Refusal('invalid', 'app is required');
-    const path = resolve(raw);
-    if (isInsideAny(path, denyRead) && levels.levelFor(appId) !== 'bypass') {
-      throw new Refusal('refused', DENY_READ_WORDS);
-    }
-    let answer: FsRead;
-    try {
+    const path = readable(c);
+    const answer = await refusing('invalid', async (): Promise<FsRead> => {
       const file = await open(path, 'r');
       try {
         const buffer = Buffer.alloc(HEAD_BYTES);
         const { bytesRead } = await file.read(buffer, 0, HEAD_BYTES, 0);
         const { size } = await file.stat();
         const head = buffer.subarray(0, bytesRead);
-        answer = head.subarray(0, 8000).includes(0)
+        return head.subarray(0, 8000).includes(0)
           ? { path, size, binary: true }
           : { path, size, binary: false, text: head.toString('utf8') };
       } finally {
         await file.close();
       }
-    } catch (e) {
-      throw new Refusal('invalid', e instanceof Error ? e.message : String(e));
-    }
+    });
     return c.json(answer);
   });
 

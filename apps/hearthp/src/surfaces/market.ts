@@ -3,7 +3,7 @@
  * install with the recommended ids the person ticked on the confirm.
  */
 import { Hono } from 'hono';
-import { Refusal, scoped, type Variables } from '../authority/principals.ts';
+import { Refusal, refusing, scoped, type Variables } from '../authority/principals.ts';
 import type { Market } from '../market/market.ts';
 
 export function marketRoutes(market: Market): Hono<{ Variables: Variables }> {
@@ -12,13 +12,7 @@ export function marketRoutes(market: Market): Hono<{ Variables: Variables }> {
 
   app.get('/', (c) => c.json(market.list()));
 
-  app.post('/refresh', async (c) => {
-    try {
-      return c.json(await market.refresh());
-    } catch (e) {
-      throw new Refusal('refused', e instanceof Error ? e.message : String(e));
-    }
-  });
+  app.post('/refresh', async (c) => c.json(await refusing('refused', () => market.refresh())));
 
   /** `enable: false` lands the package without enabling it: the install
    *  a person accepted from an agent's suggestion, whose facts they have

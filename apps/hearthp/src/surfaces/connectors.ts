@@ -10,7 +10,7 @@ import { cp, readFile, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { parseConnectorManifest, type ConnectorConfig } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
-import { Refusal, scoped, type Variables } from '../authority/principals.ts';
+import { Refusal, refusing, scoped, type Variables } from '../authority/principals.ts';
 import type { ConnectorSupervisor } from '../connectors/connectors.ts';
 
 export interface ConnectorRoutesOptions {
@@ -25,13 +25,6 @@ export function connectorRoutes(options: ConnectorRoutesOptions): Hono<{ Variabl
   const app = new Hono<{ Variables: Variables }>();
   app.use('*', scoped('surface'));
 
-  const failing = async <T>(step: () => Promise<T>): Promise<T> => {
-    try {
-      return await step();
-    } catch (e) {
-      throw new Refusal('invalid', e instanceof Error ? e.message : String(e));
-    }
-  };
   const known = (id: string) => {
     if (!connectors.has(id)) throw new Refusal('not-found', `no connector ${id}`);
   };
@@ -61,7 +54,7 @@ export function connectorRoutes(options: ConnectorRoutesOptions): Hono<{ Variabl
       );
     if (!/^https?:\/\//.test(config.transport.url))
       throw new Refusal('invalid', 'the url is http or https');
-    await failing(() =>
+    await refusing('invalid', () =>
       connectors.upsert({ ...config, enabled: true }, c.get('caller').principal, body.secrets),
     );
     return c.json(
@@ -84,7 +77,7 @@ export function connectorRoutes(options: ConnectorRoutesOptions): Hono<{ Variabl
     const source = resolve(body.path);
     const info = await stat(source).catch(() => null);
     if (!info?.isDirectory()) throw new Refusal('invalid', `${source} is not a folder`);
-    const manifest = await failing(async () =>
+    const manifest = await refusing('invalid', async () =>
       parseConnectorManifest(JSON.parse(await readFile(join(source, 'connector.json'), 'utf8'))),
     );
     const env = manifest.env ?? [];
@@ -114,7 +107,7 @@ export function connectorRoutes(options: ConnectorRoutesOptions): Hono<{ Variabl
     };
     const target = connectors.folderOf(manifest.id);
     if (resolve(target) !== source) await cp(source, target, { recursive: true });
-    await failing(() => connectors.upsert(config, c.get('caller').principal, secrets));
+    await refusing('invalid', () => connectors.upsert(config, c.get('caller').principal, secrets));
     return c.json(
       connectors.list().find((x) => x.config.id === manifest.id),
       201,
@@ -220,7 +213,7 @@ export function connectorRoutes(options: ConnectorRoutesOptions): Hono<{ Variabl
       state?: string;
       iss?: string;
     };
-    const connector = await failing(() =>
+    const connector = await refusing('invalid', () =>
       connectors.oauth.finishLogin(c.req.param('loginId'), body),
     );
     return c.json({ connector });

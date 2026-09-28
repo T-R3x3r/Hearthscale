@@ -28,6 +28,7 @@ import {
   bearerOf,
   refusalResponse,
   refuse,
+  refusing,
   scoped,
   type Variables,
 } from '../authority/principals.ts';
@@ -246,12 +247,9 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       ...(typeof body.asset === 'string' && { asset: body.asset }),
       ...(typeof body.error === 'string' && { error: body.error }),
     };
-    let taken: boolean;
-    try {
-      taken = options.surface.answer(id, c.get('caller').attachment.id, result);
-    } catch (e) {
-      throw new Refusal('scope', e instanceof Error ? e.message : String(e));
-    }
+    const taken = await refusing('scope', () =>
+      options.surface.answer(id, c.get('caller').attachment.id, result),
+    );
     if (!taken) throw new Refusal('not-found', 'no such command is open');
     return c.json({ answered: true });
   });

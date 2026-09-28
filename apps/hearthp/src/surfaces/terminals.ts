@@ -21,7 +21,7 @@ import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { GrantStore } from '../authority/grants.ts';
 import type { LevelStore } from '../authority/levels.ts';
 import type { AuthorityLog } from '../authority/log.ts';
-import { Refusal, ownApp, scoped, type Variables } from '../authority/principals.ts';
+import { Refusal, ownApp, refusing, scoped, type Variables } from '../authority/principals.ts';
 import type { Asks } from '../consent/asks.ts';
 import { judge } from '../consent/judge.ts';
 import { reviewRuns, unreviewed } from '../consent/ladder.ts';
@@ -167,12 +167,7 @@ export function terminalRoutes(options: TerminalRoutesOptions): Hono<{ Variables
     ) {
       throw new Refusal('invalid', `${cwd} is not a folder`);
     }
-    let shell: string;
-    try {
-      shell = shellPath();
-    } catch (e) {
-      throw new Refusal('unavailable', e instanceof Error ? e.message : String(e));
-    }
+    const shell = await refusing('unavailable', shellPath);
     if (caller.scope === 'realm' && terminals.holderOf(body.id) !== holder(c)) {
       const refusal = await pageOpens(body.app, cwd, shell);
       if (refusal) throw new Refusal('refused', refusal);
