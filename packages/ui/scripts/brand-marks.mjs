@@ -60,7 +60,6 @@ const SOURCES = {
   perplexity: 'lobe:perplexity-color',
   openrouter: 'lobe:openrouter-color',
   groq: 'lobe:groq',
-  copilot: 'lobe:copilot-color',
   github: 'lobe:github',
   notion: 'lobe:notion',
   obsidian: 'lobe:obsidian-color',

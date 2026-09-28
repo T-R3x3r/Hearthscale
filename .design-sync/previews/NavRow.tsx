@@ -1,4 +1,4 @@
-import { NavRow, UiIcon } from '@hearthscale/ui';
+import { MarketGlyph, NavRow, UiIcon } from '@hearthscale/ui';
 
 // One row of the settings nav: a mark, a name, and a plate while it is the page on screen.
 
@@ -28,7 +28,7 @@ export function AnApp() {
     <div className="hs-shell" style={stage}>
       <NavRow icon={<UiIcon name="app" size={14} />} name="Ash" selected={false} onClick={() => {}} />
       <NavRow icon={<UiIcon name="plugin" size={14} />} name="Schedules" selected={false} onClick={() => {}} />
-      <NavRow icon={<UiIcon name="marketplace" size={14} />} name="Marketplace" selected={false} onClick={() => {}} />
+      <NavRow icon={<MarketGlyph size={14} />} name="Marketplace" selected={false} onClick={() => {}} />
     </div>
   );
 }

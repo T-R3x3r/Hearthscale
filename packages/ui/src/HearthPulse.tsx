@@ -7,10 +7,8 @@ export interface HearthPulseProps {
   variant?: PulseVariant;
   /** `idle` is pixel-identical to `<Mark>`; `thinking` animates the same bars. */
   state?: 'idle' | 'thinking';
-  /** Mark height in px, the same unit as `<Mark height>`. 15 on the composer rail. */
+  /** Mark height in px, the same unit as `<Mark height>`. */
   size?: number;
-  /** Appended after the component's own classes on the root `<svg>`. */
-  className?: string;
 }
 
 /**
@@ -200,20 +198,14 @@ const lerp = (a: Delta, b: Delta, w: number): Delta => ({
  * added to the mark, no spinner, no wisps.
  *
  * Animation is written straight to SVG attributes from a rAF loop, so a running
- * indicator never re-renders React — which matters, because it is mounted
- * inside a transcript that re-renders on every streamed token. The loop cancels
- * itself once the bars have eased back to rest, so an idle one costs zero
- * frames and can be left on screen holding a finished state.
+ * indicator never re-renders React. The loop cancels itself once the bars
+ * have eased back to rest, so an idle one costs zero frames and can be left
+ * on screen holding a finished state.
  *
  * `prefers-reduced-motion: reduce` pins it to rest permanently.
  * @category Chat
  */
-export function HearthPulse({
-  variant = 'medley',
-  state = 'idle',
-  size = 15,
-  className,
-}: HearthPulseProps) {
+export function HearthPulse({ variant = 'medley', state = 'idle', size = 15 }: HearthPulseProps) {
   const uid = useId().replace(/[^\w-]/g, '');
   const svgRef = useRef<SVGSVGElement>(null);
   const bars = useRef<(SVGPathElement | null)[]>([]);
@@ -360,7 +352,7 @@ export function HearthPulse({
   return (
     <svg
       ref={svgRef}
-      className={['hs-hearth-pulse', className ?? ''].filter(Boolean).join(' ')}
+      className="hs-hearth-pulse"
       data-variant={variant}
       data-state={state}
       // Wider than the mark's own `9 14 46 36` purely to give the motion

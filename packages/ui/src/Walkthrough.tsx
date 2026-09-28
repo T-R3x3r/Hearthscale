@@ -22,8 +22,6 @@ export interface WalkthroughRow {
   title: string;
   /** The line under the title; a node where a word in it is a link. */
   text?: ReactNode;
-  /** The row's state or its control, at the end of the row. */
-  trailing?: ReactNode;
 }
 
 export interface WalkthroughCard {
@@ -159,7 +157,6 @@ export function Walkthrough({
                     <span className="hs-walk-row-title">{row.title}</span>
                     {row.text && <span className="hs-walk-row-sub">{row.text}</span>}
                   </span>
-                  {row.trailing && <span style={{ flex: 'none' }}>{row.trailing}</span>}
                 </div>
               ))}
             </div>

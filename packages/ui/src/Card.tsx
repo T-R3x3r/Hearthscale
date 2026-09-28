@@ -10,7 +10,6 @@ export interface CardProps {
   variant?: 'solid' | 'glass' | 'gate';
   /** The hue of a card that asks: a warning, or a question. */
   tone?: 'warn' | 'info';
-  className?: string;
   /** Where the card sits in a page outside the shell's stylesheet rules;
    *  inside the shell its look is the stylesheet's alone. */
   style?: CSSProperties;
@@ -22,14 +21,9 @@ export interface CardProps {
  * `data-variant`, so a theme reaches every card.
  * @category Surfaces
  */
-export function Card({ children, variant = 'solid', tone, className, style }: CardProps) {
+export function Card({ children, variant = 'solid', tone, style }: CardProps) {
   return (
-    <div
-      data-variant={variant}
-      data-tone={tone}
-      className={className ? `hs-card ${className}` : 'hs-card'}
-      style={style}
-    >
+    <div data-variant={variant} data-tone={tone} className="hs-card" style={style}>
       {children}
     </div>
   );

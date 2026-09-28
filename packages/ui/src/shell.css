@@ -4294,12 +4294,6 @@ span.hs-chip[data-tone]:hover {
   color: var(--dim);
 }
 
-.hs-menu-section-sub {
-  margin-top: 3px;
-  font-size: var(--fs-mono-xs);
-  color: var(--dim);
-}
-
 .hs-tooltip {
   position: absolute;
   display: flex;

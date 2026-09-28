@@ -328,14 +328,9 @@ export function MDivider() {
   return <div className="hs-menu-divider" />;
 }
 
-/** Mono-caps section label inside a menu (model picker sections). @category Overlays */
-export function MSection({ children, note }: { children: ReactNode; note?: string }) {
-  return (
-    <div className="hs-menu-section">
-      {children}
-      {note && <div className="hs-menu-section-sub">{note}</div>}
-    </div>
-  );
+/** Mono-caps section label inside a menu. @category Overlays */
+export function MSection({ children }: { children: ReactNode }) {
+  return <div className="hs-menu-section">{children}</div>;
 }
 
 /** Hover tip content box; the parent carries `hs-tipwrap` and position. @category Overlays */

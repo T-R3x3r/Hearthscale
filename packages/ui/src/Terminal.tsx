@@ -157,7 +157,6 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
     const element = host.current;
     if (!element) return;
     const term = new Grid({
-      allowProposedApi: true,
       fontFamily: getComputedStyle(element).getPropertyValue('--font-mono').trim(),
       fontSize: fontSize(element),
       lineHeight: 1.25,

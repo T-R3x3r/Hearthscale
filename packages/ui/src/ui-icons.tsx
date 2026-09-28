@@ -5,15 +5,11 @@
  * preference picks. The chat transcript's tool marks are a separate
  * vocabulary and are not here.
  */
-import type { ComponentType, CSSProperties } from 'react';
+import type { ComponentType } from 'react';
 import {
-  ArchiveGlyph,
-  ChatGlyph,
-  DocGlyph,
   GearGlyph,
   KeyboardGlyph,
   LockClosedGlyph,
-  MarketGlyph,
   PackageGlyph,
   PaletteGlyph,
   PlugGlyph,
@@ -31,13 +27,8 @@ export type UiIconName =
   | 'skills'
   | 'memory'
   | 'permissions'
-  | 'about'
-  | 'archive'
-  | 'sessions'
-  | 'publishes'
   | 'app'
-  | 'plugin'
-  | 'marketplace';
+  | 'plugin';
 
 const ICONS: Record<UiIconName, ComponentType<GlyphProps>> = {
   general: GearGlyph,
@@ -48,25 +39,12 @@ const ICONS: Record<UiIconName, ComponentType<GlyphProps>> = {
   skills: SkillsGlyph,
   memory: MemoryGlyph,
   permissions: LockClosedGlyph,
-  about: DocGlyph,
-  archive: ArchiveGlyph,
-  sessions: ChatGlyph,
-  publishes: PlugGlyph,
   app: PackageGlyph,
   plugin: PlugGlyph,
-  marketplace: MarketGlyph,
 };
 
 /** A mark by role. @category Icons */
-export function UiIcon({
-  name,
-  size = 14,
-  style,
-}: {
-  name: UiIconName;
-  size?: number;
-  style?: CSSProperties;
-}) {
+export function UiIcon({ name, size = 14 }: { name: UiIconName; size?: number }) {
   const Glyph = ICONS[name];
-  return <Glyph size={size} {...(style && { style })} />;
+  return <Glyph size={size} />;
 }

@@ -251,8 +251,8 @@ export interface DiffViewProps {
   /** A unified patch, as `git diff` writes it. */
   patch: string;
   /** The whole text of the file at `path`, so an unmodified run can be
-   *  expanded in place. `oldPath` names where a rename came from. */
-  loadFile: (path: string, oldPath?: string) => Promise<string>;
+   *  expanded in place. */
+  loadFile: (path: string) => Promise<string>;
   /** Takes the selected rows. Without it the rows do not select: a view
    *  nobody can comment through offers no selection. */
   onComment?: (selection: DiffSelection) => void;
@@ -319,7 +319,7 @@ export function DiffView({ patch, loadFile, onComment }: DiffViewProps) {
 
   const expand = (file: PatchFile, row: Extract<Row, { kind: 'gap' }>) => {
     const key = runKey(file.path, row.at);
-    void loadFile(file.path, file.oldPath).then(
+    void loadFile(file.path).then(
       (text) => {
         const all = text.split('\n');
         const lines: DiffLine[] = [];
