@@ -469,6 +469,8 @@ export interface AppLeftover {
   appData: boolean;
   grants: number;
   level: boolean;
+  /** The app's secrets the keychain still holds. */
+  secrets: number;
 }
 
 // ---------- Connectors ----------

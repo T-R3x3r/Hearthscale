@@ -29,7 +29,7 @@ The page reads the same store through `client.storage.remote.get(key)` and `set(
 
 ## Store secrets
 
-Declare `secrets` and use `ctx.secrets.set(name, value)` and `ctx.secrets.get(name)`. Values live in the operating system's keychain, and a name that was never set comes back as `null`. Keep secret values out of the manifest, the store, events, tool results and the log.
+Declare `secrets` and use `ctx.secrets.set(name, value)`, `ctx.secrets.get(name)` and `ctx.secrets.delete(name)`, for example when the person signs out. Values live in the operating system's keychain, and a name that was never set comes back as `null`. When the person removes your app, its secrets stay with its data, in case they install it again, until they delete what it left behind. Keep secret values out of the manifest, the store, events, tool results and the log.
 
 ## Keep blobs as assets
 

@@ -212,6 +212,7 @@ export interface ChannelToCore {
   'store.delete': { params: { key: string }; result: null };
   'secrets.get': { params: { name: string }; result: string | null };
   'secrets.set': { params: { name: string; value: string }; result: null };
+  'secrets.delete': { params: { name: string }; result: null };
   ask: { params: AppQuestion; result: AppAnswer };
   'events.emit': { params: AppEvent; result: null };
   notify: { params: AppNotice; result: null };

@@ -250,6 +250,7 @@ function buildContext(params) {
     ctx.secrets = {
       get: (name) => rpc('secrets.get', { name }),
       set: (name, value) => rpc('secrets.set', { name, value }),
+      delete: (name) => rpc('secrets.delete', { name }),
     };
   }
   if (uses.has('notifications')) {

@@ -133,6 +133,12 @@ export function channelHandlers(deps: ChannelDeps) {
     const streams = new Map<string, AbortController>();
     /** The capability calls in flight, by the id the host chose. */
     const capabilityCalls = new Map<string, AbortController>();
+    // What the host started ends with it.
+    void running.env.ended.then(() => {
+      for (const run of runs.values()) run.controller.abort();
+      for (const controller of streams.values()) controller.abort();
+      for (const controller of capabilityCalls.values()) controller.abort();
+    });
 
     const needs = (namespace: string) => {
       if (!uses.has(namespace as never)) throw denied(`the manifest does not use "${namespace}"`);
@@ -373,7 +379,7 @@ export function channelHandlers(deps: ChannelDeps) {
         mutating(call);
         const target = inMount(p, true);
         const id = str(p.asset, 'asset');
-        if (!deps.assets.held(id, { kind: 'app', id: app }))
+        if (!appHolds(deps.assets, deps.store, app, id))
           throw new Error(`this app holds no asset ${id}`);
         await atomicWrite(target, await readFile(deps.assets.path(id)));
         return null;
@@ -477,6 +483,9 @@ export function channelHandlers(deps: ChannelDeps) {
         const wallMs = Math.min(RUN_WALL_MAX_MS, Math.max(1_000, p.wall ?? RUN_WALL_MS));
         const id = `r${nextRun++}`;
         const controller = new AbortController();
+        // A stop of the call that started the program stops the program.
+        const stop = () => controller.abort();
+        call?.signal.addEventListener('abort', stop, { once: true });
         const onOutput = (output: string) =>
           emit({ name: 'exec.output', data: { run: id, output } });
         const scope = call?.context.authoritySession
@@ -512,7 +521,7 @@ export function channelHandlers(deps: ChannelDeps) {
           return { exitCode: outcome.code ?? -1, output: `${outcome.output}\n\n${note}`.trim() };
         })();
         runs.set(id, { done, controller });
-        void done.catch(() => {});
+        void done.catch(() => {}).finally(() => call?.signal.removeEventListener('abort', stop));
         return { run: id };
       },
 
@@ -551,6 +560,12 @@ export function channelHandlers(deps: ChannelDeps) {
       'secrets.set': async (p) => {
         needs('secrets');
         deps.secrets.set(`app:${app}/${str(p.name, 'name')}`, str(p.value, 'value'));
+        return null;
+      },
+
+      'secrets.delete': async (p) => {
+        needs('secrets');
+        deps.secrets.delete(`app:${app}/${str(p.name, 'name')}`);
         return null;
       },
 

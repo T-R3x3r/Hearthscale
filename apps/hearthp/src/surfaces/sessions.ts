@@ -18,6 +18,7 @@ import type {
   UserPart,
 } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
+import type { HostSupervisor } from '../apps/hosts.ts';
 import type { AuthorityLog } from '../authority/log.ts';
 import { conversationOwner, type Fence } from '../env/fence.ts';
 import type { GrantStore } from '../authority/grants.ts';
@@ -40,6 +41,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export interface SessionRoutesOptions {
   store: SessionStore;
   apps: AppCatalogue;
+  hosts: HostSupervisor;
   models: ModelRegistry;
   turns: TurnRunner;
   bus: EventBus;
@@ -228,9 +230,18 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
       turns.forget(doomed);
       await options.programs.forget(doomed);
       await options.processes.forget(doomed);
+      // Only the app that holds the conversation, and the one that
+      // started it, hear that it is gone.
+      const summary = store.summary(doomed);
+      const told = new Set([
+        summary?.app,
+        summary?.startedBy?.kind === 'app' ? summary.startedBy.id : undefined,
+      ]);
       await store.delete(doomed);
       await options.assets.releaseAll({ kind: 'session', id: doomed });
       bus.emit({ type: 'session.deleted', id: doomed });
+      for (const holder of told)
+        if (holder) options.hosts.event(holder, 'session.deleted', { id: doomed });
     }
     const dropped = await options.grants.dropSession(id);
     for (const grant of dropped) {

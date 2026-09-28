@@ -261,6 +261,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       await programs.stopApp(id, words);
       await processes.stopApp(id, words);
     };
+    const appSecrets = appsSecrets(dataRoot);
     const apps = new AppCatalogue({
       appsDir: join(dataRoot, 'apps'),
       appDataDir: join(dataRoot, 'app-data'),
@@ -270,6 +271,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       authority,
       grants,
       levels,
+      secrets: appSecrets,
       emit: (event) => bus.emit(event),
       enforces: () => provider.enforces(),
       onEnabled: (id) => roots.ensureWorkspace(id),
@@ -429,7 +431,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       assets,
       relay,
       fence,
-      secrets: appsSecrets(dataRoot),
+      secrets: appSecrets,
       store,
       turns,
       models,
@@ -466,10 +468,6 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
             enabled = now;
             for (const running of hosts.list()) hosts.event(running.app, 'apps.changed', {});
           }
-        }
-        if (event.type === 'session.deleted') {
-          for (const running of hosts.list())
-            hosts.event(running.app, 'session.deleted', { id: event.id });
         }
         if (event.type === 'entry' && event.entry.type === 'turn.finished') {
           void titles.after(event.entry.session);

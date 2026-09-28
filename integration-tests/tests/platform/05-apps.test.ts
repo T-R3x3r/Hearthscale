@@ -1036,7 +1036,7 @@ test('removing an installed app deletes its folder, drops its grants, detaches i
   const leftovers = await daemon.client.apps.leftovers();
   assert.deepEqual(
     leftovers.find((l) => l.id === 'doomed'),
-    { id: 'doomed', consent: true, appData: true, grants: 0, level: true },
+    { id: 'doomed', consent: true, appData: true, grants: 0, level: true, secrets: 0 },
   );
   const installed = await refusal(daemon.client.apps.removeLeftover('survivor'));
   assert.equal(installed.status, 403);

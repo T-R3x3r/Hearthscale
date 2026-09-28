@@ -111,7 +111,7 @@ Some apps can read file formats that the agents cannot read on their own. **File
 
 ## Left behind {#left-behind}
 
-When you remove an app, its data folder, its permissions, its own level and the record of what you approved stay behind, in case you install it again. **Left behind** lists them, and **Delete** removes them for good.
+When you remove an app, its data folder, its permissions, the secrets it kept in the system keychain, its own level and the record of what you approved stay behind, in case you install it again. **Left behind** lists them, and **Delete** removes them for good.
 
 ## Work that runs on its own
 

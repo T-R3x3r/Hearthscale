@@ -245,6 +245,7 @@ function heldWords(row: AppLeftover): string[] {
   return [
     ...(row.appData ? ['its data folder'] : []),
     ...(row.grants > 0 ? [plural(row.grants, 'permission')] : []),
+    ...(row.secrets > 0 ? [plural(row.secrets, 'secret')] : []),
     ...(row.level ? ['its own permission level'] : []),
     ...(row.consent ? ['the record of what you approved'] : []),
   ];
