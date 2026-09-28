@@ -10,7 +10,7 @@
  * live in the platform keychain under `connector:<id>/oauth` and are
  * refreshed at half their lifetime whenever the daemon runs.
  */
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { Agent } from 'undici';
@@ -23,11 +23,22 @@ import {
 import type { KeychainStore } from '../boot/secrets.ts';
 import type { LocalLog } from '../boot/log.ts';
 import type { Asks } from '../consent/asks.ts';
+import {
+  authorizationUrl,
+  deviceCode,
+  getJson,
+  issuerMetadata,
+  pkce,
+  pollDevice,
+  registerClient,
+  tokenRequest,
+  type DeviceCode,
+  type Grant,
+  type OAuthFetch,
+} from '../env/oauth.ts';
 
 const LOGIN_TTL_MS = 10 * 60_000;
 const REFRESH_SWEEP_MS = 5 * 60_000;
-/** How often the device grant is polled when the server names no interval. */
-const DEVICE_POLL_MS = 5_000;
 
 export function tokenAccount(connectorId: string): string {
   return `connector:${connectorId}/oauth`;
@@ -137,30 +148,22 @@ export class OAuthRelay {
   }
 
   private async refresh(connectorId: string, tokens: StoredTokens): Promise<StoredTokens | null> {
-    const body = new URLSearchParams({
-      grant_type: 'refresh_token',
-      refresh_token: tokens.refreshToken!,
-      client_id: tokens.clientId,
-      resource: tokens.resource,
-    });
-    const res = await safeFetch(tokens.tokenEndpoint, isLoopbackUrl(tokens.tokenEndpoint), {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: body.toString(),
-    });
-    if (!res.ok) return null;
-    const grant = (await res.json()) as {
-      access_token?: string;
-      refresh_token?: string;
-      expires_in?: number;
-    };
-    if (!grant.access_token) return null;
-    const refreshToken = grant.refresh_token ?? tokens.refreshToken;
-    const expiresInMs =
-      grant.expires_in !== undefined ? grant.expires_in * 1000 : tokens.expiresInMs;
+    const { grant } = await tokenRequest(
+      via(isLoopbackUrl(tokens.tokenEndpoint)),
+      tokens.tokenEndpoint,
+      {
+        grant_type: 'refresh_token',
+        refresh_token: tokens.refreshToken,
+        client_id: tokens.clientId,
+        resource: tokens.resource,
+      },
+    );
+    if (!grant) return null;
+    const refreshToken = grant.refreshToken ?? tokens.refreshToken;
+    const expiresInMs = grant.expiresInMs ?? tokens.expiresInMs;
     const next: StoredTokens = {
       ...tokens,
-      accessToken: grant.access_token,
+      accessToken: grant.accessToken,
       issuedAt: Date.now(),
       ...(refreshToken !== undefined && { refreshToken }),
       ...(expiresInMs !== undefined && { expiresInMs }),
@@ -223,7 +226,11 @@ export class OAuthRelay {
       if (!meta.registrationEndpoint) {
         throw new Error(`${meta.issuer} issues no client identity and none is configured`);
       }
-      clientId = await registerClient(meta.registrationEndpoint, redirectUri, grant, allowLoopback);
+      clientId = await registerClient(via(allowLoopback), meta.registrationEndpoint, {
+        name: 'Hearthscale',
+        redirectUri,
+        grant,
+      });
       if (!clientId) throw new Error('needs_client_registration');
     }
     if (grant === 'device') {
@@ -246,19 +253,16 @@ export class OAuthRelay {
     });
     if (!answer.allow) throw new Error('consent.refused');
 
-    const verifier = randomBytes(32).toString('base64url');
-    const challenge = createHash('sha256').update(verifier).digest('base64url');
-    const state = randomBytes(16).toString('base64url');
+    const { verifier, challenge, state } = pkce();
     const loginId = randomUUID();
-    const url = new URL(meta.authorizationEndpoint);
-    url.searchParams.set('response_type', 'code');
-    url.searchParams.set('client_id', clientId);
-    url.searchParams.set('redirect_uri', redirectUri);
-    url.searchParams.set('code_challenge', challenge);
-    url.searchParams.set('code_challenge_method', 'S256');
-    url.searchParams.set('state', state);
-    url.searchParams.set('resource', meta.resource);
-    if (scope) url.searchParams.set('scope', scope);
+    const url = authorizationUrl(meta.authorizationEndpoint, {
+      clientId,
+      redirectUri,
+      challenge,
+      state,
+      resource: meta.resource,
+      ...(scope && { scope }),
+    });
     const timer = setTimeout(() => this.logins.delete(loginId), LOGIN_TTL_MS);
     timer.unref();
     this.logins.set(loginId, {
@@ -275,7 +279,7 @@ export class OAuthRelay {
       principal,
       timer,
     });
-    return { kind: 'loopback', loginId, authorizationUrl: url.toString() };
+    return { kind: 'loopback', loginId, authorizationUrl: url };
   }
 
   /** The device authorization grant: the server hands out a code, the
@@ -289,28 +293,11 @@ export class OAuthRelay {
     principal: PrincipalRef,
     allowLoopback: boolean,
   ): Promise<ConnectorLogin> {
-    const body = new URLSearchParams({ client_id: clientId, resource: meta.resource });
-    if (scope) body.set('scope', scope);
-    const res = await safeFetch(meta.deviceAuthorizationEndpoint!, allowLoopback, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: body.toString(),
+    const code = await deviceCode(via(allowLoopback), meta.deviceAuthorizationEndpoint!, {
+      client_id: clientId,
+      resource: meta.resource,
+      scope,
     });
-    if (!res.ok) throw new Error(`the device authorization endpoint answered ${res.status}`);
-    const device = (await res.json()) as {
-      device_code?: string;
-      user_code?: string;
-      verification_uri?: string;
-      verification_uri_complete?: string;
-      interval?: number;
-      expires_in?: number;
-    };
-    if (!device.device_code || !device.user_code || !device.verification_uri) {
-      throw new Error('the device authorization endpoint answered without a code');
-    }
-    const verificationUri = device.verification_uri_complete ?? device.verification_uri;
-    const deadline = Date.now() + (device.expires_in ?? 600) * 1000;
-    const interval = device.interval !== undefined ? device.interval * 1000 : DEVICE_POLL_MS;
     // The card carries the code; the person approves it in a browser of
     // their own, and the poll below lands the token.
     void this.options.asks
@@ -321,82 +308,60 @@ export class OAuthRelay {
         facts: {
           connector: config.id,
           issuer: meta.issuer,
-          userCode: device.user_code,
-          verificationUri,
+          userCode: code.userCode,
+          verificationUri: code.verificationUri,
         },
         options: [{ id: 'yes', label: 'Done' }],
       })
       .catch(() => {});
-    void this.pollDevice(
-      config.id,
-      meta,
-      clientId,
-      device.device_code,
-      scope,
-      interval,
-      deadline,
-      principal,
-    );
-    return { kind: 'device', userCode: device.user_code, verificationUri };
+    void this.landDevice(config.id, meta, clientId, code, scope, principal);
+    return { kind: 'device', userCode: code.userCode, verificationUri: code.verificationUri };
   }
 
-  private async pollDevice(
+  private async landDevice(
     connectorId: string,
     meta: Discovery,
     clientId: string,
-    deviceCode: string,
+    code: DeviceCode,
     scope: string | undefined,
-    intervalMs: number,
-    deadline: number,
     principal: PrincipalRef,
   ): Promise<void> {
-    let wait = intervalMs;
-    while (Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, wait));
-      const body = new URLSearchParams({
-        grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
-        device_code: deviceCode,
-        client_id: clientId,
-        resource: meta.resource,
-      });
-      const res = await safeFetch(meta.tokenEndpoint, isLoopbackUrl(meta.tokenEndpoint), {
-        method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded' },
-        body: body.toString(),
-      }).catch(() => null);
-      if (!res) continue;
-      const grant = (await res.json().catch(() => ({}))) as {
-        access_token?: string;
-        refresh_token?: string;
-        expires_in?: number;
-        error?: string;
-      };
-      if (res.ok && grant.access_token) {
-        this.options.secrets.set(
-          tokenAccount(connectorId),
-          JSON.stringify({
-            accessToken: grant.access_token,
-            ...(grant.refresh_token && { refreshToken: grant.refresh_token }),
-            issuedAt: Date.now(),
-            ...(grant.expires_in !== undefined && { expiresInMs: grant.expires_in * 1000 }),
-            issuer: meta.issuer,
-            tokenEndpoint: meta.tokenEndpoint,
-            clientId,
-            resource: meta.resource,
-            ...(scope && { scope }),
-          } satisfies StoredTokens),
-        );
-        await this.note(connectorId, 'the device grant landed');
-        this.options.onAuthorized(connectorId, meta.issuer, principal);
-        return;
-      }
-      if (grant.error === 'slow_down') wait += 5_000;
-      else if (grant.error !== 'authorization_pending') {
-        await this.note(connectorId, `the device grant ended: ${grant.error ?? res.status}`);
-        return;
-      }
+    const polled = await pollDevice(
+      via(isLoopbackUrl(meta.tokenEndpoint)),
+      meta.tokenEndpoint,
+      code,
+      { client_id: clientId, resource: meta.resource },
+      new AbortController().signal,
+    );
+    if ('ended' in polled) {
+      await this.note(connectorId, polled.ended);
+      return;
     }
-    await this.note(connectorId, 'the device grant expired before the person approved it');
+    this.keep(connectorId, polled.grant, {
+      issuer: meta.issuer,
+      tokenEndpoint: meta.tokenEndpoint,
+      clientId,
+      resource: meta.resource,
+      ...(scope && { scope }),
+    });
+    await this.note(connectorId, 'the device grant landed');
+    this.options.onAuthorized(connectorId, meta.issuer, principal);
+  }
+
+  /** Stores a fresh grant with what its refresh needs. */
+  private keep(
+    connectorId: string,
+    grant: Grant,
+    origin: Omit<StoredTokens, 'accessToken' | 'refreshToken' | 'issuedAt' | 'expiresInMs'>,
+  ): void {
+    const tokens: StoredTokens = {
+      accessToken: grant.accessToken,
+      ...(grant.refreshToken && { refreshToken: grant.refreshToken }),
+      issuedAt: Date.now(),
+      ...(grant.expiresInMs !== undefined && { expiresInMs: grant.expiresInMs }),
+      ...origin,
+    };
+    this.options.secrets.set(tokenAccount(connectorId), JSON.stringify(tokens));
   }
 
   /** The surface posts back what the browser delivered; the daemon
@@ -415,38 +380,32 @@ export class OAuthRelay {
     if (callback.iss && new URL(callback.iss).origin !== new URL(login.issuer).origin) {
       throw new Error('the callback issuer did not match');
     }
-    const body = new URLSearchParams({
-      grant_type: 'authorization_code',
-      code: callback.code,
-      redirect_uri: login.redirectUri,
-      client_id: login.clientId,
-      code_verifier: login.verifier,
-      resource: login.resource,
-    });
-    const res = await safeFetch(login.tokenEndpoint, isLoopbackUrl(login.tokenEndpoint), {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: body.toString(),
-    });
-    if (!res.ok) throw new Error(`the token endpoint answered ${res.status}`);
-    const grant = (await res.json()) as {
-      access_token?: string;
-      refresh_token?: string;
-      expires_in?: number;
-    };
-    if (!grant.access_token) throw new Error('the token endpoint returned no access token');
-    const tokens: StoredTokens = {
-      accessToken: grant.access_token,
-      ...(grant.refresh_token && { refreshToken: grant.refresh_token }),
-      issuedAt: Date.now(),
-      ...(grant.expires_in !== undefined && { expiresInMs: grant.expires_in * 1000 }),
+    const answer = await tokenRequest(
+      via(isLoopbackUrl(login.tokenEndpoint)),
+      login.tokenEndpoint,
+      {
+        grant_type: 'authorization_code',
+        code: callback.code,
+        redirect_uri: login.redirectUri,
+        client_id: login.clientId,
+        code_verifier: login.verifier,
+        resource: login.resource,
+      },
+    );
+    if (!answer.grant) {
+      throw new Error(
+        answer.status >= 200 && answer.status < 300
+          ? 'the token endpoint returned no access token'
+          : `the token endpoint answered ${answer.status}`,
+      );
+    }
+    this.keep(login.connector, answer.grant, {
       issuer: login.issuer,
       tokenEndpoint: login.tokenEndpoint,
       clientId: login.clientId,
       resource: login.resource,
       ...(login.scope && { scope: login.scope }),
-    };
-    this.options.secrets.set(tokenAccount(login.connector), JSON.stringify(tokens));
+    });
     this.options.onAuthorized(login.connector, login.issuer, login.principal);
     return login.connector;
   }
@@ -512,7 +471,7 @@ async function discover(serverUrl: string, allowLoopback: boolean): Promise<Disc
   const resourceMetadataUrl =
     challenge.resourceMetadata ??
     `${server.origin}/.well-known/oauth-protected-resource${server.pathname === '/' ? '' : server.pathname}`;
-  const prm = (await fetchJson(resourceMetadataUrl, allowLoopback).catch(() => null)) as {
+  const prm = (await getJson(via(allowLoopback), resourceMetadataUrl).catch(() => null)) as {
     resource?: string;
     authorization_servers?: string[];
   } | null;
@@ -526,25 +485,7 @@ async function discover(serverUrl: string, allowLoopback: boolean): Promise<Disc
   const issuerUrl = new URL(issuer);
   const issuerLoopback = allowLoopback && isLoopbackUrl(issuer);
   if (!issuerLoopback) await checkedAddress(issuerUrl.hostname, false);
-  const path = issuerUrl.pathname === '/' ? '' : issuerUrl.pathname;
-  const meta =
-    (await fetchJson(
-      `${issuerUrl.origin}/.well-known/oauth-authorization-server${path}`,
-      issuerLoopback,
-    ).catch(() => null)) ??
-    (await fetchJson(
-      `${issuerUrl.origin}${path}/.well-known/openid-configuration`,
-      issuerLoopback,
-    ).catch(() => null));
-  const m = meta as {
-    issuer?: string;
-    authorization_endpoint?: string;
-    token_endpoint?: string;
-    registration_endpoint?: string;
-    device_authorization_endpoint?: string;
-    code_challenge_methods_supported?: string[];
-    token_endpoint_auth_methods_supported?: string[];
-  } | null;
+  const m = await issuerMetadata(via(issuerLoopback), issuer);
   if (!m?.authorization_endpoint || !m.token_endpoint) {
     throw new Error(`no authorization-server metadata was found for ${issuer}`);
   }
@@ -567,36 +508,13 @@ async function discover(serverUrl: string, allowLoopback: boolean): Promise<Disc
   };
 }
 
-/** RFC 7591 dynamic registration with a public (PKCE) client. */
-async function registerClient(
-  registrationEndpoint: string,
-  redirectUri: string | null,
-  grant: 'device' | 'loopback',
-  allowLoopback: boolean,
-): Promise<string | null> {
-  const res = await safeFetch(registrationEndpoint, allowLoopback, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      client_name: 'Hearthscale',
-      ...(redirectUri && { redirect_uris: [redirectUri] }),
-      token_endpoint_auth_method: 'none',
-      grant_types:
-        grant === 'device'
-          ? ['urn:ietf:params:oauth:grant-type:device_code', 'refresh_token']
-          : ['authorization_code', 'refresh_token'],
-      ...(grant === 'loopback' && { response_types: ['code'] }),
-    }),
-  }).catch(() => null);
-  if (!res?.ok) return null;
-  const body = (await res.json()) as { client_id?: string };
-  return body.client_id ?? null;
-}
-
-async function fetchJson(url: string, allowLoopback: boolean): Promise<unknown> {
-  const res = await safeFetch(url, allowLoopback, {});
-  if (!res.ok) throw new Error(`${url} answered ${res.status}`);
-  return res.json();
+/** The shared OAuth steps' fetch for a connector: the safe fetch, with
+ *  the loopback reachable only where the caller allows it. */
+function via(allowLoopback: boolean): OAuthFetch {
+  return async (url, init) => {
+    const res = await safeFetch(url, allowLoopback, init);
+    return { status: res.status, body: await res.text() };
+  };
 }
 
 /** A fetch that resolves the host itself, refuses private and link-local
