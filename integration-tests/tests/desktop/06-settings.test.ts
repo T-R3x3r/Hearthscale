@@ -10,12 +10,11 @@
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startWithModel, type Daemon } from '../../lib/daemon.ts';
+import { ENGINE_PORT, startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
 import { chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
 import {
   composer,
-  ENGINE_PORT,
   launchDesktop,
   openSettings,
   until,

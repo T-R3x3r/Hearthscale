@@ -32,8 +32,8 @@ rather than skipping them: parts of `01-attach`, `03-turns`,
 `04-consent-supervised` and `23-fence`.
 
 Quit the Hearthscale Server before a run: the tests expect nothing on
-`127.0.0.1:7283`, and every desktop test fails at launch while that port
-is in use.
+`127.0.0.1:7283`, and every test fails at the start of its daemon while
+that port is in use.
 
 Then, in this folder:
 

@@ -8,6 +8,7 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdir, mkdtemp } from 'node:fs/promises';
+import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { assertBuilt, hearthpBundle, removeTree, repo, requireFrom } from './repo.ts';
@@ -68,6 +69,44 @@ export interface Daemon {
  *  reaches the network. */
 export const CLOSED_URL = 'http://127.0.0.1:9';
 
+/** The inference engine's loopback port, which the daemon and the client
+ *  probe. A test expects nothing there but its own listener. */
+export const ENGINE_PORT = 7283;
+
+let enginePortHeld: Server | null = null;
+
+const closed = (server: Server) => new Promise<void>((done) => server.close(() => done()));
+
+/** Binds the engine's port with a listener that drops every connection.
+ *  A port another program holds, such as the person's own Server, fails
+ *  in words. */
+async function bindEnginePort(): Promise<Server> {
+  const server = createServer((socket) => socket.destroy());
+  await new Promise<void>((done, fail) => {
+    server.once('error', (e: NodeJS.ErrnoException) =>
+      fail(
+        e.code === 'EADDRINUSE'
+          ? new Error(`port ${ENGINE_PORT} is in use: quit the Hearthscale Server before the tests`)
+          : e,
+      ),
+    );
+    server.listen(ENGINE_PORT, '127.0.0.1', () => done());
+  });
+  return server;
+}
+
+/** Holds the engine's port while a desktop client runs, so its
+ *  supervision sees another program there and never starts a Server. */
+export async function holdEnginePort(): Promise<void> {
+  enginePortHeld = await bindEnginePort();
+}
+
+export async function releaseEnginePort(): Promise<void> {
+  const server = enginePortHeld;
+  enginePortHeld = null;
+  if (server) await closed(server);
+}
+
 const LISTENING = /hearthp listening on 127\.0\.0\.1:(\d+)/;
 const DATA_ROOT = /data root (.+)$/m;
 
@@ -88,6 +127,7 @@ export function forgetSecrets(dataRoot: string): void {
 
 export async function startDaemon(options: StartOptions = {}): Promise<Daemon> {
   assertBuilt(hearthpBundle, 'pnpm --filter hearthp build');
+  if (!enginePortHeld) await closed(await bindEnginePort());
   const base = options.dataRoot
     ? dirname(options.dataRoot)
     : await mkdtemp(join(tmpdir(), 'hs-it-'));
