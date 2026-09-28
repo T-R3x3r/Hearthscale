@@ -1111,7 +1111,7 @@ export function Chat(props: ChatProps) {
             {confirm && (
               <ShellConfirm
                 title="Regenerate from here?"
-                body={`A new reply replaces the old one. The ${confirm.hidden} exchange${confirm.hidden === 1 ? '' : 's'} after it will no longer show in this conversation; the branch pager above the prompt brings them back.`}
+                body={`A new reply replaces the old one. The ${confirm.hidden} exchange${confirm.hidden === 1 ? '' : 's'} after it will no longer show in this conversation; the branch pager under the prompt brings them back.`}
                 action="Regenerate"
                 onConfirm={() => void rewindTo(confirm.id, confirm.text, true)}
                 onCancel={() => setConfirm(null)}
