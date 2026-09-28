@@ -201,7 +201,7 @@ export function ShellPreview({ p, shape, clip }: { p: Palette; shape: Shape; cli
         style={{
           position: 'absolute',
           inset: 0,
-          opacity: shape.grain as unknown as number,
+          opacity: shape.grain,
           backgroundImage: 'var(--grain-image)',
           backgroundSize: '140px 140px',
         }}
@@ -218,13 +218,11 @@ export function Orb({
   scheme,
   selected,
   onPick,
-  size = 66,
 }: {
   p: Palette;
   scheme: 'light' | 'dark';
   selected: boolean;
   onPick: () => void;
-  size?: number;
 }) {
   return (
     <span
@@ -235,18 +233,7 @@ export function Orb({
         onPick();
       }}
       aria-label={scheme === 'light' ? 'Light' : 'Dark'}
-      style={{
-        position: 'relative',
-        width: size,
-        height: size,
-        borderRadius: 'var(--r-round)',
-        background: `linear-gradient(135deg, ${p.accent} 0%, ${p.win} 52%, ${p.bg} 100%)`,
-        boxShadow: selected
-          ? `inset 0 1.5px 0 rgba(255,255,255,.5), inset 0 0 0 1px rgba(0,0,0,.16), 0 0 0 5px var(--card), 0 0 0 7px var(--accent)`
-          : 'inset 0 1.5px 0 rgba(255,255,255,.5), inset 0 0 0 1px rgba(0,0,0,.16), 0 2px 8px rgba(0,0,0,.18)',
-        cursor: selected ? undefined : 'pointer',
-        flex: 'none',
-      }}
+      style={{ background: `linear-gradient(135deg, ${p.accent} 0%, ${p.win} 52%, ${p.bg} 100%)` }}
     >
       <span
         style={{

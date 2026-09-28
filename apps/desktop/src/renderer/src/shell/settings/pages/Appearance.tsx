@@ -7,7 +7,7 @@
  * only the schemes it has picked, survives a change of scheme, and closes
  * unsaved on a press anywhere else. Every change applies in place.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Button,
   FolderGlyph,
@@ -18,6 +18,7 @@ import {
   SettingsSection,
   SettingsSelect,
   SunGlyph,
+  TextInput,
   Tip,
   TrashGlyph,
 } from '@hearthscale/ui';
@@ -64,12 +65,8 @@ function Tile({
       }}
       onMouseEnter={() => onPreview?.(true)}
       onMouseLeave={() => onPreview?.(false)}
-      onFocus={() => {
-        onPreview?.(true);
-      }}
-      onBlur={() => {
-        onPreview?.(false);
-      }}
+      onFocus={() => onPreview?.(true)}
+      onBlur={() => onPreview?.(false)}
       data-sel={selected ? 'true' : 'false'}
       data-interactive={onClick && !selected ? 'true' : 'false'}
     >
@@ -239,7 +236,37 @@ export function AppearancePage() {
   const { prefs, theme: worn, light: lightWay, dark: darkWay } = useAppearance();
   const [draft, setDraftState] = useState<Draft | null>(null);
   const [made, setMade] = useState(0);
-  const mine = new Set(window.hearthscale.userThemes());
+  // The folders on disk, read when the page opens and again after it adds
+  // or removes one. A drop-in icon or font folder comes first, then every
+  // theme that brings a set of its own under its own folder's name. A
+  // theme whose sheets failed the lint is offered on no axis, and a
+  // drop-in folder wins a name a theme also uses, which is the order the
+  // loader resolves them in.
+  const { mine, themes, iconOptions, fontOptions } = useMemo(() => {
+    const themes = window.hearthscale.listThemes();
+    const iconSets = window.hearthscale.listIconSets();
+    const fontSets = window.hearthscale.listFontSets();
+    return {
+      mine: new Set(window.hearthscale.userThemes()),
+      themes,
+      iconOptions: [
+        ...iconSets.map((f) => ({ value: f, label: window.hearthscale.loadIconSet(f)?.name ?? f })),
+        ...themes.flatMap((t) =>
+          t.icons && t.problems.length === 0 && !iconSets.includes(t.folder)
+            ? [{ value: t.folder, label: t.icons.name }]
+            : [],
+        ),
+      ],
+      fontOptions: [
+        ...fontSets.map((f) => ({ value: f, label: window.hearthscale.loadFontSet(f)?.name ?? f })),
+        ...themes.flatMap((t) =>
+          t.font && t.problems.length === 0 && !fontSets.includes(t.folder)
+            ? [{ value: t.folder, label: t.font.name }]
+            : [],
+        ),
+      ],
+    };
+  }, [made]);
   // A folder in the user's themes folder named by a theme the Marketplace
   // lists is the one its install put there.
   const [listed, setListed] = useState<Set<string>>(new Set());
@@ -252,10 +279,6 @@ export function AppearancePage() {
       .catch(() => {});
   }, []);
   const fromMarket = (t: ThemeData) => mine.has(t.folder) && listed.has(t.folder);
-  const themes = ((): ThemeData[] => {
-    void made;
-    return window.hearthscale.listThemes();
-  })();
   // The files in a folder decide which picker offers it: a shape sheet makes
   // it a theme, both scheme sheets make it a colourway.
   const shapes = themes.filter((t) => t.css !== null);
@@ -264,28 +287,6 @@ export function AppearancePage() {
   const dark = paletteOf('dark', darkWay);
   const shellShape = shapeOf(worn?.css ?? null);
   const builtInShape = shapeOf(null);
-  // A drop-in folder, then every theme that brings a set of its own under
-  // its own folder's name. A theme whose sheets failed the lint is offered
-  // on no axis, and a drop-in folder wins a name a theme also uses, which is
-  // the order the loader resolves them in.
-  const iconSets = window.hearthscale.listIconSets();
-  const iconOptions = [
-    ...iconSets.map((f) => ({ value: f, label: window.hearthscale.loadIconSet(f)?.name ?? f })),
-    ...themes.flatMap((t) =>
-      t.icons && t.problems.length === 0 && !iconSets.includes(t.folder)
-        ? [{ value: t.folder, label: t.icons.name }]
-        : [],
-    ),
-  ];
-  const fontSets = window.hearthscale.listFontSets();
-  const fontOptions = [
-    ...fontSets.map((f) => ({ value: f, label: window.hearthscale.loadFontSet(f)?.name ?? f })),
-    ...themes.flatMap((t) =>
-      t.font && t.problems.length === 0 && !fontSets.includes(t.folder)
-        ? [{ value: t.folder, label: t.font.name }]
-        : [],
-    ),
-  ];
 
   // The sheets a draft would write, with the built-in accent standing in for
   // a scheme not yet picked; only picked schemes are previewed.
@@ -554,8 +555,7 @@ export function AppearancePage() {
           }}
         >
           <span className="hs-colourway-editor-toolbar">
-            <input
-              className="hs-in hs-colourway-name-input"
+            <TextInput
               autoFocus
               value={draft.name}
               placeholder="Name"
