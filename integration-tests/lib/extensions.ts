@@ -76,7 +76,7 @@ export function textOf(content: Content[]): string {
     .join('\n');
 }
 
-export function message(text: string): { parts: UserPart[] } {
+function message(text: string): { parts: UserPart[] } {
   return { parts: [{ kind: 'text', text }] };
 }
 

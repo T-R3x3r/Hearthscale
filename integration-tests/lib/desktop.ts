@@ -15,7 +15,7 @@
  * every connection, so supervision sees another program there and never
  * starts a Server.
  */
-import { spawnSync, type ChildProcess } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:net';
@@ -55,7 +55,7 @@ export function actOf(entry: AuthorityEntry): Record<string, unknown> {
 export const ENGINE_PORT = 7283;
 
 /** The Electron executable the desktop package installs. */
-export const electronExe = requireFrom('apps/desktop')('electron') as unknown as string;
+const electronExe = requireFrom('apps/desktop')('electron') as unknown as string;
 
 let held: { server: Server | null; users: number } | null = null;
 
@@ -94,13 +94,10 @@ export interface LaunchOptions {
   /** Reuse the temporary home of an earlier launch (its client files and
    *  Electron profile) instead of a fresh one. */
   home?: string;
-  env?: Record<string, string>;
 }
 
 export interface Desktop {
   app: ElectronApplication;
-  /** The launched process: on Windows the shell that runs Electron. */
-  process: ChildProcess;
   /** Whether the process has ended. */
   exited(): boolean;
   /** The shell window's page. */
@@ -118,8 +115,6 @@ export interface Desktop {
   /** Quits the way the tray's Quit does and waits for the process to end;
    *  kills the process tree when it outlasts the bound. */
   quit(ms?: number): Promise<{ clean: boolean }>;
-  /** Kills the process tree at once. */
-  kill(): void;
   /** Quits, then removes the temporary home unless `keepHome`. */
   close(options?: { keepHome?: boolean }): Promise<void>;
 }
@@ -140,7 +135,7 @@ const samePath = (a: string, b: string) => resolve(a).toLowerCase() === resolve(
 /** The environment the client runs in: this process's, without anything
  *  that would turn Electron into Node, load a dev server, or switch on a
  *  verification hook, and with the temporary home and the test's daemon. */
-function clientEnv(localAppData: string, dataRoot: string, extra: Record<string, string> = {}) {
+function clientEnv(localAppData: string, dataRoot: string) {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined) env[key] = value;
@@ -153,9 +148,6 @@ function clientEnv(localAppData: string, dataRoot: string, extra: Record<string,
     'HEARTHSCALE_DRIVE',
     'HEARTHSCALE_MOCK_UPDATES',
     'HEARTHSCALE_DOCS_ORIGIN',
-    'HEARTHSCALE_SHARED_DIR',
-    'HEARTHSCALE_BUNDLED_THEMES_DIR',
-    'HEARTHSCALE_BUNDLED_FONTS_DIR',
   ]) {
     delete env[key];
   }
@@ -164,7 +156,6 @@ function clientEnv(localAppData: string, dataRoot: string, extra: Record<string,
     LOCALAPPDATA: localAppData,
     HEARTHSCALE_MARKET_URL: `${CLOSED_URL}/api/market`,
     HEARTHSCALE_API: CLOSED_URL,
-    ...extra,
     HEARTHSCALE_DATA_ROOT: dataRoot,
   };
 }
@@ -203,7 +194,7 @@ export async function launchDesktop(options: LaunchOptions): Promise<Desktop> {
         '--disable-background-timer-throttling',
         '--disable-features=CalculateNativeWinOcclusion',
       ],
-      env: clientEnv(localAppData, options.dataRoot, options.env),
+      env: clientEnv(localAppData, options.dataRoot),
       cwd: repo,
       timeout: 90_000,
     });
@@ -301,7 +292,6 @@ export async function launchDesktop(options: LaunchOptions): Promise<Desktop> {
 
   return {
     app,
-    process: child,
     exited: () => exited,
     page,
     home,
@@ -311,9 +301,6 @@ export async function launchDesktop(options: LaunchOptions): Promise<Desktop> {
     log,
     waitForLog,
     quit,
-    kill: () => {
-      kill();
-    },
     close,
   };
 }

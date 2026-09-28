@@ -203,9 +203,6 @@ before(async () => {
   const echoDir = await writeConnectorFolder(
     join(daemon.scratch, 'pkgs', 'connectors', 'echo'),
     echoManifest,
-    {
-      'server.mjs': ECHO_SERVER,
-    },
   );
   packed.set('echo', await pack(echoDir));
   entries.set(
@@ -263,12 +260,11 @@ before(async () => {
     sha256: sha256(escape),
     bytes: escape.byteLength,
   });
-  const writerKind = packed.get('writer')!;
   entries.set('writer-as-plugin', {
     ...base,
     id: 'writer',
     kind: 'plugin',
-    url: serve('writer-1.0.0.zip', writerKind.bytes),
+    url: serve('writer-1.0.0.zip', w.bytes),
   });
   entries.set('a-theme', themeEntry('a-theme'));
   entries.set('devlinked', { ...base, id: 'devlinked', name: 'Dev linked' });
@@ -571,11 +567,7 @@ test('an artifact that does not match its listing is refused, and nothing is lef
 });
 
 test('a package whose facts or kind differ from its listing is refused, and an api, address, theme or dev-link refusal downloads nothing', async () => {
-  catalogue.list(
-    catalogue.listed.map((e) =>
-      e.id === 'writer' ? entries.get('bad-facts')! : e.id === 'bad-facts' ? e : e,
-    ),
-  );
+  catalogue.list(catalogue.listed.map((e) => (e.id === 'writer' ? entries.get('bad-facts')! : e)));
   await daemon.client.market.refresh();
   try {
     await refusedWith(

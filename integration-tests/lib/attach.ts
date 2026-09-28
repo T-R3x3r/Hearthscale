@@ -31,7 +31,6 @@ export function bootstrapOf(dataRoot: string): string {
 export interface Attachment {
   id: string;
   token: string;
-  commands: boolean;
   client: Client;
 }
 
@@ -56,7 +55,6 @@ export async function attach(
   return {
     id: body.surface.id,
     token: body.token,
-    commands: body.surface.commands,
     client: connect({ url, token: body.token }),
   };
 }

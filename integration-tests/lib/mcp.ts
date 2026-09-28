@@ -277,8 +277,6 @@ export class HttpMcpServer {
 export class OAuthServer {
   readonly registrations: Record<string, unknown>[] = [];
   readonly tokenRequests: Record<string, string>[] = [];
-  /** The query of every authorization request, as the browser sent it. */
-  readonly authorizations: Record<string, string>[] = [];
   private readonly codes = new Map<
     string,
     { challenge: string; clientId: string; redirectUri: string; resource: string }
@@ -346,7 +344,6 @@ export class OAuthServer {
     }
     if (url.pathname === '/authorize') {
       const query = Object.fromEntries(url.searchParams);
-      this.authorizations.push(query);
       const code = `code-${randomBytes(6).toString('hex')}`;
       this.codes.set(code, {
         challenge: query.code_challenge ?? '',

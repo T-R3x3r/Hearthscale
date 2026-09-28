@@ -37,7 +37,6 @@ export interface ChatScript {
   text?: string;
   reasoning?: string;
   toolCalls?: { name: string; arguments: string }[];
-  finish?: 'stop' | 'length' | 'tool_calls';
   usage?: { prompt: number; completion: number };
   failure?: Failure;
   /** Wait this long between two streamed chunks. */
@@ -75,28 +74,17 @@ export interface ChatBody {
 interface Schema {
   type?: string;
   properties?: Record<string, Schema>;
-  enum?: unknown[];
 }
 
 /** A value that satisfies a structured-output schema. */
 function sample(schema: Schema | undefined, name = ''): unknown {
   if (!schema) return null;
-  if (schema.enum?.length) return schema.enum[0];
-  switch (schema.type) {
-    case 'object':
-      return Object.fromEntries(
-        Object.entries(schema.properties ?? {}).map(([key, value]) => [key, sample(value, key)]),
-      );
-    case 'array':
-      return [];
-    case 'number':
-    case 'integer':
-      return 0;
-    case 'boolean':
-      return true;
-    default:
-      return name === 'title' ? 'Fake title' : 'fake';
+  if (schema.type === 'object') {
+    return Object.fromEntries(
+      Object.entries(schema.properties ?? {}).map(([key, value]) => [key, sample(value, key)]),
+    );
   }
+  return name === 'title' ? 'Fake title' : 'fake';
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -152,13 +140,6 @@ export class FakeProvider {
   /** The requests to one path. */
   to(path: string): Seen[] {
     return this.seen.filter((s) => s.path === path);
-  }
-
-  /** The chat requests that were not structured-output side calls. */
-  get chats(): ChatBody[] {
-    return this.to('/v1/chat/completions')
-      .map((s) => s.body as ChatBody)
-      .filter((b) => !b.response_format);
   }
 
   async start(): Promise<this> {
@@ -306,7 +287,7 @@ export class FakeProvider {
         await send(frame({ tool_calls: [{ index, function: { arguments: piece } }] }));
       }
     }
-    const finish = script.finish ?? (script.toolCalls?.length ? 'tool_calls' : 'stop');
+    const finish = script.toolCalls?.length ? 'tool_calls' : 'stop';
     await send(frame({}, finish));
     const usage = script.usage ?? { prompt: 20, completion: 4 };
     await send({

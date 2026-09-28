@@ -13,7 +13,6 @@ export interface CliOptions {
    *  reaches the data root the desktop uses day to day. */
   dataRoot: string;
   env?: Record<string, string>;
-  cwd?: string;
   /** Written to the command's standard input, which then closes. */
   input?: string;
 }
@@ -47,7 +46,7 @@ function environment(options: CliOptions): NodeJS.ProcessEnv {
 /** Starts a command and follows its output. */
 export function startCli(args: string[], options: CliOptions): RunningCli {
   const child = spawn(process.execPath, ['--no-warnings', hearthpBundle, ...args], {
-    cwd: options.cwd ?? repo,
+    cwd: repo,
     env: environment(options),
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
