@@ -339,12 +339,12 @@ export interface SurfaceAttachment {
 }
 
 /** The tab commands a tool body may send to the session's executor
- *  surface; a desktop window executes the set for any app. `open` opens
- *  the session's tab, hidden, at an address; `navigate` loads an address
- *  in it; `evaluate` runs a script and answers its value; `screenshot`
- *  answers the page as an asset; `show` puts the tab in front of the
- *  person; `close` ends it. */
-export const SURFACE_OPS = ['open', 'navigate', 'evaluate', 'screenshot', 'show', 'close'] as const;
+ *  surface; a desktop window executes the set for any app. `navigate`
+ *  loads an address in the session's tab, opening it hidden when the
+ *  session has none; `evaluate` runs a script and answers its value;
+ *  `screenshot` answers the page as an asset; `show` puts the tab in
+ *  front of the person; `close` ends it. */
+export const SURFACE_OPS = ['navigate', 'evaluate', 'screenshot', 'show', 'close'] as const;
 
 export type SurfaceOp = (typeof SURFACE_OPS)[number];
 

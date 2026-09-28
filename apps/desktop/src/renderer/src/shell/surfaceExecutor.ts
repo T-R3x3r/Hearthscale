@@ -212,7 +212,7 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): void {
       }
 
       let binding = driven.current.get(sessionId);
-      if (!binding && (op === 'open' || op === 'navigate')) {
+      if (!binding && op === 'navigate') {
         // The agent browses quietly: a new tab is hidden, in the main
         // process's window, until the person asks to see it.
         binding = { tabId: crypto.randomUUID().slice(0, 8), headless: true };
@@ -244,13 +244,13 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): void {
           ],
         });
       }
-      if ((op === 'show' || op === 'open' || op === 'navigate') && !binding.headless) {
+      if ((op === 'show' || op === 'navigate') && !binding.headless) {
         b().patchPanel(sessionId, { open: true, active: binding.tabId });
       }
 
-      const el = await target(sessionId, binding, op !== 'open' && op !== 'navigate');
+      const el = await target(sessionId, binding, op !== 'navigate');
 
-      if (op === 'open' || op === 'navigate') {
+      if (op === 'navigate') {
         const url = String(args.url ?? '');
         if (!/^https?:\/\//i.test(url)) throw new Error(`"${url}" is not an http(s) address`);
         if (el.getURL() !== url) {
