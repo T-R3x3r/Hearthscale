@@ -6,7 +6,7 @@
  * here leaks into a page that does not opt in, and `data-theme` on that root
  * chooses the palette.
  */
-@import 'tailwindcss';
+@import 'tailwindcss' source(none);
 
 /* The terminal grid's own layout rules, which its renderer needs to place
    rows and the caret. They ride in the base layer, so a theme's own rules
@@ -61,12 +61,6 @@
   src: url('./fonts/JetBrainsMono-Bold.woff2') format('woff2');
 }
 /* stylelint-enable declaration-property-value-allowed-list */
-
-/* Load-bearing, and not only for this package's own stylesheet: apps that
- * `@import` this file inherit the scan, which is what puts the library
- * components' utilities into *their* build. Drop it and every consumer's
- * Button, Card and Modal render half-styled with no error anywhere. */
-@source './**/*.tsx';
 
 @theme {
   /* The product's stack: the vendored interface face, so the product reads

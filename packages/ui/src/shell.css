@@ -5853,7 +5853,11 @@ span.hs-chip[data-tone]:hover {
    across. */
 .hs-chart,
 .hs-diagram {
-  border-color: var(--line);
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  border: var(--bw) solid var(--line);
+  border-radius: var(--r-row);
   background: var(--card);
 }
 

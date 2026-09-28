@@ -180,10 +180,10 @@ prop.
 
 ## Build notes
 
-`ui.css` is compiled from `src/theme.css`, whose `@source './**/*.tsx'`
-scan is what puts this library's Tailwind utilities into a consumer's
-build — see the comment in that file and `.design-sync/conventions.md` before
-touching it.
+`ui.css` is compiled from `src/theme.css`. Its Tailwind import scans no
+source, so the sheet carries Tailwind's preflight and no utility classes: a
+utility class in a component draws nothing, and a component's look is its
+`hs-*` rule.
 
 ## Shell styling
 

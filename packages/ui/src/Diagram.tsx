@@ -82,7 +82,7 @@ export function Diagram({ source }: DiagramProps) {
   return (
     <div
       ref={host}
-      className="hs-diagram mb-3.5 overflow-x-auto rounded-(--r-row) border px-3.5 py-3"
+      className="hs-diagram"
       dangerouslySetInnerHTML={svg === null ? undefined : { __html: svg }}
     />
   );
