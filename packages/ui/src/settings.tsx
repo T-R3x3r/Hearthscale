@@ -1,19 +1,11 @@
 /**
  * The settings surface's row vocabulary: section labels and nav rows for
- * the settings sidebar, and the title, toggle, info and chip rows of a
+ * the settings sidebar, and the title, toggle and info rows of a
  * settings page. Presentation lives in the design system stylesheet.
  */
-import {
-  createContext,
-  useContext,
-  useRef,
-  useState,
-  type MouseEvent,
-  type ReactNode,
-  type RefObject,
-} from 'react';
+import { createContext, useContext, useState, type MouseEvent, type ReactNode } from 'react';
 import { ChevronDownGlyph, ChevronRightGlyph, HelpGlyph, SearchGlyph } from './shell-icons.js';
-import { anchorFrom, FloatingTip, MenuSurface, MItem, type MenuAnchor } from './ShellMenu.js';
+import { anchorFrom, MenuSurface, MItem, useFloatingTips, type MenuAnchor } from './ShellMenu.js';
 import { Toggle } from './Toggle.js';
 
 /** A settings navigation group label. @category Settings */
@@ -66,24 +58,21 @@ export function NavRailItem({
   back?: boolean;
   onClick: () => void;
 }) {
-  const mark = useRef<HTMLButtonElement>(null);
-  const [shown, setShown] = useState(false);
+  const { hover, tip } = useFloatingTips('right')('name', name);
   const look = back
     ? 'hs-glassbtn hs-hovink hs-inktext hs-nav-rail-back'
     : `${selected ? 'hs-boxact' : 'hs-hovbox'} hs-nav-rail-item`;
   return (
     <button
-      ref={mark}
       type="button"
       aria-label={name}
       className={`hs-nav-rail-press ${look}`}
       data-sel={selected ? 'true' : 'false'}
       onClick={onClick}
-      onMouseEnter={() => setShown(true)}
-      onMouseLeave={() => setShown(false)}
+      {...hover}
     >
       {icon}
-      {shown && mark.current && <FloatingTip anchor={mark.current} text={name} placement="right" />}
+      {tip}
     </button>
   );
 }
@@ -150,27 +139,19 @@ export function SettingsSection({
  *  mark a button that takes the reader to the depth behind the tip; the
  *  package never opens a URL itself. @category Settings */
 export function HelpTip({ text, onOpen }: { text: string; onOpen?: () => void }) {
-  const mark = useRef<HTMLElement>(null);
-  const [shown, setShown] = useState(false);
+  const { hover, tip } = useFloatingTips()('help', text);
   const inner = (
     <>
       <HelpGlyph size={13} />
-      {shown && mark.current && <FloatingTip anchor={mark.current} text={text} />}
+      {tip}
     </>
   );
-  const hover = { onMouseEnter: () => setShown(true), onMouseLeave: () => setShown(false) };
   return onOpen ? (
-    <button
-      ref={mark as RefObject<HTMLButtonElement>}
-      type="button"
-      className="hs-help-button"
-      onClick={onOpen}
-      {...hover}
-    >
+    <button type="button" className="hs-help-button" onClick={onOpen} {...hover}>
       {inner}
     </button>
   ) : (
-    <span ref={mark as RefObject<HTMLSpanElement>} className="hs-help-mark" {...hover}>
+    <span className="hs-help-mark" {...hover}>
       {inner}
     </span>
   );

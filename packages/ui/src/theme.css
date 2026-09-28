@@ -6,7 +6,7 @@
  * here leaks into a page that does not opt in, and `data-theme` on that root
  * chooses the palette.
  */
-@import 'tailwindcss';
+@import 'tailwindcss' source(none);
 
 /* The terminal grid's own layout rules, which its renderer needs to place
    rows and the caret. They ride in the base layer, so a theme's own rules
@@ -61,12 +61,6 @@
   src: url('./fonts/JetBrainsMono-Bold.woff2') format('woff2');
 }
 /* stylelint-enable declaration-property-value-allowed-list */
-
-/* Load-bearing, and not only for this package's own stylesheet: apps that
- * `@import` this file inherit the scan, which is what puts the library
- * components' utilities into *their* build. Drop it and every consumer's
- * Button, Card and Modal render half-styled with no error anywhere. */
-@source './**/*.tsx';
 
 @theme {
   /* The product's stack: the vendored interface face, so the product reads
@@ -233,8 +227,6 @@
       0 2px 8px rgba(240, 138, 18, 0.35);
     --bubu: #f4f5f6;
     --bubut: #101115;
-    --buba: #1f2026;
-    --bubat: #ebedf2;
     --tiprgb: 26 26 30;
     --tipa: 0.28;
     --tipbg: rgb(
@@ -311,11 +303,11 @@
     --scrim: rgba(0, 0, 0, 0.78);
     /* What lies under a walkthrough over the window: a blue-black veil. */
     --scrim-walk: rgba(4, 9, 18, 0.45);
-    /* What lies under a request floating over the window or files dragged
-       over the chat: the window itself, thinned. */
     /* The plate under a model publisher's picture, which is drawn for a
        white page. */
     --avatar-plate: #fff;
+    /* What lies under a request floating over the window or files dragged
+       over the chat: the window itself, thinned. */
     --scrim-soft: color-mix(in srgb, var(--win) 55%, transparent);
     /* The composer's chips, one soft tint per kind, mixed from the status
        hues so a colourway that recolours those recolours them. */
@@ -344,7 +336,6 @@
     /* Type: the sizes the shell's text is set in and the three weights it
        leans on. A size names the role it serves, never the pixel it holds.
        Chat prose is absent: it follows --chat-size and --chat-lh. */
-    --fs-pip: 9.5px;
     --fs-mono-xs: 10.5px;
     --fs-mono: 11px;
     --fs-cap: 11.5px;
@@ -517,8 +508,6 @@
     --warn: #b7791f;
     --bubu: #23262e;
     --bubut: #f6f7f9;
-    --buba: #f2efe9;
-    --bubat: #23262e;
     /* A popup's fill has to cover what it floats over, not merely tint it.
        The dark colorway darkens whatever shows through, so its light ink
        survives; here both the popup's ink and the page's are dark, and at a
@@ -633,10 +622,12 @@
   .hs-glassbtn[data-on='dark']:hover {
     background: rgba(0, 0, 0, 0.74);
   }
-  /* A walkthrough's presses sit straight on the sheet, as glass: a thin
-   * film with a lift, and a bright glimmer across the top edge. */
+  /* A walkthrough's presses and the installer's run bar sit straight on
+   * the sheet, as glass: a thin film with a lift, and a bright glimmer
+   * across the top edge. */
   .hs-walk-foot .hs-glassbtn,
-  .hs-walk-body .hs-glassbtn {
+  .hs-walk-body .hs-glassbtn,
+  .hs-installer-bar {
     position: relative;
     overflow: hidden;
     background:
@@ -649,7 +640,8 @@
     -webkit-backdrop-filter: blur(14px);
   }
   .hs-walk-foot .hs-glassbtn::before,
-  .hs-walk-body .hs-glassbtn::before {
+  .hs-walk-body .hs-glassbtn::before,
+  .hs-installer-bar::before {
     content: '';
     position: absolute;
     top: 0;
@@ -806,15 +798,13 @@
   }
   .hs-plugrow .hs-rowact,
   .hs-sessrow .hs-rowact,
-  .hs-projrow .hs-rowact,
-  .hs-info-row .hs-rowact {
+  .hs-projrow .hs-rowact {
     opacity: 0;
     transition: opacity var(--dur-fast);
   }
   .hs-plugrow:hover .hs-rowact,
   .hs-sessrow:hover .hs-rowact,
   .hs-projrow:hover .hs-rowact,
-  .hs-info-row:hover .hs-rowact,
   .hs-rowact[data-open='true'] {
     opacity: 1;
   }
@@ -1035,10 +1025,6 @@
     max-height: 136px;
     overflow-y: auto;
   }
-  .hs-ta::placeholder,
-  .hs-in::placeholder {
-    color: var(--dim);
-  }
 
   .hs-rpanel {
     transition: width var(--dur-slow) var(--ease);
@@ -1138,8 +1124,6 @@
     --tog-on:
       inset 0 0 0 1px rgba(255, 255, 255, 0.22), var(--tog-line),
       0 2px 8px color-mix(in srgb, var(--accent) 35%, transparent);
-    position: relative;
-    display: inline-block;
     width: 40px;
     height: 23px;
     padding: 0;
@@ -1156,7 +1140,6 @@
     -webkit-backdrop-filter: var(--blur-surface);
     cursor: pointer;
     flex: none;
-    vertical-align: middle;
     transition:
       background var(--dur),
       border-color var(--dur);
@@ -1172,7 +1155,6 @@
   }
   .hs-tog:disabled {
     cursor: default;
-    pointer-events: none;
   }
   .hs-tog .hs-toggle-thumb {
     position: absolute;
@@ -1279,7 +1261,7 @@
    * press never draws it; a surface that already casts a shadow keeps it
    * under the ring. The address field is absent because it answers focus with
    * its own `:focus-within` treatment, and `.hs-urlin` is the input inside it.
-   * The composer's textarea is absent because a text control matches
+   * The composer's editor is absent because a text control matches
    * `:focus-visible` on a click as well, and its caret already shows focus. */
   .hs-shell .hs-utilbtn:focus-visible,
   .hs-shell .hs-mitem:focus-visible,
@@ -1310,16 +1292,6 @@
   }
   .hs-shell .hs-tog[data-on='true']:focus-visible {
     box-shadow: var(--focus), var(--tog-on);
-  }
-
-  @keyframes hs-pulse {
-    0%,
-    100% {
-      opacity: 0.25;
-    }
-    50% {
-      opacity: 1;
-    }
   }
 
   .hs-jump {

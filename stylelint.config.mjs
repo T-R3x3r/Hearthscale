@@ -1,8 +1,8 @@
 /**
  * The design system's stylesheet rules: every radius, size, face and weight
- * from a token, no colour with a hue outside the token declarations, one
- * scrollbar look, no selector declared twice, and no token read that is
- * declared nowhere. Neutral black and white alphas carry no hue, so they
+ * from a token, no hex or rgb() colour with a hue outside the token
+ * declarations, one scrollbar look, no selector declared twice, and no
+ * token read that is declared nowhere. Neutral black and white alphas carry no hue, so they
  * build gloss and shade without a token.
  */
 const TOKENS = [

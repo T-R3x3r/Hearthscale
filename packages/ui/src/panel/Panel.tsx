@@ -19,7 +19,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Kbd } from '../Kbd.js';
-import { FloatingTip } from '../ShellMenu.js';
+import { useFloatingTips } from '../ShellMenu.js';
 import {
   BranchGlyph,
   CloseGlyph,
@@ -117,17 +117,10 @@ function LauncherRow({
 
 /** The mark on a tab an agent drives, with its tip. */
 function DrivenDot() {
-  const [mark, setMark] = useState<HTMLSpanElement | null>(null);
-  const [shown, setShown] = useState(false);
+  const { hover, tip } = useFloatingTips()('driven', DRIVEN_TIP);
   return (
-    <span
-      ref={setMark}
-      className="hs-tab-dot"
-      aria-label={DRIVEN_TIP}
-      onMouseEnter={() => setShown(true)}
-      onMouseLeave={() => setShown(false)}
-    >
-      {shown && mark && <FloatingTip anchor={mark} text={DRIVEN_TIP} />}
+    <span className="hs-tab-dot" aria-label={DRIVEN_TIP} {...hover}>
+      {tip}
     </span>
   );
 }

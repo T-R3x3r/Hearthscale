@@ -111,7 +111,7 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  height: 30px;
+  height: var(--h-ctl);
   padding: 0 10px;
   border: var(--bw) solid var(--tipline);
   box-sizing: border-box;
@@ -141,8 +141,11 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 30px;
+  height: var(--h-ctl);
+  box-sizing: border-box;
   padding: 0 10px;
+  border: var(--bw) solid var(--tipline);
+  font: inherit;
   font-size: var(--fs-body);
   cursor: pointer;
   user-select: none;
@@ -224,7 +227,6 @@
   width: 100%;
   box-sizing: border-box;
   border: 0;
-  background: transparent;
   color: inherit;
   font: inherit;
   text-align: left;
@@ -275,7 +277,11 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 5px 14px;
+  height: var(--h-ctl);
+  box-sizing: border-box;
+  padding: var(--pad-ctl);
+  border: var(--bw) solid var(--tipline);
+  font: inherit;
   font-size: var(--fs-body);
   cursor: pointer;
   user-select: none;
@@ -772,7 +778,8 @@
   flex: none;
 }
 
-.hs-nav-rail {
+.hs-nav-rail,
+.hs-sidebar-rail {
   width: 60px;
   flex: 1;
   min-height: 0;
@@ -794,7 +801,8 @@
   gap: 4px;
 }
 
-.hs-nav-rail-back {
+.hs-nav-rail-back,
+.hs-sidebar-rail-market {
   display: grid;
   place-items: center;
   width: 44px;
@@ -804,7 +812,8 @@
   cursor: pointer;
 }
 
-.hs-nav-column {
+.hs-nav-column,
+.hs-sidebar-column {
   width: 236px;
   flex: 1;
   min-height: 0;
@@ -841,7 +850,7 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  height: 30px;
+  height: var(--h-ctl);
   margin: 0 4px 8px 0;
   padding: 0 10px;
   border: var(--bw) solid var(--tipline);
@@ -1005,7 +1014,7 @@
 /* A parent in the trail: a press that opens its page. */
 .hs-settings-crumb-link {
   flex: none;
-  height: 30px;
+  height: var(--h-ctl);
   margin: 0 -6px;
   padding: 0 6px;
   border: 0;
@@ -1089,7 +1098,7 @@
 .hs-turn-preview {
   position: absolute;
   left: calc(100% + 6px);
-  transform: translateY(-50%);
+  translate: 0 -50%;
   width: 320px;
   padding: 11px 13px;
   background: var(--tipbg);
@@ -1821,7 +1830,7 @@
   align-items: center;
   gap: var(--gap-inline);
   height: 30px;
-  padding: 0 14px;
+  padding: var(--pad-ctl);
   border: var(--bw) solid var(--tipline);
   border-radius: var(--r-pill);
   background: var(--pane);
@@ -3039,7 +3048,7 @@
 
 .hs-md-missing {
   display: inline-block;
-  padding: 1px 6px;
+  padding: var(--pad-chip);
   border-radius: var(--r-ctl);
   background: var(--hov);
   font-size: 0.9em;
@@ -3335,9 +3344,7 @@ span.hs-chip[data-tone]:hover {
 .hs-panel-tab {
   display: flex;
   align-items: center;
-  gap: 7px;
   height: 30px;
-  padding: 0 5px 0 10px;
   font-size: var(--fs-sm);
   cursor: pointer;
   max-width: 260px;
@@ -3388,7 +3395,7 @@ span.hs-chip[data-tone]:hover {
   width: 100%;
   max-width: 400px;
   box-sizing: border-box;
-  padding: 0 14px;
+  padding: var(--pad-ctl);
   font-size: var(--fs-row);
   color: var(--text);
   cursor: pointer;
@@ -3470,11 +3477,11 @@ span.hs-chip[data-tone]:hover {
   font-variant-numeric: tabular-nums;
 }
 
-.hs-panel-picker {
+.hs-panel-picker,
+.hs-panel-action {
   display: flex;
   align-items: center;
   gap: 6px;
-  max-width: 220px;
   height: 26px;
   padding: 0 8px;
   border-radius: var(--r-ctl);
@@ -3501,17 +3508,8 @@ span.hs-chip[data-tone]:hover {
   border-bottom: var(--bw) solid var(--tipline);
 }
 
-.hs-panel-action {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 8px;
-  border-radius: var(--r-ctl);
-  font-size: var(--fs-sm);
-  cursor: pointer;
-  user-select: none;
-  flex: none;
+.hs-panel-picker {
+  max-width: 220px;
 }
 
 .hs-panel-warning {
@@ -3579,6 +3577,11 @@ span.hs-chip[data-tone]:hover {
 .hs-file-search-wrap {
   flex: none;
   padding: 10px 10px 6px;
+}
+
+.hs-file-refusal {
+  flex: none;
+  padding: 0 16px 6px;
 }
 
 .hs-file-tree-scroll {
@@ -3668,7 +3671,6 @@ span.hs-chip[data-tone]:hover {
   line-height: 1.55;
 }
 .hs-confirm-notes {
-  display: block;
   max-height: 180px;
   overflow-y: auto;
   margin-top: 10px;
@@ -3710,10 +3712,8 @@ span.hs-chip[data-tone]:hover {
   overflow: hidden;
 }
 .hs-confirm {
-  position: fixed;
   inset: 0;
   z-index: 70;
-  display: grid;
   place-items: center;
 }
 
@@ -3729,13 +3729,11 @@ span.hs-chip[data-tone]:hover {
     inset 0 1px 0 var(--glossline),
     var(--shadow-modal);
   padding: 16px 18px 16px;
-  display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
 .hs-confirm-footer {
-  display: flex;
   justify-content: flex-end;
   gap: var(--gap-stack);
   margin-top: 4px;
@@ -4172,8 +4170,6 @@ span.hs-chip[data-tone]:hover {
   background: transparent;
 }
 
-/* The box a realm's chat keeps for a view the shell draws over it: the
-   frame's place in the transcript, painted by the host above. */
 /* A view over the inner window, its toolbar included: a bar naming it
    above the frame. The platform notice stays above it. */
 .hs-view-sheet {
@@ -4265,12 +4261,15 @@ span.hs-chip[data-tone]:hover {
   overflow-wrap: anywhere;
 }
 
-.hs-menu-chip {
+.hs-menu-chip,
+.hs-tooltip-chip {
   padding: 2px 6px;
   border-radius: var(--r-ctl);
   background: var(--hov);
   font-size: var(--fs-mono-xs);
   color: var(--mut);
+}
+.hs-menu-chip {
   flex: none;
 }
 
@@ -4291,12 +4290,6 @@ span.hs-chip[data-tone]:hover {
 .hs-menu-section {
   padding: 6px 10px 4px;
   font-size: var(--fs-cap);
-  color: var(--dim);
-}
-
-.hs-menu-section-sub {
-  margin-top: 3px;
-  font-size: var(--fs-mono-xs);
   color: var(--dim);
 }
 
@@ -4326,15 +4319,9 @@ span.hs-chip[data-tone]:hover {
   color: var(--mut);
 }
 
-.hs-tooltip-chip {
-  padding: 2px 6px;
-  border-radius: var(--r-ctl);
-  background: var(--hov);
-  font-size: var(--fs-mono-xs);
-  color: var(--mut);
-}
-
-.hs-sidebar-rowact {
+.hs-sidebar-rowact,
+.hs-session-pin-action,
+.hs-session-menu-action {
   display: grid;
   place-items: center;
   width: 24px;
@@ -4343,7 +4330,8 @@ span.hs-chip[data-tone]:hover {
   flex: none;
 }
 
-.hs-sidebar-rowact[data-tight='true'] {
+.hs-sidebar-rowact[data-tight='true'],
+.hs-session-menu-action {
   margin-left: -8px;
 }
 
@@ -4384,16 +4372,6 @@ span.hs-chip[data-tone]:hover {
   font-size: var(--fs-body);
   line-height: var(--lh-body);
   color: var(--mut);
-}
-
-.hs-sidebar-rail {
-  width: 60px;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 6px 0 12px;
 }
 
 .hs-sidebar-rail-scroll {
@@ -4437,14 +4415,7 @@ span.hs-chip[data-tone]:hover {
 }
 
 .hs-sidebar-rail-market {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 40px;
   color: var(--text);
-  margin-top: 4px;
-  flex: none;
-  cursor: pointer;
 }
 
 .hs-session-row {
@@ -4522,25 +4493,6 @@ span.hs-chip[data-tone]:hover {
   align-items: center;
 }
 
-.hs-session-pin-action {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 26px;
-  cursor: pointer;
-  flex: none;
-}
-
-.hs-session-menu-action {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 26px;
-  cursor: pointer;
-  flex: none;
-  margin-left: -8px;
-}
-
 .hs-project-row {
   position: relative;
   flex: 1;
@@ -4594,15 +4546,6 @@ span.hs-chip[data-tone]:hover {
 .hs-selection-count {
   flex: 1;
   font-weight: var(--fw-semi);
-}
-
-.hs-sidebar-column {
-  width: 236px;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  padding: 6px 0 12px 10px;
 }
 
 .hs-sidebar-scroll {
@@ -4931,7 +4874,8 @@ span.hs-chip[data-tone]:hover {
   color: var(--mut);
 }
 
-.hs-colourway-check {
+.hs-colourway-check,
+.hs-colourway-custom-check {
   position: absolute;
   right: -3px;
   bottom: -3px;
@@ -4958,16 +4902,6 @@ span.hs-chip[data-tone]:hover {
 }
 
 .hs-colourway-custom-check {
-  position: absolute;
-  right: -3px;
-  bottom: -3px;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: var(--r-round);
-  background: var(--tipbg);
-  box-shadow: var(--ring);
   color: var(--dim);
 }
 
@@ -5124,7 +5058,7 @@ span.hs-chip[data-tone]:hover {
 
 .hs-colourway-name-input {
   width: 200px;
-  height: 30px;
+  height: var(--h-ctl);
   padding: 0 10px;
   border-radius: var(--r-row);
   background: var(--hov);
@@ -5148,7 +5082,7 @@ span.hs-chip[data-tone]:hover {
 }
 
 .hs-provider-box {
-  padding: 13px 18px;
+  padding: var(--pad-row-y) var(--pad-row-x);
   border-top: var(--bw) solid var(--line);
   display: flex;
   flex-direction: column;
@@ -5854,7 +5788,11 @@ span.hs-chip[data-tone]:hover {
    across. */
 .hs-chart,
 .hs-diagram {
-  border-color: var(--line);
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  border: var(--bw) solid var(--line);
+  border-radius: var(--r-row);
   background: var(--card);
 }
 
@@ -6581,7 +6519,7 @@ h5.hs-docs-heading,
 h6.hs-docs-heading {
   font-size: 1em;
 }
-.hs-docs-anchor {
+.hs-docs-prose a.hs-docs-anchor {
   display: inline-flex;
   align-items: center;
   margin-left: 8px;
@@ -6592,7 +6530,7 @@ h6.hs-docs-heading {
   transition: opacity var(--dur-fast) var(--ease);
 }
 .hs-docs-heading:hover .hs-docs-anchor,
-.hs-docs-anchor:focus-visible {
+.hs-docs-prose a.hs-docs-anchor:focus-visible {
   opacity: 1;
 }
 .hs-docs-image {
@@ -7088,7 +7026,8 @@ a.hs-docs-card:hover {
     linear-gradient(180deg, oklch(0.18 0.02 250), oklch(0.15 0.015 220));
 }
 
-.hs-market-hero[data-plate]::before {
+.hs-market-hero[data-plate]::before,
+.hs-market-tile-plate {
   background:
     radial-gradient(
       120% 90% at 80% 10%,
@@ -7290,14 +7229,14 @@ a.hs-docs-card:hover {
 .hs-market-toolbar .hs-chip {
   display: inline-flex;
   align-items: center;
-  height: 30px;
+  height: var(--h-ctl);
   padding: 0 9px;
   border-radius: var(--r-ctl);
   box-sizing: border-box;
 }
 
 .hs-market-toolbar .hs-market-menu-button {
-  height: 30px;
+  height: var(--h-ctl);
   padding: 0 6px 0 8px;
   border-radius: var(--r-ctl);
   font-size: var(--fs-sm);
@@ -7454,13 +7393,6 @@ a.hs-docs-card:hover {
 .hs-market-tile-plate {
   display: grid;
   place-items: center;
-  background:
-    radial-gradient(
-      120% 90% at 80% 10%,
-      oklch(0.85 0.12 calc(var(--hue) + 60) / 0.9),
-      transparent 60%
-    ),
-    linear-gradient(160deg, oklch(0.72 0.13 var(--hue)), oklch(0.5 0.15 calc(var(--hue) + 40)));
 }
 
 .hs-market-tile-plate .hs-market-logo {
@@ -7565,7 +7497,8 @@ a.hs-docs-card:hover {
   }
 }
 
-.hs-market-row {
+.hs-market-row,
+.hs-market-recommended-row {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -8117,18 +8050,7 @@ a.hs-docs-card:hover {
 }
 
 .hs-market-recommended-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
   margin: 0 -10px;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: var(--r-card);
-  background: transparent;
-  font: inherit;
-  text-align: left;
-  text-decoration: none;
-  transition: background-color var(--dur-fast) var(--ease);
 }
 
 .hs-shell a.hs-market-recommended-row,
@@ -8440,15 +8362,6 @@ a.hs-docs-card:hover {
   white-space: nowrap;
 }
 
-.hs-select,
-.hs-settings-button {
-  font: inherit;
-  font-size: var(--fs-body);
-  height: 30px;
-  box-sizing: border-box;
-  padding-block: 0;
-  border: var(--bw) solid var(--tipline);
-}
 .hs-select:disabled,
 .hs-settings-button:disabled {
   opacity: 0.45;
@@ -8464,9 +8377,9 @@ a.hs-docs-card:hover {
 .hs-settings-tabs button {
   border: var(--bw) solid transparent;
   border-radius: var(--r-row);
-  height: 30px;
+  height: var(--h-ctl);
   box-sizing: border-box;
-  padding: 0 14px;
+  padding: var(--pad-ctl);
   font: inherit;
   font-size: var(--fs-body);
   color: var(--mut);
@@ -8487,7 +8400,7 @@ a.hs-docs-card:hover {
 .hs-settings-input {
   width: 118px;
   max-width: 100%;
-  height: 30px;
+  height: var(--h-ctl);
   box-sizing: border-box;
   padding: 0 9px;
   text-align: right;
@@ -8497,9 +8410,6 @@ a.hs-docs-card:hover {
   color: var(--text);
   font: inherit;
   font-size: var(--fs-body);
-}
-.hs-settings-input::placeholder {
-  color: var(--dim);
 }
 .hs-settings-number {
   position: relative;
@@ -8629,8 +8539,8 @@ a.hs-docs-card:hover {
 .hs-settings-crumb-item button {
   background: transparent;
   border: 0;
-  height: 30px;
-  line-height: 30px;
+  height: var(--h-ctl);
+  line-height: var(--h-ctl);
   margin: 0 -6px;
   padding: 0 6px;
   border-radius: var(--r-ctl);
@@ -9109,9 +9019,9 @@ a.hs-docs-card:hover {
 }
 
 /* The installer: a run's bar over its list of stages, the machine's facts,
-   and the receipt's rows, on the walkthrough's cards. The bar is glass like
-   the walkthrough's presses, a thin film with a lift and a bright glimmer
-   across the top edge, and its fill is the mark's two golds. */
+   and the receipt's rows, on the walkthrough's cards. The bar wears the
+   glass of the walkthrough's presses, and its fill is the mark's two
+   golds. */
 .hs-installer-run {
   margin-top: 16px;
   display: flex;
@@ -9119,29 +9029,9 @@ a.hs-docs-card:hover {
   gap: 18px;
 }
 .hs-installer-bar {
-  position: relative;
-  overflow: hidden;
   height: 10px;
   border-radius: var(--r-pill);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.03) 60%), var(--pane);
   border: var(--bw) solid var(--tipline);
-  box-shadow:
-    inset 0 1px 0 var(--glossline),
-    0 1px 2px rgba(0, 0, 0, 0.25),
-    0 8px 22px rgba(0, 0, 0, 0.22);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-}
-.hs-installer-bar::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 12%;
-  right: 12%;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--glimmer) 50%, transparent);
-  pointer-events: none;
 }
 .hs-installer-fill {
   height: 100%;
@@ -9391,7 +9281,7 @@ a.hs-docs-card:hover {
   left: 0;
 }
 
-/* Settings: Connectors, Skills, Memory, Keybindings, Providers, Appearance. */
+/* Settings: Connectors, Skills, Keybindings, Providers. */
 
 /* A field as a row's value: one width on every settings page. */
 .hs-info-row > .hs-setting-value > .hs-input {
@@ -9467,9 +9357,8 @@ a.hs-docs-card:hover {
   color: var(--warn);
 }
 
-/* A provider's name behind its mark, a line of the add form, its button
-   at the width of its words, and a computer on the account the page
-   offers to add. */
+/* A provider's name behind its mark, and a computer on the account the
+   page offers to add. */
 .hs-provider-title {
   display: flex;
   align-items: center;

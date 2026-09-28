@@ -37,7 +37,6 @@ export const BRAND_NAMES = {
   perplexity: 'Perplexity',
   openrouter: 'OpenRouter',
   groq: 'Groq',
-  copilot: 'Copilot',
   github: 'GitHub',
   notion: 'Notion',
   obsidian: 'Obsidian',

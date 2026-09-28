@@ -29,7 +29,6 @@ function targetOf(raw: unknown): ViewTarget | null {
     typeof t.view !== 'string' ||
     typeof t.session !== 'string' ||
     typeof t.call !== 'string' ||
-    typeof t.toolName !== 'string' ||
     !t.arguments ||
     typeof t.arguments !== 'object' ||
     !t.result ||
@@ -48,7 +47,6 @@ function targetOf(raw: unknown): ViewTarget | null {
     view: t.view,
     session: t.session,
     call: t.call,
-    toolName: t.toolName,
     arguments: t.arguments as Record<string, unknown>,
     result: {
       content: result.content as ViewTarget['result']['content'],

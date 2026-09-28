@@ -51,7 +51,7 @@ export function iconStore() {
   };
 }
 
-export type IconStore = ReturnType<typeof iconStore>;
+type IconStore = ReturnType<typeof iconStore>;
 
 const shell = iconStore();
 
@@ -270,7 +270,6 @@ export const VerifiedGlyph = remix('verified', 'verified-badge-fill');
 export const ScanGlyph = remix('scan', 'verified-badge-line');
 /** Composer send. @category Icons */
 export const SendGlyph = remix('send', 'arrow-up-line');
-/** Regenerate a turn. @category Icons */
 /** Edit a message. @category Icons */
 export const EditGlyph = remix('edit', 'edit-fill');
 /** Composer attach. @category Icons */
@@ -351,19 +350,20 @@ export const IntegrationsGlyph = remix('integrations', 'puzzle-fill');
 export const SkillsGlyph = remix('skills', 'receipt-fill');
 /** Take a catalogue entry onto this machine, or an update. @category Icons */
 export const DownloadGlyph = remix('download', 'download-2-line');
-/** Remix `heart-line`. */
+/** A model's likes on its hub page. @category Icons */
 export const HeartGlyph = remix('heart', 'heart-line');
-/** Remix `mic-line`. */
+/** A model task that hears or speaks. @category Icons */
 export const MicrophoneGlyph = remix('microphone', 'mic-line');
-/** Remix `music-2-line`. */
+/** A model task on sound. @category Icons */
 export const MusicGlyph = remix('music', 'music-2-line');
-/** Remix `video-line`. */
+/** A model task on video. @category Icons */
 export const VideoGlyph = remix('video', 'video-line');
-/** Remix `robot-2-line`. */
+/** A helper agent's session, and a model task that learns by reward.
+ *  @category Icons */
 export const RobotGlyph = remix('robot', 'robot-2-line');
-/** Remix `box-3-line`. */
+/** A model task on 3D shapes. @category Icons */
 export const CubeGlyph = remix('cube', 'box-3-line');
-/** Remix `translate-2`. */
+/** A model task that translates. @category Icons */
 export const TranslateGlyph = remix('translate', 'translate-2');
 /** A link to a place on the page. @category Icons */
 export const LinkGlyph = remix('link', 'link');
@@ -389,9 +389,11 @@ export function progressGlyph(eighth: number): RemixGlyph {
 }
 /** Hearthscale Server's window. @category Icons */
 export const ServerGlyph = remix('server', 'cpu-line');
+/** Turn an app or the Server on or off. @category Icons */
 export const PowerGlyph = remix('power', 'shut-down-line');
 /** Close cross, as the tab closers draw it. @category Icons */
 export const CloseGlyph = remix('close', 'close-line', 12);
+/** Open a narrow page's navigation. @category Icons */
 export const MenuGlyph = remix('menu', 'menu-line');
 /** Fold a session's history on demand. @category Icons */
 export const CompactGlyph = remix('compact', 'collapse-diagonal-line');

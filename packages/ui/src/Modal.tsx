@@ -12,9 +12,6 @@ export interface ModalProps {
 
 /**
  * The desktop dialog: a centred `--win` card over a dimmed page.
- *
- * On phones this same content belongs in a `<Sheet>` instead — pick by
- * viewport, never render both.
  * @category Overlays
  */
 export function Modal({ title, children, onClose, width = 460 }: ModalProps) {

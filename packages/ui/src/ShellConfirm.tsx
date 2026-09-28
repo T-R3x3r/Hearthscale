@@ -1,20 +1,21 @@
 import type { ReactNode } from 'react';
 import { Button } from './Button.js';
-/** A confirmation dialog styled by the theme, with presence and operability
- *  maintained by the guard layer. */
+
 export interface ShellConfirmProps {
   title: string;
   body: ReactNode;
   /** The action's label, in the imperative: "Regenerate", "Delete 3 sessions". */
   action: string;
   /** The action's look: `danger` where the action destroys something,
-   *  `primary` where it installs or buys, `secondary` otherwise. */
-  tone?: 'danger' | 'primary' | 'secondary';
+   *  `primary` where it installs or buys. */
+  tone?: 'danger' | 'primary';
   onConfirm: () => void;
   onCancel: () => void;
 }
 
-/** @category Overlays */
+/** A confirmation dialog styled by the theme, with presence and operability
+ *  maintained by the guard layer.
+ *  @category Overlays */
 export function ShellConfirm({
   title,
   body,

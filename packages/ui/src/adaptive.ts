@@ -104,11 +104,13 @@ function parseColour(text: string): Colour | null {
   return { r: Number(match[1]), g: Number(match[2]), b: Number(match[3]), alpha };
 }
 
+/** One sRGB channel, 0 to 255, as linear light, 0 to 1. */
+export function linearChannel(c: number): number {
+  const v = c / 255;
+  return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+}
+
 /** The relative luminance of an sRGB colour, 0 for black and 1 for white. */
 function relativeLuminance({ r, g, b }: Colour): number {
-  const linear = (c: number) => {
-    const v = c / 255;
-    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+  return 0.2126 * linearChannel(r) + 0.7152 * linearChannel(g) + 0.0722 * linearChannel(b);
 }

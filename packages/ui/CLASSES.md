@@ -222,7 +222,7 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 One class per component, named after it: `hs-button`, `hs-card`, `hs-chart`,
 `hs-code-block`, `hs-diagram`, `hs-hearth-pulse`, `hs-icon-button`,
 `hs-label`, `hs-lockup`, `hs-mark`, `hs-modal`, `hs-modal-backdrop`,
-`hs-mono`, `hs-notice`, `hs-page-title`, `hs-pulse`,
+`hs-mono`, `hs-notice`, `hs-page-title`,
 `hs-terminal`, `hs-text-field`, `hs-gold-action-button`.
 
 | Class                                                                                                               | Marks                                                                                                                                     |
@@ -294,16 +294,19 @@ and add these:
 The selectors in [`src/shell.css`](src/shell.css) are the full inventory of
 named shell presentation hooks. They follow these component families:
 
-| Surface             | Class families                                                              |
-| ------------------- | --------------------------------------------------------------------------- |
-| Frame and title bar | `hs-frame-*`, `hs-window*`, `hs-titlebar*`, `hs-toolbar*`                   |
-| Sidebar             | `hs-sidebar-*`, `hs-session-*`, `hs-project-*`, `hs-app-*`                  |
-| Chat and composer   | `hs-chat*`, `hs-composer-*`, `hs-user-*`, `hs-assistant-*`                  |
-| Panels              | `hs-panel-*`, `hs-browser-*`, `hs-file-*`, `hs-document-*`, `hs-terminal-*` |
-| Settings            | `hs-settings-*`, `hs-setting-*`, `hs-appearance-*`, `hs-provider-*`         |
-| Marketplace         | `hs-market-*`                                                               |
-| Models              | `hs-model-*`, `hs-picker-*`                                                 |
-| Overlays            | `hs-menu-*`, `hs-confirm-*`, `hs-sheet-*`, `hs-tooltip-*`                   |
+| Surface             | Class families                                                                                                                          |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Frame and title bar | `hs-frame-*`, `hs-window*`, `hs-titlebar*`, `hs-toolbar*`                                                                               |
+| Sidebar             | `hs-sidebar-*`, `hs-session-*`, `hs-project-*`, `hs-app-*`, `hs-selection-*` (the selection toolbar)                                    |
+| Chat and composer   | `hs-chat*`, `hs-compose*`, `hs-user-*`, `hs-assistant-*`, `hs-turn-preview-*`                                                           |
+| Panels              | `hs-panel-*`, `hs-browser-*`, `hs-file-*`, `hs-files-*`, `hs-document-*`, `hs-terminal-*`, `hs-changes-*`, `hs-find-*`, `hs-tab-*`      |
+| Settings            | `hs-settings-*`, `hs-setting-*`, `hs-appearance-*`, `hs-provider-*`, `hs-nav-*`, `hs-search-*`, `hs-colour*`, `hs-theme-*`, `hs-size-*` |
+| Documentation       | `hs-docs-*`                                                                                                                             |
+| Marketplace         | `hs-market*`                                                                                                                            |
+| Models              | `hs-model-*`, `hs-picker-*`                                                                                                             |
+| Server dashboard    | `hs-server-*`                                                                                                                           |
+| Forms               | `hs-select*`, `hs-toggle-*`, `hs-code-*` (a code block, and the one-time code's slots)                                                  |
+| Overlays            | `hs-menu-*`, `hs-submenu-*`, `hs-confirm-*`, `hs-sheet-*`, `hs-tooltip*`                                                                |
 
 Selection uses `data-sel="true"`; settings buttons expose `data-strong` and
 `data-danger`, menu items expose `data-disabled`, selects expose `data-open`,
@@ -313,6 +316,20 @@ value beside a slider, `hs-size-step` a step of a size stepper,
 `hs-row-anchor` a row that positions a mark over its corner, and
 `hs-push-end` an element pushed to the end of its row.
 Prefer these hooks to selectors coupled to child order or inline styles.
+
+Hooks outside the families: `hs-main-view` is the inner window's view, and
+`hs-empty-view` with `hs-empty-view-title` the view of a window with no app;
+`hs-utility-button` a title-bar press; `hs-breadcrumb-separator` the mark
+between two places of a trail; `hs-flex-spacer` the room that pushes what
+follows it to the end of its row; `hs-navrow` a settings or documentation
+nav row; `hs-info-row` a settings row with a value; `hs-sethead-action`
+the control at the end of a detail page's header; `hs-help-button` and
+`hs-help-mark` a help tip's mark, with and without a page behind it;
+`hs-address-go`, `hs-site-button` and `hs-path-segment` the panel
+browser's go mark, its site press, and one folder of the Files path;
+`hs-preview-open` the press that opens a previewed file in its app;
+`hs-brand-mark` a vendor's logo; `hs-signin-method` the sign-in control;
+`hs-light-only` and `hs-dark-only` a picture drawn in one scheme only.
 
 Virtual slot classes (`hs-session-slot`, `hs-subagent-slot`, `hs-project-slot`) are measured by `SidebarRowMetrics`. Give each role a
 positive uniform height; put visual padding inside its slot, without external
@@ -369,9 +386,6 @@ Compact controls use `hs-settings-input`, `hs-settings-file` and
 `hs-model-runtime-status`, `hs-model-runtime-controls` and
 `hs-model-runtime-control` style `ModelRuntimeRow`. Its container query stacks
 the controls below a 470px card width without changing other settings layouts.
-
-`hs-model-header-actions` sits beside the title in detail panes at least 640px
-wide and wraps beneath the title and repository subtitle in narrower panes.
 
 - `.hs-sidebar-action` — the full-width shared sidebar action (`SidebarAction`).
 - `.hs-model-fit` — memory fit estimate with explanatory tooltip; `data-fit`
@@ -434,3 +448,4 @@ Removed or renamed classes, with what replaces them:
 | `hs-live`, `hs-shimmer`, `hs-shimmer-hi`                                                  | `hs-shine`                                                                         |
 | `hs-model-label`                                                                          | `hs-model-trigger-name`                                                            |
 | `hs-provider-field`                                                                       | `hs-input`                                                                         |
+| `hs-pulse`, `hs-menu-section-sub`                                                         | nothing                                                                            |

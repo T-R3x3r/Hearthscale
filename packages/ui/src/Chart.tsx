@@ -91,10 +91,5 @@ export function Chart({ spec }: ChartProps) {
   }, [spec]);
 
   if (reason !== null) return <CodeBlock code={spec} language="vega-lite" reason={reason} />;
-  return (
-    <div
-      ref={host}
-      className="hs-chart mb-3.5 overflow-x-auto rounded-(--r-row) border px-3.5 py-3"
-    />
-  );
+  return <div ref={host} className="hs-chart" />;
 }

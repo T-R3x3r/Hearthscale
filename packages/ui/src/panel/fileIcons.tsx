@@ -230,8 +230,7 @@ const KIND_GLYPH: Record<FileKind, RemixGlyph> = {
 };
 
 /** A file's kind as a mark in its kind's colour, for a file whose system
- *  icon is not known. `data-kind` names the kind, `other` for the rest.
- *  @category Panel */
+ *  icon is not known. `data-kind` names the kind, `other` for the rest. */
 export function FileKindGlyph({ path, size }: { path: string; size: number }) {
   const kind = KIND_OF.get(extensionOf(path));
   const Glyph = kind ? KIND_GLYPH[kind] : DocGlyph;

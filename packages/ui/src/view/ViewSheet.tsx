@@ -1,10 +1,3 @@
-/**
- * A view over the inner window, in its fullscreen placement: a bar with
- * the view's title and a close control above the frame. The close control
- * takes the focus, and Escape closes it. Renders inside the inner window,
- * which it covers.
- * @category Chat
- */
 import { useEffect } from 'react';
 import { IconButton } from '../Button.js';
 import { CloseGlyph } from '../shell-icons.js';
@@ -18,6 +11,13 @@ export interface ViewSheetProps {
   onClose: () => void;
 }
 
+/**
+ * A view over the inner window, in its fullscreen placement: a bar with
+ * the view's title and a close control above the frame. The close control
+ * takes the focus, and Escape closes it. Renders inside the inner window,
+ * which it covers.
+ * @category Chat
+ */
 export function ViewSheet({ target, source, title, onClose }: ViewSheetProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

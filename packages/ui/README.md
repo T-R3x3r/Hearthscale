@@ -83,11 +83,11 @@ one for `[data-theme='light']`:
 | Text            | `--text` `--mut` `--dim` `--capt`                                                                                       |
 | States          | `--hov` `--act` `--btnhov` `--selection` `--selection-ink` `--ok` `--warn` `--bad`                                      |
 | Accent          | `--accent` `--accent-ink` `--accent-grad` `--accent-grad-off` `--accent-shadow` `--accent-glow` `--mark-hi` `--mark-lo` |
-| Bubbles         | `--bubu` `--bubut` `--buba` `--bubat`                                                                                   |
+| Bubbles         | `--bubu` `--bubut`                                                                                                      |
 | Shape and depth | `--r-ctl` `--r-row` `--r-mark` `--r-card` `--r-round` `--r-xs` `--r-scroll` `--bw` `--shadow-*`                         |
 | Space           | `--pad-*` `--gap-*` `--h-ctl*` `--icon-ctl-*` `--scroll-size`                                                           |
 | Type            | `--fs-*` `--fw-*` `--lh-body` `--font-app` `--font-mono` `--font-brand`                                                 |
-| Chat and glass  | `--chat-size` `--chat-lh` `--gs` (set inline by the desktop)                                                            |
+| Chat and glass  | `--chat-size` `--gs` (set inline by the desktop) `--chat-lh`                                                            |
 
 The full list with every value is the token section of
 `.design-sync/conventions.md`.
@@ -111,7 +111,6 @@ whose styling branches on an enum prop mirror it as a `data-*` attribute.
 | TextField                 | `hs-text-field`                          |                                |
 | Toggle                    | `hs-tog`                                 |                                |
 | Modal                     | `hs-modal`, backdrop `hs-modal-backdrop` |                                |
-| PermissionCard            | `hs-permission-card`                     |                                |
 | CodeBlock                 | `hs-code-block`                          |                                |
 | Diagram                   | `hs-diagram`                             |                                |
 | Chart                     | `hs-chart`                               |                                |
@@ -128,12 +127,24 @@ desktop client's Appearance page:
 
 ```text
 <shared>/themes/<folder>/
-  manifest.json     { "name": "Cupertino", "author": "Alexis C" }   required
+  manifest.json     id, name, version, description required
   theme.css         the shape sheet                optional
   light.css         the light colours              optional
   dark.css          the dark colours               optional
   icons/            manifest.json + <role>.svg     optional
   fonts/            manifest.json + face files     optional
+```
+
+The manifest's `id` equals the folder's name, and `author` is optional:
+
+```json
+{
+  "id": "cupertino",
+  "name": "Cupertino",
+  "version": "1.0.0",
+  "description": "The shape of macOS.",
+  "author": "Alexis C"
+}
 ```
 
 The files present decide what the folder is offered as — `theme.css` makes
@@ -180,10 +191,10 @@ prop.
 
 ## Build notes
 
-`ui.css` is compiled from `src/theme.css`, whose `@source './**/*.tsx'`
-scan is what puts this library's Tailwind utilities into a consumer's
-build — see the comment in that file and `.design-sync/conventions.md` before
-touching it.
+`ui.css` is compiled from `src/theme.css`. Its Tailwind import scans no
+source, so the sheet carries Tailwind's preflight and no utility classes: a
+utility class in a component draws nothing, and a component's look is its
+`hs-*` rule.
 
 ## Shell styling
 
@@ -235,7 +246,7 @@ in any component and on any surface. The caret is the focus. A text control
 matches `:focus-visible` on a click as well, so any focus treatment would
 draw on every click.
 
-Selection-dialog footer actions use `hs-settings-button` sizing. The body is
+Selection-dialog footer actions are `Button`s (`hs-button`). The body is
 constrained to the viewport; its list can shrink and scroll while the footer
 stays visible. Description and error text have bounded overflow.
 
@@ -289,15 +300,15 @@ for model details.
 `ModelAvatar` renders the catalogue's publisher identity on every model surface;
 Hub identities use the publisher avatar, not an architecture-based brand guess.
 `ModelDetails` groups labeled values into chips and places labeled capability
-marks on their own row. `ModelCapabilities` supports both compact icon-only rows
+marks on their own row. Its `compact` variant reuses the same chips inside
+download cards, without adding another card's inset; capabilities are optional
+for artifact metadata. `ModelCapabilities` supports both compact icon-only rows
 and that labeled detail presentation.
-Its `compact` variant reuses the same chips inside download cards, without
-adding another card's inset; capabilities are optional for artifact metadata.
 
 `ModelFit`, `ModelExecution` and `ServerLog` provide shared memory estimates,
 live inference progress and bounded diagnostic views. Unknown progress does
 not acquire a percentage. The semantic `--info` color marks partial GPU fit.
 `ModelFit`'s `icon` variant shares the badge's calculation and colors, with
-accessible text and a hover title. `SettingsSelect` options accept a noninteractive
+accessible text and a hover tip. `SettingsSelect` options accept a noninteractive
 `trailing` node at the right of the row for these estimates. Descriptive
 tooltips wrap, including unbroken device names.

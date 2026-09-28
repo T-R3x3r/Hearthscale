@@ -1,17 +1,16 @@
 /**
  * A terminal tab: the grid, and the platform routes that carry it. The
- * shell behind it is the person's own, outside every sandbox, which is
- * what the card that allowed it said. The pty's id is the tab's: opening
- * the tab again attaches to its shell while the platform holds it, and
- * starts a new shell in the same folder when it does not. The stream
- * opens with the scrollback and continues live.
+ * shell behind it is the person's own, outside every sandbox. The pty's
+ * id is the tab's: opening the tab again attaches to its shell while the
+ * platform holds it, and starts a new shell in the same folder when it
+ * does not. The stream opens with the scrollback and continues live.
  */
 import { useEffect, useRef, useState } from 'react';
 import { Notice, GoldActionButton } from '../Notice.js';
 import { TerminalGlyph } from '../shell-icons.js';
 import { MDivider, MItem } from '../ShellMenu.js';
 import { Terminal, type TerminalHandle } from '../Terminal.js';
-import { baseName } from './FilesTab.js';
+import { baseName } from '../chat/tool-words.js';
 import type { PanelRefusal, PanelSource, PanelTab } from './types.js';
 
 /** The least time between two sizes sent to the shell while its grid is
@@ -53,18 +52,6 @@ export function TerminalTab({
   // A tab the launcher opened names no folder, and the person's own is
   // the one folder every install has been shown.
   const folder = useRef(tab.term?.cwd ?? source.home);
-
-  // The card the refusal raised is answered outside this panel; the grant
-  // it mints is what makes the retry succeed.
-  useEffect(
-    () =>
-      source.events((event) => {
-        if ((event.type === 'grant.changed' || event.type === 'ask.changed') && refusal) {
-          setAttempt((n) => n + 1);
-        }
-      }),
-    [source, refusal],
-  );
 
   /** Tells the shell the grid's size when it changed since the shell was
    *  last told; answers whether it did. */

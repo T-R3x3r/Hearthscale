@@ -1,12 +1,3 @@
-/**
- * A small named thing inside a row or a card: a file, an agent, a right.
- * A mark may lead the words, and `title` carries what does not fit, such
- * as a file's whole path. With `selected` it is one choice of a row of
- * chips instead, such as a filter: a press with no tone, on a plate while
- * it is the chosen one. Its whole look is `.hs-chip` in the stylesheet,
- * keyed on `data-tone`, or on `data-sel` for a choice.
- * @category Status
- */
 import type { MouseEvent, ReactNode } from 'react';
 import { useFloatingTips } from './ShellMenu.js';
 
@@ -22,6 +13,15 @@ export interface ChipProps {
   onClick?: (event: MouseEvent<HTMLElement>) => void;
 }
 
+/**
+ * A small named thing inside a row or a card: a file, an agent, a right.
+ * A mark may lead the words, and `title` carries what does not fit, such
+ * as a file's whole path. With `selected` it is one choice of a row of
+ * chips instead, such as a filter: a press with no tone, on a plate while
+ * it is the chosen one. Its whole look is `.hs-chip` in the stylesheet,
+ * keyed on `data-tone`, or on `data-sel` for a choice.
+ * @category Status
+ */
 export function Chip({ children, tone = 'neutral', icon, title, selected, onClick }: ChipProps) {
   const tips = useFloatingTips();
   const { hover, tip } = tips('chip', title);

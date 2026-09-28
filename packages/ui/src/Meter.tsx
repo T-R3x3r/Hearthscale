@@ -1,9 +1,3 @@
-/**
- * How much of something is done or used: a thin bar under a label, or a
- * small ring. Its whole look is `.hs-meter` in the stylesheet, keyed on
- * `data-variant` and `data-tone`.
- * @category Status
- */
 export interface MeterProps {
   /** The share, from 0 to 1. */
   value: number;
@@ -17,6 +11,12 @@ export interface MeterProps {
 const RADIUS = 7.5;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
+/**
+ * How much of something is done or used: a thin bar under a label, or a
+ * small ring. Its whole look is `.hs-meter` in the stylesheet, keyed on
+ * `data-variant` and `data-tone`.
+ * @category Status
+ */
 export function Meter({ value, label, variant = 'bar', tone }: MeterProps) {
   const share = Math.max(0, Math.min(1, value));
   return (

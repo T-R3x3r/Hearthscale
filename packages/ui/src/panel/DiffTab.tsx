@@ -10,7 +10,8 @@ import { DiffView, parsePatch } from '../Diff.js';
 import { commentOn, type ReviewComment } from './review.js';
 import { BranchGlyph, ChevronDownGlyph, CloseGlyph, ReloadGlyph } from '../shell-icons.js';
 import { MDivider, MItem, useFloatingTips } from '../ShellMenu.js';
-import { baseName, joinPath } from './FilesTab.js';
+import { baseName } from '../chat/tool-words.js';
+import { joinPath } from './FilesTab.js';
 import { StripButton } from './Panel.js';
 import type { DiffSource, PanelSource, PanelTab } from './types.js';
 
@@ -150,8 +151,8 @@ export function DiffTab({
     };
   }, [diff?.root, asked]);
 
-  /** An unmodified run's text, through the same silent read the file
-   *  panel uses; the run is the same on both sides of the patch. */
+  /** An unmodified run's text, read from the working tree through the
+   *  same silent read the file panel uses. */
   const loadFile = async (path: string): Promise<string> => {
     const answer = await source.fsRead(joinPath(diff!.root, path));
     if (answer.binary || answer.text === undefined) throw new Error('This file is not text.');
@@ -183,7 +184,13 @@ export function DiffTab({
                       selected={repo.root === diff.root}
                       onClick={() => {
                         setMenu(null);
-                        onPatch({ source: { root: repo.root, scope: diff.scope } });
+                        onPatch({
+                          source: {
+                            root: repo.root,
+                            scope: diff.scope,
+                            ...(diff.base && { base: diff.base }),
+                          },
+                        });
                       }}
                     />
                   ))}
@@ -236,7 +243,15 @@ export function DiffTab({
           {diff.paths && diff.paths.length > 0 && (
             <span
               className="hs-hovbox-ink hs-inkdim hs-panel-action"
-              onClick={() => onPatch({ source: { root: diff.root, scope: diff.scope } })}
+              onClick={() =>
+                onPatch({
+                  source: {
+                    root: diff.root,
+                    scope: diff.scope,
+                    ...(diff.base && { base: diff.base }),
+                  },
+                })
+              }
               {...pathsTip.hover}
             >
               {diff.paths.length} {diff.paths.length === 1 ? 'file' : 'files'}

@@ -267,11 +267,11 @@ const CALLOUT_ICON: Record<CalloutType, string> = {
  *  success or an idea — with a rail and an icon in the type's colour, and
  *  an optional title. */
 function Callout({
-  type = 'info',
+  type,
   title,
   children,
 }: {
-  type?: CalloutType;
+  type: CalloutType;
   title?: string;
   children: ReactNode;
 }) {
@@ -291,7 +291,7 @@ function Callout({
 
 /** A grid of cards, `cols` across on a wide page and one across on a
  *  narrow one. */
-function Cards({ cols = 2, children }: { cols?: number; children: ReactNode }) {
+function Cards({ cols, children }: { cols: number; children: ReactNode }) {
   return (
     <div className="hs-docs-cards" style={{ '--cols': cols } as React.CSSProperties}>
       {children}

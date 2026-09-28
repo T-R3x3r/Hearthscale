@@ -143,8 +143,7 @@ export interface PanelSource {
    *  its palette again on it. */
   paint: string;
   fsList(path: string): Promise<FsListing>;
-  /** Throws a `PanelRefusal` when the platform refused; a card is then
-   *  open and a retry after `grant.changed` or `ask.changed` succeeds. */
+  /** Throws a `PanelRefusal` that says in words why the platform refused. */
   fsRead(path: string): Promise<FsRead>;
   /** The granted folders `git` answers for, each at its own top level:
    *  one list the host keeps, read again after a grant changes or when

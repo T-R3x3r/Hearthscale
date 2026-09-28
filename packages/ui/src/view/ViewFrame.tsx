@@ -1,15 +1,3 @@
-/**
- * The trusted host of one MCP Apps view: a sandboxed proxy iframe on its
- * own origin, the `AppBridge` speaking the SDK's protocol over
- * `postMessage`, and the host's answers to what the view asks, each one
- * through the source the shell fills. The view sees the tool's input and
- * result, its app's offered tools, the owning session's assets, a way to
- * draft a message in the composer, and a way to open an `https:` page;
- * nothing else. A mutating or outbound call runs only on a click inside
- * the view, which the proxy reports from its own user activation. The
- * view wears the host's look from its first paint and follows each change.
- * @category Chat
- */
 import { useEffect, useRef, useState } from 'react';
 import { AppBridge } from '@modelcontextprotocol/ext-apps/app-bridge';
 import { PostMessageTransport } from '@modelcontextprotocol/ext-apps';
@@ -25,13 +13,12 @@ export interface ViewTarget {
   view: string;
   session: string;
   call: string;
-  toolName: string;
   arguments: Record<string, unknown>;
   result: ViewResult;
 }
 
 /** A tool result as a view receives it. */
-export interface ViewResult {
+interface ViewResult {
   content: Content[];
   structured?: Structured;
   isError: boolean;
@@ -82,6 +69,15 @@ const ASSET_SCHEME = 'hearthscale-asset://';
 const TEARDOWN_MS = 2000;
 const MIN_HEIGHT = 48;
 const MAX_HEIGHT = 720;
+
+/** The height an inline view takes until it asks for its own. */
+export const START_HEIGHT = 240;
+
+/** The height an inline view asked for, within the least and the most it
+ *  may take. */
+export function viewHeight(asked: number): number {
+  return Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, Math.ceil(asked)));
+}
 
 /** The place in a view document's head where the platform leaves room
  *  for the host's look. */
@@ -212,6 +208,18 @@ function mcpResult(result: ViewResult) {
 
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/**
+ * The trusted host of one MCP Apps view: a sandboxed proxy iframe on its
+ * own origin, the `AppBridge` speaking the SDK's protocol over
+ * `postMessage`, and the host's answers to what the view asks, each one
+ * through the source the shell fills. The view sees the tool's input and
+ * result, its app's offered tools, the owning session's assets, a way to
+ * draft a message in the composer, and a way to open an `https:` page;
+ * nothing else. A mutating or outbound call runs only on a click inside
+ * the view, which the proxy reports from its own user activation. The
+ * view wears the host's look from its first paint and follows each change.
+ * @category Chat
+ */
 export function ViewFrame({
   target,
   source,
@@ -223,7 +231,7 @@ export function ViewFrame({
 }) {
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const bridgeRef = useRef<AppBridge | null>(null);
-  const [height, setHeight] = useState(240);
+  const [height, setHeight] = useState(START_HEIGHT);
   const [failure, setFailure] = useState<string | null>(null);
   const [minted, setMinted] = useState<{
     instance: string;
@@ -304,7 +312,7 @@ export function ViewFrame({
     };
     bridge.onsizechange = (params) => {
       if (latest.current.mode === 'inline' && typeof params.height === 'number') {
-        setHeight(Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, Math.ceil(params.height))));
+        setHeight(viewHeight(params.height));
       }
     };
     bridge.oncalltool = async (params) => {

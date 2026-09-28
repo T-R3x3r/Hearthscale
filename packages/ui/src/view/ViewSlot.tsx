@@ -4,17 +4,16 @@
  * a guest the shell draws over the box. The box reports where it lies
  * whenever that changes and takes the height the hosted view asks for, so
  * the transcript flows around it like a framed view.
- * @category Chat
  */
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import type { ViewTarget } from './ViewFrame.js';
+import { START_HEIGHT, viewHeight, type ViewTarget } from './ViewFrame.js';
 
 /** The rectangles a chat lays over its transcript, such as its composer:
  *  a host drawn over a box must not paint over them. */
 export const ViewCovers = createContext<() => DOMRect[]>(() => []);
 
 /** A rectangle in the page's own pixels. */
-export interface ViewBounds {
+interface ViewBounds {
   x: number;
   y: number;
   width: number;
@@ -39,10 +38,6 @@ export interface ViewSlotHost {
   /** The height a hosted view asks for, by the call whose result it renders. */
   onSize(fn: (call: string, height: number) => void): () => void;
 }
-
-const MIN_HEIGHT = 48;
-const MAX_HEIGHT = 720;
-const INITIAL_HEIGHT = 240;
 
 /** The part of a box on screen: its rectangle cut by the viewport, by
  *  every ancestor that scrolls or clips its contents, and by whatever the
@@ -77,7 +72,7 @@ function visiblePart(box: HTMLElement, rect: DOMRect, covers: DOMRect[]): ViewBo
 
 export function ViewSlot({ target, host }: { target: ViewTarget; host: ViewSlotHost }) {
   const ref = useRef<HTMLDivElement | null>(null);
-  const [height, setHeight] = useState(INITIAL_HEIGHT);
+  const [height, setHeight] = useState(START_HEIGHT);
   const covers = useContext(ViewCovers);
   const latest = useRef({ target, covers });
   latest.current = { target, covers };
@@ -85,9 +80,7 @@ export function ViewSlot({ target, host }: { target: ViewTarget; host: ViewSlotH
   useEffect(
     () =>
       host.onSize((call, asked) => {
-        if (call === target.call) {
-          setHeight(Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, Math.ceil(asked))));
-        }
+        if (call === target.call) setHeight(viewHeight(asked));
       }),
     [host, target.call],
   );

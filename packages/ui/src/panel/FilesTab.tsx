@@ -3,7 +3,7 @@
  * read through the platform's own routes. A new tab starts in the home
  * folder, and the pointer's back and forward walk the folders the tab came
  * through. A folder opens with its rows' system icons in hand. A read the
- * platform refused says why, and a card's answer lets a retry through.
+ * platform refused says why.
  */
 import {
   useEffect,
@@ -15,6 +15,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { FsListing } from '@hearthscale/contract';
+import { baseName } from '../chat/tool-words.js';
 import { SettingsSearch } from '../settings.js';
 import { AttachPlusGlyph, FolderGlyph, GoGlyph, TreeChevronGlyph } from '../shell-icons.js';
 import { Tip } from '../ShellMenu.js';
@@ -22,18 +23,13 @@ import { FileKindGlyph, SystemIcon, primeIcons } from './fileIcons.js';
 import { PreviewBody, readPreview, useOpenWords, type Preview } from './FilePreview.js';
 import { usePanelHistory } from './history.js';
 import { StripButton } from './Panel.js';
-import type { PanelSource, PanelTab } from './types.js';
+import type { PanelRefusal, PanelSource, PanelTab } from './types.js';
 
 /** Joins a segment onto a path without doubling the separator at a drive
  *  root, where the path already ends in one. */
 export function joinPath(base: string, name: string): string {
   const sep = base.includes('\\') ? '\\' : '/';
   return `${base.replace(/[\\/]+$/, '')}${sep}${name}`;
-}
-
-export function baseName(path: string): string {
-  const parts = path.split(/[\\/]/).filter(Boolean);
-  return parts[parts.length - 1] ?? path;
 }
 
 /** The path broken into the pieces a breadcrumb can walk back through. */
@@ -142,6 +138,7 @@ export function FilesTab({
   onFileMenu: (path: string, e: ReactMouseEvent<HTMLElement>) => void;
 }) {
   const [listing, setListing] = useState<FsListing | null>(null);
+  const [listRefusal, setListRefusal] = useState<string | null>(null);
   const [typing, setTyping] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -160,7 +157,8 @@ export function FilesTab({
     let next: FsListing;
     try {
       next = await source.fsList(path);
-    } catch {
+    } catch (e) {
+      if (mine === listingAsk.current) setListRefusal((e as PanelRefusal).message ?? String(e));
       return;
     }
     await primeIcons(source.fileIcon, [
@@ -176,6 +174,7 @@ export function FilesTab({
       stood.current = walked.current.length - 1;
     }
     setFilter('');
+    setListRefusal(null);
     setListing(next);
     if (next.path !== tab.folder) onPatch({ folder: next.path });
   };
@@ -198,24 +197,9 @@ export function FilesTab({
   };
 
   useEffect(() => {
-    void load(tab.folder ?? (tab.path ? joinPath(tab.path, '..') : source.home));
+    void load(tab.folder ?? source.home);
     if (tab.path) void show(tab.path);
   }, []);
-
-  // A card the refusal raised is answered outside this panel; its answer
-  // is what makes the retry succeed.
-  useEffect(
-    () =>
-      source.events((event) => {
-        if (
-          (event.type === 'grant.changed' || event.type === 'ask.changed') &&
-          preview?.show === 'refused'
-        ) {
-          void show(preview.path);
-        }
-      }),
-    [source, preview],
-  );
 
   const trail = listing ? crumbs(listing.path, listing.root) : [];
   const parent = trail.length > 1 ? trail[trail.length - 2] : null;
@@ -301,6 +285,9 @@ export function FilesTab({
           <div className="hs-file-search-wrap">
             <SettingsSearch value={filter} placeholder="Filter files…" onChange={setFilter} />
           </div>
+          {listRefusal && (
+            <div className="hs-panel-refusal-text hs-file-refusal">{listRefusal}</div>
+          )}
           <div ref={treeBox} className="hs-scroll hs-file-tree-scroll">
             <div ref={rowMetric} className="hs-file-row hs-file-row-metric" aria-hidden="true" />
             {parent && (
