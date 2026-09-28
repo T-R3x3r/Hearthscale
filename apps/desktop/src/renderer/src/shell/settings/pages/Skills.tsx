@@ -5,7 +5,7 @@
  * with its switch, its facts and its text. Which page shows is the
  * caller's, so the breadcrumb can name it.
  */
-import { useCallback, useContext, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { AppRecord, SkillCollision, SkillDetail, SkillIndex } from '@hearthscale/contract';
 import {
   FactRow,
@@ -15,12 +15,14 @@ import {
   Mono,
   SettingsCard,
   SettingsHeader,
+  SettingsNote,
   SettingsSection,
   ToggleRow,
   UiIcon,
 } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
-import { PlatformEvents } from '../../../events.ts';
+import { usePlatformEvent } from '../../../events.ts';
+import { problemWords } from '../../words.ts';
 
 /** The text of a `SKILL.md` after its leading `---` block, whose name and
  *  description the page shows as facts. */
@@ -37,7 +39,6 @@ export function SkillsPage({
   open: { owner: string; name: string } | null;
   onOpen: (owner: string, name: string) => void;
 }) {
-  const subscribe = useContext(PlatformEvents);
   const [index, setIndex] = useState<SkillIndex | null>(null);
   const [detail, setDetail] = useState<SkillDetail | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -46,16 +47,10 @@ export function SkillsPage({
     void client.skills
       .list()
       .then(setIndex)
-      .catch((e: unknown) => setNotice(e instanceof Error ? e.message : String(e)));
+      .catch((e: unknown) => setNotice(problemWords(e)));
   }, []);
   useEffect(load, [load]);
-  useEffect(
-    () =>
-      subscribe((event) => {
-        if (event.type === 'app.changed') load();
-      }),
-    [subscribe, load],
-  );
+  usePlatformEvent(['app.changed'], load);
   const owner = open?.owner ?? null;
   const name = open?.name ?? null;
   useEffect(() => {
@@ -65,7 +60,7 @@ export function SkillsPage({
     void client.skills
       .get(owner, name)
       .then(setDetail)
-      .catch((e: unknown) => setNotice(e instanceof Error ? e.message : String(e)));
+      .catch((e: unknown) => setNotice(problemWords(e)));
   }, [owner, name]);
 
   /** An owner in words: the app's name, or the person's own folder. */
@@ -75,9 +70,7 @@ export function SkillsPage({
     c.kept === 'user' ? 'Your copy is in use' : `${appName(c.kept)}'s copy is in use`;
   const alsoIn = (c: SkillCollision) => `Also in ${c.dropped.map(ownerWords).join(', ')}`;
 
-  const noticeLine = notice && (
-    <span className="hs-setrow hs-settings-note hs-inkbad">{notice}</span>
-  );
+  const noticeLine = notice && <SettingsNote tone="bad">{notice}</SettingsNote>;
 
   if (open) {
     if (!detail) return noticeLine || null;
@@ -93,7 +86,7 @@ export function SkillsPage({
           setDetail(next);
           load();
         })
-        .catch((e: unknown) => setNotice(e instanceof Error ? e.message : String(e)));
+        .catch((e: unknown) => setNotice(problemWords(e)));
     };
     return (
       <>
@@ -152,9 +145,9 @@ export function SkillsPage({
       {noticeLine}
       <SettingsCard>
         {index.skills.length === 0 && (
-          <span className="hs-setrow hs-settings-note" data-row="skills-list">
+          <SettingsNote id="skills-list">
             Nothing in your skills folder, and no app ships one.
-          </span>
+          </SettingsNote>
         )}
         {index.skills.map((s, i) => {
           const from = s.app ?? 'user';

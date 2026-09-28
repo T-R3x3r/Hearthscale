@@ -102,7 +102,7 @@ export function MarketView(props: {
     loadConnectors();
     void client.market.refresh().then(load, () => setRefreshFailed(true));
   }, []);
-  usePlatformEvent('connector.changed', loadConnectors);
+  usePlatformEvent(['connector.changed'], loadConnectors);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {

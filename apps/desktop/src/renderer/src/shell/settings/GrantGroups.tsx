@@ -6,7 +6,7 @@
  * permission level and a collapse, under a filter; with it, one app's
  * lists render bare.
  */
-import { useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { AppRecord, ConnectorInfo, Grant, LevelState } from '@hearthscale/contract';
 import {
   Button,
@@ -19,7 +19,9 @@ import {
   ListRow,
   PlugGlyph,
   PlusGlyph,
+  SettingsActions,
   SettingsCard,
+  SettingsNote,
   SettingsSearch,
   SettingsSection,
   ShieldGlyph,
@@ -29,8 +31,9 @@ import {
   UiIcon,
 } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
-import { PlatformEvents } from '../../events.ts';
+import { usePlatformEvent } from '../../events.ts';
 import { AppMark } from '../AppMark.tsx';
+import { plural, shortDate } from '../words.ts';
 import { LevelRow } from './LevelRow.tsx';
 
 const ROWS_SHOWN = 8;
@@ -61,14 +64,13 @@ function kindOf(grant: Grant): Kind {
   }
 }
 
-/** The `data-row` of one grant, which the settings search lands on. */
-export function grantRowId(grant: Grant): string {
-  const holder = grant.principal.kind === 'app' ? grant.principal.id : grant.principal.kind;
-  return `grant:${holder}/${grant.right}/${grant.subject}${grant.session ? `/${grant.session}` : ''}`;
-}
-
 const holderOf = (grant: Grant) =>
   grant.principal.kind === 'app' ? grant.principal.id : grant.principal.kind;
+
+/** The `data-row` of one grant, which the settings search lands on. */
+export function grantRowId(grant: Grant): string {
+  return `grant:${holderOf(grant)}/${grant.right}/${grant.subject}${grant.session ? `/${grant.session}` : ''}`;
+}
 
 /** Whether an app can be given folders and files: its agent reads them,
  *  or its manifest uses roots. */
@@ -88,9 +90,6 @@ export function shortPath(path: string): string {
   if (shown.length <= 48 || parts.length <= 3) return shown;
   return `${parts[0]}${sep}…${sep}${parts.slice(-2).join(sep)}`;
 }
-
-const shortDate = (iso: string) =>
-  new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 
 /** The names of apps and connectors, by id. */
 export interface GrantNames {
@@ -212,11 +211,7 @@ function GrantRow({
       title={machine ? <span className="hs-mono">{subject}</span> : subject}
       sub={sub}
       actions={
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => void client.grants.revoke(grant).catch(onFailed)}
-        >
+        <Button variant="ghost" onClick={() => void client.grants.revoke(grant).catch(onFailed)}>
           Revoke
         </Button>
       }
@@ -226,12 +221,15 @@ function GrantRow({
 
 export function GrantGroups({
   app,
+  apps,
   reveal,
   action,
   onGrantFolder,
 }: {
   /** One app's lists, bare; none for every holder in its own card. */
   app?: string;
+  /** The installed apps, which name the holders. */
+  apps: AppRecord[];
   /** A grant's `data-row`: its card opens and its list shows in full. */
   reveal?: string | null;
   /** A control beside the filter in the section's heading. */
@@ -240,48 +238,33 @@ export function GrantGroups({
    *  hold files. */
   onGrantFolder?: (app: string) => void;
 }) {
-  const subscribe = useContext(PlatformEvents);
   const [grants, setGrants] = useState<Grant[]>([]);
-  const [apps, setApps] = useState<AppRecord[]>([]);
   const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
   const [levels, setLevels] = useState<LevelState | null>(null);
   const [filter, setFilter] = useState('');
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [showAll, setShowAll] = useState<Record<string, boolean>>({});
 
+  // One app's lists show no level, so only the lists of every holder read
+  // the levels.
   const refresh = useCallback(() => {
     void client.grants
       .list()
       .then(setGrants)
       .catch(() => {});
-    void client.apps
-      .list()
-      .then(setApps)
-      .catch(() => {});
     void client.connectors
       .list()
       .then(setConnectors)
       .catch(() => {});
-    void client.levels
-      .get()
-      .then(setLevels)
-      .catch(() => {});
-  }, []);
+    if (!app) {
+      void client.levels
+        .get()
+        .then(setLevels)
+        .catch(() => {});
+    }
+  }, [app]);
   useEffect(refresh, [refresh]);
-  useEffect(
-    () =>
-      subscribe((event) => {
-        if (
-          event.type === 'grant.changed' ||
-          event.type === 'level.changed' ||
-          event.type === 'app.changed' ||
-          event.type === 'connector.changed'
-        ) {
-          refresh();
-        }
-      }),
-    [subscribe, refresh],
-  );
+  usePlatformEvent(['grant.changed', 'level.changed', 'app.changed', 'connector.changed'], refresh);
   // A revealed grant keeps its card open after the flash that led to it.
   useEffect(() => {
     const grant = reveal ? grants.find((g) => grantRowId(g) === reveal) : undefined;
@@ -342,20 +325,14 @@ export function GrantGroups({
       return (
         <div key={key} className="hs-settings-group">
           <span className="hs-settings-group-title">{caption}</span>
-          {rows.length === 0 && (
-            <span className="hs-settings-note">No folders or files granted.</span>
-          )}
+          {rows.length === 0 && <SettingsNote>No folders or files granted.</SettingsNote>}
           {(all ? rows : rows.slice(0, ROWS_SHOWN)).map((row) => (
             <GrantRow key={grantRowId(row)} grant={row} names={names} onFailed={refresh} />
           ))}
           {(more || offer) && (
-            <div className="hs-settings-actions">
+            <SettingsActions>
               {more && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setShowAll((m) => ({ ...m, [key]: true }))}
-                >
+                <Button variant="ghost" onClick={() => setShowAll((m) => ({ ...m, [key]: true }))}>
                   Show all ({rows.length})
                 </Button>
               )}
@@ -364,7 +341,7 @@ export function GrantGroups({
                   Grant a folder
                 </Button>
               )}
-            </div>
+            </SettingsActions>
           )}
         </div>
       );
@@ -389,14 +366,14 @@ export function GrantGroups({
       </SettingsSection>
       <div className="hs-grant-groups">
         {groups.length === 0 && (
-          <span className="hs-settings-note">
+          <SettingsNote>
             {q ? `Nothing matches “${filter.trim()}”.` : 'No app holds any access yet.'}
-          </span>
+          </SettingsNote>
         )}
         {groups.map((g) => {
           const count = (kind: Kind, one: string, many: string) => {
             const n = g.byKind(kind).length;
-            return n === 0 ? null : `${n} ${n === 1 ? one : many}`;
+            return n === 0 ? null : plural(n, one, many);
           };
           const summary = [
             count('local', 'folder or file', 'folders and files'),
@@ -439,11 +416,7 @@ export function GrantGroups({
               {g.isOpen && (
                 <>
                   {g.record?.manifest.agent && levels && (
-                    <LevelRow
-                      app={{ id: g.id, name: g.name }}
-                      levels={levels}
-                      onChange={(level) => void client.levels.set(g.id, level).catch(() => {})}
-                    />
+                    <LevelRow app={{ id: g.id, name: g.name }} levels={levels} />
                   )}
                   {lists(g)}
                 </>

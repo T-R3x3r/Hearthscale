@@ -5,6 +5,7 @@
  */
 import { useEffect, useState } from 'react';
 import { ShellWait } from '@hearthscale/ui';
+import { plural } from './words.ts';
 
 export function QuitSheet() {
   const [closing, setClosing] = useState<{ running: number | null } | null>(null);
@@ -14,7 +15,7 @@ export function QuitSheet() {
   return (
     <ShellWait
       title="Closing Hearthscale."
-      body={running ? `${running} turn${running === 1 ? '' : 's'} finishing…` : null}
+      body={running ? `${plural(running, 'turn')} finishing…` : null}
     />
   );
 }

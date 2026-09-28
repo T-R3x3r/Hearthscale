@@ -8,7 +8,7 @@
  * change is one call on the client and the page redraws on
  * `provider.changed`.
  */
-import { useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { catalogLabels } from '@hearthscale/contract';
 import type {
   AccountDirectory,
@@ -28,7 +28,9 @@ import {
   ModelAvatar,
   PersonGlyph,
   ProviderMark,
+  SettingsActions,
   SettingsCard,
+  SettingsNote,
   SettingsSection,
   SettingsSelect,
   TextInput,
@@ -36,10 +38,11 @@ import {
   TrashGlyph,
   brandOfHost,
   sizeWords,
+  whereWords,
 } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
-import { PlatformEvents } from '../../../events.ts';
-import { problemWords } from '../../words.ts';
+import { usePlatformEvent } from '../../../events.ts';
+import { plural, problemWords } from '../../words.ts';
 
 const STATUS_WORDS: Record<ProviderSummary['status'], string> = {
   ready: 'Ready',
@@ -126,7 +129,7 @@ function marked(p: ProviderSummary, label: string = p.label): ReactNode {
 function value(provider: ProviderSummary, cards: ModelCard[]): string {
   if (provider.status === 'stopped') return STATUS_WORDS.stopped;
   const count = cards.filter((c) => c.provider === provider.id).length;
-  return `${STATUS_WORDS[provider.status]}, ${count} model${count === 1 ? '' : 's'}`;
+  return `${STATUS_WORDS[provider.status]}, ${plural(count, 'model')}`;
 }
 
 /** What a runtime's model is for and can do, in words. */
@@ -141,14 +144,16 @@ function cardWords(card: ModelCard): string {
 }
 
 /** A row whose value is an editable field. The draft commits on Enter and
- *  on leaving the field, so a half-typed URL never reaches the daemon. */
+ *  on leaving the field, so a half-typed URL never reaches the daemon. A
+ *  number cannot be unset: a number field left empty shows the stored
+ *  number again. */
 function FieldRow({
   id,
   title,
   help,
   text,
   placeholder,
-  password,
+  variant = 'text',
   onCommit,
 }: {
   id: string;
@@ -156,13 +161,14 @@ function FieldRow({
   help?: string;
   text: string;
   placeholder: string;
-  password?: boolean;
+  variant?: 'text' | 'number' | 'password';
   onCommit: (text: string) => void;
 }) {
   const [draft, setDraft] = useState(text);
   useEffect(() => setDraft(text), [text]);
   const commit = () => {
-    if (draft !== text) onCommit(draft);
+    if (variant === 'number' && draft === '') setDraft(text);
+    else if (draft !== text) onCommit(draft);
   };
   return (
     <InfoRow
@@ -171,7 +177,7 @@ function FieldRow({
       {...(help && { help })}
       value={
         <TextInput
-          variant={password ? 'password' : 'text'}
+          variant={variant}
           aria-label={title}
           placeholder={placeholder}
           value={draft}
@@ -184,11 +190,6 @@ function FieldRow({
       }
     />
   );
-}
-
-/** The buttons under one record's fields: the foot of the record's card. */
-function RowActions({ children }: { children: ReactNode }) {
-  return <div className="hs-setrow hs-settings-actions">{children}</div>;
 }
 
 /** The add form's fields: the service picked by name, and the record. */
@@ -227,14 +228,7 @@ export function ProvidersPage() {
       .catch(() => setLibrary([]));
   }, []);
   useEffect(load, [load]);
-  const subscribe = useContext(PlatformEvents);
-  useEffect(
-    () =>
-      subscribe((event) => {
-        if (event.type === 'provider.changed' || event.type === 'model.residency') load();
-      }),
-    [subscribe, load],
-  );
+  usePlatformEvent(['provider.changed', 'model.residency'], load);
 
   /** One write, whose refusal is the daemon's own sentence. */
   const act = (run: () => Promise<unknown>) => {
@@ -330,7 +324,10 @@ export function ProvidersPage() {
         ? `${providerLabel(card.provider)}, no context window`
         : card.state === 'ready'
           ? providerLabel(card.provider)
-          : `${providerLabel(card.provider)}, ${card.state}`,
+          : whereWords(
+              card,
+              providers.find((p) => p.id === card.provider),
+            ),
       ...((windowless || card.state !== 'ready') && { disabled: true }),
     };
   };
@@ -349,7 +346,7 @@ export function ProvidersPage() {
       title="Key"
       help={KEY_HELP}
       text=""
-      password
+      variant="password"
       placeholder={p.hasKey ? 'Stored, type a new one to replace it' : 'Not set'}
       onCommit={(text) => patch(p.id, { key: text })}
     />
@@ -360,6 +357,7 @@ export function ProvidersPage() {
       title="Context window"
       help="How many tokens its models read at once, for the models that do not say it themselves."
       text={p.contextTokens ? String(p.contextTokens) : ''}
+      variant="number"
       placeholder="Not set"
       onCommit={(text) => patch(p.id, { contextTokens: Number(text) })}
     />
@@ -460,6 +458,7 @@ export function ProvidersPage() {
                 sub="How many tokens its models read at once. The service does not say it, and chat needs it."
                 value={
                   <TextInput
+                    variant="number"
                     aria-label="Context window"
                     placeholder="32768"
                     value={draft.contextTokens ?? ''}
@@ -484,7 +483,7 @@ export function ProvidersPage() {
                 on={draft.vision ?? false}
                 onFlip={() => setDraft({ ...draft, vision: !draft.vision })}
               />
-              <RowActions>
+              <SettingsActions>
                 <Button
                   variant="primary"
                   disabled={!draft.label.trim() || !draft.baseUrl?.trim()}
@@ -499,7 +498,7 @@ export function ProvidersPage() {
                 >
                   Add
                 </Button>
-              </RowActions>
+              </SettingsActions>
             </>
           )}
         </div>
@@ -509,11 +508,7 @@ export function ProvidersPage() {
 
   return (
     <>
-      {failure && (
-        <p className="hs-settings-note hs-model-error" role="alert">
-          {failure}
-        </p>
-      )}
+      {failure && <SettingsNote tone="bad">{failure}</SettingsNote>}
 
       <SettingsSection first>This device</SettingsSection>
       <SettingsCard>
@@ -525,9 +520,9 @@ export function ProvidersPage() {
           {...(deviceSub && { sub: deviceSub })}
         />
         {stopped && (
-          <RowActions>
+          <SettingsActions>
             <Button onClick={() => void window.hearthscale.serverRetry()}>Retry</Button>
-          </RowActions>
+          </SettingsActions>
         )}
         {library
           .filter((row) => row.state !== 'absent')
@@ -561,7 +556,7 @@ export function ProvidersPage() {
         />
         {offering && (
           <div className="hs-provider-box" data-row="add-computer-form">
-            {listing === null && <span className="hs-settings-note">Reading your computers…</span>}
+            {listing === null && <SettingsNote>Reading your computers…</SettingsNote>}
             {listing === 'unlinked' && (
               <div className="hs-provider-offer">
                 <span className="hs-provider-offer-name">
@@ -580,12 +575,12 @@ export function ProvidersPage() {
               </div>
             )}
             {listing === 'unavailable' && (
-              <span className="hs-settings-note">Your computers are not available right now.</span>
+              <SettingsNote>Your computers are not available right now.</SettingsNote>
             )}
             {typeof listing === 'object' && listing !== null && offered.length === 0 && (
-              <span className="hs-settings-note">
+              <SettingsNote>
                 Every computer on this account already serves models on this one.
-              </span>
+              </SettingsNote>
             )}
             {offered.map((d) => (
               <div
@@ -631,7 +626,7 @@ export function ProvidersPage() {
                   value={p.status === 'unauthenticated' ? 'Not approved' : value(p, cards)}
                   {...(p.message && { sub: p.message })}
                 />
-                <RowActions>
+                <SettingsActions>
                   {checkButton(p)}
                   <Button
                     variant="danger"
@@ -640,7 +635,7 @@ export function ProvidersPage() {
                   >
                     Detach
                   </Button>
-                </RowActions>
+                </SettingsActions>
               </div>
             ))}
           </SettingsCard>
@@ -651,10 +646,10 @@ export function ProvidersPage() {
         <>
           <SettingsSection>Runtimes on this computer</SettingsSection>
           <SettingsCard>
-            <div className="hs-setrow hs-settings-note">
+            <SettingsNote>
               Hearthscale lists and uses another runtime’s models. It never installs, starts, stops
               or loads anything inside it.
-            </div>
+            </SettingsNote>
             {runtimes.map((p) => (
               <div key={p.id}>
                 <InfoRow
@@ -689,7 +684,7 @@ export function ProvidersPage() {
                 />
                 {keyRow(p)}
                 {windowRow(p)}
-                <RowActions>{checkButton(p)}</RowActions>
+                <SettingsActions>{checkButton(p)}</SettingsActions>
               </div>
             ))}
             {cloud.length === 0 && addProvider}
@@ -730,7 +725,7 @@ export function ProvidersPage() {
                   on={p.vision ?? false}
                   onFlip={() => patch(p.id, { vision: !p.vision })}
                 />
-                <RowActions>
+                <SettingsActions>
                   {checkButton(p)}
                   <Button
                     variant="danger"
@@ -739,7 +734,7 @@ export function ProvidersPage() {
                   >
                     Remove
                   </Button>
-                </RowActions>
+                </SettingsActions>
               </div>
             ))}
             {addProvider}

@@ -1,17 +1,24 @@
 /**
- * The settings search index: one hit per page and per named row. The
- * fixed rows are written here; the rest come from the themes on the
- * machine and from the connectors, grants and skills the platform holds,
- * read while Settings is open. A hit names the row it lands on through
- * `data-row`.
+ * The settings search index: one hit per page and per named row, and the
+ * names the trail shows for pages with a name of their own. The fixed rows
+ * are written here; the rest come from the apps, from the commands and
+ * the keys bound to them, from the themes on the machine and from the
+ * connectors, grants and skills the platform holds, read while Settings is
+ * open. A hit names the row it lands on through `data-row`.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { ConnectorInfo, Grant, PlatformEvent, SkillRow } from '@hearthscale/contract';
+import type {
+  AppRecord,
+  ConnectorInfo,
+  Grant,
+  PlatformEvent,
+  SkillRow,
+} from '@hearthscale/contract';
 import { client } from '../../platform.ts';
-import { CORE_PAGES, appPage, connectorPage, skillPage } from './corePages.tsx';
+import { CORE_PAGES, appPage, connectorPage, skillPage, type PageNames } from './corePages.tsx';
 import { grantRowId, grantWords, type GrantNames } from './GrantGroups.tsx';
 import { COMMANDS } from '../../../../shared/commands.ts';
-import { displayCombo } from '../keybindings.ts';
+import { bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
 
 export interface SettingsHit {
   /** The `data-row` of the row the hit lands on; `page` for the page itself. */
@@ -157,9 +164,9 @@ const FIXED: SettingsHit[] = [
   {
     id: 'add',
     page: 'providers',
-    title: 'Add provider',
-    sub: 'An OpenAI-compatible endpoint with a key',
-    keywords: 'cloud api key endpoint openai openrouter',
+    title: 'Add a service',
+    sub: "A cloud service, or a server on your network, that answers like OpenAI's",
+    keywords: 'provider cloud api key endpoint openai openrouter',
   },
   {
     id: 'roles',
@@ -203,21 +210,15 @@ const FIXED: SettingsHit[] = [
     sub: 'The file formats apps read, and which of them read for every app',
     keywords: 'reader readers file format extension convert',
   },
-  ...COMMANDS.map((c) => ({
-    id: `k-${c.id}`,
-    page: 'keys',
-    title: c.title,
-    sub: c.default ? displayCombo(c.default) : 'Not set',
-    keywords: 'shortcut key',
-  })),
 ];
 
 export function useSettingsIndex(
   open: boolean,
-  apps: { id: string; name: string; description: string }[],
+  apps: AppRecord[],
   /** The platform's events; a change to what the index names reads it again. */
   subscribe: (fn: (event: PlatformEvent) => void) => () => void,
-): SettingsHit[] {
+): { hits: SettingsHit[]; names: PageNames } {
+  const overrides = useKeybindingOverrides();
   const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
   const [grants, setGrants] = useState<Grant[]>([]);
   const [skills, setSkills] = useState<SkillRow[]>([]);
@@ -247,7 +248,7 @@ export function useSettingsIndex(
         load();
       }
     });
-  }, [open, apps, load, subscribe]);
+  }, [open, load, subscribe]);
 
   return useMemo(() => {
     // A theme folder is found once for every kind its files make it, and a
@@ -256,13 +257,28 @@ export function useSettingsIndex(
       ? window.hearthscale.listThemes().filter((t) => t.problems.length === 0)
       : [];
     const names: GrantNames = {
-      app: (id) => apps.find((a) => a.id === id)?.name ?? id,
+      app: (id) => apps.find((a) => a.id === id)?.manifest.name ?? id,
       connector: (id) => connectors.find((c) => c.config.id === id)?.config.name ?? id,
     };
-    return [
+    const hits: SettingsHit[] = [
       ...CORE_PAGES.map((p) => ({ id: 'page', page: p.id, title: p.name })),
-      ...apps.map((a) => ({ id: 'page', page: appPage(a.id), title: a.name, sub: a.description })),
+      ...apps.map((a) => ({
+        id: 'page',
+        page: appPage(a.id),
+        title: a.manifest.name,
+        sub: a.manifest.description,
+      })),
       ...FIXED,
+      ...COMMANDS.map((c) => {
+        const combo = bindingOf(c.id, overrides);
+        return {
+          id: `k-${c.id}`,
+          page: 'keys',
+          title: c.title,
+          sub: combo ? displayCombo(combo) : 'Not set',
+          keywords: 'shortcut key',
+        };
+      }),
       ...connectors.map((c) => ({
         id: 'page',
         page: connectorPage(c.config.id),
@@ -305,7 +321,15 @@ export function useSettingsIndex(
           .map(([, id, sub]) => ({ id, page: 'appearance', title: t.name, sub })),
       ),
     ];
-  }, [open, apps, connectors, grants, skills]);
+    return {
+      hits,
+      names: {
+        apps: apps.map((a) => ({ id: a.id, name: a.manifest.name })),
+        connectors: connectors.map((c) => ({ id: c.config.id, name: c.config.name })),
+        skills: skills.map((s) => ({ owner: s.app ?? 'user', name: s.name, title: s.title })),
+      },
+    };
+  }, [open, apps, connectors, grants, skills, overrides]);
 }
 
 export function searchSettings(index: SettingsHit[], query: string): SettingsHit[] {

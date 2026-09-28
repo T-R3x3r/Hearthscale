@@ -1,35 +1,33 @@
-import { useContext, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AppEnvironment, AppRecord } from '@hearthscale/contract';
-import { Button, InfoRow, SettingsSection, ToggleRow } from '@hearthscale/ui';
+import { Button, InfoRow, SettingsNote, SettingsSection, ToggleRow } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
-import { PlatformEvents } from '../../../events.ts';
 import { drainWords, useUpdates } from '../../updates.tsx';
+import { plural, problemWords, runningWords } from '../../words.ts';
 
-/** The apps whose backend runs from boot with no window, and their hosts. */
-function useServices(): { app: AppRecord; environment: AppEnvironment | null }[] {
-  const subscribe = useContext(PlatformEvents);
+/** The apps whose backend runs from boot with no window, and their hosts,
+ *  read again whenever the catalogue changes. */
+function useServices(apps: AppRecord[]): { app: AppRecord; environment: AppEnvironment | null }[] {
   const [services, setServices] = useState<
     { app: AppRecord; environment: AppEnvironment | null }[]
   >([]);
   useEffect(() => {
-    const load = async () => {
-      const apps = (await client.apps.list()).filter(
-        (a) => a.state === 'enabled' && a.manifest.environment?.lifetime === 'service',
-      );
-      setServices(
-        await Promise.all(
-          apps.map(async (app) => ({
-            app,
-            environment: await client.apps.environment(app.id).catch(() => null),
-          })),
-        ),
-      );
-    };
-    void load().catch(() => {});
-    return subscribe((event) => {
-      if (event.type === 'app.changed') void load().catch(() => {});
+    let live = true;
+    const hosted = apps.filter(
+      (a) => a.state === 'enabled' && a.manifest.environment?.lifetime === 'service',
+    );
+    void Promise.all(
+      hosted.map(async (app) => ({
+        app,
+        environment: await client.apps.environment(app.id).catch(() => null),
+      })),
+    ).then((next) => {
+      if (live) setServices(next);
     });
-  }, [subscribe]);
+    return () => {
+      live = false;
+    };
+  }, [apps]);
   return services;
 }
 
@@ -40,11 +38,11 @@ const RELEASES = 'https://github.com/T-R3x3r/hearthscale-releases/releases/tag/v
 function checkedAgo(at: string): string {
   const minutes = Math.floor((Date.now() - new Date(at).getTime()) / 60_000);
   if (minutes < 1) return 'Checked just now';
-  if (minutes < 60) return `Checked ${minutes} minute${minutes === 1 ? '' : 's'} ago`;
+  if (minutes < 60) return `Checked ${plural(minutes, 'minute')} ago`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `Checked ${hours} hour${hours === 1 ? '' : 's'} ago`;
+  if (hours < 24) return `Checked ${plural(hours, 'hour')} ago`;
   const days = Math.floor(hours / 24);
-  return `Checked ${days} day${days === 1 ? '' : 's'} ago`;
+  return `Checked ${plural(days, 'day')} ago`;
 }
 
 /** The version, as a link to the release it names. */
@@ -61,8 +59,15 @@ function ReleaseLink({ version }: { version: string }) {
 
 /** Startup preferences, the client's onboarding, and the desktop client's
  *  update controls. */
-export function GeneralPage({ onShowOnboarding }: { onShowOnboarding: () => void }) {
-  const services = useServices();
+export function GeneralPage({
+  apps,
+  onShowOnboarding,
+}: {
+  /** The installed apps, among them the services. */
+  apps: AppRecord[];
+  onShowOnboarding: () => void;
+}) {
+  const services = useServices(apps);
   const [automatic, setAutomatic] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -70,9 +75,7 @@ export function GeneralPage({ onShowOnboarding }: { onShowOnboarding: () => void
     void window.hearthscale
       .serverAutomatic()
       .then(setAutomatic)
-      .catch((error: unknown) => {
-        setServerError(error instanceof Error ? error.message : String(error));
-      });
+      .catch((error: unknown) => setServerError(problemWords(error)));
   }, []);
   const flipAutomatic = () => {
     if (automatic === null || saving) return;
@@ -81,9 +84,7 @@ export function GeneralPage({ onShowOnboarding }: { onShowOnboarding: () => void
     void window.hearthscale
       .setServerAutomatic(!automatic)
       .then(setAutomatic)
-      .catch((error: unknown) => {
-        setServerError(error instanceof Error ? error.message : String(error));
-      })
+      .catch((error: unknown) => setServerError(problemWords(error)))
       .finally(() => setSaving(false));
   };
   const updates = useUpdates();
@@ -106,11 +107,7 @@ export function GeneralPage({ onShowOnboarding }: { onShowOnboarding: () => void
         on={automatic === true}
         {...(automatic !== null && !saving && { onFlip: flipAutomatic })}
       />
-      {serverError && (
-        <p className="hs-settings-note hs-model-error" role="alert">
-          {serverError}
-        </p>
-      )}
+      {serverError && <SettingsNote tone="bad">{serverError}</SettingsNote>}
       <InfoRow
         id="onboarding"
         title="Show onboarding"
@@ -188,11 +185,7 @@ export function GeneralPage({ onShowOnboarding }: { onShowOnboarding: () => void
           {...(i === 0 && { id: 'services' })}
           title={app.manifest.name}
           sub="Runs from boot with no window and no call."
-          value={
-            environment?.host
-              ? `Running since ${new Date(environment.host.since).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`
-              : 'Not running'
-          }
+          value={runningWords(environment)}
         />
       ))}
     </>

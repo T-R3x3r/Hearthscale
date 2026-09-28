@@ -37,8 +37,10 @@ import {
   ModelAvatar,
   ModelPicker,
   PowerGlyph,
+  SettingsActions,
   SettingsCard,
   SettingsHeader,
+  SettingsNote,
   SettingsSection,
   SettingsSelect,
   ShellConfirm,
@@ -48,12 +50,14 @@ import {
   ToggleRow,
   TrashGlyph,
   factLines,
+  sizeWords,
   type ModelPickerKind,
   type StatusTone,
 } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
-import { PlatformEvents } from '../../../events.ts';
+import { PlatformEvents, usePlatformEvent } from '../../../events.ts';
 import { AppMark, PanelMark } from '../../AppMark.tsx';
+import { listed, plural, problemWords, runningWords } from '../../words.ts';
 import { ArchiveSection } from '../ArchiveSection.tsx';
 import { ConnectorMark } from '../ConnectorMark.tsx';
 import { GrantGroups, shortPath } from '../GrantGroups.tsx';
@@ -76,22 +80,6 @@ const KIND_WORDS: Record<ModelKind, string> = {
   speech: 'Speech model',
   transcription: 'Transcription model',
 };
-
-/** The size of a set of conversations, in words. */
-function bytesWords(bytes: number): string {
-  if (bytes < 1024) return `${bytes} bytes`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
-/** Items as a sentence reads them: "a", "a and b", "a, b and c". */
-function listed(items: string[]): string {
-  return items.length === 1
-    ? items[0]!
-    : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
-}
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** How far this computer keeps the app apart, in words. */
 function apartWords(environment: AppEnvironment): string {
@@ -119,12 +107,16 @@ function reachWords(environment: AppEnvironment): string {
 
 export function AppPage({
   app,
+  apps,
   onChanged,
   onRemoved,
   onIntroduction,
   onMarket,
 }: {
   app: AppRecord;
+  /** The installed apps, which name the recommended entries and the apps
+   *  this one can reach. */
+  apps: AppRecord[];
   /** The catalogue changed: the page's record is read again by its owner. */
   onChanged: () => void;
   /** The app is gone; what it left behind is listed elsewhere. */
@@ -134,14 +126,14 @@ export function AppPage({
   /** Opens the Marketplace on one entry. */
   onMarket: (id: string) => void;
 }) {
-  const subscribe = useContext(PlatformEvents);
   const id = app.id;
   const [environment, setEnvironment] = useState<AppEnvironment | null>(null);
   const [grants, setGrants] = useState<Grant[]>([]);
   const [levels, setLevels] = useState<LevelState | null>(null);
+  /** The app's conversations, the archived ones too, which the delete
+   *  below removes with the rest. */
   const [sessions, setSessions] = useState<Session[]>([]);
   const [readers, setReaders] = useState<ReaderClaim[]>([]);
-  const [apps, setApps] = useState<AppRecord[]>([]);
   const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
   const [listing, setListing] = useState<MarketListing | null>(null);
   const [models, setModels] = useState<ModelsAnswer | null>(null);
@@ -164,17 +156,15 @@ export function AppPage({
       .get()
       .then(setLevels)
       .catch(() => {});
-    void client.sessions
-      .list({ app: id })
-      .then(setSessions)
+    void Promise.all([
+      client.sessions.list({ app: id }),
+      client.sessions.list({ app: id, archived: true }),
+    ])
+      .then(([active, archived]) => setSessions([...active, ...archived]))
       .catch(() => {});
     void client.readers
       .list()
       .then((all) => setReaders(all.filter((r) => r.app === id)))
-      .catch(() => {});
-    void client.apps
-      .list()
-      .then(setApps)
       .catch(() => {});
     void client.connectors
       .list()
@@ -195,24 +185,19 @@ export function AppPage({
       .then(setListing)
       .catch(() => {});
   }, []);
-  useEffect(
-    () =>
-      subscribe((event) => {
-        if (
-          event.type === 'grant.changed' ||
-          event.type === 'level.changed' ||
-          event.type === 'session.changed' ||
-          event.type === 'session.deleted' ||
-          event.type === 'reader.changed' ||
-          event.type === 'app.changed' ||
-          event.type === 'connector.changed'
-        ) {
-          refresh();
-        }
-        if (event.type === 'provider.changed' || event.type === 'app.changed') readModels();
-      }),
-    [subscribe, refresh, readModels],
+  usePlatformEvent(
+    [
+      'grant.changed',
+      'level.changed',
+      'session.changed',
+      'session.deleted',
+      'reader.changed',
+      'app.changed',
+      'connector.changed',
+    ],
+    refresh,
   );
+  usePlatformEvent(['provider.changed', 'app.changed'], readModels);
 
   const act = async (work: () => Promise<unknown>) => {
     setBusy(true);
@@ -221,7 +206,7 @@ export function AppPage({
       await work();
       onChanged();
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : String(e));
+      setNotice(problemWords(e));
     } finally {
       setBusy(false);
     }
@@ -292,15 +277,15 @@ export function AppPage({
 
       {app.state === 'needs-review' && app.review && (
         <SettingsCard>
-          <div className="hs-settings-note">
+          <SettingsNote>
             This app asks for more than you approved:
             <ul className="hs-app-review">
               {app.review.map((line) => (
                 <li key={line}>{line}</li>
               ))}
             </ul>
-          </div>
-          <div className="hs-settings-actions">
+          </SettingsNote>
+          <SettingsActions>
             <Button
               variant="primary"
               disabled={busy}
@@ -308,15 +293,13 @@ export function AppPage({
             >
               Accept and enable
             </Button>
-          </div>
+          </SettingsActions>
         </SettingsCard>
       )}
       {app.state === 'quarantined' && (
         <SettingsCard>
-          <span className="hs-settings-note">
-            {app.reason}. Enabling it again clears the quarantine.
-          </span>
-          <div className="hs-settings-actions">
+          <SettingsNote>{app.reason}. Enabling it again clears the quarantine.</SettingsNote>
+          <SettingsActions>
             <Button
               variant="primary"
               disabled={busy}
@@ -324,10 +307,10 @@ export function AppPage({
             >
               Enable
             </Button>
-          </div>
+          </SettingsActions>
         </SettingsCard>
       )}
-      {notice && <span className="hs-settings-note hs-inkbad">{notice}</span>}
+      {notice && <SettingsNote tone="bad">{notice}</SettingsNote>}
 
       {models && kinds.length > 0 && (
         <ModelSection app={app} models={models} kinds={kinds} onRead={readModels} />
@@ -362,7 +345,7 @@ export function AppPage({
           }
         />
         {app.state === 'found' && (
-          <div className="hs-settings-actions">
+          <SettingsActions>
             <Button
               variant="primary"
               disabled={busy}
@@ -370,7 +353,7 @@ export function AppPage({
             >
               Enable {manifest.name}
             </Button>
-          </div>
+          </SettingsActions>
         )}
         {manifest.onboarding && app.state === 'enabled' && (
           <InfoRow
@@ -386,15 +369,9 @@ export function AppPage({
         <>
           <SettingsSection>Permissions</SettingsSection>
           <SettingsCard>
-            {manifest.agent && (
-              <LevelRow
-                app={{ id, name: manifest.name }}
-                levels={levels}
-                onChange={(level) => void client.levels.set(id, level).catch(() => {})}
-              />
-            )}
-            <GrantGroups app={id} />
-            <div className="hs-settings-actions">
+            {manifest.agent && <LevelRow app={{ id, name: manifest.name }} levels={levels} />}
+            <GrantGroups app={id} apps={apps} />
+            <SettingsActions>
               <Button
                 variant="danger"
                 icon={<LockClosedGlyph size={13} />}
@@ -403,7 +380,7 @@ export function AppPage({
               >
                 Revoke every permission of this app
               </Button>
-            </div>
+            </SettingsActions>
           </SettingsCard>
         </>
       )}
@@ -488,16 +465,7 @@ export function AppPage({
                   : 'Runs while a window or a call needs it'
               }
             />
-            {environment && (
-              <FactRow
-                label="Backend"
-                value={
-                  environment.host
-                    ? `Running since ${new Date(environment.host.since).toLocaleTimeString()}`
-                    : 'Not running'
-                }
-              />
-            )}
+            {environment && <FactRow label="Backend" value={runningWords(environment)} />}
           </SettingsCard>
         </>
       )}
@@ -557,7 +525,7 @@ export function AppPage({
             <InfoRow
               title="Stored conversations"
               sub="On this machine, in the platform's session log."
-              value={`${plural(sessions.length, 'conversation', 'conversations')} (${bytesWords(bytes)})`}
+              value={`${plural(sessions.length, 'conversation')} (${sizeWords(bytes)})`}
             />
             <InfoRow
               title="Memory"
@@ -568,7 +536,7 @@ export function AppPage({
               }
               value={manifest.agent.roots?.includes('memory') ? 'On the Memory page' : 'None'}
             />
-            <div className="hs-settings-actions">
+            <SettingsActions>
               <Button
                 variant="danger"
                 icon={<TrashGlyph size={13} />}
@@ -577,7 +545,7 @@ export function AppPage({
               >
                 Delete every conversation of this app
               </Button>
-            </div>
+            </SettingsActions>
           </SettingsCard>
         </>
       )}
@@ -693,14 +661,14 @@ function ModelSection({
     void client.models
       .setAppCard(app.id, kind, card)
       .then(onRead)
-      .catch((e: unknown) => setNotice(e instanceof Error ? e.message : String(e)));
+      .catch((e: unknown) => setNotice(problemWords(e)));
   };
   const download = (card: string) => {
     setNotice(null);
     setPulling((held) => ({ ...held, [card]: 0 }));
     void client.models.pull(card).catch((e: unknown) => {
       setPulling(({ [card]: _failed, ...rest }) => rest);
-      setNotice(e instanceof Error ? e.message : String(e));
+      setNotice(problemWords(e));
     });
   };
 
@@ -772,7 +740,7 @@ function ModelSection({
             )),
           ];
         })}
-        {notice && <span className="hs-settings-note hs-inkbad">{notice}</span>}
+        {notice && <SettingsNote tone="bad">{notice}</SettingsNote>}
       </SettingsCard>
     </>
   );
@@ -922,7 +890,7 @@ function ConnectorSection({
       </SettingsSection>
       <SettingsCard>
         {attached.length === 0 && hints.length === 0 && (
-          <span className="hs-settings-note">No connector is attached.</span>
+          <SettingsNote>No connector is attached.</SettingsNote>
         )}
         {attached.map((c) => {
           const off = bindingOf(c)?.disabled === true;
@@ -1040,7 +1008,7 @@ function ConversationsSection({
     act(async () => {
       if (every) {
         for (const g of rights) await client.grants.revoke(g);
-        for (const other of agentApps) if (other.id !== target.id || on) await grant(other);
+        for (const other of agentApps) if (other.id !== target.id) await grant(other);
         return;
       }
       const held = rights.find((g) => g.subject === `app:${target.id}`);

@@ -793,14 +793,9 @@ export function Shell() {
     setSettings({ page, query: '' });
   };
   const setSettingsQuery = (query: string) => setSettings((s) => (s ? { ...s, query } : s));
-  const appsForIndex = useMemo(
-    () =>
-      apps.map((a) => ({ id: a.id, name: a.manifest.name, description: a.manifest.description })),
-    [apps],
-  );
-  const settingsIndex = useSettingsIndex(settings !== null, appsForIndex, subscribeTurn);
+  const settingsIndex = useSettingsIndex(settings !== null, apps, subscribeTurn);
   const settingsHits = settings?.query.trim()
-    ? searchSettings(settingsIndex, settings.query)
+    ? searchSettings(settingsIndex.hits, settings.query)
     : null;
   const settingsPages = settingsHits ? new Set(settingsHits.map((h) => navPage(h.page))) : null;
 
@@ -2081,6 +2076,7 @@ export function Shell() {
                   onAppsChanged={() => void refreshApps()}
                   onMarket={(id) => openMarket(id)}
                   hits={settingsHits}
+                  names={settingsIndex.names}
                   sidebarToggle={sidebarToggle}
                   onPage={setSettingsPage}
                   onQuery={setSettingsQuery}

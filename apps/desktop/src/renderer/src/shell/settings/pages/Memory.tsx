@@ -4,20 +4,23 @@
  * person to read, edit, delete and undo, each store named by its app and
  * its project.
  */
-import { Fragment, useCallback, useContext, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import type { AppRecord, MemoryState, MemoryStore, ProjectRecord } from '@hearthscale/contract';
 import {
   Button,
   ListRow,
   SettingsCard,
+  SettingsNote,
   SettingsSection,
   ShellConfirm,
   ShellTextSheet,
   ToggleRow,
   TrashGlyph,
+  sizeWords,
 } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
-import { PlatformEvents } from '../../../events.ts';
+import { usePlatformEvent } from '../../../events.ts';
+import { problemWords } from '../../words.ts';
 
 /** A store's name in words: the app and the project, or the app's notes
  *  outside projects. */
@@ -29,7 +32,6 @@ function storeWords(store: MemoryStore, apps: AppRecord[], projects: ProjectReco
 }
 
 export function MemoryPage({ apps }: { apps: AppRecord[] }) {
-  const subscribe = useContext(PlatformEvents);
   const [state, setState] = useState<MemoryState | null>(null);
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
   const [editing, setEditing] = useState<{ store: MemoryStore; name: string; text: string } | null>(
@@ -48,18 +50,12 @@ export function MemoryPage({ apps }: { apps: AppRecord[] }) {
       .catch(() => {});
   }, []);
   useEffect(refresh, [refresh]);
-  useEffect(
-    () =>
-      subscribe((event) => {
-        if (event.type === 'root.changed' || event.type === 'project.changed') refresh();
-      }),
-    [subscribe, refresh],
-  );
+  usePlatformEvent(['root.changed', 'project.changed'], refresh);
   const act = (work: () => Promise<unknown>) => {
     setNotice(null);
     void work()
       .then(refresh)
-      .catch((e: unknown) => setNotice(e instanceof Error ? e.message : String(e)));
+      .catch((e: unknown) => setNotice(problemWords(e)));
   };
   if (!state) return null;
 
@@ -105,12 +101,12 @@ export function MemoryPage({ apps }: { apps: AppRecord[] }) {
         </>
       )}
 
-      {notice && <span className="hs-setrow hs-settings-note hs-inkbad">{notice}</span>}
+      {notice && <SettingsNote tone="bad">{notice}</SettingsNote>}
       {state.stores.length === 0 && (
         <>
           <SettingsSection>Notes</SettingsSection>
           <SettingsCard>
-            <span className="hs-setrow hs-settings-note">No notes have been written yet.</span>
+            <SettingsNote>No notes have been written yet.</SettingsNote>
           </SettingsCard>
         </>
       )}
@@ -129,15 +125,13 @@ export function MemoryPage({ apps }: { apps: AppRecord[] }) {
                 }
               />
             ) : (
-              store.files.length === 0 && (
-                <span className="hs-setrow hs-settings-note">No notes yet.</span>
-              )
+              store.files.length === 0 && <SettingsNote>No notes yet.</SettingsNote>
             )}
             {store.files.map((file) => (
               <ListRow
                 key={file.name}
                 title={file.name}
-                sub={`${file.bytes} bytes, changed ${new Date(file.updatedAt).toLocaleString()}`}
+                sub={`${sizeWords(file.bytes)}, changed ${new Date(file.updatedAt).toLocaleString()}`}
                 actions={
                   <>
                     <Button

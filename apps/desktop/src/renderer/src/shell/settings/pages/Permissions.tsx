@@ -6,7 +6,7 @@
  * a change is one call on the client, and the page redraws from the event
  * stream.
  */
-import { useCallback, useContext, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type {
   AppLeftover,
   AppRecord,
@@ -27,6 +27,7 @@ import {
   PlusGlyph,
   SegmentedControl,
   SelectionDialog,
+  SettingsNote,
   SettingsSection,
   ShellConfirm,
   StatusWord,
@@ -37,19 +38,14 @@ import {
   type StatusTone,
 } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
-import { PlatformEvents } from '../../../events.ts';
+import { usePlatformEvent } from '../../../events.ts';
 import { AppMark } from '../../AppMark.tsx';
+import { listed, plural, problemWords } from '../../words.ts';
 import { GrantGroups, holdsFiles } from '../GrantGroups.tsx';
 import { LevelRow } from '../LevelRow.tsx';
 
 const FENCE_HELP =
-  'What holds a shell command: a fenced command cannot read the keychain or reach Hearthscale. The fence tries both once per start.';
-
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-/** The words of a list: "a, b and c". */
-const listWords = (parts: string[]) =>
-  parts.length < 2 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
+  'What holds a shell command: a fenced command cannot read the keychain or reach Hearthscale, and can still start an app. The fence tries all three once per start.';
 
 type Try = { tone: StatusTone; words: string };
 
@@ -81,7 +77,7 @@ function Fence({ report, onSetUp }: { report: SandboxReport; onSetUp: () => void
       );
       onSetUp();
     } catch (e) {
-      setNote(message(e));
+      setNote(problemWords(e));
     } finally {
       setBusy(false);
     }
@@ -150,7 +146,7 @@ function GrantDialog({
       } catch (e) {
         failed.push(id);
         const name = apps.find((a) => a.id === id)?.manifest.name ?? id;
-        reasons.push(`${name} was not granted: ${message(e).replace(/\.$/, '')}.`);
+        reasons.push(`${name} was not granted: ${problemWords(e).replace(/\.$/, '')}.`);
       }
     }
     setBusy(false);
@@ -195,7 +191,6 @@ function GrantDialog({
 /** Every file format an app reads for the read tool, across apps, with
  *  the switch that lets its reader serve every app. */
 function Readers({ apps }: { apps: AppRecord[] }) {
-  const subscribe = useContext(PlatformEvents);
   const [claims, setClaims] = useState<ReaderClaim[]>([]);
   const refresh = useCallback(
     () =>
@@ -206,19 +201,7 @@ function Readers({ apps }: { apps: AppRecord[] }) {
     [],
   );
   useEffect(refresh, [refresh]);
-  useEffect(
-    () =>
-      subscribe((event) => {
-        if (
-          event.type === 'reader.changed' ||
-          event.type === 'grant.changed' ||
-          event.type === 'app.changed'
-        ) {
-          refresh();
-        }
-      }),
-    [subscribe, refresh],
-  );
+  usePlatformEvent(['reader.changed', 'grant.changed', 'app.changed'], refresh);
   const nameOf = (id: string) => apps.find((a) => a.id === id)?.manifest.name ?? id;
   const sorted = [...claims].sort(
     (a, b) => a.extension.localeCompare(b.extension) || nameOf(a.app).localeCompare(nameOf(b.app)),
@@ -258,7 +241,7 @@ function Readers({ apps }: { apps: AppRecord[] }) {
 function heldWords(row: AppLeftover): string[] {
   return [
     ...(row.appData ? ['its data folder'] : []),
-    ...(row.grants > 0 ? [`${row.grants} permission${row.grants === 1 ? '' : 's'}`] : []),
+    ...(row.grants > 0 ? [plural(row.grants, 'permission')] : []),
     ...(row.level ? ['its own permission level'] : []),
     ...(row.consent ? ['the record of what you approved'] : []),
   ];
@@ -267,7 +250,6 @@ function heldWords(row: AppLeftover): string[] {
 /** What removed apps left: nothing here goes until the person deletes it,
  *  so an app whose folder only moved keeps its work. */
 function LeftBehind() {
-  const subscribe = useContext(PlatformEvents);
   const [rows, setRows] = useState<AppLeftover[]>([]);
   const [doomed, setDoomed] = useState<AppLeftover | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -280,13 +262,7 @@ function LeftBehind() {
     [],
   );
   useEffect(refresh, [refresh]);
-  useEffect(
-    () =>
-      subscribe((event) => {
-        if (event.type === 'app.changed' || event.type === 'grant.changed') refresh();
-      }),
-    [subscribe, refresh],
-  );
+  usePlatformEvent(['app.changed', 'grant.changed'], refresh);
   if (rows.length === 0) return null;
   return (
     <>
@@ -299,28 +275,19 @@ function LeftBehind() {
           id={`leftover:${row.id}`}
           mark={<UiIcon name="app" size={16} />}
           title={<span className="hs-mono">{row.id}</span>}
-          sub={`No longer installed. It left ${listWords(heldWords(row))}.`}
+          sub={`No longer installed. It left ${listed(heldWords(row))}.`}
           actions={
-            <Button
-              size="sm"
-              variant="danger"
-              icon={<TrashGlyph size={13} />}
-              onClick={() => setDoomed(row)}
-            >
+            <Button variant="danger" icon={<TrashGlyph size={13} />} onClick={() => setDoomed(row)}>
               Delete
             </Button>
           }
         />
       ))}
-      {error && (
-        <p className="hs-settings-note hs-model-error" role="alert">
-          {error}
-        </p>
-      )}
+      {error && <SettingsNote tone="bad">{error}</SettingsNote>}
       {doomed && (
         <ShellConfirm
           title={`Delete what ${doomed.id} left behind?`}
-          body={`This deletes ${listWords(heldWords(doomed))}. It cannot be undone.`}
+          body={`This deletes ${listed(heldWords(doomed))}. It cannot be undone.`}
           action="Delete"
           onConfirm={() => {
             const id = doomed.id;
@@ -329,7 +296,7 @@ function LeftBehind() {
             void client.apps
               .removeLeftover(id)
               .then(refresh)
-              .catch((e: unknown) => setError(message(e)));
+              .catch((e: unknown) => setError(problemWords(e)));
           }}
           onCancel={() => setDoomed(null)}
         />
@@ -344,10 +311,15 @@ interface Granting {
   apps: string[];
 }
 
-export function PermissionsPage({ reveal }: { reveal: string | null }) {
-  const subscribe = useContext(PlatformEvents);
+export function PermissionsPage({
+  apps,
+  reveal,
+}: {
+  /** The installed apps, which hold the access the page lists. */
+  apps: AppRecord[];
+  reveal: string | null;
+}) {
   const [levels, setLevels] = useState<LevelState | null>(null);
-  const [apps, setApps] = useState<AppRecord[]>([]);
   const [report, setReport] = useState<SandboxReport | null>(null);
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
   const [granting, setGranting] = useState<Granting | null>(null);
@@ -357,14 +329,6 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
       void client.levels
         .get()
         .then(setLevels)
-        .catch(() => {}),
-    [],
-  );
-  const refreshApps = useCallback(
-    () =>
-      void client.apps
-        .list()
-        .then(setApps)
         .catch(() => {}),
     [],
   );
@@ -378,17 +342,9 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
   );
   useEffect(() => {
     refreshLevels();
-    refreshApps();
     refreshReport();
-  }, [refreshLevels, refreshApps, refreshReport]);
-  useEffect(
-    () =>
-      subscribe((event) => {
-        if (event.type === 'level.changed') refreshLevels();
-        if (event.type === 'app.changed') refreshApps();
-      }),
-    [subscribe, refreshLevels, refreshApps],
-  );
+  }, [refreshLevels, refreshReport]);
+  usePlatformEvent(['level.changed'], refreshLevels);
 
   const pick = async (kind: 'files' | 'folder', preselected: string[]) => {
     setMenu(null);
@@ -403,19 +359,10 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
     <>
       <SettingsSection first>The fence</SettingsSection>
       {report && <Fence report={report} onSetUp={refreshReport} />}
-      {levels && (
-        <LevelRow
-          levels={levels}
-          onChange={(level) =>
-            void client.levels
-              .set(undefined, level)
-              .then(setLevels)
-              .catch(() => {})
-          }
-        />
-      )}
+      {levels && <LevelRow levels={levels} />}
 
       <GrantGroups
+        apps={apps}
         reveal={reveal}
         onGrantFolder={(app) => void pick('folder', [app])}
         action={

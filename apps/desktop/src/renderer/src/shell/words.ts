@@ -1,9 +1,35 @@
 /**
- * The words a failed request is shown in: a missing connection and an
- * engine still starting say so plainly, and every other failure keeps the
- * platform's own sentence.
+ * The words the shell builds its sentences from: a list, a count, a date,
+ * whether an app's backend runs, and the words a failed request is shown
+ * in. A missing connection and an engine still starting say so plainly,
+ * and every other failure keeps the platform's own sentence.
  */
+import type { AppEnvironment } from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
+
+/** Items as a sentence reads them: "a", "a and b", "a, b and c". */
+export function listed(items: string[]): string {
+  return items.length < 2
+    ? (items[0] ?? '')
+    : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+/** A count and its noun: "1 tool", "3 tools"; `many` where the plural is
+ *  not the noun and an s. */
+export function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/** A date as its day and its month. */
+export const shortDate = (iso: string) =>
+  new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+
+/** Whether an app's backend runs, and since what time of day. */
+export function runningWords(environment: AppEnvironment | null): string {
+  return environment?.host
+    ? `Running since ${new Date(environment.host.since).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`
+    : 'Not running';
+}
 
 const OFFLINE_WORDS = 'Hearthscale could not reach the internet. Check the connection.';
 const ENGINE_WAITING_WORDS = 'This computer’s engine has not answered yet.';

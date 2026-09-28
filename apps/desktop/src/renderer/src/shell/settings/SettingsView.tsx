@@ -6,9 +6,9 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AppRecord } from '@hearthscale/contract';
-import { GearGlyph, ModeCrumbs, SettingsDocs, useEscape } from '@hearthscale/ui';
+import { GearGlyph, ModeCrumbs, SettingsDocs, SettingsTitle, useEscape } from '@hearthscale/ui';
 import { rowDocs, type DocsTarget } from '../docs/targets.ts';
-import { client } from '../../platform.ts';
+import { plural } from '../words.ts';
 import {
   appOfPage,
   connectorOfPage,
@@ -41,6 +41,9 @@ export function SettingsView(props: {
   onMarket: (id: string) => void;
   /** The search results while the query has text; null otherwise. */
   hits: SettingsHit[] | null;
+  /** The names the trail and the results show for pages with a name of
+   *  their own. */
+  names: PageNames;
   /** The header's press that folds the sidebar. */
   sidebarToggle: ReactNode;
   onPage: (page: string) => void;
@@ -91,37 +94,7 @@ export function SettingsView(props: {
     if (hit.id !== 'page') setFlash(hit.id);
   };
 
-  // The names of connectors and skills, read again on every page change,
-  // so a page opened after an install or a rename names it.
-  const [known, setKnown] = useState<Omit<PageNames, 'apps'>>({ connectors: [], skills: [] });
-  useEffect(() => {
-    void client.connectors
-      .list()
-      .then((list) =>
-        setKnown((k) => ({
-          ...k,
-          connectors: list.map((c) => ({ id: c.config.id, name: c.config.name })),
-        })),
-      )
-      .catch(() => {});
-    void client.skills
-      .list()
-      .then((index) =>
-        setKnown((k) => ({
-          ...k,
-          skills: index.skills.map((s) => ({
-            owner: s.app ?? 'user',
-            name: s.name,
-            title: s.title,
-          })),
-        })),
-      )
-      .catch(() => {});
-  }, [props.page]);
-  const names: PageNames = {
-    apps: props.apps.map((a) => ({ id: a.id, name: a.manifest.name })),
-    ...known,
-  };
+  const names = props.names;
   const docsOf = (row: string) => {
     const target = rowDocs(navPage(props.page), row);
     return target ? () => props.onDocs(target) : undefined;
@@ -131,11 +104,11 @@ export function SettingsView(props: {
   const appRecord = pageApp ? (props.apps.find((a) => a.id === pageApp) ?? null) : null;
   const body = props.hits ? (
     <>
-      <span className="hs-settings-title">Search</span>
+      <SettingsTitle title="Search" />
       <span className="hs-search-summary">
         {props.hits.length === 0
           ? `Nothing matches “${props.query.trim()}”.`
-          : `${props.hits.length} result${props.hits.length === 1 ? '' : 's'} for “${props.query.trim()}”`}
+          : `${plural(props.hits.length, 'result')} for “${props.query.trim()}”`}
       </span>
       {props.hits.map((hit) => (
         <div
@@ -157,7 +130,7 @@ export function SettingsView(props: {
       ))}
     </>
   ) : props.page === 'general' ? (
-    <GeneralPage onShowOnboarding={() => props.onIntroduction(null)} />
+    <GeneralPage apps={props.apps} onShowOnboarding={() => props.onIntroduction(null)} />
   ) : props.page === 'appearance' ? (
     <AppearancePage />
   ) : props.page === 'keys' ? (
@@ -165,7 +138,7 @@ export function SettingsView(props: {
   ) : props.page === 'providers' ? (
     <ProvidersPage />
   ) : props.page === 'permissions' ? (
-    <PermissionsPage reveal={flash} />
+    <PermissionsPage apps={props.apps} reveal={flash} />
   ) : props.page === 'connectors' || connectorOfPage(props.page) !== null ? (
     <ConnectorsPage
       apps={props.apps}
@@ -184,6 +157,7 @@ export function SettingsView(props: {
     <AppPage
       key={appRecord.id}
       app={appRecord}
+      apps={props.apps}
       onChanged={props.onAppsChanged}
       onRemoved={() => {
         props.onPage('permissions');

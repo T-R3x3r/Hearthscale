@@ -13,16 +13,17 @@ export type EventFanout = (listener: (event: PlatformEvent) => void) => () => vo
  *  render outside the shell without knowing it. */
 export const PlatformEvents = createContext<EventFanout>(() => () => {});
 
-/** Runs `onEvent` for every event of one type. The handler is read when
- *  the event arrives, so it may close over anything. */
-export function usePlatformEvent(type: PlatformEvent['type'], onEvent: () => void): void {
+/** Runs `onEvent` for every event of the named types. The types and the
+ *  handler are read when the event arrives, so they may close over
+ *  anything. */
+export function usePlatformEvent(types: PlatformEvent['type'][], onEvent: () => void): void {
   const subscribe = useContext(PlatformEvents);
-  const live = useRef(onEvent);
-  live.current = onEvent;
+  const live = useRef({ types, onEvent });
+  live.current = { types, onEvent };
 
   useEffect(() => {
     return subscribe((event) => {
-      if (event.type === type) live.current();
+      if (live.current.types.includes(event.type)) live.current.onEvent();
     });
-  }, [subscribe, type]);
+  }, [subscribe]);
 }

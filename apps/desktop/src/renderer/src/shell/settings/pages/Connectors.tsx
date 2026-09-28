@@ -5,7 +5,7 @@
  * install of a server by address or from a folder. Which page shows is
  * the caller's, so the breadcrumb can name it.
  */
-import { useCallback, useContext, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { AppRecord, ConnectorInfo, ConnectorState } from '@hearthscale/contract';
 import {
   Button,
@@ -13,8 +13,10 @@ import {
   InfoRow,
   LinkRow,
   Mono,
+  SettingsActions,
   SettingsCard,
   SettingsHeader,
+  SettingsNote,
   SettingsSection,
   SettingsSelect,
   ShellConfirm,
@@ -25,7 +27,8 @@ import {
   type StatusTone,
 } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
-import { PlatformEvents } from '../../../events.ts';
+import { usePlatformEvent } from '../../../events.ts';
+import { plural, problemWords } from '../../words.ts';
 import { ConnectorMark } from '../ConnectorMark.tsx';
 
 const STATE: Record<ConnectorState, [string, StatusTone]> = {
@@ -51,8 +54,6 @@ function StateWord({ state }: { state: ConnectorState }) {
 function usedBy(c: ConnectorInfo, apps: AppRecord[]): string[] {
   return c.bindings.map((b) => apps.find((a) => a.id === b.app)?.manifest.name ?? b.app);
 }
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** The id a connector installed by address is kept under: its name in
  *  lower-case letters, digits and dashes. */
@@ -83,7 +84,6 @@ export function ConnectorsPage({
   openId: string | null;
   onOpen: (id: string | null) => void;
 }) {
-  const subscribe = useContext(PlatformEvents);
   const [connectors, setConnectors] = useState<ConnectorInfo[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -95,16 +95,10 @@ export function ConnectorsPage({
     void client.connectors
       .list()
       .then(setConnectors)
-      .catch((e: unknown) => setNotice(e instanceof Error ? e.message : String(e)));
+      .catch((e: unknown) => setNotice(problemWords(e)));
   }, []);
   useEffect(load, [load]);
-  useEffect(
-    () =>
-      subscribe((event) => {
-        if (event.type === 'connector.changed') load();
-      }),
-    [subscribe, load],
-  );
+  usePlatformEvent(['connector.changed'], load);
   useEffect(() => setDevice(null), [openId]);
 
   const act = async (key: string, work: () => Promise<unknown>) => {
@@ -113,7 +107,7 @@ export function ConnectorsPage({
     try {
       await work();
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : String(e));
+      setNotice(problemWords(e));
     } finally {
       setBusy(null);
       load();
@@ -163,9 +157,7 @@ export function ConnectorsPage({
       onOpen(info.config.id);
     });
 
-  const noticeLine = notice && (
-    <span className="hs-setrow hs-settings-note hs-inkbad">{notice}</span>
-  );
+  const noticeLine = notice && <SettingsNote tone="bad">{notice}</SettingsNote>;
   if (!connectors) return noticeLine || null;
 
   const c = connectors.find((x) => x.config.id === openId);
@@ -187,7 +179,7 @@ export function ConnectorsPage({
           sub={<StateWord state={c.state} />}
         />
         {noticeLine}
-        {c.error && <span className="hs-setrow hs-settings-note hs-inkbad">{c.error}</span>}
+        {c.error && <SettingsNote tone="bad">{c.error}</SettingsNote>}
         {c.registryChanged && (
           <SettingsCard>
             <InfoRow
@@ -255,9 +247,7 @@ export function ConnectorsPage({
 
         <SettingsSection>Tools</SettingsSection>
         <SettingsCard>
-          {c.tools.length === 0 && (
-            <span className="hs-setrow hs-settings-note">This connector serves no tools.</span>
-          )}
+          {c.tools.length === 0 && <SettingsNote>This connector serves no tools.</SettingsNote>}
           {c.tools.map((t) => (
             <ToggleRow
               key={t.name}
@@ -274,9 +264,7 @@ export function ConnectorsPage({
 
         <SettingsSection>Apps</SettingsSection>
         <SettingsCard>
-          {apps.length === 0 && (
-            <span className="hs-setrow hs-settings-note">No app is installed.</span>
-          )}
+          {apps.length === 0 && <SettingsNote>No app is installed.</SettingsNote>}
           {apps.map((a) => {
             const attached = c.bindings.some((b) => b.app === a.id);
             return (
@@ -371,9 +359,7 @@ export function ConnectorsPage({
       <SettingsSection first>Connectors</SettingsSection>
       {noticeLine}
       <SettingsCard>
-        {connectors.length === 0 && (
-          <span className="hs-setrow hs-settings-note">Nothing installed yet.</span>
-        )}
+        {connectors.length === 0 && <SettingsNote>Nothing installed yet.</SettingsNote>}
         {connectors.map((c) => {
           const used = usedBy(c, apps);
           const accepted = c.tools.filter((t) => t.pinned).length;
@@ -488,7 +474,7 @@ export function ConnectorsPage({
             />
           </>
         )}
-        <div className="hs-setrow hs-settings-actions">
+        <SettingsActions>
           <Button
             variant="primary"
             disabled={busy !== null || !ready}
@@ -496,7 +482,7 @@ export function ConnectorsPage({
           >
             {label('install', 'Install')}
           </Button>
-        </div>
+        </SettingsActions>
       </SettingsCard>
     </>
   );

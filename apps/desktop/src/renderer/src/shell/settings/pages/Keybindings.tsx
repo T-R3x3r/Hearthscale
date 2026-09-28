@@ -11,6 +11,7 @@ import {
   Kbd,
   ListRow,
   SettingsCard,
+  SettingsNote,
   SettingsSearch,
   SettingsSection,
   Tip,
@@ -183,10 +184,10 @@ export function KeybindingsPage() {
       <SettingsCard>
         <InfoRow title="Send message" value={<Kbd>{displayCombo('Enter')}</Kbd>} />
         <InfoRow title="New line" value={<Kbd>{displayCombo('Shift+Enter')}</Kbd>} />
-        <span className="hs-setrow hs-settings-note">
+        <SettingsNote>
           Stored in keybindings.json in the shared folder. A change made there by hand applies at
           the next launch.
-        </span>
+        </SettingsNote>
       </SettingsCard>
     </>
   );
