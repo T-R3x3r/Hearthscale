@@ -8,6 +8,7 @@ import { existsSync } from 'node:fs';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { LevelState, PermissionLevel } from '@hearthscale/contract';
+import { Refusal } from './principals.ts';
 
 const LEVELS = new Set<PermissionLevel>(['manual', 'auto', 'skip', 'bypass']);
 
@@ -53,8 +54,9 @@ export class LevelStore {
    *  deletes so the app follows the global level again. */
   async set(app: string | undefined, level: PermissionLevel | null): Promise<void> {
     if (app === undefined) {
-      if (level === null) throw new Error('the global level cannot be cleared');
-      if (level === 'bypass') throw new Error('Bypass all permissions is set for one app only');
+      if (level === null) throw new Refusal('invalid', 'the global level cannot be cleared');
+      if (level === 'bypass')
+        throw new Refusal('invalid', 'Bypass all permissions is set for one app only');
       this.state = { ...this.state, global: level };
     } else {
       const apps = { ...this.state.apps };

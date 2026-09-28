@@ -17,7 +17,7 @@ import {
 import type { AuthorityLog } from '../authority/log.ts';
 import type { GrantStore } from '../authority/grants.ts';
 import { isPermissionLevel, type LevelStore } from '../authority/levels.ts';
-import { Refusal, refusing, scoped, type Variables } from '../authority/principals.ts';
+import { Refusal, scoped, type Variables } from '../authority/principals.ts';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { Asks } from '../consent/asks.ts';
 import { setupWindowsSandbox } from '../env/fence-windows.ts';
@@ -162,7 +162,7 @@ export function authorityRoutes(options: AuthorityRoutesOptions): Hono<{ Variabl
       if (!manifest.agent)
         throw new Refusal('refused', `${manifest.name} has no agent, so it has no level`);
     }
-    await refusing('invalid', () => levels.set(appId, level));
+    await levels.set(appId, level);
     await authority.append(c.get('caller').principal, {
       type: 'level.set',
       ...(appId && { app: appId }),
