@@ -4,9 +4,10 @@
  * the set under it, and what the host can do with it. A click zooms to
  * twice the size at the pointer and back; the wheel zooms around the
  * pointer, a drag pans, `+`, `-` and `0` zoom from the keyboard, the
- * arrow keys step and wrap, and Escape closes and gives the focus back.
- * It draws at the root of the themed document, so no frame of the window
- * it opens from clips it.
+ * arrow keys step and wrap, and Escape closes and gives the focus back;
+ * it takes those keys before anything under it hears them. It draws at
+ * the root of the themed document, so no frame of the window it opens
+ * from clips it.
  */
 import {
   useEffect,
@@ -101,17 +102,18 @@ export function Lightbox({ items, start, onClose }: LightboxProps) {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onClose();
-      } else if (event.key === 'ArrowLeft' && many) step(-1);
+      if (event.key === 'Escape') onClose();
+      else if (event.key === 'ArrowLeft' && many) step(-1);
       else if (event.key === 'ArrowRight' && many) step(1);
       else if (event.key === '+' || event.key === '=') zoomTo((scale) => scale * 1.25, 0, 0);
       else if (event.key === '-') zoomTo((scale) => scale / 1.25, 0, 0);
       else if (event.key === '0') setView(FIT);
+      else return;
+      event.stopPropagation();
+      event.preventDefault();
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   });
 
   useEffect(() => {

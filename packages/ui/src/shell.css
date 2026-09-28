@@ -7945,68 +7945,6 @@ a.hs-docs-card:hover {
   rotate: -90deg;
 }
 
-.hs-market-lightbox {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: grid;
-  place-items: center;
-  background: rgb(0 0 0 / 0.82);
-  cursor: zoom-out;
-}
-
-.hs-market-lightbox img {
-  max-width: min(92vw, 1600px);
-  max-height: 88vh;
-  border-radius: var(--r-card);
-  box-shadow: 0 30px 80px rgb(0 0 0 / 0.6);
-  cursor: default;
-}
-
-.hs-shell .hs-market-lightbox-arrow,
-.hs-shell .hs-market-lightbox-close {
-  position: absolute;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border-radius: var(--r-round);
-  color: #fff;
-}
-
-.hs-market-lightbox-arrow {
-  top: calc(50% - 22px);
-}
-
-.hs-market-lightbox-arrow[data-side='start'] {
-  left: 24px;
-}
-
-.hs-market-lightbox-arrow[data-side='start'] svg {
-  rotate: 90deg;
-}
-
-.hs-market-lightbox-arrow[data-side='end'] {
-  right: 24px;
-}
-
-.hs-market-lightbox-arrow[data-side='end'] svg {
-  rotate: -90deg;
-}
-
-.hs-market-lightbox-close {
-  top: 20px;
-  right: 24px;
-}
-
-.hs-market-lightbox-count {
-  position: absolute;
-  bottom: 22px;
-  font-size: var(--fs-md);
-  color: rgb(255 255 255 / 0.75);
-}
-
 .hs-market-part {
   display: flex;
   flex-direction: column;

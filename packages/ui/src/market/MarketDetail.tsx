@@ -87,7 +87,7 @@ export function MarketDetail({
       <Strip facts={facts} />
 
       {'screenshots' in entry && entry.screenshots.length > 0 && (
-        <MarketShots shots={entry.screenshots} />
+        <MarketShots shots={entry.screenshots} name={entry.name} />
       )}
 
       {readme !== null && 'readme' in entry && readme !== '' && (

@@ -449,4 +449,5 @@ Removed or renamed classes, with what replaces them:
 | `hs-provider-field`                                                                       | `hs-input`                                                                         |
 | `hs-colourway-name-input`                                                                 | `hs-input`                                                                         |
 | `data-soon` on `hs-toggle-row`                                                            | nothing                                                                            |
+| `hs-market-lightbox`, `hs-market-lightbox-arrow`, `-close`, `-count`                      | `hs-lightbox` and its parts                                                        |
 | `hs-pulse`, `hs-menu-section-sub`                                                         | nothing                                                                            |

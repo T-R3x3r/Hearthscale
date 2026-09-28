@@ -1,24 +1,17 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type DependencyList,
-  type MouseEvent as ReactMouseEvent,
-  type ReactNode,
-} from 'react';
+import { useEffect, useRef, useState, type DependencyList, type ReactNode } from 'react';
 import { useAdaptiveGlass } from '../adaptive.js';
-import { ChevronDownGlyph, CloseGlyph } from '../shell-icons.js';
+import { Lightbox } from '../Lightbox.js';
+import { ChevronDownGlyph } from '../shell-icons.js';
 import { useEdges } from './edges.js';
 
 /**
  * An entry's screenshots: a strip that scrolls sideways a picture at a
- * time, with an arrow at each end that has more to show, and a click on a
- * picture that opens it large over the page, where the arrow keys step and
- * Escape closes. Every control over a picture wears the glass for the
- * ground under it.
+ * time, with an arrow at each end that has more to show and wears the
+ * glass for the ground under it, and a click on a picture that opens the
+ * set in the `Lightbox`.
  * @category Market
  */
-export function MarketShots({ shots }: { shots: string[] }) {
+export function MarketShots({ shots, name }: { shots: string[]; name: string }) {
   const strip = useRef<HTMLDivElement>(null);
   const edges = useEdges(strip, shots);
   const [open, setOpen] = useState<number | null>(null);
@@ -31,22 +24,6 @@ export function MarketShots({ shots }: { shots: string[] }) {
     element.addEventListener('scroll', read, { passive: true });
     return () => element.removeEventListener('scroll', read);
   }, []);
-
-  // The picture on screen holds the keys: the host under it listens on the
-  // same window, and must not act on them.
-  useEffect(() => {
-    if (open === null) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(null);
-      else if (e.key === 'ArrowRight') setOpen((i) => Math.min(i! + 1, shots.length - 1));
-      else if (e.key === 'ArrowLeft') setOpen((i) => Math.max(i! - 1, 0));
-      else return;
-      e.stopPropagation();
-      e.preventDefault();
-    };
-    window.addEventListener('keydown', onKey, { capture: true });
-    return () => window.removeEventListener('keydown', onKey, { capture: true });
-  }, [open, shots.length]);
 
   const step = (direction: -1 | 1) => {
     const element = strip.current!;
@@ -88,53 +65,11 @@ export function MarketShots({ shots }: { shots: string[] }) {
         </GlassControl>
       )}
       {open !== null && (
-        <div className="hs-market-lightbox" onClick={() => setOpen(null)}>
-          <img
-            src={shots[open]}
-            alt=""
-            crossOrigin="anonymous"
-            onClick={(e) => e.stopPropagation()}
-          />
-          {open > 0 && (
-            <GlassControl
-              className="hs-market-lightbox-arrow"
-              side="start"
-              label="Previous screenshot"
-              deps={[open]}
-              onClick={(e) => {
-                e.stopPropagation();
-                setOpen(open - 1);
-              }}
-            >
-              <ChevronDownGlyph size={18} />
-            </GlassControl>
-          )}
-          {open < shots.length - 1 && (
-            <GlassControl
-              className="hs-market-lightbox-arrow"
-              side="end"
-              label="Next screenshot"
-              deps={[open]}
-              onClick={(e) => {
-                e.stopPropagation();
-                setOpen(open + 1);
-              }}
-            >
-              <ChevronDownGlyph size={18} />
-            </GlassControl>
-          )}
-          <GlassControl
-            className="hs-market-lightbox-close"
-            label="Close"
-            deps={[open]}
-            onClick={() => setOpen(null)}
-          >
-            <CloseGlyph size={14} />
-          </GlassControl>
-          <span className="hs-market-lightbox-count">
-            {open + 1} of {shots.length}
-          </span>
-        </div>
+        <Lightbox
+          items={shots.map((src) => ({ src, name: `Screenshot of ${name}` }))}
+          start={open}
+          onClose={() => setOpen(null)}
+        />
       )}
     </div>
   );
@@ -151,10 +86,10 @@ function GlassControl({
   children,
 }: {
   className: string;
-  side?: 'start' | 'end';
+  side: 'start' | 'end';
   label: string;
   deps: DependencyList;
-  onClick: (e: ReactMouseEvent<HTMLButtonElement>) => void;
+  onClick: () => void;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
