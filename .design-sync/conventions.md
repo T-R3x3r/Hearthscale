@@ -345,7 +345,9 @@ uppercase` and no letter-spacing on labels; headers are in sentence case.
 - **Settings are cards under muted headings.** Every group starts with a
   `<SettingsSection>` (`first` on the first one) and sits in one
   `<SettingsCard>`; rows are `<ToggleRow>`, `<InfoRow>`, `<FactRow>` (a row of
-  an information table) and `<HelpTip>`, actions are `<Button>`, choices are
+  an information table) and `<HelpTip>`, a line of words is `<SettingsNote>`
+  (`tone="bad"` for a request that failed), a card's presses sit in one
+  `<SettingsActions>` row, actions are `<Button>`, choices are
   `<SettingsSelect>` and
   `<ModeChip>`, search is `<SettingsSearch>`. The whole column is an
   `hs-settings-content` element, which shares `--content-width` (778px) with

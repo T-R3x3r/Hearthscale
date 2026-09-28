@@ -285,6 +285,9 @@ long identifiers cannot squeeze the model name. `ModelBrowser` reserves about
 for model details.
 
 `SidebarAction` draws the full-width Marketplace and Server lifecycle action.
+`SidebarToggle` and `ModeCrumbs` draw the header of the shell's inner window: the
+press that folds the sidebar, and a mode's home mark and trail. `useEscape`
+leaves a mode on an Escape that no dialog, menu or field took first.
 `SettingsButton` accepts a label or children and supports form submission.
 `ModelAvatar` renders the catalogue's publisher identity on every model surface;
 Hub identities use the publisher avatar, not an architecture-based brand guess.
