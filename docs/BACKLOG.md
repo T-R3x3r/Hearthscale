@@ -147,10 +147,6 @@ it is missing. Nothing here is scheduled.
 - **A per-entry character count cached by entry id for the composer's
   context ring.** The ring measures the transcript tail since the last
   reported usage.
-- **A backend's `roots.request` answers after the restart it causes.** A
-  folder the person picks becomes a grant, the grant a mount, and a new
-  mount restarts the host, so the calling body never sees the answer; the
-  restarted host lists the mount instead.
 - **An optional string property in a tool schema breaks the runtime's
   tool-call JSON.** The Server's llama.cpp build (prism b10709) samples a
   curly or single quote in place of the closing quote of an optional

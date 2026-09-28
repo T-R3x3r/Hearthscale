@@ -121,8 +121,9 @@ export interface AppContext {
   log(level: 'debug' | 'info' | 'warn' | 'error', message: string): Promise<void>;
   roots?: {
     list(): Promise<Mount[]>;
-    /** Raises the folder card; the person's pick becomes a mount, and the
-     *  host restarts with it. */
+    /** Raises the folder card; the person's pick becomes a mount, which
+     *  the call answers. The host restarts with it once its calls in
+     *  flight have ended, so the mount works from the next call. */
     request(purpose: string, shape: 'folder' | 'file'): Promise<Mount | null>;
   };
   fs?: {

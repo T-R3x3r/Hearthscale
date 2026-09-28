@@ -67,6 +67,9 @@ export interface Running {
   calls: Map<string, RunningCall>;
   idle: NodeJS.Timeout | null;
   stopping: boolean;
+  /** Mounts were added while calls ran: the host restarts with them when
+   *  its last call ends. */
+  behind: boolean;
 }
 
 /** One request to a host, typed by the channel's own contract. */
@@ -148,6 +151,7 @@ export class HostSupervisor {
       calls: new Map(),
       idle: null,
       stopping: false,
+      behind: false,
     };
     env.channel.onRequest(this.options.handlers(running));
     this.running.set(app, running);
@@ -251,7 +255,8 @@ export class HostSupervisor {
     } finally {
       if (onAbort) call.signal.removeEventListener('abort', onAbort);
       running.calls.delete(call.callId);
-      this.armIdle(running);
+      if (running.behind && running.calls.size === 0) void this.stop(running.app, 'mounts.changed');
+      else this.armIdle(running);
     }
   }
 
@@ -366,12 +371,18 @@ export class HostSupervisor {
 
   /** A grant changed: a host whose mounts differ from the ones it was
    *  started with restarts, because the permission model's flags are
-   *  fixed at fork. */
+   *  fixed at fork. A mount that went or narrowed stops the host at once,
+   *  so the access ends with the grant; mounts only added wait for the
+   *  calls in flight, so a call that asked for a folder gets its answer. */
   async mountsChanged(): Promise<void> {
     for (const running of [...this.running.values()]) {
-      const now = JSON.stringify(this.mountsOf(running.app));
-      if (now === JSON.stringify(running.spec.mounts)) continue;
-      await this.stop(running.app, 'mounts.changed');
+      const next = this.mountsOf(running.app);
+      if (JSON.stringify(next) === JSON.stringify(running.spec.mounts)) continue;
+      const added = running.spec.mounts.every((m) =>
+        next.some((n) => n.handle === m.handle && n.path === m.path && n.mode === m.mode),
+      );
+      if (added && running.calls.size > 0) running.behind = true;
+      else await this.stop(running.app, 'mounts.changed');
     }
   }
 
