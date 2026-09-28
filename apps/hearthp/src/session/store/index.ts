@@ -16,7 +16,7 @@ import type {
   StopReason,
 } from '@hearthscale/contract';
 
-const FORMAT = 5;
+const FORMAT = 6;
 
 /** One session's row: the derived facts the list and the boot recovery
  *  read without opening the log. */
@@ -32,7 +32,6 @@ export interface SessionRow {
   updatedAt: string;
   entries: number;
   bytes: number;
-  lastSeq: number;
   leaf: string | null;
   forkedFrom: string | null;
   spawnedBy: string | null;
@@ -116,7 +115,6 @@ export class SessionIndex {
           updated_at TEXT NOT NULL,
           entries INTEGER NOT NULL,
           bytes INTEGER NOT NULL,
-          last_seq INTEGER NOT NULL,
           leaf TEXT,
           forked_from TEXT,
           spawned_by TEXT,
@@ -155,15 +153,15 @@ export class SessionIndex {
     this.db
       .prepare(
         `INSERT INTO session (id, app, app_version, agent, title, preview, model, created_at, updated_at,
-           entries, bytes, last_seq, leaf, forked_from, spawned_by, spawned_by_call, authority_session,
+           entries, bytes, leaf, forked_from, spawned_by, spawned_by_call, authority_session,
            started_by, project, pinned, archived, rank, open_turn, waiting, last_turn, budget, spent,
            roots, cells, processes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            app = excluded.app, app_version = excluded.app_version, agent = excluded.agent,
            title = excluded.title, preview = excluded.preview, model = excluded.model,
            updated_at = excluded.updated_at, entries = excluded.entries, bytes = excluded.bytes,
-           last_seq = excluded.last_seq, leaf = excluded.leaf, forked_from = excluded.forked_from,
+           leaf = excluded.leaf, forked_from = excluded.forked_from,
            spawned_by = excluded.spawned_by, spawned_by_call = excluded.spawned_by_call,
            authority_session = excluded.authority_session,
            started_by = excluded.started_by, project = excluded.project, pinned = excluded.pinned,
@@ -184,7 +182,6 @@ export class SessionIndex {
         row.updatedAt,
         row.entries,
         row.bytes,
-        row.lastSeq,
         row.leaf,
         row.forkedFrom,
         row.spawnedBy,
@@ -315,7 +312,6 @@ function toRow(row: Record<string, unknown>): SessionRow {
     updatedAt: row.updated_at as string,
     entries: Number(row.entries),
     bytes: Number(row.bytes),
-    lastSeq: Number(row.last_seq),
     leaf: (row.leaf as string | null) ?? null,
     forkedFrom: (row.forked_from as string | null) ?? null,
     spawnedBy: (row.spawned_by as string | null) ?? null,

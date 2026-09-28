@@ -1,11 +1,12 @@
 /**
- * The content-addressed asset store: bytes under `<data>/assets/<xx>/<sha256>`,
- * fanned out by the hash's first two characters, and the authoritative
- * registry `<data>/assets.db` beside them, with one reference per owner. The core is the sole writer. Publication writes
- * bytes to a partial file, hashes while writing, fsyncs, renames into
- * place, and commits the row and the first reference in one transaction
- * before it answers. Cleanup runs at boot and after a release that leaves
- * zero references, serialised with publication. Missing bytes for a
+ * The content-addressed asset store: bytes under
+ * `<data>/assets/<xx>/<sha256>`, fanned out by the hash's first two
+ * characters, and the authoritative registry `<data>/assets.db` beside
+ * them, with one reference per owner. The core is the sole writer.
+ * Publication writes bytes to a partial file, hashes while writing,
+ * fsyncs, renames into place, and commits the row and the first reference
+ * in one transaction before it answers. Cleanup runs at boot and after
+ * every release, serialised with publication. Missing bytes for a
  * referenced asset are a storage error, never grounds for a sweep.
  */
 import { createHash, randomBytes } from 'node:crypto';
@@ -73,14 +74,6 @@ export class AssetStore {
     return rows.map((r) => this.get(r.id)!);
   }
 
-  /** The assets an owner holds a reference to. */
-  ownedBy(owner: AssetOwner): Asset[] {
-    const rows = this.db
-      .prepare(`SELECT asset_id FROM asset_refs WHERE owner_kind = ? AND owner_id = ?`)
-      .all(owner.kind, owner.id) as { asset_id: string }[];
-    return rows.map((r) => this.get(r.asset_id)!);
-  }
-
   get(id: string): Asset | null {
     if (!SHA256.test(id)) return null;
     const row = this.db.prepare(`SELECT id, bytes, media_type FROM assets WHERE id = ?`).get(id) as
@@ -109,7 +102,7 @@ export class AssetStore {
   }
 
   /** The bytes an owner's references hold, counted once per owner. */
-  ownerBytes(owner: AssetOwner): number {
+  private ownerBytes(owner: AssetOwner): number {
     const row = this.db
       .prepare(
         `SELECT COALESCE(SUM(a.bytes), 0) AS total FROM asset_refs r JOIN assets a ON a.id = r.asset_id

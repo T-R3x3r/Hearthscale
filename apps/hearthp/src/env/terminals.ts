@@ -46,12 +46,12 @@ interface Listener {
   closed(): void;
 }
 
-export type TerminalOpen =
+type TerminalOpen =
   { ok: true; snapshot: TerminalSnapshot } | { ok: false; error: 'terminal.bound' };
 
 /** Whether a keystroke or a resize reached a shell: the terminal is
  *  unknown, or it is one whose shell has ended. */
-export type TerminalReach = 'ok' | 'missing' | 'exited';
+type TerminalReach = 'ok' | 'missing' | 'exited';
 
 /** The shell a terminal starts, as an absolute path. Windows resolves
  *  PowerShell from `SystemRoot`; everywhere else it is the user's own

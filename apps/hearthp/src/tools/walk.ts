@@ -15,25 +15,29 @@ export interface WalkEntry {
   dir: boolean;
 }
 
-export interface WalkResult {
+interface WalkResult {
   entries: WalkEntry[];
   truncated: boolean;
 }
 
 /** The caps: a walk answers a keystroke, so it stops at whichever comes
  *  first and says so. A tree this size is walked again at most once every
- *  15 seconds. */
+ *  15 seconds, unless the walk asks for the tree as it is on disk. */
 const MAX_ENTRIES = 20_000;
 const MAX_MS = 250;
 const CACHE_MS = 15_000;
 
 const cache = new Map<string, { at: number; result: WalkResult }>();
 
-export async function walkRoot(root: string, deny: string[]): Promise<WalkResult> {
+export async function walkRoot(
+  root: string,
+  deny: string[],
+  options: { fresh?: boolean } = {},
+): Promise<WalkResult> {
   const key = `${resolve(root)}\0${deny.join('\0')}`;
   const now = Date.now();
   const cached = cache.get(key);
-  if (cached && now - cached.at < CACHE_MS) return cached.result;
+  if (!options.fresh && cached && now - cached.at < CACHE_MS) return cached.result;
 
   const entries: WalkEntry[] = [];
   const deadline = now + MAX_MS;

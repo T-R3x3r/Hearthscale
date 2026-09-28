@@ -42,7 +42,7 @@ import type { Capabilities } from '../capabilities/index.ts';
 import { declarationOf } from '../capabilities/schema-text.ts';
 import type { ConnectorSupervisor } from '../connectors/connectors.ts';
 import type { Asks } from '../consent/asks.ts';
-import { reviewRuns, unreviewed, type GateResult, type Ladder } from '../consent/ladder.ts';
+import { verdictOf, type GateResult, type Ladder } from '../consent/ladder.ts';
 import type { Readers } from '../readers/readers.ts';
 import type { AssetStore } from '../session/assets.ts';
 import type { EventBus } from '../session/bus.ts';
@@ -119,7 +119,7 @@ interface Kept {
   usage: Usage | null;
 }
 
-export interface DispatcherOptions {
+interface DispatcherOptions {
   store: SessionStore;
   bus: EventBus;
   ladder: Ladder;
@@ -521,7 +521,7 @@ export class Dispatcher {
     const reach = widen ? [widen, ...roots.filter((r) => r.handle !== widen.handle)] : roots;
     const kept: Kept = { wrote: [], read: [], usage: null };
     const cwd = await this.options.roots.ensureWorkspace(invocation.app);
-    const run = this.runOf(invocation, args, context, {
+    const run = this.runOf(invocation, context, {
       reach,
       cwd,
       scope,
@@ -687,25 +687,15 @@ export class Dispatcher {
       if (invocation.activation) return { run: true, decidedBy: 'person' };
       if (!tool.mutating) return { run: true, decidedBy: 'level' };
       const source = tool.source ? (catalogue.manifest(tool.source)?.name ?? tool.source) : null;
-      let review: ReviewRecord;
-      try {
-        review = await this.options.review(
+      const verdict = await verdictOf(() =>
+        this.options.review(
           invocation.app,
           null,
           `The tool "${tool.title}"${source ? ` of ${source}` : ''}, with the arguments:\n${argumentsText}`,
           invocation.signal,
-        );
-      } catch (e) {
-        return { run: false, decidedBy: 'review', reason: unreviewed(e) };
-      }
-      return reviewRuns(review)
-        ? { run: true, decidedBy: 'review', review }
-        : {
-            run: false,
-            decidedBy: 'review',
-            reason: `refused by the review: ${review.reason}`,
-            review,
-          };
+        ),
+      );
+      return { ...verdict, decidedBy: 'review' };
     }
     const answer = await asks.askOutside({
       kind: 'tool',
@@ -823,7 +813,6 @@ export class Dispatcher {
   /** What a body runs with. */
   private runOf(
     invocation: Invocation,
-    args: Record<string, unknown>,
     context: CallContext & { call: string },
     at: {
       reach: SessionRoot[];
@@ -920,31 +909,26 @@ export class Dispatcher {
         return choice ? { choice } : { unanswered: 'declined' };
       },
       violation: async (facts) => {
-        if (!session) {
-          return {
-            allowed: false,
-            reason:
-              'refused: the fenced command ran outside any conversation, where nobody can allow it',
-          };
-        }
+        // Only a command asks, and a command runs only inside a
+        // conversation.
+        const { id, turn, authoritySession } = session!;
         const verdict = await ladder.violation(
           {
             app: invocation.app,
-            session: session.id,
-            authoritySession: session.authoritySession,
-            turn: session.turn,
+            session: id,
+            authoritySession,
+            turn,
             callId: invocation.id,
             origin: scope?.origin ?? invocation.origin,
             signal: invocation.signal,
           },
-          String(args.command ?? ''),
           facts,
         );
         await this.append(
           invocation,
           {
             type: 'consent.decision',
-            turn: session.turn,
+            turn,
             callId: invocation.id,
             decision: verdict.run ? 'run' : 'refused',
             decidedBy: verdict.decidedBy,

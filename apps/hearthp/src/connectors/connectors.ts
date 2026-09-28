@@ -52,6 +52,7 @@ import type { KeychainStore } from '../boot/secrets.ts';
 import type { LocalLog } from '../boot/log.ts';
 import type { Asks } from '../consent/asks.ts';
 import { reviewRuns } from '../consent/ladder.ts';
+import { connectorOwner, type Fence } from '../env/fence.ts';
 import type { Environment, EnvironmentProvider } from '../env/provider.ts';
 import { atomicWrite, imageMediaType } from '../tools/write.ts';
 import { insufficientScope, OAuthRelay, tokenAccount } from './oauth.ts';
@@ -185,6 +186,8 @@ export interface ConnectorSupervisorOptions {
   authority: AuthorityLog;
   log: LocalLog;
   provider: EnvironmentProvider;
+  /** The fence, which takes back a removed connector's folders. */
+  fence: Fence;
   /** The connector host script. */
   hostPath: string;
   emit(event: PlatformEvent): void;
@@ -464,6 +467,7 @@ export class ConnectorSupervisor {
     for (const ref of Object.values(r.config.envSecrets ?? {})) this.options.secrets.delete(ref);
     this.options.secrets.delete(tokenAccount(id));
     await rm(this.folderOf(id), { recursive: true, force: true });
+    this.options.fence.forget(connectorOwner(id));
     await this.options.authority.append(by, { type: 'connector.removed', connector: id });
     this.options.emit({ type: 'connector.changed', connector: id });
   }
@@ -579,6 +583,7 @@ export class ConnectorSupervisor {
         network: config.endpoints ?? [],
         host: this.options.hostPath,
         label: `connector:${config.id}`,
+        owner: connectorOwner(config.id),
         readable: [tree],
       });
       r.env = environment;

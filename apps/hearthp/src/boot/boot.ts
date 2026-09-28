@@ -211,7 +211,6 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     const fence = new Fence({
       dataRoot,
       denyRead,
-      appsDir: join(dataRoot, 'apps'),
       appDataDir: join(dataRoot, 'app-data'),
       keychainService: platformService(dataRoot),
       daemonPort: () => port,
@@ -346,6 +345,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       authority,
       log,
       provider,
+      fence,
       hostPath: connectorHostPath(),
       emit: (event) => bus.emit(event),
       registryChanged: (config) => market.connectorChanged(config),

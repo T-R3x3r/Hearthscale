@@ -116,7 +116,7 @@ export interface Got {
   end: ProcessEnd | null;
 }
 
-export interface ProcessesOptions {
+interface ProcessesOptions {
   store: SessionStore;
   bus: EventBus;
   /** Where the captures are written while their commands run. */

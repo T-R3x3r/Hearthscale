@@ -39,7 +39,6 @@ export async function sandbox(dataRoot: string, verb: string | undefined): Promi
     const fence = new Fence({
       dataRoot,
       denyRead: denyReadRoots(dataRoot),
-      appsDir: join(dataRoot, 'apps'),
       appDataDir: join(dataRoot, 'app-data'),
       keychainService: platformService(dataRoot),
       daemonPort: () => port,

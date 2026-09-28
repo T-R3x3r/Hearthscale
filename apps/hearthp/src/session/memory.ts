@@ -114,7 +114,7 @@ export class Memory {
 
   /** The folder of one store. An app id or a scope that is not one names
    *  no store, so no path leaves the roots folder. */
-  storePath(app: string, scope: string): string {
+  private storePath(app: string, scope: string): string {
     if (!APP_ID_PATTERN.test(app) || !SCOPE_PATTERN.test(scope)) {
       throw new Error(`no memory store ${app}/${scope}`);
     }
@@ -154,7 +154,7 @@ export class Memory {
   }
 
   /** Whether a path lies inside any memory store. */
-  isMemoryPath(path: string): boolean {
+  private isMemoryPath(path: string): boolean {
     return isInside(path, this.rootsDir);
   }
 
@@ -167,8 +167,8 @@ export class Memory {
     return { app, scope, path: join(this.rootsDir, app, scope) };
   }
 
-  /** Keeps the current version of a file about to change, and says which
-   *  store it is in. Nothing happens for a path outside every store. */
+  /** Keeps the current version of a file about to change. Nothing happens
+   *  for a path outside every store. */
   async keepPrevious(target: string): Promise<void> {
     const store = this.storeOf(target);
     if (!store) return;

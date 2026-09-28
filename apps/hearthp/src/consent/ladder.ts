@@ -33,7 +33,7 @@ import type { Asks } from './asks.ts';
 export interface LadderOptions {
   levels: LevelStore;
   grants: GrantStore;
-  fence: Fence | null;
+  fence: Fence;
   asks: Asks;
   denyRead: string[];
   /** Paths no tool may write into below Bypass all permissions. */
@@ -110,16 +110,34 @@ export function reviewRuns(review: ReviewRecord): boolean {
 }
 
 /** The refusal Auto answers when no review was obtained. */
-export function unreviewed(error: unknown): string {
+function unreviewed(error: unknown): string {
   const detail = error instanceof Error ? error.message : String(error);
   return `refused: Auto could not check this, because the model that checks it gave no answer (${detail}). Choose another Utility model in Settings, Providers, or switch this app to Supervised.`;
+}
+
+/** What one review lets happen: the action runs, or it is refused with
+ *  the reason, also when no review was obtained. */
+export async function verdictOf(
+  review: () => Promise<ReviewRecord>,
+): Promise<
+  { run: true; review: ReviewRecord } | { run: false; reason: string; review?: ReviewRecord }
+> {
+  let record: ReviewRecord;
+  try {
+    record = await review();
+  } catch (e) {
+    return { run: false, reason: unreviewed(e) };
+  }
+  return reviewRuns(record)
+    ? { run: true, review: record }
+    : { run: false, reason: `refused by the review: ${record.reason}`, review: record };
 }
 
 export class Ladder {
   constructor(private readonly options: LadderOptions) {}
 
   private fenced(): boolean {
-    return this.options.fence?.enforced() === true;
+    return this.options.fence.enforced();
   }
 
   /** The level a call runs at: its conversation's app's. */
@@ -285,8 +303,7 @@ export class Ladder {
             arguments: input.argumentsText.slice(0, 1500),
             ...(path && { path }),
             ...(target && { root: target.root.handle }),
-            ...(command !== null && { command }),
-            ...(command !== null && !this.fenced() && { unfenced: true as const }),
+            ...(command !== null && { command, unfenced: true as const }),
           },
           options,
           origin: input.origin,
@@ -392,8 +409,7 @@ ${input.argumentsText.slice(0, 1500)}`,
       GateInput,
       'app' | 'session' | 'authoritySession' | 'turn' | 'callId' | 'origin' | 'signal'
     >,
-    command: string,
-    facts: { paths?: string[]; hosts?: string[]; stderr?: string },
+    facts: { command: string; paths?: string[]; hosts?: string[]; stderr?: string },
   ): Promise<GateResult> {
     const level = this.levelFor(input.app);
     if (level !== 'manual') {
@@ -426,7 +442,7 @@ ${input.argumentsText.slice(0, 1500)}`,
       kind: 'sandbox.violation',
       principal,
       chain: [principal],
-      facts: { tool: 'bash', command, ...facts },
+      facts: { tool: 'bash', ...facts },
       options,
       origin: input.origin,
       signal: input.signal,
@@ -461,21 +477,10 @@ ${input.argumentsText.slice(0, 1500)}`,
     action: string,
   ): Promise<GateResult> {
     if (command !== null && (await judge(command))) return { run: true, decidedBy: 'judge' };
-    let review: ReviewRecord;
-    try {
-      review = await this.options.review(input.app, input.session, action, input.signal);
-    } catch (e) {
-      return { run: false, decidedBy: 'review', reason: unreviewed(e) };
-    }
-    if (!reviewRuns(review)) {
-      return {
-        run: false,
-        decidedBy: 'review',
-        reason: `refused by the review: ${review.reason}`,
-        review,
-      };
-    }
-    return { run: true, decidedBy: 'review', review };
+    const verdict = await verdictOf(() =>
+      this.options.review(input.app, input.session, action, input.signal),
+    );
+    return { ...verdict, decidedBy: 'review' };
   }
 }
 

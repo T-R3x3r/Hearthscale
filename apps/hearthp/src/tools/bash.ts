@@ -7,9 +7,10 @@
  * the session's read-write roots, the app's own data and what the person
  * allowed in this conversation, reads the session's roots (all but the
  * home root where the fence does not reach it), and reaches only the
- * hosts the person allowed in it. What the fence kept it from is found by the answer that
- * reports its end: at Supervised a card asks, and a yes allows it for the
- * later commands of the conversation; the other levels refuse in words.
+ * hosts the person allowed in it. What the fence kept it from is found by
+ * the answer that reports its end: at Supervised a card asks, and a yes
+ * allows it for the later commands of the conversation; the other levels
+ * refuse in words.
  * Either way the answer says what the command was kept from and that it
  * may have changed files before that. Without a fence, or at Bypass all
  * permissions, the command runs with the person's own access.
@@ -24,7 +25,7 @@ import {
   type RunPolicy,
   type Violations,
 } from '../env/fence.ts';
-import { findBash } from '../env/runs.ts';
+import { findBash, shellQuote } from '../env/runs.ts';
 import { isInside } from './paths.ts';
 import type { Got, Proc, Processes, ProcessSpec } from '../harness/processes.ts';
 import {
@@ -80,7 +81,7 @@ async function reply(
   got: Got,
   run: ToolRun,
   processes: Processes,
-  fence: Fence | null,
+  fence: Fence,
 ): Promise<Content[]> {
   if (!got.end) {
     const head = `Process ${proc.id} is running, ${seconds(Date.now() - proc.since)} so far; read it, answer what it asks or stop it with bash_wait.`;
@@ -100,13 +101,14 @@ async function reply(
     text =
       `${text}\n\nThe sandbox kept this command from reading ${kept.reads.join(', ')}. Read files outside the session's folders with read, grep and find.`.trim();
   }
-  if (kept && (kept.paths.length > 0 || kept.hosts.length > 0) && fence) {
+  if (kept && (kept.paths.length > 0 || kept.hosts.length > 0)) {
     const verdict = await run.violation({
+      command: proc.spec.command,
       ...(kept.paths.length && { paths: kept.paths }),
       ...(kept.hosts.length && { hosts: kept.hosts }),
       stderr: kept.lines.join('\n'),
     });
-    const scope = `session:${run.context.authoritySession ?? run.context.session}`;
+    const scope = `session:${run.context.authoritySession!}`;
     if (verdict.allowed) fence.approve(scope, kept.paths, kept.hosts);
     const then = verdict.allowed
       ? 'The person allowed this for the rest of the conversation: run the command again if it still needs it.'
@@ -171,11 +173,10 @@ export function commandPolicy(
   };
 }
 
-export function bashTools(fence: Fence | null, processes: Processes): CoreTool[] {
-  const noHome =
-    fence && !fence.reachesHome()
-      ? " In the sandbox a command reaches the session's folders but not the home folder: read files elsewhere with read, grep and find."
-      : '';
+export function bashTools(fence: Fence, processes: Processes): CoreTool[] {
+  const noHome = !fence.reachesHome()
+    ? " In the sandbox a command reaches the session's folders but not the home folder: read files elsewhere with read, grep and find."
+    : '';
   const bash: CoreTool = {
     title: 'Run a command',
     definition: {
@@ -205,12 +206,12 @@ export function bashTools(fence: Fence | null, processes: Processes): CoreTool[]
       const command = stringArg(args, 'command');
       const timeoutS = numberArg(args, 'timeout');
       const specOf = async (): Promise<ProcessSpec> => {
-        if (!fence?.enforced() || ctx.level === 'bypass') {
+        if (!fence.enforced() || ctx.level === 'bypass') {
           // Git Bash on Windows names the command's process group, which the
           // Windows tree loses once a process it started outlives its parent.
           const group =
             process.platform === 'win32'
-              ? `printf '%s' "$$" > '${processes.groupFile(ctx.context.session!, ctx.context.call).replace(/\\/g, '/')}'\n`
+              ? `printf '%s' "$$" > ${shellQuote(processes.groupFile(ctx.context.session!, ctx.context.call).replace(/\\/g, '/'))}\n`
               : '';
           return {
             argv: [findBash(), '-c', `${group}${command}`],
@@ -223,16 +224,12 @@ export function bashTools(fence: Fence | null, processes: Processes): CoreTool[]
           cwd: ctx.cwd,
           label: commandLabel(ctx.app),
           ...(ctx.onUpdate && { onWait: ctx.onUpdate }),
-          policy: commandPolicy(
-            fence,
-            ctx.app,
-            ctx.context.authoritySession ?? ctx.context.session!,
-            ctx.roots,
-          ),
+          policy: commandPolicy(fence, ctx.app, ctx.context.authoritySession!, ctx.roots),
+          env: SHELL_ENV,
         });
         return {
           argv: fenced.argv,
-          env: { ...fenced.env, ...SHELL_ENV },
+          env: fenced.env,
           command,
           release: () => fenced.release(),
           violations: (stderr) => fenced.violations(stderr),

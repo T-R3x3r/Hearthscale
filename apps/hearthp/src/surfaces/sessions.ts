@@ -225,6 +225,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     const app = store.summary(id)?.app;
     for (const doomed of [id, ...store.helpers(id).map((s) => s.id)]) {
       await turns.stop(doomed);
+      turns.forget(doomed);
       await options.programs.forget(doomed);
       await options.processes.forget(doomed);
       await store.delete(doomed);
@@ -321,7 +322,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
   app.delete('/', scoped('surface'), async (c) => {
     const appId = c.req.query('app');
     if (!appId) throw new Refusal('invalid', 'app is required');
-    const doomed = [...store.list({ app: appId }), ...store.list({ app: appId, archived: true })];
+    const doomed = store.listAll({ app: appId });
     for (const row of doomed) await removeSession(row.id, c.get('caller').principal);
     return c.json({ deleted: doomed.length });
   });

@@ -2,20 +2,17 @@
  * The app host: one process per running app, holding the app's
  * `backend.js` and nothing else of the platform. It runs under Node's
  * permission model, inside the fence where the machine has one, and
- * reaches the core over one channel it creates itself: a named pipe on
- * Windows, a socket in the temp folder elsewhere. The core connects and
- * proves the host's token first; every message after that is one JSON
- * line. Data, not code, crosses the seam.
+ * reaches the core over one channel it creates itself (`channel.cjs`).
+ * Data, not code, crosses the seam.
  *
- * Plain CommonJS with no imports beyond Node core, so it runs unchanged
- * from the bundled daemon and from the workspace.
+ * Plain CommonJS with no imports beyond Node core and the channel beside
+ * it, so it runs unchanged from the bundled daemon and from the workspace.
  */
 'use strict';
 const { AsyncLocalStorage } = require('node:async_hooks');
 const Module = require('node:module');
-const net = require('node:net');
 const path = require('node:path');
-const readline = require('node:readline');
+const { open } = require('./channel.cjs');
 
 const appId = process.env.HEARTHSCALE_APP_ID;
 const appDir = process.env.HEARTHSCALE_APP_DIR;
@@ -26,11 +23,6 @@ if (!appId || !appDir || !channelName || !channelDir || !channelToken) {
   process.stderr.write('the host was started without its environment\n');
   process.exit(64);
 }
-/** The channel's listener: a named pipe on Windows, a socket elsewhere. */
-const channelPath =
-  process.platform === 'win32'
-    ? `\\\\.\\pipe\\${channelName}`
-    : path.join(channelDir, `${channelName}.sock`);
 
 // `require('@hearthscale/app')` is types only; a bundle that left the
 // import in place gets an empty module instead of a missing one.
@@ -52,122 +44,16 @@ require.cache['@hearthscale/app'] = {
  *  request it makes names it and the core holds the call's flags against
  *  what it asks for. */
 const calls = new AsyncLocalStorage();
-/** callId -> { controller, flags } of the tool bodies running now. */
+/** callId -> the AbortController of each tool body running now. */
 const runningTools = new Map();
 const hostAbort = new AbortController();
 
-let socket = null;
-let nextId = 1;
-const pending = new Map();
-const handlers = new Map();
-const eventHooks = new Map();
-
-function send(message) {
-  if (!socket || socket.destroyed) return;
-  socket.write(`${JSON.stringify(message)}\n`);
-}
-
-/** One request to the core; the call id rides along when a tool body is
- *  what asks. */
-function rpc(method, params) {
-  return new Promise((resolve, reject) => {
-    const id = nextId++;
-    pending.set(id, { resolve, reject });
-    const call = calls.getStore();
-    send({ hs: 'req', id, method, params, ...(call && { call: call.callId }) });
-  });
-}
-
-function onEvent(name, fn) {
-  const set = eventHooks.get(name) ?? new Set();
-  set.add(fn);
-  eventHooks.set(name, set);
-  return () => set.delete(fn);
-}
-
-function onMessage(line) {
-  let message;
-  try {
-    message = JSON.parse(line);
-  } catch {
-    return;
-  }
-  if (!message || typeof message !== 'object') return;
-  if (message.hs === 'res') {
-    const waiter = pending.get(message.id);
-    if (!waiter) return;
-    pending.delete(message.id);
-    if (message.ok) waiter.resolve(message.value);
-    else waiter.reject(new Error(message.error || 'the core refused the call'));
-    return;
-  }
-  if (message.hs === 'event') {
-    for (const fn of eventHooks.get(message.name) ?? []) {
-      try {
-        fn(message.data);
-      } catch {
-        // A hook that throws is the app's own bug; the event stands.
-      }
-    }
-    return;
-  }
-  if (message.hs === 'req') {
-    const handler = handlers.get(message.method);
-    Promise.resolve()
-      .then(() => {
-        if (!handler) throw new Error(`capability.denied: no method ${message.method}`);
-        return handler(message.params);
-      })
-      .then(
-        (value) => send({ hs: 'res', id: message.id, ok: true, value: value ?? null }),
-        (e) =>
-          send({
-            hs: 'res',
-            id: message.id,
-            ok: false,
-            error: e instanceof Error ? e.message : String(e),
-          }),
-      );
-  }
-}
-
-/** One connection, which must open with the token; a second one is
- *  refused, and the host ends when the core's connection closes. */
-const server = net.createServer((connection) => {
-  if (socket) {
-    connection.destroy();
-    return;
-  }
-  const lines = readline.createInterface({ input: connection });
-  let proven = false;
-  lines.on('line', (line) => {
-    if (!proven) {
-      if (line !== channelToken) {
-        connection.destroy();
-        lines.close();
-        return;
-      }
-      proven = true;
-      socket = connection;
-      return;
-    }
-    onMessage(line);
-  });
-  connection.on('close', () => {
-    if (socket === connection) process.exit(0);
-  });
-  connection.on('error', () => {});
+const { rpc, onEvent, handlers } = open({
+  name: channelName,
+  dir: channelDir,
+  token: channelToken,
+  callOf: () => calls.getStore()?.callId,
 });
-server.on('error', (e) => {
-  process.stderr.write(`the channel could not open: ${e.message}\n`);
-  process.exit(65);
-});
-server.listen(
-  process.platform === 'win32'
-    ? { path: channelPath, readableAll: true, writableAll: true }
-    : { path: channelPath },
-  () => process.stdout.write('READY\n'),
-);
 
 // ---- The context ---------------------------------------------------------
 
@@ -500,14 +386,12 @@ handlers.set('tool.execute', async ({ callId, name, input, context: callContext 
   if (typeof body !== 'function') throw new Error(`no body for the tool "${name}"`);
   const controller = new AbortController();
   runningTools.set(callId, controller);
-  let output = '';
   const run = {
     callId,
     context: callContext,
     signal: controller.signal,
     progress: (text) => {
-      output = String(text);
-      void rpc('tool.progress', { output }).catch(() => {});
+      void rpc('tool.progress', { output: String(text) }).catch(() => {});
     },
   };
   try {

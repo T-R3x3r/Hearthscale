@@ -29,7 +29,7 @@ import type {
   RunInEnvironment,
   RunResult,
 } from './provider.ts';
-import { run, shellQuote } from './runs.ts';
+import { killTree, run, shellQuote } from './runs.ts';
 
 /** How long a host has to open its channel. */
 const READY_MS = 15_000;
@@ -39,7 +39,7 @@ const RUN_OUTPUT_BYTES = 64_000;
 /** The environment variables a host inherits, and nothing else. */
 const PASSED_ENV = ['PATH', 'HOME', 'USERPROFILE', 'SYSTEMROOT', 'SystemRoot', 'TEMP', 'TMP'];
 
-export interface ProcessProviderOptions {
+interface ProcessProviderOptions {
   fence: Fence;
   hostPath: string;
   log: LocalLog;
@@ -122,18 +122,9 @@ function channelOver(
   };
 }
 
-/** Kills a host and everything it started. */
-function killTree(child: ChildProcess): void {
-  if (child.exitCode !== null || child.pid === undefined) return;
-  if (process.platform === 'win32') {
-    spawn('taskkill', ['/F', '/T', '/PID', String(child.pid)], { windowsHide: true });
-  } else {
-    try {
-      process.kill(-child.pid, 'SIGKILL');
-    } catch {
-      child.kill('SIGKILL');
-    }
-  }
+/** Kills a host that has not ended and everything it started. */
+function killHost(child: ChildProcess): void {
+  if (child.exitCode === null && child.pid !== undefined) killTree(child.pid);
 }
 
 export class ProcessProvider implements EnvironmentProvider {
@@ -161,6 +152,7 @@ export class ProcessProvider implements EnvironmentProvider {
     const { fence, log } = this.options;
     const hostPath = spec.host ?? this.options.hostPath;
     const label = spec.label ?? `app:${spec.app}`;
+    const owner = spec.owner ?? appOwner(spec.app);
     await mkdir(spec.appDataDir, { recursive: true });
     const token = randomBytes(24).toString('hex');
     // The channel's name crosses as a plain word: the host composes the
@@ -193,7 +185,6 @@ export class ProcessProvider implements EnvironmentProvider {
     ];
     const env: Record<string, string> = {
       HEARTHSCALE_APP_ID: spec.app,
-      HEARTHSCALE_CONNECTOR_ID: spec.app,
       HEARTHSCALE_APP_DIR: spec.appDir,
       HEARTHSCALE_CHANNEL: name,
       HEARTHSCALE_CHANNEL_DIR: tmpdir(),
@@ -255,7 +246,7 @@ export class ProcessProvider implements EnvironmentProvider {
       try {
         await ready;
       } catch (e) {
-        killTree(child);
+        killHost(child);
         throw e;
       }
       return { child, since, ended };
@@ -277,7 +268,7 @@ export class ProcessProvider implements EnvironmentProvider {
           policy: {
             folders: [
               {
-                owner: appOwner(spec.app),
+                owner,
                 write: writable,
                 read: [dirname(process.execPath), ...readable],
               },
@@ -292,7 +283,16 @@ export class ProcessProvider implements EnvironmentProvider {
         await fenced.release();
         throw e;
       }
-      void launched.ended.then(() => fenced.release());
+      void launched.ended
+        .then(() => fenced.release())
+        .catch(
+          (e) =>
+            void log.write(
+              label,
+              'warn',
+              `the fence did not release the host: ${e instanceof Error ? e.message : String(e)}`,
+            ),
+        );
     } else {
       launched = await launchHost({ argv: plain, env: {} });
     }
@@ -302,7 +302,7 @@ export class ProcessProvider implements EnvironmentProvider {
       s.once('error', reject);
     });
     socket.write(`${token}\n`);
-    const channel = channelOver(socket, () => killTree(child));
+    const channel = channelOver(socket, () => killHost(child));
     void ended.then(() => {
       channel.fail('the app host ended');
       socket.destroy();
@@ -319,7 +319,7 @@ export class ProcessProvider implements EnvironmentProvider {
         policy: {
           folders: [
             {
-              owner: appOwner(spec.app),
+              owner,
               write: [spec.appDataDir, ...own],
               read: [spec.appDir, ...spec.mounts.map((m) => m.path)],
             },
@@ -367,7 +367,7 @@ export class ProcessProvider implements EnvironmentProvider {
           ended,
           new Promise<void>((resolve) => setTimeout(resolve, 500).unref()),
         ]);
-        killTree(child);
+        killHost(child);
         await ended;
       },
     };

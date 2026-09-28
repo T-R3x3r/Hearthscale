@@ -3,17 +3,15 @@
  * starts with a copy of one path of the source, root to the chosen
  * entry, with fresh entry ids. It shows the source's title until its own
  * first exchange names it, and carries the chosen card, the folders and
- * files attached to the source, the descriptions of the pictures on the
- * path, the fold and clearing watermark when they point into the path,
+ * files attached to the source, the descriptions of the source's
+ * pictures, the fold and clearing watermark when they point into the path,
  * and a reference to every asset the copied entries name. The copied
  * turns have no `turn.started` of their own. The source is never touched.
  */
 import { readFile } from 'node:fs/promises';
 import type { Entry, PrincipalRef } from '@hearthscale/contract';
 import type { AssetStore } from './assets.ts';
-import { pathTo, type Draft, type SessionStore } from './store/store.ts';
-
-type Envelope = 'seq' | 'id' | 'at' | 'session' | 'by' | 'origin';
+import { pathTo, type Draft, type Envelope, type SessionStore } from './store/store.ts';
 
 export interface ForkDeps {
   store: SessionStore;
@@ -24,13 +22,7 @@ export interface ForkDeps {
 function assetsOf(entry: Entry): { asset: string; name?: string }[] {
   const out: { asset: string; name?: string }[] = [];
   const parts =
-    entry.type === 'user.message'
-      ? entry.parts
-      : entry.type === 'tool.result' || entry.type === 'agent.message'
-        ? entry.type === 'tool.result'
-          ? entry.content
-          : entry.parts
-        : [];
+    entry.type === 'user.message' ? entry.parts : entry.type === 'tool.result' ? entry.content : [];
   for (const part of parts) {
     if (part.kind === 'asset')
       out.push({ asset: part.asset, ...(part.name && { name: part.name }) });

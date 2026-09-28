@@ -10,9 +10,10 @@
 import type { AgentPart, Entry, UserPart } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { LocalLog } from '../boot/log.ts';
-import type { ModelRegistry, ResolvedCard } from '../models/registry.ts';
+import type { ModelRegistry } from '../models/registry.ts';
 import type { EventBus } from './bus.ts';
 import { pathTo, type SessionStore } from './store/store.ts';
+import { completeText, utilityCard } from './utility.ts';
 
 const TITLE_CHARS = 32;
 const TITLE_DEADLINE_MS = 20_000;
@@ -90,21 +91,9 @@ export class Titles {
     if (!state || state.titled || state.created.spawnedBy) return;
     const exchange = await this.exchangeOf(sessionId);
     if (!exchange) return;
-    const agent = apps.agentOf(state.created.app, state.created.agent);
-    if (typeof agent === 'string') throw new Error(agent);
-    const choice = models.choose('utility', {
-      app: state.created.app,
-      agent: agent.agent,
-      session: state.model,
-    });
-    if (typeof choice === 'string') throw new Error(choice);
-    const card = choice.card as ResolvedCard;
-    const deadline = new AbortController();
-    const timer = setTimeout(() => deadline.abort(), TITLE_DEADLINE_MS);
-    let raw = '';
-    try {
-      for await (const delta of models.complete(
-        card,
+    const { text: raw } = await completeText(
+      models.complete(
+        utilityCard(apps, models, state),
         {
           messages: [
             { role: 'system', content: INSTRUCTIONS },
@@ -114,17 +103,9 @@ export class Titles {
           reasoning: 'none',
           sampling: { temperature: 0.3, maxTokens: 64 },
         },
-        deadline.signal,
-      )) {
-        if ('done' in delta) {
-          if (delta.error) throw new Error(delta.error);
-          break;
-        }
-        if (!delta.reasoning) raw += delta.text;
-      }
-    } finally {
-      clearTimeout(timer);
-    }
+        AbortSignal.timeout(TITLE_DEADLINE_MS),
+      ),
+    );
     const answer = JSON.parse(raw.trim()) as { title?: unknown };
     const title = typeof answer.title === 'string' ? clean(answer.title) : '';
     if (!title) throw new Error(`the answer named no title: ${raw.slice(0, 200)}`);

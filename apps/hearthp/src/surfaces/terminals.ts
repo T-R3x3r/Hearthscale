@@ -24,7 +24,7 @@ import type { AuthorityLog } from '../authority/log.ts';
 import { Refusal, ownApp, refusing, scoped, type Variables } from '../authority/principals.ts';
 import type { Asks } from '../consent/asks.ts';
 import { judge } from '../consent/judge.ts';
-import { reviewRuns, unreviewed } from '../consent/ladder.ts';
+import { verdictOf } from '../consent/ladder.ts';
 import { shellPath, type Terminals } from '../env/terminals.ts';
 
 /** The most one write may carry. */
@@ -124,13 +124,10 @@ export function terminalRoutes(options: TerminalRoutesOptions): Hono<{ Variables
   };
 
   const reviewed = async (appId: string, action: string): Promise<string | null> => {
-    let verdict: ReviewRecord;
-    try {
-      verdict = await review(appId, null, action, new AbortController().signal);
-    } catch (e) {
-      return unreviewed(e);
-    }
-    return reviewRuns(verdict) ? null : `refused by the review: ${verdict.reason}`;
+    const verdict = await verdictOf(() =>
+      review(appId, null, action, new AbortController().signal),
+    );
+    return verdict.run ? null : verdict.reason;
   };
 
   app.post('/', async (c) => {

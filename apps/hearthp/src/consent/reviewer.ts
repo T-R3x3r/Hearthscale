@@ -1,14 +1,14 @@
 /**
  * Stage two of the Auto review: one completion on the utility card,
- * answering three orthogonal axes for an action the judge abstained on: a
- * shell command, a file the agent would change or read outside the silent
- * rules, or an act outside any conversation. The request carries the
- * verdict's JSON schema with thinking off, so a model that honours the
- * schema always answers one object. The reviewer sees the person's own
- * words first and the assistant's second, never tool results; only `user`
- * and `steer` entries count as authorisation, and the ids it read are
- * recorded. A reply that does not parse is no review at all; its head goes
- * to the log.
+ * answering a risk, an authorisation and a reason for an action the judge
+ * abstained on: a shell command, a file the agent would change or read
+ * outside the silent rules, or an act outside any conversation. The
+ * request carries the verdict's JSON schema with thinking off, so a model
+ * that honours the schema always answers one object. The reviewer sees
+ * the person's own words first and the assistant's second, never tool
+ * results; only `user` and `steer` entries count as authorisation, and the
+ * ids it read are recorded. A reply that does not parse is no review at
+ * all; its head goes to the log.
  */
 import type {
   CompletionDelta,
@@ -18,6 +18,8 @@ import type {
   ReviewRecord,
 } from '@hearthscale/contract';
 import { ModelError } from '../models/openai.ts';
+import { completeText } from '../session/utility.ts';
+import { replyText } from '../session/view.ts';
 
 /** How long the reviewer may take before the action is refused instead. */
 const REVIEW_DEADLINE_MS = 30_000;
@@ -83,7 +85,7 @@ export async function reviewAction(request: ReviewRequest): Promise<ReviewRecord
     reasoning: 'none',
     sampling: { temperature: 0, maxTokens: 256 },
   };
-  let reply: { raw: string; stop: CompletionStop };
+  let reply: { text: string; stop: CompletionStop };
   try {
     reply = await once(request, completion);
   } catch (e) {
@@ -92,10 +94,10 @@ export async function reviewAction(request: ReviewRequest): Promise<ReviewRecord
   }
   try {
     if (reply.stop === 'length') throw new Error('the review ran out of room before its verdict');
-    return parse(reply.raw, request.model, authorisedBy);
+    return parse(reply.text, request.model, authorisedBy);
   } catch (e) {
     request.log(
-      `the review of ${request.app} answered no verdict (${reply.stop}): ${reply.raw.slice(0, LOGGED_REPLY_CHARS)}`,
+      `the review of ${request.app} answered no verdict (${reply.stop}): ${reply.text.slice(0, LOGGED_REPLY_CHARS)}`,
     );
     throw e;
   }
@@ -106,32 +108,18 @@ export async function reviewAction(request: ReviewRequest): Promise<ReviewRecord
 async function once(
   request: ReviewRequest,
   completion: CompletionRequest,
-): Promise<{ raw: string; stop: CompletionStop }> {
-  const deadline = new AbortController();
-  const timer = setTimeout(() => deadline.abort(), REVIEW_DEADLINE_MS);
-  let raw = '';
-  let stop: CompletionStop = 'end_turn';
+): Promise<{ text: string; stop: CompletionStop }> {
+  const deadline = AbortSignal.timeout(REVIEW_DEADLINE_MS);
   try {
-    for await (const delta of request.complete(
-      completion,
-      AbortSignal.any([request.signal, deadline.signal]),
-    )) {
-      if ('done' in delta) {
-        if (delta.error) throw new Error(delta.error);
-        stop = delta.stop;
-        break;
-      }
-      if (!delta.reasoning) raw += delta.text;
-    }
+    return await completeText(
+      request.complete(completion, AbortSignal.any([request.signal, deadline])),
+    );
   } catch (e) {
-    if (deadline.signal.aborted && !request.signal.aborted) {
+    if (deadline.aborted && !request.signal.aborted) {
       throw new Error(`the review took longer than ${REVIEW_DEADLINE_MS / 1000} seconds`);
     }
     throw e;
-  } finally {
-    clearTimeout(timer);
   }
-  return { raw, stop };
 }
 
 function textOf(entry: Entry): string {
@@ -149,13 +137,7 @@ function textOf(entry: Entry): string {
       .join(' ')
       .trim();
   }
-  if (entry.type === 'agent.message') {
-    return entry.parts
-      .filter((p) => p.kind === 'text')
-      .map((p) => p.text)
-      .join('')
-      .trim();
-  }
+  if (entry.type === 'agent.message') return replyText(entry.parts).trim();
   return '';
 }
 

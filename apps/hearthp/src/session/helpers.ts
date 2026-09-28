@@ -12,9 +12,10 @@
  * `finish` answers a typed result: a session whose agent declares one, and
  * which a parent or an app started, records the value it is called with.
  */
-import type { AgentDefinition, Entry, PrincipalRef, Structured } from '@hearthscale/contract';
+import type { AgentDefinition, Entry, PrincipalRef } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { SessionStore } from './store/store.ts';
+import type { TurnRunner } from './turn.ts';
 import type { CoreTool, ToolRun } from '../tools/types.ts';
 
 /** The most helpers a conversation keeps open. */
@@ -61,29 +62,10 @@ const WAITED = {
   required: ['helpers'],
 };
 
-/** How a helper's last turn ended, with its answer. */
-interface HelperEnd {
-  turn: string;
-  stopReason: string;
-  text: string;
-  result?: Structured;
-}
-
-/** What the helper tools need of the turn runner. */
-interface HelperTurns {
-  post(
-    sessionId: string,
-    message: { parts: { kind: 'text'; text: string }[]; by: PrincipalRef; origin: 'agent' },
-  ): Promise<'started' | 'queued'>;
-  wait(sessionId: string): Promise<HelperEnd>;
-  stop(sessionId: string): Promise<void>;
-  isRunning(sessionId: string): boolean;
-}
-
 export interface HelperDeps {
   store: SessionStore;
   apps: AppCatalogue;
-  turns: HelperTurns;
+  turns: Pick<TurnRunner, 'post' | 'wait' | 'stop' | 'isRunning'>;
   /** The named agents the session's app declares, by key. */
   agents: Record<string, AgentDefinition>;
   /** Tells the attached surfaces about an entry a tool wrote. */
@@ -156,10 +138,7 @@ export function helperTools(deps: HelperDeps): CoreTool[] {
     const parentId = run.context.session;
     if (!parentId) throw new Error('a helper starts inside a conversation');
     const open = [];
-    for (const helper of [
-      ...store.list({ spawnedBy: parentId }),
-      ...store.list({ spawnedBy: parentId, archived: true }),
-    ]) {
+    for (const helper of store.helpers(parentId)) {
       if (!(await closed(helper.id))) open.push(helper);
     }
     if (open.length >= OPEN_HELPERS) {

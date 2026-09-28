@@ -112,8 +112,11 @@ export const editTool: CoreTool = {
       after = applyEdits(before, edits, target);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
+      // The message names the edit it missed as edits[i] when there are
+      // several.
+      const index = Number(/edits\[(\d+)\]/.exec(message)?.[1] ?? 0);
       const missed = message.startsWith('Could not find')
-        ? nearest(before.split('\n'), edits[0]!.oldText)
+        ? nearest(before.split('\n'), edits[index]!.oldText)
         : '';
       throw new Error(`${message}${missed}`);
     }
