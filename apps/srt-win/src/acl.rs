@@ -66,21 +66,14 @@ use windows::Win32::System::SystemServices::{
 use crate::sid::LocalPsid;
 use crate::util::{OwnedSd, pcwstr, win32_ok, wstr};
 
-/// Owner-Rights well-known SID. ANY ACE for this SID replaces
-/// the kernel's implicit `READ_CONTROL|WRITE_DAC` grant to the
-/// owner with exactly the ACE's mask.
-pub const SID_OWNER_RIGHTS: &str = "S-1-3-4";
 pub const SID_SYSTEM: &str = "S-1-5-18";
 pub const SID_BUILTIN_ADMINS: &str = "S-1-5-32-544";
-pub const SID_BUILTIN_USERS: &str = "S-1-5-32-545";
 
 // ─── DACL builder primitives ────────────────────────────────────────
-// The policy functions below declare ACE lists as `&[Allow]`; this
-// section turns them into a self-owning ACL buffer. `Mask`'s field
-// is private and `Allow::OWNER_RIGHTS` takes no mask, so neither a
-// hex-typo (`0x0130_01bf` for `0x0013_01bf`) nor a mask-`0`
-// `OWNER_RIGHTS` ACE (which `SetNamedSecurityInfoW` drops on write
-// — a silent sandbox escape) is spellable from policy code.
+// Callers declare ACE lists as `&[Allow]`; this section turns them
+// into a self-owning ACL buffer. `Mask`'s field is private, so a hex
+// typo (`0x0130_01bf` for `0x0013_01bf`) is not spellable from policy
+// code.
 
 /// Access mask. Construct via the named consts and
 /// [`Mask::with`]/[`Mask::without`]; the inner `u32` is private so
@@ -156,13 +149,6 @@ impl Mask {
     }
 }
 
-impl std::ops::BitOr for Mask {
-    type Output = Self;
-    fn bitor(self, r: Self) -> Self {
-        self.with(r)
-    }
-}
-
 /// `(OI)(CI)` inheritance for directory-target ACEs.
 pub const OICI: ACE_FLAGS = ACE_FLAGS(CONTAINER_INHERIT_ACE.0 | OBJECT_INHERIT_ACE.0);
 /// No inheritance — the ACE applies to the object itself only.
@@ -174,18 +160,6 @@ pub const NO_INHERIT: ACE_FLAGS = ACE_FLAGS(0);
 /// `ConvertStringSidToSidW` parsing once.
 #[derive(Copy, Clone)]
 pub struct Allow<'a>(pub &'a str, pub Mask, pub ACE_FLAGS);
-
-impl Allow<'static> {
-    /// The only `OWNER_RIGHTS` ACE this crate emits. Mask is fixed
-    /// at `READ_CONTROL` — suppresses owner-implicit `WRITE_DAC`
-    /// (so an owner-child cannot rewrite the DACL) while still
-    /// letting the owner read it. **The mask must be non-zero**:
-    /// `SetNamedSecurityInfoW` silently drops a mask-0 ALLOW ACE on
-    /// write, so the conceptually-purer `OWNER_RIGHTS:0` never
-    /// reaches disk. With this const + `Mask`'s private field, the
-    /// mask-0 mistake is unspellable from policy code.
-    pub const OWNER_RIGHTS: Self = Allow(SID_OWNER_RIGHTS, Mask::READ_CONTROL, NO_INHERIT);
-}
 
 /// Self-owning ACL: `buf` holds the `ACL` header + ACEs.
 /// `AddAccessAllowedAceEx` copies SID bytes inline into each ACE

@@ -27,8 +27,6 @@
 //! cancel path). [`run_from_args`] therefore returns the exit code
 //! only for the fall-through (`Ok` → 0, `Err` → 1) cases.
 
-use crate as srt_win;
-
 use clap::{Parser, Subcommand};
 use std::ffi::OsString;
 
@@ -168,13 +166,13 @@ enum WfpCmd {
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct KeepInput {
-    holders: Vec<srt_win::keep::Request>,
+    holders: Vec<crate::keep::Request>,
 }
 
 /// Whether the install is complete: the marker at this version, the
 /// account in the group, and its credential readable.
 fn provisioned() -> bool {
-    use srt_win::{install, user};
+    use crate::{install, user};
     let marker_ok = install::read_setup()
         .ok()
         .flatten()
@@ -188,7 +186,7 @@ fn provisioned() -> bool {
 
 /// The account's SID, or exit 15 when it is not provisioned.
 fn account_sid_or_exit(what: &str) -> String {
-    use srt_win::{install, user};
+    use crate::{install, user};
     match install::account_sid(user::SANDBOX_ACCOUNT) {
         Ok(Some(sid)) => sid,
         Ok(None) => {
@@ -207,8 +205,8 @@ fn account_sid_or_exit(what: &str) -> String {
 /// The `ambient` object of `status`: each recorded ambient-deny path
 /// and whether its group-SID deny ACE is on disk.
 fn ambient_status_json() -> anyhow::Result<serde_json::Value> {
+    use crate::{acl, install};
     use serde_json::json;
-    use srt_win::{acl, install};
     let gsid = install::read_setup().ok().flatten().map(|s| s.group_sid);
     let mut paths = Vec::new();
     for p in install::ambient_recorded_paths()? {
@@ -222,9 +220,9 @@ fn ambient_status_json() -> anyhow::Result<serde_json::Value> {
 }
 
 fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
+    use crate::wfp;
     use anyhow::{Context, anyhow};
     use serde_json::json;
-    use srt_win::wfp;
 
     let sl = wfp::DEFAULT_SUBLAYER_GUID;
 
@@ -234,7 +232,7 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
             proxy_port_range,
             force,
         } => {
-            use srt_win::{install, user};
+            use crate::{install, user};
             if let Some(code) = maybe_self_elevate(args)? {
                 std::process::exit(code);
             }
@@ -243,7 +241,7 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
                     .with_context(|| format!("invalid --proxy-port-range '{s}'"))?,
                 None => wfp::DEFAULT_PROXY_PORT_RANGE,
             };
-            let ambient_targets = srt_win::ambient::ambient_deny_targets();
+            let ambient_targets = crate::ambient::ambient_deny_targets();
             let existing = install::read_setup().ok().flatten();
 
             // Idempotency / conflict pre-check.
@@ -367,13 +365,13 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
 
         // ─── uninstall ─────────────────────────────────────────────
         Cmd::Uninstall => {
-            use srt_win::{install, user};
+            use crate::{install, user};
             if let Some(code) = maybe_self_elevate(args)? {
                 std::process::exit(code);
             }
             // The kept grants name the account's SID; take them back
             // while it still resolves.
-            match srt_win::keep::forget(&[String::new()]) {
+            match crate::keep::forget(&[String::new()]) {
                 Ok(n) => eprintln!("srt-win: released {n} holder(s) of kept grants"),
                 Err(e) => eprintln!("srt-win: warning: releasing kept grants: {e:#}"),
             }
@@ -392,7 +390,7 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
             }
             user::deprovision_account(user::SANDBOX_ACCOUNT)
                 .with_context(|| format!("deprovision {}", user::SANDBOX_ACCOUNT))?;
-            if let Ok(gsid) = srt_win::sid::lookup_account_sid(user::SANDBOX_GROUP)
+            if let Ok(gsid) = crate::sid::lookup_account_sid(user::SANDBOX_GROUP)
                 && let Err(e) = user::remove_logon_denials(&gsid)
             {
                 eprintln!("srt-win: warning: removing logon denials: {e:#}");
@@ -427,7 +425,7 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
         Cmd::Wfp {
             sub: WfpCmd::Verify { target },
         } => {
-            use srt_win::{install, logon, runner, user};
+            use crate::{install, logon, runner, user};
             let sb_sid = account_sid_or_exit("wfp verify");
             let cred = match install::read_cred(user::SANDBOX_ACCOUNT) {
                 Ok(c) => c,
@@ -472,7 +470,7 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
                 .context("read the holders from stdin")?;
             let mut failed = Vec::new();
             for req in &input.holders {
-                match srt_win::keep::keep(req, &sid) {
+                match crate::keep::keep(req, &sid) {
                     Ok(skipped) => {
                         for line in skipped {
                             eprintln!("srt-win: {line} (best-effort, skipped)");
@@ -488,19 +486,19 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
 
         // ─── forget ────────────────────────────────────────────────
         Cmd::Forget { prefix } => {
-            let n = srt_win::keep::forget(&prefix)?;
+            let n = crate::keep::forget(&prefix)?;
             eprintln!("srt-win: released {n} holder(s)");
         }
 
         // ─── runner ────────────────────────────────────────────────
         Cmd::Runner => {
-            let code = srt_win::runner::run()?;
+            let code = crate::runner::run()?;
             std::process::exit(code as i32);
         }
 
         // ─── exec ──────────────────────────────────────────────────
         Cmd::Exec { env, quiet, target } => {
-            use srt_win::{install, logon, runner, user};
+            use crate::{install, logon, runner, user};
 
             let sb_sid = account_sid_or_exit("exec");
             let cred = match install::read_cred(user::SANDBOX_ACCOUNT) {
@@ -517,7 +515,7 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
             // Share-lock current_exe() so a sandboxed child can't
             // rename/overwrite the broker binary mid-exec.
             // Warn-and-continue (defense-in-depth only).
-            let _exe_lock = srt_win::self_protect::share_lock_current_exe()
+            let _exe_lock = crate::self_protect::share_lock_current_exe()
                 .inspect_err(|e| {
                     if !quiet {
                         eprintln!(
@@ -533,8 +531,8 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
                 .and_then(|p| p.to_str().map(String::from));
 
             // Self-protect the broker before the logon.
-            let real_user = srt_win::sid::current_user_sid()?;
-            if let Err(e) = srt_win::self_protect::install_broker_dacl(Some(&real_user)) {
+            let real_user = crate::sid::current_user_sid()?;
+            if let Err(e) = crate::self_protect::install_broker_dacl(Some(&real_user)) {
                 eprintln!("srt-win: WARNING: install_broker_dacl: {e:#}");
             }
 
@@ -626,9 +624,9 @@ fn is_elevated() -> anyhow::Result<bool> {
 /// stdout/stderr are not relayed. For `install`/`uninstall` the exit
 /// code is the contract.
 fn maybe_self_elevate(args: &[OsString]) -> anyhow::Result<Option<i32>> {
+    use crate::launch::quote_arg;
+    use crate::util::wstr;
     use anyhow::Context;
-    use srt_win::launch::quote_arg;
-    use srt_win::util::wstr;
     use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED, GetLastError};
     use windows::Win32::System::Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject};
     use windows::Win32::UI::Shell::{

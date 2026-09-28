@@ -24,7 +24,6 @@ pub const SETUP_VERSION: u32 = 2;
 pub struct SetupInfo {
     pub group_sid: String,
     pub marker_version: u32,
-    pub created_at_unix: u64,
 }
 
 /// Store one account's SID and its DPAPI-encrypted password. The
@@ -42,17 +41,10 @@ pub fn write_account_cred(u: &user::ProvisionedUser, group_sid: &str) -> Result<
 }
 
 /// Write the base marker LAST (the commit point a crashed install
-/// never reaches): group SID, creation time, then `MarkerVersion`.
+/// never reaches): group SID, then `MarkerVersion`.
 pub fn write_marker(group_sid: &str) -> Result<()> {
     let (base, _) = crate::reg::Key::create(crate::reg::BASE, None)?;
     base.set_sz("GroupSid", group_sid)?;
-    base.set_qword(
-        "CreatedAt",
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0),
-    )?;
     base.set_dword("MarkerVersion", SETUP_VERSION)?;
     Ok(())
 }
@@ -198,7 +190,6 @@ pub fn read_setup() -> Result<Option<SetupInfo>> {
     Ok(Some(SetupInfo {
         group_sid,
         marker_version,
-        created_at_unix: base.get_qword("CreatedAt")?.unwrap_or(0),
     }))
 }
 

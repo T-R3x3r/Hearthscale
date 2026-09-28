@@ -15,7 +15,7 @@
 //! - `HKLM\SOFTWARE\Hearthscale\Sandbox`: `MarkerVersion` (DWORD,
 //!   written LAST — registry writes are not transactional across
 //!   values, so the marker is the commit point), `GroupSid` (SZ),
-//!   `CreatedAt` (QWORD), `AmbientDenies` (MULTI_SZ).
+//!   `AmbientDenies` (MULTI_SZ).
 //! - `…\Accounts\<name>`: `Sid` (SZ) of the sandbox account.
 //! - `…\Accounts\<name>\Cred`: one `Blob` (BINARY, machine-scope
 //!   DPAPI). Created with an explicit SA — DACL atomic with creation
@@ -33,7 +33,7 @@ use windows::Win32::Security::{
 };
 use windows::Win32::System::Registry::{
     HKEY, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_64KEY, KEY_WRITE, REG_BINARY, REG_DWORD,
-    REG_MULTI_SZ, REG_OPENED_EXISTING_KEY, REG_OPTION_NON_VOLATILE, REG_QWORD, REG_SZ, RegCloseKey,
+    REG_MULTI_SZ, REG_OPENED_EXISTING_KEY, REG_OPTION_NON_VOLATILE, REG_SZ, RegCloseKey,
     RegCreateKeyExW, RegDeleteTreeW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
 };
 
@@ -144,10 +144,6 @@ impl Key {
         self.set_raw(name, REG_DWORD, &val.to_le_bytes())
     }
 
-    pub fn set_qword(&self, name: &str, val: u64) -> Result<()> {
-        self.set_raw(name, REG_QWORD, &val.to_le_bytes())
-    }
-
     pub fn set_binary(&self, name: &str, val: &[u8]) -> Result<()> {
         self.set_raw(name, REG_BINARY, val)
     }
@@ -212,13 +208,6 @@ impl Key {
             .get_raw(name)?
             .filter(|b| b.len() >= 4)
             .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])))
-    }
-
-    pub fn get_qword(&self, name: &str) -> Result<Option<u64>> {
-        Ok(self
-            .get_raw(name)?
-            .filter(|b| b.len() >= 8)
-            .map(|b| u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]])))
     }
 
     pub fn get_binary(&self, name: &str) -> Result<Option<Vec<u8>>> {

@@ -15,29 +15,33 @@
 
 #![cfg(windows)]
 
-pub mod cli;
+mod cli;
 pub use cli::run_from_args;
 
-pub mod sam;
-pub mod sid;
-pub mod util;
-pub mod wfp;
+mod sam;
+mod sid;
+mod util;
+mod wfp;
 
-pub mod job;
-pub mod launch;
-pub mod self_protect;
-pub mod token;
-pub mod winsta;
+mod job;
+mod launch;
+mod self_protect;
+mod token;
+mod winsta;
 
-pub mod acl;
-pub mod ambient;
-pub mod keep;
-pub mod path_id;
-pub mod reg;
-pub mod state_db;
+mod acl;
+// The by-handle guards for a folder that an elevated step takes over:
+// an open that refuses a reparse point, then the owner and the DACL
+// written through that handle.
+pub use acl::{open_for_security_no_follow, set_handle_dacl_from_sddl, set_handle_owner_admins};
+mod ambient;
+mod keep;
+mod path_id;
+mod reg;
+mod state_db;
 
-pub mod dpapi;
-pub mod install;
-pub mod logon;
-pub mod runner;
-pub mod user;
+mod dpapi;
+mod install;
+mod logon;
+mod runner;
+mod user;
