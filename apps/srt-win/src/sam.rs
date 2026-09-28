@@ -2,7 +2,7 @@
 // Copyright 2025 Anthropic, licensed under Apache-2.0; modified for Hearthscale.
 
 //! Local SAM (Security Accounts Manager) helpers — `NetLocalGroup*`
-//! / `NetUser*` wrappers shared by [`crate::user`] and [`crate::wfp`].
+//! wrappers for [`crate::user`] and [`crate::cli`].
 //!
 //! All membership operations key on **PSID** (level 0). Level 3
 //! (`DOMAIN\name`) wants the literal `<ComputerName>\<name>` form

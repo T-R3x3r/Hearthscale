@@ -3,7 +3,7 @@
 
 //! Path canonicalization and file-identity (`FILE_ID_INFO`)
 //! helpers — the "which file is this, exactly" layer that
-//! `state_db.rs` keys on and `main.rs` validates with. Nothing here
+//! `state_db.rs` keys on and `keep.rs` canonicalizes requests with. Nothing here
 //! touches ACL/ACE/SD types; the ACL machinery lives in
 //! [`crate::acl`].
 
@@ -11,9 +11,9 @@ use anyhow::{Context, Result, bail};
 use std::mem::size_of;
 use windows::Win32::Foundation::{HANDLE, INVALID_HANDLE_VALUE};
 use windows::Win32::Storage::FileSystem::{
-    CreateFileW, FILE_ATTRIBUTE_DIRECTORY, FILE_FLAG_BACKUP_SEMANTICS, FILE_NAME_NORMALIZED,
-    FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, GETFINALPATHNAMEBYHANDLE_FLAGS,
-    GetFinalPathNameByHandleW, OPEN_EXISTING, VOLUME_NAME_DOS,
+    CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_NAME_NORMALIZED, FILE_SHARE_DELETE,
+    FILE_SHARE_READ, FILE_SHARE_WRITE, GETFINALPATHNAMEBYHANDLE_FLAGS, GetFinalPathNameByHandleW,
+    OPEN_EXISTING, VOLUME_NAME_DOS,
 };
 
 use crate::util::{OwnedHandle, pcwstr, wstr};
@@ -27,7 +27,7 @@ fn utf16_roundtrips(original: &[u16], decoded: &str) -> bool {
 }
 
 /// Typed [`canonicalize_path`] error. The hard-error vs
-/// soft-skip decision in `main.rs` matches on the variant rather
+/// soft-skip decision in `keep.rs` matches on the variant rather
 /// than a substring of the formatted message, so a wording change
 /// here cannot silently downgrade a glob to a skip.
 #[derive(Debug)]
@@ -39,7 +39,7 @@ pub enum CanonError {
     /// `CreateFileW`: a path that does not exist, which a request
     /// leaves out rather than fails on.
     NotFound(anyhow::Error),
-    /// Open / final-path / attribute read failed for any other
+    /// Open or final-path read failed for any other
     /// reason (unpaired-surrogate canonical paths, permission
     /// denied, transient IO error).
     Other(anyhow::Error),
@@ -72,7 +72,7 @@ pub fn is_not_found(e: &anyhow::Error) -> bool {
 /// Resolve `path` to its kernel-canonical form via
 /// `GetFinalPathNameByHandleW` (handles symlinks, junctions, 8.3
 /// short names, drive-letter case). Returns the `\\?\`-prefixed
-/// path and whether it's a directory.
+/// path.
 ///
 /// `state_db.rs` uses the canonical path as the DB key so a stamp
 /// via two equivalent paths (e.g. `C:\PROGRA~1\…` and
@@ -82,7 +82,7 @@ pub fn is_not_found(e: &anyhow::Error) -> bool {
 /// including a canonical path that is not UTF-8-representable
 /// (unpaired surrogates) — fail closed rather than round-trip a
 /// U+FFFD-substituted string into the wrong filesystem object.
-pub fn canonicalize_path(path: &str) -> Result<(String, bool), CanonError> {
+pub fn canonicalize_path(path: &str) -> Result<String, CanonError> {
     // Glob check on the INPUT, ignoring the `\\?\` extended-path
     // prefix (its `?` is not a wildcard). Without the strip,
     // canonicalize_path would reject its OWN output (which always
@@ -91,7 +91,7 @@ pub fn canonicalize_path(path: &str) -> Result<(String, bool), CanonError> {
     if glob_in.contains('*') || glob_in.contains('?') {
         return Err(CanonError::Glob);
     }
-    (|| -> Result<(String, bool)> {
+    (|| -> Result<String> {
         // Open without requesting any data access so we don't
         // need read permission on the target.
         // `BACKUP_SEMANTICS` lets directories open too.
@@ -107,26 +107,7 @@ pub fn canonicalize_path(path: &str) -> Result<(String, bool), CanonError> {
                  UTF-8 (contains unpaired surrogates); not supported"
             );
         }
-
-        // Directory check on the OPEN HANDLE (not a path
-        // re-resolve): the handle was opened without
-        // `FILE_FLAG_OPEN_REPARSE_POINT`, so a symlink-to-dir was
-        // already followed and `h` is the directory itself.
-        use windows::Win32::Storage::FileSystem::{
-            FILE_BASIC_INFO, FileBasicInfo, GetFileInformationByHandleEx,
-        };
-        let mut info = FILE_BASIC_INFO::default();
-        unsafe {
-            GetFileInformationByHandleEx(
-                h.raw(),
-                FileBasicInfo,
-                (&mut info as *mut FILE_BASIC_INFO).cast(),
-                size_of::<FILE_BASIC_INFO>() as u32,
-            )
-        }
-        .with_context(|| format!("GetFileInformationByHandleEx(FileBasicInfo) '{path}'"))?;
-        let is_dir = info.FileAttributes & FILE_ATTRIBUTE_DIRECTORY.0 != 0;
-        Ok((canonical, is_dir))
+        Ok(canonical)
     })()
     .map_err(|e| {
         if is_not_found(&e) {
@@ -198,9 +179,9 @@ pub fn canonical_parent_of(canonical_path: &str) -> Option<String> {
 /// A file's stable identity on a volume — the
 /// `(VolumeSerialNumber, FileId128)` pair from `FILE_ID_INFO`. On
 /// NTFS this is the MFT record identity, so it survives rename
-/// and lets us both VALIDATE at restore time (the path still
-/// resolves to the same file we stamped) and LOCATE a relocated
-/// file for reporting. Stored as a 24-byte blob (8 + 16).
+/// and lets `state_db.rs` both VALIDATE a row (the path still
+/// resolves to the object its ACE was written on) and LOCATE a moved
+/// object. Stored as a 24-byte blob (8 + 16).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FileId {
     pub volume_serial: u64,
@@ -295,10 +276,10 @@ pub fn capture_id_and_links(canonical_path: &str) -> Result<(FileId, u32, bool)>
 /// `(volume_serial, file_id)`. Opens the volume root (`\\?\X:\`),
 /// `OpenFileById` with an `ExtendedFileId` descriptor, then
 /// `GetFinalPathNameByHandleW`. Returns `None` if the file was
-/// deleted or the open fails for any reason. Used ONLY for
-/// reporting `movedTo` — restore is path-anchored and never
-/// relocates by inode (chasing the file by ID to remove its stamp
-/// would re-expose a relocated secret).
+/// deleted or the open fails for any reason. `state_db.rs` uses it to
+/// take a grant off an object that moved; a deny stays on its object
+/// (chasing it by ID to remove the deny would re-expose a moved
+/// secret).
 pub fn locate_by_file_id(file_id: &FileId) -> Option<String> {
     use windows::Win32::Storage::FileSystem::{
         ExtendedFileIdType, FILE_ID_128, FILE_ID_DESCRIPTOR, FILE_ID_DESCRIPTOR_0, OpenFileById,

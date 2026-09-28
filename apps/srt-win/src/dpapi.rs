@@ -3,18 +3,18 @@
 
 //! Thin DPAPI wrappers (`CryptProtectData` / `CryptUnprotectData`).
 //!
-//! Used to encrypt each account's password at rest in
+//! Used to encrypt the sandbox account's password at rest in
 //! `HKLM\SOFTWARE\Hearthscale\Sandbox\Accounts\<name>\Cred\Blob`.
 //!
 //! ## SECURITY: machine-scope DPAPI is NOT a boundary
 //!
 //! [`protect_machine`] uses `CRYPTPROTECT_LOCAL_MACHINE`, which lets a
 //! **non-elevated** broker decrypt a blob the **elevated** install
-//! wrote — but it also lets **any local account** (including a sandbox
-//! account) decrypt the same blob if it can read it. The `Cred` key's
-//! **DACL** is the only gate: it carries an explicit
-//! `(D;;KA;;;<hearthscale-sandbox group>)` DENY, so no sandbox account
-//! can read any credential blob.
+//! wrote — but it also lets **any local account** (the sandbox
+//! account included) decrypt the same blob if it can read it. The
+//! `Cred` key's **DACL** is the only gate: it carries an explicit
+//! `(D;;KA;;;<hearthscale-sandbox group>)` DENY, so the sandbox
+//! account cannot read its credential blob.
 //!
 //! User-scope DPAPI (no `CRYPTPROTECT_LOCAL_MACHINE`) is NOT an
 //! option here: the elevated install and the non-elevated broker

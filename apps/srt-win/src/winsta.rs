@@ -50,7 +50,7 @@
 //! **Both grants persist for the session — no revoke-on-drop.**
 //! Concurrent brokers (parallel `srt-win exec`, the normal case for a
 //! parallel build) share one station and one BNO; the first to finish
-//! revoking the only the account ACE would kill the second's
+//! revoking the account's ACE would kill the second's
 //! still-running child. The ACE is on a per-logon-session object
 //! (gone at logoff) and grants the account no more than what
 //! seclogon would have granted for `lpDesktop = NULL`, so leaving it
@@ -118,8 +118,8 @@ const DESK_ALL_ACCESS: u32 = STANDARD_RIGHTS_REQUIRED | 0x0000_01FF;
 /// child token, so granting those would let the child rewrite the
 /// station's DACL. `READ_CONTROL` is harmless and **load-bearing** —
 /// without it the runner hangs during process init when the loader
-/// opens the station for the `lpDesktop` attach (verified on the
-/// Windows CI runner).
+/// opens the station for the `lpDesktop` attach (verified by
+/// probe).
 const WINSTA_GRANT_MASK: u32 = 0x0002_037F;
 
 /// `DIRECTORY_QUERY | TRAVERSE | CREATE_OBJECT | CREATE_SUBDIRECTORY`
@@ -146,7 +146,7 @@ impl IsolatedDesk {
     /// runner and lockdown child (both the account) can attach.
     ///
     /// Name = `srt-sb-<pid>-<rand32>` (random suffix so concurrent
-    /// execs in the same process — e.g. tests — don't collide; the
+    /// execs in the same process don't collide; the
     /// kernel-assigned name is read back for the `lpDesktop` path).
     pub fn new(sb_sid: &str) -> Result<Self> {
         // Current station name (for the `<winsta>\<desk>` path). The
@@ -156,8 +156,8 @@ impl IsolatedDesk {
         let ws_name = current_winsta_name().context("read caller's window-station name")?;
 
         // pid + 32 random bits (system CSPRNG). The random suffix
-        // is what makes concurrent same-process callers (e.g. test
-        // threads) collision-free, so don't quietly fall back to a
+        // is what makes concurrent same-process callers
+        // collision-free, so don't quietly fall back to a
         // zero suffix on RNG failure — surface it. `BCryptGenRandom`
         // with `USE_SYSTEM_PREFERRED_RNG` essentially never fails.
         let mut r = [0u8; 4];

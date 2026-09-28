@@ -3,21 +3,22 @@
 
 //! Restricted-token construction for the runner→child lockdown.
 //!
-//! Token shape (variant G — the shape that keeps Windows TLS working
-//! while isolating one run's processes from another's):
+//! Token shape (the one that keeps Windows TLS working while
+//! isolating one run's processes from another's):
 //!   - `SidsToDisable = [BUILTIN\Administrators]` — flips Admins to
 //!     `SE_GROUP_USE_FOR_DENY_ONLY`. Belt-and-braces: the runner runs
-//!     as a sandbox account and normally lacks Admins; this covers
-//!     elevated brokers / CI runners where the account was added to
-//!     Admins out-of-band. **The logon SID is left ENABLED.**
+//!     as the sandbox account and normally lacks Admins; this covers
+//!     a machine where the account was added to Admins out-of-band.
+//!     **The logon SID is left ENABLED.**
 //!   - `LUA_TOKEN` flag — the token reads as a normal limited-user
 //!     token to NT components.
 //!   - All privileges deleted except `SeChangeNotifyPrivilege`.
 //!   - Integrity Level = Medium (same as a normal user process).
 //!   - No `RestrictingSids` array — `WRITE_RESTRICTED` breaks
-//!     Schannel (LSA refuses the token). Write isolation between runs
-//!     comes from a distinct account per run, not from restricting
-//!     SIDs.
+//!     Schannel (LSA refuses the token). Every run is the same
+//!     account, so the folders a run reaches are the account's kept
+//!     grants ([`crate::keep`]); the processes and objects of one run
+//!     stay apart from another's through the logon SID (below).
 //!   - Default DACL = `[SYSTEM:GENERIC_ALL, <each logon SID>:GENERIC_ALL,
 //!     OWNER RIGHTS (S-1-3-4):READ_CONTROL]`. The logon SID is new for
 //!     each `CreateProcessWithLogonW` (seclogon mints a fresh
@@ -94,8 +95,8 @@ pub fn open_self_token() -> Result<HANDLE> {
     }
 }
 
-/// Build the restricted child token from `base` (variant G — see the
-/// module doc). Returns a non-primary token; the caller duplicates to
+/// Build the restricted child token from `base` (see the module
+/// doc). Returns a non-primary token; the caller duplicates to
 /// primary via [`to_primary`].
 pub fn make_sandbox_token(base: HANDLE) -> Result<HANDLE> {
     // Disable only Administrators; the logon SID stays enabled so it

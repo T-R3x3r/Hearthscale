@@ -60,7 +60,7 @@ impl Canonical {
         ] {
             for p in list {
                 match path_id::canonicalize_path(p) {
-                    Ok((canon, _)) => {
+                    Ok(canon) => {
                         into.insert(canon);
                     }
                     Err(CanonError::NotFound(_)) => {}

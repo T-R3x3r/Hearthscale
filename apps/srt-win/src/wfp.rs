@@ -6,7 +6,7 @@
 //!
 //! ## Design
 //!
-//! At install time the pool's accounts ([`crate::user`]) are provisioned
+//! At install time the sandbox account ([`crate::user`]) is provisioned
 //! and **one machine-wide** filter set persists — two filters at each
 //! of `FWPM_LAYER_ALE_AUTH_CONNECT_V4` and `_V6` (4 total), all under
 //! one persistent sublayer:
@@ -18,13 +18,12 @@
 //!     — which binds inside this range — but not arbitrary loopback
 //!     listeners.
 //!
-//!   - **BLOCK sandbox accounts** (weight [`W_BLOCK`]) — one
+//!   - **BLOCK the sandbox account** (weight [`W_BLOCK`]) — one
 //!     `ALE_USER_ID` security descriptor ([`sddl_block`]) that grants
-//!     `CC` to every account SID in the pool. A connecting token
-//!     matches iff its user SID is one of those accounts. Everyone
-//!     else (the broker, services, SYSTEM, the real user) carries a
-//!     different user SID → no match → falls through to
-//!     default-permit.
+//!     `CC` to the account's SID. A connecting token matches iff its
+//!     user SID is the account's. Everyone else (the broker,
+//!     services, SYSTEM, the real user) carries a different user SID
+//!     → no match → falls through to default-permit.
 //!
 //! WFP's `ALE_USER_ID` condition with `FWP_MATCH_EQUAL` evaluates the
 //! supplied security descriptor via `AccessCheck` against the
@@ -32,8 +31,8 @@
 //! access. Keying on the **user SID** means the surrogate-spawn class
 //! (schtasks, `PROC_THREAD_ATTRIBUTE_PARENT_PROCESS`, BITS, RunAs=
 //! "Interactive User" COM) cannot defeat it: a process spawned under
-//! any pool account by ANY mechanism still has that user SID and
-//! still matches the BLOCK.
+//! the account by ANY mechanism still has that user SID and still
+//! matches the BLOCK.
 //!
 //! Filters carry a small JSON tag in `providerData` (`{tool, kind,
 //! port_range?}`) so install/uninstall/status can locate them by
@@ -301,8 +300,8 @@ pub const FILTER_COUNT: usize = 4;
 
 // Filter weights — kept below 2^60 so they stay in WFP's
 // "manual weight" class (top 4 bits are auto-classifier). The
-// loopback PERMIT must sit **above** the BLOCK so a sandbox account
-// can still reach the proxy.
+// loopback PERMIT must sit **above** the BLOCK so the sandbox
+// account can still reach the proxy.
 pub(crate) const W_LOOPBACK: u64 = 0x0F80_0000_0000_0000;
 pub(crate) const W_BLOCK: u64 = 0x0F40_0000_0000_0000;
 
@@ -315,12 +314,12 @@ const ALE_LAYERS: [(GUID, &str); 2] = [
 
 /// Walk every filter at the two ALE connect layers under `sublayer`
 /// that carries a parseable Hearthscale `providerData` tag, invoking
-/// `f(layer_name, filterKey, &tag)` for each. Owns the enum-handle
+/// `f(filterKey, &tag)` for each. Owns the enum-handle
 /// and per-batch `FwpmFreeMemory0` lifecycle.
 fn for_each_tagged_filter(
     engine: &EngineHandle,
     sublayer: &GUID,
-    mut f: impl FnMut(&'static str, GUID, &FilterTag),
+    mut f: impl FnMut(GUID, &FilterTag),
 ) -> Result<()> {
     for (layer, layer_name) in ALE_LAYERS {
         let mut tmpl = FWPM_FILTER_ENUM_TEMPLATE0::default();
@@ -379,7 +378,7 @@ fn for_each_tagged_filter(
                 if let Ok(tag) = serde_json::from_slice::<FilterTag>(bytes)
                     && tag.tool == TOOL_TAG
                 {
-                    f(layer_name, flt.filterKey, &tag);
+                    f(flt.filterKey, &tag);
                 }
             }
             unsafe {
@@ -400,7 +399,7 @@ fn for_each_tagged_filter(
 /// the number deleted. Does not delete the sublayer itself.
 fn delete_tagged_filters(engine: &EngineHandle, sublayer: &GUID) -> Result<usize> {
     let mut to_delete: Vec<GUID> = Vec::new();
-    for_each_tagged_filter(engine, sublayer, |_, key, _| {
+    for_each_tagged_filter(engine, sublayer, |key, _| {
         to_delete.push(key);
     })?;
     let mut deleted = 0usize;
@@ -466,9 +465,9 @@ fn add_filter(
 }
 
 /// SDDL for the BLOCK filter's `ALE_USER_ID` security descriptor —
-/// one ALLOW `CC` ACE per pool account SID. `AccessCheck` grants iff
-/// the connecting token carries one of those SIDs **enabled**, which
-/// for a *user* SID means "is that account". The broker, services,
+/// one ALLOW `CC` ACE for the account SID. `AccessCheck` grants iff
+/// the connecting token carries that SID **enabled**, which for a
+/// *user* SID means "is that account". The broker, services,
 /// and every other process carry a different user SID → no match →
 /// fall through to default-permit.
 ///
@@ -477,29 +476,21 @@ fn add_filter(
 /// user-mode `AccessCheck` an SD with no `G:` refers to returns
 /// ERROR_INVALID_SECURITY_DESCR. The group's value is irrelevant to
 /// DACL evaluation; LS is a stable, always-present principal.
-pub fn sddl_block(account_sids: &[String]) -> String {
-    let mut s = String::from("O:LSG:LSD:");
-    for sid in account_sids {
-        s.push_str(&format!("(A;;CC;;;{sid})"));
-    }
-    s
+fn sddl_block(account_sid: &str) -> String {
+    format!("O:LSG:LSD:(A;;CC;;;{account_sid})")
 }
 
 /// Install (or refresh) the filter set under `sublayer`. Two filters
 /// at each of the v4/v6 ALE-connect layers ([`FILTER_COUNT`] total)
-/// — see the module doc for the design. `account_sids` is every
-/// account in the pool (host + run accounts).
+/// — see the module doc for the design. `account_sid` is the sandbox
+/// account's SID.
 ///
 /// Idempotent: any existing Hearthscale-tagged filters under
 /// `sublayer` are deleted first, then a fresh set is added, all
 /// inside one WFP transaction.
-pub fn install_filters(
-    sublayer: &GUID,
-    account_sids: &[String],
-    port_range: (u16, u16),
-) -> Result<()> {
+pub fn install_filters(sublayer: &GUID, account_sid: &str, port_range: (u16, u16)) -> Result<()> {
     debug_assert!(port_range.0 <= port_range.1);
-    let sd_block = OwnedSd::from_sddl(&sddl_block(account_sids)).context("build block SD")?;
+    let sd_block = OwnedSd::from_sddl(&sddl_block(account_sid)).context("build block SD")?;
 
     with_wfp_txn(|engine| {
         // Sublayer (idempotent).
@@ -570,7 +561,7 @@ pub fn install_filters(
                 &mut c_lb,
                 &mut tag_lb,
             )?;
-            // BLOCK the pool accounts (one SD, all account SIDs).
+            // BLOCK the sandbox account (one SD keyed on its SID).
             let mut c_bk = [cond_sd(FWPM_CONDITION_ALE_USER_ID, &mut sd_block_blob)];
             add_filter(
                 engine.h(),
@@ -637,7 +628,7 @@ pub fn filter_status(sublayer: &GUID) -> Result<WfpStatus> {
     let mut filters = 0usize;
     let mut have_block = false;
     let mut port_range: Option<[u16; 2]> = None;
-    let enum_result = for_each_tagged_filter(&engine, sublayer, |_, _, tag| {
+    let enum_result = for_each_tagged_filter(&engine, sublayer, |_, tag| {
         filters += 1;
         match tag.kind.as_str() {
             "block-accounts" => have_block = true,

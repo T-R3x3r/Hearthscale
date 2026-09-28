@@ -7,10 +7,10 @@
 //! stack + explicit handle whitelist, resume, wait, propagate exit
 //! code.
 //!
-//! Stateless — no marker file, no proxy thread, no FS-deny
-//! handling here. Network egress for the child reaches the host's
-//! JS-side proxies (whose ports the caller passes via the env
-//! overlay) via the WFP loopback permit installed by `srt-win
+//! Stateless: the broker keeps the folder grants ([`crate::keep`])
+//! before the launch. Network egress for the child reaches the
+//! platform's proxy (whose address the caller passes in the env
+//! overlay) through the WFP loopback permit installed by `srt-win
 //! install`.
 
 use anyhow::{Context, Result, anyhow};
@@ -117,7 +117,7 @@ const MITIGATION_IMAGE_LOAD_NO_LOW_LABEL: u64 = 1u64 << 56;
 /// return its exit code.
 ///
 /// Called only from `srt-win runner` — this process is the
-/// the account user (via `CreateProcessWithLogonW`), has NO
+/// sandbox account (via `CreateProcessWithLogonW`), has NO
 /// console (broker spawned it `CREATE_NO_WINDOW`; stdio are
 /// anonymous pipes), and the child runs under a restricted token
 /// with `BUILTIN\Administrators` flipped deny-only (LUA shape).
@@ -296,8 +296,8 @@ pub fn run_lockdown(
     //     hang the broker forever. Check before defusing the
     //     terminate-on-drop guard.
     if let Err(e) = job.assign(child.process()) {
-        // Self-explaining diagnostics for the next CI run: which
-        // job(s) the child landed in despite breakaway.
+        // The error names the job(s) the child landed in despite
+        // breakaway.
         let in_any = is_process_in_job(child.process(), None);
         let in_ours = is_process_in_job(child.process(), Some(job.raw()));
         return Err(e).with_context(|| {
@@ -317,7 +317,7 @@ pub fn run_lockdown(
     child.defuse();
     if dbg {
         // Post-spawn diagnostic — paired with the pre-spawn line above
-        // so a hung CI run can tell whether `WaitForSingleObject` is
+        // so a hung run can tell whether `WaitForSingleObject` is
         // the wait point (this line present) or spawn/assign/resume
         // itself is the stall (this line absent).
         eprintln!(
@@ -352,36 +352,21 @@ pub fn run_lockdown(
 // ─── Environment block ──────────────────────────────────────────────
 
 /// Build a `CREATE_UNICODE_ENVIRONMENT` block from the runner's own
-/// environment, **verbatim**.
-///
-/// `srt-win exec` is a dumb passthrough for proxy configuration: it
-/// does NOT synthesize `HTTP_PROXY` / `ALL_PROXY` / `NO_PROXY` and has
-/// no `--http-proxy` / `--socks-proxy` flags. The single source of
-/// proxy env is the TS `generateProxyEnvVars`, which the caller passes
-/// via `--env`; this function just forwards the runner's environment
-/// (= the account's `LOGON_WITH_PROFILE` defaults) with the
-/// overlay applied on top to the child. No proxy value is invented,
-/// no inherited var is stripped or blanked.
+/// environment (= the account's `LOGON_WITH_PROFILE` defaults) with
+/// `overlay` applied on top: each `(KEY, VALUE)` REPLACES any base
+/// entry whose name matches case-insensitively (so the
+/// broker-supplied `PATH` supersedes the account default `PATH`), and
+/// everything else passes through verbatim. The proxy variables come
+/// from the overlay alone, in every case form the caller names:
+/// Cygwin/MSYS2 programs see a case-sensitive environment. Nothing is
+/// invented, stripped or blanked.
 ///
 /// Entries are sorted case-insensitively by name for block ordering —
 /// not the strict case-insensitive Unicode collation the
-/// `CreateProcess` docs describe, but in practice the loader and
-/// `GetEnvironmentVariableW` don't enforce ordering; `cmd /c set` and
-/// every consumer we've tested work regardless. Names are NOT folded
-/// or deduplicated, so if both `HTTP_PROXY` and `http_proxy` are
-/// present both survive into the child.
-///
-/// Two adjustments on top of the verbatim copy: (a) restoring the
-/// missing-case variants of `*_PROXY` variables (see
-/// [`add_proxy_case_twins`]) — casing repair of caller-provided
-/// values, not proxy synthesis; (b) applying `overlay` on top, where
-/// each `(KEY, VALUE)` REPLACES any base entry whose name matches
-/// case-insensitively (so the runner's broker-supplied `PATH`
-/// supersedes the account default `PATH` while everything else
-/// passes through). Nothing else is added: consumers that need the
-/// broker's identity (e.g. the self-protect probe) discover it by
-/// walking the parent-process chain rather than via an environment
-/// variable.
+/// `CreateProcess` docs describe; the loader and
+/// `GetEnvironmentVariableW` do not enforce the order. Names are NOT
+/// folded or deduplicated, so `HTTP_PROXY` and `http_proxy` both reach
+/// the child.
 fn build_env_block(overlay: &[(String, String)]) -> Vec<u16> {
     use std::os::windows::ffi::OsStrExt;
 
@@ -409,23 +394,6 @@ fn build_env_block(overlay: &[(String, String)]) -> Vec<u16> {
         entries.push((k.into(), v.into()));
     }
 
-    // Proxy case-twin repair operates on the UTF-8-decodable
-    // subset: proxy variable NAMES are ASCII by convention so
-    // filtering to entries whose key round-trips as UTF-8 misses
-    // nothing relevant; values are passed through lossily (the
-    // helper only inspects names, never values). Built from the
-    // post-overlay `entries` so an overlay-supplied `HTTP_PROXY`
-    // gets its lowercase twin too.
-    let mut twin_view: Vec<(String, String)> = entries
-        .iter()
-        .filter_map(|(k, v)| Some((k.to_str()?.to_owned(), v.to_string_lossy().into_owned())))
-        .collect();
-    let before = twin_view.len();
-    add_proxy_case_twins(&mut twin_view);
-    for (k, v) in twin_view.into_iter().skip(before) {
-        entries.push((k.into(), v.into()));
-    }
-
     // Order the block case-insensitively by name; values pass
     // through verbatim. No dedup — case-variant duplicates are
     // preserved. The sort key uses `to_string_lossy` only for
@@ -444,37 +412,11 @@ fn build_env_block(overlay: &[(String, String)]) -> Vec<u16> {
     out
 }
 
-/// Re-add the missing-case variants of `*_PROXY` variables (the host
-/// spawn layer collapses case-duplicate keys) so that Cygwin/MSYS2
-/// programs — which see a case-sensitive environment — still find
-/// them. For every entry whose name ends with `_PROXY`
-/// (case-insensitively), the all-uppercase and all-lowercase forms of
-/// that name are appended where missing, with the same value. Existing
-/// keys are never overwritten and nothing is added for names that are
-/// not `*_PROXY`.
-fn add_proxy_case_twins(entries: &mut Vec<(String, String)>) {
-    let mut names: std::collections::HashSet<String> =
-        entries.iter().map(|(k, _)| k.clone()).collect();
-    let mut twins: Vec<(String, String)> = Vec::new();
-    for (k, v) in entries.iter() {
-        if !k.to_ascii_uppercase().ends_with("_PROXY") {
-            continue;
-        }
-        for form in [k.to_ascii_uppercase(), k.to_ascii_lowercase()] {
-            if !names.contains(&form) {
-                names.insert(form.clone());
-                twins.push((form, v.clone()));
-            }
-        }
-    }
-    entries.extend(twins);
-}
-
 // ─── Command-line quoting ───────────────────────────────────────────
 
-/// MSVCRT / `CommandLineToArgvW` quoting for one argument.
-/// Public so `main.rs`'s self-elevate path can rebuild
-/// `lpParameters` from `std::env::args()`.
+/// MSVCRT / `CommandLineToArgvW` quoting for one argument. Also
+/// quotes the runner's command line in `logon.rs` and the
+/// `lpParameters` that `cli.rs`'s self-elevate path rebuilds.
 pub fn quote_arg(a: &str) -> String {
     if !a.is_empty() && !a.chars().any(|c| matches!(c, ' ' | '\t' | '"' | '\\')) {
         return a.to_string();
@@ -512,81 +454,14 @@ pub fn quote_arg(a: &str) -> String {
     out
 }
 
-fn target_is_cmd(exe: &Path) -> bool {
-    exe.file_name()
-        .and_then(|n| n.to_str())
-        .map(|s| {
-            // Win32 strips trailing dots/spaces from the final
-            // path component, so `cmd.exe.` launches real cmd —
-            // match it here so it gets cmd quoting, not MSVCRT.
-            let s = s.trim_end_matches(['.', ' ']);
-            s.eq_ignore_ascii_case("cmd.exe") || s.eq_ignore_ascii_case("cmd")
-        })
-        .unwrap_or(false)
-}
-
-/// Build the full command line.
-///
-/// **Non-cmd targets:** every arg is MSVCRT-quoted via
-/// [`quote_arg`] so `CommandLineToArgvW` in the child recovers
+/// Build the full command line: the exe and every arg MSVCRT-quoted
+/// via [`quote_arg`], so `CommandLineToArgvW` in the child recovers
 /// the exact argv.
-///
-/// **`cmd.exe` targets:** cmd does NOT use `CommandLineToArgvW`;
-/// it parses `lpCommandLine` itself. With `/s`, it strips the
-/// first and last `"` of the post-`/c` portion and runs what's
-/// between *verbatim* under cmd's own rules. The caller is
-/// expected to include `/s`; without it cmd falls back to the
-/// legacy "if exactly two quotes and they wrap a runnable
-/// command, strip them; otherwise leave alone" heuristic, and
-/// the wrapper quote may not strip cleanly. (The TS
-/// `wrapWithSandboxArgv` always passes `/d /s /c`.) So we:
-///   1. Emit the exe + flags up to and including `/c|/k|/r`
-///      using `quote_arg` (these are simple tokens; quoting is
-///      a no-op unless the exe path has spaces).
-///   2. Join the remaining argv elements with single spaces —
-///      this is the user's cmd command string, reconstructed.
-///   3. Wrap that in ONE outer `"…"` pair for `/s` to strip.
-///
-/// The post-`/c` content is **passed through unmodified**. We
-/// do NOT caret-escape `& | < > ^ ( )` and do NOT touch `"` —
-/// the contract is "this is a cmd.exe command string" and the
-/// caller (the TS `wrapWithSandboxArgv`) supplies it as such.
-/// `&` chains commands, `"…"` quotes — exactly as the user
-/// typed. The child IS the sandbox, so cmd metachars here are
-/// the user's tool, not an escape vector. (The host-shell
-/// injection concern is about the OUTER spawn, which is solved
-/// by argv-mode in the TS layer; this is the inner sandboxed
-/// cmd.)
-///
-/// An earlier revision per-arg-doubled `"` → `""`, which cmd
-/// treats as a quote-state *toggle*, not a literal — that
-/// mis-parsed payloads containing `&` and was reverted.
-pub fn build_cmdline(exe: &Path, args: &[String]) -> String {
-    let cmd_split = if target_is_cmd(exe) {
-        args.iter()
-            .position(|a| matches!(a.to_ascii_lowercase().as_str(), "/c" | "/k" | "/r"))
-    } else {
-        None
-    };
+fn build_cmdline(exe: &Path, args: &[String]) -> String {
     let mut s = quote_arg(&exe.display().to_string());
-    match cmd_split {
-        Some(p) => {
-            for a in &args[..=p] {
-                s.push(' ');
-                s.push_str(&quote_arg(a));
-            }
-            // One outer pair of quotes around the whole post-/c
-            // command for `/s` to strip; contents verbatim.
-            s.push_str(" \"");
-            s.push_str(&args[p + 1..].join(" "));
-            s.push('"');
-        }
-        None => {
-            for a in args {
-                s.push(' ');
-                s.push_str(&quote_arg(a));
-            }
-        }
+    for a in args {
+        s.push(' ');
+        s.push_str(&quote_arg(a));
     }
     s
 }

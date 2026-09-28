@@ -4,7 +4,7 @@
 //! Broker-side `CreateProcessWithLogonW` wrapper for the
 //! broker→runner two-hop launch.
 //!
-//! Spawns `srt-win.exe runner` under a sandbox account (via the
+//! Spawns `srt-win.exe runner` under the sandbox account (via the
 //! Secondary Logon service — no `SeAssignPrimaryTokenPrivilege`
 //! needed on the broker), wires three anonymous pipes to its stdio,
 //! writes the [`crate::runner::RunnerCmd`] over stdin, pumps
@@ -29,6 +29,7 @@
 use anyhow::{Context, Result, anyhow};
 use std::ffi::c_void;
 use std::mem::{size_of, zeroed};
+use std::os::windows::io::AsRawHandle;
 use windows::Win32::Foundation::{
     CloseHandle, ERROR_DIRECTORY, ERROR_LOGON_FAILURE, ERROR_NOT_SUPPORTED, HANDLE,
     HANDLE_FLAG_INHERIT, HANDLE_FLAGS, SetHandleInformation, WAIT_OBJECT_0,
@@ -51,7 +52,7 @@ use crate::winsta::{IsolatedDesk, grant_sandbox_on_session_bno, grant_sandbox_on
 /// Typed error for [`spawn_runner`] with a mapped/network-drive
 /// working directory. Per-user drive mappings and SMB share
 /// authentication belong to the **real** user's logon session; the
-/// the account logon that seclogon creates for
+/// account logon that seclogon creates for
 /// `CreateProcessWithLogonW` has neither, so `lpCurrentDirectory`
 /// pointing at a mapped drive fails inside seclogon with
 /// `ERROR_DIRECTORY` (`0x8007010B`). A mechanism failure, not a
@@ -175,7 +176,7 @@ fn pump(src: HANDLE, dst: HANDLE) {
 /// Spawn `srt-win runner` as `username`, send `cmd` over stdin, and
 /// return its exit code. `cwd` is set as the runner's working
 /// directory; `None` inherits the broker's. `sb_sid` is the
-/// the account user-SID string (for the desktop DACL and the
+/// account's user-SID string (for the desktop DACL and the
 /// `WinSta0` station grant). `quiet` suppresses the informational
 /// stderr lines (the seclogon-job note); `SANDBOX_RUNTIME_WIN_DEBUG`
 /// checkpoints are gated separately on `dbg` and are unaffected.
@@ -227,10 +228,10 @@ pub fn spawn_runner(
     let cwd_w = cwd.map(wstr);
 
     // Broker→runner kill-on-close Job: broker dies → runner dies →
-    // runner's Job → child dies. The assign succeeds on current
-    // Windows (rc=0, live-probed 2026-07-16); if a future seclogon
-    // job refused nesting (ERROR_NOT_SUPPORTED), the always-armed
-    // `SpawnedChild` guard below is the fallback.
+    // runner's Job → child dies. When the seclogon job refuses
+    // nesting (ERROR_NOT_SUPPORTED), the assign below logs and goes
+    // on, and the always-armed `SpawnedChild` guard still terminates
+    // the runner on every in-process exit.
     // `breakaway_ok = true`: the runner's child must break away
     // past the inherited [seclogon, broker] job stack onto the
     // runner's own Job, which requires every containing job to
@@ -315,7 +316,7 @@ pub fn spawn_runner(
     // has already exited and the terminate is a no-op on the held
     // handle. It cannot cover an external kill of the broker —
     // that is the Job's role; if a build ever regresses the assign
-    // above, elevated `taskkill /F /FI "USERNAME eq <a sandbox account>"`
+    // above, elevated `taskkill /F /FI "USERNAME eq <the sandbox account>"`
     // is the operator fallback (admins hold SeDebugPrivilege and
     // BA is in every sandbox process's DACL — the by-user-filter
     // denial is non-elevated-only). Declared after `job` so it
@@ -392,7 +393,7 @@ pub fn spawn_runner(
     }
     // The broker's stdin goes on to the child; its end closes the
     // child's input.
-    let bin = std::io::stdin().as_raw().0 as isize;
+    let bin = std::io::stdin().as_raw_handle() as isize;
     let si = stdin.broker.into_raw().0 as isize;
     std::thread::spawn(move || {
         let h = |v: isize| HANDLE(v as *mut c_void);
@@ -408,8 +409,8 @@ pub fn spawn_runner(
     // the move and reconstruct inside the thread. Broker stdio
     // handles are not OwnedHandle — they're owned by the process,
     // not us.
-    let bout = std::io::stdout().as_raw().0 as isize;
-    let berr = std::io::stderr().as_raw().0 as isize;
+    let bout = std::io::stdout().as_raw_handle() as isize;
+    let berr = std::io::stderr().as_raw_handle() as isize;
     let so = stdout.broker.into_raw().0 as isize;
     let se = stderr.broker.into_raw().0 as isize;
     let h = |v: isize| HANDLE(v as *mut c_void);
@@ -440,24 +441,4 @@ pub fn spawn_runner(
     // runner) then `job`. An explicit `drop(job)` here would close
     // the Job before the fallback terminate.
     Ok(code)
-}
-
-/// `std::io::Stdin`/`Stdout`/`Stderr` → raw `HANDLE` for [`pump`].
-trait AsRawHandle {
-    fn as_raw(&self) -> HANDLE;
-}
-impl AsRawHandle for std::io::Stdin {
-    fn as_raw(&self) -> HANDLE {
-        HANDLE(std::os::windows::io::AsRawHandle::as_raw_handle(self))
-    }
-}
-impl AsRawHandle for std::io::Stdout {
-    fn as_raw(&self) -> HANDLE {
-        HANDLE(std::os::windows::io::AsRawHandle::as_raw_handle(self))
-    }
-}
-impl AsRawHandle for std::io::Stderr {
-    fn as_raw(&self) -> HANDLE {
-        HANDLE(std::os::windows::io::AsRawHandle::as_raw_handle(self))
-    }
 }

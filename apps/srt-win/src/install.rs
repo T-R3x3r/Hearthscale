@@ -24,7 +24,6 @@ pub const SETUP_VERSION: u32 = 2;
 pub struct SetupInfo {
     pub group_sid: String,
     pub marker_version: u32,
-    pub created_at_unix: u64,
 }
 
 /// Store one account's SID and its DPAPI-encrypted password. The
@@ -42,17 +41,10 @@ pub fn write_account_cred(u: &user::ProvisionedUser, group_sid: &str) -> Result<
 }
 
 /// Write the base marker LAST (the commit point a crashed install
-/// never reaches): group SID, creation time, then `MarkerVersion`.
+/// never reaches): group SID, then `MarkerVersion`.
 pub fn write_marker(group_sid: &str) -> Result<()> {
     let (base, _) = crate::reg::Key::create(crate::reg::BASE, None)?;
     base.set_sz("GroupSid", group_sid)?;
-    base.set_qword(
-        "CreatedAt",
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0),
-    )?;
     base.set_dword("MarkerVersion", SETUP_VERSION)?;
     Ok(())
 }
@@ -88,7 +80,7 @@ pub fn ambient_complete(group_sid: &str, raw_targets: &[String]) -> bool {
         Err(_) => return false,
     };
     raw_targets.iter().all(|raw| {
-        let Ok((canon, _)) = crate::path_id::canonicalize_path(raw) else {
+        let Ok(canon) = crate::path_id::canonicalize_path(raw) else {
             return true;
         };
         recorded.contains(&canon)
@@ -116,7 +108,7 @@ pub fn set_ambient_denies(group_sid: &str, raw_paths: &[String]) -> Result<Ambie
     let mut recorded = ambient_recorded_paths()?;
     for raw in raw_paths {
         let canon = match crate::path_id::canonicalize_path(raw) {
-            Ok((c, _)) => c,
+            Ok(c) => c,
             Err(e) => {
                 eprintln!("srt-win: warning: ambient deny target '{raw}': {e:#}");
                 report.failed.push(raw.clone());
@@ -198,7 +190,6 @@ pub fn read_setup() -> Result<Option<SetupInfo>> {
     Ok(Some(SetupInfo {
         group_sid,
         marker_version,
-        created_at_unix: base.get_qword("CreatedAt")?.unwrap_or(0),
     }))
 }
 
@@ -228,7 +219,7 @@ impl Drop for SandboxCred {
 
 /// Decrypt and return `account`'s credential. Fails if the caller
 /// cannot read the `Cred` key — by design, the sandbox group is
-/// DENY'd on it and so an account cannot call this to learn a
+/// DENY'd on it and so the account cannot call this to learn its
 /// password. Also checks the marker version matches.
 pub fn read_cred(account: &str) -> Result<SandboxCred> {
     let info =
