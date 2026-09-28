@@ -254,7 +254,8 @@ marketRouter.get('/market/:id/versions', async (req, res) => {
 const ID = /^[a-z0-9][a-z0-9-]*$/;
 
 /** Writes an http connector row from the named fields of the body; the
- *  row's own `featured` flag stays. */
+ *  row's own `featured` flag stays, and so does its published date unless
+ *  the body names one. */
 marketRouter.put('/admin/market/connector', requireAdmin, async (req, res) => {
   const db = getDb()!;
   const given = req.body as MarketConnectorEntry;
@@ -272,7 +273,7 @@ marketRouter.put('/admin/market/connector', requireAdmin, async (req, res) => {
     return res.status(400).json({ ok: false, error: 'Malformed connector entry' });
   }
   const [existing] = await db
-    .select({ kind: marketEntry.kind, featured: marketEntry.featured })
+    .select({ kind: marketEntry.kind, featured: marketEntry.featured, entry: marketEntry.entry })
     .from(marketEntry)
     .where(eq(marketEntry.id, given.id))
     .limit(1);
@@ -288,7 +289,8 @@ marketRouter.put('/admin/market/connector', requireAdmin, async (req, res) => {
     homepage: given.homepage,
     http: given.http,
     source: { publisher: given.source.publisher },
-    publishedAt: given.publishedAt ?? now,
+    publishedAt:
+      given.publishedAt ?? (existing?.entry as MarketConnectorEntry | null)?.publishedAt ?? now,
     updatedAt: now,
     ...(existing?.featured && { featured: true }),
   };
