@@ -1340,12 +1340,14 @@ export class TurnRunner {
         recent = [];
         if (signal.aborted) break;
         // A session asked for a result is reminded once to answer it with
-        // finish; a second end without it has none.
+        // finish; a second end without it has none, and a reply cut at its
+        // length ends the turn unreminded.
         if (turn.queue.length === 0 && asked && !resultOf(state.entries, turnId)) {
           if (reminded) {
             stopReason = 'no_result';
             break;
           }
+          if (stopReason === 'length') break;
           reminded = true;
           turn.queue.push({
             parts: [{ kind: 'text', text: 'Call finish now with your result.' }],
