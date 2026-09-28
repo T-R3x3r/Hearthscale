@@ -56,7 +56,7 @@ function boxOf(raw: unknown): Box | null {
   if (
     !t ||
     typeof t !== 'object' ||
-    !['app', 'view', 'session', 'call', 'toolName'].every((k) => typeof t[k] === 'string') ||
+    !['app', 'view', 'session', 'call'].every((k) => typeof t[k] === 'string') ||
     typeof zoom !== 'number' ||
     !(zoom > 0)
   ) {

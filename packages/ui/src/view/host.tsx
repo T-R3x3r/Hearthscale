@@ -13,7 +13,7 @@ import type { Content, RealmAppearance } from '@hearthscale/contract';
 import { ViewFrame, type ViewMode, type ViewSource, type ViewTarget } from './ViewFrame.js';
 
 /** What the shell's preload serves this page. */
-export interface ViewHostBridge {
+interface ViewHostBridge {
   /** The view this host frames, once the shell has bound it. */
   setup(): Promise<{ target: ViewTarget; mode: ViewMode; origin: string; proxyUrl: string }>;
   onAppearance(fn: (appearance: RealmAppearance) => void): () => void;
@@ -60,11 +60,11 @@ function HostPage() {
       appearance && {
         proxyUrl: bound.proxyUrl,
         origin: () => Promise.resolve(bound.origin),
-        resource: (app, view) => bridge.resource(app, view),
-        instance: (target) => bridge.instance(target),
-        call: (instance, name, input, activation) => bridge.call(instance, name, input, activation),
-        asset: (instance, id) => bridge.asset(instance, id),
-        message: (text) => bridge.message(text),
+        resource: bridge.resource,
+        instance: bridge.instance,
+        call: bridge.call,
+        asset: bridge.asset,
+        message: bridge.message,
         openLink: (url) => void bridge.openLink(url),
         open: (_target, mode) => bridge.open(mode),
         appearance,

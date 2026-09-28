@@ -899,7 +899,6 @@ export function Chat(props: ChatProps) {
       view: entry.view.id,
       session: sessionId,
       call: entry.id,
-      toolName: entry.name,
       arguments: entry.args,
       result: {
         content: entry.content,
