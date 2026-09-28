@@ -652,12 +652,13 @@ describe('an app page opens a shell at its app level', () => {
 
   test('a page that opens a shell another window holds is told so before any card', async () => {
     await daemon.client.levels.set('page-app', 'manual');
-    const other = await secondWindow(daemon, true);
+    const other = await attach(daemon.url, daemon.dataRoot, false);
+    const holding = await openStream(daemon.url, other.token);
     try {
       const cwd = await folder(daemon, 'held');
       await other.client.terminals.open({ id: 'p-held', app: 'page-app', cwd, cols: 80, rows: 24 });
       const { client } = await page(daemon, 'page-app', 'guest-held');
-      await refusal(
+      await refused(
         client.terminals.open({ id: 'p-held', app: 'page-app', cwd, cols: 80, rows: 24 }),
         409,
         'terminal.bound',
@@ -666,7 +667,7 @@ describe('an app page opens a shell at its app level', () => {
       await noAsks(daemon);
       await other.client.terminals.close('p-held');
     } finally {
-      await other.release();
+      await holding.close();
       await daemon.client.levels.set('page-app', null);
     }
   });
@@ -674,8 +675,9 @@ describe('an app page opens a shell at its app level', () => {
   test('a shell opened again under an id takes none of the input a page left for the shell before it', async () => {
     await daemon.client.levels.set('page-app', 'skip');
     const cwd = await folder(daemon, 'reopened');
-    const mark = await authoritySeq(daemon);
-    const other = await secondWindow(daemon, true);
+    const mark = await authorityMark(daemon);
+    const other = await attach(daemon.url, daemon.dataRoot, false);
+    const holding = await openStream(daemon.url, other.token);
     try {
       const left = connect({
         url: daemon.url,
@@ -685,7 +687,7 @@ describe('an app page opens a shell at its app level', () => {
       await left.terminals.write('p-again', 'Set-Content -Path left.txt -Value ');
       await other.client.detach(other.id);
     } finally {
-      await other.release();
+      await holding.close();
     }
     const { client } = await page(daemon, 'page-app', 'guest-again');
     await client.terminals.open({ id: 'p-again', app: 'page-app', cwd, cols: 80, rows: 24 });
@@ -694,7 +696,7 @@ describe('an app page opens a shell at its app level', () => {
     await tail.waitText(`PS ${cwd}>`);
     await client.terminals.write('p-again', 'Set-Content -Path again.txt -Value fresh\r');
     assert.equal(await fileLine(join(cwd, 'again.txt')), 'fresh\r\n');
-    const lines = (await authorityAfter(daemon, mark)).filter((e) => e.type === 'terminal.line');
+    const lines = (await authoritySince(daemon, mark)).filter((e) => e.type === 'terminal.line');
     assert.deepEqual(
       lines.map((e) => e.type === 'terminal.line' && [e.terminal, e.line]),
       [['p-again', 'Set-Content -Path again.txt -Value fresh']],
