@@ -25,7 +25,7 @@ hearthd models install Qwen/Qwen3-0.6B-GGUF
 Pick the file with the arrow keys. `hearthd` then shows the runtime the model needs, the download and the free space, and asks before it starts.
 
 :::figure{caption="The install question for a Hugging Face repository."}
-![hearthd models install: the chosen Q8_0 file, the runtime llama.cpp, a 639 MB download, and Install it? (y/N).](/docs/images/cli-models-install.png)
+![hearthd models install: the chosen Q8_0 file, the runtime llama.cpp, a 610 MB download, and Install it? (y/N).](/docs/images/cli-models-install.png)
 :::
 
 - `--file Q4_K_M` names the file and skips the pick.

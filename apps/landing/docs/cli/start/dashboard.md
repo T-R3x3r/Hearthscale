@@ -56,7 +56,7 @@ The dashboard shows the runtime, the download and the free space. Press **y** to
 ::::
 
 :::figure{caption="The install question in Explore."}
-![The dashboard's Explore page with an Install it? box for Qwen3-0.6B-GGUF: the llama.cpp runtime, a 639 MB download and the free disk space.](/docs/images/cli-dashboard-install.png)
+![The dashboard's Explore page with an Install it? box for Qwen3-0.6B-GGUF: the llama.cpp runtime, a 610 MB download and the free disk space.](/docs/images/cli-dashboard-install.png)
 :::
 
 A gated repository needs a Hugging Face token: press **t** on Explore to save one.
