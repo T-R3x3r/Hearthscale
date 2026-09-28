@@ -13,12 +13,12 @@ Open **Settings → Permissions** to see the fence that holds the agent's comman
 
 Every app with an agent runs at a permission level. The level decides what its agent does without asking you. Everything an agent calls in a conversation runs at the level of that conversation's app, also a tool that comes from a plugin or a connector.
 
-| Level                  | What the agent does                                                                                                                                                                                                                           |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Supervised             | Works without asking inside what you gave it: it reads the folders it reaches, changes files where it may write, and runs commands inside the fence. Before anything else, it asks you ([Answer a request](/docs/app/use/composer#requests)). |
-| Auto                   | Never asks. Commands, file changes, and files outside the folders it reaches go through a review first; what fails the review is refused, and the agent gets the reason.                                                                      |
-| Full access            | Never asks and reviews nothing. Commands still run inside the fence, and the [limits that remain](#floor) still hold.                                                                                                                         |
-| Bypass all permissions | No sandbox, no checks and no limits. See [Bypass all permissions](#bypass).                                                                                                                                                                   |
+| Level                  | What the agent does                                                                                                                                                                                                                                   |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Supervised             | Works without asking inside what you gave it: it reads the folders it reaches, changes files where it may write, and runs commands inside the fence. Before anything else, it asks you ([Answer a request](/docs/app/use/composer#requests)).         |
+| Auto                   | Never asks. Commands, file changes, files outside the folders it reaches, and a site a command needs go through a review first; what fails the review is refused, and the agent gets the reason.                                                      |
+| Full access            | Never asks and reviews nothing. Commands still run inside the fence, which keeps them to their folders; they reach any site on the internet, but not this computer's own services or your local network. The [limits that remain](#floor) still hold. |
+| Bypass all permissions | No sandbox, no checks and no limits. See [Bypass all permissions](#bypass).                                                                                                                                                                           |
 
 A fresh install uses **Supervised**. The level on this page is the global one, which every app follows until it has a level of its own. You set an app's own level in three places:
 
@@ -61,13 +61,15 @@ While an app is at this level, its row in the sidebar carries a warning mark, an
 
 ## Understand Auto review {#review}
 
-At **Auto**, a command first meets a quick built-in check, which lets common harmless commands run at once. Every other command, every file change and every file outside the folders the app reaches goes to a review by the Utility model:
+At **Auto**, a command first meets a quick built-in check, which lets common harmless commands run at once. Every other command, every file change, every file outside the folders the app reaches and every site a command needs goes to a review by the Utility model:
 
 - A low risk runs, unless you said in the conversation that you do not want it.
 - A high risk runs only when you asked for it in the conversation.
 - An action the review finds too destructive never runs.
 
 A refused action does not stop the conversation. The agent gets the reason, and the transcript marks the step "Refused by the review". When no review could be made, the action is refused too, with the advice to choose another Utility model in **Settings → Providers** or to switch the app to **Supervised**. A failed review is never an approval.
+
+When the fence keeps a command from a site, the review decides whether the conversation's later commands may reach it, and the agent runs the command again.
 
 Give the agent a clear task and the folders it needs. When a review refuses an action, read its reason before you change the request or the access.
 
@@ -94,6 +96,8 @@ The fence is Hearthscale's sandbox for the agent's commands. A command inside th
 On Windows, the fence needs a one-time setup: while it is not enforced, **Set up (administrator)** runs it after one administrator prompt. Restart Hearthscale to apply it.
 
 On Windows, a command reaches only the folders it works in: the workspace, the project folder, the folders you attached and the app's own data. It does not reach your home folder; the agent reads files there with its file tools. The fence gives these folders to one sandbox account and keeps them until you remove the conversation or the app that got them, so a command of one app can reach a folder that a command of another app was given. Windows sets the permission on every file of a folder the first time it is given, which takes a few seconds for a project; that starts when you attach the folder or file the conversation in a project, and later commands start at once.
+
+A fenced command reaches only the sites allowed for it: at **Supervised** the ones you allow on **The sandbox stopped a command**, at **Auto** the ones the review allows, and at **Full access** any site on the internet. It reaches this computer's own services or your local network only when you allow that address at **Supervised**.
 
 Read that status rather than assuming a command is fenced. A request for a command that no fence holds says so: "No sandbox holds this command: it runs with your own access."
 

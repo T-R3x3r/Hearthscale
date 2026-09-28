@@ -466,9 +466,10 @@ export function channelHandlers(deps: ChannelDeps) {
 
       // One program under the fence, run once to its end, writing the
       // app's read-write mounts and what the person allowed in the
-      // conversation the call runs in, or for this app outside any. What
-      // the fence kept it from goes to the card when it ends; a yes allows
-      // it to the later programs of the same scope.
+      // conversation the call runs in, or for this app outside any, and
+      // reaching those hosts and, from a body that may send data out, the
+      // backend's own. What the fence kept it from goes to the card when
+      // it ends; a yes allows it to the later programs of the same scope.
       'exec.run': async (p, call) => {
         needs('exec');
         mutating(call);
@@ -492,6 +493,7 @@ export function channelHandlers(deps: ChannelDeps) {
           ? `session:${call.context.authoritySession}`
           : `app:${app}`;
         const done = (async () => {
+          const approved = deps.fence.approvedIn(scope);
           const { outcome, violations } = await running.env.run({
             argv: p.argv,
             cwd,
@@ -499,7 +501,13 @@ export function channelHandlers(deps: ChannelDeps) {
             signal: controller.signal,
             onOutput,
             allowed: {
-              ...deps.fence.approvedIn(scope),
+              ...approved,
+              // The hosts the backend reaches, only from a body that may
+              // send data out, as `net` needs.
+              hosts: [
+                ...approved.hosts,
+                ...(call?.flags && !call.flags.outbound ? [] : allowedHosts()),
+              ],
               owner: call?.context.authoritySession
                 ? conversationOwner(app, call.context.authoritySession)
                 : appOwner(app),

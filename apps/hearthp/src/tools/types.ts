@@ -53,17 +53,20 @@ export interface ToolRun {
   /** Asks the person a question on a card and waits for the answer: the
    *  chosen choice, their own words, or why nobody answered. */
   question(input: { question: string; choices: string[] }): Promise<QuestionAnswer>;
-  /** Raises a `sandbox.violation` card for what a fenced command that
-   *  ended was kept from, and answers whether the later commands of the
-   *  conversation get what the card named, and whether a lasting grant
-   *  gives it to the app's later conversations too; at Auto and Full
-   *  access the answer is a refusal with its reason. */
+  /** Decides what a fenced command that ended was kept from: at
+   *  Supervised a `sandbox.violation` card asks, at Auto the reviewer
+   *  decides the hosts it needed, and the rest is a refusal with its
+   *  reason. Answers whether the later commands of the conversation get
+   *  it, whether the review or the person allowed it, and whether a
+   *  lasting grant gives it to the app's later conversations too. */
   violation(facts: {
     command: string;
     paths?: string[];
     hosts?: string[];
     stderr?: string;
-  }): Promise<{ allowed: true; lasting: boolean } | { allowed: false; reason: string }>;
+  }): Promise<
+    { allowed: true; reviewed: boolean; lasting: boolean } | { allowed: false; reason: string }
+  >;
 }
 
 /** How a question was answered: with a choice, with the person's own

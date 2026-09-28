@@ -33,7 +33,7 @@ On Windows the fence runs every process as Hearthscale's sandbox account, with f
 
 ## Network
 
-`environment.network` lists the hosts the backend may reach. `ctx.net.fetch` and `ctx.net.connect` go through the platform's relay, which refuses any other host; a program the backend runs in the sandbox is fenced to the same list. A backend with no `network` reaches nothing, and `ctx.net` is absent. Declare a host as `api.example.com`, `*.example.com` for a domain and its subdomains, or `example.com:8443` for one port.
+`environment.network` lists the hosts the backend may reach. `ctx.net.fetch` and `ctx.net.connect` go through the platform's relay, which refuses any other host; a program the backend runs in the sandbox reaches the same hosts, unless it runs from a tool body that is not declared `outbound`, which reaches none. A backend with no `network` reaches nothing, and `ctx.net` is absent. Declare a host as `api.example.com`, `*.example.com` for a domain and its subdomains, or `example.com:8443` for one port.
 
 ## Services
 
@@ -41,7 +41,7 @@ On Windows the fence runs every process as Hearthscale's sandbox account, with f
 
 ## Running programs
 
-With `exec` in `uses`, `ctx.exec.run(argv, cwd)` runs a program inside a mount, in the sandbox, and answers a run with `wait()`, `cancel()` and its output. The program sees the mounts and the network the backend sees.
+With `exec` in `uses`, `ctx.exec.run(argv, cwd)` runs a program inside a mount, in the sandbox, and answers a run with `wait()`, `cancel()` and its output. The program sees the mounts the backend sees, and its hosts when the tool body is declared `outbound`, as `ctx.net` needs.
 
 ## What an app cannot be
 

@@ -402,8 +402,9 @@ ${input.argumentsText.slice(0, 1500)}`,
 
   /** A fenced run was kept from paths or hosts: Supervised asks, and a
    *  yes allows them to the later commands of the conversation, or as a
-   *  durable grant of the folder; the other levels refuse in words and
-   *  never widen the fence. */
+   *  durable grant of the folder. At Auto the reviewer decides the hosts
+   *  a run needed, for the later commands of the conversation; a path is
+   *  refused there, and Full access refuses both in words. */
   async violation(
     input: Pick<
       GateInput,
@@ -412,6 +413,14 @@ ${input.argumentsText.slice(0, 1500)}`,
     facts: { command: string; paths?: string[]; hosts?: string[]; stderr?: string },
   ): Promise<GateResult> {
     const level = this.levelFor(input.app);
+    const hosts = facts.hosts ?? [];
+    if (level === 'auto' && hosts.length > 0 && (facts.paths ?? []).length === 0) {
+      return this.reviewed(
+        input,
+        null,
+        `Network access for the rest of the conversation, to ${hosts.join(', ')}, which this shell command needed:\n${facts.command}`,
+      );
+    }
     if (level !== 'manual') {
       return { run: false, decidedBy: 'fence', reason: fenceRefusal(facts, level) };
     }
@@ -472,7 +481,7 @@ ${input.argumentsText.slice(0, 1500)}`,
   /** The `auto` level's answer for one action: the free judge for a
    *  command, then the reviewer, then the verdict. */
   private async reviewed(
-    input: GateInput,
+    input: Pick<GateInput, 'app' | 'session' | 'signal'>,
     command: string | null,
     action: string,
   ): Promise<GateResult> {

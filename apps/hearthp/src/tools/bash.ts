@@ -6,11 +6,12 @@
  * stops it. Under the fence a command runs once, to its end, and writes
  * the session's read-write roots, the app's own data and what the person
  * allowed in this conversation, reads the session's roots (all but the
- * home root where the fence does not reach it), and reaches only the
- * hosts the person allowed in it. What the fence kept it from is found by
- * the answer that reports its end: at Supervised a card asks, and a yes
- * allows it for the later commands of the conversation; the other levels
- * refuse in words.
+ * home root where the fence does not reach it), and reaches the hosts
+ * allowed in it, or at Full access any public host. What the fence kept
+ * it from is found by the answer that reports its end: at Supervised a
+ * card asks, and a yes allows it for the later commands of the
+ * conversation; at Auto the reviewer decides the hosts it needed; the
+ * rest is refused in words.
  * Either way the answer says what the command was kept from and that it
  * may have changed files before that. Without a fence, or at Bypass all
  * permissions, the command runs with the person's own access.
@@ -25,6 +26,7 @@ import {
   type RunPolicy,
   type Violations,
 } from '../env/fence.ts';
+import { ANY_HOST } from '../env/hosts.ts';
 import { findBash, shellQuote } from '../env/runs.ts';
 import { isInside } from './paths.ts';
 import type { Got, Proc, Processes, ProcessSpec } from '../harness/processes.ts';
@@ -112,9 +114,11 @@ async function reply(
     if (verdict.allowed) fence.approve(scope, kept.paths, kept.hosts);
     const then = !verdict.allowed
       ? verdict.reason
-      : verdict.lasting
-        ? 'The person allowed this from now on, in later conversations too: run the command again if it still needs it.'
-        : 'The person allowed this for the rest of the conversation: run the command again if it still needs it.';
+      : verdict.reviewed
+        ? 'The review allowed this for the rest of the conversation: run the command again if it still needs it.'
+        : verdict.lasting
+          ? 'The person allowed this from now on, in later conversations too: run the command again if it still needs it.'
+          : 'The person allowed this for the rest of the conversation: run the command again if it still needs it.';
     text = `${text}\n\n${keptWords(kept)} ${then}`.trim();
   }
   const status = end.stopped
@@ -226,7 +230,10 @@ export function bashTools(fence: Fence, processes: Processes): CoreTool[] {
           cwd: ctx.cwd,
           label: commandLabel(ctx.app),
           ...(ctx.onUpdate && { onWait: ctx.onUpdate }),
-          policy: commandPolicy(fence, ctx.app, ctx.context.authoritySession!, ctx.roots),
+          policy: {
+            ...commandPolicy(fence, ctx.app, ctx.context.authoritySession!, ctx.roots),
+            ...(ctx.level === 'skip' && { hosts: [ANY_HOST] }),
+          },
           env: SHELL_ENV,
         });
         return {

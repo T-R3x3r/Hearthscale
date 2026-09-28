@@ -104,7 +104,8 @@ interface Folders {
 /** What one fenced process may do, fixed when it starts. */
 export interface RunPolicy {
   folders: Folders[];
-  /** Hosts it reaches, as `host[:port]` or `*.domain[:port]`. */
+  /** Hosts it reaches, as `host[:port]`, `*.domain[:port]`, or `*` for any
+   *  public host. */
   hosts: string[];
 }
 

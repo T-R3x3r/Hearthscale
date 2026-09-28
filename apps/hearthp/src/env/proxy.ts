@@ -13,7 +13,7 @@ import type { LookupAddress, LookupOptions, lookup } from 'node:dns';
 import { connect, createServer, type AddressInfo, type Server as NetServer } from 'node:net';
 import { RequestError, Server as HttpProxy } from 'proxy-chain';
 import { Socks5Server } from '@pondwader/socks5-server';
-import { allows, resolveAllowed } from './hosts.ts';
+import { allows, refusedAddress, resolveAllowed } from './hosts.ts';
 
 interface Pass {
   password: string;
@@ -61,7 +61,8 @@ export class FenceProxy {
         if (!pass || pass.password !== password) {
           return { requestAuthentication: true, failMsg: 'This proxy serves fenced commands.' };
         }
-        if (!allows(pass.hosts, hostname, port)) {
+        // An address given as one is never looked up, so its check is here.
+        if (!allows(pass.hosts, hostname, port) || refusedAddress(hostname, pass.hosts)) {
           pass.refused.add(hostname);
           throw new RequestError(`${hostname}:${port} is not a host this command may reach`, 403);
         }

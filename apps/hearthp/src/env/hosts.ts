@@ -1,11 +1,16 @@
 /**
  * The host rules the relay and the fence's proxy share: an allowlist
- * entry is `host[:port]` or `*.domain[:port]`, and a name is dialled only
- * at the address it resolved to when it was checked. A name that resolves
- * to a loopback, link-local or private address is refused unless the
- * allowlist names that host itself, which is its own consent fact.
+ * entry is `host[:port]`, `*.domain[:port]`, or `*` for any host, and a
+ * name is dialled only at the address it resolved to when it was checked.
+ * A name that resolves to a loopback, link-local or private address is
+ * refused unless the allowlist names that host itself, which is its own
+ * consent fact; `*` names none.
  */
 import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
+
+/** The allowlist entry that covers every host. */
+export const ANY_HOST = '*';
 
 /** Whether an address is loopback, link-local or private. */
 function isPrivateAddress(address: string): boolean {
@@ -37,6 +42,7 @@ function isPrivateAddress(address: string): boolean {
 
 /** Whether one allowlist entry covers a host and port. */
 function covers(entry: string, host: string, port: number): boolean {
+  if (entry === ANY_HOST) return true;
   const at = entry.lastIndexOf(':');
   const entryHost = at === -1 ? entry : entry.slice(0, at);
   const entryPort = at === -1 ? null : Number(entry.slice(at + 1));
@@ -56,6 +62,13 @@ export function allows(allow: string[], host: string, port: number): boolean {
 function named(host: string, allow: string[]): boolean {
   const h = host.toLowerCase();
   return allow.some((entry) => entry.replace(/:\d+$/, '').toLowerCase() === h);
+}
+
+/** Whether a host given as an address is one the allowlist may not reach:
+ *  a loopback, link-local or private address it does not name. A name is
+ *  checked where it resolves. */
+export function refusedAddress(host: string, allow: string[]): boolean {
+  return isIP(host) !== 0 && isPrivateAddress(host) && !named(host, allow);
 }
 
 /** The address a host is dialled at, or the refusal in words: a name that
