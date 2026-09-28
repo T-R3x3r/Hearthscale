@@ -11,7 +11,6 @@ import { commentOn, type ReviewComment } from './review.js';
 import { BranchGlyph, ChevronDownGlyph, CloseGlyph, ReloadGlyph } from '../shell-icons.js';
 import { MDivider, MItem, useFloatingTips } from '../ShellMenu.js';
 import { baseName } from '../chat/tool-words.js';
-import { joinPath } from './FilesTab.js';
 import { StripButton } from './Panel.js';
 import type { DiffSource, PanelSource, PanelTab } from './types.js';
 
@@ -151,13 +150,10 @@ export function DiffTab({
     };
   }, [diff?.root, asked]);
 
-  /** An unmodified run's text, read from the working tree through the
-   *  same silent read the file panel uses. */
-  const loadFile = async (path: string): Promise<string> => {
-    const answer = await source.fsRead(joinPath(diff!.root, path));
-    if (answer.binary || answer.text === undefined) throw new Error('This file is not text.');
-    return answer.text;
-  };
+  /** An unmodified run's text: the file as the scope's new side holds it,
+   *  which only the working scope reads from the working tree. */
+  const loadFile = async (path: string): Promise<string> =>
+    (await source.diffFile({ root: diff!.root, scope: diff!.scope, path })).text;
 
   const patch = read && 'patch' in read ? read : null;
   const parsed = patch ? parsePatch(patch.patch) : null;

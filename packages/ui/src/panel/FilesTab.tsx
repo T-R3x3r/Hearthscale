@@ -27,7 +27,7 @@ import type { PanelRefusal, PanelSource, PanelTab } from './types.js';
 
 /** Joins a segment onto a path without doubling the separator at a drive
  *  root, where the path already ends in one. */
-export function joinPath(base: string, name: string): string {
+function joinPath(base: string, name: string): string {
   const sep = base.includes('\\') ? '\\' : '/';
   return `${base.replace(/[\\/]+$/, '')}${sep}${name}`;
 }

@@ -68,6 +68,8 @@ import type {
   ViewSize,
   VcsDiff,
   VcsDiffQuery,
+  VcsFile,
+  VcsFileQuery,
   VcsRefs,
   VcsRepo,
 } from '@hearthscale/contract';
@@ -263,6 +265,7 @@ export interface Client {
     repo(path: string, app: string): Promise<VcsRepo | null>;
     refs(root: string, app: string): Promise<VcsRefs>;
     diff(query: VcsDiffQuery, app: string): Promise<VcsDiff>;
+    file(query: VcsFileQuery, app: string): Promise<VcsFile>;
   };
   terminals: {
     open(body: {
@@ -629,6 +632,8 @@ export function connect(
         for (const path of q.paths ?? []) search.append('paths', path);
         return call('GET', `/vcs/diff?${search.toString()}`);
       },
+      file: (q, app) =>
+        call('GET', `/vcs/file${query({ root: q.root, scope: q.scope, path: q.path, app })}`),
     },
     terminals: {
       open: (body) => call('POST', '/terminals', body),

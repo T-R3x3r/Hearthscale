@@ -1068,6 +1068,7 @@ export function Shell() {
       },
       refs: (root) => client.vcs.refs(root, selAppId ?? ''),
       diff: (query) => client.vcs.diff(query, selAppId ?? ''),
+      diffFile: (query) => client.vcs.file(query, selAppId ?? ''),
       terminalOpen: (body) =>
         client.terminals.open({ ...body, app: selAppId ?? '' }).catch((e: unknown) => {
           throw e instanceof ClientError ? { code: e.code, message: e.message } : e;

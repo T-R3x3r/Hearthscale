@@ -4,8 +4,8 @@
  * permissions; `/fs/find` for a composer target, best match first, under
  * a limit; `/vcs/repo`, `/vcs/refs` and `/vcs/diff` against real git
  * repositories made here, read with no card wherever they are and the
- * deny-read set only at Bypass all permissions, and a folder that is no
- * repository; and assets: an upload into a
+ * deny-read set only at Bypass all permissions, one file whole as each
+ * scope's new side holds it, and a folder that is no repository; and assets: an upload into a
  * session kept by its hash, its bytes and ranges, a picture reaching a
  * model with and without vision, a text attachment read by the agent, a
  * describe, the refusals for another session's asset, a realm's reach,
@@ -667,6 +667,34 @@ test('a folder that is no repository, a missing folder and the deny-read set', a
     'scope',
     'this route is not open to the realm scope',
   );
+});
+
+test('vcs.file answers one file whole as each scope’s new side holds it', async () => {
+  const repo = join(daemon.scratch, 'repo-file');
+  await makeRepo(repo);
+  await writeFile(join(repo, 'f.txt'), 'one\n');
+  await writeFile(join(repo, 'b.bin'), Buffer.from([0x50, 0x4e, 0x00, 0x47]));
+  git(repo, ['add', '.']);
+  git(repo, ['commit', '-q', '-m', 'first']);
+  await writeFile(join(repo, 'f.txt'), 'one\nstaged\n');
+  git(repo, ['add', 'f.txt']);
+  await writeFile(join(repo, 'f.txt'), 'one\nstaged\nworking\n');
+
+  const read = (scope: 'working' | 'staged' | 'branch', path = 'f.txt') =>
+    daemon.client.vcs.file({ root: repo, scope, path }, 'files');
+  assert.deepEqual(await read('working'), { text: 'one\nstaged\nworking\n' });
+  assert.deepEqual(await read('staged'), { text: 'one\nstaged\n' });
+  assert.deepEqual(await read('branch'), { text: 'one\n' });
+  for (const scope of ['working', 'staged', 'branch'] as const) {
+    await refused(read(scope, 'b.bin'), 400, 'invalid', 'This file is not text.');
+  }
+  await refused(
+    read('working', '../repo-a/a.txt'),
+    400,
+    'invalid',
+    'path is not inside the repository',
+  );
+  await refused(read('staged', 'missing.txt'), 400, 'invalid', /missing\.txt/);
 });
 
 test('a repository with no commit names its unborn branch', async () => {

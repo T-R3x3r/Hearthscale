@@ -1,6 +1,7 @@
 /**
  * The version-control read surface: what a repository the user attached
- * says about itself, and the patch behind the diff panel.
+ * says about itself, the patch behind the diff panel, and one file whole as
+ * a scope's new side holds it.
  *
  * `git` is the user's own program, spawned here with its stdout alone as
  * the answer: a combined capture, a clipping sentence or a tail cap far
@@ -14,10 +15,19 @@
  */
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import type { VcsDiff, VcsDiffQuery, VcsRefs, VcsRepo } from '@hearthscale/contract';
+import { readFile, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import type {
+  VcsDiff,
+  VcsDiffQuery,
+  VcsFile,
+  VcsFileQuery,
+  VcsRefs,
+  VcsRepo,
+} from '@hearthscale/contract';
 import { killTree } from './runs.ts';
 
-/** The most patch text one read answers with. */
+/** The most patch or file text one read answers with. */
 const VCS_PATCH_BYTES = 4_000_000;
 /** Enough of stderr for `git`'s own sentence about a refusal. */
 const STDERR_BYTES = 8_000;
@@ -165,4 +175,26 @@ export async function diffOf(query: VcsDiffQuery, signal: AbortSignal): Promise<
   );
   if (outcome.truncated) return { patch: wholePrefix(outcome.stdout), truncated: true };
   return { patch: answered(outcome, 'read this repository’s changes'), truncated: false };
+}
+
+const TOO_LARGE = 'This file is too large to show whole.';
+
+/** A file's text, or the refusal of one that is no text: a NUL in its
+ *  head marks it binary, as the file panel reads it. */
+function textOf(text: string): VcsFile {
+  if (text.slice(0, 8000).includes('\0')) throw new Error('This file is not text.');
+  return { text };
+}
+
+/** One file whole, as the scope's new side holds it. */
+export async function fileOf(query: VcsFileQuery, signal: AbortSignal): Promise<VcsFile> {
+  if (query.scope === 'working') {
+    const path = join(query.root, query.path);
+    if ((await stat(path)).size > VCS_PATCH_BYTES) throw new Error(TOO_LARGE);
+    return textOf(await readFile(path, 'utf8'));
+  }
+  const at = query.scope === 'staged' ? '' : 'HEAD';
+  const outcome = await spawnGit(['--no-pager', 'show', `${at}:${query.path}`], query.root, signal);
+  if (outcome.truncated) throw new Error(TOO_LARGE);
+  return textOf(answered(outcome, 'read this file'));
 }

@@ -12,6 +12,8 @@ import type {
   TerminalSnapshot,
   VcsDiff,
   VcsDiffQuery,
+  VcsFile,
+  VcsFileQuery,
   VcsRefs,
   VcsRepo,
 } from '@hearthscale/contract';
@@ -151,6 +153,8 @@ export interface PanelSource {
   repos(again: boolean): Promise<VcsRepo[]>;
   refs(root: string): Promise<VcsRefs>;
   diff(query: VcsDiffQuery): Promise<VcsDiff>;
+  /** One file whole, as a scope's new side holds it. */
+  diffFile(query: VcsFileQuery): Promise<VcsFile>;
   terminalOpen(body: {
     id: string;
     cwd: string;

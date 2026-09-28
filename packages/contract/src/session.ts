@@ -950,6 +950,20 @@ export interface VcsDiff {
   truncated: boolean;
 }
 
+/** `GET /vcs/file`: one file whole, as a scope's new side holds it, which
+ *  the diff panel's unmodified runs are read from: the working tree's copy
+ *  for `working`, the index's for `staged` and `HEAD`'s for `branch`. */
+export interface VcsFileQuery {
+  root: string;
+  scope: VcsDiffQuery['scope'];
+  /** Relative to the repository's top, as the patch names it. */
+  path: string;
+}
+
+export interface VcsFile {
+  text: string;
+}
+
 /** One terminal as `POST /terminals` answers it and as its stream's first
  *  frame carries it. The id is the client's own: a panel re-attaches by
  *  it and is given the scrollback. */
