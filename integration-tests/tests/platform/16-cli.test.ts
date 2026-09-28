@@ -19,8 +19,9 @@ import { startDaemon, startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
 import { MANIFEST_API, chatApp, writeApp } from '../../lib/fixtures.ts';
 import { requireFrom } from '../../lib/repo.ts';
-import { authorityFile, discoveryFile, exited, until } from '../../lib/attach.ts';
+import { authorityFile, discoveryFile, exited } from '../../lib/attach.ts';
 import { runCli, startCli, type CliResult } from '../../lib/cli.ts';
+import { until } from '../../lib/sessions.ts';
 import {
   PLATFORM_API,
   type AuthorityEntry,

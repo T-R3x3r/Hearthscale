@@ -21,9 +21,8 @@ import type { ScriptedModel } from '../../lib/model.ts';
 import { MANIFEST_API, chatApp } from '../../lib/fixtures.ts';
 import {
   calls,
-  finished,
   folderWith,
-  ofType,
+  noCard,
   onlyCall,
   posix,
   reviews,
@@ -31,7 +30,8 @@ import {
   textOf,
   type CallRecord,
 } from '../../lib/consent.ts';
-import type { Entry, PermissionLevel } from '../../../packages/contract/src/index.ts';
+import { turnsDone, until } from '../../lib/sessions.ts';
+import type { PermissionLevel } from '../../../packages/contract/src/index.ts';
 
 let daemon: Daemon;
 let model: ScriptedModel;
@@ -50,11 +50,6 @@ before(async () => {
 after(async () => {
   await daemon?.stop();
 });
-
-async function noCard(entries: Entry[]): Promise<void> {
-  assert.deepEqual(ofType(entries, 'ask.opened'), [], 'no card');
-  assert.deepEqual(await daemon.client.asks.list(), []);
-}
 
 const denyRead = (path: string) =>
   `refused: ${path} is inside a folder that holds credentials or a browser profile, which nothing reads below Bypass all permissions`;
@@ -86,7 +81,7 @@ test('Full access runs a file outside the roots with no card and no review', asy
       { name: 'write', arguments: { root: 'workspace', path: target, content: 'full access' } },
       { name: 'bash', arguments: { command: 'echo inside' } },
     ]);
-    await noCard(entries);
+    await noCard(daemon, entries);
     assert.equal(reviews(model).length, before, 'nothing is reviewed');
     const [read, write, bash] = calls(entries);
     for (const call of [read!, write!, bash!]) {
@@ -108,7 +103,7 @@ test('Full access still fences a command: another account, no platform port, no 
     const { entries } = await runTurn(daemon, model, APP, [
       { name: 'bash', arguments: { command: reachCommand(file) } },
     ]);
-    await noCard(entries);
+    await noCard(daemon, entries);
     const call = onlyCall(entries);
     const reason =
       'refused: the fenced command tried to reach 127.0.0.1; Full access never widens the fence';
@@ -147,7 +142,7 @@ test('Full access refuses in words a command that trips the fence, and never ask
         arguments: { command: `curl -sf -m 3 http://127.0.0.1:${daemon.port}/hello` },
       },
     ]);
-    await noCard(entries);
+    await noCard(daemon, entries);
     const call = onlyCall(entries);
     const reason =
       'refused: the fenced command tried to reach 127.0.0.1; Full access never widens the fence';
@@ -173,7 +168,7 @@ test('Bypass all permissions runs the command outside the fence, with the person
     const { entries } = await runTurn(daemon, model, APP, [
       { name: 'bash', arguments: { command: reachCommand(file) } },
     ]);
-    await noCard(entries);
+    await noCard(daemon, entries);
     assert.equal(reviews(model).length, before);
     const call = onlyCall(entries);
     assert.deepEqual(decided(call), [['run', 'level', undefined]]);
@@ -219,8 +214,8 @@ test('the deny-read set and the data root’s files are refused at every level b
     const home = await runTurn(daemon, model, HOME_APP, [
       { name: 'read', arguments: { root: 'home', path: '.ssh/hs-it-absent-key' } },
     ]);
-    await noCard(entries);
-    await noCard(home.entries);
+    await noCard(daemon, entries);
+    await noCard(daemon, home.entries);
     assert.equal(reviews(model).length, before, `${level}: the floor is not reviewed`);
     const expected: [string, string][] = [
       [levelsFile, denyRead(levelsFile)],
@@ -259,7 +254,7 @@ test('Bypass all permissions reads the platform’s own state and writes into it
       { name: 'read', arguments: { root: 'workspace', path: levelsFile } },
       { name: 'write', arguments: { root: 'workspace', path: logFile, content: 'bypassed' } },
     ]);
-    await noCard(entries);
+    await noCard(daemon, entries);
     const [read, write] = calls(entries);
     assert.deepEqual(decided(read!), [['run', 'level', undefined]]);
     assert.equal(read!.result.outcome, 'completed');
@@ -299,11 +294,11 @@ test('a skill root inside an installed app’s package is read, while the packag
   await writeFile(join(staging, 'skills', 'demo', 'SKILL.md'), skillText);
   const installed = join(daemon.dataRoot, 'apps', 'skilled');
   await rename(staging, installed);
-  const end = Date.now() + 30_000;
-  while (!(await daemon.client.apps.list()).some((r) => r.id === 'skilled')) {
-    if (Date.now() > end) throw new Error('the installed folder was never found');
-    await new Promise((r) => setTimeout(r, 200));
-  }
+  await until(
+    () => daemon.client.apps.list(),
+    (records) => records.some((r) => r.id === 'skilled'),
+    'the installed folder to be found',
+  );
   assert.equal((await daemon.client.apps.enable('skilled')).state, 'enabled');
 
   model.queue({ text: 'Ready.' });
@@ -311,7 +306,7 @@ test('a skill root inside an installed app’s package is read, while the packag
     app: 'skilled',
     message: { parts: [{ kind: 'text', text: 'Hello.' }] },
   });
-  await finished(daemon, first.id);
+  await turnsDone(daemon, first.id);
   const system = model.turnRequests.at(-1)!.messages.find((m) => m.role === 'system');
   const handle = /- demo \(root (skill-[0-9a-f]{8})\): A demo skill\./.exec(
     String(system?.content),
@@ -325,7 +320,7 @@ test('a skill root inside an installed app’s package is read, while the packag
     { name: 'read', arguments: { root: 'workspace', path: skillFile } },
     { name: 'read', arguments: { root: 'workspace', path: promptFile } },
   ]);
-  await noCard(entries);
+  await noCard(daemon, entries);
   const [byHandle, byPath, prompt] = calls(entries);
   const numbered = skillText
     .trimEnd()

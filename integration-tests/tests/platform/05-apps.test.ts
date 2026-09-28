@@ -16,6 +16,9 @@ import { join, resolve } from 'node:path';
 import { CLOSED_URL, startDaemon, startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
 import { MANIFEST_API, chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
+import { authorityMark, authoritySince } from '../../lib/attach.ts';
+import { BRIDGE, until } from '../../lib/extensions.ts';
+import { ofType } from '../../lib/sessions.ts';
 import { ClientError } from '../../../packages/client/src/index.ts';
 import {
   PLATFORM_API,
@@ -55,8 +58,6 @@ const GREET_BACKEND = `'use strict';
 module.exports = { tools: { greet(input) { return 'Hello, ' + input.name + '!'; } } };
 `;
 
-const BRIDGE = ['tool_search', 'tool_call'];
-
 /** The refusal a call answered; fails when it succeeded. */
 async function refusal(call: Promise<unknown>): Promise<ClientError> {
   try {
@@ -68,26 +69,6 @@ async function refusal(call: Promise<unknown>): Promise<ClientError> {
   assert.fail('the call was not refused');
 }
 
-/** Polls until the probe answers something, or fails with what it last saw. */
-async function until<T>(
-  probe: () => Promise<T | null | undefined | false>,
-  what: string,
-  ms = 30_000,
-): Promise<T> {
-  const end = Date.now() + ms;
-  let last: unknown;
-  while (Date.now() < end) {
-    last = await probe();
-    if (last) return last as T;
-    await new Promise((r) => setTimeout(r, 150));
-  }
-  throw new Error(`timed out after ${ms} ms waiting for ${what}; last saw ${JSON.stringify(last)}`);
-}
-
-function ofType<T extends Entry['type']>(entries: Entry[], type: T): Extract<Entry, { type: T }>[] {
-  return entries.filter((e): e is Extract<Entry, { type: T }> => e.type === type);
-}
-
 function appChanges(events: PlatformEvent[], id: string) {
   return events.filter(
     (e): e is Extract<PlatformEvent, { type: 'app.changed' }> =>
@@ -95,21 +76,15 @@ function appChanges(events: PlatformEvent[], id: string) {
   );
 }
 
-async function authorityMark(d: Daemon = daemon): Promise<number> {
-  return (await d.client.authority()).at(-1)?.seq ?? 0;
-}
-
 /** The authority acts after a mark, without their seq and time. */
-async function actsSince(mark: number, d: Daemon = daemon) {
-  return (await d.client.authority(mark)).map(({ seq: _seq, at: _at, ...act }) => act);
+async function actsSince(mark: number) {
+  return (await authoritySince(daemon, mark)).map(({ seq: _seq, at: _at, ...act }) => act);
 }
 
 /** The open `app.dev` card for a path. */
 async function devCard(d: Daemon, path: string): Promise<Ask> {
-  return until(
-    async () =>
-      (await d.client.asks.list()).find((a) => a.kind === 'app.dev' && a.facts.path === path),
-    `the app.dev card for ${path}`,
+  return until(`the app.dev card for ${path}`, async () =>
+    (await d.client.asks.list()).find((a) => a.kind === 'app.dev' && a.facts.path === path),
   );
 }
 
@@ -186,7 +161,7 @@ test('linking a folder raises the app.dev card, and the yes links it enabled wit
     },
     {},
   );
-  const mark = await authorityMark();
+  const mark = await authorityMark(daemon);
   let record: AppRecord | undefined;
   let card: Ask | undefined;
   const events = await daemon.collectEvents(async () => {
@@ -289,7 +264,7 @@ test('a no on the app.dev card refuses the link, and nothing is listed', async (
     },
     {},
   );
-  const mark = await authorityMark();
+  const mark = await authorityMark(daemon);
   const linking = refusal(daemon.client.apps.dev(dir));
   const card = await devCard(daemon, dir);
   await daemon.client.asks.answer(card.id, { allow: false });
@@ -491,9 +466,8 @@ test('a folder that appears in the apps folder is found, and enabling it accepts
       contributes: { main: { kind: 'chat', title: 'Found' } },
     }),
   });
-  const found = await until(
-    async () => (await daemon.client.apps.list()).find((r) => r.id === 'found-app'),
-    'the found folder in the list',
+  const found = await until('the found folder in the list', async () =>
+    (await daemon.client.apps.list()).find((r) => r.id === 'found-app'),
   );
   assert.equal(found.state, 'found');
   assert.equal(found.facts, null, 'no facts are accepted before the enable');
@@ -509,7 +483,7 @@ test('a folder that appears in the apps folder is found, and enabling it accepts
   assert.equal(token.status, 403);
   assert.equal(token.message, 'Found app is not enabled yet');
 
-  const mark = await authorityMark();
+  const mark = await authorityMark(daemon);
   let enabled: AppRecord | undefined;
   const events = await daemon.collectEvents(async () => {
     enabled = await daemon.client.apps.enable('found-app');
@@ -541,9 +515,8 @@ test('a folder whose manifest does not read is listed in error with the reason, 
       description: 'Its folder carries another name.',
     }),
   });
-  const broken = await until(
-    async () => (await daemon.client.apps.list()).find((r) => r.id === 'broken-app'),
-    'the broken folder in the list',
+  const broken = await until('the broken folder in the list', async () =>
+    (await daemon.client.apps.list()).find((r) => r.id === 'broken-app'),
   );
   assert.equal(broken.state, 'error');
   assert.equal(broken.available, false);
@@ -561,9 +534,8 @@ test('a folder whose manifest does not read is listed in error with the reason, 
   assert.equal(enable.code, 'refused');
   assert.equal(enable.message, broken.reason);
 
-  const misplaced = await until(
-    async () => (await daemon.client.apps.list()).find((r) => r.id === 'wrong-folder'),
-    'the misplaced folder in the list',
+  const misplaced = await until('the misplaced folder in the list', async () =>
+    (await daemon.client.apps.list()).find((r) => r.id === 'wrong-folder'),
   );
   assert.equal(misplaced.state, 'error');
   assert.equal(misplaced.reason, 'folder "wrong-folder" does not match the manifest id "right-id"');
@@ -585,9 +557,9 @@ test('disabling an app ends its running turn, refuses new ones, and enabling bri
     type: 'user.message',
     parts: [{ kind: 'text', text: 'Take your time.' }],
   });
-  await until(async () => model.turnRequests.length > asked, 'the turn to reach the model');
+  await until('the turn to reach the model', async () => model.turnRequests.length > asked);
 
-  const mark = await authorityMark();
+  const mark = await authorityMark(daemon);
   let disabled: AppRecord | undefined;
   const events = await daemon.collectEvents(async () => {
     disabled = await daemon.client.apps.disable('switch');
@@ -737,7 +709,7 @@ test('a plugin is attached to every app with an agent; detaching takes its tools
   assert.equal(greeted.isError, false);
   assert.equal(text(greeted), 'Hello, Morgan!');
 
-  const mark = await authorityMark();
+  const mark = await authorityMark(daemon);
   let detached: AppRecord | undefined;
   const events = await daemon.collectEvents(async () => {
     detached = await daemon.client.apps.attach('greeter', 'host', false);
@@ -878,7 +850,7 @@ test('revoke drops every grant of an app and leaves it enabled', async () => {
   );
   assert.equal(held.length, 2);
 
-  const mark = await authorityMark();
+  const mark = await authorityMark(daemon);
   const events = await daemon.collectEvents(async () => {
     await daemon.client.apps.revoke('granted');
   });
@@ -957,7 +929,7 @@ test('removing a dev-link unlinks it: it stays gone and its folder stays, even w
   await writeFile(join(dir, 'NOTES.md'), 'A note the developer saved.');
   await new Promise((r) => setTimeout(r, 150));
 
-  const mark = await authorityMark();
+  const mark = await authorityMark(daemon);
   const events = await daemon.collectEvents(async () => {
     await daemon.client.apps.remove('unlinked');
     await staysRemoved('unlinked', dir);
@@ -988,10 +960,8 @@ test('removing an installed app deletes its folder, drops its grants, detaches i
     'app.json': JSON.stringify(stashManifest('doomed', 'Doomed')),
     'backend.js': STASH_BACKEND,
   });
-  await until(
-    async () =>
-      (await daemon.client.apps.list()).find((r) => r.id === 'doomed' && r.state === 'found'),
-    'the installed folder to be found',
+  await until('the installed folder to be found', async () =>
+    (await daemon.client.apps.list()).find((r) => r.id === 'doomed' && r.state === 'found'),
   );
   await daemon.client.apps.enable('doomed');
   await chatApp(daemon, 'survivor');
@@ -1021,7 +991,7 @@ test('removing an installed app deletes its folder, drops its grants, detaches i
   const token = await daemon.client.tokens.realm('doomed', 'guest-doomed');
   assert.equal((await daemon.raw('GET', '/apps/doomed', undefined, token)).status, 200);
 
-  const mark = await authorityMark();
+  const mark = await authorityMark(daemon);
   const events = await daemon.collectEvents(async () => {
     await daemon.client.apps.remove('doomed');
   }, 1_500);
@@ -1073,7 +1043,7 @@ test('removing an installed app deletes its folder, drops its grants, detaches i
   assert.equal(installed.status, 403);
   assert.equal(installed.message, 'survivor is installed; remove the app first');
 
-  const leftoverMark = await authorityMark();
+  const leftoverMark = await authorityMark(daemon);
   const cleared = await daemon.collectEvents(async () => {
     await daemon.client.apps.removeLeftover('doomed');
   });
@@ -1165,10 +1135,10 @@ module.exports = {
     path: folder,
     mode: 'read-write',
   };
-  const restarted = await until(async () => {
+  const restarted = await until('the host with the old mounts to stop', async () => {
     const env = await daemon.client.apps.environment('mounted');
     return env.host?.pid !== running.host!.pid ? env : null;
-  }, 'the host with the old mounts to stop');
+  });
   assert.deepEqual(restarted.mounts, [data, granted]);
   const second = await daemon.client.capabilities.call('mounted', 'mounted_mounts', {});
   assert.deepEqual(second.structured, { mounts: [data, granted] });
@@ -1302,20 +1272,7 @@ test('a daemon started without --dev refuses every link', async () => {
       },
       {},
     );
-    const linking = refusal(plain.client.apps.dev(dir));
-    const answering = (async () => {
-      const end = Date.now() + 15_000;
-      while (Date.now() < end) {
-        const card = (await plain.client.asks.list()).find((a) => a.kind === 'app.dev');
-        if (card) {
-          await plain.client.asks.answer(card.id, { allow: true, option: 'yes' });
-          return;
-        }
-        await new Promise((r) => setTimeout(r, 100));
-      }
-    })();
-    const refused = await linking;
-    await answering;
+    const refused = await linkRefused(plain, dir);
     assert.equal(refused.status, 403);
     assert.equal(refused.code, 'refused');
     assert.equal(refused.message, 'the daemon was not started with --dev');
@@ -1346,6 +1303,7 @@ test('a turn whose prompt file went missing ends in an error and the daemon stay
       );
     };
     const entries = await until(
+      'the turn to finish',
       async () => {
         const es = await own.daemon.client.sessions
           .entries(session.id)
@@ -1354,14 +1312,10 @@ test('a turn whose prompt file went missing ends in an error and the daemon stay
           });
         return es.some((e) => e.type === 'turn.finished') ? es : null;
       },
-      'the turn to finish',
       20_000,
     );
     const finished = ofType(entries, 'turn.finished')[0]!;
-    assert.ok(
-      finished.stopReason === 'error' || finished.stopReason === 'refused',
-      `the turn ends in an error, not ${finished.stopReason}`,
-    );
+    assert.equal(finished.stopReason, 'refused');
     assert.equal((await own.daemon.client.hello()).api, PLATFORM_API);
   } finally {
     await own.daemon.stop();

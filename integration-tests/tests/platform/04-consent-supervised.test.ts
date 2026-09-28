@@ -20,19 +20,18 @@ import { chatApp } from '../../lib/fixtures.ts';
 import {
   ASK_DEADLINE_MS,
   calls,
-  finished,
   folderWith,
   nextTurn,
-  ofType,
   onlyCall,
   openAsk,
   posix,
-  refused,
   runTurn,
   startTurn,
   textOf,
   toolMessages,
 } from '../../lib/consent.ts';
+import { ofType, refused, turnsDone } from '../../lib/sessions.ts';
+import { authorityMark, authoritySince } from '../../lib/attach.ts';
 import type { Ask, AskOption, Entry, Grant } from '../../../packages/contract/src/index.ts';
 
 let daemon: Daemon;
@@ -53,10 +52,6 @@ after(async () => {
 });
 
 const surface = () => ({ kind: 'surface' as const, id: daemon.surfaceId });
-
-async function lastSeq(): Promise<number> {
-  return (await daemon.client.authority()).at(-1)?.seq ?? 0;
-}
 
 /** The options a `root` card offers for a folder, by the right it asks. */
 function rootOptions(folder: string, right: 'fs.read' | 'fs.write', app = APP): AskOption[] {
@@ -109,7 +104,7 @@ async function revokeUnder(folder: string): Promise<void> {
 async function denyNext(session: string, turns = 1): Promise<Ask> {
   const ask = await openAsk(daemon, (a) => a.session === session);
   await daemon.client.asks.answer(ask.id, { allow: false });
-  await finished(daemon, session, turns);
+  await turnsDone(daemon, session, turns);
   return ask;
 }
 
@@ -131,7 +126,7 @@ test('a read and a write inside the roots the app may write run silently, with n
 
 test('a file outside the roots raises a root card with the facts, and allow once runs that call only', async () => {
   const { folder, file } = await folderWith(daemon, 'once', 'outside text');
-  const seq = await lastSeq();
+  const seq = await authorityMark(daemon);
   let session = '';
   let ask: Ask | undefined;
   const events = await daemon.collectEvents(async () => {
@@ -184,7 +179,7 @@ test('a file outside the roots raises a root card with the facts, and allow once
   );
 
   await daemon.client.asks.answer(ask.id, { allow: true, option: 'once' });
-  const entries = await finished(daemon, session);
+  const entries = await turnsDone(daemon, session);
   const closed = ofType(entries, 'ask.closed');
   assert.equal(closed.length, 1);
   assert.deepEqual(
@@ -220,7 +215,7 @@ test('a file outside the roots raises a root card with the facts, and allow once
   inOrder(entries, opened[0]!.id, closed[0]!.id, decision.id, call.dispatched.id, call.result.id);
   assert.deepEqual(await daemon.client.asks.list(), []);
   assert.deepEqual(await daemon.client.grants.list(), []);
-  const answered = (await daemon.client.authority(seq)).filter((e) => e.type === 'ask.answered');
+  const answered = (await authoritySince(daemon, seq)).filter((e) => e.type === 'ask.answered');
   assert.equal(answered.length, 1);
   assert.deepEqual(
     { ...answered[0]!, seq: 0, at: '' },
@@ -246,7 +241,7 @@ test('a file outside the roots raises a root card with the facts, and allow once
 
 test('a folder outside the roots is asked about as a folder, and a denial refuses the call', async () => {
   const { folder } = await folderWith(daemon, 'deny', 'x');
-  const seq = await lastSeq();
+  const seq = await authorityMark(daemon);
   const session = await startTurn(daemon, model, APP, [
     { name: 'find', arguments: { root: 'workspace', query: 'note', path: folder } },
   ]);
@@ -262,7 +257,7 @@ test('a folder outside the roots is asked about as a folder, and a denial refuse
   assert.deepEqual(ask.options, rootOptions(folder, 'fs.read'));
 
   await daemon.client.asks.answer(ask.id, { allow: false });
-  const entries = await finished(daemon, session);
+  const entries = await turnsDone(daemon, session);
   const closed = ofType(entries, 'ask.closed')[0]!;
   assert.equal(closed.outcome, 'answered');
   assert.equal(closed.allow, false);
@@ -294,7 +289,7 @@ test('a folder outside the roots is asked about as a folder, and a denial refuse
   assert.equal(call.result.isError, true);
   assert.equal(textOf(call.result.content), NOT_ALLOWED);
   assert.ok(toolMessages(model).includes(NOT_ALLOWED), 'the model reads the refusal');
-  const answered = (await daemon.client.authority(seq)).find((e) => e.type === 'ask.answered');
+  const answered = (await authoritySince(daemon, seq)).find((e) => e.type === 'ask.answered');
   assert.ok(answered && answered.type === 'ask.answered');
   assert.equal(answered.option, 'no');
   assert.equal(answered.allow, false);
@@ -304,13 +299,13 @@ test('a folder outside the roots is asked about as a folder, and a denial refuse
 
 test('allow for this session grants the folder to that conversation only, until it is deleted', async () => {
   const { folder, file } = await folderWith(daemon, 'session', 'session text');
-  const seq = await lastSeq();
+  const seq = await authorityMark(daemon);
   const session = await startTurn(daemon, model, APP, [
     { name: 'read', arguments: { root: 'workspace', path: file } },
   ]);
   const ask = await openAsk(daemon, (a) => a.session === session);
   await daemon.client.asks.answer(ask.id, { allow: true, option: 'session' });
-  const entries = await finished(daemon, session);
+  const entries = await turnsDone(daemon, session);
 
   const grants = await daemon.client.grants.list();
   assert.equal(grants.length, 1);
@@ -330,7 +325,7 @@ test('allow for this session grants the folder to that conversation only, until 
   assert.equal(call.decisions[0]!.decidedBy, 'person');
   assert.deepEqual(call.decisions[0]!.grant, grant);
   assert.equal(call.result.outcome, 'completed');
-  const acts = await daemon.client.authority(seq);
+  const acts = await authoritySince(daemon, seq);
   const added = acts.filter((e) => e.type === 'grant.added');
   assert.equal(added.length, 1);
   assert.deepEqual(added[0]!.type === 'grant.added' && added[0]!.grant, grant);
@@ -344,7 +339,7 @@ test('allow for this session grants the folder to that conversation only, until 
   await nextTurn(daemon, model, session, [
     { name: 'read', arguments: { root: 'workspace', path: file } },
   ]);
-  const second = await finished(daemon, session, 2);
+  const second = await turnsDone(daemon, session, 2);
   assert.equal(ofType(second, 'ask.opened').length, 1, 'the same conversation does not ask again');
   const again = calls(second)[1]!;
   assert.deepEqual(again.decisions, [], 'a read inside a granted folder is silent');
@@ -387,7 +382,7 @@ test('always read and write grants the folder for good, and the next write is de
   });
   assert.deepEqual(ask.options, rootOptions(folder, 'fs.write'));
   await daemon.client.asks.answer(ask.id, { allow: true, option: 'always' });
-  const entries = await finished(daemon, session);
+  const entries = await turnsDone(daemon, session);
   const grant = (await daemon.client.grants.list()).find((g) => g.subject === folder);
   assert.ok(grant);
   assert.deepEqual(grant, {
@@ -433,7 +428,7 @@ async function readOnlyRoot(
     app: APP,
     message: { parts: [{ kind: 'text', text: 'Hello.' }] },
   });
-  await finished(daemon, created.id);
+  await turnsDone(daemon, created.id);
   const attached = await daemon.client.sessions.attachRoot(created.id, folder, 'read');
   const root = attached.roots.find((r) => r.path === folder);
   assert.ok(root, 'the folder is a root of the session');
@@ -468,7 +463,7 @@ test('a write into a read-only root raises a tool card, and allow once writes th
     ],
   );
   await daemon.client.asks.answer(ask.id, { allow: true, option: 'once' });
-  const entries = await finished(daemon, session, 2);
+  const entries = await turnsDone(daemon, session, 2);
   const call = calls(entries).at(-1)!;
   assert.equal(call.decisions[0]!.decidedBy, 'person');
   assert.equal(call.decisions[0]!.grant, undefined);
@@ -509,11 +504,11 @@ async function lastingAnswers(session: string, folder: string, handle: string): 
     },
   ]);
   await daemon.client.asks.answer(ask.id, { allow: true, option: 'always' });
-  await finished(daemon, session, 2);
+  await turnsDone(daemon, session, 2);
   await nextTurn(daemon, model, session, [
     { name: 'write', arguments: { root: handle, path: 'two.txt', content: 'two' } },
   ]);
-  const entries = await finished(daemon, session, 3);
+  const entries = await turnsDone(daemon, session, 3);
   assert.equal(ofType(entries, 'ask.opened').length, 1, 'the second file does not ask');
   const two = calls(entries).at(-1)!;
   assert.equal(two.decisions[0]!.decidedBy, 'grant');
@@ -529,7 +524,7 @@ test('a card still open when the turn is interrupted closes, and the call is ref
   assert.deepEqual(await daemon.client.sessions.post(session, { type: 'user.interrupt' }), {
     interrupted: true,
   });
-  const entries = await finished(daemon, session);
+  const entries = await turnsDone(daemon, session);
   const closed = ofType(entries, 'ask.closed');
   assert.equal(closed.length, 1);
   assert.equal(closed[0]!.ask, ask.id);
@@ -563,13 +558,13 @@ test('a card still open when the turn is interrupted closes, and the call is ref
 
 test('a grant added while a card is open covers the card, and the call runs', async () => {
   const { folder, file } = await folderWith(daemon, 'covered', 'covered text');
-  const seq = await lastSeq();
+  const seq = await authorityMark(daemon);
   const session = await startTurn(daemon, model, APP, [
     { name: 'read', arguments: { root: 'workspace', path: file } },
   ]);
   const ask = await openAsk(daemon, (a) => a.session === session);
   const grant = await daemon.client.grants.add({ principal, right: 'fs.read', subject: folder });
-  const entries = await finished(daemon, session);
+  const entries = await turnsDone(daemon, session);
   const closed = ofType(entries, 'ask.closed');
   assert.equal(closed.length, 1);
   assert.equal(closed[0]!.ask, ask.id);
@@ -586,7 +581,7 @@ test('a grant added while a card is open covers the card, and the call runs', as
     (await daemon.client.asks.list()).filter((a) => a.id === ask.id),
     [],
   );
-  const acts = await daemon.client.authority(seq);
+  const acts = await authoritySince(daemon, seq);
   assert.equal(acts.filter((e) => e.type === 'grant.added').length, 1);
   assert.equal(acts.filter((e) => e.type === 'ask.answered').length, 0, 'nobody answered it');
   await daemon.client.grants.revoke(grant);
@@ -640,7 +635,7 @@ test('a bad answer is refused and leaves the card open', async () => {
     'not-found',
     'no open ask with this id and option',
   );
-  const entries = await finished(daemon, session);
+  const entries = await turnsDone(daemon, session);
   assert.equal(ofType(entries, 'ask.closed').length, 1, 'the first answer wins');
   assert.equal(onlyCall(entries).result.outcome, 'failed');
 });
@@ -693,7 +688,7 @@ test('a fenced write outside the roots raises a sandbox.violation card, and a de
     },
   ]);
   await daemon.client.asks.answer(ask.id, { allow: false });
-  const entries = await finished(daemon, session);
+  const entries = await turnsDone(daemon, session);
   const call = onlyCall(entries);
   assert.deepEqual(
     call.decisions.map((d) => [d.decision, d.decidedBy, d.reason]),
@@ -721,7 +716,7 @@ test('a command runs once: always on its sandbox.violation card grants the folde
   const ask = await openAsk(daemon, (a) => a.session === session, 60_000);
   assert.equal(ask.kind, 'sandbox.violation');
   await daemon.client.asks.answer(ask.id, { allow: true, option: 'always' });
-  const entries = await finished(daemon, session);
+  const entries = await turnsDone(daemon, session);
   const grant = (await daemon.client.grants.list()).find((g) => g.subject === folder) as
     Grant | undefined;
   assert.ok(grant);

@@ -9,28 +9,26 @@
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
 import { chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
-import { hearthpBundle, repo } from '../../lib/repo.ts';
 import {
   calls,
-  finished,
   folderWith,
-  ofType,
   onlyCall,
   openAsk,
-  refused,
   runTurn,
   startTurn,
   textOf,
   utilityDown,
 } from '../../lib/consent.ts';
-import type { AuthorityEntry, Grant, PlatformEvent } from '../../../packages/contract/src/index.ts';
+import { ofType, refused, turnsDone } from '../../lib/sessions.ts';
+import { authorityMark, authoritySince } from '../../lib/attach.ts';
+import { runCli } from '../../lib/cli.ts';
+import type { Grant, PlatformEvent } from '../../../packages/contract/src/index.ts';
 
 let daemon: Daemon;
 let model: ScriptedModel;
@@ -46,14 +44,6 @@ after(async () => {
 });
 
 const surface = () => ({ kind: 'surface' as const, id: daemon.surfaceId });
-
-async function lastSeq(): Promise<number> {
-  return (await daemon.client.authority()).at(-1)?.seq ?? 0;
-}
-
-async function authoritySince(seq: number): Promise<AuthorityEntry[]> {
-  return daemon.client.authority(seq);
-}
 
 async function levelsFile(): Promise<unknown> {
   return JSON.parse(await readFile(join(daemon.dataRoot, 'levels.json'), 'utf8'));
@@ -73,7 +63,7 @@ test('every app starts at Supervised, and Auto is available on the chat card', a
 });
 
 test('the global level moves between the three levels and is kept in levels.json', async () => {
-  const seq = await lastSeq();
+  const seq = await authorityMark(daemon);
   const events = await daemon.collectEvents(async () => {
     assert.deepEqual(await daemon.client.levels.set(undefined, 'auto'), {
       global: 'auto',
@@ -93,7 +83,7 @@ test('the global level moves between the three levels and is kept in levels.json
   assert.deepEqual(await levelsFile(), { global: 'manual', apps: {} });
   assert.deepEqual(await daemon.client.levels.get(), { global: 'manual', apps: {} });
   assert.equal(levelEvents(events).length, 3, 'one level.changed per change');
-  const acts = (await authoritySince(seq)).filter((e) => e.type === 'level.set');
+  const acts = (await authoritySince(daemon, seq)).filter((e) => e.type === 'level.set');
   assert.deepEqual(
     acts.map((e) => ({ by: e.by, type: e.type, level: e.type === 'level.set' && e.level })),
     [
@@ -113,7 +103,7 @@ test('the global level moves between the three levels and is kept in levels.json
 });
 
 test('an app sets its own level over the global one, and clearing it follows the global again', async () => {
-  const seq = await lastSeq();
+  const seq = await authorityMark(daemon);
   assert.deepEqual(await daemon.client.levels.set('alpha', 'skip'), {
     global: 'manual',
     apps: { alpha: 'skip' },
@@ -136,7 +126,7 @@ test('an app sets its own level over the global one, and clearing it follows the
   });
   assert.deepEqual(await daemon.client.levels.set('beta', null), { global: 'manual', apps: {} });
   assert.deepEqual(await levelsFile(), { global: 'manual', apps: {} });
-  const acts = (await authoritySince(seq)).filter((e) => e.type === 'level.set');
+  const acts = (await authoritySince(daemon, seq)).filter((e) => e.type === 'level.set');
   assert.deepEqual(
     acts.map((e) => (e.type === 'level.set' ? { app: e.app, level: e.level, label: e.label } : e)),
     [
@@ -158,7 +148,7 @@ test('the level route refuses what is not a level, the global Bypass, and apps w
     description: 'A plugin with no agent.',
   });
   await linkApp(daemon, plugin);
-  const seq = await lastSeq();
+  const seq = await authorityMark(daemon);
   const put = (body: unknown) => daemon.raw('PUT', '/levels', body);
   const cases: [unknown, number, string, string][] = [
     [{ level: 'yolo' }, 400, 'invalid', 'level is manual, auto, skip, bypass, or null for an app'],
@@ -201,7 +191,7 @@ test('the level route refuses what is not a level, the global Bypass, and apps w
   assert.deepEqual(await daemon.client.levels.get(), { global: 'manual', apps: {} });
   assert.deepEqual(await levelsFile(), { global: 'manual', apps: {} });
   assert.deepEqual(
-    (await authoritySince(seq)).filter((e) => e.type === 'level.set'),
+    (await authoritySince(daemon, seq)).filter((e) => e.type === 'level.set'),
     [],
     'a refused change logs nothing',
   );
@@ -239,32 +229,8 @@ test('Auto is unavailable, with the reason, while no model resolves for the util
   assert.deepEqual(await daemon.client.levels.get(), { global: 'manual', apps: {} });
 });
 
-/** Runs the CLI against this daemon's data root. */
-function cli(args: string[]): Promise<{ code: number | null; stdout: string; stderr: string }> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ['--no-warnings', hearthpBundle, ...args], {
-      cwd: repo,
-      env: { ...process.env, HEARTHSCALE_DATA_ROOT: daemon.dataRoot },
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true,
-    });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.on('data', (c: Buffer) => (stdout += c.toString('utf8')));
-    child.stderr.on('data', (c: Buffer) => (stderr += c.toString('utf8')));
-    const timer = setTimeout(() => {
-      child.kill();
-      reject(new Error(`the CLI did not end in 60 s: ${stdout}${stderr}`));
-    }, 60_000);
-    child.once('exit', (code) => {
-      clearTimeout(timer);
-      resolve({ code, stdout, stderr });
-    });
-  });
-}
-
 test('the CLI prints the warning and changes nothing for Bypass all permissions without --confirm', async () => {
-  const warned = await cli(['level', 'alpha', 'bypass']);
+  const warned = await runCli(['level', 'alpha', 'bypass'], { dataRoot: daemon.dataRoot });
   assert.equal(warned.code, 1, warned.stderr);
   const lines = warned.stdout.replace(/\r\n/g, '\n');
   assert.ok(lines.startsWith('Bypass all permissions for Test alpha?\n\n'), lines);
@@ -277,7 +243,9 @@ test('the CLI prints the warning and changes nothing for Bypass all permissions 
   assert.ok(lines.trimEnd().endsWith('Run it again with --confirm to set it.'), lines);
   assert.deepEqual(await daemon.client.levels.get(), { global: 'manual', apps: {} });
 
-  const confirmed = await cli(['level', 'alpha', 'bypass', '--confirm']);
+  const confirmed = await runCli(['level', 'alpha', 'bypass', '--confirm'], {
+    dataRoot: daemon.dataRoot,
+  });
   assert.equal(confirmed.code, 0, confirmed.stderr);
   assert.equal(confirmed.stdout.trim(), 'alpha: Bypass all permissions');
   assert.deepEqual(await daemon.client.levels.get(), {
@@ -285,7 +253,7 @@ test('the CLI prints the warning and changes nothing for Bypass all permissions 
     apps: { alpha: 'bypass' },
   });
 
-  const cleared = await cli(['level', 'alpha', 'global']);
+  const cleared = await runCli(['level', 'alpha', 'global'], { dataRoot: daemon.dataRoot });
   assert.equal(cleared.code, 0, cleared.stderr);
   assert.equal(cleared.stdout.trim(), 'alpha: Supervised (the global level)');
   assert.deepEqual(await daemon.client.levels.get(), { global: 'manual', apps: {} });
@@ -293,7 +261,7 @@ test('the CLI prints the warning and changes nothing for Bypass all permissions 
 
 test('a grant is added, listed, kept in grants.json, logged and revoked', async () => {
   const { folder } = await folderWith(daemon, 'granted', 'granted text');
-  const seq = await lastSeq();
+  const seq = await authorityMark(daemon);
   let added: Grant | undefined;
   const events = await daemon.collectEvents(async () => {
     added = await daemon.client.grants.add({
@@ -332,7 +300,7 @@ test('a grant is added, listed, kept in grants.json, logged and revoked', async 
   assert.equal((again.body as Grant).label, 'Alpha reads the granted folder');
   assert.deepEqual(await daemon.client.grants.list(), [added], 'an identical grant is kept once');
 
-  const acts = await authoritySince(seq);
+  const acts = await authoritySince(daemon, seq);
   assert.deepEqual(
     acts.filter((e) => e.type === 'grant.added'),
     [{ ...acts.find((e) => e.type === 'grant.added')!, by: surface(), grant: added }],
@@ -349,7 +317,7 @@ test('a grant is added, listed, kept in grants.json, logged and revoked', async 
   assert.ok(revokedEvents.some((e) => e.type === 'grant.changed'));
   assert.deepEqual(await daemon.client.grants.list(), []);
   assert.deepEqual(await grantsFile(), []);
-  const revokes = (await authoritySince(seq)).filter((e) => e.type === 'grant.revoked');
+  const revokes = (await authoritySince(daemon, seq)).filter((e) => e.type === 'grant.revoked');
   assert.equal(revokes.length, 1);
   assert.deepEqual(revokes[0]!.by, surface());
   assert.deepEqual(revokes[0]!.type === 'grant.revoked' && revokes[0]!.grant, added);
@@ -505,7 +473,7 @@ test('a grant lets the next read run without a card, and revoking it brings the 
   assert.equal(ask.kind, 'root');
   assert.equal(ask.facts.path, file);
   await daemon.client.asks.answer(ask.id, { allow: false });
-  const entries = await finished(daemon, session);
+  const entries = await turnsDone(daemon, session);
   const denied = onlyCall(entries);
   assert.equal(denied.result.outcome, 'failed');
   assert.equal(textOf(denied.result.content), 'The person did not allow this call.');
@@ -566,19 +534,19 @@ test('apps.revoke drops every grant of one app, session grants too, and leaves t
   ]);
   const ask = await openAsk(daemon, (a) => a.session === session);
   await daemon.client.asks.answer(ask.id, { allow: true, option: 'session' });
-  await finished(daemon, session);
+  await turnsDone(daemon, session);
   const alphaSession = (await daemon.client.grants.list()).find(
     (g) => g.session === session && g.subject === three.folder,
   );
   assert.ok(alphaSession, 'the session answer minted a session grant');
   assert.equal(alphaSession.principal.kind === 'app' && alphaSession.principal.id, 'alpha');
 
-  const seq = await lastSeq();
+  const seq = await authorityMark(daemon);
   const events = await daemon.collectEvents(() => daemon.client.apps.revoke('alpha'));
   assert.deepEqual(await daemon.client.grants.list(), [betaRead]);
   assert.deepEqual(await grantsFile(), [betaRead]);
   assert.ok(events.some((e) => e.type === 'grant.changed'));
-  const acts = await authoritySince(seq);
+  const acts = await authoritySince(daemon, seq);
   const revoked = acts.filter((e) => e.type === 'grant.revoked');
   assert.deepEqual(
     revoked.map((e) => e.type === 'grant.revoked' && e.grant),
@@ -598,7 +566,7 @@ test('apps.revoke drops every grant of one app, session grants too, and leaves t
   assert.equal(card.kind, 'root');
   assert.equal(card.facts.path, one.file);
   await daemon.client.asks.answer(card.id, { allow: false });
-  await finished(daemon, again);
+  await turnsDone(daemon, again);
 
   const betaStill = await runTurn(daemon, model, 'beta', [
     { name: 'read', arguments: { root: 'workspace', path: one.file } },

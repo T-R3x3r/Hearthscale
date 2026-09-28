@@ -5,18 +5,11 @@
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startDaemon, type Daemon } from '../../lib/daemon.ts';
+import { addScriptedProvider, startDaemon, type Daemon } from '../../lib/daemon.ts';
 import { ScriptedModel } from '../../lib/model.ts';
 import { chatApp } from '../../lib/fixtures.ts';
-import {
-  finished,
-  folderWith,
-  ofType,
-  onlyCall,
-  openAsk,
-  startTurn,
-  textOf,
-} from '../../lib/consent.ts';
+import { folderWith, onlyCall, openAsk, startTurn, textOf } from '../../lib/consent.ts';
+import { ofType, turnsDone } from '../../lib/sessions.ts';
 
 let model: ScriptedModel;
 let daemon: Daemon | undefined;
@@ -24,23 +17,7 @@ let daemon: Daemon | undefined;
 before(async () => {
   model = await new ScriptedModel().start();
   daemon = await startDaemon();
-  const provider = await daemon.client.providers.create({
-    kind: 'openai-compatible',
-    label: 'Scripted',
-    baseUrl: model.url,
-    tools: true,
-    contextTokens: 32_768,
-  });
-  const end = Date.now() + 30_000;
-  let card: string | undefined;
-  while (!card && Date.now() < end) {
-    card = (await daemon.client.models.list()).cards.find(
-      (c) => c.provider === provider.id && c.state !== 'unavailable',
-    )?.id;
-    if (!card) await new Promise((r) => setTimeout(r, 200));
-  }
-  assert.ok(card, 'the scripted provider lists its model');
-  await daemon.client.models.setRole('chat', card);
+  await addScriptedProvider(daemon, model, 'chat');
   await chatApp(daemon, 'restart-app', { tools: ['read'], roots: ['workspace'] });
 });
 
@@ -67,7 +44,7 @@ test('an open card survives a restart under its id, and its answer runs the call
   assert.equal((await second.client.sessions.get(session)).status, 'requires_action');
 
   await second.client.asks.answer(ask.id, { allow: true, option: 'once' });
-  const entries = await finished(second, session);
+  const entries = await turnsDone(second, session);
   assert.equal(ofType(entries, 'ask.opened').length, 1, 'no second card');
   const closed = ofType(entries, 'ask.closed');
   assert.equal(closed.length, 1);

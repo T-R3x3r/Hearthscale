@@ -2,13 +2,13 @@
  * The attachment layer as a client meets it: the bootstrap token read from
  * the OS keychain, attachments registered by hand, a raw event stream read
  * frame by frame exactly as the daemon sends it, requests with a Host
- * header of the test's choosing, and the files a data root holds.
+ * header of the test's choosing, the authority log read to its end, and
+ * the files a data root holds.
  */
 import { request } from 'node:http';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { requireFrom } from './repo.ts';
-import { platformService } from './daemon.ts';
+import { keyring, platformService, type Daemon } from './daemon.ts';
 import { connect, sseFrames, type Client } from '../../packages/client/src/index.ts';
 import type {
   AuthorityEntry,
@@ -16,10 +16,6 @@ import type {
   PlatformEvent,
   SurfaceAttachment,
 } from '../../packages/contract/src/index.ts';
-
-const keyring = requireFrom('apps/hearthp')('@napi-rs/keyring') as {
-  Entry: new (service: string, account: string) => { getPassword(): string | null };
-};
 
 /** The bootstrap token the keychain holds for a data root. */
 export function bootstrapOf(dataRoot: string): string {
@@ -134,25 +130,6 @@ export async function openStream(
   };
 }
 
-/** Waits until a condition holds, failing with what was last seen. */
-export async function until<T>(
-  read: () => Promise<T> | T,
-  holds: (value: T) => boolean,
-  what: string,
-  ms = 30_000,
-): Promise<T> {
-  const end = Date.now() + ms;
-  let last: T;
-  for (;;) {
-    last = await read();
-    if (holds(last)) return last;
-    if (Date.now() > end) {
-      throw new Error(`${what} did not happen in ${ms} ms; last seen: ${JSON.stringify(last)}`);
-    }
-    await new Promise((r) => setTimeout(r, 100));
-  }
-}
-
 export interface HostAnswer {
   status: number;
   headers: Record<string, string | string[] | undefined>;
@@ -189,6 +166,23 @@ export function withHost(
     req.on('error', reject);
     req.end();
   });
+}
+
+/** Every authority entry after a seq, read page by page to the end. */
+export async function authoritySince(daemon: Daemon, seq: number): Promise<AuthorityEntry[]> {
+  const out: AuthorityEntry[] = [];
+  let cursor = seq;
+  for (;;) {
+    const page = await daemon.client.authority(cursor);
+    out.push(...page);
+    if (page.length < 500) return out;
+    cursor = page.at(-1)!.seq;
+  }
+}
+
+/** The seq of the newest authority entry, or 0 when the log is empty. */
+export async function authorityMark(daemon: Daemon): Promise<number> {
+  return (await authoritySince(daemon, 0)).at(-1)?.seq ?? 0;
 }
 
 /** `<data>/authority.jsonl`, line by line. */

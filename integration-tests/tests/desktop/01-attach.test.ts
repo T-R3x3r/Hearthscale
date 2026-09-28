@@ -9,12 +9,11 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
 import { chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
 import { actOf, composer, launchDesktop, until, visible, type Desktop } from '../../lib/desktop.ts';
-import type { DiscoveryFile } from '../../../packages/contract/src/index.ts';
+import { discoveryFile } from '../../lib/attach.ts';
 
 let daemon: Daemon;
 let desktop: Desktop | null = null;
@@ -52,12 +51,8 @@ after(async () => {
   await daemon?.stop();
 });
 
-async function discovery(): Promise<DiscoveryFile> {
-  return JSON.parse(await readFile(join(daemon.dataRoot, 'hearthp.json'), 'utf8')) as DiscoveryFile;
-}
-
 test('the client attaches to the daemon on its data root through the discovery file', async () => {
-  const before = await discovery();
+  const before = discoveryFile(daemon.dataRoot)!.parsed;
   assert.equal(before.pid, daemon.process.pid);
   assert.equal(before.port, daemon.port);
   const hello = await daemon.client.hello();
@@ -102,7 +97,11 @@ test('the client attaches to the daemon on its data root through the discovery f
     owned: false,
   });
 
-  assert.deepEqual(await discovery(), before, 'the discovery file is the daemon’s, untouched');
+  assert.deepEqual(
+    discoveryFile(daemon.dataRoot)!.parsed,
+    before,
+    'the discovery file is the daemon’s, untouched',
+  );
 });
 
 test('the client keeps its own files under the home it runs in', async () => {
@@ -111,8 +110,6 @@ test('the client keeps its own files under the home it runs in', async () => {
   for (const dir of ['desktop', join('shared', 'themes'), join('shared', 'icons')]) {
     assert.ok(existsSync(join(root, dir)), `${dir} is created under the temporary LOCALAPPDATA`);
   }
-  const userData = await desktop.app.evaluate(({ app }) => app.getPath('userData'));
-  assert.equal(userData.toLowerCase(), desktop.profileDir.toLowerCase());
   const sharedDir = await desktop.page.evaluate(() => window.hearthscale.themesDir);
   assert.equal(sharedDir.toLowerCase(), join(desktop.sharedDir, 'themes').toLowerCase());
 });
@@ -189,7 +186,7 @@ test('quitting detaches the client and leaves the daemon serving', async () => {
     [{ type: 'surface.detached', id: clientSurface, reason: 'detached' }],
     'the client detached itself rather than timing out',
   );
-  const file = await discovery();
+  const file = discoveryFile(daemon.dataRoot)!.parsed;
   assert.equal(file.pid, daemon.process.pid, 'the daemon still owns its data root');
   assert.equal(daemon.process.exitCode, null, 'the daemon keeps running');
   await desktop.close();

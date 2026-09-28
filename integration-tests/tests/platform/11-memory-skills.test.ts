@@ -24,15 +24,14 @@ import {
   fencedBlocks,
   isRefusal,
   lastUser,
-  ofType,
   realmToken,
-  refused,
   resultText,
   runTurn,
   startSession,
   systemOf,
-  until,
 } from '../../lib/workspace.ts';
+import { ofType, refused } from '../../lib/sessions.ts';
+import { until } from '../../lib/extensions.ts';
 
 let daemon: Daemon;
 let model: ScriptedModel;

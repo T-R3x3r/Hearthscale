@@ -16,11 +16,12 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
-import { platformService, startDaemon, type Daemon } from '../../lib/daemon.ts';
+import { startDaemon, type Daemon } from '../../lib/daemon.ts';
 import { chatApp } from '../../lib/fixtures.ts';
 import { closedPort, FakeProvider } from '../../lib/providers.ts';
-import { requireFrom } from '../../lib/repo.ts';
-import { ClientError, connect, type Client } from '../../../packages/client/src/index.ts';
+import { keychainValue } from '../../lib/extensions.ts';
+import { refused } from '../../lib/sessions.ts';
+import { connect, type Client } from '../../../packages/client/src/index.ts';
 import type {
   CompletionDelta,
   CompletionRequest,
@@ -30,10 +31,6 @@ import type {
   PlatformEvent,
   ProviderSummary,
 } from '../../../packages/contract/src/index.ts';
-
-const keyring = requireFrom('apps/hearthp')('@napi-rs/keyring') as {
-  Entry: new (service: string, account: string) => { getPassword(): string | null };
-};
 
 const KINDS = ['chat', 'embedding', 'image', 'music', 'speech', 'transcription'] as const;
 const NOTHING = (kind: string) => `No ${kind} model is set and none is available on this computer.`;
@@ -65,25 +62,6 @@ async function until<T>(
     if (Date.now() > end) throw new Error(`timed out after ${ms} ms waiting for ${what()}`);
     await sleep(100);
   }
-}
-
-async function refusal(
-  call: Promise<unknown>,
-  status: number,
-  code: string,
-  message?: string,
-): Promise<void> {
-  await assert.rejects(call, (e: unknown) => {
-    assert.ok(e instanceof ClientError, `a refusal, not ${String(e)}`);
-    assert.equal(e.status, status, e.message);
-    assert.equal(e.code, code, e.message);
-    if (message !== undefined) assert.equal(e.message, message);
-    return true;
-  });
-}
-
-function secret(daemon: Daemon, account: string): string | null {
-  return new keyring.Entry(platformService(daemon.dataRoot), account).getPassword();
 }
 
 interface ProvidersFile {
@@ -224,7 +202,7 @@ describe('providers', () => {
       baseUrl: 'http://127.0.0.1:7283',
     });
     assert.deepEqual(await cardsOf(daemon, 'hearthd'), []);
-    await refusal(
+    await refused(
       daemon.client.providers.remove('hearthd'),
       400,
       'invalid',
@@ -347,7 +325,7 @@ describe('providers', () => {
         vision: false,
       },
     );
-    assert.equal(secret(daemon, 'provider:local-fake'), null);
+    assert.equal(keychainValue(daemon, 'provider:local-fake'), null);
   });
 
   test('a key goes to the keychain, rides on every request, and never comes back through the API', async () => {
@@ -366,7 +344,7 @@ describe('providers', () => {
     assert.equal((made.body as ProviderSummary).status, 'ready');
     assert.ok(!made.text.includes(KEY), 'the answer never carries the key');
     assert.equal(keyed.to('/v1/models')[0]!.headers.authorization, `Bearer ${KEY}`);
-    assert.equal(secret(daemon, 'provider:keyed-cloud'), KEY);
+    assert.equal(keychainValue(daemon, 'provider:keyed-cloud'), KEY);
     const fileText = await readFile(join(daemon.dataRoot, 'providers.json'), 'utf8');
     assert.ok(!fileText.includes(KEY), 'the file never holds the key');
     assert.equal(
@@ -394,22 +372,22 @@ describe('providers', () => {
     const ROTATED = 'sk-hs-second-0b1c2d33';
     const rotated = await daemon.client.providers.update('keyed-cloud', { key: ROTATED });
     assert.equal(rotated.hasKey, true);
-    assert.equal(secret(daemon, 'provider:keyed-cloud'), ROTATED);
+    assert.equal(keychainValue(daemon, 'provider:keyed-cloud'), ROTATED);
     assert.equal(keyed.to('/v1/models').at(-1)!.headers.authorization, `Bearer ${ROTATED}`);
 
     const cleared = await daemon.client.providers.update('keyed-cloud', { key: '' });
     assert.equal(cleared.hasKey, false);
     assert.equal(
-      secret(daemon, 'provider:keyed-cloud'),
+      keychainValue(daemon, 'provider:keyed-cloud'),
       null,
       'an empty key deletes the stored one',
     );
     assert.equal(keyed.to('/v1/models').at(-1)!.headers.authorization, undefined);
 
     await daemon.client.providers.update('keyed-cloud', { key: KEY });
-    assert.equal(secret(daemon, 'provider:keyed-cloud'), KEY);
+    assert.equal(keychainValue(daemon, 'provider:keyed-cloud'), KEY);
     await daemon.client.providers.remove('keyed-cloud');
-    assert.equal(secret(daemon, 'provider:keyed-cloud'), null, 'the key goes with its row');
+    assert.equal(keychainValue(daemon, 'provider:keyed-cloud'), null, 'the key goes with its row');
   });
 
   test('a provider write that is malformed is refused in words and leaves nothing behind', async () => {
@@ -442,25 +420,25 @@ describe('providers', () => {
       assert.equal(answer.status, 400, JSON.stringify(body));
       assert.deepEqual(answer.body, { error: 'invalid', message });
     }
-    await refusal(
+    await refused(
       daemon.client.providers.update('local-fake', { baseUrl: 'local-fake' }),
       400,
       'invalid',
       'a base URL starts with http:// or https://',
     );
-    await refusal(
+    await refused(
       daemon.client.providers.update('nope', { label: 'x' }),
       400,
       'invalid',
       'no provider "nope" on this computer',
     );
-    await refusal(
+    await refused(
       daemon.client.providers.remove('nope'),
       400,
       'invalid',
       'no provider "nope" on this computer',
     );
-    await refusal(daemon.client.providers.check('nope'), 404, 'not-found', 'no provider "nope"');
+    await refused(daemon.client.providers.check('nope'), 404, 'not-found', 'no provider "nope"');
     assert.equal(await readFile(join(daemon.dataRoot, 'providers.json'), 'utf8'), before);
     assert.deepEqual(
       (await daemon.client.providers.list()).map((p) => p.id),
@@ -649,7 +627,7 @@ describe('providers', () => {
       file.providers.some((p) => p.id === 'ollama'),
       false,
     );
-    await refusal(
+    await refused(
       daemon.client.providers.remove('ollama'),
       400,
       'invalid',
@@ -704,8 +682,8 @@ describe('providers', () => {
     );
     assert.deepEqual(file.roles, models.roles);
     assert.deepEqual(file.apps, models.apps);
-    assert.equal(secret(daemon, 'provider:doomed'), null);
-    await refusal(
+    assert.equal(keychainValue(daemon, 'provider:doomed'), null);
+    await refused(
       daemon.client.providers.remove('doomed'),
       400,
       'invalid',
@@ -789,25 +767,25 @@ describe('the catalogue, roles and app cards', () => {
     assert.deepEqual(models.effective.embedding, { card: 'ollama/embed-b:latest', source: 'role' });
     assert.deepEqual((await providersFile(daemon)).roles, models.roles);
 
-    await refusal(
+    await refused(
       daemon.client.models.setRole('embedding', 'local-fake/model-a'),
       400,
       'invalid',
       '"local-fake/model-a" answers as chat, and the embedding role needs embedding',
     );
-    await refusal(
+    await refused(
       daemon.client.models.setRole('utility', 'ollama/embed-a:latest'),
       400,
       'invalid',
       '"ollama/embed-a:latest" answers as embedding, and the utility role needs chat',
     );
-    await refusal(
+    await refused(
       daemon.client.models.setRole('image', 'nope/x'),
       400,
       'invalid',
       'no model "nope/x" in the catalogue',
     );
-    await refusal(
+    await refused(
       daemon.client.models.setRole('bogus' as ModelKind, 'local-fake/model-a'),
       400,
       'invalid',
@@ -849,19 +827,19 @@ describe('the catalogue, roles and app cards', () => {
     assert.deepEqual((await providersFile(daemon)).apps, {
       'pick-app': { chat: 'local-fake/model-b' },
     });
-    await refusal(
+    await refused(
       daemon.client.models.setAppCard('pick-app', 'utility' as ModelKind, 'local-fake/model-a'),
       400,
       'invalid',
       'no kind "utility"',
     );
-    await refusal(
+    await refused(
       daemon.client.models.setAppCard('pick-app', 'image', 'ollama/embed-a:latest'),
       400,
       'invalid',
       '"ollama/embed-a:latest" answers as embedding, and pick-app\'s image card needs image',
     );
-    await refusal(
+    await refused(
       daemon.client.models.setAppCard('pick-app', 'chat', 'nope/x'),
       400,
       'invalid',
@@ -1334,7 +1312,7 @@ describe('jobs', () => {
       (await daemon.raw('GET', `/assets/${done.result![0]}`, undefined, other)).status,
       404,
     );
-    await refusal(
+    await refused(
       daemon.client.jobs.submit({
         kind: 'embedding',
         input: { texts: ['x'] },
@@ -1458,8 +1436,8 @@ describe('jobs', () => {
       assert.equal(answer.status, status, JSON.stringify(body));
       assert.deepEqual(answer.body, { error, message });
     }
-    await refusal(daemon.client.jobs.get('0000000000000000'), 404, 'not-found', 'no such job');
-    await refusal(daemon.client.jobs.cancel('0000000000000000'), 404, 'not-found', 'no such job');
+    await refused(daemon.client.jobs.get('0000000000000000'), 404, 'not-found', 'no such job');
+    await refused(daemon.client.jobs.cancel('0000000000000000'), 404, 'not-found', 'no such job');
   });
 
   test('a page submits jobs for its own app and reaches no other app’s job', async () => {
@@ -1479,8 +1457,8 @@ describe('jobs', () => {
     assert.equal(mine.app, 'pick-app', 'a page’s job is its own app’s, whatever it names');
     assert.equal((await ended(daemon, mine.id)).status, 'completed');
     assert.equal((await pageClient.jobs.get(mine.id)).id, mine.id);
-    await refusal(pageClient.jobs.get(theirs.id), 403, 'scope', 'a realm reaches its own app only');
-    await refusal(
+    await refused(pageClient.jobs.get(theirs.id), 403, 'scope', 'a realm reaches its own app only');
+    await refused(
       pageClient.jobs.cancel(theirs.id),
       403,
       'scope',
@@ -1515,13 +1493,13 @@ describe('this device’s Server while it does not run', () => {
     const none = await daemon.raw('POST', '/models/pull', {});
     assert.equal(none.status, 400);
     assert.deepEqual(none.body, { error: 'invalid', message: 'card is required' });
-    await refusal(
+    await refused(
       daemon.client.models.pull('local-fake/model-a'),
       403,
       'refused',
       'local-fake/model-a is served by Local Fake; its models are downloaded there',
     );
-    await refusal(
+    await refused(
       daemon.client.models.pull('ollama/qwen:7b'),
       403,
       'refused',

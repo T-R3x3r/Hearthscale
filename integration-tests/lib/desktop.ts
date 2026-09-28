@@ -17,12 +17,12 @@
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron, type ElectronApplication, type Locator, type Page } from 'playwright-core';
-import { assertBuilt, desktopDir, desktopMain, repo, requireFrom } from './repo.ts';
+import { assertBuilt, desktopDir, desktopMain, removeTree, repo, requireFrom } from './repo.ts';
 import { CLOSED_URL } from './daemon.ts';
 import type { AuthorityEntry } from '../../packages/contract/src/index.ts';
 
@@ -57,29 +57,22 @@ export const ENGINE_PORT = 7283;
 /** The Electron executable the desktop package installs. */
 const electronExe = requireFrom('apps/desktop')('electron') as unknown as string;
 
-let held: { server: Server | null; users: number } | null = null;
+let held: Server | null = null;
 
 /** Holds the engine's port with a listener that drops every connection.
  *  A port another program already holds is left to it: supervision then
  *  attaches to it or reports the conflict, and starts nothing either way. */
 async function holdEnginePort(): Promise<void> {
-  if (held) {
-    held.users += 1;
-    return;
-  }
   const server = createServer((socket) => socket.destroy());
   const bound = await new Promise<boolean>((done) => {
     server.once('error', () => done(false));
     server.listen(ENGINE_PORT, '127.0.0.1', () => done(true));
   });
-  held = { server: bound ? server : null, users: 1 };
+  held = bound ? server : null;
 }
 
 async function releaseEnginePort(): Promise<void> {
-  if (!held) return;
-  held.users -= 1;
-  if (held.users > 0) return;
-  const server = held.server;
+  const server = held;
   held = null;
   if (server) await new Promise<void>((done) => server.close(() => done()));
 }
@@ -117,17 +110,6 @@ export interface Desktop {
   quit(ms?: number): Promise<{ clean: boolean }>;
   /** Quits, then removes the temporary home unless `keepHome`. */
   close(options?: { keepHome?: boolean }): Promise<void>;
-}
-
-async function removeTree(path: string): Promise<void> {
-  for (let attempt = 0; attempt < 20; attempt++) {
-    try {
-      await rm(path, { recursive: true, force: true });
-      return;
-    } catch {
-      await new Promise((r) => setTimeout(r, 300));
-    }
-  }
 }
 
 const samePath = (a: string, b: string) => resolve(a).toLowerCase() === resolve(b).toLowerCase();
@@ -303,11 +285,6 @@ export async function launchDesktop(options: LaunchOptions): Promise<Desktop> {
     quit,
     close,
   };
-}
-
-/** Removes a temporary home a test kept across launches. */
-export async function removeHome(home: string): Promise<void> {
-  await removeTree(home);
 }
 
 /** Reads a JSON file of the client's own, or null when there is none. */

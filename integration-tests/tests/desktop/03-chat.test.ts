@@ -10,10 +10,11 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright-core';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
-import type { ChatRequest, ScriptedModel } from '../../lib/model.ts';
+import type { ScriptedModel } from '../../lib/model.ts';
 import { chatApp } from '../../lib/fixtures.ts';
 import { launchDesktop, sendMessage, until, visible, type Desktop } from '../../lib/desktop.ts';
-import type { Entry } from '../../../packages/contract/src/index.ts';
+import { textOf } from '../../lib/sessions.ts';
+import { contentText } from '../../lib/workspace.ts';
 
 let daemon: Daemon;
 let model: ScriptedModel;
@@ -32,15 +33,6 @@ after(async () => {
   await daemon?.stop();
 });
 
-/** The text of a user message in a chat request, its text parts joined. */
-function userText(message: ChatRequest['messages'][number]): string {
-  if (typeof message.content === 'string') return message.content;
-  return (message.content as { type: string; text?: string }[])
-    .filter((p) => p.type === 'text')
-    .map((p) => p.text ?? '')
-    .join('');
-}
-
 /** The newest user message carries the turn's own block after the
  *  person's words; this splits the two. */
 const TURN_BLOCK = /\n\n(<turn nonce="[0-9a-f]+">\n[\s\S]*\n<\/turn>)$/;
@@ -50,12 +42,6 @@ function splitTurn(text: string): { words: string; block: string | null } {
     ? { words: text.slice(0, found.index), block: found[1]! }
     : { words: text, block: null };
 }
-
-const textOf = (entry: Extract<Entry, { type: 'agent.message' }>) =>
-  entry.parts
-    .filter((p) => p.kind === 'text')
-    .map((p) => (p as { text: string }).text)
-    .join('');
 
 const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
 
@@ -107,7 +93,7 @@ test('the words typed in the composer reach the model exactly', async () => {
   const requests = model.turnRequests.slice(turnsBefore);
   assert.equal(requests.length, 1, 'one model request for one reply');
   const users = requests[0]!.messages.filter((m) => m.role === 'user');
-  const sent = splitTurn(userText(users.at(-1)!));
+  const sent = splitTurn(contentText(users.at(-1)!.content));
   assert.equal(sent.words, typed, 'the model got the typed words, unchanged');
   assert.match(
     sent.block ?? '',
@@ -166,7 +152,7 @@ test('the reply streams in word for word and stands whole after the turn', async
   assert.deepEqual(
     history.map((m) => [
       m.role,
-      m.role === 'user' ? splitTurn(userText(m)).words : collapse(String(m.content)),
+      m.role === 'user' ? splitTurn(contentText(m.content)).words : collapse(String(m.content)),
     ]),
     [
       ['user', 'Plan three dinners with rice, spinach and lemons.'],

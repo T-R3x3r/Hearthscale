@@ -1,17 +1,15 @@
 /**
  * Helpers for the consent tests: a turn whose model asks for tool calls,
  * the log entries one call left, the reviewer's requests and a scripted
- * verdict, the cards open on the daemon, and a refusal's status and code.
+ * verdict, and the cards open on the daemon.
  */
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Ask, Content, Entry } from '../../packages/contract/src/index.ts';
-import { ClientError } from '../../packages/client/src/transport.ts';
-import type { Daemon } from './daemon.ts';
+import { addScriptedProvider, type Daemon } from './daemon.ts';
 import { ScriptedModel, type ChatRequest, type Responder, type ToolCallReply } from './model.ts';
-
-export type EntryOf<T extends Entry['type']> = Extract<Entry, { type: T }>;
+import { ofType, turnsDone, type EntryOf } from './sessions.ts';
 
 /** The reviewer's structured output carries this schema name. */
 export const VERDICT = 'verdict';
@@ -71,14 +69,6 @@ export async function nextTurn(
   });
 }
 
-/** Waits until the session holds `count` finished turns. */
-export function finished(daemon: Daemon, session: string, count = 1): Promise<Entry[]> {
-  return daemon.waitFor(
-    session,
-    (entries) => entries.filter((e) => e.type === 'turn.finished').length >= count,
-  );
-}
-
 /** One turn of `app` that asks for `calls`, run to its end. */
 export async function runTurn(
   daemon: Daemon,
@@ -88,11 +78,7 @@ export async function runTurn(
   prompt?: string,
 ): Promise<{ session: string; entries: Entry[] }> {
   const session = await startTurn(daemon, model, app, calls, prompt);
-  return { session, entries: await finished(daemon, session) };
-}
-
-export function ofType<T extends Entry['type']>(entries: Entry[], type: T): EntryOf<T>[] {
-  return entries.filter((e): e is EntryOf<T> => e.type === type);
+  return { session, entries: await turnsDone(daemon, session) };
 }
 
 /** Everything the log holds about one call, in the order the calls were
@@ -170,25 +156,10 @@ export async function openAsk(
   throw new Error(`no matching card opened; open: ${JSON.stringify(seen.map((a) => a.kind))}`);
 }
 
-/** Asserts that a call to the daemon was refused with this status, code
- *  and, when given, message. */
-export async function refused(
-  promise: Promise<unknown>,
-  status: number,
-  code: string,
-  message?: string | RegExp,
-): Promise<ClientError> {
-  try {
-    await promise;
-  } catch (e) {
-    assert.ok(e instanceof ClientError, `a ClientError, not ${String(e)}`);
-    assert.equal(e.status, status, `status of: ${e.message}`);
-    assert.equal(e.code, code, `code of: ${e.message}`);
-    if (typeof message === 'string') assert.equal(e.message, message);
-    else if (message) assert.match(e.message, message);
-    return e;
-  }
-  assert.fail(`expected a ${status} ${code} refusal, but the call succeeded`);
+/** No card is open, and the log raised none. */
+export async function noCard(daemon: Daemon, entries: Entry[]): Promise<void> {
+  assert.deepEqual(ofType(entries, 'ask.opened'), [], 'no card');
+  assert.deepEqual(await daemon.client.asks.list(), []);
 }
 
 /** A second scripted provider on the utility role whose server is then
@@ -199,30 +170,19 @@ export async function utilityDown(daemon: Daemon): Promise<{
   restore(): Promise<void>;
 }> {
   const second = await new ScriptedModel().start();
-  const provider = await daemon.client.providers.create({
-    kind: 'openai-compatible',
-    label: 'Stopped utility',
-    baseUrl: second.url,
-    tools: true,
-    contextTokens: 32_768,
-  });
-  const end = Date.now() + 30_000;
-  let card: string | undefined;
-  while (!card && Date.now() < end) {
-    card = (await daemon.client.models.list()).cards.find(
-      (c) => c.provider === provider.id && c.state !== 'unavailable',
-    )?.id;
-    if (!card) await new Promise((r) => setTimeout(r, 200));
-  }
-  assert.ok(card, 'the second provider lists its model');
-  await daemon.client.models.setRole('utility', card);
+  const { provider, card } = await addScriptedProvider(
+    daemon,
+    second,
+    'utility',
+    'Stopped utility',
+  );
   await second.close();
-  await daemon.client.providers.check(provider.id);
+  await daemon.client.providers.check(provider);
   return {
     card,
     restore: async () => {
       await daemon.client.models.setRole('utility', null);
-      await daemon.client.providers.remove(provider.id);
+      await daemon.client.providers.remove(provider);
     },
   };
 }

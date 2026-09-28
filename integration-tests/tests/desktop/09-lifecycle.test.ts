@@ -11,20 +11,14 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Page } from 'playwright-core';
-import {
-  forgetSecrets,
-  platformService,
-  startDaemon,
-  startWithModel,
-  type Daemon,
-} from '../../lib/daemon.ts';
+import { forgetSecrets, startDaemon, startWithModel, type Daemon } from '../../lib/daemon.ts';
 import { ScriptedModel } from '../../lib/model.ts';
 import { chatApp } from '../../lib/fixtures.ts';
-import { requireFrom } from '../../lib/repo.ts';
+import { removeTree } from '../../lib/repo.ts';
 import {
   alive,
   composer,
@@ -34,11 +28,7 @@ import {
   visible,
   type Desktop,
 } from '../../lib/desktop.ts';
-import type { DiscoveryFile } from '../../../packages/contract/src/index.ts';
-
-const keyring = requireFrom('apps/hearthp')('@napi-rs/keyring') as {
-  Entry: new (service: string, account: string) => { getPassword(): string | null };
-};
+import { bootstrapOf, discoveryFile } from '../../lib/attach.ts';
 
 let first: Daemon;
 let second: Daemon | null = null;
@@ -59,14 +49,6 @@ after(async () => {
   if (first.process.exitCode === null) await first.stop();
 });
 
-async function readDiscovery(root: string): Promise<DiscoveryFile | null> {
-  try {
-    return JSON.parse(await readFile(join(root, 'hearthp.json'), 'utf8')) as DiscoveryFile;
-  } catch {
-    return null;
-  }
-}
-
 const notice = (page: Page) => page.locator('.hs-window-notice[role="alert"]');
 
 async function daemonState(page: Page) {
@@ -82,7 +64,7 @@ test('the notice names the external daemon once it stops, and the client starts 
   const url = first.url;
 
   await first.stop({ keep: true });
-  assert.equal(await readDiscovery(dataRoot), null, 'the stopped daemon removed its file');
+  assert.equal(discoveryFile(dataRoot), null, 'the stopped daemon removed its file');
   const shown = await visible(page, notice(page), 'the stopped notice');
   const words = `The platform on ${url} stopped answering.`;
   assert.equal(await shown.locator('.hs-window-notice-text').innerText(), words);
@@ -91,7 +73,7 @@ test('the notice names the external daemon once it stops, and the client starts 
 
   // Nothing starts a daemon behind the person's back.
   await new Promise((r) => setTimeout(r, 3000));
-  assert.equal(await readDiscovery(dataRoot), null, 'no daemon was started on the data root');
+  assert.equal(discoveryFile(dataRoot), null, 'no daemon was started on the data root');
   assert.equal(
     desktop.log.some((l) => /started the daemon on /.test(l)),
     false,
@@ -162,17 +144,10 @@ async function withOwnPlatform(run: (root: string) => Promise<void>): Promise<vo
   } finally {
     await desktop?.close();
     desktop = null;
-    const left = await readDiscovery(root);
+    const left = discoveryFile(root)?.parsed;
     if (left && alive(left.pid)) process.kill(left.pid);
     forgetSecrets(root);
-    for (let i = 0; i < 20; i++) {
-      try {
-        await rm(base, { recursive: true, force: true });
-        break;
-      } catch {
-        await new Promise((r) => setTimeout(r, 300));
-      }
-    }
+    await removeTree(base);
   }
 }
 
@@ -182,7 +157,7 @@ test('with no daemon on its data root the client starts one, and its quit stops 
     const page = desktop.page;
     const line = await desktop.waitForLog(/started the daemon on /, 60_000);
     const url = /started the daemon on (http:\/\/127\.0\.0\.1:\d+)/.exec(line)![1]!;
-    const file = await readDiscovery(root);
+    const file = discoveryFile(root)?.parsed;
     assert.ok(file, 'the child wrote its discovery file');
     assert.equal(url, `http://127.0.0.1:${file.port}`);
     assert.ok(alive(file.pid), 'the child runs');
@@ -194,10 +169,7 @@ test('with no daemon on its data root the client starts one, and its quit stops 
       instanceId: file.instanceId,
       owned: true,
     });
-    assert.ok(
-      new keyring.Entry(platformService(root), 'bootstrap').getPassword(),
-      'the child minted the bootstrap token of this data root',
-    );
+    assert.ok(bootstrapOf(root), 'the child minted the bootstrap token of this data root');
     await visible(page, page.locator('.hs-empty-view-title'), 'the empty window');
     assert.equal(await page.locator('.hs-empty-view-title').innerText(), 'No apps yet');
     assert.equal(
@@ -229,7 +201,7 @@ test('a crash of the owned daemon shows the notice, and only Restart starts it a
     desktop = await launchDesktop({ dataRoot: root });
     const page = desktop.page;
     await desktop.waitForLog(/started the daemon on /, 60_000);
-    const crashed = await readDiscovery(root);
+    const crashed = discoveryFile(root)?.parsed;
     assert.ok(crashed);
     await visible(page, page.locator('.hs-empty-view-title'), 'the empty window');
 
@@ -252,7 +224,7 @@ test('a crash of the owned daemon shows the notice, and only Restart starts it a
     await until(page, 'the notice to go', async () =>
       (await notice(page).count()) === 0 ? true : null,
     );
-    const restarted = await readDiscovery(root);
+    const restarted = discoveryFile(root)?.parsed;
     assert.ok(restarted && restarted.pid !== crashed.pid, 'a new child holds the data root');
     assert.ok(alive(restarted.pid));
     const state = await daemonState(page);

@@ -10,15 +10,15 @@
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {
-  CLOSED_URL,
+  addScriptedProvider,
   forgetSecrets,
+  keyring,
   platformService,
   startDaemon,
   type Daemon,
@@ -26,25 +26,14 @@ import {
 } from '../../lib/daemon.ts';
 import { ScriptedModel } from '../../lib/model.ts';
 import { answerAsk, chatApp } from '../../lib/fixtures.ts';
-import { hearthpBundle, repo, requireFrom } from '../../lib/repo.ts';
-import {
-  authorityFile,
-  bootstrapOf,
-  discoveryFile,
-  exited,
-  logLines,
-  until,
-} from '../../lib/attach.ts';
+import { authorityFile, bootstrapOf, discoveryFile, exited, logLines } from '../../lib/attach.ts';
 import { runCli } from '../../lib/cli.ts';
+import { ofType, textOf, until } from '../../lib/sessions.ts';
 import {
   PLATFORM_API,
   type Entry,
   type ProviderSummary,
 } from '../../../packages/contract/src/index.ts';
-
-const keyring = requireFrom('apps/hearthp')('@napi-rs/keyring') as {
-  findCredentials(service: string): { account: string; password: string }[];
-};
 
 let model: ScriptedModel;
 let daemon: Daemon;
@@ -82,70 +71,21 @@ async function restart(options: StartOptions = {}): Promise<void> {
   daemon = await startDaemon({ ...options, dataRoot });
 }
 
-function serveAlone(
-  root: string,
-): Promise<{ code: number | null; stdout: string; stderr: string }> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(
-      process.execPath,
-      ['--no-warnings', hearthpBundle, 'serve', '--data-root', root, '--port', '0', '--dev'],
-      {
-        cwd: repo,
-        env: {
-          ...process.env,
-          HEARTHSCALE_MARKET_URL: `${CLOSED_URL}/api/market`,
-          HEARTHSCALE_API: CLOSED_URL,
-          HEARTHSCALE_DATA_ROOT: root,
-        },
-        windowsHide: true,
-      },
-    );
-    let stdout = '';
-    let stderr = '';
-    child.stdout.on('data', (c: Buffer) => (stdout += c.toString('utf8')));
-    child.stderr.on('data', (c: Buffer) => (stderr += c.toString('utf8')));
-    const timer = setTimeout(() => {
-      child.kill();
-      reject(new Error(`the second daemon did not stop on its own:\n${stdout}\n${stderr}`));
-    }, 60_000);
-    child.once('close', (code) => {
-      clearTimeout(timer);
-      resolve({ code, stdout, stderr });
-    });
-  });
+/** `serve` on a data root, run to its end: a daemon that is refused
+ *  exits before it listens. */
+function serveAlone(root: string) {
+  return runCli(['serve', '--data-root', root, '--port', '0', '--dev'], { dataRoot: root });
 }
 
 function sessionLog(id: string): string {
   return join(dataRoot, 'sessions', id, 'session.jsonl');
 }
 
-function textOf(entry: Entry | undefined): string {
-  assert.ok(entry && entry.type === 'agent.message');
-  return entry.parts
-    .filter((p) => p.kind === 'text')
-    .map((p) => (p as { text: string }).text)
-    .join('');
-}
-
 before(async () => {
   model = await new ScriptedModel().start();
   daemon = await startDaemon();
   dataRoot = daemon.dataRoot;
-  const provider = await daemon.client.providers.create({
-    kind: 'openai-compatible',
-    label: 'Scripted',
-    baseUrl: model.url,
-    tools: true,
-    contextTokens: 32_768,
-  });
-  providerId = provider.id;
-  const models = await until(
-    () => daemon.client.models.list(),
-    (m) => m.cards.some((c) => c.provider === provider.id && c.state !== 'unavailable'),
-    'the scripted provider listing its model',
-  );
-  card = models.cards.find((c) => c.provider === provider.id)!.id;
-  await daemon.client.models.setRole('chat', card);
+  ({ provider: providerId, card } = await addScriptedProvider(daemon, model, 'chat'));
 });
 
 after(async () => {
@@ -530,10 +470,9 @@ test('a turn parked on a card at shutdown resumes on the same card after the res
   assert.equal(readFileSync(target, 'utf8'), 'kept');
   const end = entries.find((e) => e.type === 'turn.finished');
   assert.equal(end?.type === 'turn.finished' && end.stopReason, 'end_turn');
-  assert.equal(
-    textOf(entries.filter((e) => e.type === 'agent.message').at(-1)),
-    'Written after the restart.',
-  );
+  const reply = ofType(entries, 'agent.message').at(-1);
+  assert.ok(reply, 'an agent message');
+  assert.equal(textOf(reply), 'Written after the restart.');
   assert.equal(
     model.turnRequests.length,
     requests + 1,
