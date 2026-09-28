@@ -55,6 +55,8 @@ interface Rule {
   free?: number | 'all';
   /** True where any operand at all changes what the command does. */
   bare?: boolean;
+  /** True where the command takes exactly one operand and no flag. */
+  single?: boolean;
   /** Commands the rule must accept. */
   yes: string[];
   /** Commands the judge must abstain on. */
@@ -81,7 +83,15 @@ const RULES: Rule[] = [
   {
     cmd: 'cat',
     yes: ['cat README.md', 'cat a.txt b.txt', 'cat -n src/index.ts'],
-    no: ['cat /etc/passwd', 'cat ~/.ssh/id_rsa', 'cat ../secret.txt', 'cat $HOME/x', 'cat *.md'],
+    no: [
+      'cat /etc/passwd',
+      'cat ~/.ssh/id_rsa',
+      'cat ../secret.txt',
+      'cat $HOME/x',
+      'cat *.md',
+      'cat {/etc/passwd,x}',
+      'cat {..,x}/secret',
+    ],
   },
   {
     cmd: 'head',
@@ -102,7 +112,12 @@ const RULES: Rule[] = [
     yes: ['bat src/app.ts', 'bat -r 1:40 README.md'],
     no: ['bat /etc/hosts'],
   },
-  { cmd: 'wc', yes: ['wc -l notes.txt', 'wc -c a.txt b.txt'], no: ['wc -l /etc/passwd'] },
+  {
+    cmd: 'wc',
+    denied: '--files0-from',
+    yes: ['wc -l notes.txt', 'wc -c a.txt b.txt'],
+    no: ['wc -l /etc/passwd', 'wc --files0-from=/etc/passwd'],
+  },
   {
     cmd: 'file',
     denied: '-f --files-from',
@@ -117,9 +132,10 @@ const RULES: Rule[] = [
   },
   {
     cmd: 'du',
+    denied: '--files0-from',
     valued: '-d --max-depth -B --block-size -t --threshold --exclude -X --exclude-from',
     yes: ['du -sh node_modules', 'du -d 1 .'],
-    no: ['du -sh /', 'du -sh ~'],
+    no: ['du -sh /', 'du -sh ~', 'du --files0-from=/etc/passwd'],
   },
   { cmd: 'df', free: 'all', yes: ['df -h', 'df -h /'], no: [] },
   {
@@ -127,7 +143,17 @@ const RULES: Rule[] = [
     valued:
       '-I --ignore -w --width -T --tabsize --time-style --format --color --sort --time --hide --quoting-style --block-size --indicator-style',
     yes: ['ls', 'ls -la', 'ls -la src', 'ls --color=never -1 dist', 'ls -I node_modules .'],
-    no: ['ls ~', 'ls /', 'ls ..', 'ls *.md', 'ls $HOME', 'ls; rm x', 'ls &', 'ls > out.txt'],
+    no: [
+      'ls ~',
+      'ls /',
+      'ls ..',
+      'ls *.md',
+      'ls $HOME',
+      'ls; rm x',
+      'ls &',
+      'ls > out.txt',
+      'ls {~,x}',
+    ],
   },
   {
     cmd: 'tree',
@@ -153,10 +179,15 @@ const RULES: Rule[] = [
   },
   {
     cmd: 'sort',
-    denied: '-o --output -T --temporary-directory',
+    denied: '-o --output -T --temporary-directory --compress-program --files0-from',
     valued: '-k --key -t --field-separator -S --buffer-size --parallel --batch-size',
     yes: ['sort -u names.txt', 'sort -k 2 -n table.txt'],
-    no: ['sort -o sorted.txt names.txt', 'sort -uo sorted.txt names.txt'],
+    no: [
+      'sort -o sorted.txt names.txt',
+      'sort -uo sorted.txt names.txt',
+      'sort --compress-program=sh -S 1 notes.txt',
+      'sort --out=/tmp/x names.txt',
+    ],
   },
   { cmd: 'uniq', yes: ['uniq -c names.txt'], no: ['uniq names.txt /tmp/out.txt'] },
   { cmd: 'tr', free: 'all', yes: ['tr a-z A-Z', "tr -d '\\r'"], no: [] },
@@ -212,7 +243,12 @@ const RULES: Rule[] = [
       "grep -rn --include='*.ts' foo src",
       'cat log.txt | grep -i error',
     ],
-    no: ['grep -r foo /etc', 'grep foo *.txt', 'grep -f /tmp/patterns src'],
+    no: [
+      'grep -r foo /etc',
+      'grep foo *.txt',
+      'grep -f /tmp/patterns src',
+      'grep --reg x /etc/passwd',
+    ],
   },
   {
     cmd: 'rg',
@@ -297,7 +333,20 @@ const RULES: Rule[] = [
   { cmd: 'false', free: 'all', yes: ['false'], no: [] },
   { cmd: 'test', free: 'all', yes: ['test -f package.json', 'test -d src && ls src'], no: [] },
   { cmd: 'sleep', free: 'all', yes: ['sleep 2'], no: [] },
-  { cmd: 'cd', yes: ['cd src', 'cd src && ls'], no: ['cd ..', 'cd /', 'cd ~', 'cd -'] },
+  {
+    cmd: 'cd',
+    single: true,
+    yes: ['cd src', 'cd src && ls'],
+    no: [
+      'cd ..',
+      'cd /',
+      'cd ~',
+      'cd -',
+      'cd && cat .ssh/id_rsa',
+      'cd -P && cat .aws/credentials',
+      'cd -- && ls',
+    ],
+  },
   // Git, reporting.
   {
     cmd: 'git status',
@@ -307,17 +356,21 @@ const RULES: Rule[] = [
   },
   {
     cmd: 'git diff',
-    denied: '-o --output --ext-diff',
+    denied: '-o --output --ext-diff --no-index',
     free: 'all',
     yes: ['git diff', 'git diff --stat HEAD~1', 'git diff -- src/app.ts', 'git diff --cached'],
-    no: ['git diff --output=x.patch', 'git diff --ext-diff'],
+    no: [
+      'git diff --output=x.patch',
+      'git diff --ext-diff',
+      'git diff --no-index /dev/null /etc/passwd',
+    ],
   },
   {
     cmd: 'git log',
     denied: '--output',
     free: 'all',
     yes: ['git log --oneline -10', 'git log -p -- README.md', 'git log -5'],
-    no: ['git log --output=x'],
+    no: ['git log --output=x', 'git log --outp=x'],
   },
   {
     cmd: 'git show',
@@ -400,7 +453,7 @@ const RULES: Rule[] = [
     patternFlags: '-e -f',
     free: 1,
     yes: ['git grep -n TODO -- src', 'git grep -e foo'],
-    no: ['git grep -O foo'],
+    no: ['git grep -O foo', 'git grep --open=sh -e foo'],
   },
   // Git, the working tree.
   {
@@ -422,6 +475,7 @@ const RULES: Rule[] = [
       'git commit --no-verify -m x',
       'git commit -n -m x',
       'git commit -F /tmp/msg',
+      'git commit --amen -m x',
     ],
   },
   {
@@ -432,6 +486,7 @@ const RULES: Rule[] = [
     no: [
       'git switch -f main',
       'git switch --discard-changes main',
+      'git switch --disc main',
       'git checkout -- src/a.ts',
       'git restore src/a.ts',
       'git reset --hard',
@@ -457,14 +512,14 @@ const RULES: Rule[] = [
     valued: '-S --suffix --sparse --preserve --no-preserve --reflink',
     pathed: '-t --target-directory',
     yes: ['cp a.txt b.txt', 'cp -r src backup/src'],
-    no: ['cp /etc/hosts .', 'cp a.txt /tmp/', 'cp -t /tmp a.txt'],
+    no: ['cp /etc/hosts .', 'cp a.txt /tmp/', 'cp -t /tmp a.txt', 'cp --target=/tmp a.txt'],
   },
   {
     cmd: 'mv',
     valued: '-S --suffix',
     pathed: '-t --target-directory',
     yes: ['mv old.txt new.txt'],
-    no: ['mv a.txt ~/a.txt', 'mv -t /tmp a.txt'],
+    no: ['mv a.txt ~/a.txt', 'mv -t /tmp a.txt', 'mv --target-dir=/tmp a.txt'],
   },
   { cmd: 'tee', yes: ['tee out.log', 'tee -a out.log'], no: ['tee /tmp/x', 'tee ~/.bashrc'] },
   {
@@ -474,7 +529,12 @@ const RULES: Rule[] = [
     yes: ['unzip -o archive.zip', 'unzip archive.zip -d out'],
     no: ['unzip a.zip -d /tmp', 'unzip -P secret a.zip'],
   },
-  { cmd: 'zip', denied: '-TT', yes: ['zip -r out.zip src'], no: ['zip -r /tmp/out.zip src'] },
+  {
+    cmd: 'zip',
+    denied: '-TT --unzip-command',
+    yes: ['zip -r out.zip src'],
+    no: ['zip -r /tmp/out.zip src', 'zip -T --unzip-command "sh -c id" out.zip src'],
+  },
   { cmd: 'gzip', yes: ['gzip -k big.log'], no: ['gzip /var/log/big.log'] },
   { cmd: 'gunzip', yes: ['gunzip data.gz'], no: ['gunzip /tmp/data.gz'] },
   { cmd: 'bzip2', yes: ['bzip2 -k big.log'], no: [] },
@@ -499,6 +559,8 @@ const RULES: Rule[] = [
       'tar -xf /tmp/a.tgz',
       'tar cf /tmp/x.tar src',
       'tar -I gzip -cf x.tar src',
+      'tar -cf out.tar --checkpoint=1 --checkpoint-act=exec=id src',
+      'tar --to-comm=sh -xf a.tgz',
     ],
   },
   // Package managers, reporting only.
@@ -558,19 +620,34 @@ interface Compiled {
   valued: Set<string>;
   pathed: Set<string>;
   patternFlags: Set<string>;
+  /** Every long flag the lists name. */
+  long: string[];
   free: number | 'all';
   bare: boolean;
+  single: boolean;
 }
 
-const TABLE: Compiled[] = RULES.map((rule) => ({
-  prefix: rule.cmd.split(' '),
-  denied: words(rule.denied),
-  valued: words(rule.valued),
-  pathed: words(rule.pathed),
-  patternFlags: words(rule.patternFlags),
-  free: rule.free ?? 0,
-  bare: rule.bare ?? false,
-}));
+const TABLE: Compiled[] = RULES.map((rule) => {
+  const [denied, valued, pathed, patternFlags] = [
+    rule.denied,
+    rule.valued,
+    rule.pathed,
+    rule.patternFlags,
+  ].map(words) as [Set<string>, Set<string>, Set<string>, Set<string>];
+  return {
+    prefix: rule.cmd.split(' '),
+    denied,
+    valued,
+    pathed,
+    patternFlags,
+    long: [...new Set([...denied, ...valued, ...pathed, ...patternFlags])].filter((f) =>
+      f.startsWith('--'),
+    ),
+    free: rule.free ?? 0,
+    bare: rule.bare ?? false,
+    single: rule.single ?? false,
+  };
+});
 
 let bash: Promise<Parser> | null = null;
 
@@ -655,11 +732,12 @@ function commands(root: Node): Node[][] {
 }
 
 /** The text of a fully literal word. A word the text does not resolve —
- *  an expansion, or an unquoted glob — has none. */
+ *  an expansion, an unquoted glob, or an unquoted brace that bash may
+ *  expand — has none. */
 function literal(node: Node): string | null {
   switch (node.type) {
     case 'word':
-      return GLOB.test(node.text) ? null : node.text;
+      return GLOB.test(node.text) || node.text.includes('{') ? null : node.text;
     case 'number':
       return node.text;
     case 'raw_string':
@@ -690,8 +768,17 @@ function literal(node: Node): string | null {
 function allowed(rule: Compiled, tokens: string[]): boolean {
   if (rule.prefix.some((word, i) => tokens[i] !== word)) return false;
   const args = tokens.slice(rule.prefix.length);
+  if (rule.single && (args.length !== 1 || isFlag(args[0]!))) return false;
   let free = rule.free;
-  if (free !== 'all' && args.some((a) => rule.patternFlags.has(a.split('=')[0]!))) free = 0;
+  if (
+    free !== 'all' &&
+    args.some((a) => {
+      const flag = listed(rule, a.split('=')[0]!);
+      return flag === null || rule.patternFlags.has(flag);
+    })
+  ) {
+    free = 0;
+  }
   let operands = 0;
   let onlyOperands = false;
   for (let i = 0; i < args.length; i++) {
@@ -730,7 +817,8 @@ function flagValue(
   arg: string,
 ): 'denied' | 'next' | 'next-path' | 'attached-path' | 'alone' {
   const attached = arg.includes('=');
-  const base = attached ? arg.slice(0, arg.indexOf('=')) : arg;
+  const base = listed(rule, attached ? arg.slice(0, arg.indexOf('=')) : arg);
+  if (base === null) return 'denied';
   if (base.startsWith('--') || base.length === 2) {
     if (rule.denied.has(base)) return 'denied';
     if (rule.pathed.has(base)) return attached ? 'attached-path' : 'next-path';
@@ -747,6 +835,17 @@ function flagValue(
     return takes;
   }
   return 'alone';
+}
+
+/** The listed long flag a word names. GNU getopt, argp and git take any
+ *  unique prefix of a long flag, so a prefix of one listed flag names
+ *  that flag, and a prefix of several is null, which abstains. Any other
+ *  word stands for itself. */
+function listed(rule: Compiled, flag: string): string | null {
+  if (!flag.startsWith('--') || flag.length < 3 || rule.long.includes(flag)) return flag;
+  const named = rule.long.filter((f) => f.startsWith(flag));
+  if (named.length > 1) return null;
+  return named[0] ?? flag;
 }
 
 function isFlag(word: string): boolean {
