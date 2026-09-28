@@ -352,36 +352,21 @@ pub fn run_lockdown(
 // ─── Environment block ──────────────────────────────────────────────
 
 /// Build a `CREATE_UNICODE_ENVIRONMENT` block from the runner's own
-/// environment, **verbatim**.
-///
-/// `srt-win exec` is a dumb passthrough for proxy configuration: it
-/// does NOT synthesize `HTTP_PROXY` / `ALL_PROXY` / `NO_PROXY` and has
-/// no `--http-proxy` / `--socks-proxy` flags. The single source of
-/// proxy env is the TS `generateProxyEnvVars`, which the caller passes
-/// via `--env`; this function just forwards the runner's environment
-/// (= the account's `LOGON_WITH_PROFILE` defaults) with the
-/// overlay applied on top to the child. No proxy value is invented,
-/// no inherited var is stripped or blanked.
+/// environment (= the account's `LOGON_WITH_PROFILE` defaults) with
+/// `overlay` applied on top: each `(KEY, VALUE)` REPLACES any base
+/// entry whose name matches case-insensitively (so the
+/// broker-supplied `PATH` supersedes the account default `PATH`), and
+/// everything else passes through verbatim. The proxy variables come
+/// from the overlay alone, in every case form the caller names:
+/// Cygwin/MSYS2 programs see a case-sensitive environment. Nothing is
+/// invented, stripped or blanked.
 ///
 /// Entries are sorted case-insensitively by name for block ordering —
 /// not the strict case-insensitive Unicode collation the
-/// `CreateProcess` docs describe, but in practice the loader and
-/// `GetEnvironmentVariableW` don't enforce ordering; `cmd /c set` and
-/// every consumer we've tested work regardless. Names are NOT folded
-/// or deduplicated, so if both `HTTP_PROXY` and `http_proxy` are
-/// present both survive into the child.
-///
-/// Two adjustments on top of the verbatim copy: (a) restoring the
-/// missing-case variants of `*_PROXY` variables (see
-/// [`add_proxy_case_twins`]) — casing repair of caller-provided
-/// values, not proxy synthesis; (b) applying `overlay` on top, where
-/// each `(KEY, VALUE)` REPLACES any base entry whose name matches
-/// case-insensitively (so the runner's broker-supplied `PATH`
-/// supersedes the account default `PATH` while everything else
-/// passes through). Nothing else is added: consumers that need the
-/// broker's identity (e.g. the self-protect probe) discover it by
-/// walking the parent-process chain rather than via an environment
-/// variable.
+/// `CreateProcess` docs describe; the loader and
+/// `GetEnvironmentVariableW` do not enforce the order. Names are NOT
+/// folded or deduplicated, so `HTTP_PROXY` and `http_proxy` both reach
+/// the child.
 fn build_env_block(overlay: &[(String, String)]) -> Vec<u16> {
     use std::os::windows::ffi::OsStrExt;
 
@@ -409,23 +394,6 @@ fn build_env_block(overlay: &[(String, String)]) -> Vec<u16> {
         entries.push((k.into(), v.into()));
     }
 
-    // Proxy case-twin repair operates on the UTF-8-decodable
-    // subset: proxy variable NAMES are ASCII by convention so
-    // filtering to entries whose key round-trips as UTF-8 misses
-    // nothing relevant; values are passed through lossily (the
-    // helper only inspects names, never values). Built from the
-    // post-overlay `entries` so an overlay-supplied `HTTP_PROXY`
-    // gets its lowercase twin too.
-    let mut twin_view: Vec<(String, String)> = entries
-        .iter()
-        .filter_map(|(k, v)| Some((k.to_str()?.to_owned(), v.to_string_lossy().into_owned())))
-        .collect();
-    let before = twin_view.len();
-    add_proxy_case_twins(&mut twin_view);
-    for (k, v) in twin_view.into_iter().skip(before) {
-        entries.push((k.into(), v.into()));
-    }
-
     // Order the block case-insensitively by name; values pass
     // through verbatim. No dedup — case-variant duplicates are
     // preserved. The sort key uses `to_string_lossy` only for
@@ -442,32 +410,6 @@ fn build_env_block(overlay: &[(String, String)]) -> Vec<u16> {
     }
     out.push(0);
     out
-}
-
-/// Re-add the missing-case variants of `*_PROXY` variables (the host
-/// spawn layer collapses case-duplicate keys) so that Cygwin/MSYS2
-/// programs — which see a case-sensitive environment — still find
-/// them. For every entry whose name ends with `_PROXY`
-/// (case-insensitively), the all-uppercase and all-lowercase forms of
-/// that name are appended where missing, with the same value. Existing
-/// keys are never overwritten and nothing is added for names that are
-/// not `*_PROXY`.
-fn add_proxy_case_twins(entries: &mut Vec<(String, String)>) {
-    let mut names: std::collections::HashSet<String> =
-        entries.iter().map(|(k, _)| k.clone()).collect();
-    let mut twins: Vec<(String, String)> = Vec::new();
-    for (k, v) in entries.iter() {
-        if !k.to_ascii_uppercase().ends_with("_PROXY") {
-            continue;
-        }
-        for form in [k.to_ascii_uppercase(), k.to_ascii_lowercase()] {
-            if !names.contains(&form) {
-                names.insert(form.clone());
-                twins.push((form, v.clone()));
-            }
-        }
-    }
-    entries.extend(twins);
 }
 
 // ─── Command-line quoting ───────────────────────────────────────────

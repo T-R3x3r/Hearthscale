@@ -194,6 +194,7 @@ export class WindowsSandbox implements PlatformSandbox {
       http_proxy: proxy.http,
       https_proxy: proxy.http,
       ALL_PROXY: proxy.socks,
+      all_proxy: proxy.socks,
       GIT_CONFIG_PARAMETERS:
         "'http.proxyAuthMethod=basic' 'http.sslBackend=openssl' 'safe.directory=*'",
     };
