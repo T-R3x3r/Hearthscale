@@ -343,7 +343,7 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
             }
 
             // WFP fence blocking the account's SID.
-            if let Err(e) = wfp::install_filters(&sl, std::slice::from_ref(&pu.sid), range) {
+            if let Err(e) = wfp::install_filters(&sl, &pu.sid, range) {
                 eprintln!("srt-win: error: WFP install: {e:#}");
                 std::process::exit(12);
             }
