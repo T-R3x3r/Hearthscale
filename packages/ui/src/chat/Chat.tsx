@@ -22,7 +22,13 @@ import {
   type ReactNode,
 } from 'react';
 import type { JSONContent } from '@tiptap/core';
-import type { CapabilityEntry, Entry, Session, UserPart } from '@hearthscale/contract';
+import {
+  isTreeEntry,
+  type CapabilityEntry,
+  type Entry,
+  type Session,
+  type UserPart,
+} from '@hearthscale/contract';
 import { Lightbox, type LightboxItem } from '../Lightbox.js';
 import { AttachGlyph, ChevronDownGlyph, FolderGlyph } from '../shell-icons.js';
 import { ShellConfirm } from '../ShellConfirm.js';
@@ -108,7 +114,7 @@ export interface ChatProps {
   /** Opens another conversation: a helper, a fork. */
   onOpenSession?: (id: string) => void;
   /** Where the conversation's open groups and reading place are kept. */
-  records?: ChatRecords;
+  records: ChatRecords;
 }
 
 /** The pitch one mark occupies on the rail at rest, the tightest it
@@ -249,7 +255,7 @@ export function Chat(props: ChatProps) {
     setEditing(null);
     setConfirm(null);
     setChildren([]);
-    const record = sessionId ? records?.read(sessionId) : null;
+    const record = sessionId ? records.read(sessionId) : null;
     setOpen(new Set(record?.open ?? []));
     mode.current = record && record.scroll !== 'end' ? 'free' : 'follow';
     restore.current = record && record.scroll !== 'end' ? record.scroll : null;
@@ -520,7 +526,7 @@ export function Chat(props: ChatProps) {
   const saveRecord = useCallback(
     (openIds: ReadonlySet<string>) => {
       const session = sessionRef.current;
-      if (!session || !records) return;
+      if (!session) return;
       if (writeRecord.current) clearTimeout(writeRecord.current);
       writeRecord.current = setTimeout(() => {
         const vp = viewportRef.current;
@@ -702,7 +708,7 @@ export function Chat(props: ChatProps) {
   const leaf = useMemo(() => {
     for (let i = path.length - 1; i >= 0; i--) {
       const entry = path[i]!;
-      if ('parent' in entry) return entry.id;
+      if (isTreeEntry(entry)) return entry.id;
     }
     return null;
   }, [path]);
@@ -1154,13 +1160,11 @@ export function Chat(props: ChatProps) {
   );
 }
 
-const isTree = (e: Entry): e is Entry & { parent: string | null } => 'parent' in e;
-
 /** The prompts that share a parent with one prompt, oldest first: the
  *  branches the pager steps through. */
 function siblingsOf(tree: Entry[], id: string): Entry[] {
   const me = tree.find((e) => e.id === id);
-  if (!me || !isTree(me)) return [];
+  if (!me || !isTreeEntry(me)) return [];
   return tree
     .filter((e) => e.type === 'user.message' && e.parent === me.parent)
     .sort((a, b) => a.at.localeCompare(b.at));
@@ -1171,7 +1175,7 @@ function newestLeafUnder(tree: Entry[], id: string): string {
   let cursor = id;
   for (;;) {
     const children = tree
-      .filter((e) => isTree(e) && e.parent === cursor)
+      .filter((e) => isTreeEntry(e) && e.parent === cursor)
       .sort((a, b) => a.at.localeCompare(b.at));
     const last = children.at(-1);
     if (!last) return cursor;
