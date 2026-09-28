@@ -31,6 +31,8 @@ import {
   type PlatformEvent,
   type Session,
   type VcsRepo,
+  mediaTypeOf,
+  openingExtension,
 } from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
 import {
@@ -89,7 +91,6 @@ import {
   ViewFrame,
   ViewSheet,
 } from '@hearthscale/ui';
-import { mediaTypeOf, openingExtension } from '../../../shared/file-types.ts';
 import { useAppearance, useGuestAppearance } from '../appearance.tsx';
 import { client } from '../platform.ts';
 import { PlatformEvents } from '../events.ts';

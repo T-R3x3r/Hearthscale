@@ -7,7 +7,8 @@
  */
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { basename, dirname, extname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { mediaTypeOf } from '@hearthscale/contract';
 import { resolveForBody, resolveIn, writeRefusal } from '../session/roots.ts';
 import { detectLineEnding, restoreLineEndings, stripBom } from './edit-match.ts';
 import { stringArg, text, type CoreTool } from './types.ts';
@@ -37,25 +38,6 @@ export function saveFailure(e: unknown, file: string): Error {
       return new Error('The change was not saved: the disk is full.');
     default:
       return e instanceof Error ? e : new Error(String(e));
-  }
-}
-
-/** The media type of a picture, by its extension; null for anything else. */
-export function imageMediaType(path: string): string | null {
-  switch (extname(path).toLowerCase()) {
-    case '.png':
-      return 'image/png';
-    case '.jpg':
-    case '.jpeg':
-      return 'image/jpeg';
-    case '.gif':
-      return 'image/gif';
-    case '.webp':
-      return 'image/webp';
-    case '.svg':
-      return 'image/svg+xml';
-    default:
-      return null;
   }
 }
 
@@ -101,9 +83,10 @@ export const writeTool: CoreTool = {
     await atomicWrite(target, data);
     run.wrote(target);
     run.markRead(target);
-    const mediaType = imageMediaType(target);
+    const mediaType = mediaTypeOf(target);
     const answer = text(`Wrote ${Buffer.byteLength(data)} bytes to ${target}`);
-    if (mediaType) answer.push(await run.spill(Buffer.from(data), basename(target), mediaType));
+    if (mediaType.startsWith('image/'))
+      answer.push(await run.spill(Buffer.from(data), basename(target), mediaType));
     return answer;
   },
 };

@@ -9,9 +9,8 @@
  * attaches it. The window and a realm's bridge share the rule; each
  * supplies the calls.
  */
-import type { Asset, UserPart } from '@hearthscale/contract';
+import { mediaTypeOf, type Asset, type UserPart } from '@hearthscale/contract';
 import type { AttachedPart, ShelfItem } from '@hearthscale/ui';
-import { mediaTypeOf } from './file-types.ts';
 
 export interface AttachHost {
   /** A file by its path, as the part a message names it by. */

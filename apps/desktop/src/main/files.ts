@@ -7,7 +7,7 @@
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { app, dialog, ipcMain, nativeImage, shell, type BrowserWindow } from 'electron';
-import { mediaTypeOf, openingExtension } from '../shared/file-types.ts';
+import { mediaTypeOf, openingExtension } from '@hearthscale/contract';
 import type { Daemon } from './daemon.ts';
 import { defaultAppOf } from './default-app.ts';
 import { folderIconOf } from './folder-icon.ts';

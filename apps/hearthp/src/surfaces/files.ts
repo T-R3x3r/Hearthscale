@@ -8,7 +8,7 @@ import { open, readdir, stat } from 'node:fs/promises';
 import { parse } from 'node:path';
 import { promisify } from 'node:util';
 import { Hono } from 'hono';
-import type { FoundFiles, FsListing, FsRead } from '@hearthscale/contract';
+import { mediaTypeOf, type FoundFiles, type FsListing, type FsRead } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { LevelStore } from '../authority/levels.ts';
 import { Refusal, scoped, type Variables } from '../authority/principals.ts';
@@ -16,7 +16,7 @@ import type { ProjectStore } from '../projects/projects.ts';
 import { projectRoot, type Roots } from '../session/roots.ts';
 import type { SessionStore } from '../session/store/store.ts';
 import { rankMatches, walkRoot } from '../tools/walk.ts';
-import { mediaTypeOf, rangedBody } from './media.ts';
+import { rangedBody } from './media.ts';
 import { panelPath } from './panel-path.ts';
 import { targetOf } from './target.ts';
 

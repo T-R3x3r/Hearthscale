@@ -21,6 +21,7 @@ import {
   type AttachedHello,
   type DiscoveryFile,
   type Hello,
+  mediaTypeOf,
 } from '@hearthscale/contract';
 import {
   ClientError,
@@ -30,7 +31,6 @@ import {
   type Answer,
   type Client,
 } from '@hearthscale/client';
-import { mediaTypeOf } from '../shared/file-types.ts';
 import { platformDataRoot } from './data-root.ts';
 import { LEADS_GROUP, killTree } from './kill-tree.ts';
 

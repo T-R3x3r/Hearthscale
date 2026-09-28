@@ -31,7 +31,7 @@ import {
   ToolListChangedNotificationSchema,
   type JSONRPCMessage,
 } from '@modelcontextprotocol/sdk/types.js';
-import { parseConnectorManifest, perScheme } from '@hearthscale/contract';
+import { mediaTypeOf, parseConnectorManifest, perScheme } from '@hearthscale/contract';
 import type {
   ConnectorBinding,
   ConnectorConfig,
@@ -54,7 +54,7 @@ import type { Asks } from '../consent/asks.ts';
 import { reviewRuns } from '../consent/ladder.ts';
 import { connectorOwner, type Fence } from '../env/fence.ts';
 import type { Environment, EnvironmentProvider } from '../env/provider.ts';
-import { atomicWrite, imageMediaType } from '../tools/write.ts';
+import { atomicWrite } from '../tools/write.ts';
 import { insufficientScope, OAuthRelay, tokenAccount } from './oauth.ts';
 
 const BACKOFF_MIN_MS = 1_000;
@@ -352,8 +352,8 @@ export class ConnectorSupervisor {
     );
     if (!manifest.icon) return undefined;
     const dataUrl = async (name: string) => {
-      const type = imageMediaType(name);
-      if (!type) throw new Error(`the icon ${name} is not a picture`);
+      const type = mediaTypeOf(name);
+      if (!type.startsWith('image/')) throw new Error(`the icon ${name} is not a picture`);
       const bytes = await readFile(join(folder, name));
       return `data:${type};base64,${bytes.toString('base64')}`;
     };

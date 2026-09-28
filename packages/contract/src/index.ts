@@ -27,4 +27,5 @@ export * from './events.ts';
 export * from './channel.ts';
 export * from './bridge.ts';
 export * from './market.ts';
+export * from './file-kinds.ts';
 export * from './schemas.ts';
