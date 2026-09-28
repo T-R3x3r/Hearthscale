@@ -176,7 +176,7 @@ test('a folder or a configuration that makes no connector is refused, and nothin
     ...ECHO_MANIFEST,
     id: 'Echo_1',
   });
-  isRefusal(await folder({ path: badId }), 400, 'invalid', /^connector\.json: id: /);
+  isRefusal(await folder({ path: badId }), 400, 'invalid', /^connector\.json: "id" /);
   const python = await writeConnectorFolder(join(daemon.scratch, 'python'), {
     ...ECHO_MANIFEST,
     entry: 'server.py',
@@ -185,7 +185,7 @@ test('a folder or a configuration that makes no connector is refused, and nothin
     await folder({ path: python }),
     400,
     'invalid',
-    /^connector\.json: entry: is a JavaScript file/,
+    /^connector\.json: "entry" is a JavaScript file/,
   );
   const command = await writeConnectorFolder(join(daemon.scratch, 'command'), {
     ...ECHO_MANIFEST,
