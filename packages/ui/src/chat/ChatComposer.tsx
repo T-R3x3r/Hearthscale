@@ -55,7 +55,7 @@ import { selectionBlock, Shelf, shelfKey, type ShelfItem } from './shelf.js';
 import { useChat } from './source.js';
 import { baseName } from './tool-words.js';
 
-export interface ChatComposerProps {
+interface ChatComposerProps {
   sessionId: string | null;
   /** Where the menus look before the conversation exists. */
   target: ComposerTarget;

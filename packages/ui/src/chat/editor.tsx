@@ -30,7 +30,7 @@ import { DocGlyph, FolderGlyph, SkillGlyph } from '../shell-icons.js';
 import { baseName } from './tool-words.js';
 
 /** What one chip names. */
-export type ChipAttrs =
+type ChipAttrs =
   { kind: 'file'; root: string; path: string; dir: boolean } | { kind: 'skill'; name: string };
 
 /** The token the caret sits in and the range a pick replaces. */
@@ -43,7 +43,7 @@ export interface EditorTrigger {
 
 /** A message as the editor holds it: its text, and the parts its chips
  *  name, once each. */
-export interface EditorMessage {
+interface EditorMessage {
   text: string;
   parts: Extract<UserPart, { kind: 'file' | 'skill' }>[];
 }
@@ -58,7 +58,7 @@ export interface PromptEditorHandle {
   read(): EditorMessage;
 }
 
-export interface PromptEditorProps {
+interface PromptEditorProps {
   /** The draft. One the editor did not report itself replaces what it
    *  holds, the caret at its end. */
   draft: JSONContent | null;

@@ -135,7 +135,7 @@ export interface LiveTurn {
   waitingForYou: boolean;
 }
 
-export interface TimelineInput {
+interface TimelineInput {
   path: Entry[];
   all: Entry[];
   work: ReadonlyMap<string, WorkEntry>;

@@ -19,7 +19,7 @@ export interface ContextRingHandle {
   compact(): void;
 }
 
-export interface ContextRingProps {
+interface ContextRingProps {
   session: string;
   /** Moves whenever what the session holds or runs on may have changed,
    *  so the ring reads again. */

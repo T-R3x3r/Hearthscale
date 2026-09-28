@@ -64,7 +64,7 @@ export interface WorkEntry {
 }
 
 /** What the live stream adds to the log while calls run. */
-export interface WorkLive {
+interface WorkLive {
   /** What each running call has printed, by call id. */
   outputs: ReadonlyMap<string, string>;
   /** The share done of each running job, by the call that submitted it. */

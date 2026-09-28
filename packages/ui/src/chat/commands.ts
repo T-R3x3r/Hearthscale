@@ -11,7 +11,7 @@ export interface CommandContext {
   fork(): void;
 }
 
-export interface ComposerCommand {
+interface ComposerCommand {
   name: string;
   words: string;
   run(context: CommandContext): void;

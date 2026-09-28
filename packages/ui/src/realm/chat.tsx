@@ -22,13 +22,13 @@ import type { ShelfItem } from '../chat/shelf.js';
 import { LevelMark } from '../PermissionLevelControl.js';
 
 /** What the shell keeps of one conversation of a realm chat. */
-export interface RealmChatRecord extends ChatRecord {
+interface RealmChatRecord extends ChatRecord {
   draft: ChatDraft | null;
   shelf: ShelfItem[];
 }
 
 /** A rectangle in the page's own pixels. */
-export interface PageRect {
+interface PageRect {
   x: number;
   y: number;
   width: number;
@@ -36,7 +36,7 @@ export interface PageRect {
 }
 
 /** What the realm's bridge gives the chat. */
-export interface RealmChatHost {
+interface RealmChatHost {
   source: ChatSource;
   /** Creates the session the first message goes into; answers its id. */
   create(): Promise<string>;

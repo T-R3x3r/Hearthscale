@@ -309,7 +309,7 @@ export function QueuedRow({ text }: { text: string }) {
   );
 }
 
-export interface UserRowProps {
+interface UserRowProps {
   id: string;
   at: string;
   entry: UserMessage | null;
