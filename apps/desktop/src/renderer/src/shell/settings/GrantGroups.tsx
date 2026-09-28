@@ -33,7 +33,7 @@ import {
 import { client } from '../../platform.ts';
 import { usePlatformEvent } from '../../events.ts';
 import { AppMark } from '../AppMark.tsx';
-import { plural, shortDate } from '../words.ts';
+import { plural, problemWords, shortDate } from '../words.ts';
 import { LevelRow } from './LevelRow.tsx';
 
 const ROWS_SHOWN = 8;
@@ -192,30 +192,32 @@ function markOf(grant: Grant): ReactNode {
   }
 }
 
-function GrantRow({
-  grant,
-  names,
-  onFailed,
-}: {
-  grant: Grant;
-  names: GrantNames;
-  onFailed: () => void;
-}) {
+function GrantRow({ grant, names }: { grant: Grant; names: GrantNames }) {
   const { subject, machine, right } = grantWords(grant, names);
   const sub = `${right}, since ${shortDate(grant.createdAt)}${grant.session ? ', for one conversation' : ''}`;
+  const [problem, setProblem] = useState<string | null>(null);
   return (
-    <ListRow
-      id={grantRowId(grant)}
-      role="hs-grantrow"
-      mark={markOf(grant)}
-      title={machine ? <span className="hs-mono">{subject}</span> : subject}
-      sub={sub}
-      actions={
-        <Button variant="ghost" onClick={() => void client.grants.revoke(grant).catch(onFailed)}>
-          Revoke
-        </Button>
-      }
-    />
+    <>
+      <ListRow
+        id={grantRowId(grant)}
+        role="hs-grantrow"
+        mark={markOf(grant)}
+        title={machine ? <span className="hs-mono">{subject}</span> : subject}
+        sub={sub}
+        actions={
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setProblem(null);
+              void client.grants.revoke(grant).catch((e: unknown) => setProblem(problemWords(e)));
+            }}
+          >
+            Revoke
+          </Button>
+        }
+      />
+      {problem && <SettingsNote tone="bad">{problem}</SettingsNote>}
+    </>
   );
 }
 
@@ -327,7 +329,7 @@ export function GrantGroups({
           <span className="hs-settings-group-title">{caption}</span>
           {rows.length === 0 && <SettingsNote>No folders or files granted.</SettingsNote>}
           {(all ? rows : rows.slice(0, ROWS_SHOWN)).map((row) => (
-            <GrantRow key={grantRowId(row)} grant={row} names={names} onFailed={refresh} />
+            <GrantRow key={grantRowId(row)} grant={row} names={names} />
           ))}
           {(more || offer) && (
             <SettingsActions>

@@ -2,11 +2,13 @@
  * The row that sets a permission level: the level every app follows, or
  * one app's own. The App and Permissions pages share it; the control
  * offers the four levels and warns before Bypass all permissions, and a
- * pick goes to the daemon from here.
+ * pick goes to the daemon from here; a refused pick shows its refusal.
  */
+import { useState } from 'react';
 import type { LevelState } from '@hearthscale/contract';
-import { InfoRow, PermissionLevelControl } from '@hearthscale/ui';
+import { InfoRow, PermissionLevelControl, SettingsNote } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
+import { problemWords } from '../words.ts';
 
 const HELP = 'How much runs without asking. This covers every app; an app can set its own.';
 
@@ -19,22 +21,31 @@ export function LevelRow({
   levels: LevelState;
 }) {
   const own = app ? (levels.apps[app.id] ?? null) : levels.global;
+  const [problem, setProblem] = useState<string | null>(null);
   return (
-    <InfoRow
-      id={app ? `level-${app.id}` : 'level'}
-      title="Permission level"
-      {...(app
-        ? { sub: own === null ? 'Follows the global level' : 'Set for this app' }
-        : { help: HELP })}
-      value={
-        <PermissionLevelControl
-          {...(app ? { scope: 'app' as const, appName: app.name } : { scope: 'global' as const })}
-          level={own}
-          inForce={own ?? levels.global}
-          {...(levels.autoUnavailable && { autoUnavailable: levels.autoUnavailable })}
-          onChange={(level) => void client.levels.set(app?.id, level).catch(() => {})}
-        />
-      }
-    />
+    <>
+      <InfoRow
+        id={app ? `level-${app.id}` : 'level'}
+        title="Permission level"
+        {...(app
+          ? { sub: own === null ? 'Follows the global level' : 'Set for this app' }
+          : { help: HELP })}
+        value={
+          <PermissionLevelControl
+            {...(app ? { scope: 'app' as const, appName: app.name } : { scope: 'global' as const })}
+            level={own}
+            inForce={own ?? levels.global}
+            {...(levels.autoUnavailable && { autoUnavailable: levels.autoUnavailable })}
+            onChange={(level) => {
+              setProblem(null);
+              void client.levels
+                .set(app?.id, level)
+                .catch((e: unknown) => setProblem(problemWords(e)));
+            }}
+          />
+        }
+      />
+      {problem && <SettingsNote tone="bad">{problem}</SettingsNote>}
+    </>
   );
 }

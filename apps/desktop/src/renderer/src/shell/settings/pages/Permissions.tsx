@@ -192,6 +192,7 @@ function GrantDialog({
  *  the switch that lets its reader serve every app. */
 function Readers({ apps }: { apps: AppRecord[] }) {
   const [claims, setClaims] = useState<ReaderClaim[]>([]);
+  const [problem, setProblem] = useState<string | null>(null);
   const refresh = useCallback(
     () =>
       void client.readers
@@ -223,16 +224,18 @@ function Readers({ apps }: { apps: AppRecord[] }) {
             title={`${name} reads ${claim.extension} files`}
             sub={claim.promoted ? 'For every app' : 'For itself only'}
             on={claim.promoted}
-            onFlip={() =>
+            onFlip={() => {
+              setProblem(null);
               void (
                 claim.promoted
                   ? client.readers.demote(claim.app, claim.extension)
                   : client.readers.promote(claim.app, claim.extension)
-              ).catch(() => {})
-            }
+              ).catch((e: unknown) => setProblem(problemWords(e)));
+            }}
           />
         );
       })}
+      {problem && <SettingsNote tone="bad">{problem}</SettingsNote>}
     </>
   );
 }

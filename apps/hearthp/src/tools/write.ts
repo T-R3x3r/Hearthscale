@@ -23,6 +23,23 @@ export async function atomicWrite(target: string, data: string | Buffer): Promis
   });
 }
 
+/** A failed save of one of the platform's own files, in words; a failure
+ *  the system names no known code for keeps its own message. */
+export function saveFailure(e: unknown, file: string): Error {
+  switch ((e as NodeJS.ErrnoException).code) {
+    case 'EPERM':
+    case 'EACCES':
+    case 'EBUSY':
+      return new Error(
+        `The change was not saved: ${basename(file)} is read-only, or another program is using it.`,
+      );
+    case 'ENOSPC':
+      return new Error('The change was not saved: the disk is full.');
+    default:
+      return e instanceof Error ? e : new Error(String(e));
+  }
+}
+
 /** The media type of a picture, by its extension; null for anything else. */
 export function imageMediaType(path: string): string | null {
   switch (extname(path).toLowerCase()) {
