@@ -28,23 +28,16 @@ type TimelineEntry =
       /** A prompt not yet logged carries its parts here. */
       parts?: UserPart[];
     }
-  | { kind: 'reasoning'; id: string; at: string; turn: string; text: string; streaming: boolean }
-  | {
-      kind: 'assistant';
-      id: string;
-      at: string;
-      turn: string;
-      text: string;
-      streaming: boolean;
-    }
-  | { kind: 'work'; id: string; at: string; turn: string; work: WorkEntry }
-  | { kind: 'media'; id: string; at: string; turn: string; items: MediaItem[]; call: WorkEntry }
-  | { kind: 'view'; id: string; at: string; turn: string; work: WorkEntry }
-  | { kind: 'changed-files'; id: string; at: string; turn: string; paths: string[] }
-  | { kind: 'compaction'; id: string; at: string; entry: Folded }
-  | { kind: 'thread-mark'; id: string; at: string }
-  | { kind: 'notice'; id: string; at: string; turn: string | null; tone: NoticeTone; text: string }
-  | { kind: 'app-entry'; id: string; at: string; entry: AppEntry };
+  | { kind: 'reasoning'; id: string; turn: string; text: string }
+  | { kind: 'assistant'; id: string; at: string; turn: string; text: string }
+  | { kind: 'work'; id: string; turn: string; work: WorkEntry }
+  | { kind: 'media'; id: string; turn: string; items: MediaItem[]; call: WorkEntry }
+  | { kind: 'view'; id: string; turn: string; work: WorkEntry }
+  | { kind: 'changed-files'; id: string; turn: string; paths: string[] }
+  | { kind: 'compaction'; id: string; entry: Folded }
+  | { kind: 'thread-mark'; id: string }
+  | { kind: 'notice'; id: string; turn: string | null; tone: NoticeTone; text: string }
+  | { kind: 'app-entry'; id: string; entry: AppEntry };
 
 type ActivityEntry = Extract<TimelineEntry, { kind: 'reasoning' | 'work' }>;
 
@@ -64,7 +57,6 @@ export type TimelineRow =
       at: string;
       turn: string;
       text: string;
-      streaming: boolean;
       /** The actions under a settled turn's final answer show here. */
       meta: boolean;
     }
@@ -111,11 +103,11 @@ export type TimelineRow =
     }
   | { kind: 'media'; id: string; turn: string; items: MediaItem[]; call: WorkEntry }
   | { kind: 'view'; id: string; work: WorkEntry }
-  | { kind: 'changed-files'; id: string; turn: string; paths: string[] }
-  | { kind: 'turn-fold'; id: string; turn: string; label: string; expanded: boolean }
+  | { kind: 'changed-files'; id: string; paths: string[] }
+  | { kind: 'turn-fold'; id: string; label: string; expanded: boolean }
   /** The live turn's header; its clock stands still while the turn waits
    *  for the person. */
-  | { kind: 'working'; id: string; since: number | null; paused: boolean }
+  | { kind: 'working'; id: string; since: number; paused: boolean }
   | { kind: 'thinking'; id: string; waitingForYou: boolean }
   | { kind: 'compaction'; id: string; entry: Folded }
   | { kind: 'thread-mark'; id: string }
@@ -128,7 +120,7 @@ export type TimelineRow =
 export interface LiveTurn {
   turn: string | null;
   /** When the turn started, for the working row's clock. */
-  since: number | null;
+  since: number;
   text: string;
   reasoning: string;
   /** A card of the turn waits for the person. */
@@ -191,12 +183,11 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
     while (nextCard < cards.length && cards[nextCard]!.seq < beforeSeq) {
       const card = cards[nextCard]!;
       if (card.type === 'compaction.folded') {
-        out.push({ kind: 'compaction', id: card.id, at: card.at, entry: card });
+        out.push({ kind: 'compaction', id: card.id, entry: card });
       } else if (card.type === 'compaction.failed') {
         out.push({
           kind: 'notice',
           id: card.id,
-          at: card.at,
           turn: null,
           tone: 'warn',
           text: `The summary of earlier messages failed on ${card.model}: ${card.reason}. They stay as they are.`,
@@ -209,17 +200,17 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
     for (const media of waitingMedia.get(turn) ?? []) out.push(media);
     waitingMedia.delete(turn);
   };
-  const flushChanged = (turn: string, at: string) => {
+  const flushChanged = (turn: string) => {
     const paths = changed.get(turn);
     if (paths?.size && settled.has(turn)) {
-      out.push({ kind: 'changed-files', id: `changed:${turn}`, at, turn, paths: [...paths] });
+      out.push({ kind: 'changed-files', id: `changed:${turn}`, turn, paths: [...paths] });
     }
     changed.delete(turn);
   };
   for (const entry of path) {
     placeCards(entry.seq);
     if (lastFold && entry.id === lastFold.tailStart) {
-      out.push({ kind: 'thread-mark', id: `tail:${lastFold.id}`, at: entry.at });
+      out.push({ kind: 'thread-mark', id: `tail:${lastFold.id}` });
     }
     switch (entry.type) {
       case 'user.message':
@@ -238,10 +229,8 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
           out.push({
             kind: 'reasoning',
             id: `${entry.id}:thought`,
-            at: entry.at,
             turn: entry.turn,
             text: reasoning,
-            streaming: false,
           });
         }
         const final = finalAnswer.get(entry.turn) === entry.id;
@@ -253,7 +242,6 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
             at: entry.at,
             turn: entry.turn,
             text: answer,
-            streaming: false,
           });
         }
         for (const call of entry.toolCalls ?? []) {
@@ -262,23 +250,16 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
           // The collection of a program or a command has no row: the
           // program's or the command's row shows its state and output.
           if (held.name !== 'exec_wait' && held.name !== 'bash_wait') {
-            out.push({ kind: 'work', id: call.id, at: entry.at, turn: entry.turn, work: held });
+            out.push({ kind: 'work', id: call.id, turn: entry.turn, work: held });
           }
           if (held.view) {
-            out.push({
-              kind: 'view',
-              id: `view:${call.id}`,
-              at: entry.at,
-              turn: entry.turn,
-              work: held,
-            });
+            out.push({ kind: 'view', id: `view:${call.id}`, turn: entry.turn, work: held });
           }
           const items = mediaOf(held);
           if (items.length) {
             const media = {
               kind: 'media' as const,
               id: `media:${call.id}`,
-              at: entry.at,
               turn: entry.turn,
               items,
               call: held,
@@ -297,12 +278,11 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
           }
         }
         if ((entry.toolCalls ?? []).length === 0) {
-          flushChanged(entry.turn, entry.at);
+          flushChanged(entry.turn);
           if (entry.stop === 'error' || entry.stop === 'refused') {
             out.push({
               kind: 'notice',
               id: `${entry.id}:ending`,
-              at: entry.at,
               turn: entry.turn,
               tone: 'bad',
               text:
@@ -316,7 +296,6 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
             out.push({
               kind: 'notice',
               id: `${entry.id}:ending`,
-              at: entry.at,
               turn: entry.turn,
               tone: 'warn',
               text: ending,
@@ -326,13 +305,12 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
         break;
       }
       case 'app.entry':
-        out.push({ kind: 'app-entry', id: entry.id, at: entry.at, entry });
+        out.push({ kind: 'app-entry', id: entry.id, entry });
         break;
       case 'budget.reached':
         out.push({
           kind: 'notice',
           id: entry.id,
-          at: entry.at,
           turn: entry.turn,
           tone: 'warn',
           text:
@@ -345,7 +323,6 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
         out.push({
           kind: 'notice',
           id: entry.id,
-          at: entry.at,
           turn: entry.turn,
           tone: 'warn',
           text: 'Hearthscale stopped while these calls ran; their result is unknown.',
@@ -354,7 +331,7 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
     }
   }
   for (const turn of waitingMedia.keys()) flushMedia(turn);
-  for (const turn of [...changed.keys()]) flushChanged(turn, path.at(-1)?.at ?? '');
+  for (const turn of [...changed.keys()]) flushChanged(turn);
   placeCards(Number.MAX_SAFE_INTEGER);
   if (input.pending !== null) {
     out.push({
@@ -367,25 +344,16 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
     });
   }
   if (live?.turn) {
-    const at = new Date().toISOString();
     if (live.reasoning.trim()) {
-      out.push({
-        kind: 'reasoning',
-        id: 'live:thought',
-        at,
-        turn: live.turn,
-        text: live.reasoning,
-        streaming: true,
-      });
+      out.push({ kind: 'reasoning', id: 'live:thought', turn: live.turn, text: live.reasoning });
     }
     if (live.text.trim()) {
       out.push({
         kind: 'assistant',
         id: 'live:answer',
-        at,
+        at: new Date().toISOString(),
         turn: live.turn,
         text: live.text,
-        streaming: true,
       });
     }
   }
@@ -521,7 +489,7 @@ export function timelineRowsOf(input: TimelineInput): TimelineRow[] {
   let hasActivityRow = false;
   const spawned = new Set<string>();
   let scannedThrough = -1;
-  const pushWorking = () => {
+  const pushWorking = (turn: LiveTurn) => {
     if (input.stopped) {
       rows.push({
         kind: 'notice',
@@ -531,17 +499,12 @@ export function timelineRowsOf(input: TimelineInput): TimelineRow[] {
       });
       return;
     }
-    rows.push({
-      kind: 'working',
-      id: 'working',
-      since: live?.since ?? null,
-      paused: live?.waitingForYou ?? false,
-    });
+    rows.push({ kind: 'working', id: 'working', since: turn.since, paused: turn.waitingForYou });
   };
 
   for (let i = 0; i < entries.length; i += 1) {
     const entry = entries[i]!;
-    if (working && i === headerAt) pushWorking();
+    if (working && i === headerAt) pushWorking(live);
     if (liveRow && newest && entry.id === newest.id) {
       rows.push(liveRow);
       hasActivityRow ||= liveRow.active;
@@ -559,7 +522,6 @@ export function timelineRowsOf(input: TimelineInput): TimelineRow[] {
       rows.push({
         kind: 'turn-fold',
         id: `fold:${fold.turn}`,
-        turn: fold.turn,
         label: fold.label,
         expanded: open.has(`fold:${fold.turn}`),
       });
@@ -710,8 +672,7 @@ export function timelineRowsOf(input: TimelineInput): TimelineRow[] {
           at: entry.at,
           turn: entry.turn,
           text: entry.text,
-          streaming: entry.streaming,
-          meta: !entry.streaming && entry.turn !== liveTurn && isFinalAnswer(entries, entry),
+          meta: entry.turn !== liveTurn && isFinalAnswer(entries, entry),
         });
         break;
       case 'media':
@@ -727,7 +688,7 @@ export function timelineRowsOf(input: TimelineInput): TimelineRow[] {
         rows.push({ kind: 'view', id: entry.id, work: entry.work });
         break;
       case 'changed-files':
-        rows.push({ kind: 'changed-files', id: entry.id, turn: entry.turn, paths: entry.paths });
+        rows.push({ kind: 'changed-files', id: entry.id, paths: entry.paths });
         break;
       case 'compaction':
         rows.push({ kind: 'compaction', id: entry.id, entry: entry.entry });
@@ -743,10 +704,10 @@ export function timelineRowsOf(input: TimelineInput): TimelineRow[] {
         break;
     }
   }
-  if (working && headerAt === entries.length) pushWorking();
+  if (working && headerAt === entries.length) pushWorking(live);
   const answering = entries.at(-1)?.kind === 'assistant' && entries.at(-1)?.id === 'live:answer';
   if (working && !input.stopped && !answering && (!hasActivityRow || newestFailed)) {
-    rows.push({ kind: 'thinking', id: LIVE_ROW, waitingForYou: live?.waitingForYou ?? false });
+    rows.push({ kind: 'thinking', id: LIVE_ROW, waitingForYou: live.waitingForYou });
   }
   input.queued.forEach((text, i) => rows.push({ kind: 'queued', id: `queued:${i}`, text }));
   return withTrailingMeta(rows);

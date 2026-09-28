@@ -52,13 +52,7 @@ export function WorkingRow({
         <span>{waiting}</span>
       ) : (
         <span>
-          Working
-          {row.since !== null && (
-            <>
-              {' for '}
-              <Elapsed since={row.since} paused={row.paused} />
-            </>
-          )}
+          Working for <Elapsed since={row.since} paused={row.paused} />
         </span>
       )}
     </div>
