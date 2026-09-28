@@ -28,7 +28,6 @@ import { appOwner, Fence } from '../env/fence.ts';
 import { ProcessProvider } from '../env/process.ts';
 import { Relay } from '../env/relay.ts';
 import { Terminals } from '../env/terminals.ts';
-import { Reach } from '../consent/reach.ts';
 import { AccountClient } from '../identity/account.ts';
 import { IrohDialer } from '../identity/iroh.ts';
 import { Jobs } from '../models/jobs.ts';
@@ -321,15 +320,6 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       bus,
       windows: () => attachments.list().filter((a) => a.commands).length,
     });
-    const reach = new Reach({
-      grants,
-      asks,
-      roots,
-      store,
-      catalogue: apps,
-      denyRead,
-      workspaceDir: join(dataRoot, 'workspace'),
-    });
     const connectors = new ConnectorSupervisor({
       dataRoot,
       secrets,
@@ -568,7 +558,6 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       processes,
       market,
       surface,
-      reach,
       denyRead,
       shutdown: () => void close().then(() => process.exit(0)),
     });

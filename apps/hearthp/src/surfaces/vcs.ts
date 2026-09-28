@@ -1,36 +1,30 @@
 /**
  * The version-control routes behind the diff panel: what `git` says about
  * a folder, the branches a comparison may use, and one scope's patch.
- * Every read is inside the root set or raises the `root` card.
+ * A read's path follows `panelPath`.
  */
-import { resolve } from 'node:path';
 import { Hono } from 'hono';
 import type { VcsDiffQuery } from '@hearthscale/contract';
+import type { LevelStore } from '../authority/levels.ts';
 import { Refusal, refusing, scoped, type Variables } from '../authority/principals.ts';
-import { Reach } from '../consent/reach.ts';
 import { diffOf, refsOf, repoAt } from '../env/vcs.ts';
+import { panelPath } from './panel-path.ts';
 
 /** A ref name as `git check-ref-format` allows it, without the flags a
  *  value could smuggle in. */
 const REF_NAME = /^[^\s~^:?*[\\]+$/;
 
-export function vcsRoutes(reach: Reach): Hono<{ Variables: Variables }> {
+export interface VcsRoutesOptions {
+  levels: LevelStore;
+  denyRead: string[];
+}
+
+export function vcsRoutes(options: VcsRoutesOptions): Hono<{ Variables: Variables }> {
   const app = new Hono<{ Variables: Variables }>();
   app.use('*', scoped('surface'));
 
-  const folder = (
-    c: { req: { query(name: string): string | undefined } },
-    name: string,
-  ): string => {
-    const raw = c.req.query(name);
-    const appId = c.req.query('app');
-    if (!raw) throw new Refusal('invalid', `${name} is required`);
-    if (!appId) throw new Refusal('invalid', 'app is required');
-    const path = resolve(raw);
-    const verdict = reach.check(path, appId);
-    if (verdict !== 'ok') throw new Refusal('refused', Reach.words(verdict));
-    return path;
-  };
+  const folder = (c: { req: { query(name: string): string | undefined } }, name: string): string =>
+    panelPath(c, name, options.levels, options.denyRead);
 
   app.get('/repo', async (c) => {
     const path = folder(c, 'path');

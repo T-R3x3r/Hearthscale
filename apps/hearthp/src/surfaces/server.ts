@@ -47,7 +47,6 @@ import type { Fence } from '../env/fence.ts';
 import type { Roots } from '../session/roots.ts';
 import type { AssetStore } from '../session/assets.ts';
 import type { Terminals } from '../env/terminals.ts';
-import type { Reach } from '../consent/reach.ts';
 import type { EnvironmentProvider } from '../env/provider.ts';
 import { accountRoutes } from './account.ts';
 import { appRoutes, tokenRoutes } from './apps.ts';
@@ -111,7 +110,6 @@ export interface ServerOptions {
   roots: Roots;
   assets: AssetStore;
   terminals: Terminals;
-  reach: Reach;
   denyRead: string[];
   projects: ProjectStore;
   memory: Memory;
@@ -504,7 +502,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       roots: options.roots,
     }),
   );
-  app.route('/vcs', vcsRoutes(options.reach));
+  app.route('/vcs', vcsRoutes({ levels: options.levels, denyRead: options.denyRead }));
   app.route(
     '/terminals',
     terminalRoutes({
