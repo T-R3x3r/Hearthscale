@@ -68,7 +68,7 @@ interface Rule {
  *  encoding in rg, so each has its own list. */
 const GREP_VALUED =
   '-e --regexp -m --max-count -A -B -C --after-context --before-context --context ' +
-  '--include --exclude --exclude-dir -d --directories --color --colour --binary-files ' +
+  '--include --exclude --exclude-dir -d --directories --binary-files ' +
   '-D --devices --label --group-separator';
 
 const RG_VALUED =
@@ -141,7 +141,7 @@ const RULES: Rule[] = [
   {
     cmd: 'ls',
     valued:
-      '-I --ignore -w --width -T --tabsize --time-style --format --color --sort --time --hide --quoting-style --block-size --indicator-style',
+      '-I --ignore -w --width -T --tabsize --time-style --format --sort --time --hide --quoting-style --block-size --indicator-style',
     yes: ['ls', 'ls -la', 'ls -la src', 'ls --color=never -1 dist', 'ls -I node_modules .'],
     no: [
       'ls ~',
@@ -153,6 +153,8 @@ const RULES: Rule[] = [
       'ls &',
       'ls > out.txt',
       'ls {~,x}',
+      'ls --color ~',
+      'ls --colo ~/.ssh',
     ],
   },
   {
@@ -165,9 +167,13 @@ const RULES: Rule[] = [
   {
     cmd: 'diff',
     valued:
-      '-I --ignore-matching-lines -x --exclude -X --exclude-from -S --starting-file -W --width -U --unified -C --context -D --ifdef --label --tabsize --line-format',
+      '-I --ignore-matching-lines -x --exclude -X --exclude-from -S --starting-file -W --width -U -C -D --ifdef --label --tabsize --line-format',
     yes: ['diff a.txt b.txt', 'diff -u old.txt new.txt', 'diff -r src dist'],
-    no: ['diff a.txt /etc/hosts'],
+    no: [
+      'diff a.txt /etc/hosts',
+      'diff --unified /etc/passwd notes.txt',
+      'diff --uni /etc/passwd notes.txt',
+    ],
   },
   { cmd: 'cmp', yes: ['cmp a.bin b.bin'], no: ['cmp a.bin /dev/urandom'] },
   { cmd: 'comm', yes: ['comm -12 a.txt b.txt'], no: [] },
@@ -242,12 +248,18 @@ const RULES: Rule[] = [
       'grep -c error log.txt',
       "grep -rn --include='*.ts' foo src",
       'cat log.txt | grep -i error',
+      'grep --color -rn TODO src',
+      'grep -rie todo src',
     ],
     no: [
       'grep -r foo /etc',
       'grep foo *.txt',
       'grep -f /tmp/patterns src',
       'grep --reg x /etc/passwd',
+      'grep -r --binary key ~/.ssh',
+      'grep --color x /etc/passwd',
+      'grep -ie foo /etc/passwd',
+      'grep -rie key ~/.ssh',
     ],
   },
   {
@@ -264,7 +276,7 @@ const RULES: Rule[] = [
       "rg -g '*.ts' foo",
       'rg -e foo -e bar lib',
     ],
-    no: ['rg --pre cat foo', 'rg foo /etc', 'rg foo ~', 'rg --files /'],
+    no: ['rg --pre cat foo', 'rg foo /etc', 'rg foo ~', 'rg --files /', 'rg -ie foo /etc'],
   },
   {
     cmd: 'fd',
@@ -509,10 +521,17 @@ const RULES: Rule[] = [
   },
   {
     cmd: 'cp',
-    valued: '-S --suffix --sparse --preserve --no-preserve --reflink',
+    valued: '-S --suffix --sparse --no-preserve',
     pathed: '-t --target-directory',
     yes: ['cp a.txt b.txt', 'cp -r src backup/src'],
-    no: ['cp /etc/hosts .', 'cp a.txt /tmp/', 'cp -t /tmp a.txt', 'cp --target=/tmp a.txt'],
+    no: [
+      'cp /etc/hosts .',
+      'cp a.txt /tmp/',
+      'cp -t /tmp a.txt',
+      'cp --target=/tmp a.txt',
+      'cp --preserve ~/.ssh/id_rsa k',
+      'cp --ref ~/.ssh/id_rsa key',
+    ],
   },
   {
     cmd: 'mv',
@@ -770,13 +789,7 @@ function allowed(rule: Compiled, tokens: string[]): boolean {
   const args = tokens.slice(rule.prefix.length);
   if (rule.single && (args.length !== 1 || isFlag(args[0]!))) return false;
   let free = rule.free;
-  if (
-    free !== 'all' &&
-    args.some((a) => {
-      const flag = listed(rule, a.split('=')[0]!);
-      return flag === null || rule.patternFlags.has(flag);
-    })
-  ) {
+  if (free !== 'all' && args.some((a) => setsPattern(rule, a))) {
     free = 0;
   }
   let operands = 0;
@@ -838,14 +851,26 @@ function flagValue(
 }
 
 /** The listed long flag a word names. GNU getopt, argp and git take any
- *  unique prefix of a long flag, so a prefix of one listed flag names
- *  that flag, and a prefix of several is null, which abstains. Any other
- *  word stands for itself. */
+ *  unique prefix of a long flag, and a word that begins a listed flag may
+ *  also be the whole name of a flag the lists leave out, so such a word
+ *  is null, which abstains. Any other word stands for itself. */
 function listed(rule: Compiled, flag: string): string | null {
   if (!flag.startsWith('--') || flag.length < 3 || rule.long.includes(flag)) return flag;
-  const named = rule.long.filter((f) => f.startsWith(flag));
-  if (named.length > 1) return null;
-  return named[0] ?? flag;
+  return rule.long.some((f) => f.startsWith(flag)) ? null : flag;
+}
+
+/** True when a word sets the pattern, alone or as a letter of a short
+ *  cluster before any letter that takes the rest, or names no one flag. */
+function setsPattern(rule: Compiled, word: string): boolean {
+  const flag = listed(rule, word.split('=')[0]!);
+  if (flag === null || rule.patternFlags.has(flag)) return true;
+  if (!isFlag(flag) || flag.startsWith('--')) return false;
+  for (const letter of flag.slice(1)) {
+    const short = `-${letter}`;
+    if (rule.patternFlags.has(short)) return true;
+    if (rule.valued.has(short) || rule.pathed.has(short)) return false;
+  }
+  return false;
 }
 
 function isFlag(word: string): boolean {
