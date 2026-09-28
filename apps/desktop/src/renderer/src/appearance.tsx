@@ -15,7 +15,6 @@ import { GLASS } from '../../shared/palette.ts';
 
 type Prefs = Window['hearthscale']['appearance'];
 type Worn = ReturnType<Window['hearthscale']['theme']>;
-type ThemeData = NonNullable<ReturnType<Window['hearthscale']['readTheme']>>;
 
 export interface LiveAppearance extends Worn {
   prefs: Prefs;

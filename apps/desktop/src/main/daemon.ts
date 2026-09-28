@@ -40,10 +40,13 @@ export type DaemonState =
   | { kind: 'running'; url: string; instanceId: string; owned: boolean }
   | { kind: 'stopped'; reason: string };
 
-/** What opening a stream answers: the stream's id with the answer's
- *  media type, or the refusal. */
+/** What opening a stream answers: the answer's media type, or the
+ *  refusal. */
 export type StreamOpened =
   { mediaType?: string } | { refused: { code: string; message: string; status: number } };
+
+/** One frame of a streamed answer relayed from the main process. */
+export type StreamFrame = { chunk: Uint8Array } | { end: true } | { error: string };
 
 /** One window's attachment. */
 interface WindowAttachment {

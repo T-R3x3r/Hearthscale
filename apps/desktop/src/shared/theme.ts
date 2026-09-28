@@ -2,10 +2,9 @@
  * The theme folder: a folder holding `manifest.json`, whose `id` equals
  * the folder name, and any of `theme.css`, `light.css`, `dark.css`,
  * `icons/` and `fonts/`. The files present decide which pickers offer
- * the folder. Folders are looked up in each directory given, in order,
- * and the first directory is the user's own, so a folder found there can
- * be removed from its tile. A sheet that fails the lint leaves its
- * reasons in `problems`; the folder is still listed and never worn.
+ * the folder. Folders are looked up in each directory given, in order.
+ * A sheet that fails the lint leaves its reasons in `problems`; the
+ * folder is still listed and never worn.
  */
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -25,8 +24,6 @@ export interface ThemeData {
   name: string;
   /** The manifest's `author`, drawn under the name where there is one. */
   author: string | null;
-  /** The folder sits in the user's own themes directory. */
-  user: boolean;
   /** `theme.css`, the shape sheet worn in the `hs.theme` layer. */
   css: string | null;
   /** `light.css` and `dark.css`, one scheme's colours each. */
@@ -81,7 +78,7 @@ function readText(dir: string, file: string): string | null {
 
 /** The folder inside one directory, or null when it holds no manifest
  *  naming it — which is what makes a directory a theme at all. */
-function themeIn(dir: string, folder: string, user: boolean): ThemeData | null {
+function themeIn(dir: string, folder: string): ThemeData | null {
   const base = join(dir, folder);
   const manifest = readManifest(join(base, 'manifest.json'));
   if (!manifest || manifest.id !== folder) return null;
@@ -93,7 +90,6 @@ function themeIn(dir: string, folder: string, user: boolean): ThemeData | null {
     manifest,
     name: manifest.name,
     author: manifest.author ?? null,
-    user,
     css,
     light,
     dark,
@@ -110,34 +106,41 @@ function themeIn(dir: string, folder: string, user: boolean): ThemeData | null {
 }
 
 export function readTheme(dirs: string[], folder: string): ThemeData | null {
-  for (const [index, dir] of dirs.entries()) {
-    if (!dir) continue;
-    const theme = themeIn(dir, folder, index === 0);
+  for (const dir of dirs) {
+    const theme = themeIn(dir, folder);
     if (theme) return theme;
   }
   return null;
 }
 
+/** The names of the theme folders in one directory, read no further than
+ *  their manifests. */
+export function themeFolders(dir: string): string[] {
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  return entries
+    .filter(
+      (entry) =>
+        entry.isDirectory() &&
+        readManifest(join(dir, entry.name, 'manifest.json'))?.id === entry.name,
+    )
+    .map((entry) => entry.name);
+}
+
 /** Every theme folder across the directories, the first directory winning a
  *  name that appears in several. */
 export function listThemes(dirs: string[]): ThemeData[] {
-  const found: ThemeData[] = [];
-  const seen = new Set<string>();
-  for (const [index, dir] of dirs.entries()) {
-    if (!dir) continue;
-    let entries;
-    try {
-      entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    for (const entry of entries) {
-      if (!entry.isDirectory() || seen.has(entry.name)) continue;
-      const theme = themeIn(dir, entry.name, index === 0);
-      if (!theme) continue;
-      seen.add(entry.name);
-      found.push(theme);
+  const found = new Map<string, ThemeData>();
+  for (const dir of dirs) {
+    for (const folder of themeFolders(dir)) {
+      if (found.has(folder)) continue;
+      const theme = themeIn(dir, folder);
+      if (theme) found.set(folder, theme);
     }
   }
-  return found;
+  return [...found.values()];
 }

@@ -1,16 +1,18 @@
 /**
- * The renderer's one bridge: the platform behind the main process's
- * transport, the machine's appearance preference with the theme folders it
- * names already read from disk, the keybinding overrides, and the
- * appearance and keybinding controls the settings surface needs.
- * Everything else the renderer does goes over the session API through the
- * transport, exactly like every other surface.
+ * The shell renderer's one bridge to this machine: the platform through
+ * the main process's relay, the daemon's and the Server's states, the
+ * appearance, theme, keybinding and onboarding files, and what only the
+ * main process can do: the pickers, file icons and saves, notifications,
+ * a connector sign-in's loopback, the headless browser, the updates, the
+ * quit, and the window's caption and zoom.
  */
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { contextBridge, ipcRenderer, webUtils, webFrame } from 'electron';
-import type { DaemonState, StreamOpened } from '../main/daemon.ts';
+import type { Answer } from '@hearthscale/client';
+import type { ViewMode, ViewTarget } from '@hearthscale/ui';
+import type { DaemonState, StreamFrame, StreamOpened } from '../main/daemon.ts';
 import type { ServerAppState } from '../main/server-app.ts';
 import type { UpdateState } from '../main/updates.ts';
 import { colourwayFolder, generateColourway } from '../shared/colourway.ts';
@@ -20,13 +22,20 @@ import type { Appearance } from '../shared/palette.ts';
 import { readAppearance } from '../shared/preference.ts';
 import type { ThemeInstall } from '../main/theme-install.ts';
 import type { Notice } from '../shared/notice.ts';
-import { listThemes, readTheme } from '../shared/theme.ts';
+import { listThemes, readTheme, themeFolders } from '../shared/theme.ts';
 import { readWornAppearance, type WornAppearance } from '../shared/worn-appearance.ts';
 
-const sharedDir = process.env.HEARTHSCALE_SHARED_DIR ?? '';
+/** A folder or an address the main process names in the environment. */
+function named(variable: string): string {
+  const value = process.env[variable];
+  if (!value) throw new Error(`the main process names no ${variable}`);
+  return value;
+}
+
+const sharedDir = named('HEARTHSCALE_SHARED_DIR');
 const appearance = readAppearance(sharedDir);
 const themesDir = join(sharedDir, 'themes');
-const themeDirs = [themesDir, process.env.HEARTHSCALE_BUNDLED_THEMES_DIR ?? ''];
+const themeDirs = [themesDir, named('HEARTHSCALE_BUNDLED_THEMES_DIR')];
 // The drop-in folders exist from the first run, so the buttons that open
 // them always have somewhere to go.
 const iconsDir = join(sharedDir, 'icons');
@@ -42,10 +51,9 @@ function onboardingSeen(): Record<string, number | boolean> {
     return {};
   }
 }
-if (sharedDir) for (const dir of [iconsDir, fontsDir]) mkdirSync(dir, { recursive: true });
-const fontDirs = [fontsDir, process.env.HEARTHSCALE_BUNDLED_FONTS_DIR ?? ''];
-const docsOrigin = process.env.HEARTHSCALE_DOCS_ORIGIN;
-if (!docsOrigin) throw new Error('the main process names no documentation site');
+for (const dir of [iconsDir, fontsDir]) mkdirSync(dir, { recursive: true });
+const fontDirs = [fontsDir, named('HEARTHSCALE_BUNDLED_FONTS_DIR')];
+const docsOrigin = named('HEARTHSCALE_DOCS_ORIGIN');
 
 const worn = (prefs: Appearance) => readWornAppearance(prefs, themeDirs, [iconsDir], fontDirs);
 
@@ -80,33 +88,19 @@ if (overlay) {
   });
 }
 
-/** One frame of a streamed answer relayed from the main process. */
-export type StreamFrame = { chunk: Uint8Array } | { end: true } | { error: string };
-
-contextBridge.exposeInMainWorld('hearthscale', {
+const bridge = {
   /** The platform through the main process, which holds this window's
    *  attachment: one request with a JSON answer, one streamed answer, and
    *  the daemon's state with the Restart a crash bar offers. */
   platform: {
-    request: (
-      method: string,
-      path: string,
-      body?: unknown,
-    ): Promise<{ status: number; body: unknown; text: string }> =>
+    request: (method: string, path: string, body?: unknown): Promise<Answer> =>
       ipcRenderer.invoke('hs:platform:request', method, path, body),
     streamOpen: (id: string, method: string, path: string, body?: unknown): Promise<StreamOpened> =>
       ipcRenderer.invoke('hs:platform:stream-open', id, method, path, body),
-    upload: (
-      path: string,
-      bytes: Uint8Array,
-      mediaType: string,
-    ): Promise<{ status: number; body: unknown; text: string }> =>
+    upload: (path: string, bytes: Uint8Array, mediaType: string): Promise<Answer> =>
       ipcRenderer.invoke('hs:platform:upload', path, bytes, mediaType),
     /** Reads a file the person picked and uploads it into a session. */
-    uploadFile: (
-      path: string,
-      session: string,
-    ): Promise<{ status: number; body: unknown; text: string }> =>
+    uploadFile: (path: string, session: string): Promise<Answer> =>
       ipcRenderer.invoke('hs:platform:upload-file', path, session),
     streamAbort: (id: string): void => ipcRenderer.send('hs:platform:stream-abort', id),
     onStream: (fn: (id: string, frame: StreamFrame) => void): (() => void) => {
@@ -188,7 +182,7 @@ contextBridge.exposeInMainWorld('hearthscale', {
   /** The views the shell hosts over realms: binds a view-host guest, by
    *  its webContents id, to the one view it frames. */
   views: {
-    bind: (guest: number, target: unknown, mode: string): void =>
+    bind: (guest: number, target: ViewTarget, mode: ViewMode): void =>
       ipcRenderer.send('hs:view:bind', guest, target, mode),
   },
   /** An OS notification, in the person's own notification centre; a
@@ -249,7 +243,6 @@ contextBridge.exposeInMainWorld('hearthscale', {
   },
   /** Clears the restart counter and the stop, and starts the engine. */
   serverRetry: (): Promise<void> => ipcRenderer.invoke('hs:server:retry'),
-  /** Shows the Server window: the title bar's press. */
   /** Brings the Server window up, at one model's settings when named. */
   showServer: (model?: string): void => ipcRenderer.send('hs:server:show', model),
   serverAutomatic: (): Promise<boolean> => ipcRenderer.invoke('hs:server:automatic'),
@@ -322,7 +315,7 @@ contextBridge.exposeInMainWorld('hearthscale', {
   /** Every theme folder, the user's first, then the bundled. */
   listThemes: () => listThemes(themeDirs),
   /** Only the folders in the user's themes folder, which may be removed. */
-  userThemes: () => listThemes([themesDir]).map((theme) => theme.folder),
+  userThemes: () => themeFolders(themesDir),
   /** A theme from the catalogue, checked and put under the themes folder. */
   installTheme: (entry: ThemeInstall): Promise<void> =>
     ipcRenderer.invoke('hs:theme-install', entry),
@@ -376,7 +369,7 @@ contextBridge.exposeInMainWorld('hearthscale', {
   /** The two sheets a colourway would hold, without writing anything. */
   previewColourwayCss: (name: string, lightAccent: string, darkAccent: string) => {
     const made = generateColourway(name, lightAccent, darkAccent);
-    return { folder: name, name, light: made.light, dark: made.dark };
+    return { light: made.light, dark: made.dark };
   },
   /** Writes the machine-shared appearance preference; the caller applies it
    *  in place. A null colourway, icon set or font names the built-in one. */
@@ -400,4 +393,8 @@ contextBridge.exposeInMainWorld('hearthscale', {
     writeFileSync(keybindingsFile(sharedDir), JSON.stringify(next, null, 2));
     ipcRenderer.send('hs:keybindings');
   },
-});
+};
+contextBridge.exposeInMainWorld('hearthscale', bridge);
+
+/** What the shell renderer reaches as `window.hearthscale`. */
+export type Bridge = typeof bridge;

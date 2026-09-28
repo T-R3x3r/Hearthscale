@@ -504,5 +504,3 @@ contextBridge.exposeInMainWorld('hearthscale', {
 // The shell answers with the appearance to wear before the page's module
 // has drawn anything.
 ipcRenderer.sendToHost('hs:realm:hello');
-
-export type { PlatformEvent };
