@@ -37,11 +37,11 @@ insets, gaps, faces and sizes are rules on its `hs-*` class in `shell.css` or
 `theme.css`, where a theme reaches them. `style` carries only what is measured
 at run time: a position, a size a person dragged, a value from content.
 
-`styles.css` is a **compiled** stylesheet, and of this library's components
-only `Chart` and `Diagram` use utility classes. A utility class you invent will
-not exist. An app's own page (a realm) is the one place where no theme selects
-on the elements, because the elements are the app's. There, for the app's own
-layout and glue, use inline styles that read the tokens:
+`styles.css` is a **compiled** stylesheet and contains no utility classes: a
+utility class you invent will not exist. An app's own page (a realm) is the
+one place where no theme selects on the elements, because the elements are
+the app's. There, for the app's own layout and glue, use inline styles that
+read the tokens:
 
 ```jsx
 <div style={{ display: 'flex', gap: 'var(--gap-row)', padding: 'var(--pad-card)',
