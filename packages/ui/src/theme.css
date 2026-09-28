@@ -622,10 +622,12 @@
   .hs-glassbtn[data-on='dark']:hover {
     background: rgba(0, 0, 0, 0.74);
   }
-  /* A walkthrough's presses sit straight on the sheet, as glass: a thin
-   * film with a lift, and a bright glimmer across the top edge. */
+  /* A walkthrough's presses and the installer's run bar sit straight on
+   * the sheet, as glass: a thin film with a lift, and a bright glimmer
+   * across the top edge. */
   .hs-walk-foot .hs-glassbtn,
-  .hs-walk-body .hs-glassbtn {
+  .hs-walk-body .hs-glassbtn,
+  .hs-installer-bar {
     position: relative;
     overflow: hidden;
     background:
@@ -638,7 +640,8 @@
     -webkit-backdrop-filter: blur(14px);
   }
   .hs-walk-foot .hs-glassbtn::before,
-  .hs-walk-body .hs-glassbtn::before {
+  .hs-walk-body .hs-glassbtn::before,
+  .hs-installer-bar::before {
     content: '';
     position: absolute;
     top: 0;
