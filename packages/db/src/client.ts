@@ -2,9 +2,6 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import * as schema from './schema.js';
 
-/** Re-exported so consumers don't need a direct `pg` dependency for the type. */
-export type DbPool = pg.Pool;
-
 export interface ConnectOptions {
   connectionString: string;
   /** Pool ceiling. The broker holds long-lived sockets, not long-lived queries. */

@@ -25,6 +25,5 @@ export {
   normalizeConnectionString,
   type ConnectOptions,
   type Database,
-  type DbPool,
 } from './client.js';
 export { migrateToLatest, MIGRATIONS_DIR } from './migrate.js';
