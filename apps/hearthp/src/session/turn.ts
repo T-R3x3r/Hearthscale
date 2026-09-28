@@ -25,6 +25,7 @@ import type {
   AgentDefinition,
   AgentPart,
   Ask,
+  ChatMessage,
   CompactResult,
   Entry,
   HarnessView,
@@ -72,17 +73,18 @@ import type { Programs } from '../harness/programs.ts';
 import type { CoreTool } from '../tools/types.ts';
 import type { AssetStore } from './assets.ts';
 import { EventBus } from './bus.ts';
-import { Compaction, thresholdsOf, type Projection } from './compaction.ts';
+import { Compaction, thresholdsOf, type Projection, type Thresholds } from './compaction.ts';
 import { buildPrefix, dateFact, turnBlock, type Prefix } from './prompt.ts';
 import { projectRoot, rootWords, type Roots } from './roots.ts';
 import type { Memory } from './memory.ts';
 import { mergeSkills, scanSkills, skillRoots, skillsIndex, type SkillSwitches } from './skills.ts';
+import { utilityCard } from './utility.ts';
 import type { ProjectStore } from '../projects/projects.ts';
 import type { Capabilities } from '../capabilities/index.ts';
 import type { Callable } from '../capabilities/index.ts';
 import { shortId } from './store/ids.ts';
 import { filedProject, pathKey, type Loaded, type SessionStore } from './store/store.ts';
-import { messagesOf, type ViewOptions } from './view.ts';
+import { messagesOf, replyText, type ViewOptions } from './view.ts';
 import { commandLabel, commandPolicy } from '../tools/bash.ts';
 
 /** How often and how much streamed text accrues before a durable
@@ -96,6 +98,9 @@ const MAX_RETRIES = 3;
 
 /** The same call this many times in a row is refused. */
 const LOOP_LIMIT = 3;
+
+/** An agent of an installed app, as the catalogue answers it. */
+type AgentOf = Exclude<ReturnType<AppCatalogue['agentOf']>, string>;
 
 /** How a helper's turn ended, in the words its parent reads. */
 const HELPER_ENDS: Partial<Record<StopReason, string>> = {
@@ -172,7 +177,7 @@ export interface TurnOptions {
   log: LocalLog;
   roots: Roots;
   assets: AssetStore;
-  fence: Fence | null;
+  fence: Fence;
   /** `<data>/prompt`, the person's prompt files. */
   personPromptDir: string;
   /** `<data>/skills`, the person's own skills. */
@@ -392,13 +397,7 @@ export class TurnRunner {
     if (!this.active.has(sessionId)) {
       const state = await this.options.store.open(sessionId);
       if (!state?.lastTurn) throw new Error('this session has not run a turn');
-      const result = resultOf(state.entries, state.lastTurn.id);
-      return {
-        turn: state.lastTurn.id,
-        stopReason: state.lastTurn.stopReason,
-        text: lastReply(state.entries),
-        ...(result && { result }),
-      };
+      return endOf(state.entries, state.lastTurn.id, state.lastTurn.stopReason);
     }
     return new Promise<TurnEnd>((resolve) => {
       const set = this.waiters.get(sessionId) ?? new Set();
@@ -454,14 +453,40 @@ export class TurnRunner {
     );
   }
 
-  /** The prompt a session sends next, for the harness view. */
-  async harness(sessionId: string): Promise<HarnessView | string> {
-    const state = await this.options.store.open(sessionId);
-    if (!state) return `no session ${sessionId}`;
+  /** The agent a session runs and the card its turns run on, or the
+   *  reason in words that either is missing. */
+  private definitionOf(state: Loaded): { agent: AgentOf; card: ResolvedCard } | string {
     const agent = this.options.apps.agentOf(state.created.app, state.created.agent);
     if (typeof agent === 'string') return agent;
     const card = this.options.models.resolve(state.created.app, agent.agent, state.model);
     if (typeof card === 'string') return card;
+    return { agent, card };
+  }
+
+  /** The model's view of a session's branch after both tiers, and the
+   *  tokens its history takes. */
+  private async viewOf(
+    sessionId: string,
+    state: Loaded,
+    card: ResolvedCard,
+    held: HeldPrefix,
+    t: Thresholds,
+    block: string,
+  ): Promise<{ path: Entry[]; messages: ChatMessage[]; history: number }> {
+    const path = await this.options.store.leafPath(sessionId);
+    const projection = this.compaction.project(state.fold, state.cleared, path, t.usable);
+    const messages = messagesOf(projection.path, block, viewOptions(state, card, projection, held));
+    const history = this.compaction.estimate(sessionId, state, projection, messages, t.prompt);
+    return { path, messages, history };
+  }
+
+  /** The prompt a session sends next, for the harness view. */
+  async harness(sessionId: string): Promise<HarnessView | string> {
+    const state = await this.options.store.open(sessionId);
+    if (!state) return `no session ${sessionId}`;
+    const definition = this.definitionOf(state);
+    if (typeof definition === 'string') return definition;
+    const { agent, card } = definition;
     const held = await this.readable(sessionId, state, agent, card, false);
     if (typeof held === 'string') return held;
     const facts = [
@@ -470,14 +495,7 @@ export class TurnRunner {
     ];
     const block = turnBlock(facts);
     const t = thresholdsOf(card.contextTokens, prefixTokens(held));
-    const projection = this.compaction.project(
-      state.fold,
-      state.cleared,
-      await this.options.store.leafPath(sessionId),
-      t.usable,
-    );
-    const messages = messagesOf(projection.path, block, viewOptions(state, card, projection, held));
-    const history = this.compaction.estimate(sessionId, state, projection, messages, t.prompt);
+    const { history } = await this.viewOf(sessionId, state, card, held, t, block);
     return {
       model: card.id,
       contextTokens: card.contextTokens,
@@ -488,7 +506,7 @@ export class TurnRunner {
         tokens: held.prefix.layers.find((l) => l.name === 'deferred')?.tokens ?? 0,
         eager: held.prefix.toolCosts.length,
         deferred: held.deferredCount,
-        found: foundTools((await this.options.store.entries(sessionId)) ?? []),
+        found: foundTools(state.entries),
       },
       turnBlock: block,
       prefixHash: held.prefix.hash,
@@ -599,14 +617,12 @@ export class TurnRunner {
   /** Describes one picture again, ignoring what was written before; the
    *  newest description is the one the next turn carries. */
   async redescribe(sessionId: string, asset: string, signal: AbortSignal): Promise<void> {
-    const { store, apps, models } = this.options;
-    const state = await store.open(sessionId);
+    const state = await this.options.store.open(sessionId);
     if (!state) throw new Error(`no session ${sessionId}`);
     if (this.active.has(sessionId)) throw new Error('turn-running');
-    const agent = apps.agentOf(state.created.app, state.created.agent);
-    if (typeof agent === 'string') throw new Error(agent);
-    const card = models.resolve(state.created.app, agent.agent, state.model);
-    if (typeof card === 'string') throw new Error(card);
+    const definition = this.definitionOf(state);
+    if (typeof definition === 'string') throw new Error(definition);
+    const { agent, card } = definition;
     const held = await this.hold(sessionId, state, agent, card, false);
     await this.describeImages(sessionId, state, card, held, signal, asset);
   }
@@ -680,17 +696,17 @@ export class TurnRunner {
    *  commands. */
   readyCommands(sessionId: string): void {
     const fence = this.options.fence;
-    if (!fence?.enforced()) return;
+    if (!fence.enforced()) return;
     void (async () => {
       const state = await this.options.store.open(sessionId);
       if (!state) return;
       const agent = this.options.apps.agentOf(state.created.app, state.created.agent);
       if (typeof agent === 'string' || !agent.agent.tools?.includes('bash')) return;
-      const skills = await this.skillsOf(state.created.app, agent.agent);
-      const roots = await this.rootsOf(state, agent.agent, skills);
+      const reach = await this.reachOf(sessionId);
+      if (typeof reach === 'string') return;
       fence.ready(
         commandLabel(state.created.app),
-        commandPolicy(fence, state.created.app, state.created.authoritySession ?? sessionId, roots),
+        commandPolicy(fence, state.created.app, state.created.authoritySession, reach.roots),
       );
     })().catch(
       (e) =>
@@ -716,7 +732,7 @@ export class TurnRunner {
   private async readable(
     sessionId: string,
     state: Loaded,
-    agent: { agent: AgentDefinition; version: string; revision: string },
+    agent: AgentOf,
     card: ResolvedCard,
     keep: boolean,
   ): Promise<HeldPrefix | string> {
@@ -734,7 +750,7 @@ export class TurnRunner {
   private async hold(
     sessionId: string,
     state: Loaded,
-    agent: { agent: AgentDefinition; version: string; revision: string },
+    agent: AgentOf,
     card: ResolvedCard,
     keep = true,
   ): Promise<HeldPrefix> {
@@ -865,10 +881,7 @@ export class TurnRunner {
     if (!previous) return [];
     const { store } = this.options;
     const lines: string[] = [];
-    for (const helper of [
-      ...store.list({ spawnedBy: sessionId }),
-      ...store.list({ spawnedBy: sessionId, archived: true }),
-    ]) {
+    for (const helper of store.helpers(sessionId)) {
       if (this.isRunning(helper.id)) continue;
       const entries = (await store.entries(helper.id)) ?? [];
       const end = [...entries].reverse().find((e) => e.type === 'turn.finished');
@@ -892,7 +905,7 @@ export class TurnRunner {
     origin: Origin,
     resumeTurn: string | null,
   ): Promise<void> {
-    const { store, models, apps, log } = this.options;
+    const { store, log } = this.options;
     const by: PrincipalRef = { kind: 'core' };
     const signal = turn.controller.signal;
     const turnId = resumeTurn ?? shortId();
@@ -911,13 +924,7 @@ export class TurnRunner {
       const waiters = this.waiters.get(sessionId);
       if (waiters) {
         this.waiters.delete(sessionId);
-        const result = resultOf(state.entries, turnId);
-        const end: TurnEnd = {
-          turn: turnId,
-          stopReason,
-          text: lastReply(state.entries),
-          ...(result && { result }),
-        };
+        const end = endOf(state.entries, turnId, stopReason);
         for (const resolve of waiters) resolve(end);
       }
     };
@@ -942,13 +949,12 @@ export class TurnRunner {
       await finish('refused');
     };
 
-    const agent = apps.agentOf(appId, state.created.agent);
-    if (typeof agent === 'string') return refuse(agent);
-    const card = models.resolve(appId, agent.agent, state.model);
-    if (typeof card === 'string') return refuse(card);
+    const chosen = this.definitionOf(state);
+    if (typeof chosen === 'string') return refuse(chosen);
+    const { agent, card } = chosen;
 
-    // The definition the turn runs under is recorded before the turn that
-    // uses it, so a fold or a restart rebuilds the same prefix.
+    // A record of the definition the turn runs under, written when it
+    // changes.
     const heldBefore = this.prefixes.get(sessionId);
     const first = await this.readable(sessionId, state, agent, card, true);
     if (typeof first === 'string') return refuse(first);
@@ -1066,23 +1072,7 @@ export class TurnRunner {
         // leaves the view is folded, and the view is built again.
         const t = thresholdsOf(card.contextTokens, prefixTokens(held));
         const block = turnBlock(facts);
-        const view = async () => {
-          const path = await store.leafPath(sessionId);
-          const projection = this.compaction.project(state.fold, state.cleared, path, t.usable);
-          const messages = messagesOf(
-            projection.path,
-            block,
-            viewOptions(state, card, projection, held),
-          );
-          const history = this.compaction.estimate(
-            sessionId,
-            state,
-            projection,
-            messages,
-            t.prompt,
-          );
-          return { path, messages, history };
-        };
+        const view = () => this.viewOf(sessionId, state, card, held, t, block);
         let built = await view();
         if (built.history >= t.fold && !foldFailed) {
           foldFailed = !(
@@ -1529,21 +1519,16 @@ export class TurnRunner {
     focus: string | undefined,
     signal: AbortSignal,
   ): Promise<CompactResult | 'turn-running'> {
-    const { store, apps, models } = this.options;
-    const state = await store.open(sessionId);
+    const state = await this.options.store.open(sessionId);
     if (!state) return { folded: false, reason: `no session ${sessionId}` };
     if (this.active.has(sessionId)) return 'turn-running';
-    const agent = apps.agentOf(state.created.app, state.created.agent);
-    if (typeof agent === 'string') return { folded: false, reason: agent };
-    const card = models.resolve(state.created.app, agent.agent, state.model);
-    if (typeof card === 'string') return { folded: false, reason: card };
+    const definition = this.definitionOf(state);
+    if (typeof definition === 'string') return { folded: false, reason: definition };
+    const { agent, card } = definition;
     const held = await this.readable(sessionId, state, agent, card, false);
     if (typeof held === 'string') return { folded: false, reason: held };
     const t = thresholdsOf(card.contextTokens, prefixTokens(held));
-    const path = await store.leafPath(sessionId);
-    const projection = this.compaction.project(state.fold, state.cleared, path, t.usable);
-    const messages = messagesOf(projection.path, '', viewOptions(state, card, projection, held));
-    const history = this.compaction.estimate(sessionId, state, projection, messages, t.prompt);
+    const { history } = await this.viewOf(sessionId, state, card, held, t, '');
     return this.compaction.fold(sessionId, state, card, t, signal, {
       minimum: true,
       history,
@@ -1557,26 +1542,20 @@ export class TurnRunner {
    *  reviewed, on the app's utility role. */
   async review(app: string, sessionId: string | null, action: string, signal: AbortSignal) {
     const { models, store, apps, log } = this.options;
-    let choice: ReturnType<ModelRegistry['choose']>;
+    let card: ResolvedCard;
     let entries: Entry[] = [];
     if (sessionId === null) {
-      choice = models.choose('utility', { app });
+      const choice = models.choose('utility', { app });
+      if (typeof choice === 'string') throw new Error(choice);
+      card = choice.card as ResolvedCard;
     } else {
       const state = await store.open(sessionId);
       if (!state) throw new Error(`no session ${sessionId}`);
-      const agent = apps.agentOf(state.created.app, state.created.agent);
-      if (typeof agent === 'string') throw new Error(agent);
-      choice = models.choose('utility', {
-        app: state.created.app,
-        agent: agent.agent,
-        session: state.model,
-      });
+      card = utilityCard(apps, models, state);
       // A child's model never sees the person's words; the reviewer reads
       // them from the root of the tree.
       entries = await store.leafPath(state.created.authoritySession);
     }
-    if (typeof choice === 'string') throw new Error(choice);
-    const card = choice.card as ResolvedCard;
     return reviewAction({
       app,
       action,
@@ -1784,15 +1763,18 @@ function foundTools(entries: Entry[]): string[] {
   return [...found];
 }
 
+/** How a turn ended, with the newest reply's text and the result the
+ *  turn answered. */
+function endOf(entries: Entry[], turn: string, stopReason: StopReason): TurnEnd {
+  const result = resultOf(entries, turn);
+  return { turn, stopReason, text: lastReply(entries), ...(result && { result }) };
+}
+
 /** The text of the newest reply in a session's entries. */
 function lastReply(entries: Entry[]): string {
   for (let i = entries.length - 1; i >= 0; i--) {
     const entry = entries[i]!;
-    if (entry.type !== 'agent.message') continue;
-    return entry.parts
-      .filter((p) => p.kind === 'text')
-      .map((p) => p.text)
-      .join('');
+    if (entry.type === 'agent.message') return replyText(entry.parts);
   }
   return '';
 }

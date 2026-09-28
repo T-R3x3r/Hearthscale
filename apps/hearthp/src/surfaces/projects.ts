@@ -93,10 +93,7 @@ export function projectRoutes(options: ProjectRoutesOptions): Hono<{ Variables: 
     const project = projects.get(id);
     if (!project) throw new Refusal('not-found', 'no such project');
     const by = c.get('caller').principal;
-    const members = [
-      ...options.store.list({ app: project.app }),
-      ...options.store.list({ app: project.app, archived: true }),
-    ].filter((s) => s.project === id);
+    const members = options.store.listAll({ app: project.app }).filter((s) => s.project === id);
     for (const session of members) {
       bus.emit({
         type: 'entry',

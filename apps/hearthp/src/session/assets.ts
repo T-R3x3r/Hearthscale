@@ -101,7 +101,7 @@ export class AssetStore {
   }
 
   /** The bytes an owner's references hold, counted once per owner. */
-  ownerBytes(owner: AssetOwner): number {
+  private ownerBytes(owner: AssetOwner): number {
     const row = this.db
       .prepare(
         `SELECT COALESCE(SUM(a.bytes), 0) AS total FROM asset_refs r JOIN assets a ON a.id = r.asset_id

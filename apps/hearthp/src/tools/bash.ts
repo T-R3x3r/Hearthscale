@@ -80,7 +80,7 @@ async function reply(
   got: Got,
   run: ToolRun,
   processes: Processes,
-  fence: Fence | null,
+  fence: Fence,
 ): Promise<Content[]> {
   if (!got.end) {
     const head = `Process ${proc.id} is running, ${seconds(Date.now() - proc.since)} so far; read it, answer what it asks or stop it with bash_wait.`;
@@ -100,7 +100,7 @@ async function reply(
     text =
       `${text}\n\nThe sandbox kept this command from reading ${kept.reads.join(', ')}. Read files outside the session's folders with read, grep and find.`.trim();
   }
-  if (kept && (kept.paths.length > 0 || kept.hosts.length > 0) && fence) {
+  if (kept && (kept.paths.length > 0 || kept.hosts.length > 0)) {
     const verdict = await run.violation({
       ...(kept.paths.length && { paths: kept.paths }),
       ...(kept.hosts.length && { hosts: kept.hosts }),
@@ -171,11 +171,10 @@ export function commandPolicy(
   };
 }
 
-export function bashTools(fence: Fence | null, processes: Processes): CoreTool[] {
-  const noHome =
-    fence && !fence.reachesHome()
-      ? " In the sandbox a command reaches the session's folders but not the home folder: read files elsewhere with read, grep and find."
-      : '';
+export function bashTools(fence: Fence, processes: Processes): CoreTool[] {
+  const noHome = !fence.reachesHome()
+    ? " In the sandbox a command reaches the session's folders but not the home folder: read files elsewhere with read, grep and find."
+    : '';
   const bash: CoreTool = {
     title: 'Run a command',
     definition: {
@@ -205,7 +204,7 @@ export function bashTools(fence: Fence | null, processes: Processes): CoreTool[]
       const command = stringArg(args, 'command');
       const timeoutS = numberArg(args, 'timeout');
       const specOf = async (): Promise<ProcessSpec> => {
-        if (!fence?.enforced() || ctx.level === 'bypass') {
+        if (!fence.enforced() || ctx.level === 'bypass') {
           // Git Bash on Windows names the command's process group, which the
           // Windows tree loses once a process it started outlives its parent.
           const group =

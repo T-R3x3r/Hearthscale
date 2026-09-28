@@ -15,6 +15,7 @@
  */
 import { statSync } from 'node:fs';
 import type {
+  AgentPart,
   ChatContentPart,
   ChatMessage,
   Entry,
@@ -182,10 +183,7 @@ ${fenced('summary of earlier messages', options.summary)}`,
         break;
       }
       case 'agent.message': {
-        const text = entry.parts
-          .filter((p) => p.kind === 'text')
-          .map((p) => p.text)
-          .join('');
+        const text = replyText(entry.parts);
         if (!text && !entry.toolCalls?.length) break;
         messages.push({
           role: 'assistant',
@@ -226,6 +224,14 @@ ${fenced('summary of earlier messages', options.summary)}`,
     user.content = appended(user.content, turnBlock);
   }
   return merged(messages);
+}
+
+/** The text parts of a reply, joined. */
+export function replyText(parts: AgentPart[]): string {
+  return parts
+    .filter((p) => p.kind === 'text')
+    .map((p) => p.text)
+    .join('');
 }
 
 /** Text parts joined by newlines; a run of text only is one string. */

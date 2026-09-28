@@ -8,7 +8,6 @@
  * the card is answered. A path in the deny-read set is refused in words,
  * with no card.
  */
-import { dirname } from 'node:path';
 import type { AskOption, PrincipalRef, SessionRoot } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { GrantStore } from '../authority/grants.ts';
@@ -49,16 +48,14 @@ export class Reach {
     const agent = this.options.catalogue.agentOf(app, 'agent');
     if (typeof agent === 'string') return [];
     const { store } = this.options;
-    const attached = [...store.list({ app }), ...store.list({ app, archived: true })].flatMap(
-      (s) => s.roots,
-    );
+    const attached = store.listAll({ app }).flatMap((s) => s.roots);
     return this.options.roots.rootsFor(app, agent.agent, attached);
   }
 
-  /** Checks a read and raises the card behind a refusal of a path outside
-   *  the root set. The card's yes approves the path once, or grants the
-   *  folder to the window's app for good. */
-  check(path: string, app: string, shape: 'file' | 'folder'): ReachVerdict {
+  /** Checks a read of a folder and raises the card behind a refusal of a
+   *  path outside the root set. The card's yes approves the path once, or
+   *  grants the folder to the window's app for good. */
+  check(path: string, app: string): ReachVerdict {
     if (isInsideAny(path, this.options.denyRead)) return 'deny-read';
     if (
       this.approved.has(path) ||
@@ -71,13 +68,12 @@ export class Reach {
     if (!this.asking.has(path)) {
       this.asking.add(path);
       const principal: PrincipalRef = { kind: 'app', id: app };
-      const folder = shape === 'folder' ? path : dirname(path);
       const options: AskOption[] = [
         { id: 'once', label: 'Open once' },
         {
           id: 'always',
-          label: `Always read ${folder}`,
-          grant: { principal, right: 'fs.read', subject: folder, scope: 'always' },
+          label: `Always read ${path}`,
+          grant: { principal, right: 'fs.read', subject: path, scope: 'always' },
         },
       ];
       void this.options.asks
@@ -85,7 +81,7 @@ export class Reach {
           kind: 'root',
           principal,
           chain: [principal],
-          facts: { path, shape },
+          facts: { path, shape: 'folder' },
           options,
         })
         .then((answer) => {

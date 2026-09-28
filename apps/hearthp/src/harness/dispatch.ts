@@ -42,7 +42,7 @@ import type { Capabilities } from '../capabilities/index.ts';
 import { declarationOf } from '../capabilities/schema-text.ts';
 import type { ConnectorSupervisor } from '../connectors/connectors.ts';
 import type { Asks } from '../consent/asks.ts';
-import { reviewRuns, unreviewed, type GateResult, type Ladder } from '../consent/ladder.ts';
+import { verdictOf, type GateResult, type Ladder } from '../consent/ladder.ts';
 import type { Readers } from '../readers/readers.ts';
 import type { AssetStore } from '../session/assets.ts';
 import type { EventBus } from '../session/bus.ts';
@@ -687,25 +687,15 @@ export class Dispatcher {
       if (invocation.activation) return { run: true, decidedBy: 'person' };
       if (!tool.mutating) return { run: true, decidedBy: 'level' };
       const source = tool.source ? (catalogue.manifest(tool.source)?.name ?? tool.source) : null;
-      let review: ReviewRecord;
-      try {
-        review = await this.options.review(
+      const verdict = await verdictOf(() =>
+        this.options.review(
           invocation.app,
           null,
           `The tool "${tool.title}"${source ? ` of ${source}` : ''}, with the arguments:\n${argumentsText}`,
           invocation.signal,
-        );
-      } catch (e) {
-        return { run: false, decidedBy: 'review', reason: unreviewed(e) };
-      }
-      return reviewRuns(review)
-        ? { run: true, decidedBy: 'review', review }
-        : {
-            run: false,
-            decidedBy: 'review',
-            reason: `refused by the review: ${review.reason}`,
-            review,
-          };
+        ),
+      );
+      return { ...verdict, decidedBy: 'review' };
     }
     const answer = await asks.askOutside({
       kind: 'tool',

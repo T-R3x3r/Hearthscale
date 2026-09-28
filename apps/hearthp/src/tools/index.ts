@@ -21,7 +21,7 @@ import type { CoreTool } from './types.ts';
 import { writeTool } from './write.ts';
 
 export interface CoreToolDeps {
-  fence: Fence | null;
+  fence: Fence;
   processes: Processes;
   jobs: Jobs;
   models: ModelRegistry;

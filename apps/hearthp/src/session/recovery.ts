@@ -32,9 +32,9 @@ export async function recoverOpenTurns(store: SessionStore): Promise<Recovered> 
     const started = state.entries.find(
       (e): e is Extract<Entry, { type: 'turn.started' }> =>
         e.type === 'turn.started' && e.turn === turn,
-    );
+    )!;
     const by = { kind: 'core' as const };
-    const origin: Origin = started?.origin ?? 'user';
+    const origin = started.origin;
 
     const prepared = new Map<string, Extract<Entry, { type: 'call.prepared' }>>();
     const nested = new Map<string, string>();
@@ -163,8 +163,8 @@ export async function recoverOpenTurns(store: SessionStore): Promise<Recovered> 
         turn,
         parts: text ? [{ kind: 'text', text }] : [],
         stop: 'interrupted',
-        model: started?.model ?? '',
-        provider: started?.provider ?? '',
+        model: started.model,
+        provider: started.provider,
       },
       { by, origin },
     );

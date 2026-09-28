@@ -27,7 +27,7 @@ export function vcsRoutes(reach: Reach): Hono<{ Variables: Variables }> {
     if (!raw) throw new Refusal('invalid', `${name} is required`);
     if (!appId) throw new Refusal('invalid', 'app is required');
     const path = resolve(raw);
-    const verdict = reach.check(path, appId, 'folder');
+    const verdict = reach.check(path, appId);
     if (verdict !== 'ok') throw new Refusal('refused', Reach.words(verdict));
     return path;
   };

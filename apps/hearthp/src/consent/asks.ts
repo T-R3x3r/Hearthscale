@@ -246,7 +246,7 @@ export class Asks {
         // A session grant belongs to the tree: a child's card grants the
         // root, so the siblings and the root itself are covered.
         ...(option.grant.scope === 'session' &&
-          held.ask.session && { session: held.ask.authoritySession ?? held.ask.session }),
+          held.ask.authoritySession && { session: held.ask.authoritySession }),
       };
       await this.mint(grant, by);
     }

@@ -24,6 +24,8 @@ import { ModelError } from '../models/openai.ts';
 import type { ModelRegistry, ResolvedCard } from '../models/registry.ts';
 import { tokensOf } from './estimate.ts';
 import type { Cleared, Loaded, SessionStore } from './store/store.ts';
+import { completeText } from './utility.ts';
+import { replyText } from './view.ts';
 
 /** Tier 1 keeps the newest rounds' output whole, and clears a result
  *  only when it is longer than this. */
@@ -158,12 +160,7 @@ function entryText(entry: Entry, described: Map<string, string>): string {
         )
         .join('\n');
     case 'agent.message':
-      return (
-        entry.parts
-          .filter((p) => p.kind === 'text')
-          .map((p) => p.text)
-          .join('') + JSON.stringify(entry.toolCalls ?? '')
-      );
+      return replyText(entry.parts) + JSON.stringify(entry.toolCalls ?? '');
     case 'tool.result':
       return resultText(entry);
     case 'app.entry':
@@ -268,34 +265,32 @@ export class Compaction {
 
   /** The projection of a branch: the fold's verbatim set and tail, then
    *  the clearing, then the clipping of a tail round that is over the
-   *  tail budget. */
+   *  tail budget. A fold or a clearing watermark written on another branch
+   *  leaves this one as it is. */
   project(fold: Fold | null, cleared: Cleared | null, path: Entry[], usable: number): Projection {
     let view = path;
-    if (fold) {
-      const tailAt = view.findIndex((e) => e.id === fold.tailStart);
+    const tailAt = fold ? path.findIndex((e) => e.id === fold.tailStart) : -1;
+    if (fold && tailAt !== -1) {
       const kept = new Set(fold.kept);
-      view =
-        tailAt === -1
-          ? view
-          : [...view.slice(0, tailAt).filter((e) => kept.has(e.id)), ...view.slice(tailAt)];
+      view = [...path.slice(0, tailAt).filter((e) => kept.has(e.id)), ...path.slice(tailAt)];
     }
-    if (cleared) view = this.clear(view, cleared);
+    const watermark = cleared && path.find((e) => e.id === cleared.watermark);
+    if (cleared && watermark) view = this.clear(view, watermark.seq, cleared.rounds);
     view = this.clipTail(view, usable);
-    return { summary: fold ? fold.summary : null, path: view };
+    return { summary: fold && tailAt !== -1 ? fold.summary : null, path: view };
   }
 
   /** Tier 1's projection: results outside the newest rounds and longer
    *  than the floor, and reads a later read or write of the same path made
    *  obsolete, become one-line placeholders. Only entries at or before the
-   *  watermark are subject to it, so the rule reads the same on every
+   *  watermark's seq are subject to it, so the rule reads the same on every
    *  request until the next watermark. */
-  private clear(path: Entry[], cleared: Cleared): Entry[] {
-    const watermark = path.find((e) => e.id === cleared.watermark)?.seq ?? Number.MAX_SAFE_INTEGER;
+  private clear(path: Entry[], watermark: number, rounds: number): Entry[] {
     const prepared = new Map<string, Prepared>();
     for (const e of path) if (e.type === 'call.prepared') prepared.set(e.callId, e);
     // The round of a result is the count of agent messages before it.
     const totalRounds = path.filter((e) => e.type === 'agent.message').length;
-    const keepFrom = Math.max(0, totalRounds - cleared.rounds);
+    const keepFrom = Math.max(0, totalRounds - rounds);
     // The last touch of every file path decides which reads are obsolete.
     const lastTouch = new Map<string, number>();
     for (const e of path) {
@@ -398,26 +393,15 @@ export class Compaction {
   private wouldClearMore(state: Loaded, path: Entry[], rounds: number): boolean {
     const leaf = path.at(-1);
     if (!leaf) return false;
-    const now: Cleared = {
-      ...(state.cleared ?? {
-        type: 'compaction.cleared',
-        seq: 0,
-        id: '',
-        at: '',
-        session: '',
-        by: { kind: 'core' },
-        origin: 'user',
-      }),
-      type: 'compaction.cleared',
-      watermark: leaf.id,
-      rounds,
-    };
     const count = (view: Entry[]) =>
       view.filter(
         (e) => e.type === 'tool.result' && resultText(e).startsWith('[tool output cleared:'),
       ).length;
-    const before = state.cleared ? count(this.clear(path, state.cleared)) : 0;
-    return count(this.clear(path, now)) > before;
+    const { cleared } = state;
+    const watermark = cleared && path.find((e) => e.id === cleared.watermark);
+    const before =
+      cleared && watermark ? count(this.clear(path, watermark.seq, cleared.rounds)) : 0;
+    return count(this.clear(path, leaf.seq, rounds)) > before;
   }
 
   /** Appends a clearing watermark at the leaf. */
@@ -532,7 +516,8 @@ export class Compaction {
         Math.floor(t.window * SUMMARY_SHARE_OF_WINDOW),
       ),
     );
-    const previous = state.fold ? modelSections(state.fold.sections) : null;
+    const previous =
+      state.fold && projection.summary !== null ? modelSections(state.fold.sections) : null;
     const focus = options.focus?.trim();
     const system = `${INSTRUCTIONS}${focus ? ` ${focus}` : ''}`;
 
@@ -542,7 +527,7 @@ export class Compaction {
     if (typeof utility === 'string')
       return this.fail(sessionId, models.models().roles.utility!, utility);
     const summariser = utility.card as ResolvedCard;
-    for (let attempt = 0; ; attempt++) {
+    for (;;) {
       const transcript = folded
         .map((e) => this.line(e, prepared, refusals))
         .filter(Boolean)
@@ -553,28 +538,23 @@ export class Compaction {
         system,
       ].join('');
       const sampling: Sampling = { temperature: 0, maxTokens: cap };
-      let text = '';
+      let text: string;
       let usage: Usage | undefined;
       try {
-        for await (const delta of models.complete(
-          summariser,
-          {
-            messages: [
-              { role: 'system', content: system },
-              { role: 'user', content: input },
-            ],
-            sampling,
-            reasoning: 'none',
-          },
-          signal,
-        )) {
-          if ('done' in delta) {
-            usage = delta.usage;
-            if (delta.error) throw new Error(delta.error);
-            break;
-          }
-          if (!delta.reasoning) text += delta.text;
-        }
+        ({ text, usage } = await completeText(
+          models.complete(
+            summariser,
+            {
+              messages: [
+                { role: 'system', content: system },
+                { role: 'user', content: input },
+              ],
+              sampling,
+              reasoning: 'none',
+            },
+            signal,
+          ),
+        ));
       } catch (e) {
         if (signal.aborted) return { folded: false, reason: 'the fold was stopped' };
         if (e instanceof ModelError && e.code === 'context_overflow' && folded.length > 1) {
@@ -674,10 +654,7 @@ export class Compaction {
           )
           .join(' ')}`;
       case 'agent.message': {
-        const text = entry.parts
-          .filter((p) => p.kind === 'text')
-          .map((p) => p.text)
-          .join('');
+        const text = replyText(entry.parts);
         const calls = (entry.toolCalls ?? []).map(
           (c) => `[call ${c.name} ${c.arguments.slice(0, 300)}]`,
         );

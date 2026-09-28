@@ -11,9 +11,7 @@
 import { readFile } from 'node:fs/promises';
 import type { Entry, PrincipalRef } from '@hearthscale/contract';
 import type { AssetStore } from './assets.ts';
-import { pathTo, type Draft, type SessionStore } from './store/store.ts';
-
-type Envelope = 'seq' | 'id' | 'at' | 'session' | 'by' | 'origin';
+import { pathTo, type Draft, type Envelope, type SessionStore } from './store/store.ts';
 
 export interface ForkDeps {
   store: SessionStore;

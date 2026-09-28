@@ -12,9 +12,10 @@
  */
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { readdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { readdir, readFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import type { SessionRoot, SkillCollision, SkillRow } from '@hearthscale/contract';
+import { atomicWrite } from '../tools/write.ts';
 import { tokensOf } from './estimate.ts';
 
 /** Whose folder is being scanned. */
@@ -60,13 +61,7 @@ export class SkillSwitches {
     const key = `${ownerId}/${name}`;
     if (enabled) this.off.delete(key);
     else this.off.add(key);
-    const temp = join(dirname(this.file), `.${Date.now()}.skills.tmp`);
-    await writeFile(
-      temp,
-      `${JSON.stringify({ off: [...this.off].sort() }, null, 2)}
-`,
-    );
-    await rename(temp, this.file);
+    await atomicWrite(this.file, `${JSON.stringify({ off: [...this.off].sort() }, null, 2)}\n`);
   }
 }
 

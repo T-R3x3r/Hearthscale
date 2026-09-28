@@ -64,18 +64,11 @@ export interface Loaded {
   processes: Map<number, string>;
 }
 
-/** What the store remembers about a session for the process's life,
- *  whether or not its transcript is resident. */
-interface Marks {
-  /** Appends are refused after one failed; the file was truncated back to
-   *  its last known-good offset. */
-  frozen: boolean;
-}
-
 /** How long a transcript stays resident after its last read or append. */
 const SESSION_IDLE_MS = 120_000;
 
-type Envelope = 'seq' | 'id' | 'at' | 'session' | 'by' | 'origin';
+/** The fields the store assigns to every entry it appends. */
+export type Envelope = 'seq' | 'id' | 'at' | 'session' | 'by' | 'origin';
 
 /** An entry as a caller appends it: the store assigns the envelope. */
 export type Draft = {
@@ -111,7 +104,10 @@ export class SessionStore {
   private readonly loaded = new Map<string, Loaded>();
   /** What a session's tree has reserved right now, from the budgets. */
   reservedOf: (id: string) => number = () => 0;
-  private readonly marks = new Map<string, Marks>();
+  /** The sessions whose appends are refused for the process's life, after
+   *  one failed and the file was truncated back to its last known-good
+   *  offset, whether or not the transcript is resident. */
+  private readonly frozen = new Set<string>();
   private readonly lastOpened = new Map<string, number>();
 
   constructor(
@@ -257,7 +253,6 @@ export class SessionStore {
     };
     const bytes = await createLog(this.dir(id), first);
     const state = buildState([first], bytes);
-    state.budget = options.budget;
     this.loaded.set(id, state);
     this.lastOpened.set(id, Date.now());
     this.index.recordAppend(this.row(id, state), { seq: first.seq, session: id, offset: 0, bytes });
@@ -276,6 +271,11 @@ export class SessionStore {
 
   list(options?: ListOptions): SessionRecord[] {
     return this.index.list(options).map((row) => this.toSession(row));
+  }
+
+  /** The sessions a list names, archived or not. */
+  listAll(options: Omit<ListOptions, 'archived'>): SessionRecord[] {
+    return [...this.list(options), ...this.list({ ...options, archived: true })];
   }
 
   private toSession(row: SessionRow): SessionRecord {
@@ -300,17 +300,10 @@ export class SessionStore {
     if (held.size === 0) this.heldCalls.delete(id);
   }
 
-  /** The helpers a session started and theirs, archived or not. */
+  /** The helpers a session started, archived or not; a helper starts
+   *  none of its own. */
   helpers(id: string): SessionRecord[] {
-    const out: SessionRecord[] = [];
-    for (let i = -1; i < out.length; i++) {
-      const parent = i === -1 ? id : out[i]!.id;
-      out.push(
-        ...this.list({ spawnedBy: parent }),
-        ...this.list({ spawnedBy: parent, archived: true }),
-      );
-    }
-    return out;
+    return this.listAll({ spawnedBy: id });
   }
 
   summary(id: string): SessionRecord | null {
@@ -331,15 +324,6 @@ export class SessionStore {
     if (!this.index.get(id)) return null;
     await this.reindex(id);
     return this.loaded.get(id) ?? null;
-  }
-
-  private markOf(id: string): Marks {
-    let marks = this.marks.get(id);
-    if (!marks) {
-      marks = { frozen: false };
-      this.marks.set(id, marks);
-    }
-    return marks;
   }
 
   /** Drops the transcripts nobody has opened for `SESSION_IDLE_MS`, except
@@ -371,8 +355,7 @@ export class SessionStore {
   ): Promise<Extract<Entry, { type: D['type'] }>> {
     const state = await this.open(id);
     if (!state) throw new Error(`no session ${id}`);
-    const marks = this.markOf(id);
-    if (marks.frozen) throw new Error('storage.full');
+    if (this.frozen.has(id)) throw new Error('storage.full');
     const entry = {
       ...draft,
       seq: this.seq.allocate(),
@@ -386,7 +369,7 @@ export class SessionStore {
     try {
       bytes = await appendLine(this.dir(id), entry, options.fsync === true);
     } catch (e) {
-      marks.frozen = true;
+      this.frozen.add(id);
       await truncate(sessionFilePath(this.dir(id)), state.bytes).catch(() => {});
       throw e;
     }
@@ -423,7 +406,7 @@ export class SessionStore {
   async delete(id: string): Promise<void> {
     this.index.delete(id);
     this.loaded.delete(id);
-    this.marks.delete(id);
+    this.frozen.delete(id);
     this.lastOpened.delete(id);
     const dir = this.dir(id);
     if (!existsSync(dir)) return;

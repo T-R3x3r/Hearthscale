@@ -326,7 +326,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     surfaceOnly(c);
     const appId = c.req.query('app');
     if (!appId) throw new Refusal('invalid', 'app is required');
-    const doomed = [...store.list({ app: appId }), ...store.list({ app: appId, archived: true })];
+    const doomed = store.listAll({ app: appId });
     for (const row of doomed) await removeSession(row.id, c.get('caller').principal);
     return c.json({ deleted: doomed.length });
   });
