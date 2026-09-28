@@ -6,8 +6,9 @@
  * closes, so a dropped connection reopens with the same token and keeps
  * its id; after the grace, a detach or a restart, it has ended and its
  * token answers `unauthorized`. A realm token is minted for one app's
- * guest inside one window, bound to that attachment and to the guest's
- * instance, and ends with the attachment or the app.
+ * guest inside one window, names the guest instance the window gave, is
+ * bound to that window's attachment, and ends with the attachment or the
+ * app.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { SurfaceAttachment } from '@hearthscale/contract';

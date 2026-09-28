@@ -11,10 +11,12 @@
  *   hearthscale model role <kind> [card]                 read or set the card a kind runs on
  *   hearthscale level [app] [level] [--confirm]          read or set an app's permission level
  *   hearthscale account [link|unlink|cancel]             the account link and the account's computers
+ *   hearthscale connector login <id>                     sign an http connector in with no window
  *   hearthscale chat <text>                              one completion on the chat role
  *   hearthscale dev [dir]                                build and dev-link a project, rebuilding on change
  *   hearthscale logs [app]                               follow the daemon's local log
  *   hearthscale pack [dir]                               the release zips, the tag and the consent facts
+ *   hearthscale publish [dir]                            pack, tag, push and create the GitHub release
  *   hearthscale sandbox status|setup                     the fence's probe; the one elevated step
  *   hearthscale fsck                                     check and repair a data root, alone
  */

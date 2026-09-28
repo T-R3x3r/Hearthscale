@@ -3,11 +3,12 @@
  * `<id>-<version>.zip` per package, holding the built folder's contents at
  * the archive root, which is the only shape the installer reads. A folder
  * with `app.json` packs as one app; one with `manifest.json` and no
- * `app.json` as one theme; any other folder packs its direct children and
- * `plugins/*` that hold either, all under one version, because one release
- * carries one tag. The tag and the consent facts are printed because they
- * are what publishing asserts: the tag is the manifest's version, and
- * every fact becomes public on the browse card.
+ * `app.json` as one theme; one with `connector.json` and no `app.json` as
+ * one connector; any other folder packs its direct children, `plugins/*`
+ * and `connectors/*` that hold one of them, all under one version, because
+ * one release carries one tag. The tag and the consent facts are printed
+ * because they are what publishing asserts: the tag is the manifest's
+ * version, and every fact becomes public on the browse card.
  */
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -203,7 +204,9 @@ async function packAll(source: string): Promise<{ zips: string[]; tag: string }>
     }
   }
   if (candidates.length === 0) {
-    throw new Error(`${source} holds no app.json, no manifest.json, and no folder with one`);
+    throw new Error(
+      `${source} holds no app.json, no manifest.json, no connector.json, and no folder with one`,
+    );
   }
   const versions = new Set<string>();
   for (const dir of candidates) {

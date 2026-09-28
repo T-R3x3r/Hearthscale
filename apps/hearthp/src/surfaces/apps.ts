@@ -193,8 +193,8 @@ export function appRoutes(options: AppRoutesOptions): Hono<{ Variables: Variable
   return app;
 }
 
-/** `POST /tokens`: a realm token bound to the calling attachment and to
- *  the guest instance the window named. The app must be runnable, and the
+/** `POST /tokens`: a realm token bound to the calling attachment, for the
+ *  guest instance the window names. The app must be runnable, and the
  *  host it belongs to stays up while the token lives. */
 export function tokenRoutes(options: AppRoutesOptions): Hono<{ Variables: Variables }> {
   const app = new Hono<{ Variables: Variables }>();

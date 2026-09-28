@@ -1,7 +1,8 @@
 /**
  * The authority routes: the open asks and their answers, the grants, the
  * levels, and the elevated sandbox setup. Every write here creates or
- * widens authority, so every route is surface scope.
+ * widens authority, so every route is surface scope but the list of
+ * grants, which a realm reads for its own app.
  */
 import { Hono } from 'hono';
 import {

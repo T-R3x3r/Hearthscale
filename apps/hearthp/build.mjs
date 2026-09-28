@@ -1,10 +1,13 @@
 // The daemon and the CLI as one file, `dist/hearthp.mjs`, which the
 // desktop's resources tree links and the packaged client ships. The
-// externals carry binaries or wasm a bundle cannot hold and are resolved
-// at run time from the directories above the bundle: the keychain, the
-// sandbox runtime with its vendored helpers, the bash grammar and its
+// externals are resolved at run time from the directories above the
+// bundle. Most carry binaries or wasm a bundle cannot hold: the keychain,
+// the sandbox runtime with its vendored helpers, the bash grammar and its
 // parser, the pty, the iroh binding the dialer's worker loads, and
 // `esbuild`, which only `pack` and `dev` use to build an app's own sources.
+// `@modelcontextprotocol/sdk` stays a package folder because the
+// connectors copy it, with its dependencies, into the tree their entries
+// import from.
 //
 // The banner gives the bundled CommonJS dependencies a real `require`,
 // which esbuild's ESM output otherwise leaves throwing. It binds
