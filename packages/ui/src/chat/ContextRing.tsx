@@ -54,11 +54,6 @@ export const ContextRing = forwardRef<ContextRingHandle, ContextRingProps>(funct
   }, [harness, session]);
 
   useEffect(() => {
-    setView(null);
-    setAnswer(null);
-  }, [session]);
-
-  useEffect(() => {
     read();
   }, [read, version]);
 
