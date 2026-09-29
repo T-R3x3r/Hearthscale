@@ -691,7 +691,7 @@ test('max_tokens is the sampling limit or the reserved reply on a local card, an
   }
 });
 
-test('a round budget and a token budget end the turn with budget.reached before the request that would cross them, and the next message starts with the full budget', async () => {
+test('a round budget and a token budget end the turn with budget.reached before a later request that would cross them, the first request of a turn always runs, and the next message starts with the full budget', async () => {
   /** A session of an app like `tools` whose agent declares the budget,
    *  with a file to read in its workspace. */
   const capped = async (id: string, budget: { tokens?: number; rounds?: number }) => {
@@ -745,15 +745,21 @@ test('a round budget and a token budget end the turn with budget.reached before 
   });
 
   const z = await capped('tokens-none', { tokens: 100 });
-  const none = await turn(z.id, 'No room at all.');
-  assert.deepEqual(types(none).slice(1), [
-    'user.message',
-    'turn.started',
-    'budget.reached',
-    'turn.finished',
-  ]);
-  assert.equal(only(none, 'budget.reached').parent, only(none, 'user.message').id);
-  assert.equal(requestsWith(model, 'No room at all.').length, 0);
+  model.queue({ toolCalls: [readA] });
+  const none = await turn(z.id, 'Less room than one request.');
+  const cut = only(none, 'budget.reached');
+  assert.equal(cut.what, 'tokens');
+  assert.equal(
+    cut.parent,
+    only(none, 'tool.result').id,
+    'the first request runs whatever its size',
+  );
+  assert.equal(only(none, 'turn.finished').stopReason, 'budget');
+  assert.equal(requestsWith(model, 'Less room than one request.').length, 1);
+  model.queue({ text: 'Every message is answered.' });
+  const again = newestTurn(await turn(z.id, 'Go on.'));
+  assert.equal(textOf(only(again, 'agent.message')), 'Every message is answered.');
+  assert.equal(only(again, 'turn.finished').stopReason, 'end_turn');
 });
 
 test('a message posted while a turn runs is queued and lands as a steer before the next request', async () => {
