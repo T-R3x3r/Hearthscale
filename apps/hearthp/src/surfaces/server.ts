@@ -474,6 +474,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     apps: options.apps,
     hosts: options.hosts,
     logins: options.logins,
+    models: options.models,
     provider: options.provider,
     asks: options.asks,
     attachments,

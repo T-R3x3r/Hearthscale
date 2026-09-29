@@ -12,6 +12,7 @@ import type { AppCatalogue } from '../apps/catalogue.ts';
 import { storeGet, storeSet } from '../apps/channel.ts';
 import type { HostSupervisor } from '../apps/hosts.ts';
 import type { AppLogins } from '../apps/logins.ts';
+import type { ModelRegistry } from '../models/registry.ts';
 import type { AuthorityLog } from '../authority/log.ts';
 import { Refusal, ownApp, refusing, scoped, type Variables } from '../authority/principals.ts';
 import type { Attachments } from '../authority/tokens.ts';
@@ -23,6 +24,7 @@ export interface AppRoutesOptions {
   apps: AppCatalogue;
   hosts: HostSupervisor;
   logins: AppLogins;
+  models: ModelRegistry;
   provider: EnvironmentProvider;
   asks: Asks;
   attachments: Attachments;
@@ -81,12 +83,13 @@ export function appRoutes(options: AppRoutesOptions): Hono<{ Variables: Variable
   });
 
   /** An absent app's sign-ins end at their services before the rest of
-   *  what it left goes; an installed app keeps them, and the catalogue
-   *  refuses its removal here. */
+   *  what it left goes, its model choices with it; an installed app keeps
+   *  them, and the catalogue refuses its removal here. */
   app.delete('/leftover/:id', scoped('surface'), async (c) => {
     const id = c.req.param('id');
     const unrevoked = apps.record(id) ? null : await options.logins.forgetAll(id);
     await refusing('refused', () => apps.removeLeftover(id, c.get('caller').principal));
+    await options.models.forgetApp(id);
     return c.json({ removed: true, ...(unrevoked && { unrevoked }) });
   });
 
