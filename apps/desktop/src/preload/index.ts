@@ -17,13 +17,13 @@ import type { LoginState } from '../main/login-start.ts';
 import type { ServerAppState } from '../main/server-app.ts';
 import type { UpdateState } from '../main/updates.ts';
 import { colourwayFolder, generateColourway } from '../shared/colourway.ts';
-import { listSets, readFontSet, readIconSet } from '../shared/interface.ts';
+import { listSets } from '../shared/interface.ts';
 import { keybindingsFile, readKeybindings } from '../shared/keybindings.ts';
 import type { Appearance } from '../shared/palette.ts';
 import { readAppearance } from '../shared/preference.ts';
 import type { ThemeInstall } from '../main/theme-install.ts';
 import type { Notice } from '../shared/notice.ts';
-import { listThemes, readTheme, themeFolders } from '../shared/theme.ts';
+import { MARKET_MARK, listThemes, marketThemes, readTheme, themeFolders } from '../shared/theme.ts';
 import { readWornAppearance, type WornAppearance } from '../shared/worn-appearance.ts';
 
 /** A folder or an address the main process names in the environment. */
@@ -58,12 +58,17 @@ const docsOrigin = named('HEARTHSCALE_DOCS_ORIGIN');
 
 const worn = (prefs: Appearance) => readWornAppearance(prefs, themeDirs, [iconsDir], fontDirs);
 
-/** Whether a colourway name's folder is taken: a theme holds it, or the
- *  themes folder has a folder of that name, theme or not. */
+/** Whether a colourway name's folder is taken: the user's or the bundled
+ *  themes hold a folder of that name, theme or not. A name that makes no
+ *  folder name takes nothing. */
 const colourwayTaken = (name: string): boolean => {
   const folder = colourwayFolder(name);
-  return readTheme(themeDirs, folder) !== null || existsSync(join(themesDir, folder));
+  return folder !== '' && themeDirs.some((dir) => existsSync(join(dir, folder)));
 };
+
+/** Whether the Marketplace put the user's theme folder of this name in
+ *  place. */
+const marketTheme = (folder: string): boolean => existsSync(join(themesDir, folder, MARKET_MARK));
 
 interface OverlayGeometry {
   getTitlebarAreaRect: () => DOMRect;
@@ -343,6 +348,13 @@ const bridge = {
   listThemes: () => listThemes(themeDirs),
   /** Only the folders in the user's themes folder, which may be removed. */
   userThemes: () => themeFolders(themesDir),
+  marketTheme,
+  /** The user's themes the Marketplace put in place, with their versions. */
+  marketThemes: () => marketThemes(themesDir),
+  /** Whether a folder of the person's own holds this name in the user's
+   *  themes folder, theme or not; a Marketplace install never replaces it. */
+  themeFolderTaken: (folder: string): boolean =>
+    existsSync(join(themesDir, folder)) && !marketTheme(folder),
   /** A theme from the catalogue, checked and put under the themes folder. */
   installTheme: (entry: ThemeInstall): Promise<void> =>
     ipcRenderer.invoke('hs:theme-install', entry),
@@ -376,11 +388,11 @@ const bridge = {
   /** The drop-in folders for icon sets and fonts. */
   iconsDir,
   fontsDir,
+  /** The drop-in sets' folders and names, read no further than their
+   *  manifests. */
   listIconSets: () => listSets([iconsDir]),
-  loadIconSet: (folder: string) => readIconSet([iconsDir], themeDirs, folder),
   /** The user's fonts first, then the ones that ship with the app. */
   listFontSets: () => listSets(fontDirs),
-  loadFontSet: (folder: string) => readFontSet(fontDirs, themeDirs, folder),
   colourwayTaken,
   /** Writes a colourway folder from one accent per scheme: the same three
    *  files a hand-authored one holds. Returns the folder name. A taken

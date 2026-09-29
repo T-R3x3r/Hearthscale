@@ -89,10 +89,7 @@ export async function installTheme(themesDir: string, entry: ThemeInstall): Prom
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, content);
     }
-    await writeFile(
-      join(unpacked, MARKET_MARK),
-      `${JSON.stringify({ version: entry.version, sha256: entry.sha256 }, null, 2)}\n`,
-    );
+    await writeFile(join(unpacked, MARKET_MARK), '{}\n');
     if (existsSync(target)) await rename(target, aside);
     try {
       await rename(unpacked, target);
