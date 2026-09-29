@@ -478,7 +478,8 @@ const RULES: Rule[] = [
   },
   {
     cmd: 'git config --get',
-    deniedText: /url|header|credential|token|password|secret/i,
+    denied: '-f --file --blob',
+    deniedText: /url|header|credential|token|pass|secret|proxy/i,
     free: 'all',
     yes: ['git config --get user.name'],
     no: [
@@ -489,6 +490,11 @@ const RULES: Rule[] = [
       'git config --get-regexp remote',
       'git config --list',
       'git config -l',
+      'git config --get -f app.ini db.name',
+      'git config --get --file /etc/app.ini db.name',
+      'git config --get --blob HEAD:app.ini db.name',
+      'git config --get sendemail.smtpPass',
+      'git config --get http.proxy',
     ],
   },
   { cmd: 'git --version', bare: true, yes: ['git --version'], no: [] },
