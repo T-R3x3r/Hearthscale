@@ -319,7 +319,9 @@ export function ConnectorsPage({
           {transport.kind === 'http' && c.state === 'connected' && (
             <Button
               disabled={busy !== null}
-              onClick={() => void act('logout', () => client.connectors.logout(id))}
+              onClick={() =>
+                void act('logout', async () => setNotice(await client.connectors.logout(id)))
+              }
             >
               {label('logout', 'Log out')}
             </Button>

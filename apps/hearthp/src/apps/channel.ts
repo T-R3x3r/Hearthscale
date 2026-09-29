@@ -611,8 +611,11 @@ export function channelHandlers(deps: ChannelDeps) {
 
       'oauth.logout': async (p) => {
         needs('oauth');
-        await deps.logins.logout(app, str(asObject(p).issuer, 'issuer'), principal);
-        return null;
+        return deps.logins.logout(
+          { app, name: manifest.name, hosts: allowedHosts() },
+          str(asObject(p).issuer, 'issuer'),
+          principal,
+        );
       },
 
       'events.emit': async (p) => {

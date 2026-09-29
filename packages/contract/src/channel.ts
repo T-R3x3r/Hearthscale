@@ -243,7 +243,10 @@ export interface ChannelToCore {
   /** The access token for the issuer, refreshed when it is past half its
    *  lifetime; null when none is held or it can no longer be refreshed. */
   'oauth.token': { params: { issuer: string }; result: string | null };
-  'oauth.logout': { params: { issuer: string }; result: null };
+  /** Forgets the tokens for the issuer, revoked at the service where its
+   *  metadata names a revocation endpoint; the words when the service may
+   *  still hold the access. */
+  'oauth.logout': { params: { issuer: string }; result: string | null };
   ask: { params: AppQuestion; result: AppAnswer };
   'events.emit': { params: AppEvent; result: null };
   notify: { params: AppNotice; result: null };

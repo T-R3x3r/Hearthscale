@@ -171,8 +171,8 @@ export function connectorRoutes(options: ConnectorRoutesOptions): Hono<{ Variabl
   app.post('/:id/logout', async (c) => {
     const id = c.req.param('id');
     known(id);
-    await connectors.logout(id, c.get('caller').principal);
-    return c.json({ loggedOut: true });
+    const unrevoked = await connectors.logout(id, c.get('caller').principal);
+    return c.json({ loggedOut: true, ...(unrevoked && { unrevoked }) });
   });
 
   /** The surface's half of a sign-in: with a loopback redirect address

@@ -138,11 +138,15 @@ export function appRoutes(options: AppRoutesOptions): Hono<{ Variables: Variable
 
   app.post('/:id/logout', scoped('surface'), async (c) => {
     const id = c.req.param('id');
-    recordOr404(id);
+    const record = recordOr404(id);
     const { issuer } = (await c.req.json().catch(() => ({}))) as { issuer?: unknown };
     if (typeof issuer !== 'string') throw new Refusal('invalid', 'issuer is required');
-    await options.logins.logout(id, issuer, c.get('caller').principal);
-    return c.json({ loggedOut: true });
+    const unrevoked = await options.logins.logout(
+      { app: id, name: record.manifest.name, hosts: hosts.networkOf(id) },
+      issuer,
+      c.get('caller').principal,
+    );
+    return c.json({ loggedOut: true, ...(unrevoked && { unrevoked }) });
   });
 
   app.post('/:id/enable', scoped('surface'), async (c) => {

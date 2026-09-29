@@ -9,7 +9,7 @@ Your app can sign the person in to an online service of its own, such as their c
 
 Register your app with the service as a desktop, native or public client. Where the service asks for a redirect address, give `http://127.0.0.1/callback`: the browser comes back there, on a free port of the person's computer that changes each time, and services allow any port on a loopback address. Keep the client id; some services, such as Google, also give desktop clients a client secret that the token exchange needs.
 
-Then declare `oauth` in `uses`, and name every host the sign-in talks to in `environment.network`: the issuer, for its metadata, the hosts of its authorization, token and device endpoints, and its registration endpoint when you leave `clientId` out, next to the API you call afterwards.
+Then declare `oauth` in `uses`, and name every host the sign-in talks to in `environment.network`: the issuer, for its metadata, the hosts of its authorization, token and device endpoints, its registration endpoint when you leave `clientId` out, and its revocation endpoint, which a sign-out uses, next to the API you call afterwards.
 
 ```json
 {
@@ -100,6 +100,8 @@ The card shows the address and the code. The person enters the code there, on th
 
 ## Sign out
 
-`ctx.oauth.logout(issuer)` forgets the tokens for that issuer. The person can do the same on your app's settings page, where **Sign-ins** lists every service your app is signed in to, with a **Log out** for each. Hearthscale forgets the tokens and does not tell the service; point the person to the service's own account page if they want to end the grant there too.
+`ctx.oauth.logout(issuer)` signs your app out of that issuer. The person can do the same on your app's settings page, where **Sign-ins** lists every service your app is signed in to, with a **Log out** for each.
+
+Hearthscale forgets the tokens, whatever the service answers. When the issuer's metadata names a revocation endpoint (RFC 7009), as Google's does, Hearthscale also asks the service there to end the access: it sends the refresh token, or the access token when there is none, with your client's id and secret as the token request sends them. The revocation endpoint's host must be in your `network`. `logout` answers `null` when the service confirmed it or names no revocation endpoint. It answers the reason in words when the service did not confirm it, because the service may then still hold the access; show those words to the person, who can end the access on the service's own account page. A service that publishes no metadata, where you name the endpoints yourself, is not told.
 
 When the person removes your app, its tokens stay with its data, in case they install it again, until they delete what it left behind.

@@ -10,7 +10,8 @@
  * lands, the code expires, the person turns the card down, or the
  * connector signs out or is removed. Tokens live in the platform keychain
  * under `connector:<id>/oauth` and are refreshed at half their lifetime
- * whenever the daemon runs.
+ * whenever the daemon runs; a sign-out revokes them where the issuer's
+ * metadata names a revocation endpoint, and forgets them either way.
  */
 import { randomUUID } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
@@ -65,6 +66,7 @@ interface OpenLogin {
   connector: string;
   issuer: string;
   tokenEndpoint: string;
+  revocationEndpoint?: string;
   clientId: string;
   verifier: string;
   state: string;
@@ -125,9 +127,21 @@ export class OAuthRelay {
 
   /** Stops the connector's device grant and forgets its tokens. */
   forget(connectorId: string): void {
+    this.stopPoll(connectorId);
+    this.grants.forget(tokenAccount(connectorId));
+  }
+
+  /** Stops the connector's device grant and forgets its tokens, revoked
+   *  at the server where its issuer names a revocation endpoint; the
+   *  answer is the words when the server may still hold the access. */
+  logout(config: ConnectorConfig): Promise<string | null> {
+    this.stopPoll(config.id);
+    return this.grants.logout(tokenAccount(config.id), via(onThisComputer(config)), config.name);
+  }
+
+  private stopPoll(connectorId: string): void {
     this.polls.get(connectorId)?.abort();
     this.polls.delete(connectorId);
-    this.grants.forget(tokenAccount(connectorId));
   }
 
   /** One sweep over the given connectors on an interval, so refreshes
@@ -229,6 +243,7 @@ export class OAuthRelay {
       connector: config.id,
       issuer: meta.issuer,
       tokenEndpoint: meta.tokenEndpoint,
+      ...(meta.revocationEndpoint && { revocationEndpoint: meta.revocationEndpoint }),
       clientId,
       verifier,
       state,
@@ -308,6 +323,7 @@ export class OAuthRelay {
     this.keep(connectorId, polled.grant, {
       issuer: meta.issuer,
       tokenEndpoint: meta.tokenEndpoint,
+      ...(meta.revocationEndpoint && { revocationEndpoint: meta.revocationEndpoint }),
       clientId,
       resource: meta.resource,
       ...(scope && { scope }),
@@ -348,6 +364,7 @@ export class OAuthRelay {
     this.keep(login.connector, answer.grant, {
       issuer: login.issuer,
       tokenEndpoint: login.tokenEndpoint,
+      ...(login.revocationEndpoint && { revocationEndpoint: login.revocationEndpoint }),
       clientId: login.clientId,
       resource: login.resource,
       ...(login.scope && { scope: login.scope }),
@@ -372,6 +389,7 @@ interface Discovery {
   tokenEndpoint: string;
   registrationEndpoint?: string;
   deviceAuthorizationEndpoint?: string;
+  revocationEndpoint?: string;
   /** The token endpoint accepts a client that proves nothing but PKCE. */
   publicClient: boolean;
   /** The scope the challenge named; a resource's `scopes_supported` is
@@ -453,6 +471,7 @@ async function discover(serverUrl: string, allowLoopback: boolean): Promise<Disc
     ...(m.device_authorization_endpoint && {
       deviceAuthorizationEndpoint: m.device_authorization_endpoint,
     }),
+    ...(m.revocation_endpoint && { revocationEndpoint: m.revocation_endpoint }),
     publicClient: (m.token_endpoint_auth_methods_supported ?? []).includes('none'),
     ...(challenge.scope && { scope: challenge.scope }),
   };

@@ -3,9 +3,9 @@
  * the authorization address, the loopback redirect and the callback's
  * checks, an issuer's RFC 8414 or OIDC metadata, RFC 7591 registration of
  * a public client, the token endpoint's grants, the device grant with its
- * card, and the kept grants with their refresh. Every request goes
- * through the caller's own fetch, which holds that caller's address
- * rules.
+ * card, and the kept grants with their refresh and their RFC 7009
+ * revocation. Every request goes through the caller's own fetch, which
+ * holds that caller's address rules.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -42,6 +42,7 @@ interface IssuerMetadata {
   token_endpoint?: string;
   registration_endpoint?: string;
   device_authorization_endpoint?: string;
+  revocation_endpoint?: string;
   code_challenge_methods_supported?: string[];
   token_endpoint_auth_methods_supported?: string[];
 }
@@ -372,6 +373,8 @@ export interface KeptGrant {
   issuedAt: number;
   expiresInMs?: number;
   tokenEndpoint: string;
+  /** The RFC 7009 endpoint the issuer's metadata names. */
+  revocationEndpoint?: string;
   clientId: string;
   clientSecret?: string;
   resource?: string;
@@ -421,6 +424,40 @@ export class KeptGrants<T extends KeptGrant> {
 
   forget(account: string): void {
     this.secrets.delete(account);
+  }
+
+  /**
+   * Forgets the account's grant once a refresh in flight settled, then
+   * revokes it at the endpoint its issuer names (RFC 7009): the refresh
+   * token when the grant holds one, else the access token, with the
+   * client's credentials as the token request sends them. Null once the
+   * service confirmed it, or when the issuer names no endpoint; else the
+   * words that `service` may still hold the access.
+   */
+  async logout(account: string, fetch: OAuthFetch, service: string): Promise<string | null> {
+    await this.refreshing.get(account)?.catch(() => null);
+    const held = this.get(account);
+    this.forget(account);
+    if (!held?.revocationEndpoint) return null;
+    let reason: string;
+    try {
+      const res = await fetch(held.revocationEndpoint, {
+        method: 'POST',
+        headers: FORM_HEADERS,
+        body: formBody({
+          token: held.refreshToken ?? held.accessToken,
+          token_type_hint: held.refreshToken ? 'refresh_token' : 'access_token',
+          client_id: held.clientId,
+          client_secret: held.clientSecret,
+        }),
+      });
+      if (ok(res.status)) return null;
+      const error = jsonObject(res.body)?.error;
+      reason = `it answered ${typeof error === 'string' ? error : res.status}`;
+    } catch (e) {
+      reason = e instanceof Error ? e.message : String(e);
+    }
+    return `Hearthscale forgot the sign-in, but ${service} did not confirm that it ended the access (${reason}). The service may still hold the access until it is ended on its own account page.`;
   }
 
   /** The access token, refreshed past half its lifetime; null when none

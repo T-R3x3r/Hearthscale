@@ -191,7 +191,10 @@ export interface Client {
     /** Raises the card over the tools the server added; the answer names them. */
     review(id: string): Promise<string[]>;
     disconnect(id: string): Promise<void>;
-    logout(id: string): Promise<void>;
+    /** Forgets the connector's token, revoked at the server where its
+     *  issuer offers that; the answer is the words when the server did
+     *  not confirm the revocation and may still hold the access. */
+    logout(id: string): Promise<string | null>;
     /** Starts a sign-in. With a loopback redirect address the answer is
      *  the address to open; a server with the device grant answers a code
      *  and finishes on its own. */
@@ -336,8 +339,11 @@ export interface Client {
     environment(id: string): Promise<AppEnvironment>;
     /** The services the app is signed in to. */
     logins(id: string): Promise<AppSignIn[]>;
-    /** Forgets the app's tokens for one service. */
-    logout(id: string, issuer: string): Promise<void>;
+    /** Forgets the app's tokens for one service, revoked there where its
+     *  metadata names a revocation endpoint; the answer is the words when
+     *  the service did not confirm the revocation and may still hold the
+     *  access. */
+    logout(id: string, issuer: string): Promise<string | null>;
     /** Starts an app's sign-in whose card this window drew: the card is
      *  answered, and the answer is the address the browser opens. */
     startLogin(loginId: string, redirectUri: string): Promise<string>;
@@ -556,9 +562,8 @@ export function connect(
       disconnect: async (id) => {
         await call('POST', `/connectors/${id}/disconnect`);
       },
-      logout: async (id) => {
-        await call('POST', `/connectors/${id}/logout`);
-      },
+      logout: async (id) =>
+        (await call<{ unrevoked?: string }>('POST', `/connectors/${id}/logout`)).unrevoked ?? null,
       login: (id, redirectUri) =>
         call('POST', `/connectors/${id}/login`, redirectUri ? { redirectUri } : {}),
       finishLogin: async (loginId, callback) => {
@@ -702,9 +707,9 @@ export function connect(
       dev: (path) => call('POST', '/apps/dev', { path }),
       environment: (id) => call('GET', `/apps/${id}/environment`),
       logins: (id) => call('GET', `/apps/${id}/logins`),
-      logout: async (id, issuer) => {
-        await call('POST', `/apps/${id}/logout`, { issuer });
-      },
+      logout: async (id, issuer) =>
+        (await call<{ unrevoked?: string }>('POST', `/apps/${id}/logout`, { issuer })).unrevoked ??
+        null,
       startLogin: async (loginId, redirectUri) =>
         (
           await call<{ authorizationUrl: string }>('POST', `/apps/login/${loginId}/start`, {
