@@ -104,7 +104,8 @@ function str(value: unknown, name: string): string {
   return value;
 }
 
-/** Whether an app, or one of its own sessions, holds an asset. */
+/** Whether an app, or one of its own sessions, holds an asset: a helper's
+ *  and an archived one's count. */
 export function appHolds(
   assets: AssetStore,
   store: SessionStore,
@@ -112,8 +113,11 @@ export function appHolds(
   id: string,
 ): boolean {
   return (
-    assets.held(id, { kind: 'app', id: app }) ||
-    store.list({ app }).some((s) => assets.held(id, { kind: 'session', id: s.id }))
+    assets
+      .get(id)
+      ?.references.some((r) =>
+        r.owner.kind === 'app' ? r.owner.id === app : store.summary(r.owner.id)?.app === app,
+      ) ?? false
   );
 }
 
@@ -270,7 +274,7 @@ export function channelHandlers(deps: ChannelDeps) {
     ): Promise<string | null> => {
       const started = call?.context.chain[0];
       const level = deps.levels.levelFor(started?.kind === 'app' ? started.id : app);
-      if (level !== 'manual') return fenceRefusal(facts, level);
+      if (level !== 'manual') return fenceRefusal(facts, level, 'program');
       const options: AskOption[] = [{ id: 'yes', label: 'Allow' }];
       const resolution = await askFor(call, {
         kind: 'sandbox.violation',
@@ -497,9 +501,6 @@ export function channelHandlers(deps: ChannelDeps) {
         const wallMs = Math.min(RUN_WALL_MAX_MS, Math.max(1_000, p.wall ?? RUN_WALL_MS));
         const id = `r${nextRun++}`;
         const controller = new AbortController();
-        // A stop of the call that started the program stops the program.
-        const stop = () => controller.abort();
-        call?.signal.addEventListener('abort', stop, { once: true });
         const onOutput = (output: string) =>
           emit({ name: 'exec.output', data: { run: id, output } });
         const scope = call?.context.authoritySession
@@ -511,7 +512,8 @@ export function channelHandlers(deps: ChannelDeps) {
             argv: p.argv,
             cwd,
             wallMs,
-            signal: controller.signal,
+            // A stop of the call that started the program stops the program.
+            signal: call ? AbortSignal.any([controller.signal, call.signal]) : controller.signal,
             onOutput,
             allowed: {
               ...approved,
@@ -533,7 +535,7 @@ export function channelHandlers(deps: ChannelDeps) {
             ...(violations.paths.length && { paths: violations.paths }),
             ...(violations.hosts.length && { hosts: violations.hosts }),
           });
-          if (!refused) deps.fence.approve(scope, violations.paths, violations.hosts);
+          if (!refused) deps.fence.approve(scope, violations.paths, violations.hosts, 'person');
           const what = [
             ...violations.paths.map((path) => `writing to ${path}`),
             ...violations.hosts.map((host) => `reaching ${host}`),
@@ -542,7 +544,7 @@ export function channelHandlers(deps: ChannelDeps) {
           return { exitCode: outcome.code ?? -1, output: `${outcome.output}\n\n${note}`.trim() };
         })();
         runs.set(id, { done, controller });
-        void done.catch(() => {}).finally(() => call?.signal.removeEventListener('abort', stop));
+        void done.catch(() => {});
         return { run: id };
       },
 

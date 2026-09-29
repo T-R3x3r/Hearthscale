@@ -51,6 +51,8 @@ interface OpenAsk {
   ask: Ask;
   origin: Origin;
   timer: NodeJS.Timeout | null;
+  /** Closes the ask when it aborts. */
+  signal: AbortSignal;
   resolve: (resolution: AskResolution) => void;
 }
 
@@ -168,21 +170,22 @@ export class Asks {
 
   private wait(ask: Ask, origin: Origin, signal: AbortSignal): Promise<AskResolution> {
     return new Promise<AskResolution>((resolve) => {
-      const remaining = ask.deadline ? Date.parse(ask.deadline) - Date.now() : null;
-      const timer =
-        remaining === null
-          ? null
-          : setTimeout(
-              () => void this.close(ask.id, { ask: ask.id, allow: false, outcome: 'expired' }),
-              Math.max(0, remaining),
-            );
-      this.open.set(ask.id, { ask, origin, timer, resolve });
+      this.open.set(ask.id, { ask, origin, timer: this.expiry(ask), signal, resolve });
       signal.addEventListener(
         'abort',
         () => void this.close(ask.id, { ask: ask.id, allow: false, outcome: 'closed' }),
         { once: true },
       );
     });
+  }
+
+  /** The timer that expires an ask at its deadline; none without one. */
+  private expiry(ask: Ask): NodeJS.Timeout | null {
+    if (!ask.deadline) return null;
+    return setTimeout(
+      () => void this.close(ask.id, { ask: ask.id, allow: false, outcome: 'expired' }),
+      Math.max(0, Date.parse(ask.deadline) - Date.now()),
+    );
   }
 
   /** Records a grant the person gave, logs it, tells the windows, and
@@ -249,7 +252,17 @@ export class Asks {
         ...(option.grant.scope === 'session' &&
           held.ask.authoritySession && { session: held.ask.authoritySession }),
       };
-      await this.mint(grant, by);
+      try {
+        await this.mint(grant, by);
+      } catch (e) {
+        // A grant the store refuses leaves the ask open for another
+        // answer, unless its call stopped meanwhile.
+        this.open.set(id, held);
+        held.timer = this.expiry(held.ask);
+        this.options.bus.emit({ type: 'ask.changed' });
+        if (held.signal.aborted) void this.close(id, { ask: id, allow: false, outcome: 'closed' });
+        throw e;
+      }
     }
     if (!question) {
       await this.options.authority.append(by, {

@@ -9,7 +9,7 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import type { LevelState, PermissionLevel } from '@hearthscale/contract';
-import { atomicWrite, saveFailure } from '../tools/write.ts';
+import { atomicWrite, saveFailure, serialQueue } from '../tools/write.ts';
 import { Refusal } from './principals.ts';
 
 const LEVELS = new Set<PermissionLevel>(['manual', 'auto', 'skip', 'bypass']);
@@ -22,8 +22,7 @@ type LevelFile = Omit<LevelState, 'autoUnavailable'>;
 
 export class LevelStore {
   private state: LevelFile = { global: 'manual', apps: {} };
-  /** The last change, which the next one waits for. */
-  private written: Promise<unknown> = Promise.resolve();
+  private readonly writes = serialQueue();
 
   constructor(private readonly file: string) {}
 
@@ -72,14 +71,12 @@ export class LevelStore {
         return { ...state, apps };
       };
     }
-    const run = this.written.then(async () => {
+    await this.writes(async () => {
       const next = apply(this.state);
       await atomicWrite(this.file, `${JSON.stringify(next, null, 2)}\n`).catch((e: unknown) => {
         throw saveFailure(e, this.file);
       });
       this.state = next;
     });
-    this.written = run.catch(() => {});
-    await run;
   }
 }

@@ -54,7 +54,7 @@ export class PosixSandbox implements PlatformSandbox {
           httpProxyPort: ports.http,
           socksProxyPort: ports.socks,
         },
-        filesystem: this.filesystem({ folders: [], hosts: [] }),
+        filesystem: this.filesystem({ folders: [], hosts: [], reviewed: [] }),
         ...(APPLY_SECCOMP && { seccomp: { applyPath: APPLY_SECCOMP } }),
       },
       undefined,

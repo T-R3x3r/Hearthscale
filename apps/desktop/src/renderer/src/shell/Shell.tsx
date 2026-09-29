@@ -1874,7 +1874,13 @@ export function Shell() {
         .finally(() => signingIn.current.delete(login));
       return;
     }
-    void client.asks.answer(ask.id, answer).catch(() => void refreshAsks());
+    // An answer to a request that is closed only drops it; any other
+    // refusal leaves it open, and the notice gives the reason.
+    void client.asks.answer(ask.id, answer).catch((e: unknown) => {
+      void refreshAsks();
+      if (e instanceof ClientError && e.code === 'not-found') return;
+      window.hearthscale.notify({ title: 'Your answer was not saved', body: problemWords(e) });
+    });
   };
   /** The words that answer the first of these requests, when it is the
    *  agent's question. */

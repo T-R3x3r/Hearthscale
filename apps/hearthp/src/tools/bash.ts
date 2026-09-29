@@ -7,7 +7,7 @@
  * the session's read-write roots, the app's own data and what the person
  * allowed in this conversation, reads the session's roots (all but the
  * home root where the fence does not reach it), and reaches the hosts
- * allowed in it, or at Full access any public host. What the fence kept
+ * allowed in it, and at Full access any public host too. What the fence kept
  * it from is found by the answer that reports its end: at Supervised a
  * card asks, and a yes allows it for the later commands of the
  * conversation; at Auto the reviewer decides the hosts it needed; the
@@ -111,7 +111,9 @@ async function reply(
       stderr: kept.lines.join('\n'),
     });
     const scope = `session:${run.context.authoritySession!}`;
-    if (verdict.allowed) fence.approve(scope, kept.paths, kept.hosts);
+    if (verdict.allowed) {
+      fence.approve(scope, kept.paths, kept.hosts, verdict.reviewed ? 'review' : 'person');
+    }
     const then = !verdict.allowed
       ? verdict.reason
       : verdict.reviewed
@@ -143,8 +145,8 @@ const waitOf = (args: Record<string, unknown>, most: number) =>
 export const commandLabel = (app: string): string => `bash ${app}`;
 
 /** The folders and hosts a command of one conversation reaches: the
- *  app's own data, its roots and what the person allowed in the
- *  conversation. The roots the manifest names are the app's in every
+ *  app's own data, its roots and what the person or the review allowed in
+ *  the conversation. The roots the manifest names are the app's in every
  *  conversation; the rest belong to the conversation. Where the fence
  *  does not reach the home folder, a root that is the home folder or
  *  holds it is left out. */
@@ -176,6 +178,7 @@ export function commandPolicy(
       },
     ],
     hosts: allowed.hosts,
+    reviewed: allowed.reviewed,
   };
 }
 
@@ -226,14 +229,12 @@ export function bashTools(fence: Fence, processes: Processes): CoreTool[] {
             release: async () => {},
           };
         }
+        const policy = commandPolicy(fence, ctx.app, ctx.context.authoritySession!, ctx.roots);
         const fenced = await fence.wrap(command, {
           cwd: ctx.cwd,
           label: commandLabel(ctx.app),
           ...(ctx.onUpdate && { onWait: ctx.onUpdate }),
-          policy: {
-            ...commandPolicy(fence, ctx.app, ctx.context.authoritySession!, ctx.roots),
-            ...(ctx.level === 'skip' && { hosts: [ANY_HOST] }),
-          },
+          policy: ctx.level === 'skip' ? { ...policy, hosts: [...policy.hosts, ANY_HOST] } : policy,
           env: SHELL_ENV,
         });
         return {

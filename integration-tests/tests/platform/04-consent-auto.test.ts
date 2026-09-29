@@ -429,7 +429,7 @@ test('a fenced command that trips the fence is refused in words at Auto, never a
   ]);
   await noCard(daemon, entries);
   const call = onlyCall(entries);
-  const reason = `refused: the fenced command tried to write to ${target}; Auto never widens the fence`;
+  const reason = `refused: the fenced command tried to write to ${target}; Auto never widens the fence for a path, or for an address on this computer or the local network`;
   assert.deepEqual(
     call.decisions.map((d) => [d.decision, d.decidedBy, d.reason]),
     [

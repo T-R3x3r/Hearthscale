@@ -5,8 +5,9 @@
  * with no card and no model call. The judge never rejects: everything it
  * does not cover it abstains on, and the reviewer decides. A node outside
  * the grammar, an environment assignment, a value the text does not
- * resolve, and a flag a rule names as one that runs a program or reaches
- * a place of its own choosing all abstain.
+ * resolve, a flag a rule names as one that runs a program or reaches a
+ * place of its own choosing, and a filter's word that reads the
+ * environment or a file all abstain.
  *
  * Every rule carries commands it must accept and commands it must not,
  * and `checkJudgeTable` runs them at boot.
@@ -50,6 +51,9 @@ interface Rule {
   pathed?: string;
   /** Flags that supply the pattern, after which every operand is a path. */
   patternFlags?: string;
+  /** Words that abstain in any operand: a filter's words that read the
+   *  environment or a file of the filter's own choosing. */
+  deniedText?: RegExp;
   /** How many leading operands are free text — a pattern, a revision, a
    *  name — rather than paths; `all` where no operand is a path. */
   free?: number | 'all';
@@ -220,19 +224,39 @@ const RULES: Rule[] = [
   { cmd: 'base64', yes: ['base64 image.png', 'base64 -d payload.txt'], no: ['base64 ~/.npmrc'] },
   {
     cmd: 'jq',
-    denied: '--arg --argjson --slurpfile --rawfile --args --jsonargs',
+    denied:
+      '--arg --argjson --slurpfile --rawfile --args --jsonargs -f --from-file -L --library-path',
     valued: '--indent',
-    pathed: '-f --from-file',
+    deniedText: /\b(?:env|ENV|import|include|modulemeta)\b/,
     free: 1,
     yes: ['jq . package.json', "jq -r '.name' package.json", 'jq .version package.json'],
-    no: ['jq . /etc/config.json', 'jq --rawfile k ~/.ssh/id_rsa .'],
+    no: [
+      'jq . /etc/config.json',
+      'jq --rawfile k ~/.ssh/id_rsa .',
+      'jq -n env',
+      "jq -n '$ENV'",
+      'jq -n env.OPENAI_API_KEY',
+      `jq -n '"\\(env.HOME)"'`,
+      'jq -f filter.jq data.json',
+      `jq -L lib 'import "keys" as $k; $k' data.json`,
+    ],
   },
   {
     cmd: 'yq',
-    denied: '-i --inplace',
+    denied: '-i --inplace --from-file',
+    deniedText: /\b(?:env|strenv|envsubst|load\w*)\b|\beval\s*\(/,
     free: 1,
-    yes: ['yq .services docker-compose.yml'],
-    no: ['yq -i .a=1 config.yml'],
+    yes: ['yq .services docker-compose.yml', "yq eval '.services' docker-compose.yml"],
+    no: [
+      'yq -i .a=1 config.yml',
+      "yq -n 'env(HOME)'",
+      "yq -n '.a = strenv(OPENAI_API_KEY)'",
+      "yq e '.a = strenv(OPENAI_API_KEY)' config.yml",
+      `yq -n 'load_str("/etc/passwd")'`,
+      `yq -n '"\${HOME}" | envsubst'`,
+      `yq -n 'eval("e" + "nv(HOME)")'`,
+      'yq --from-file filter.yq config.yml',
+    ],
   },
   // Searching under the working directory.
   {
@@ -636,6 +660,7 @@ interface Compiled {
   valued: Set<string>;
   pathed: Set<string>;
   patternFlags: Set<string>;
+  deniedText: RegExp | null;
   /** Every long flag the lists name. */
   long: string[];
   free: number | 'all';
@@ -656,6 +681,7 @@ const TABLE: Compiled[] = RULES.map((rule) => {
     valued,
     pathed,
     patternFlags,
+    deniedText: rule.deniedText ?? null,
     long: [...new Set([...denied, ...valued, ...pathed, ...patternFlags])].filter((f) =>
       f.startsWith('--'),
     ),
@@ -811,6 +837,7 @@ function allowed(rule: Compiled, tokens: string[]): boolean {
     }
     operands++;
     if (rule.bare) return false;
+    if (rule.deniedText?.test(arg)) return false;
     if (free === 'all' || operands <= free) continue;
     if (!contained(arg)) return false;
   }

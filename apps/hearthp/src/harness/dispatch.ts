@@ -947,6 +947,7 @@ export class Dispatcher {
             callId: invocation.id,
             decision: verdict.run ? 'run' : 'refused',
             decidedBy: verdict.decidedBy,
+            ...(verdict.review && { review: verdict.review }),
             ...(verdict.ask && { ask: verdict.ask }),
             ...(verdict.run && verdict.grant && { grant: verdict.grant }),
             ...(!verdict.run && { reason: verdict.reason }),
