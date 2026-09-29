@@ -11,9 +11,10 @@
  * with a credential of its own bound to its hosts; the credential ends
  * with the process.
  *
- * What the person allowed on a violation card widens the policies of the
- * later processes of the same scope, a conversation's tree or an app
- * outside any conversation, and never a process that already runs.
+ * What the person allowed on a violation card, or the Auto review allowed
+ * of its hosts, widens the policies of the later processes of the same
+ * scope, a conversation's tree or an app outside any conversation, and
+ * never a process that already runs.
  *
  * The probe proves the fence once per boot: a fenced run tries to read
  * the platform keychain and to reach the daemon's port, and the fence is
@@ -105,8 +106,11 @@ interface Folders {
 export interface RunPolicy {
   folders: Folders[];
   /** Hosts it reaches, as `host[:port]`, `*.domain[:port]`, or `*` for any
-   *  public host. */
+   *  public host; a host named here also opens its private address. */
   hosts: string[];
+  /** Hosts a review allowed, reached as the others are except at a
+   *  private address. */
+  reviewed: string[];
 }
 
 /** The owner an app's own folders are given by. */
@@ -205,10 +209,11 @@ interface FenceOptions {
   log: LocalLog;
 }
 
-/** What violation cards allowed for one scope. */
+/** What violation cards and reviews allowed for one scope. */
 interface Approved {
   paths: Set<string>;
   hosts: Set<string>;
+  reviewed: Set<string>;
 }
 
 type Try = SandboxReport['tries']['keychain'];
@@ -317,7 +322,7 @@ export class Fence {
     const fenced = await this.wrap(command, {
       cwd: this.tempDir,
       label: 'probe',
-      policy: { folders: [], hosts: [] },
+      policy: { folders: [], hosts: [], reviewed: [] },
     });
     try {
       return await run({
@@ -404,6 +409,7 @@ export class Fence {
           policy: {
             folders: [{ owner: FENCE_OWNER, write: [], read: [dirname(node)] }],
             hosts: [],
+            reviewed: [],
           },
         },
       );
@@ -438,17 +444,23 @@ export class Fence {
   }
 
   /** A card's yes widens what the later processes of one scope may write
-   *  and reach, by the paths and hosts the card named. */
-  approve(scope: string, paths: string[], hosts: string[]): void {
+   *  and reach, by the paths and hosts the card named; a review's yes
+   *  widens the hosts only as reviewed ones. */
+  approve(scope: string, paths: string[], hosts: string[], by: 'person' | 'review'): void {
     const held = this.approvedFor(scope);
     for (const p of paths) held.paths.add(p);
-    for (const h of hosts) held.hosts.add(h);
+    for (const h of hosts) (by === 'person' ? held.hosts : held.reviewed).add(h);
   }
 
-  /** What cards allowed for one scope, as the next process gets it: a
-   *  path that exists is written, and one that does not yet may be
-   *  created in the nearest folder above it that exists. */
-  approvedIn(scope: string): { write: string[]; create: string[]; hosts: string[] } {
+  /** What cards and reviews allowed for one scope, as the next process
+   *  gets it: a path that exists is written, and one that does not yet
+   *  may be created in the nearest folder above it that exists. */
+  approvedIn(scope: string): {
+    write: string[];
+    create: string[];
+    hosts: string[];
+    reviewed: string[];
+  } {
     const held = this.approvedFor(scope);
     const write: string[] = [];
     const create = new Set<string>();
@@ -462,13 +474,18 @@ export class Fence {
       // A volume root is never given as a folder to create in.
       if (dirname(above) !== above) create.add(above);
     }
-    return { write, create: [...create], hosts: [...held.hosts] };
+    return {
+      write,
+      create: [...create],
+      hosts: [...held.hosts],
+      reviewed: [...held.reviewed],
+    };
   }
 
   private approvedFor(scope: string): Approved {
     let held = this.approved.get(scope);
     if (!held) {
-      held = { paths: new Set(), hosts: new Set() };
+      held = { paths: new Set(), hosts: new Set(), reviewed: new Set() };
       this.approved.set(scope, held);
     }
     return held;
@@ -483,7 +500,7 @@ export class Fence {
   ): Promise<Fenced> {
     const policy = this.whole(opts.policy, opts.cwd);
     const write = [...new Set(policy.folders.flatMap((f) => f.write))];
-    const pass = this.proxy.open(policy.hosts);
+    const pass = this.proxy.open(policy.hosts, policy.reviewed);
     let wrapped;
     try {
       wrapped = await this.sandbox.wrap(command, opts.cwd, policy, pass, {
@@ -576,7 +593,11 @@ export class Fence {
     if (cwd && !isInsideAny(cwd, reach)) {
       folders.push({ owner: folders[1]?.owner ?? FENCE_OWNER, write: [], read: [cwd] });
     }
-    return { folders, hosts: [...new Set(policy.hosts)] };
+    return {
+      folders,
+      hosts: [...new Set(policy.hosts)],
+      reviewed: [...new Set(policy.reviewed)],
+    };
   }
 
   /** Whether fenced commands reach the home root on this machine. */

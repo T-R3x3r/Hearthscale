@@ -50,10 +50,16 @@ export interface RunInEnvironment {
   signal: AbortSignal;
   onOutput?: (output: string) => void;
   /** What the person allowed the program's scope beyond the app's own
-   *  folders: paths to write, folders to create entries in and hosts to
-   *  reach, and the owner the folders are given by (its conversation, or
-   *  the app outside one). */
-  allowed: { write: string[]; create: string[]; hosts: string[]; owner: string };
+   *  folders: paths to write, folders to create entries in, hosts to
+   *  reach and hosts a review allowed, and the owner the folders are given
+   *  by (its conversation, or the app outside one). */
+  allowed: {
+    write: string[];
+    create: string[];
+    hosts: string[];
+    reviewed: string[];
+    owner: string;
+  };
 }
 
 /** A sandboxed run's outcome, with what its fence kept it from. */

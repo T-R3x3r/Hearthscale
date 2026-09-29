@@ -5,8 +5,9 @@
  * names then; nothing another process does changes them. A request goes
  * through only to a host its credential's hosts cover, at the address the
  * name resolved to when it was checked, and a host it was refused is kept
- * for the process, as a violation. A credential is dropped when its
- * process ends.
+ * for the process, as a violation. A host a review allowed is covered but
+ * not named, so a private address stays closed through it. A credential
+ * is dropped when its process ends.
  */
 import { randomBytes } from 'node:crypto';
 import type { LookupAddress, LookupOptions, lookup } from 'node:dns';
@@ -17,7 +18,10 @@ import { PrivateAddress, allows, refusedAddress, resolveAllowed } from './hosts.
 
 interface Pass {
   password: string;
+  /** Every host the process reaches. */
   hosts: string[];
+  /** The hosts a private address is reached through when they name it. */
+  named: string[];
   refused: Set<string>;
 }
 
@@ -64,7 +68,7 @@ export class FenceProxy {
         // A URL writes an IPv6 address in brackets. An address given as one
         // is never looked up, so its check is here.
         const host = hostname.startsWith('[') ? hostname.slice(1, -1) : hostname;
-        if (!allows(pass.hosts, host, port) || refusedAddress(host, pass.hosts)) {
+        if (!allows(pass.hosts, host, port) || refusedAddress(host, pass.named)) {
           pass.refused.add(host);
           throw new RequestError(`${hostname}:${port} is not a host this command may reach`, 403);
         }
@@ -91,7 +95,7 @@ export class FenceProxy {
         return false;
       }
       try {
-        connection.metadata = await resolveAllowed(host, pass.hosts);
+        connection.metadata = await resolveAllowed(host, pass.named);
         return true;
       } catch (e) {
         if (e instanceof PrivateAddress) pass.refused.add(host);
@@ -127,11 +131,17 @@ export class FenceProxy {
     );
   }
 
-  /** A credential for one process, bound to the hosts it may reach. */
-  open(hosts: string[]): ProxyPass {
+  /** A credential for one process, bound to the hosts it may reach: the
+   *  ones that name a host, and the ones a review allowed. */
+  open(hosts: string[], reviewed: string[]): ProxyPass {
     const user = randomBytes(9).toString('hex');
     const password = randomBytes(18).toString('hex');
-    const pass: Pass = { password, hosts: [...hosts], refused: new Set() };
+    const pass: Pass = {
+      password,
+      hosts: [...hosts, ...reviewed],
+      named: [...hosts],
+      refused: new Set(),
+    };
     this.passes.set(user, pass);
     return {
       http: `http://${user}:${password}@127.0.0.1:${this.httpPort}`,
@@ -154,7 +164,7 @@ export class FenceProxy {
  *  where a private address is a refusal recorded for the process. */
 function pinned(pass: Pass) {
   return (hostname: string, options: LookupOptions, callback: LookupCallback) => {
-    resolveAllowed(hostname, pass.hosts).then(
+    resolveAllowed(hostname, pass.named).then(
       ({ address, family }) =>
         options.all ? callback(null, [{ address, family }]) : callback(null, address, family),
       (e: unknown) => {

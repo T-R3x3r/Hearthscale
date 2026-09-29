@@ -403,8 +403,9 @@ ${input.argumentsText.slice(0, 1500)}`,
   /** A fenced run was kept from paths or hosts: Supervised asks, and a
    *  yes allows them to the later commands of the conversation, or as a
    *  durable grant of the folder. At Auto the reviewer decides the hosts
-   *  a run needed, for the later commands of the conversation; a path is
-   *  refused there, and Full access refuses both in words. */
+   *  a run needed, for the later commands of the conversation; a run also
+   *  kept from a path, or kept again from a host the review allowed, is
+   *  refused there in words, and Full access refuses every run so. */
   async violation(
     input: Pick<
       GateInput,
@@ -415,14 +416,20 @@ ${input.argumentsText.slice(0, 1500)}`,
     const level = this.levelFor(input.app);
     const hosts = facts.hosts ?? [];
     if (level === 'auto' && hosts.length > 0 && (facts.paths ?? []).length === 0) {
-      return this.reviewed(
-        input,
-        null,
-        `Network access for the rest of the conversation, to ${hosts.join(', ')}, which this shell command needed:\n${facts.command}`,
-      );
+      // A host the review allowed opens no private address, so the fence
+      // keeping it again means the host is on this computer or the local
+      // network.
+      const { reviewed } = this.options.fence.approvedIn(`session:${input.authoritySession}`);
+      if (!hosts.some((host) => reviewed.includes(host))) {
+        return this.reviewed(
+          input,
+          null,
+          `Network access for the rest of the conversation, to ${hosts.join(', ')}, which this shell command needed:\n${facts.command}`,
+        );
+      }
     }
     if (level !== 'manual') {
-      return { run: false, decidedBy: 'fence', reason: fenceRefusal(facts, level) };
+      return { run: false, decidedBy: 'fence', reason: fenceRefusal(facts, level, 'command') };
     }
     const principal: PrincipalRef = { kind: 'app', id: input.app };
     const folders = [...new Set((facts.paths ?? []).map((p) => dirname(p)))];
@@ -493,15 +500,23 @@ ${input.argumentsText.slice(0, 1500)}`,
   }
 }
 
-/** A fenced run's refusal in words, at a level that never widens the
- *  fence. */
+/** A fenced run's refusal in words, at a level that does not widen the
+ *  fence for it: Auto widens it only for the hosts of a command its
+ *  review allows. */
 export function fenceRefusal(
   facts: { paths?: string[]; hosts?: string[] },
   level: PermissionLevel,
+  run: 'command' | 'program',
 ): string {
   const what = [
     ...(facts.paths ?? []).map((p) => `write to ${p}`),
     ...(facts.hosts ?? []).map((h) => `reach ${h}`),
   ].join(', ');
-  return `refused: the fenced command tried to ${what}; ${PERMISSION_LEVEL_LABELS[level]} never widens the fence`;
+  const why =
+    level !== 'auto'
+      ? `${PERMISSION_LEVEL_LABELS[level]} never widens the fence`
+      : run === 'program'
+        ? 'Auto never widens the fence for a program'
+        : 'Auto never widens the fence for a path, or for an address on this computer or the local network';
+  return `refused: the fenced ${run} tried to ${what}; ${why}`;
 }

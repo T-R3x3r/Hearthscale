@@ -111,7 +111,9 @@ async function reply(
       stderr: kept.lines.join('\n'),
     });
     const scope = `session:${run.context.authoritySession!}`;
-    if (verdict.allowed) fence.approve(scope, kept.paths, kept.hosts);
+    if (verdict.allowed) {
+      fence.approve(scope, kept.paths, kept.hosts, verdict.reviewed ? 'review' : 'person');
+    }
     const then = !verdict.allowed
       ? verdict.reason
       : verdict.reviewed
@@ -143,8 +145,8 @@ const waitOf = (args: Record<string, unknown>, most: number) =>
 export const commandLabel = (app: string): string => `bash ${app}`;
 
 /** The folders and hosts a command of one conversation reaches: the
- *  app's own data, its roots and what the person allowed in the
- *  conversation. The roots the manifest names are the app's in every
+ *  app's own data, its roots and what the person or the review allowed in
+ *  the conversation. The roots the manifest names are the app's in every
  *  conversation; the rest belong to the conversation. Where the fence
  *  does not reach the home folder, a root that is the home folder or
  *  holds it is left out. */
@@ -176,6 +178,7 @@ export function commandPolicy(
       },
     ],
     hosts: allowed.hosts,
+    reviewed: allowed.reviewed,
   };
 }
 

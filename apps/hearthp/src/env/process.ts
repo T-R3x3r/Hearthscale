@@ -274,6 +274,7 @@ export class ProcessProvider implements EnvironmentProvider {
               },
             ],
             hosts: spec.network,
+            reviewed: [],
           },
         },
       );
@@ -331,6 +332,7 @@ export class ProcessProvider implements EnvironmentProvider {
             },
           ],
           hosts: input.allowed.hosts,
+          reviewed: input.allowed.reviewed,
         },
       });
       try {

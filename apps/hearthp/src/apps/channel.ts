@@ -270,7 +270,7 @@ export function channelHandlers(deps: ChannelDeps) {
     ): Promise<string | null> => {
       const started = call?.context.chain[0];
       const level = deps.levels.levelFor(started?.kind === 'app' ? started.id : app);
-      if (level !== 'manual') return fenceRefusal(facts, level);
+      if (level !== 'manual') return fenceRefusal(facts, level, 'program');
       const options: AskOption[] = [{ id: 'yes', label: 'Allow' }];
       const resolution = await askFor(call, {
         kind: 'sandbox.violation',
@@ -533,7 +533,7 @@ export function channelHandlers(deps: ChannelDeps) {
             ...(violations.paths.length && { paths: violations.paths }),
             ...(violations.hosts.length && { hosts: violations.hosts }),
           });
-          if (!refused) deps.fence.approve(scope, violations.paths, violations.hosts);
+          if (!refused) deps.fence.approve(scope, violations.paths, violations.hosts, 'person');
           const what = [
             ...violations.paths.map((path) => `writing to ${path}`),
             ...violations.hosts.map((host) => `reaching ${host}`),
