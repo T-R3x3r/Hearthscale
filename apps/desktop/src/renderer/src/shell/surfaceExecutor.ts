@@ -245,6 +245,10 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): {
           });
       } else if (event.type === 'entry' && event.entry.type === 'turn.finished') {
         rest(event.entry.session);
+      } else if (event.type === 'resync') {
+        // A turn's end may be among the events the window missed; a turn
+        // that still runs wakes its pages again with its next command.
+        for (const sessionId of [...awake.keys()]) rest(sessionId);
       } else if (event.type === 'session.deleted') {
         forget(event.id);
       }
