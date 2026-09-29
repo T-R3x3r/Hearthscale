@@ -9,7 +9,7 @@ A **connector** is an MCP server whose tools apps can use. Install a connector o
 
 The Marketplace lists connectors; **Install** on a listing is all a listed one needs. For any other server, open **Settings → Connectors** and use **Install a connector** at the foot of the list. Under **Connect to**, choose:
 
-1. **A server address**: the `https://` address the publisher gives you, and a name you will recognise. A server that needs a sign-in shows **Sign in** on its page once it is installed.
+1. **A server address**: the address the publisher gives you, `https://` or `http://`, and a name you will recognise. A server that needs a sign-in shows **Sign in** on its page once it is installed.
 2. **A folder on this computer**: a folder holding a `connector.json` and the JavaScript entry it names. Hearthscale copies the folder into its own connectors folder and runs the entry on its own Node, in an environment that reaches only the endpoints the `connector.json` declares. When the connector's instructions name a secret, enter its **Secret name** and **Secret value**; the value goes to the operating system's keychain, never to a file.
 
 A connector cannot start other programs, and Hearthscale never runs a command line from a form.
