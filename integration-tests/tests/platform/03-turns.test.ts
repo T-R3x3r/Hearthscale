@@ -746,7 +746,7 @@ test('a round budget and a token budget end the turn with budget.reached before 
 
   const z = await capped('tokens-none', { tokens: 100 });
   const none = await turn(z.id, 'No room at all.');
-  assert.deepEqual(types(none).slice(2), [
+  assert.deepEqual(types(none).slice(1), [
     'user.message',
     'turn.started',
     'budget.reached',
