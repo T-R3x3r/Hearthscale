@@ -179,7 +179,14 @@ export class AppLogins {
     const words = await this.grants.logout(
       key,
       async (url, init) => {
-        reachable(caller, url);
+        const target = secure(url);
+        if (!mayReach(caller, target)) {
+          await this.note(
+            caller.app,
+            `the revocation endpoint ${target.host} is not in environment.network, so the revoke was not sent`,
+          );
+          throw new Error(`${caller.name} may not reach ${target.host}`);
+        }
         return via(url, init);
       },
       new URL(issuer).host,
@@ -546,12 +553,17 @@ function secure(address: string): URL {
   return url;
 }
 
+/** Whether the app may reach the host of an address. */
+function mayReach(caller: Pick<LoginCaller, 'hosts'>, url: URL): boolean {
+  const port = url.port ? Number(url.port) : url.protocol === 'https:' ? 443 : 80;
+  return allows(caller.hosts, url.hostname, port);
+}
+
 /** An endpoint the sign-in may use: a secure address at a host the app
  *  may reach. */
 function reachable(caller: LoginCaller, address: string): void {
   const url = secure(address);
-  const port = url.port ? Number(url.port) : url.protocol === 'https:' ? 443 : 80;
-  if (!allows(caller.hosts, url.hostname, port)) {
+  if (!mayReach(caller, url)) {
     throw new Error(
       `${url.host} is not a host ${caller.name} may reach; name it in environment.network`,
     );
