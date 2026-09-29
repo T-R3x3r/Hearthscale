@@ -985,36 +985,12 @@ export class TurnRunner {
     if (typeof chosen === 'string') return refuse(chosen);
     const { agent, card } = chosen;
 
-    // A record of the definition the turn runs under, written when it
-    // changes.
     const heldBefore = this.prefixes.get(sessionId);
     const first = await this.readable(sessionId, state, agent, card, true);
     if (typeof first === 'string') return refuse(first);
     let held = first;
     const memoryChanged = heldBefore !== undefined && heldBefore.memoryKey !== held.memoryKey;
     const listingChanged = heldBefore !== undefined && heldBefore.listingKey !== held.listingKey;
-    const definition = state.definition;
-    if (
-      !definition ||
-      definition.revision !== held.revision ||
-      definition.model !== held.model ||
-      definition.contextTokens !== held.contextTokens
-    ) {
-      this.emitEntry(
-        await store.append(
-          sessionId,
-          {
-            type: 'session.definition',
-            appVersion: agent.version,
-            agent: state.created.agent,
-            revision: held.revision,
-            model: card.id,
-            contextTokens: card.contextTokens,
-          },
-          { by, origin },
-        ),
-      );
-    }
 
     const facts = [
       ...this.turnFacts(state, new Date()),

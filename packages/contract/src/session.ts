@@ -1214,14 +1214,6 @@ export type Entry = EntryBase &
         rank: number;
       }
     | { type: 'session.settings'; model?: string | null }
-    | {
-        type: 'session.definition';
-        appVersion: string;
-        agent: string;
-        revision: string;
-        model: string;
-        contextTokens: number;
-      }
     | { type: 'session.leaf'; to: string | null }
     | ({ type: 'session.budget' } & Budget)
     | { type: 'session.roots'; attached: SessionRoot[] }

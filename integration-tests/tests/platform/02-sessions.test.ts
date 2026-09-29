@@ -217,7 +217,6 @@ test('a first message in the create body is logged and starts a turn at once', a
   const seen = kinds(rec.about(s.id, mark));
   for (const kind of [
     'entry:user.message',
-    'entry:session.definition',
     'entry:turn.started',
     'entry:agent.message',
     'entry:turn.finished',

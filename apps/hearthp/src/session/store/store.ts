@@ -23,7 +23,6 @@ import { appendLine, createLog, openLog, readEntryAt, sessionFilePath } from './
 import { Sequence } from './seq.ts';
 
 type Created = Extract<Entry, { type: 'session.created' }>;
-type Definition = Extract<Entry, { type: 'session.definition' }>;
 export type Described = Extract<Entry, { type: 'asset.described' }>;
 type Folded = Extract<Entry, { type: 'compaction.folded' }>;
 type Cleared = Extract<Entry, { type: 'compaction.cleared' }>;
@@ -41,7 +40,6 @@ export interface Loaded {
   preview: string;
   model: string | null;
   filing: { project: string | null; pinned: boolean; archived: boolean; rank: number } | null;
-  definition: Definition | null;
   budget: Budget;
   openTurn: string | null;
   /** The asks of the open turn without an answer. */
@@ -445,7 +443,6 @@ function buildState(entries: Entry[], bytes: number): Loaded {
     preview: '',
     model: null,
     filing: null,
-    definition: null,
     budget: {},
     openTurn: null,
     openAsks: new Set(),
@@ -468,7 +465,7 @@ function buildState(entries: Entry[], bytes: number): Loaded {
 }
 
 /** Folds one entry into the derived state: the leaf, the title, the
- *  preview, the model choice, the definition, the open turn. */
+ *  preview, the model choice, the open turn. */
 function applyEntry(state: Loaded, entry: Entry): void {
   if (isTreeEntry(entry)) state.leaf = entry.id;
   switch (entry.type) {
@@ -489,9 +486,6 @@ function applyEntry(state: Loaded, entry: Entry): void {
       break;
     case 'session.settings':
       if (entry.model !== undefined) state.model = entry.model;
-      break;
-    case 'session.definition':
-      state.definition = entry;
       break;
     case 'session.budget':
       state.budget = {
