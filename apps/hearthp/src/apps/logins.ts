@@ -200,16 +200,23 @@ export class AppLogins {
 
   /** Forgets every sign-in of an app that is no longer installed, each
    *  revoked at the revocation endpoint kept with it: with no manifest,
-   *  that endpoint's host is the one host the request may reach. The
-   *  answer is the words, as a sign-out's, for each service that may
-   *  still hold the access. */
+   *  that endpoint's host is the one host the request may reach. Naming
+   *  the host lifts the relay's refusal of a private address, so only an
+   *  https endpoint is sent to, where a host on this computer or the local
+   *  network would need a certificate for its name. The answer is the
+   *  words, as a sign-out's, for each service that may still hold the
+   *  access. */
   async forgetAll(app: string): Promise<string | null> {
     const prefix = account(app, '');
     const words: string[] = [];
     for (const name of this.options.secrets.accounts(prefix)) {
       const said = await this.grants.logout(
         name,
-        async (url, init) => this.via({ app, hosts: [secure(url).host] })(url, init),
+        async (url, init) => {
+          const target = new URL(url);
+          if (target.protocol !== 'https:') throw new Error(`${url} is not an https address`);
+          return this.via({ app, hosts: [target.host] })(url, init);
+        },
         new URL(name.slice(prefix.length)).host,
       );
       if (said) words.push(said);
