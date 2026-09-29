@@ -261,10 +261,9 @@ export class Ladder {
       return { run: true, decidedBy: granted ? 'grant' : 'silent' };
     }
 
-    // 4. Auto asks nothing: what Supervised asks about goes to the review,
-    // except a call that changes nothing, which runs. A command here runs
-    // with no fence, so the judge sees it first, and one that could read
-    // the keychain or reach the platform never runs.
+    // 4. Auto asks nothing: what Supervised asks about goes to the review.
+    // A command here runs with no fence, so the judge sees it first, and
+    // one that could read the keychain or reach the platform never runs.
     if (level === 'auto') {
       if (command !== null) {
         if (UNFENCED_FORBIDDEN.some((rule) => rule.test(command))) {
@@ -277,11 +276,10 @@ export class Ladder {
         }
         return this.reviewed(input, command, `Shell command:\n${command}`);
       }
-      if (!tool.mutating) return { run: true, decidedBy: 'level' };
       return this.reviewed(
         input,
         null,
-        path
+        path && tool.mutating
           ? `File change with the ${name} tool:\n${path}\nArguments:\n${input.argumentsText.slice(0, 1500)}`
           : toolAction(tool, input.argumentsText),
       );

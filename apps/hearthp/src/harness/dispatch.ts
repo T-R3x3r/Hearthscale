@@ -660,8 +660,7 @@ export class Dispatcher {
    * it runs for. A call that neither changes nor reaches out runs, as does
    * one the app holds a pinned grant for. Otherwise Bypass all
    * permissions and Full access run it; Auto runs a click inside a view,
-   * which is the person's act, and a call that reaches out without
-   * changing anything, and sends any other change to the reviewer;
+   * which is the person's act, and sends any other call to the reviewer;
    * Supervised raises a card outside any conversation, whose "always"
    * mints the pinned grant. An app without an agent has no level, and
    * runs only what its grants cover.
@@ -700,7 +699,6 @@ export class Dispatcher {
     const argumentsText = JSON.stringify(args).slice(0, 1500);
     if (level === 'auto') {
       if (invocation.activation) return { run: true, decidedBy: 'person' };
-      if (!tool.mutating) return { run: true, decidedBy: 'level' };
       const verdict = await verdictOf(() =>
         this.options.review(
           invocation.app,
