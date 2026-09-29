@@ -39,17 +39,17 @@ Use "not specified" when an owner or date is missing.
 Read references/example.md for an example of the output format.
 ```
 
-The front matter is one `key: value` per line: `name`, which defaults to the folder name, and `description`. Describe when the skill is useful, its inputs, the expected result and any important limits. A skill cannot give the agent tools or permissions the app does not have.
+The front matter is one `key: value` per line: `name`, which defaults to the folder name, and `description`. The agent's prompt carries only the first sentence of the description, so say there when the skill is useful. The rest can give its inputs, the expected result and any important limits; Settings shows the whole description. A skill cannot give the agent tools or permissions the app does not have.
 
 ## Bundle it with an app
 
-Put skill folders under a folder of the app, such as `skills/`, and name that folder in the agent's `skills`:
+Put skill folders under `skills/` in the app's folder, and name that folder in the agent's `skills`:
 
 ```json
 "agent": { "skills": ["skills"] }
 ```
 
-Hearthscale reads them when the backend's package is read, and they belong to that app's agent. After you add one to a linked app, send a message: the next turn carries the new skill.
+`hearthscale dev` and `hearthscale pack` copy `skills/` into the build and leave other folders out, so a skill folder elsewhere does not reach the package. Each agent carries the skills of the folders its own `skills` names. Hearthscale reads those folders at every turn: after you add a skill to a linked app, send a message, and the next turn carries it.
 
 To let other apps' agents read the same skills, name the folder under `capabilities.skills` as well; they reach it over the [capability bus](/docs/developers/apps/capabilities) as text.
 
@@ -57,7 +57,7 @@ To let other apps' agents read the same skills, name the folder under `capabilit
 
 To give a skill to every app's agent, put its folder in `skills` inside the [platform data folder](/docs/developers/start/workflow#data), such as `%LOCALAPPDATA%\Hearthscale\platform\skills` on Windows. The folder is read at every turn, so the next message carries a skill you add.
 
-**Settings → Skills** lists every skill with the app or folder it comes from, under its name in words: `meeting-summary` shows as "Meeting summary". When two sources hold the same name, the app's own copy wins, and the page says which copy is in use. A skill's page has a switch: a skill the person switches off is carried by no agent and offered by no composer, and Settings still lists it.
+**Settings → Skills** lists the skills of your skills folder and of every enabled app, with the app or folder each comes from, under its name in words: `meeting-summary` shows as "Meeting summary". When two sources hold the same name, the list shows one copy and names the others under **Names claimed twice**. Each agent carries its own app's copy of a name, and the copy in your skills folder only when its app has none. A skill's page has a switch: a skill the person switches off is carried by no agent and offered by no composer, and Settings still lists it.
 
 :::figure{caption="Settings → Skills, with a skill that the Hello app ships."}
 ![The Skills page listing meeting-summary, Summarize meeting notes into decisions, owners and open questions, from hello-hearthscale.](/docs/images/dev-skills.jpg)

@@ -65,7 +65,7 @@ A plugin with a page (`ui.js`) may declare panels under `contributes.panels`. Th
 
 ## Lifecycle and consent
 
-Disabling the plugin takes its offers off the bus at once. An app that calls an offered tool gets the tool's answer only; it never gains the plugin's context, store or mounts.
+Disabling the plugin stops its offers at once: `tool_search` still lists its tools, marked "(not enabled)", and a call to one is refused in words the agent can pass on. An app that calls an offered tool gets the tool's answer only; it never gains the plugin's context, store or mounts.
 
 A call runs under the calling app's permission level: a mutating or outbound tool asks under Supervised. Keep tool inputs, outputs and effects explicit, including any network requests the plugin makes, and declare those hosts in `environment.network`.
 

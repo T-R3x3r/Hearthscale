@@ -5,7 +5,7 @@ description: Package an extension, publish a GitHub release and submit its repos
 
 Publish an app, plugin, connector or theme from a public GitHub repository. Hearthscale scans each release's packages and lists the ones that pass. Later releases update the same listings.
 
-The download comes from your repository. Hearthscale records each package's size and hash, and the desktop checks both before it installs anything.
+The download comes from your repository. Hearthscale records each package's size and hash, and Hearthscale on the person's computer checks both before it installs anything.
 
 ## Before you start {#before}
 
@@ -17,7 +17,7 @@ You need:
 
 Your source can be private, but the repository that hosts the release must be public. See [Verified source](/docs/developers/publish/verified-source) to link a separate source repository.
 
-A listing is built for the platform API major of its release. When the API's major rises, a listing built for the earlier major is withheld with a notice until you publish a release built for the new one.
+An app or plugin listing is built for the app API major its manifest names. When that major rises, a listing built for the earlier major is withheld, with a notice in its latest scan and no email, until you publish a release built for the new one.
 
 ## Publish your first version {#steps}
 
@@ -71,6 +71,8 @@ The listing reads its content from the repository at the release tag. Publish a 
 | Publisher, repository and licence  | GitHub                                                       |
 | Scan and build checks              | The checks of the listed version                             |
 
+A connector's listing takes its name, description and icon from `connector.json` and the zip, and has no README or screenshots.
+
 ## Read the scan results {#scan}
 
 The scan inspects the built package without running it. An **error** keeps that version off the Marketplace; a **warning** is shown but does not block it. When an update fails, the version listed before stays available.
@@ -93,13 +95,13 @@ A version that failed is not scanned again by itself. Publish a fixed release, o
 
 Open a listing under **Publishing** to see its state, its listed version and its latest scan.
 
-| Control                | Use it to                                        |
-| ---------------------- | ------------------------------------------------ |
-| Check for new releases | Read the repository's latest release now.        |
-| Request review         | Scan the release of the latest scan again.       |
-| Verified source        | Link a source repository for build verification. |
-| Archive                | Take the listing out of the Marketplace.         |
-| Put it back            | List an archived listing again.                  |
+| Control                | Use it to                                                                       |
+| ---------------------- | ------------------------------------------------------------------------------- |
+| Check for new releases | Read the repository's latest release now.                                       |
+| Request review         | Scan the release of the latest scan again.                                      |
+| Verified source        | Link a source repository for build verification of an app, a plugin or a theme. |
+| Archive                | Take the listing out of the Marketplace.                                        |
+| Put it back            | List an archived listing again.                                                 |
 
 Archiving leaves installed copies working.
 
@@ -107,4 +109,4 @@ Archiving leaves installed copies working.
 
 A person sees the requested access in the Marketplace before installing. An app is enabled at install. A listing's `recommends` are offered at install, one switch each, and a recommended connector is attached to the new app.
 
-Installed copies update when the Marketplace lists a new version: a turn the app is running stops, and the app restarts on the new version. An update that asks for more access stops the app until the person accepts the change. Themes update without asking.
+An installed app or plugin updates when Hearthscale on the person's computer reads the catalogue after the Marketplace lists a new version: when it starts, every six hours, and when the person opens the Marketplace. A turn the app is running stops, and the app restarts on the new version. An update that asks for more access stops the app until the person accepts the change. A theme updates without asking, when the desktop starts and every six hours. A connector keeps the version it was installed at.

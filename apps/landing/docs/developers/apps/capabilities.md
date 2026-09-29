@@ -73,11 +73,11 @@ const { text, structured, assets } = await ctx.capabilities.call(
 
 `search(queries, limit?)` answers the same definitions as `tool_search`. `call(name, input, { signal })` answers the tool's text, its structured result when it has one, and the assets it answered, which this app holds until it releases them; a refused or failed call rejects with the words.
 
-A call made inside a tool body runs under that call. It belongs to the same conversation and runs at the same level, its entries show in the transcript under the call that made it, and it ends when that call ends; the signal can cancel it earlier. A call made outside any tool body, such as from `activate` or an event, runs with the consent of an act outside a turn. Calls nest three deep at most: a call at the fourth level is refused.
+A call made inside a tool body runs under that call. It belongs to the same conversation and runs at the same level, its entries show in the transcript under the call that made it, and it ends when that call ends; the signal can cancel it earlier. A call made outside any tool body, such as from `activate`, an event or an `invoke` handler, belongs to no conversation. A tool that neither changes anything nor sends data out runs, and so does one the person allowed always. Any other tool is decided at this app's level: Full access and Bypass all permissions run it; Auto runs a tool that only sends data out and sends one that changes something to the review; Supervised asks the person with a card. An app with no agent has no level, and such a call runs only a tool the person allowed always. Calls nest three deep at most: a call at the fourth level is refused.
 
 ## Suggest a package
 
-When an agent's `tool_search` finds only tools of a package the Marketplace lists and the person has not installed, the person sees a chip in the conversation at once, never a card, and the search tells the agent that the person can install it. Installing it shows the package's enable card first.
+When the best match of an agent's `tool_search` query is a tool of a package the Marketplace lists and the person has not installed, the person sees a chip in the conversation at once, never a card, and the search tells the agent that the person can install it. A call to a tool of such a package shows the same chip and is refused in words. Installing it shows the package's enable card first.
 
 `recommends` in the manifest names packages the app works with. Installing the app from the Marketplace offers each one, on by default; an installed recommended connector is attached to the new app.
 

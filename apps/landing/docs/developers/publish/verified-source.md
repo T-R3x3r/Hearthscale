@@ -3,7 +3,7 @@ title: Verified source
 description: Link a source repository and check that its build matches your release.
 ---
 
-Build verification compares a package built from your source with the published release. A match marks the listing's build as **Verified**. This is an automated build check, not a source-code review.
+Build verification compares a package built from your source with the published release. A match marks the listing's build as **Verified**. This is an automated build check, not a source-code review. It verifies apps, plugins and themes; a connector's listing is never verified.
 
 The build runs on GitHub's runners. Your source repository may be private; the repository hosting the downloadable release must be public.
 
@@ -28,7 +28,7 @@ Verification starts for the listed version. New listed releases are checked auto
 
 ## What the build checks {#run}
 
-The runner checks out the release tag from the source repository. It installs dependencies from the lockfile without lifecycle scripts, builds the package the way `hearthscale pack` does, an app, a connector or a theme, and compares the output with the release asset. Text-file line endings are normalized for comparison.
+The runner checks out the release tag from the source repository. It installs dependencies from the lockfile without lifecycle scripts, builds the package the way `hearthscale pack` does, and compares the output with the release asset. Text-file line endings are normalized for comparison.
 
 A match shows **Verified** on the listing's Build tile. Its information says the build was verified from the repository, or from a private repository, and on which date.
 
