@@ -22,6 +22,11 @@ import { client } from '../../../platform.ts';
 import { usePlatformEvent } from '../../../events.ts';
 import { problemWords } from '../../words.ts';
 
+/** Whether an app's agent names the memory root, so its switch for the
+ *  person's user-wide notes shows. */
+export const remembers = (a: AppRecord): boolean =>
+  a.state === 'enabled' && a.manifest.agent?.roots?.includes('memory') === true;
+
 /** A store's name in words: the app and the project, or the app's notes
  *  outside projects. */
 function storeWords(store: MemoryStore, apps: AppRecord[], projects: ProjectRecord[]): string {
@@ -59,10 +64,7 @@ export function MemoryPage({ apps }: { apps: AppRecord[] }) {
   };
   if (!state) return null;
 
-  /** The apps whose agent names the memory root. */
-  const rememberers = apps.filter(
-    (a) => a.state === 'enabled' && a.manifest.agent?.roots?.includes('memory'),
-  );
+  const rememberers = apps.filter(remembers);
 
   return (
     <>
@@ -71,6 +73,7 @@ export function MemoryPage({ apps }: { apps: AppRecord[] }) {
         <ToggleRow
           id="memory-switch"
           title="Agents keep notes between conversations"
+          help="It covers every agent. While it is off, agents have no memory tool to save a note with."
           sub={
             state.enabled
               ? 'On: an agent with a memory reads its notes when a conversation starts, and saves what it learns.'

@@ -65,8 +65,14 @@ export interface Running {
   spec: EnvironmentSpec;
   activated: Promise<void>;
   calls: Map<string, RunningCall>;
+  /** How many `roots.request`s made outside any call are being answered:
+   *  like calls, they keep the host up and hold back its restart. */
+  requests: number;
   idle: NodeJS.Timeout | null;
   stopping: boolean;
+  /** Mounts were added while calls or requests ran: the host restarts
+   *  with them when the last of them ends. */
+  behind: boolean;
 }
 
 /** One request to a host, typed by the channel's own contract. */
@@ -115,6 +121,18 @@ export class HostSupervisor {
     return [...mounts, ...seen.values()];
   }
 
+  /** The hosts an app reaches now: the ones its manifest names and the
+   *  ones the person granted it. */
+  networkOf(app: string): string[] {
+    return [
+      ...(this.options.catalogue.manifest(app)?.environment?.network ?? []),
+      ...this.options.grants
+        .forPrincipal({ kind: 'app', id: app })
+        .filter((g) => g.right === 'net.host')
+        .map((g) => g.subject),
+    ];
+  }
+
   /** The environment of an app, started and activated on first need. */
   private ensure(app: string): Promise<Running> {
     const held = this.running.get(app);
@@ -146,8 +164,10 @@ export class HostSupervisor {
       spec,
       activated: Promise.resolve(),
       calls: new Map(),
+      requests: 0,
       idle: null,
       stopping: false,
+      behind: false,
     };
     env.channel.onRequest(this.options.handlers(running));
     this.running.set(app, running);
@@ -193,7 +213,8 @@ export class HostSupervisor {
     running.idle = null;
     const manifest = this.options.catalogue.manifest(running.app);
     if (manifest?.environment?.lifetime === 'service') return;
-    if (running.calls.size > 0 || (this.holds.get(running.app)?.size ?? 0) > 0) return;
+    const held = (this.holds.get(running.app)?.size ?? 0) > 0;
+    if (running.calls.size > 0 || running.requests > 0 || held) return;
     running.idle = setTimeout(() => void this.stop(running.app, 'idle'), IDLE_MS);
     running.idle.unref();
   }
@@ -251,8 +272,36 @@ export class HostSupervisor {
     } finally {
       if (onAbort) call.signal.removeEventListener('abort', onAbort);
       running.calls.delete(call.callId);
-      this.armIdle(running);
+      this.settle(running);
     }
+  }
+
+  /** A `roots.request` made outside any call, answered while the host
+   *  stays up; the restart its new mount causes waits until the answer
+   *  has gone to the host. */
+  async answering<T>(running: Running, answer: () => Promise<T>): Promise<T> {
+    running.requests += 1;
+    if (running.idle) clearTimeout(running.idle);
+    running.idle = null;
+    try {
+      return await answer();
+    } finally {
+      running.requests -= 1;
+      // A turn of the event loop later, so the channel has written the
+      // answer before a restart tells the host to dispose.
+      setImmediate(() => this.settle(running));
+    }
+  }
+
+  /** After a call or a request ends: a host behind its mounts restarts
+   *  once nothing runs in it, and any other waits out its idle time.
+   *  `stop` and the idle timer end the app's current host, which is
+   *  another one once this one stops. */
+  private settle(running: Running): void {
+    if (this.running.get(running.app) !== running || running.stopping) return;
+    if (running.behind && running.calls.size === 0 && running.requests === 0)
+      void this.stop(running.app, 'mounts.changed');
+    else this.armIdle(running);
   }
 
   /** One tool body in the app's host. */
@@ -366,12 +415,24 @@ export class HostSupervisor {
 
   /** A grant changed: a host whose mounts differ from the ones it was
    *  started with restarts, because the permission model's flags are
-   *  fixed at fork. */
+   *  fixed at fork. A mount that went or narrowed stops the host at once,
+   *  so the access ends with the grant; mounts only added or widened wait
+   *  for the calls and requests in flight, so a call or a request that
+   *  asked for a folder gets its answer. */
   async mountsChanged(): Promise<void> {
     for (const running of [...this.running.values()]) {
-      const now = JSON.stringify(this.mountsOf(running.app));
-      if (now === JSON.stringify(running.spec.mounts)) continue;
-      await this.stop(running.app, 'mounts.changed');
+      const next = this.mountsOf(running.app);
+      if (JSON.stringify(next) === JSON.stringify(running.spec.mounts)) continue;
+      const added = running.spec.mounts.every((m) =>
+        next.some(
+          (n) =>
+            n.handle === m.handle &&
+            n.path === m.path &&
+            (n.mode === m.mode || n.mode === 'read-write'),
+        ),
+      );
+      if (added && (running.calls.size > 0 || running.requests > 0)) running.behind = true;
+      else await this.stop(running.app, 'mounts.changed');
     }
   }
 

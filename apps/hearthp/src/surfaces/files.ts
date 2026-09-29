@@ -1,26 +1,23 @@
 /**
  * The panel's file browser: a listing, the head of one file, one file's
- * bytes for a preview, and the search behind the composer's mention menu. The panel reads with the
- * person's own authority, so no read raises a card; a path in the
- * deny-read set is refused in words, unless the window's app is at Bypass
- * all permissions.
+ * bytes for a preview, and the search behind the composer's mention
+ * menu. A read's path follows `panelPath`.
  */
 import { execFile } from 'node:child_process';
 import { open, readdir, stat } from 'node:fs/promises';
-import { parse, resolve } from 'node:path';
+import { parse } from 'node:path';
 import { promisify } from 'node:util';
 import { Hono } from 'hono';
-import type { FoundFiles, FsListing, FsRead } from '@hearthscale/contract';
+import { mediaTypeOf, type FoundFiles, type FsListing, type FsRead } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { LevelStore } from '../authority/levels.ts';
-import { Refusal, refusing, scoped, type Variables } from '../authority/principals.ts';
-import { DENY_READ_WORDS } from '../consent/reach.ts';
+import { Refusal, scoped, type Variables } from '../authority/principals.ts';
 import type { ProjectStore } from '../projects/projects.ts';
 import { projectRoot, type Roots } from '../session/roots.ts';
 import type { SessionStore } from '../session/store/store.ts';
-import { isInsideAny } from '../tools/paths.ts';
 import { rankMatches, walkRoot } from '../tools/walk.ts';
-import { mediaTypeOf, rangedBody } from './media.ts';
+import { rangedBody } from './media.ts';
+import { NOT_A_FILE, panelPath, reading } from './panel-path.ts';
 import { targetOf } from './target.ts';
 
 const execFileAsync = promisify(execFile);
@@ -88,26 +85,12 @@ export function fileRoutes(options: FileRoutesOptions): Hono<{ Variables: Variab
 
   app.use('*', scoped('surface'));
 
-  /** The path a panel read names, resolved; refused when it or the app is
-   *  missing, and inside the deny-read set unless the app is at Bypass all
-   *  permissions. */
-  const readable = (c: { req: { query(name: string): string | undefined } }): string => {
-    const raw = c.req.query('path');
-    const appId = c.req.query('app');
-    if (!raw) throw new Refusal('invalid', 'path is required');
-    if (!appId) throw new Refusal('invalid', 'app is required');
-    // Resolved, because a client that walks up from `C:\Users` arrives at
-    // `C:`, which names the drive's working directory, not its root.
-    const path = resolve(raw);
-    if (isInsideAny(path, denyRead) && levels.levelFor(appId) !== 'bypass') {
-      throw new Refusal('refused', DENY_READ_WORDS);
-    }
-    return path;
-  };
+  const readable = (c: { req: { query(name: string): string | undefined } }): string =>
+    panelPath(c, 'path', levels, denyRead);
 
   app.get('/list', async (c) => {
     const path = readable(c);
-    const entries = await refusing('invalid', () => readdir(path, { withFileTypes: true }));
+    const entries = await reading('folder', () => readdir(path, { withFileTypes: true }));
     const concealed = await hiddenIn(path);
     const shown = entries.filter((e) => !e.name.startsWith('.') && !concealed.has(e.name));
     const listing: FsListing = {
@@ -129,15 +112,15 @@ export function fileRoutes(options: FileRoutesOptions): Hono<{ Variables: Variab
   // a read.
   app.get('/raw', async (c) => {
     const path = readable(c);
-    const info = await stat(path).catch(() => null);
-    if (!info?.isFile()) throw new Refusal('invalid', `${path} is not a file`);
+    const info = await reading('file', () => stat(path));
+    if (!info.isFile()) throw new Refusal('invalid', NOT_A_FILE);
     c.header('content-type', mediaTypeOf(path));
     return rangedBody(c, path, info.size);
   });
 
   app.get('/read', async (c) => {
     const path = readable(c);
-    const answer = await refusing('invalid', async (): Promise<FsRead> => {
+    const answer = await reading('file', async (): Promise<FsRead> => {
       const file = await open(path, 'r');
       try {
         const buffer = Buffer.alloc(HEAD_BYTES);

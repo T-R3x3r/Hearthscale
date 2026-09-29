@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { percentWords } from './chat/tool-words.js';
 
 export interface ServerLogEntry {
   sequence: number;
@@ -70,7 +71,7 @@ export function ModelExecution({
         <span>{phase}</span>
         <span>
           {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, '0')}
-          {progress !== null ? `, ${Math.round(progress * 100)} %` : ''}
+          {progress !== null ? `, ${percentWords(progress)}` : ''}
         </span>
       </div>
       <progress

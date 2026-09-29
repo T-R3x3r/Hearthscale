@@ -3,17 +3,20 @@
  * sandbox enforces it, and an app never authors one. A policy is fixed
  * when its process starts: the folders it writes and reads, each given
  * by an owner (an app, one of its conversations, a connector, or the
- * fence itself), and the hosts it reaches. On macOS and Linux the folders
- * belong to that process alone. On Windows they are given to the one
- * sandbox account and kept for their owner until the owner is forgotten,
- * so a fenced process there reaches every folder a live owner was given.
- * Every fenced process reaches the network through the fence's own proxy,
- * with a credential of its own bound to its hosts; the credential ends
- * with the process.
+ * fence itself), and the hosts it reaches. Only whether it reaches every
+ * address follows its level as the level is at each request. On macOS
+ * and Linux the folders belong to that process alone. On Windows they are
+ * given to the one sandbox account and kept for their owner until the
+ * owner is forgotten, so a fenced process there reaches every folder a
+ * live owner was given. Every fenced process reaches the network through
+ * the fence's own proxy, with a credential of its own bound to its hosts;
+ * the credential ends with the process, and no credential reaches the
+ * platform's own port.
  *
- * What the person allowed on a violation card widens the policies of the
- * later processes of the same scope, a conversation's tree or an app
- * outside any conversation, and never a process that already runs.
+ * What a violation card, the Auto review or the level allowed widens the
+ * policies of the later processes of the same scope, a conversation's
+ * tree or an app outside any conversation, and never a process that
+ * already runs.
  *
  * The probe proves the fence once per boot: a fenced run tries to read
  * the platform keychain and to reach the daemon's port, and the fence is
@@ -101,11 +104,16 @@ interface Folders {
   create?: string[];
 }
 
-/** What one fenced process may do, fixed when it starts. */
+/** What one fenced process may do. */
 export interface RunPolicy {
   folders: Folders[];
-  /** Hosts it reaches, as `host[:port]` or `*.domain[:port]`. */
+  /** Hosts it reaches, as `host[:port]` or `*.domain[:port]`; a host named
+   *  here also opens its private address. */
   hosts: string[];
+  /** Whether it reaches every address now, beyond its hosts: read at each
+   *  request, so a level that drops applies at once. Absent, it reaches
+   *  its hosts alone. */
+  everyHost?: () => boolean;
 }
 
 /** The owner an app's own folders are given by. */
@@ -128,6 +136,9 @@ export interface Violations {
   /** Paths it was kept from reading, which no card widens. */
   reads: string[];
   hosts: string[];
+  /** The platform's own port it tried, as `host:port`, which nothing
+   *  widens. */
+  platform: string[];
   /** The lines that said so. */
   lines: string[];
 }
@@ -204,7 +215,7 @@ interface FenceOptions {
   log: LocalLog;
 }
 
-/** What violation cards allowed for one scope. */
+/** What violations allowed for one scope. */
 interface Approved {
   paths: Set<string>;
   hosts: Set<string>;
@@ -219,10 +230,11 @@ const UNFENCED =
 export class Fence {
   private report: SandboxReport | null = null;
   private readonly approved = new Map<string, Approved>();
-  private readonly proxy = new FenceProxy();
+  private readonly proxy: FenceProxy;
   private readonly sandbox: PlatformSandbox;
 
   constructor(private readonly options: FenceOptions) {
+    this.proxy = new FenceProxy(() => options.daemonPort());
     const floor = {
       dataRoot: options.dataRoot,
       denyRead: options.denyRead,
@@ -436,16 +448,17 @@ export class Fence {
     }
   }
 
-  /** A card's yes widens what the later processes of one scope may write
-   *  and reach, by the paths and hosts the card named. */
+  /** An allowed violation widens what the later processes of one scope
+   *  may write and reach, by the paths and hosts it named; a host named
+   *  so also opens its private address. */
   approve(scope: string, paths: string[], hosts: string[]): void {
     const held = this.approvedFor(scope);
     for (const p of paths) held.paths.add(p);
     for (const h of hosts) held.hosts.add(h);
   }
 
-  /** What cards allowed for one scope, as the next process gets it: a
-   *  path that exists is written, and one that does not yet may be
+  /** What violations allowed for one scope, as the next process gets it:
+   *  a path that exists is written, and one that does not yet may be
    *  created in the nearest folder above it that exists. */
   approvedIn(scope: string): { write: string[]; create: string[]; hosts: string[] } {
     const held = this.approvedFor(scope);
@@ -482,7 +495,7 @@ export class Fence {
   ): Promise<Fenced> {
     const policy = this.whole(opts.policy, opts.cwd);
     const write = [...new Set(policy.folders.flatMap((f) => f.write))];
-    const pass = this.proxy.open(policy.hosts);
+    const pass = this.proxy.open(policy.hosts, policy.everyHost ?? (() => false));
     let wrapped;
     try {
       wrapped = await this.sandbox.wrap(command, opts.cwd, policy, pass, {
@@ -497,8 +510,7 @@ export class Fence {
     return {
       argv: wrapped.argv,
       env: wrapped.env,
-      violations: (stderr) =>
-        this.violationsOf(wrapped.lines(), pass.refused(), stderr, opts.cwd, write),
+      violations: (stderr) => this.violationsOf(wrapped.lines(), pass, stderr, opts.cwd, write),
       release: async () => {
         pass.close();
         await wrapped.release();
@@ -513,11 +525,12 @@ export class Fence {
    *  rather than the fence's, and is left out. */
   private violationsOf(
     logged: string[],
-    refused: string[],
+    proxied: { refused(): string[]; platform(): string[] },
     stderr: string,
     cwd: string,
     own: string[],
   ): Violations {
+    const refused = proxied.refused();
     const writes = new Set<string>();
     const reads = new Set<string>();
     const lines: string[] = [];
@@ -560,8 +573,9 @@ export class Fence {
         addPath(misreported[1]!, false, line);
       }
     }
-    for (const host of refused) lines.push(`the proxy refused ${host}`);
-    return { paths: [...writes], reads: [...reads], hosts: refused, lines };
+    const platform = proxied.platform();
+    for (const host of [...refused, ...platform]) lines.push(`the proxy refused ${host}`);
+    return { paths: [...writes], reads: [...reads], hosts: refused, platform, lines };
   }
 
   /** A policy with the temp folder every fenced process writes, and a
@@ -575,7 +589,11 @@ export class Fence {
     if (cwd && !isInsideAny(cwd, reach)) {
       folders.push({ owner: folders[1]?.owner ?? FENCE_OWNER, write: [], read: [cwd] });
     }
-    return { folders, hosts: [...new Set(policy.hosts)] };
+    return {
+      folders,
+      hosts: [...new Set(policy.hosts)],
+      ...(policy.everyHost && { everyHost: policy.everyHost }),
+    };
   }
 
   /** Whether fenced commands reach the home root on this machine. */

@@ -197,7 +197,7 @@ export function Publishing() {
           )}
         </div>
         {error && <p className="site-form-error">{error}</p>}
-        {appInstall && (
+        {appInstall && current.kind !== 'connector' && (
           <div className="site-publishing-source">
             <h2 className="site-plan-name">Verified source</h2>
             {current.sourceRepo ? (

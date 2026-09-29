@@ -12,33 +12,54 @@ import type {
   AppNotice,
   AppQuestion,
   CallContext,
+  ChatContentPart,
+  ChatMessage,
   CompletionDelta,
   CompletionRequest,
+  CompletionStop,
   Content,
   EffectiveModel,
   FetchAnswer,
   FetchParams,
   Job,
   JobInput,
+  JobInputs,
   JobKind,
   ModelKind,
   ModelListing,
+  ModelSource,
   Mount,
   MountPath,
+  OAuthLogin,
   OpenedSession,
+  Origin,
+  PrincipalRef,
   ProjectListing,
   RealmChat,
   RealmChatOptions,
   RealmClient as Client,
   RealmSlot,
+  Sampling,
+  Session,
+  SessionCell,
   SessionCreate,
   SessionListing,
+  SessionProcess,
+  SessionRoot,
+  SessionStatus,
   SlotRenderer as Renderer,
+  StopReason,
+  Structured,
   SurfaceAnswer,
   SurfaceOp,
-  Structured,
+  SurfaceResult,
+  TerminalFrame,
+  TerminalSnapshot,
   ToolAnswer,
+  ToolCall,
+  ToolDefinition,
   TurnOutcome,
+  Usage,
 } from '@hearthscale/contract';
 
 export type {
@@ -48,29 +69,52 @@ export type {
   AppNotice,
   AppQuestion,
   CallContext,
+  ChatContentPart,
+  ChatMessage,
   CompletionDelta,
   CompletionRequest,
+  CompletionStop,
   Content,
+  EffectiveModel,
   FetchAnswer,
   FetchParams,
   Job,
   JobInput,
+  JobInputs,
   JobKind,
+  ModelKind,
   ModelListing,
+  ModelSource,
   Mount,
   MountPath,
+  OAuthLogin,
   OpenedSession,
+  Origin,
+  PrincipalRef,
   ProjectListing,
   RealmChat,
   RealmChatOptions,
   RealmSlot,
+  Sampling,
+  Session,
+  SessionCell,
   SessionCreate,
   SessionListing,
+  SessionProcess,
+  SessionRoot,
+  SessionStatus,
+  StopReason,
   Structured,
   SurfaceAnswer,
   SurfaceOp,
+  SurfaceResult,
+  TerminalFrame,
+  TerminalSnapshot,
   ToolAnswer,
+  ToolCall,
+  ToolDefinition,
   TurnOutcome,
+  Usage,
 };
 
 /** What `ui.js`'s default export is called with, drawing into DOM elements. */
@@ -111,8 +155,10 @@ export interface AppContext {
   log(level: 'debug' | 'info' | 'warn' | 'error', message: string): Promise<void>;
   roots?: {
     list(): Promise<Mount[]>;
-    /** Raises the folder card; the person's pick becomes a mount, and the
-     *  host restarts with it. */
+    /** Raises the folder card; the person's pick becomes a mount, which
+     *  the request answers. The host restarts with it once its calls and
+     *  folder requests in flight have ended, so the mount works from the
+     *  next call; asked outside any call, the answer comes first. */
     request(purpose: string, shape: 'folder' | 'file'): Promise<Mount | null>;
   };
   fs?: {
@@ -154,6 +200,25 @@ export interface AppContext {
   secrets?: {
     get(name: string): Promise<string | null>;
     set(name: string, value: string): Promise<void>;
+    delete(name: string): Promise<void>;
+  };
+  oauth?: {
+    /** True once a token for the issuer covers the scopes: at once when
+     *  one is held, else after the person's sign-in card and the grant;
+     *  false when the person or the service said no. Rejects with the
+     *  reason when the request, the manifest's `network` or the service
+     *  does not allow a sign-in. A sign-in replaces the scopes held, so
+     *  each call names every scope the app needs. */
+    login(request: OAuthLogin): Promise<boolean>;
+    /** The access token, refreshed when it is past half its lifetime;
+     *  null when the app must sign in again. A token the service revoked
+     *  early still comes back: after a 401, `logout` and `login` again. */
+    token(issuer: string): Promise<string | null>;
+    /** Forgets the tokens for the issuer, revoked at the service where
+     *  its metadata names a revocation endpoint. Null, or the words when
+     *  the service did not confirm the revocation and may still hold the
+     *  access. */
+    logout(issuer: string): Promise<string | null>;
   };
   events: {
     emit(event: AppEvent): Promise<void>;
@@ -183,7 +248,8 @@ export interface AppContext {
   models: {
     /** One streaming completion on the card this app runs chat on, or
      *  the chat role; `format` asks for JSON against a schema. A call
-     *  inside a tool body counts against that session's budget. */
+     *  inside a tool body counts against the budget of the turn that
+     *  made the call. */
     complete(request: CompletionRequest, signal?: AbortSignal): AsyncIterable<CompletionDelta>;
     /** The chat cards an app's sessions may run on: this app's, or
      *  another app's under the `sessions.create` grant. */

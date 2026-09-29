@@ -2,15 +2,17 @@
  * One installed app's page: its state with the Enable or Disable press,
  * the review of facts an update added, the quarantine and its Enable, the
  * facts the person agreed to, the model of each kind it runs, its
- * permission level and grants, the connectors and plugins attached to
- * it, its file readers, the conversations it may start in other apps, the
- * environment it runs in, what it offers to other apps, its archived and
- * stored conversations, and the removal.
+ * permission level and grants, the services it signed in to, the
+ * connectors and plugins attached to it, its file readers, the
+ * conversations it may start in other apps, the environment it runs in,
+ * what it offers to other apps, its archived and stored conversations,
+ * and the removal.
  */
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type {
   AppEnvironment,
   AppRecord,
+  AppSignIn,
   ConnectorInfo,
   Grant,
   LevelState,
@@ -36,6 +38,7 @@ import {
   MarketGlyph,
   ModelAvatar,
   ModelPicker,
+  PersonGlyph,
   PowerGlyph,
   SettingsActions,
   SettingsCard,
@@ -49,7 +52,10 @@ import {
   Toggle,
   ToggleRow,
   TrashGlyph,
+  MODEL_KIND_WORDS,
   factLines,
+  percentWords,
+  serviceOf,
   sizeWords,
   type ModelPickerKind,
   type StatusTone,
@@ -57,7 +63,7 @@ import {
 import { client } from '../../../platform.ts';
 import { PlatformEvents, usePlatformEvent } from '../../../events.ts';
 import { AppMark, PanelMark } from '../../AppMark.tsx';
-import { listed, plural, problemWords, runningWords } from '../../words.ts';
+import { listed, plural, problemWords, runningWords, shortDate } from '../../words.ts';
 import { ArchiveSection } from '../ArchiveSection.tsx';
 import { ConnectorMark } from '../ConnectorMark.tsx';
 import { GrantGroups, shortPath } from '../GrantGroups.tsx';
@@ -70,15 +76,6 @@ const STATE: Record<AppRecord['state'], [string, StatusTone]> = {
   disabled: ['Switched off', 'dim'],
   quarantined: ['Quarantined', 'bad'],
   error: ['Not usable', 'bad'],
-};
-
-const KIND_WORDS: Record<ModelKind, string> = {
-  chat: 'Chat model',
-  embedding: 'Search model',
-  image: 'Picture model',
-  music: 'Music model',
-  speech: 'Speech model',
-  transcription: 'Transcription model',
 };
 
 /** How far this computer keeps the app apart, in words. */
@@ -384,6 +381,8 @@ export function AppPage({
           </SettingsCard>
         </>
       )}
+
+      {manifest.uses?.includes('oauth') && <SignInSection app={app} busy={busy} act={act} />}
 
       {app.state === 'enabled' && (
         <ConnectorSection
@@ -703,7 +702,7 @@ function ModelSection({
             <InfoRow
               key={kind}
               id={`model-${kind}`}
-              title={KIND_WORDS[kind]}
+              title={MODEL_KIND_WORDS[kind]}
               {...(choice.card === null && { sub: choice.reason })}
               value={
                 <ModelPicker
@@ -732,7 +731,7 @@ function ModelSection({
                     </Button>
                   ) : (
                     <StatusWord tone="info" live>
-                      Downloading, {Math.round((pulling[c.id] ?? 0) * 100)}%
+                      Downloading, {percentWords(pulling[c.id] ?? 0)}
                     </StatusWord>
                   )
                 }
@@ -741,6 +740,64 @@ function ModelSection({
           ];
         })}
         {notice && <SettingsNote tone="bad">{notice}</SettingsNote>}
+      </SettingsCard>
+    </>
+  );
+}
+
+/** The services the app signed in to on its own, each with Log out,
+ *  which forgets the app's tokens there and says so when the service may
+ *  still hold the access. */
+function SignInSection({
+  app,
+  busy,
+  act,
+}: {
+  app: AppRecord;
+  busy: boolean;
+  act: (work: () => Promise<unknown>) => Promise<void>;
+}) {
+  const id = app.id;
+  const [signIns, setSignIns] = useState<AppSignIn[]>([]);
+  const [unrevoked, setUnrevoked] = useState<string | null>(null);
+  const read = useCallback(() => {
+    void client.apps
+      .logins(id)
+      .then(setSignIns)
+      .catch(() => {});
+  }, [id]);
+  useEffect(read, [read]);
+  usePlatformEvent(['authority.appended'], read);
+
+  return (
+    <>
+      <SettingsSection>Sign-ins</SettingsSection>
+      <SettingsCard>
+        {signIns.length === 0 && (
+          <SettingsNote>{app.manifest.name} is not signed in to any service.</SettingsNote>
+        )}
+        {signIns.map((signIn) => (
+          <ListRow
+            key={signIn.issuer}
+            mark={<PersonGlyph size={14} />}
+            title={serviceOf(signIn.issuer)}
+            sub={`Since ${shortDate(signIn.since)}${signIn.scopes.length > 0 ? `, for ${listed(signIn.scopes)}` : ''}`}
+            actions={
+              <Button
+                disabled={busy}
+                onClick={() =>
+                  void act(async () => {
+                    setUnrevoked(null);
+                    setUnrevoked(await client.apps.logout(id, signIn.issuer));
+                  })
+                }
+              >
+                Log out
+              </Button>
+            }
+          />
+        ))}
+        {unrevoked && <SettingsNote tone="bad">{unrevoked}</SettingsNote>}
       </SettingsCard>
     </>
   );

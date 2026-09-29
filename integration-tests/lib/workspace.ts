@@ -140,5 +140,5 @@ export function resultText(result: EntryOf<'tool.result'>): string {
 
 /** A realm token for one app's guest, minted on the harness attachment. */
 export function realmToken(daemon: Daemon, app: string): Promise<string> {
-  return daemon.client.tokens.realm(app, `it-${app}-${Date.now()}`);
+  return daemon.client.tokens.realm(app);
 }

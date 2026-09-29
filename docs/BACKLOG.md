@@ -1,7 +1,8 @@
 # Backlog
 
 What is not built yet. One line each: the thing, and what it waits on or why
-it is missing. Nothing here is scheduled.
+it is missing. Nothing here is scheduled; only **Fix first** comes before
+the rest.
 
 ## Blocked on something outside the repository
 
@@ -39,8 +40,22 @@ it is missing. Nothing here is scheduled.
 - **A second machine.** The remote engine over iroh is verified only by
   dialling this machine's own Server; pairing, proxying and remote plan
   approval between two real machines are untested.
+- **The integration tests on a computer without the fence.** They never
+  run on the development computer, where the fence is always enforced, so
+  those branches are unverified.
 
 ## Not built
+
+### Fix first
+
+- **The first model request after a load times out.** The platform gives up
+  on a request after 60 s with no data (`IDLE_DEADLINE_MS` in
+  `apps/hearthp/src/models/openai.ts`), and the engine sends nothing while
+  it reads a long prompt, so the first turn after a model loads often ends
+  with "the inference machine stopped responding". The abandoned request
+  keeps the engine busy, so the requests after it time out too. The
+  deadline must not run before the first token, or the engine must report
+  its progress through the prompt.
 
 ### Next platform layers, in this order
 
@@ -131,15 +146,32 @@ it is missing. Nothing here is scheduled.
   passes.
 - **Building an extension without the source checkout.** The installed
   `hearthscale` cannot build an app (esbuild is not shipped).
-- **Discarding idle browser tabs.** Every tab keeps its page loaded while
-  it stays open.
+- **Signing an app in from the CLI.** `hearthscale connector login` signs a
+  connector in on a computer with no desktop window; no command does that
+  for an app. An app's sign-in card shows only in a window, so on a
+  computer with only the CLI an app's `ctx.oauth.login` cannot finish. A
+  `hearthscale app login` would take the card, open the browser and take
+  the callback, as `connector login` does.
+- **The standard chat out of the page's reach.** The chat a page mounts with
+  `client.chat` runs in the page's own document, so the page's code reaches
+  the chat's whole bridge, `window.hearthscale.chat`: it can post to its
+  app's conversations, attach pictures and sounds it made, open the file
+  picker without the person's click, read and write what the shell keeps
+  for each chat, and hear the platform-wide notices of the chat's event
+  stream. The chat's calls belong where the page's code cannot reach them;
+  the change goes with the work on the realm's routes.
+- **Closing browser pages that stay idle.** Every browser tab keeps its page
+  loaded until the tab closes, its conversation is archived or deleted or
+  Hearthscale quits, also while nobody looks at it; a page idle for a long
+  time could close and load its address again when the person comes back to
+  its tab.
+- **A site's permission request in a browser tab.** A site in a browser tab
+  is refused the camera, the microphone, the location, notifications and
+  clipboard reads with no question; a card on the tab would let the person
+  allow one for that site, as a browser asks.
 - **A per-entry character count cached by entry id for the composer's
   context ring.** The ring measures the transcript tail since the last
   reported usage.
-- **A backend's `roots.request` answers after the restart it causes.** A
-  folder the person picks becomes a grant, the grant a mount, and a new
-  mount restarts the host, so the calling body never sees the answer; the
-  restarted host lists the mount instead.
 - **An optional string property in a tool schema breaks the runtime's
   tool-call JSON.** The Server's llama.cpp build (prism b10709) samples a
   curly or single quote in place of the closing quote of an optional
@@ -154,6 +186,144 @@ it is missing. Nothing here is scheduled.
   run may create schedules is not decided.
 - **"Always loaded" connectors.** Planned in the rewrite and not built:
   every connector's tools are found through the bus.
+- **One sandbox account per Windows user.** Every Windows user of one
+  computer shares `hs-sandbox` and its folder grants, so one user's agent
+  can read and change the folders kept for another, and any local user can
+  read and decrypt the account's stored password.
+- **A protected folder for the Windows sandbox helper.** Another user can
+  create `C:\ProgramData\hearthscale` first and later replace `srt-win.exe`
+  in it, and two builds on one computer block each other's copy (EBUSY,
+  then "Not enforced" until a restart). The elevated setup should create
+  the folder, owned by Administrators, with one copy per build digest; the
+  three unused guard functions in `apps/srt-win/src/acl.rs` are kept for
+  it.
+- **The floor over other apps' memory stores.** The floor does not cover
+  `<data>/roots`, so at Full access an agent of one app can write into
+  another app's memory store with no card; the memory tool must keep write
+  access to its own app's store.
+- **A page terminal's waiting line after its shell changes.** A line that
+  waits for a card or a review is written into the terminal id when the
+  answer comes; when the window closed and a new shell opened under that
+  id, the line goes into the new shell.
+- **Turn and call ids with a collision check.** They are 32-bit random ids
+  with no check, so a repeated call id pairs a new call with an old result;
+  entry ids are checked.
+- **Messages queued behind a card, through a shutdown.** Messages queued to
+  a turn that waits on a card are lost when the daemon stops.
+- **A turn whose end the disk does not take.** When a turn fails because
+  its log takes no append, its end waits in memory, and the conversation
+  shows as running until a restart writes the end, or a Stop or the next
+  message does once the disk has room; the daemon already holds the
+  failure.
+- **Messages queued behind a turn that failed on a full disk.** They are
+  dropped with a line in the local log, although their sender was told
+  they were queued.
+- **The reply of a turn that ended with none.** `wait` and `wait_agents`
+  answer a turn that ended before its first reply, such as a failed or a
+  cancelled one, with the text of an earlier turn's reply.
+- **A frozen conversation's refusal in words.** A conversation whose log
+  could not be cut back after a failed append refuses every later append
+  with the code `storage.full` as its message, which the routes send as the
+  words.
+- **Who decided a call, in a fork.** A fork copies no `consent.decision`,
+  so the fork's rows of the copied calls do not show who decided them.
+- **A turn's budget on screen.** No surface shows how much of its budget
+  the running turn has left; the context ring shows what the whole
+  conversation spent.
+- **Closing the pinned connections of a connector sign-in.** Each request
+  of a connector sign-in to a checked address makes its own undici
+  `Agent`, which is never closed, so its idle connection stays open until
+  undici's keep-alive timeout.
+- **An origin for the core's own words.** The core's "Call finish now"
+  reminder is written with origin `steer`, so the reviewer counts it as the
+  person's words; the contract has no origin for the core.
+- **Taking back the fence grants of owners that are gone.** Only an app's
+  removal and a conversation's deletion send the Windows helper's `forget`,
+  in the background and not while the fence is not enforced, so the grants
+  of an owner whose `forget` did not run stay on the sandbox account; a
+  `forget` at boot of the owners that are no longer live would take them
+  back.
+- **The floor for a command with no fence.** Where no fence is enforced (on
+  Linux, and on Windows before the sandbox setup), an agent's command runs
+  with the person's own access: at Full access it can read the keychain and
+  reach the platform's port, and at Auto a quick check refuses such a
+  command with no review although a Supervised card can allow it. One check
+  at every level below Bypass all permissions would hold the floor for these
+  commands too.
+- **Words for what the fence kept a program from reading.** A command the
+  fence keeps from a path tells the agent why; an app's program kept from a
+  read gets no words.
+- **Fence approvals that outlive Full access.** At Full access, what the
+  fence kept a command or a program from is allowed for the rest of its
+  conversation or its app, in memory until a restart, and stays allowed when
+  the level drops; an approval Full access made on its own could end with
+  the level.
+- **A development build in a temp folder outside the user's profile.** With
+  `TEMP` at `C:\Temp`, `hearthscale dev` links its build there and the app's
+  host fails at activation with Node's "Access to this API has been
+  restricted" error; the same build under the user's own temp folder starts,
+  and plain Node under `--permission` loads the file from `C:\Temp`, so the
+  host's start or the fence refuses a path outside the profile.
+- **The Windows sandbox after an uninstall.** The client's uninstaller
+  removes only its `PATH` entry and its start at sign-in; the `hs-sandbox`
+  account and its group, the firewall filters, the write-denies on system
+  folders, the helper's registry key and folder, and the grants on the
+  person's folders stay.
+  `srt-win uninstall` does this and has no caller; it needs elevation.
+- **The sandbox helper's unused parts.** Nothing uses `srt-win wfp verify`,
+  the `--proxy-port-range` and `--force` options, the `wfp` and `ambient`
+  parts of `status`, the debug variable `SANDBOX_RUNTIME_WIN_DEBUG`, or the
+  database renamed aside on a schema change, and `exec --quiet` is always
+  given. An install with another port range leaves the platform's proxy
+  outside it, and every fenced connection is blocked.
+- **The Linux fence is never enforced.** Every fenced run fails, because
+  the proxy port inside bubblewrap is 3128 or 1080 and not the host's port,
+  and `SandboxManager.cleanupAfterCommand()` is never called, so empty
+  `.bashrc`, `.gitconfig` and similar files stay in write folders. Neither
+  was checked on a Linux desktop.
+- **Fenced commands on macOS cannot write their workspace.**
+  `denyWrite: [dataRoot]` wins over `allowWrite`, so a fenced command cannot
+  write its workspace or its app's data.
+- **A paired Server after it restarts.** A paired Server whose computer
+  restarts, or whose Server updates, is never dialled again: its row says it
+  did not answer until the person presses Check again. It needs a second
+  device to verify.
+- **One home for the data-root, discovery and keychain names.** The
+  desktop's `data-root.ts`, `inference-token.ts` and `daemon.ts` copy the
+  daemon's paths, discovery file reader and keychain names, and a landing
+  script copies the data root once more, so the processes agree only by
+  copy; a Node-only module both import would hold them once.
+- **Duplicate integration tests.** Six tests, about 280 lines, repeat
+  another test's checks: `04-consent-restart` repeats a `15-restart` test,
+  `04-consent-levels` the level test of `16-cli`, `10-projects` the
+  project refusal of `02-sessions`, `23-fence` a Supervised command of
+  `04-consent-supervised`, `04-consent-floor` the skill-root read of
+  `11-memory-skills`, and `05-apps` the revoke test of `04-consent-levels`.
+- **An intermittent connection reset in the platform suite.** In about
+  one full run in three on Windows, one request of a test to the daemon
+  fails with `ECONNRESET` while the daemon keeps running, during the
+  process, fence or fork tests; a run of those files alone passes, and a
+  trace of the daemon's sockets has not caught it yet.
+- **Services started again after they stop.** A service backend that
+  crashes below the quarantine limit, or stops for a changed mount while
+  nothing runs in it, starts again only at its next call or at the next
+  change of an app's state, so a service that works from its own timer
+  stays down until then.
+- **The judge over a recursive search of a repository.** At Auto with no
+  fence, a recursive search of the working folder, such as `grep -r`, reads
+  a repository's `.git/config`, which may hold a remote's token, with no
+  review; a read of a `.git` path itself goes to the review.
+- **The browser sign-in's listener, from the card to the end.** The
+  window opens its loopback listener before the sign-in card and gives it
+  ten minutes from then, so the time the card waits counts against the
+  browser; the listener stays open when the daemon ends the sign-in; and
+  the Connectors page stays busy with no cancel while it waits.
+- **Secrets for connectors.** A connector installed from the Marketplace
+  gets no `env` secret, so one that needs a secret cannot start, and the
+  install form for a folder takes only one secret.
+- **Updates for installed connectors.** Nothing checks the Marketplace for
+  a newer version of an installed connector, and the Marketplace shows no
+  Update for one.
 
 ### Client
 
@@ -179,11 +349,38 @@ it is missing. Nothing here is scheduled.
   package with status 200, the updater refuses it as not multipart and
   then downloads the whole package again: two full packages after both
   blockmaps.
+- **A polish pass over the design system.** 662 padding, margin and gap
+  values are raw pixels, the settings and Server dashboard cards use seven
+  insets, some small labels are monospace, scrims, blurs and durations are
+  one-offs, the Marketplace's colours are outside the tokens, and the theme
+  root carries defaults only the linter wants.
+- **The Files preview's cut note for a file that is not UTF-8.** "This file
+  is long, and only its first part shows here." can be missing for such a
+  file; the daemon needs a contract field that says the preview was cut.
+- **One state table for the enable card and the App page.** `EnableCard`
+  copies the App settings page's state words and facts, and draws them with
+  its own `hs-app-state` class in place of `StatusWord`.
+- **`SettingsButton` on the settings pages.** It is "a glass action button
+  on a settings page", but no settings page uses it; the Marketplace,
+  onboarding, the enable card and the Server dashboard do.
+- **The desktop client's OS branches behind `Platform`.** Seven files
+  outside `src/main/platform/` branch on `process.platform`, as the desktop
+  README lists them; they move behind the `Platform` interface.
 - **Adding a Server by its endpoint id.** Settings → Providers → Add a
   computer lists only the computers on the signed-in account and has no
   field for an endpoint id, yet the Server window's endpoint id help ("What
   this device serves") tells a person to enter the id in an app on another
   device.
+- **A picture on the tile of a held BMP.** A BMP held in the composer
+  before the first message shows no picture on its tile, because the tile
+  reads it with Electron's `nativeImage`, which does not decode BMP.
+- **The theme update over a broken Marketplace theme.** The update at start
+  and every six hours lists only the Marketplace theme folders with a whole
+  manifest, so it never repairs a broken one; Install on its page does.
+- **Words for a file "Add to chat" cannot attach.** The Files panel's Add
+  to chat drops the refused list of `attachFromPanel` in `Shell.tsx`, so a
+  folder, a file that is gone or a failed upload attaches nothing, with no
+  words.
 
 ### Site, documentation and marketplace
 
@@ -196,8 +393,7 @@ it is missing. Nothing here is scheduled.
   design pass over the store** in both hosts.
 - **A public documentation repository; documentation versioning; a second
   language; an offline copy of the documentation; a help popover.**
-- **Ratings, download counts, a review queue, a remote kill switch.**
-  Decided against or waiting on a person to staff them.
+- **Ratings and download counts on Marketplace listings.**
 - **The DesignSync upload.** Some mapped components still have no preview
   (the docs parts, a few glyphs and marks, the model details) and the remote
   design project is behind the tree; the upload needs an interactive

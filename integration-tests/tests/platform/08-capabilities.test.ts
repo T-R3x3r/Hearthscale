@@ -158,6 +158,18 @@ function preparedId(entries: Entry[], name: string): string | undefined {
   )?.callId;
 }
 
+/** What an app's agent reads when it searches the bus for one query. */
+async function searched(app: string, query: string): Promise<string> {
+  const { entries } = await runSession(daemon, model, app, `Find ${query}.`, [
+    { toolCalls: [{ name: 'tool_search', arguments: { queries: [query] } }] },
+    { text: 'Searched.' },
+  ]);
+  const result = ofType(entries, 'tool.result').find(
+    (r) => r.callId === preparedId(entries, 'tool_search'),
+  );
+  return textOf(result!.content);
+}
+
 /** Resolves with the call's answer, or fails when it has not settled in
  *  time, which is what a card waiting for nobody looks like. */
 async function settles<T>(call: Promise<T>, ms = 20_000): Promise<T> {
@@ -207,7 +219,6 @@ before(async () => {
             },
           ],
           views: [],
-          skills: 0,
         },
       },
     ),
@@ -381,7 +392,7 @@ test('the catalogue as one app sees it: offered tools, views and skills, a plugi
   );
   assert.equal(other.find((e) => e.name === 'lookup_find_word')?.attached, true);
 
-  const realm = await daemon.client.tokens.realm('other', 'capabilities-probe');
+  const realm = await daemon.client.tokens.realm('other');
   const asRealm = await daemon.raw('GET', '/capabilities?app=reader', undefined, realm);
   assert.equal(asRealm.status, 200);
   const realmSeen = asRealm.body as CapabilityEntry[];
@@ -394,12 +405,9 @@ test('the catalogue as one app sees it: offered tools, views and skills, a plugi
 });
 
 test('search answers whole definitions, the sources when nothing matches, and a suggestion for a listing', async () => {
-  const found = await daemon.client.capabilities.search(
-    'reader',
-    'meaning of a word in the glossary',
-  );
+  const found = await searched('reader', 'meaning of a word in the glossary');
   assert.ok(found.split('\n\n').includes(FIND_DECLARATION), found);
-  const exact = await daemon.client.capabilities.search('reader', 'lookup_save_word');
+  const exact = await searched('reader', 'lookup_save_word');
   assert.equal(
     exact.split('\n\n')[0],
     [
@@ -410,7 +418,7 @@ test('search answers whole definitions, the sources when nothing matches, and a 
       '})',
     ].join('\n'),
   );
-  const notAttached = await daemon.client.capabilities.search('other', 'web_lookup');
+  const notAttached = await searched('other', 'web_lookup');
   assert.equal(
     notAttached.split('\n\n')[0],
     [
@@ -421,7 +429,7 @@ test('search answers whole definitions, the sources when nothing matches, and a 
       '// not attached to Test other',
     ].join('\n'),
   );
-  const nothing = await daemon.client.capabilities.search('reader', 'zzzqqq');
+  const nothing = await searched('reader', 'zzzqqq');
   const counts = new Map<string, number>();
   for (const e of (await entriesOf('reader')).filter((e) => e.kind === 'tool'))
     counts.set(e.source, (counts.get(e.source) ?? 0) + 1);
@@ -430,7 +438,7 @@ test('search answers whole definitions, the sources when nothing matches, and a 
     `No tool matched. The sources are: ${[...counts].map(([s, n]) => `${s} (${n})`).join(', ')}.`,
   );
   assert.deepEqual(Object.fromEntries(counts), { lookup: 2, shouter: 1, web: 1, glossary: 1 });
-  const listed = (await daemon.client.capabilities.search('reader', 'glossary_define')).split('\n');
+  const listed = (await searched('reader', 'glossary_define')).split('\n');
   assert.equal(
     listed[0],
     'glossary_define: Defines any English word with examples. (not installed: suggested)',
@@ -440,9 +448,6 @@ test('search answers whole definitions, the sources when nothing matches, and a 
     listed.at(-1),
     'Glossary Pro is not installed. The person can install it from the suggestion in the chat; call the tool after that.',
   );
-  const raw = await daemon.raw('GET', '/capabilities?app=reader&q=lookup_save_word');
-  assert.equal(raw.status, 200);
-  assert.deepEqual(raw.body, { answer: exact });
 });
 
 test('a call outside a turn runs on the provider with the app as the caller, and a misfit or unknown call is refused', async () => {
@@ -558,7 +563,7 @@ test('a tool whose body throws is refused with its words', async () => {
 });
 
 test('a realm calls as its own app only', async () => {
-  const realm = await daemon.client.tokens.realm('other', 'realm-caller');
+  const realm = await daemon.client.tokens.realm('other');
   const own = await daemon.raw(
     'POST',
     '/capabilities/other/lookup_find_word/call',
@@ -723,7 +728,7 @@ test('a provider switched off is listed by its summary only and refused until it
       'refused',
       'refused: Lookup desk is installed and not enabled',
     );
-    const found = await daemon.client.capabilities.search('reader', 'lookup_find_word');
+    const found = await searched('reader', 'lookup_find_word');
     assert.equal(
       found.split('\n')[0],
       'lookup_find_word: Finds the meaning of one word in the local glossary. (not enabled)',

@@ -16,6 +16,7 @@ import { IROH_ALPN, PLATFORM_API, SHUTDOWN_MS, type ReviewRecord } from '@hearth
 import { AppCatalogue } from '../apps/catalogue.ts';
 import { channelHandlers } from '../apps/channel.ts';
 import { HostSupervisor } from '../apps/hosts.ts';
+import { AppLogins } from '../apps/logins.ts';
 import { GrantStore } from '../authority/grants.ts';
 import { LevelStore } from '../authority/levels.ts';
 import { SkillSwitches } from '../session/skills.ts';
@@ -28,7 +29,6 @@ import { appOwner, Fence } from '../env/fence.ts';
 import { ProcessProvider } from '../env/process.ts';
 import { Relay } from '../env/relay.ts';
 import { Terminals } from '../env/terminals.ts';
-import { Reach } from '../consent/reach.ts';
 import { AccountClient } from '../identity/account.ts';
 import { IrohDialer } from '../identity/iroh.ts';
 import { Jobs } from '../models/jobs.ts';
@@ -184,11 +184,11 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       join(dataRoot, 'sessions'),
       join(dataRoot, 'index.db'),
       join(dataRoot, 'seq'),
+      log,
     );
     started.push({ name: 'the session store', stop: () => store.close() });
     await store.init();
     const budgets = new Budgets(store);
-    store.reservedOf = (id) => budgets.reservedOf(id);
     const assets = new AssetStore(dataRoot);
     started.push({ name: 'the asset store', stop: () => assets.close() });
     await assets.init();
@@ -212,7 +212,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     });
     started.push({ name: 'the fence', stop: () => fence.close() });
     const provider = new ProcessProvider({ fence, hostPath: hostScriptPath(), log });
-    const relay = new Relay(log);
+    const relay = new Relay(log, () => port);
 
     // The machine's one iroh identity, minted on first use, shared by the
     // dialer that reaches a paired Server and by the account link.
@@ -243,7 +243,12 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     });
     started.push({ name: 'the model registry', stop: () => models.close() });
     await models.init();
-    const jobs = new Jobs({ models, assets, emit: (event) => bus.emit(event) });
+    const jobs = new Jobs({
+      models,
+      assets,
+      appOf: (session) => store.summary(session)?.app,
+      emit: (event) => bus.emit(event),
+    });
     const account = new AccountClient({ secrets, irohSecret, authority, log });
 
     const roots = new Roots({ dataRoot, grants });
@@ -262,6 +267,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       await programs.stopApp(id, words);
       await processes.stopApp(id, words);
     };
+    const appSecrets = appsSecrets(dataRoot);
     const apps = new AppCatalogue({
       appsDir: join(dataRoot, 'apps'),
       appDataDir: join(dataRoot, 'app-data'),
@@ -271,6 +277,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       authority,
       grants,
       levels,
+      secrets: appSecrets,
       emit: (event) => bus.emit(event),
       enforces: () => provider.enforces(),
       onEnabled: (id) => roots.ensureWorkspace(id),
@@ -319,17 +326,10 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       grants,
       authority,
       bus,
+      log,
       windows: () => attachments.list().filter((a) => a.commands).length,
     });
-    const reach = new Reach({
-      grants,
-      asks,
-      roots,
-      store,
-      catalogue: apps,
-      denyRead,
-      workspaceDir: join(dataRoot, 'workspace'),
-    });
+    const logins = new AppLogins({ secrets: appSecrets, relay, asks, authority, log });
     const connectors = new ConnectorSupervisor({
       dataRoot,
       secrets,
@@ -401,9 +401,10 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       assets,
       workerPath: programWorkerPath(),
       storeDir: join(dataRoot, 'programs'),
+      log,
     });
     await programs.recover();
-    const processes = new Processes({ store, bus, dir: join(dataRoot, 'processes') });
+    const processes = new Processes({ store, bus, dir: join(dataRoot, 'processes'), log });
     await processes.recover();
     const turns: TurnRunner = new TurnRunner({
       store,
@@ -439,7 +440,8 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       assets,
       relay,
       fence,
-      secrets: appsSecrets(dataRoot),
+      secrets: appSecrets,
+      logins,
       store,
       turns,
       models,
@@ -450,6 +452,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       readers,
       capabilities,
       dispatcher,
+      denyRead,
     });
     // A grant that becomes a new mount restarts the host that lacks it;
     // a session an app started reports its end to that app; every move of
@@ -476,10 +479,6 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
             enabled = now;
             for (const running of hosts.list()) hosts.event(running.app, 'apps.changed', {});
           }
-        }
-        if (event.type === 'session.deleted') {
-          for (const running of hosts.list())
-            hosts.event(running.app, 'session.deleted', { id: event.id });
         }
         if (event.type === 'entry' && event.entry.type === 'turn.finished') {
           void titles.after(event.entry.session);
@@ -541,6 +540,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       store,
       apps,
       hosts,
+      logins,
       provider,
       uiDir: uiDistDir(),
       sdkPath: mcpAppsSdkPath(),
@@ -568,7 +568,6 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       processes,
       market,
       surface,
-      reach,
       denyRead,
       shutdown: () => void close().then(() => process.exit(0)),
     });

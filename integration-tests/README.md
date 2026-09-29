@@ -1,9 +1,9 @@
 # Integration tests
 
 Tests of the `hearthp` platform daemon and the desktop client, run against
-the built programs of this checkout. Nothing else in the repository knows
-this folder: it has its own `package.json`, installed with npm, and deleting
-it breaks nothing.
+the built programs of this checkout. No build, workspace or script of the
+repository uses this folder: it has its own `package.json`, installed with
+npm, and deleting it breaks nothing.
 
 ## Running
 
@@ -28,12 +28,12 @@ pnpm --filter hearthp cli sandbox setup
 
 Many tests need the fence enforced, and a machine without it fails them
 rather than skipping them: parts of `01-attach`, `03-turns`,
-`04-consent-floor` and `16-cli`, and every fence card in
-`04-consent-supervised` and `23-fence`.
+`04-consent-auto`, `04-consent-floor` and `16-cli`, and every fence card
+in `04-consent-supervised` and `23-fence`.
 
 Quit the Hearthscale Server before a run: the tests expect nothing on
-`127.0.0.1:7283`, and every desktop test fails at launch while that port
-is in use.
+`127.0.0.1:7283`, and every test fails at the start of its daemon while
+that port is in use.
 
 Then, in this folder:
 

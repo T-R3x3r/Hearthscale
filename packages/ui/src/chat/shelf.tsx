@@ -138,7 +138,8 @@ export function Shelf({
   items: ShelfItem[];
   /** The folders and files the conversation reaches beyond its own. */
   folders: { handle: string; path: string; kind: 'folder' | 'file' }[];
-  /** Files that could not be attached, in words. */
+  /** What the composer could not do, in words: a file it could not
+   *  attach, a level change the platform refused. */
   refused: string[];
   onRemove: (item: ShelfItem) => void;
 }) {

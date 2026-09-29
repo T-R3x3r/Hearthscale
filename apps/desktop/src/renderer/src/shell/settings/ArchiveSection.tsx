@@ -1,7 +1,7 @@
 /**
  * One app's archived conversations: hidden from the sidebar, kept in the
- * log, restored or deleted from here. Archiving or restoring one moves
- * the helper conversations it started with it.
+ * log, restored, or deleted after a confirm. Archiving or
+ * restoring one moves the helper conversations it started with it.
  */
 import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@hearthscale/contract';
@@ -11,6 +11,7 @@ import {
   SettingsCard,
   SettingsNote,
   SettingsSection,
+  ShellConfirm,
   TrashGlyph,
 } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
@@ -20,6 +21,7 @@ import { plural, problemWords, shortDate } from '../words.ts';
 export function ArchiveSection({ app }: { app: string }) {
   const [rows, setRows] = useState<Session[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  const [doomed, setDoomed] = useState<Session | null>(null);
   const refresh = useCallback(() => {
     void client.sessions
       .list({ app, archived: true })
@@ -57,7 +59,7 @@ export function ArchiveSection({ app }: { app: string }) {
                 <Button
                   variant="danger"
                   icon={<TrashGlyph size={13} />}
-                  onClick={() => act(client.sessions.delete(s.id))}
+                  onClick={() => setDoomed(s)}
                 >
                   Delete
                 </Button>
@@ -67,6 +69,18 @@ export function ArchiveSection({ app }: { app: string }) {
         ))}
         {notice && <SettingsNote tone="bad">{notice}</SettingsNote>}
       </SettingsCard>
+      {doomed && (
+        <ShellConfirm
+          title="Delete this session?"
+          body="It is gone for good, with everything it did."
+          action="Delete session"
+          onConfirm={() => {
+            setDoomed(null);
+            act(client.sessions.delete(doomed.id));
+          }}
+          onCancel={() => setDoomed(null)}
+        />
+      )}
     </>
   );
 }

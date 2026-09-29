@@ -3,26 +3,36 @@
  * the main process's relay, the daemon's and the Server's states, the
  * appearance, theme, keybinding and onboarding files, and what only the
  * main process can do: the pickers, file icons and saves, notifications,
- * a connector sign-in's loopback, the headless browser, the updates, the
- * quit, and the window's caption and zoom.
+ * a connector sign-in's loopback, a browser page's capture and waking,
+ * the updates, the quit, and the window's caption and zoom.
  */
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { contextBridge, ipcRenderer, webUtils, webFrame } from 'electron';
 import type { Answer } from '@hearthscale/client';
 import type { ViewMode, ViewTarget } from '@hearthscale/ui';
 import type { DaemonState, StreamFrame, StreamOpened } from '../main/daemon.ts';
+import type { LoginState } from '../main/login-start.ts';
 import type { ServerAppState } from '../main/server-app.ts';
 import type { UpdateState } from '../main/updates.ts';
 import { colourwayFolder, generateColourway } from '../shared/colourway.ts';
-import { listSets, readFontSet, readIconSet } from '../shared/interface.ts';
+import { listSets } from '../shared/interface.ts';
 import { keybindingsFile, readKeybindings } from '../shared/keybindings.ts';
 import type { Appearance } from '../shared/palette.ts';
 import { readAppearance } from '../shared/preference.ts';
 import type { ThemeInstall } from '../main/theme-install.ts';
 import type { Notice } from '../shared/notice.ts';
-import { listThemes, readTheme, themeFolders } from '../shared/theme.ts';
+import {
+  MARKET_MARK,
+  brokenMarketThemes,
+  isMarketTheme,
+  listThemeKinds,
+  listThemes,
+  marketThemes,
+  readTheme,
+  themeFolders,
+} from '../shared/theme.ts';
 import { readWornAppearance, type WornAppearance } from '../shared/worn-appearance.ts';
 
 /** A folder or an address the main process names in the environment. */
@@ -56,6 +66,14 @@ const fontDirs = [fontsDir, named('HEARTHSCALE_BUNDLED_FONTS_DIR')];
 const docsOrigin = named('HEARTHSCALE_DOCS_ORIGIN');
 
 const worn = (prefs: Appearance) => readWornAppearance(prefs, themeDirs, [iconsDir], fontDirs);
+
+/** Whether a colourway name's folder is taken: the user's or the bundled
+ *  themes hold a folder of that name, theme or not. A name that makes no
+ *  folder name takes nothing. */
+const colourwayTaken = (name: string): boolean => {
+  const folder = colourwayFolder(name);
+  return folder !== '' && themeDirs.some((dir) => existsSync(join(dir, folder)));
+};
 
 interface OverlayGeometry {
   getTitlebarAreaRect: () => DOMRect;
@@ -150,11 +168,16 @@ const bridge = {
       ipcRenderer.invoke('hs:file-stat', path),
     /** A small picture of a picture file, for its tile on the shelf. */
     picture: (path: string): Promise<string | null> => ipcRenderer.invoke('hs:file-picture', path),
+    /** A BMP picture's bytes, for its conversion to a PNG. */
+    bmp: (path: string): Promise<Uint8Array<ArrayBuffer>> =>
+      ipcRenderer.invoke('hs:file-bmp', path),
     /** A dropped or pasted file's path on this computer; empty for one that
      *  came as bytes alone. */
     pathOf: (file: File): string | null => webUtils.getPathForFile(file) || null,
     save: (asset: string, name: string): Promise<boolean> =>
       ipcRenderer.invoke('hs:asset:save', asset, name),
+    bytes: (asset: string): Promise<{ bytes: Uint8Array; mediaType: string }> =>
+      ipcRenderer.invoke('hs:asset:bytes', asset),
     open: (asset: string, name: string): Promise<boolean> =>
       ipcRenderer.invoke('hs:asset:open', asset, name),
   },
@@ -203,32 +226,30 @@ const bridge = {
   pickFile: (): Promise<string | null> => ipcRenderer.invoke('hs:pick-file'),
   /** The OS file picker; empty when the person cancelled. */
   pickFiles: (): Promise<string[]> => ipcRenderer.invoke('hs:pick-files'),
-  /** Starts the loopback listener a connector sign-in's browser page
-   *  comes back to; the answer is the redirect address to hand the
-   *  daemon. */
+  /** Starts a loopback listener a sign-in's browser page comes back to;
+   *  the answer is the redirect address to hand the daemon. */
   oauthLoopback: (): Promise<string> => ipcRenderer.invoke('hs:oauth-loopback'),
-  /** The query fields the browser came back with, or null when it never
-   *  did. */
-  oauthCallback: (): Promise<{ code?: string; state?: string; iss?: string } | null> =>
-    ipcRenderer.invoke('hs:oauth-callback'),
+  /** The query fields the browser brought to the listener at this
+   *  redirect address, or null when it never came. */
+  oauthCallback: (
+    redirectUri: string,
+  ): Promise<{
+    code?: string;
+    state?: string;
+    iss?: string;
+    error?: string;
+  } | null> => ipcRenderer.invoke('hs:oauth-callback', redirectUri),
+  /** Closes the loopback listener at this redirect address. */
+  oauthClose: (redirectUri: string): Promise<void> =>
+    ipcRenderer.invoke('hs:oauth-close', redirectUri),
   /** A driven tab's screenshot as base64 PNG, captured in the main
    *  process so occlusion cannot blank it. */
   browserCapture: (webContentsId: number): Promise<string | null> =>
     ipcRenderer.invoke('hs:browser-capture', webContentsId),
-  /** The headless browser: navigate and run script in a hidden window on
-   *  the persistent profile, for a tab the person has not asked to see.
-   *  Answers the landed url, title and webContents id. */
-  hbNavigate: (
-    sessionId: string,
-    url: string,
-  ): Promise<{ url: string; title: string; wcId: number }> =>
-    ipcRenderer.invoke('hs:hb:navigate', sessionId, url),
-  hbExec: (
-    sessionId: string,
-    code: string,
-  ): Promise<{ result: unknown; url: string; title: string; wcId: number }> =>
-    ipcRenderer.invoke('hs:hb:exec', sessionId, code),
-  hbClose: (sessionId: string): Promise<void> => ipcRenderer.invoke('hs:hb:close', sessionId),
+  /** Keeps a browser tab's page running at full speed and drawing while
+   *  out of sight, or lets it rest as a background page again. */
+  browserAwake: (webContentsId: number, awake: boolean): Promise<void> =>
+    ipcRenderer.invoke('hs:browser-awake', webContentsId, awake),
   /** The Server app as supervision sees it: the standing state, then
    *  every change. Subscribing returns the way to stop listening. */
   server: {
@@ -245,6 +266,11 @@ const bridge = {
   serverRetry: (): Promise<void> => ipcRenderer.invoke('hs:server:retry'),
   /** Brings the Server window up, at one model's settings when named. */
   showServer: (model?: string): void => ipcRenderer.send('hs:server:show', model),
+  /** Whether the client opens at sign-in and stays in the tray then;
+   *  null in a development build, which the OS never starts. */
+  loginStart: (): Promise<LoginState | null> => ipcRenderer.invoke('hs:login'),
+  setLoginStart: (patch: Partial<LoginState>): Promise<LoginState> =>
+    ipcRenderer.invoke('hs:login:set', patch),
   serverAutomatic: (): Promise<boolean> => ipcRenderer.invoke('hs:server:automatic'),
   setServerAutomatic: (on: boolean): Promise<boolean> =>
     ipcRenderer.invoke('hs:server:set-automatic', on),
@@ -314,8 +340,23 @@ const bridge = {
   readTheme: (folder: string) => readTheme(themeDirs, folder),
   /** Every theme folder, the user's first, then the bundled. */
   listThemes: () => listThemes(themeDirs),
+  /** Every theme folder's name and the pickers that offer it, read no
+   *  further than its manifests and sheets. */
+  listThemeKinds: () => listThemeKinds(themeDirs),
   /** Only the folders in the user's themes folder, which may be removed. */
   userThemes: () => themeFolders(themesDir),
+  /** Whether the user's theme folder of this name is a theme the
+   *  Marketplace put in place, its manifest whole. */
+  marketTheme: (folder: string): boolean => isMarketTheme(themesDir, folder),
+  /** The user's themes the Marketplace put in place, with their versions. */
+  marketThemes: () => marketThemes(themesDir),
+  /** The user's folders the Marketplace put in place whose manifest does
+   *  not make a theme of them, each with why. */
+  brokenThemes: () => brokenMarketThemes(themesDir),
+  /** Whether a folder of the person's own holds this name in the user's
+   *  themes folder, theme or not; a Marketplace install never replaces it. */
+  themeFolderTaken: (folder: string): boolean =>
+    existsSync(join(themesDir, folder)) && !existsSync(join(themesDir, folder, MARKET_MARK)),
   /** A theme from the catalogue, checked and put under the themes folder. */
   installTheme: (entry: ThemeInstall): Promise<void> =>
     ipcRenderer.invoke('hs:theme-install', entry),
@@ -349,17 +390,18 @@ const bridge = {
   /** The drop-in folders for icon sets and fonts. */
   iconsDir,
   fontsDir,
+  /** The drop-in sets' folders and names, read no further than their
+   *  manifests. */
   listIconSets: () => listSets([iconsDir]),
-  loadIconSet: (folder: string) => readIconSet([iconsDir], themeDirs, folder),
   /** The user's fonts first, then the ones that ship with the app. */
   listFontSets: () => listSets(fontDirs),
-  loadFontSet: (folder: string) => readFontSet(fontDirs, themeDirs, folder),
+  colourwayTaken,
   /** Writes a colourway folder from one accent per scheme: the same three
-   *  files a hand-authored one holds. Returns the folder name. A folder a
-   *  theme already holds is refused. */
+   *  files a hand-authored one holds. Returns the folder name. A taken
+   *  folder is refused. */
   saveColourway: (name: string, lightAccent: string, darkAccent: string): string => {
     const folder = colourwayFolder(name.trim());
-    if (readTheme(themeDirs, folder)) throw new Error(`a theme already holds the folder ${folder}`);
+    if (colourwayTaken(name)) throw new Error(`the folder ${folder} is taken`);
     const dir = join(themesDir, folder);
     const made = generateColourway(name.trim(), lightAccent, darkAccent);
     mkdirSync(dir, { recursive: true });

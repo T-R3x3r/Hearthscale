@@ -88,7 +88,6 @@ export function cardsOf(
       provider: providerId,
       label: labelOf(row),
       ...(row.contextTokens !== null && { contextTokens: row.contextTokens }),
-      ...(row.slots !== null && { slots: row.slots }),
       ...(row.params !== null && { params: row.params }),
       vision: row.capabilities.vision,
       tools: row.capabilities.tools,

@@ -5,9 +5,9 @@
  * results and their effects on disk; bad calls; several calls in one
  * reply; a reply cut at its length; empty replies and provider errors;
  * what `max_tokens` a request carries by provider location; the round and
- * token budgets; a message posted while a turn runs; interrupts; manual
- * and automatic compaction and what the model is sent after a fold; and
- * the title step.
+ * token budgets of a turn; a message posted while a turn runs; interrupts;
+ * manual and automatic compaction and what the model is sent after a fold;
+ * and the title step.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -401,11 +401,7 @@ test('every core tool runs through the model with its exact result and its effec
   assert.equal(only(entries, 'turn.finished').stopReason, 'end_turn');
   assert.equal(await readFile(hello, 'utf8'), 'line one\nline 2\nline three\n');
   assert.equal(await readFile(join(ws, 'made.txt'), 'utf8'), 'made');
-  assert.deepEqual((await client().sessions.get(s.id)).spent, {
-    tokens: 770,
-    rounds: 7,
-    reserved: 0,
-  });
+  assert.deepEqual((await client().sessions.get(s.id)).spent, { tokens: 770, rounds: 7 });
 });
 
 test('bad calls are answered with their refusal and the turn goes on', async () => {
@@ -666,7 +662,6 @@ test('max_tokens is the sampling limit or the reserved reply on a local card, an
   model.queue({ text: 'Small window answer.' });
   const smallEntries = await turn(u.id, 'Small window limit.');
   assert.equal(only(smallEntries, 'turn.started').model, small);
-  assert.equal(only(smallEntries, 'session.definition').contextTokens, 8_192);
   const [smallRequest] = requestsWith(model, 'Small window limit.');
   assert.equal(smallRequest!.max_tokens, 1_228, 'fifteen per cent of an 8192-token window');
 
@@ -692,13 +687,23 @@ test('max_tokens is the sampling limit or the reserved reply on a local card, an
   }
 });
 
-test('a round budget and a token budget end the turn with budget.reached before the request that would cross them', async () => {
-  const ws = join(daemon.dataRoot, 'workspace', 'tools');
-  await mkdir(join(ws, 'pair'), { recursive: true });
-  await writeFile(join(ws, 'pair', 'a.txt'), 'alpha\n');
+test('a round budget and a token budget end the turn with budget.reached before a later request that would cross them, the first request of a turn always runs, and the next message starts with the full budget', async () => {
+  /** A session of an app like `tools` whose agent declares the budget,
+   *  with a file to read in its workspace. */
+  const capped = async (id: string, budget: { tokens?: number; rounds?: number }) => {
+    await appWith(
+      daemon,
+      { id, agent: { ...TOOLS_AGENT, budget } },
+      { 'prompt.md': 'You use tools.' },
+    );
+    const ws = join(daemon.dataRoot, 'workspace', id);
+    await mkdir(join(ws, 'pair'), { recursive: true });
+    await writeFile(join(ws, 'pair', 'a.txt'), 'alpha\n');
+    return session(id);
+  };
   const readA = { name: 'read', arguments: { root: 'workspace', path: 'pair/a.txt' } };
 
-  const r = await session('tools', { budget: { rounds: 1 } });
+  const r = await capped('rounds-one', { rounds: 1 });
   model.queue({ toolCalls: [readA] });
   const rounds = await turn(r.id, 'Spend one round.');
   const reached = only(rounds, 'budget.reached');
@@ -708,86 +713,48 @@ test('a round budget and a token budget end the turn with budget.reached before 
   assert.equal(reached.turn, only(rounds, 'turn.started').turn);
   assert.equal(only(rounds, 'turn.finished').stopReason, 'budget');
   assert.equal(requestsWith(model, 'Spend one round.').length, 1);
-  assert.deepEqual((await client().sessions.get(r.id)).spent, {
-    tokens: 110,
-    rounds: 1,
-    reserved: 0,
-  });
-  const second = await turn(r.id, 'Another turn on a spent budget.');
+  assert.deepEqual((await client().sessions.get(r.id)).spent, { tokens: 110, rounds: 1 });
+  model.queue({ text: 'A new turn with the full budget.' });
+  const second = await turn(r.id, 'Another turn after the limit.');
   const tail = newestTurn(second);
-  assert.equal(only(tail, 'budget.reached').what, 'rounds', 'the budget holds across turns');
-  assert.equal(requestsWith(model, 'Another turn on a spent budget.').length, 0);
+  assert.deepEqual(ofType(tail, 'budget.reached'), [], 'each turn starts with the full budget');
+  assert.equal(only(tail, 'turn.finished').stopReason, 'end_turn');
+  assert.equal(requestsWith(model, 'Another turn after the limit.').length, 1);
+
+  const w = await capped('rounds-two', { rounds: 2 });
+  model.queue({ toolCalls: [readA] }, { text: 'Two rounds fit.' });
+  const two = await turn(w.id, 'Spend two rounds.');
+  assert.deepEqual(ofType(two, 'budget.reached'), [], 'a settled request frees its reservation');
+  assert.equal(only(two, 'turn.finished').stopReason, 'end_turn');
+  assert.equal(requestsWith(model, 'Spend two rounds.').length, 2);
 
   const probe = await session('tools');
   const view = await client().sessions.harness(probe.id);
   const limit = view.estimate.prompt + view.estimate.reserve + 200;
-  const k = await session('tools', { budget: { tokens: limit } });
+  const k = await capped('tokens-some', { tokens: limit });
   model.queue({ toolCalls: [readA], usage: { prompt: 3_000, completion: 10 } });
   const tokens = await turn(k.id, 'Spend the tokens.');
   assert.equal(only(tokens, 'budget.reached').what, 'tokens');
   assert.equal(only(tokens, 'turn.finished').stopReason, 'budget');
   assert.equal(requestsWith(model, 'Spend the tokens.').length, 1);
-  assert.deepEqual((await client().sessions.get(k.id)).spent, {
-    tokens: 3_010,
-    rounds: 1,
-    reserved: 0,
-  });
+  assert.deepEqual((await client().sessions.get(k.id)).spent, { tokens: 3_010, rounds: 1 });
 
-  const z = await session('tools', { budget: { tokens: 100 } });
-  const none = await turn(z.id, 'No room at all.');
-  assert.deepEqual(types(none).slice(2), [
-    'user.message',
-    'session.definition',
-    'turn.started',
-    'budget.reached',
-    'turn.finished',
-  ]);
-  assert.equal(only(none, 'budget.reached').parent, only(none, 'user.message').id);
-  assert.equal(requestsWith(model, 'No room at all.').length, 0);
-});
-
-test('user.budget sets and lifts the limits of a session', async () => {
-  const s = await session('plain', { budget: { tokens: 100 } });
-  const mark = await rec.sync();
-  assert.deepEqual(await client().sessions.post(s.id, { type: 'user.budget', rounds: 5 }), {
-    budget: { tokens: 100, rounds: 5 },
-  } as never);
-  const entry = (await client().sessions.entries(s.id)).at(-1)!;
-  assert.equal(entry.type, 'session.budget');
-  assert.deepEqual(
-    entry.type === 'session.budget' && { tokens: entry.tokens, rounds: entry.rounds },
-    {
-      tokens: 100,
-      rounds: 5,
-    },
+  const z = await capped('tokens-none', { tokens: 100 });
+  model.queue({ toolCalls: [readA] });
+  const none = await turn(z.id, 'Less room than one request.');
+  const cut = only(none, 'budget.reached');
+  assert.equal(cut.what, 'tokens');
+  assert.equal(
+    cut.parent,
+    only(none, 'tool.result').id,
+    'the first request runs whatever its size',
   );
-  await rec.waitFor((e) => e.type === 'session.changed' && e.session === s.id, mark);
-  assert.deepEqual(kinds(rec.about(s.id, mark)), ['entry:session.budget', 'session.changed']);
-  assert.deepEqual(await client().sessions.post(s.id, { type: 'user.budget', tokens: null }), {
-    budget: { rounds: 5 },
-  } as never);
-  assert.deepEqual((await client().sessions.get(s.id)).budget, { rounds: 5 });
-  model.queue({ text: 'Room again.' });
-  const entries = await turn(s.id, 'Run now that tokens are free.');
-  assert.equal(only(entries, 'turn.finished').stopReason, 'end_turn');
-  await refused(
-    client().sessions.post(s.id, { type: 'user.budget', rounds: 0 }),
-    400,
-    'invalid',
-    'rounds is a whole number above zero',
-  );
-  await refused(
-    client().sessions.post(s.id, { type: 'user.budget', tokens: 'many' } as never),
-    400,
-    'invalid',
-    'tokens is a whole number above zero',
-  );
-  await refused(
-    client().sessions.post(s.id, { type: 'user.nothing' } as never),
-    400,
-    'invalid',
-    'the event is user.message, user.interrupt or user.budget',
-  );
+  assert.equal(only(none, 'turn.finished').stopReason, 'budget');
+  assert.equal(requestsWith(model, 'Less room than one request.').length, 1);
+  model.queue({ text: 'Every message is answered.' });
+  const again = newestTurn(await turn(z.id, 'Go on.'));
+  assert.equal(textOf(only(again, 'agent.message')), 'Every message is answered.');
+  assert.equal(only(again, 'turn.finished').stopReason, 'end_turn');
 });
 
 test('a message posted while a turn runs is queued and lands as a steer before the next request', async () => {
@@ -862,6 +829,12 @@ test('an interrupt ends the stream at once, keeps the streamed text and records 
     400,
     'invalid',
     'nothing is running',
+  );
+  await refused(
+    client().sessions.post(s.id, { type: 'user.nothing' } as never),
+    400,
+    'invalid',
+    'the event is user.message or user.interrupt',
   );
   model.queue({ text: 'Continuing.' });
   await turn(s.id, 'Go on after the interrupt.');
@@ -1067,7 +1040,11 @@ test('the context estimate crossing the fold threshold folds the history before 
   assert.ok(!JSON.stringify(request).includes('lorem ipsum'), 'the folded answer is not sent');
   assert.equal(textOf(only(tail, 'agent.message')), 'Answer after the fold.');
   const after = await client().sessions.harness(s.id);
-  assert.ok(after.estimate.history < after.estimate.tier1, 'the fold brought the history down');
+  const usable = after.contextTokens - after.estimate.reserve - after.estimate.prompt;
+  assert.ok(
+    after.estimate.history < Math.floor(usable * 0.6),
+    'the fold brought the history below the first tier',
+  );
 });
 
 test("the manifest's compaction focus tells the summariser what to keep", async () => {

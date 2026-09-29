@@ -50,6 +50,13 @@ export const TERMINAL_KEYS = {
   paste: displayCombo(MAC ? 'Meta+V' : 'Control+V'),
 };
 
+/** The composer's own keys, which no binding changes, as the person
+ *  reads them. */
+export const COMPOSER_KEYS = {
+  send: displayCombo('Enter'),
+  newline: displayCombo('Shift+Enter'),
+};
+
 let overrides: Record<string, string | null> = window.hearthscale.keybindings;
 const listeners = new Set<() => void>();
 

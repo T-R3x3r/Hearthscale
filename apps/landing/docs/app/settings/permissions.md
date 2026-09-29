@@ -13,12 +13,14 @@ Open **Settings → Permissions** to see the fence that holds the agent's comman
 
 Every app with an agent runs at a permission level. The level decides what its agent does without asking you. Everything an agent calls in a conversation runs at the level of that conversation's app, also a tool that comes from a plugin or a connector.
 
-| Level                  | What the agent does                                                                                                                                                                                                                           |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Supervised             | Works without asking inside what you gave it: it reads the folders it reaches, changes files where it may write, and runs commands inside the fence. Before anything else, it asks you ([Answer a request](/docs/app/use/composer#requests)). |
-| Auto                   | Never asks. Commands, file changes, and files outside the folders it reaches go through a review first; what fails the review is refused, and the agent gets the reason.                                                                      |
-| Full access            | Never asks and reviews nothing. Commands still run inside the fence, and the [limits that remain](#floor) still hold.                                                                                                                         |
-| Bypass all permissions | No sandbox, no checks and no limits. See [Bypass all permissions](#bypass).                                                                                                                                                                   |
+| Level                  | What the agent does                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Supervised             | Works without asking inside what you gave it: it reads the folders it reaches, changes files where it may write, runs commands inside the fence, and uses the tools you allowed always. Before anything else, it asks you ([Answer a request](/docs/app/use/composer#requests)).                                                                                                                                                                           |
+| Auto                   | Never asks. It works without a review inside what you gave it, as at **Supervised**. What **Supervised** would ask you about goes to a [review](#review) instead; what fails the review is refused, and the agent gets the reason.                                                                                                                                                                                                                         |
+| Full access            | Never asks and reviews nothing: it allows what **Supervised** would ask you about. Where the fence is enforced, commands run inside it: they reach any address, this computer and your local network included, and what the fence kept a command from is allowed for the conversation's later commands. Where no fence is enforced, a command runs with your own access. The [limits that remain](#floor) hold for the file tools and for fenced commands. |
+| Bypass all permissions | No sandbox, no checks and no limits. See [Bypass all permissions](#bypass).                                                                                                                                                                                                                                                                                                                                                                                |
+
+Each level allows at least what the level before it allows, and a permission you gave with a lasting answer holds at every level.
 
 A fresh install uses **Supervised**. The level on this page is the global one, which every app follows until it has a level of its own. You set an app's own level in three places:
 
@@ -32,16 +34,19 @@ A fresh install uses **Supervised**. The level on this page is the global one, w
 
 **Auto** needs a model for its reviews, the [Utility model](/docs/app/extend/models#defaults). While no Utility model is available, **Auto** shows as unavailable, with the reason.
 
-At **Supervised**, these are the things an agent asks about:
+These are the things **Supervised** asks you about. **Auto** sends the same things to the review; **Full access** allows them:
 
 - A file or folder outside the folders it reaches: **Open a folder outside Ash’s reach?**
 - A change to a file where it may not write: **Change a file?**
 - A command when no fence is enforced, or a command the fence stopped: **Run a command?**, **The sandbox stopped a command**.
-- A tool of a plugin or a connector that changes something or reaches the network: **Let Ash use** and the tool's name.
+- A tool that changes something or sends data out, also one of a plugin or a connector: **Let Ash use** and the tool's name.
+- An app's page that opens your own shell, or types into it: **Use your own shell?**
 
-**Allow** on **The sandbox stopped a command** lets the conversation's later commands write the path it names, or create it if it does not exist yet, and reach the host it names. A command the fence kept from reading a file asks nothing: the agent is told to read that file with its file tools.
+**Allow** on **The sandbox stopped a command** lets the conversation's later commands write the path it names, or create it if it does not exist yet, and reach the address it names, also one on this computer or your local network. The review at **Auto** and **Full access** give the same, and the agent runs the command again. A command the fence kept from reading a file asks nothing: the agent is told to read that file with its file tools.
 
-A lasting answer on a request, such as **Always allow** a tool, becomes a permission. The agent does not ask again for what it covers.
+A lasting answer on a request, such as **Always allow** a tool, becomes a permission. The agent does not ask again for what it covers, at any level.
+
+Some cards are not permission requests: you act on them yourself, such as a sign-in to a service or the folder an app asks you to pick. They show at every level.
 
 ## Bypass all permissions {#bypass}
 
@@ -61,13 +66,15 @@ While an app is at this level, its row in the sidebar carries a warning mark, an
 
 ## Understand Auto review {#review}
 
-At **Auto**, a command first meets a quick built-in check, which lets common harmless commands run at once. Every other command, every file change and every file outside the folders the app reaches goes to a review by the Utility model:
+At **Auto**, what **Supervised** would ask you about goes to a review by the Utility model instead: a file outside the folders the app reaches, a change where it may not write, a path or an address the fence kept a command from, a tool that changes something or sends data out, and an app page's use of your own shell. What runs without a card at **Supervised** runs without a review here, such as a command inside the fence or a tool that only reads. When no fence is enforced, a command first meets a quick built-in check, which lets common harmless commands run at once, and every other command goes to the review.
 
 - A low risk runs, unless you said in the conversation that you do not want it.
-- A high risk runs only when you asked for it in the conversation.
+- A high risk runs only when you asked for it in the conversation. Reaching an address on this computer or your local network counts as a high risk, as does reading or sending out credentials.
 - An action the review finds too destructive never runs.
 
 A refused action does not stop the conversation. The agent gets the reason, and the transcript marks the step "Refused by the review". When no review could be made, the action is refused too, with the advice to choose another Utility model in **Settings → Providers** or to switch the app to **Supervised**. A failed review is never an approval.
+
+When the fence keeps a command from a path or an address, the review decides whether the conversation's later commands may reach it, and the agent runs the command again.
 
 Give the agent a clear task and the folders it needs. When a review refuses an action, read its reason before you change the request or the access.
 
@@ -80,6 +87,10 @@ To give access yourself, choose **Grant access**, then **File** or **Folder**, a
 An app's settings page shows the same permissions for that app, with **Revoke every permission of this app**. **Revoke permissions** in the app's **⋯** menu in the sidebar does the same. The app asks again when it next needs something.
 
 Access to files and folders, to the tools of a connector or another app, and to your terminal are separate permissions. Giving one does not give the others.
+
+### Sign-ins {#sign-ins}
+
+An app that works with an online account of yours, such as a calendar, asks you to sign in to that service. The card names the service and what the app asks for there, at every permission level. **Sign in** opens your browser at the service; for some services the card shows a code to enter at the service's address instead, and stays open as long as that code is valid. The app's settings page lists the services it is signed in to under **Sign-ins**. **Log out** asks the service to end the app's access, when the service offers that, and Hearthscale forgets the access either way. If the service does not confirm it, the page says so: the service may then still hold the access, and you end it in that service's own account settings. A service that offers no such step is not told; end the access there in the same way. When you delete what a removed app left behind, Hearthscale first logs it out of each service in the same way, and **Left behind** says so when a service does not confirm it.
 
 ## Check the fence {#sandbox}
 
@@ -95,13 +106,17 @@ On Windows, the fence needs a one-time setup: while it is not enforced, **Set up
 
 On Windows, a command reaches only the folders it works in: the workspace, the project folder, the folders you attached and the app's own data. It does not reach your home folder; the agent reads files there with its file tools. The fence gives these folders to one sandbox account and keeps them until you remove the conversation or the app that got them, so a command of one app can reach a folder that a command of another app was given. Windows sets the permission on every file of a folder the first time it is given, which takes a few seconds for a project; that starts when you attach the folder or file the conversation in a project, and later commands start at once.
 
+A fenced command reaches only the addresses allowed for it: at **Supervised** the ones you allow on **The sandbox stopped a command**, at **Auto** the ones the review allows, and at **Full access** every address, this computer's own services and your local network included. No fenced command reaches Hearthscale itself, at any level below **Bypass all permissions**. What was allowed stays allowed for the conversation's later commands when you change the level. A lower level applies at once to the new connections of a command that still runs: when you leave **Full access**, it opens new connections only to the addresses allowed for it, and a connection it opened before stays open until it ends.
+
 Read that status rather than assuming a command is fenced. A request for a command that no fence holds says so: "No sandbox holds this command: it runs with your own access."
 
 The [terminal panel](/docs/app/use/panels#terminal) is your own shell and runs outside the fence.
 
 ## Limits that remain {#floor}
 
-At every level below **Bypass all permissions**, two limits hold: no agent writes into Hearthscale's own data folder, and nothing reads a folder that holds credentials or a browser profile. The transcript marks such a step "Refused: this is never allowed".
+At every level below **Bypass all permissions**, three limits hold for the agent's file tools and for every command and program inside the fence: nothing writes into Hearthscale's own state in its data folder, nothing reads a folder that holds credentials or a browser profile, and nothing reaches Hearthscale itself. The agent's workspace and each app's own data folder are inside Hearthscale's data folder too, and they are written as usual. The transcript marks a refused step "Refused: this is never allowed", and a command that tried to reach Hearthscale says so in its output.
+
+Where no fence is enforced, a command runs with your own access, and these limits do not hold for it: **Supervised** asks before it runs, **Auto** checks it as [Understand Auto review](#review) describes, and **Full access** runs it.
 
 A permission level also does not replace enabling an app, approving a computer that shares its models, or the other separate prompts you meet when you set up those connections.
 
@@ -111,7 +126,7 @@ Some apps can read file formats that the agents cannot read on their own. **File
 
 ## Left behind {#left-behind}
 
-When you remove an app, its data folder, its permissions, its own level and the record of what you approved stay behind, in case you install it again. **Left behind** lists them, and **Delete** removes them for good.
+When you remove an app, its data folder, its permissions, the secrets and sign-ins it kept in the system keychain, its own level, the models you chose for it and the record of what you approved stay behind, in case you install it again. **Left behind** lists them, and **Delete** removes them for good.
 
 ## Work that runs on its own
 

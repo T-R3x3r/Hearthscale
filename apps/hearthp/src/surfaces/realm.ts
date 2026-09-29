@@ -10,10 +10,9 @@ import { createHash } from 'node:crypto';
 import { readFile, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Hono, type Context } from 'hono';
-import { APP_ID_PATTERN } from '@hearthscale/contract';
+import { APP_ID_PATTERN, mediaTypeOf } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import { isInside } from '../tools/paths.ts';
-import { mediaTypeOf } from './media.ts';
 
 export interface RealmRoutesOptions {
   apps: AppCatalogue;
@@ -80,7 +79,6 @@ function bootScript(id: string): string {
         dispose() { gone = true; void mounted.then(() => { chats.delete(chat); chat?.dispose(); }); },
       };
     },
-    composer: bridge.composer,
     asks: {
       anchor(element) {
         if (!element) { bridge.chat.asks.anchor(null); return () => {}; }
@@ -92,6 +90,8 @@ function bootScript(id: string): string {
         report();
         return () => { observer.disconnect(); window.removeEventListener('resize', report); window.removeEventListener('scroll', report, true); bridge.chat.asks.anchor(null); };
       },
+      docked: bridge.chat.asks.docked,
+      answer: bridge.chat.asks.answer,
     },
     panels: bridge.panels,
     invoke: bridge.invoke,

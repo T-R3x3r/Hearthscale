@@ -2,23 +2,27 @@
  * The settings search index: one hit per page and per named row, and the
  * names the trail shows for pages with a name of their own. The fixed rows
  * are written here; the rest come from the apps, from the commands and
- * the keys bound to them, from the themes on the machine and from the
- * connectors, grants and skills the platform holds, read while Settings is
- * open. A hit names the row it lands on through `data-row`.
+ * the keys bound to them, from the themes, icon sets and fonts on the
+ * machine and from the connectors, grants, skills, providers and removed
+ * apps' leftovers the platform holds, read on every page while Settings is open. A hit names
+ * the row it lands on through `data-row`.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
+  AppLeftover,
   AppRecord,
   ConnectorInfo,
   Grant,
   PlatformEvent,
+  ProviderSummary,
   SkillRow,
 } from '@hearthscale/contract';
 import { client } from '../../platform.ts';
 import { CORE_PAGES, appPage, connectorPage, skillPage, type PageNames } from './corePages.tsx';
 import { grantRowId, grantWords, type GrantNames } from './GrantGroups.tsx';
 import { COMMANDS } from '../../../../shared/commands.ts';
-import { bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
+import { COMPOSER_KEYS, bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
+import { remembers } from './pages/Memory.tsx';
 
 export interface SettingsHit {
   /** The `data-row` of the row the hit lands on; `page` for the page itself. */
@@ -38,6 +42,13 @@ const FIXED: SettingsHit[] = [
     keywords: 'inference local models start stop shutdown restart automatic',
   },
   {
+    id: 'services',
+    page: 'general',
+    title: 'Services',
+    sub: 'Apps that run from boot with no window',
+    keywords: 'service background running app',
+  },
+  {
     id: 'onboarding',
     page: 'general',
     title: 'Show onboarding',
@@ -48,13 +59,15 @@ const FIXED: SettingsHit[] = [
     id: 'launch',
     page: 'general',
     title: 'Launch at startup',
-    sub: 'Start Hearthscale when you log in',
+    sub: 'Open Hearthscale when you sign in',
+    keywords: 'login sign in boot autostart',
   },
   {
     id: 'minimized',
     page: 'general',
     title: 'Start minimized',
-    sub: 'Open in the tray without a window',
+    sub: 'At sign-in, open in the tray without a window',
+    keywords: 'tray hidden login sign in',
   },
   {
     id: 'updates',
@@ -220,11 +233,12 @@ export function useSettingsIndex(
   /** The platform's events; a change to what the index names reads it again. */
   subscribe: (fn: (event: PlatformEvent) => void) => () => void,
 ): { hits: SettingsHit[]; names: PageNames } {
-  const open = page !== null;
   const overrides = useKeybindingOverrides();
   const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
   const [grants, setGrants] = useState<Grant[]>([]);
   const [skills, setSkills] = useState<SkillRow[]>([]);
+  const [providers, setProviders] = useState<ProviderSummary[]>([]);
+  const [leftovers, setLeftovers] = useState<AppLeftover[]>([]);
   const load = useCallback(() => {
     void client.connectors
       .list()
@@ -238,6 +252,14 @@ export function useSettingsIndex(
       .list()
       .then((index) => setSkills(index.skills))
       .catch(() => {});
+    void client.providers
+      .list()
+      .then(setProviders)
+      .catch(() => {});
+    void client.apps
+      .leftovers()
+      .then(setLeftovers)
+      .catch(() => {});
   }, []);
   useEffect(() => {
     if (page === null) return;
@@ -246,19 +268,32 @@ export function useSettingsIndex(
       if (
         event.type === 'grant.changed' ||
         event.type === 'connector.changed' ||
-        event.type === 'app.changed'
+        event.type === 'app.changed' ||
+        event.type === 'provider.changed'
       ) {
         load();
       }
     });
   }, [page, load, subscribe]);
 
+  // The folders on disk, read once for each page: a theme folder is found
+  // once for every kind its files make it, and a folder whose sheets failed
+  // the lint is found as none of them. A drop-in icon set or font wins a
+  // name a theme also brings, as the Appearance page offers them.
+  const folders = useMemo(
+    () =>
+      page === null
+        ? { themes: [], iconSets: [], fontSets: [] }
+        : {
+            themes: window.hearthscale.listThemeKinds(),
+            iconSets: window.hearthscale.listIconSets(),
+            fontSets: window.hearthscale.listFontSets(),
+          },
+    [page],
+  );
+
   return useMemo(() => {
-    // A theme folder is found once for every kind its files make it, and a
-    // folder whose sheets failed the lint is found as none of them.
-    const themes = open
-      ? window.hearthscale.listThemes().filter((t) => t.problems.length === 0)
-      : [];
+    const { themes, iconSets, fontSets } = folders;
     const names: GrantNames = {
       app: (id) => apps.find((a) => a.id === id)?.manifest.name ?? id,
       connector: (id) => connectors.find((c) => c.config.id === id)?.config.name ?? id,
@@ -272,6 +307,13 @@ export function useSettingsIndex(
         sub: a.manifest.description,
       })),
       ...FIXED,
+      ...(['send', 'newline'] as const).map((key) => ({
+        id: `composer-${key}`,
+        page: 'keys',
+        title: key === 'send' ? 'Send message' : 'New line',
+        sub: COMPOSER_KEYS[key],
+        keywords: 'shortcut key composer',
+      })),
       ...COMMANDS.map((c) => {
         const combo = bindingOf(c.id, overrides);
         return {
@@ -314,15 +356,50 @@ export function useSettingsIndex(
       ...themes.flatMap((t) =>
         (
           [
-            [t.css !== null, 'theme', 'Theme'],
-            [t.light !== null && t.dark !== null, 'colourway', 'Colourway'],
-            [t.icons !== null, 'icons', 'Icon set'],
-            [t.font !== null, 'font', 'Font'],
+            [t.theme, 'theme', 'Theme'],
+            [t.colourway, 'colourway', 'Colourway'],
+            [t.icons && !iconSets.some((s) => s.folder === t.folder), 'icons', 'Icon set'],
+            [t.font && !fontSets.some((s) => s.folder === t.folder), 'font', 'Font'],
           ] as const
         )
           .filter(([holds]) => holds)
           .map(([, id, sub]) => ({ id, page: 'appearance', title: t.name, sub })),
       ),
+      ...iconSets.map((set) => ({
+        id: 'icons',
+        page: 'appearance',
+        title: set.name,
+        sub: 'Icon set',
+      })),
+      ...fontSets.map((set) => ({ id: 'font', page: 'appearance', title: set.name, sub: 'Font' })),
+      ...apps.filter(remembers).map((a) => ({
+        id: `memory-user-${a.id}`,
+        page: 'memory',
+        title: `${a.manifest.name} reads your notes outside projects`,
+        sub: 'Your user-wide notes',
+        keywords: 'memory notes user-wide',
+      })),
+      ...leftovers.map((row) => ({
+        id: `leftover:${row.id}`,
+        page: 'permissions',
+        title: row.id,
+        sub: 'Left behind by a removed app',
+        keywords: 'left behind removed app leftovers data delete',
+      })),
+      ...providers
+        .filter((p) => p.kind !== 'hearthd' || p.remote)
+        .map((p) => ({
+          id: p.id,
+          page: 'providers',
+          title: p.label,
+          sub:
+            p.kind === 'hearthd'
+              ? 'Another computer'
+              : p.kind === 'openai-compatible'
+                ? 'A service'
+                : 'A runtime on this computer',
+          keywords: 'provider models',
+        })),
     ];
     return {
       hits,
@@ -332,7 +409,7 @@ export function useSettingsIndex(
         skills: skills.map((s) => ({ owner: s.app ?? 'user', name: s.name, title: s.title })),
       },
     };
-  }, [open, apps, connectors, grants, skills, overrides]);
+  }, [folders, apps, connectors, grants, skills, providers, leftovers, overrides]);
 }
 
 export function searchSettings(index: SettingsHit[], query: string): SettingsHit[] {

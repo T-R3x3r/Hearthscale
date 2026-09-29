@@ -5,7 +5,8 @@
  * way, and cancelled on the host when the caller cancels; an embedding
  * runs over its synchronous route, a job that completes in one step.
  * Every move of a job is a `job.progress` frame; the result assets belong
- * to the session the job ran for, or else to the app.
+ * to the session the job ran for, or else to the app, and also to the app
+ * that submitted the job when the session is another app's.
  */
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -43,6 +44,8 @@ const KEPT_JOBS = 200;
 interface JobsOptions {
   models: ModelRegistry;
   assets: AssetStore;
+  /** The app a session belongs to. */
+  appOf(session: string): string | undefined;
   emit(event: PlatformEvent): void;
 }
 
@@ -137,9 +140,9 @@ export class Jobs {
   private async run(held: Held, input: JobInput, card: ModelCard): Promise<void> {
     const endpoint = this.options.models.endpointOf(card.provider);
     const model = card.id.slice(card.provider.length + 1);
-    const owner: AssetOwner = held.job.session
-      ? { kind: 'session', id: held.job.session }
-      : { kind: 'app', id: held.job.app };
+    const { session, app } = held.job;
+    const owner: AssetOwner = session ? { kind: 'session', id: session } : { kind: 'app', id: app };
+    const alsoApp = session !== undefined && this.options.appOf(session) !== app;
     const signal = held.controller.signal;
     try {
       if (!endpoint) throw new Error(`no provider "${card.provider}" answers on this computer`);
@@ -158,12 +161,10 @@ export class Jobs {
                 signal,
               ),
             };
-      const asset = await this.options.assets.publish(
-        output.bytes,
-        output.mediaType,
-        owner,
-        output.name,
-      );
+      const publish = (to: AssetOwner) =>
+        this.options.assets.publish(output.bytes, output.mediaType, to, output.name);
+      const asset = await publish(owner);
+      if (alsoApp) await publish({ kind: 'app', id: app });
       this.end(held, { status: 'completed', result: [asset.id] });
     } catch (e) {
       if (signal.aborted) {

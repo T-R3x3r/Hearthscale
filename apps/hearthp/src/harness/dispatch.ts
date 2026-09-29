@@ -8,7 +8,7 @@
  * conversation's app, the call is recorded in its session, the body runs
  * on its executor, and the answer is checked against the declared
  * output; the assets it answers reach the session, and the model tokens
- * its body spent stay on its result, where the session tree's budget
+ * its body spent stay on its result, where the running turn's budget
  * counts them.
  *
  * A call inside another call keeps that call's conversation and level,
@@ -42,7 +42,7 @@ import type { Capabilities } from '../capabilities/index.ts';
 import { declarationOf } from '../capabilities/schema-text.ts';
 import type { ConnectorSupervisor } from '../connectors/connectors.ts';
 import type { Asks } from '../consent/asks.ts';
-import { verdictOf, type GateResult, type Ladder } from '../consent/ladder.ts';
+import { toolAction, verdictOf, type GateResult, type Ladder } from '../consent/ladder.ts';
 import type { Readers } from '../readers/readers.ts';
 import type { AssetStore } from '../session/assets.ts';
 import type { EventBus } from '../session/bus.ts';
@@ -332,6 +332,10 @@ export class Dispatcher {
       const [connector, tool] = entry.id.slice('connector:'.length).split('/') as [string, string];
       return {
         ...common,
+        label: {
+          title: entry.title,
+          source: { kind: 'connector', id: entry.source, name: entry.sourceName },
+        },
         definition: {
           name: entry.name,
           description: entry.description,
@@ -362,7 +366,7 @@ export class Dispatcher {
       .manifest(entry.source)
       ?.tools?.find((t) => `${entry.source}_${t.name}` === entry.name);
     if (!declared) return `refused: ${entry.sourceName} no longer declares ${entry.name}`;
-    const own = appTool(entry.source, declared, hosts);
+    const own = appTool({ id: entry.source, name: entry.sourceName }, declared, hosts);
     return {
       ...own,
       ...common,
@@ -386,13 +390,14 @@ export class Dispatcher {
   }
 
   /** Records a call under another before anything else of it happens; a
-   *  root call of a turn is prepared by its turn. */
+   *  root call of a turn is prepared by its turn. The tool is absent for
+   *  a name that named none. */
   private async prepare(
     invocation: Invocation,
     name: string,
     argumentsText: string,
     context: CallContext,
-    pin?: string,
+    tool?: CoreTool,
   ): Promise<void> {
     const session = invocation.session;
     if (invocation.under === null || !session) return;
@@ -406,7 +411,8 @@ export class Dispatcher {
         name,
         arguments: argumentsText,
         context,
-        ...(pin && { pin }),
+        ...(tool?.capability && { pin: tool.capability.pin }),
+        ...(tool?.label && { label: tool.label }),
       },
       CORE,
       true,
@@ -431,13 +437,7 @@ export class Dispatcher {
     const chain = [...invocation.chain, ...(tool.chain ?? [])];
     const context = contextOf(invocation, chain);
     const scope = this.scopeOf(invocation);
-    await this.prepare(
-      invocation,
-      tool.definition.name,
-      argumentsText,
-      context,
-      tool.capability?.pin,
-    );
+    await this.prepare(invocation, tool.definition.name, argumentsText, context, tool);
     if (invocation.signal.aborted) return this.settle(invocation, skipped());
     if (invocation.depth >= MAX_DEPTH) {
       return this.settle(
@@ -660,8 +660,7 @@ export class Dispatcher {
    * it runs for. A call that neither changes nor reaches out runs, as does
    * one the app holds a pinned grant for. Otherwise Bypass all
    * permissions and Full access run it; Auto runs a click inside a view,
-   * which is the person's act, and a call that reaches out without
-   * changing anything, and sends any other change to the reviewer;
+   * which is the person's act, and sends any other call to the reviewer;
    * Supervised raises a card outside any conversation, whose "always"
    * mints the pinned grant. An app without an agent has no level, and
    * runs only what its grants cover.
@@ -700,13 +699,11 @@ export class Dispatcher {
     const argumentsText = JSON.stringify(args).slice(0, 1500);
     if (level === 'auto') {
       if (invocation.activation) return { run: true, decidedBy: 'person' };
-      if (!tool.mutating) return { run: true, decidedBy: 'level' };
-      const source = tool.source ? (catalogue.manifest(tool.source)?.name ?? tool.source) : null;
       const verdict = await verdictOf(() =>
         this.options.review(
           invocation.app,
           null,
-          `The tool "${tool.title}"${source ? ` of ${source}` : ''}, with the arguments:\n${argumentsText}`,
+          toolAction(tool, argumentsText),
           invocation.signal,
         ),
       );
@@ -849,7 +846,7 @@ export class Dispatcher {
       contextTokens: scope?.contextTokens ?? OUTSIDE_CONTEXT_TOKENS,
       denyRead: this.options.denyRead,
       app: invocation.app,
-      level: ladder.levelFor(invocation.app),
+      level: () => ladder.levelFor(invocation.app),
       cwd: at.cwd,
       ...(session && {
         onUpdate: (output: string) =>
@@ -947,13 +944,20 @@ export class Dispatcher {
             callId: invocation.id,
             decision: verdict.run ? 'run' : 'refused',
             decidedBy: verdict.decidedBy,
+            ...(verdict.review && { review: verdict.review }),
             ...(verdict.ask && { ask: verdict.ask }),
             ...(verdict.run && verdict.grant && { grant: verdict.grant }),
             ...(!verdict.run && { reason: verdict.reason }),
           },
           verdict.run && verdict.answeredBy ? verdict.answeredBy : CORE,
         );
-        return verdict.run ? { allowed: true } : { allowed: false, reason: verdict.reason };
+        return verdict.run
+          ? {
+              allowed: true,
+              decidedBy: verdict.decidedBy,
+              lasting: verdict.grant !== undefined && !verdict.grant.session,
+            }
+          : { allowed: false, reason: verdict.reason };
       },
     };
   }

@@ -1335,7 +1335,11 @@ test('an http connector behind OAuth signs in over the loopback grant with PKCE,
     allow: true,
     option: 'yes',
   });
-  assert.deepEqual(card.facts, { connector: 'vault', issuer: oauth.issuer, port: 53682 });
+  assert.deepEqual(card.facts, {
+    connector: 'vault',
+    issuer: oauth.issuer,
+    authorizationEndpoint: `${oauth.issuer}/authorize`,
+  });
   assert.deepEqual(card.principal, { kind: 'surface', id: daemon.surfaceId });
   assert.deepEqual(card.options, [{ id: 'yes', label: 'Sign in' }]);
   const started = await starting;
@@ -1526,7 +1530,7 @@ test('a sign-in is refused for a stdio connector, a bad redirect, a refused card
 });
 
 test('a realm token reaches no connector route', async () => {
-  const realm = await daemon.client.tokens.realm('alpha', 'realm-probe');
+  const realm = await daemon.client.tokens.realm('alpha');
   isRefusal(
     await daemon.raw('GET', '/connectors', undefined, realm),
     403,

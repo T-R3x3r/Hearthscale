@@ -21,6 +21,7 @@ import {
   HelpGlyph,
   Lockup,
   PersonGlyph,
+  percentWords,
   progressGlyph,
   RestartGlyph,
   ServerGlyph,
@@ -148,7 +149,7 @@ function UpdateMark({ updates }: { updates: Updates }) {
     const percent = state.percent ?? 0;
     const eighth = Math.min(8, Math.max(1, Math.ceil(percent / 12.5)));
     return (
-      <UtilityButton label={`Downloading ${Math.round(percent)} %`}>
+      <UtilityButton label={`Downloading ${percentWords(percent / 100)}`}>
         <GoldGlyph glyph={progressGlyph(eighth)} size={17} />
       </UtilityButton>
     );

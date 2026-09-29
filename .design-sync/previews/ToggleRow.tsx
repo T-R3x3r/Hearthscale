@@ -1,7 +1,6 @@
 import { ToggleRow } from '@hearthscale/ui';
 
-// A settings row with a switch at its end. `comingSoon` dims the row to 45% and disarms the
-// switch — a designed surface with nothing behind it yet, shown rather than hidden.
+// A settings row with a switch at its end.
 
 const stage: React.CSSProperties = {
   width: 460,
@@ -39,15 +38,6 @@ export function SubAndHelp() {
         on
         onFlip={() => {}}
       />
-    </div>
-  );
-}
-
-/** Designed but inert. */
-export function ComingSoon() {
-  return (
-    <div className="hs-shell" style={stage}>
-      <ToggleRow title="Sync sessions across devices" on={false} comingSoon />
     </div>
   );
 }

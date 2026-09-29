@@ -1,13 +1,13 @@
 /**
  * Durable grants, `<data>/grants.json`: one JSON file written atomically.
- * A grant is held by one principal and compared by principal, right,
+ * Changes are written one after another, and each takes effect only once
+ * it is on disk. A grant is held by one principal and compared by principal, right,
  * subject and session; a mismatch asks again, it never widens. A file
  * that does not parse stops the boot with its path, because loading it as
  * empty would silently drop every allowance.
  */
 import { existsSync } from 'node:fs';
-import { readFile, rename, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { readFile } from 'node:fs/promises';
 import {
   RIGHTS,
   principalWords,
@@ -16,6 +16,7 @@ import {
   type Right,
 } from '@hearthscale/contract';
 import { isInside, isInsideAny, linkTarget } from '../tools/paths.ts';
+import { atomicWrite, saveFailure, serialQueue } from '../tools/write.ts';
 
 const FILE_RIGHTS = new Set<Right>(['fs.read', 'fs.write']);
 
@@ -35,6 +36,7 @@ const sameKey = (a: Grant, b: Grant): boolean =>
 
 export class GrantStore {
   private grants: Grant[] = [];
+  private readonly writes = serialQueue();
 
   constructor(private readonly options: GrantStoreOptions) {}
 
@@ -106,38 +108,48 @@ export class GrantStore {
   }
 
   /** Adds unless an identical grant exists; answers whether it was new. */
-  async add(grant: Grant): Promise<boolean> {
-    if (this.grants.some((g) => sameKey(g, grant))) return false;
-    this.grants.push(grant);
-    await this.save();
-    return true;
+  add(grant: Grant): Promise<boolean> {
+    return this.change((grants) =>
+      grants.some((g) => sameKey(g, grant))
+        ? { next: grants, answer: false }
+        : { next: [...grants, grant], answer: true },
+    );
   }
 
   /** Removes the grant with this key; answers the grant it removed. */
-  async revoke(
-    grant: Pick<Grant, 'principal' | 'right' | 'subject' | 'session'>,
-  ): Promise<Grant | null> {
-    const at = this.grants.findIndex((g) => sameKey(g, grant as Grant));
-    if (at === -1) return null;
-    const [removed] = this.grants.splice(at, 1);
-    await this.save();
-    return removed!;
+  revoke(grant: Pick<Grant, 'principal' | 'right' | 'subject' | 'session'>): Promise<Grant | null> {
+    return this.change((grants) => {
+      const removed = grants.find((g) => sameKey(g, grant as Grant)) ?? null;
+      return { next: removed ? grants.filter((g) => g !== removed) : grants, answer: removed };
+    });
   }
 
   /** Drops every grant a session's tree held, when that session goes;
    *  answers the grants it dropped. */
-  async dropSession(session: string): Promise<Grant[]> {
-    const dropped = this.grants.filter((g) => g.session === session);
-    if (dropped.length === 0) return [];
-    this.grants = this.grants.filter((g) => g.session !== session);
-    await this.save();
-    return dropped;
+  dropSession(session: string): Promise<Grant[]> {
+    return this.change((grants) => {
+      const dropped = grants.filter((g) => g.session === session);
+      return {
+        next: dropped.length ? grants.filter((g) => g.session !== session) : grants,
+        answer: dropped,
+      };
+    });
   }
 
-  private async save(): Promise<void> {
-    const { file } = this.options;
-    const temp = join(dirname(file), `.${Date.now()}.grants.tmp`);
-    await writeFile(temp, `${JSON.stringify(this.grants, null, 2)}\n`);
-    await rename(temp, file);
+  /** Runs one change after the ones before it: `make` answers the list
+   *  the change leaves, written before it replaces the held one, and what
+   *  the caller is told. */
+  private change<T>(make: (grants: Grant[]) => { next: Grant[]; answer: T }): Promise<T> {
+    return this.writes(async () => {
+      const { next, answer } = make(this.grants);
+      if (next !== this.grants) {
+        const { file } = this.options;
+        await atomicWrite(file, `${JSON.stringify(next, null, 2)}\n`).catch((e: unknown) => {
+          throw saveFailure(e, file);
+        });
+        this.grants = next;
+      }
+      return answer;
+    });
   }
 }

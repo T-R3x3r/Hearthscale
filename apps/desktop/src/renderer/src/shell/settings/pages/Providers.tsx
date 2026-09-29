@@ -36,7 +36,9 @@ import {
   TextInput,
   ToggleRow,
   TrashGlyph,
+  MODEL_KIND_WORDS,
   brandOfHost,
+  percentWords,
   sizeWords,
   whereWords,
 } from '@hearthscale/ui';
@@ -61,7 +63,7 @@ function stateWords(row: CatalogModel): string {
       return 'Loading';
     case 'downloading':
       return row.progress && row.progress.totalBytes > 0
-        ? `Downloading, ${Math.round((row.progress.receivedBytes / row.progress.totalBytes) * 100)} %`
+        ? `Downloading, ${percentWords(row.progress.receivedBytes / row.progress.totalBytes)}`
         : 'Downloading';
     case 'failed':
       return 'Failed';
@@ -73,26 +75,14 @@ function stateWords(row: CatalogModel): string {
 }
 
 /** The roles in the order the page lists them, with what each is for. */
-const ROLES: { kind: ModelKind | 'utility'; title: string; help: string }[] = [
-  {
-    kind: 'chat',
-    title: 'Chat model',
-    help: 'What every app runs on unless its own settings name another model.',
-  },
-  {
-    kind: 'utility',
-    title: 'Utility model',
-    help: 'What folds a long session, names it and reviews commands.',
-  },
-  {
-    kind: 'image',
-    title: 'Image model',
-    help: 'What draws a picture an app or an agent asks for.',
-  },
-  { kind: 'speech', title: 'Speech model', help: 'What reads text aloud.' },
-  { kind: 'transcription', title: 'Transcription model', help: 'What writes down speech.' },
-  { kind: 'music', title: 'Music model', help: 'What composes from a description.' },
-  { kind: 'embedding', title: 'Embedding model', help: 'What turns text into vectors for search.' },
+const ROLES: { kind: ModelKind | 'utility'; help: string }[] = [
+  { kind: 'chat', help: 'What every app runs on unless its own settings name another model.' },
+  { kind: 'utility', help: 'What folds a long session, names it and reviews commands.' },
+  { kind: 'image', help: 'What draws a picture an app or an agent asks for.' },
+  { kind: 'speech', help: 'What reads text aloud.' },
+  { kind: 'transcription', help: 'What writes down speech.' },
+  { kind: 'music', help: 'What composes from a description.' },
+  { kind: 'embedding', help: 'What turns text into vectors for search.' },
 ];
 
 /** Services with an OpenAI-compatible interface, offered by name, each
@@ -135,7 +125,7 @@ function value(provider: ProviderSummary, cards: ModelCard[]): string {
 /** What a runtime's model is for and can do, in words. */
 function cardWords(card: ModelCard): string {
   const facts = [
-    card.kind === 'chat' ? 'Chat' : card.kind === 'embedding' ? 'Search' : card.kind,
+    MODEL_KIND_WORDS[card.kind],
     ...(card.contextTokens ? [`${card.contextTokens.toLocaleString()} tokens`] : []),
     ...(card.tools ? ['tools'] : []),
     ...(card.vision ? ['pictures'] : []),
@@ -379,6 +369,7 @@ export function ProvidersPage() {
         id="add"
         title="Add a service"
         sub="A cloud service, or a server on your network, that answers like OpenAI's."
+        help="Its key goes to this computer's keychain and is never shown again. Set the context window and the capabilities to match the models you use there."
         value={
           <Button
             onClick={() => {
@@ -548,6 +539,7 @@ export function ProvidersPage() {
           id="add-computer"
           title="Add a computer"
           sub="A Server on your account serves its models to this computer once it approves it."
+          help="The models run on that computer. Its files and its shell stay out of reach of this one."
           value={
             <Button onClick={() => setOffering(!offering)}>
               {offering ? 'Cancel' : 'Add a computer'}
@@ -780,7 +772,7 @@ export function ProvidersPage() {
               <InfoRow
                 key={role.kind}
                 id={`role-${role.kind}`}
-                title={role.title}
+                title={MODEL_KIND_WORDS[role.kind]}
                 help={role.help}
                 value={
                   <SettingsSelect

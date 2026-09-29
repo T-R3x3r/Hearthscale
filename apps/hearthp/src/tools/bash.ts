@@ -4,20 +4,22 @@
  * yield answers its output so far and its process number, and runs on in
  * the background, where `bash_wait` reads it, writes to its input and
  * stops it. Under the fence a command runs once, to its end, and writes
- * the session's read-write roots, the app's own data and what the person
- * allowed in this conversation, reads the session's roots (all but the
- * home root where the fence does not reach it), and reaches only the
- * hosts the person allowed in it. What the fence kept it from is found by
- * the answer that reports its end: at Supervised a card asks, and a yes
- * allows it for the later commands of the conversation; the other levels
- * refuse in words.
- * Either way the answer says what the command was kept from and that it
- * may have changed files before that. Without a fence, or at Bypass all
+ * the session's read-write roots, the app's own data and what was allowed
+ * in this conversation, reads the session's roots (all but the home root
+ * where the fence does not reach it), and reaches the hosts allowed in
+ * it, and every address while its app is at Full access. What the fence
+ * kept it from is found by the answer that reports its end: at
+ * Supervised a card asks, at Auto the reviewer decides, and at Full
+ * access it is allowed; what is allowed goes to the later commands of the
+ * conversation, and the agent is told to run the command again. The
+ * answer says what the command was kept from and that it may have
+ * changed files before that. Without a fence, or at Bypass all
  * permissions, the command runs with the person's own access.
  */
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import type { Content, SessionRoot } from '@hearthscale/contract';
+import { PERMISSION_LEVEL_LABELS, type Content, type SessionRoot } from '@hearthscale/contract';
+import { atFullAccess, keptFrom } from '../consent/ladder.ts';
 import {
   appOwner,
   conversationOwner,
@@ -63,11 +65,7 @@ const ON_WINDOWS =
 
 /** What the fence kept a command from, and what that means. */
 function keptWords(kept: Violations): string {
-  const what = [
-    ...kept.paths.map((p) => `writing to ${p}`),
-    ...kept.hosts.map((h) => `reaching ${h}`),
-  ].join(', ');
-  return `The sandbox kept this command from ${what}. It ran to its end, so it may have changed files before that.`;
+  return `The sandbox kept this command from ${keptFrom(kept)}. It ran to its end, so it may have changed files before that.`;
 }
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
@@ -101,6 +99,10 @@ async function reply(
     text =
       `${text}\n\nThe sandbox kept this command from reading ${kept.reads.join(', ')}. Read files outside the session's folders with read, grep and find.`.trim();
   }
+  if (kept && kept.platform.length > 0) {
+    text =
+      `${text}\n\nThe sandbox kept this command from reaching ${kept.platform.join(', ')}, the port of Hearthscale itself, which no command reaches.`.trim();
+  }
   if (kept && (kept.paths.length > 0 || kept.hosts.length > 0)) {
     const verdict = await run.violation({
       command: proc.spec.command,
@@ -108,11 +110,19 @@ async function reply(
       ...(kept.hosts.length && { hosts: kept.hosts }),
       stderr: kept.lines.join('\n'),
     });
-    const scope = `session:${run.context.authoritySession!}`;
-    if (verdict.allowed) fence.approve(scope, kept.paths, kept.hosts);
-    const then = verdict.allowed
-      ? 'The person allowed this for the rest of the conversation: run the command again if it still needs it.'
-      : verdict.reason;
+    if (verdict.allowed) {
+      fence.approve(`session:${run.context.authoritySession!}`, kept.paths, kept.hosts);
+    }
+    const again = 'run the command again if it still needs it.';
+    const then = !verdict.allowed
+      ? verdict.reason
+      : verdict.decidedBy === 'review'
+        ? `The review allowed this for the rest of the conversation: ${again}`
+        : verdict.decidedBy === 'level'
+          ? `${PERMISSION_LEVEL_LABELS[run.level()]} allows this for the rest of the conversation: ${again}`
+          : verdict.lasting
+            ? `The person allowed this from now on, in later conversations too: ${again}`
+            : `The person allowed this for the rest of the conversation: ${again}`;
     text = `${text}\n\n${keptWords(kept)} ${then}`.trim();
   }
   const status = end.stopped
@@ -137,11 +147,10 @@ const waitOf = (args: Record<string, unknown>, most: number) =>
 export const commandLabel = (app: string): string => `bash ${app}`;
 
 /** The folders and hosts a command of one conversation reaches: the
- *  app's own data, its roots and what the person allowed in the
- *  conversation. The roots the manifest names are the app's in every
- *  conversation; the rest belong to the conversation. Where the fence
- *  does not reach the home folder, a root that is the home folder or
- *  holds it is left out. */
+ *  app's own data, its roots and what was allowed in the conversation.
+ *  The roots the manifest names are the app's in every conversation; the
+ *  rest belong to the conversation. Where the fence does not reach the
+ *  home folder, a root that is the home folder or holds it is left out. */
 export function commandPolicy(
   fence: Fence,
   app: string,
@@ -206,7 +215,7 @@ export function bashTools(fence: Fence, processes: Processes): CoreTool[] {
       const command = stringArg(args, 'command');
       const timeoutS = numberArg(args, 'timeout');
       const specOf = async (): Promise<ProcessSpec> => {
-        if (!fence.enforced() || ctx.level === 'bypass') {
+        if (!fence.enforced() || ctx.level() === 'bypass') {
           // Git Bash on Windows names the command's process group, which the
           // Windows tree loses once a process it started outlives its parent.
           const group =
@@ -220,11 +229,12 @@ export function bashTools(fence: Fence, processes: Processes): CoreTool[] {
             release: async () => {},
           };
         }
+        const policy = commandPolicy(fence, ctx.app, ctx.context.authoritySession!, ctx.roots);
         const fenced = await fence.wrap(command, {
           cwd: ctx.cwd,
           label: commandLabel(ctx.app),
           ...(ctx.onUpdate && { onWait: ctx.onUpdate }),
-          policy: commandPolicy(fence, ctx.app, ctx.context.authoritySession!, ctx.roots),
+          policy: { ...policy, everyHost: () => atFullAccess(ctx.level()) },
           env: SHELL_ENV,
         });
         return {

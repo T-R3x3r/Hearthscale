@@ -26,7 +26,7 @@ An offered tool costs the person a consent fact at enable time, `capability:tool
 
 ## Offer views and skills
 
-`capabilities.views` declares pages that render a tool's result inline in another app's conversation; see [Views](/docs/developers/apps/views). `capabilities.skills` names folders of skills other apps' agents may read as text.
+`capabilities.views` declares pages that render a tool's result inline in another app's conversation; see [Views](/docs/developers/apps/views). `capabilities.skills` names folders of skills that other apps' agents carry next to their own and read as text; see [Skills](/docs/developers/extensions/skills).
 
 ## Reach what other apps offer
 
@@ -60,7 +60,7 @@ The model's prompt lists the tools it can reach. When the definitions of every t
 
 A call runs at this app's permission level with this app as the caller; the app that offers the tool brings no level of its own. A tool that changes something or sends data out asks under Supervised, like the app's own tools, and a connector's tool always reaches out. See [the permission levels](/docs/developers/apps/permissions#levels).
 
-A backend reaches the same bus with `catalogue` in `uses`. Naming `tool_call` in an agent implies the namespace.
+A backend reaches the same bus with `catalogue` in `uses`. An agent's `tool_search` and `tool_call` need no entry in `uses`, and give the backend nothing.
 
 ```javascript
 const found = await ctx.capabilities.search('mail by subject');
@@ -73,11 +73,11 @@ const { text, structured, assets } = await ctx.capabilities.call(
 
 `search(queries, limit?)` answers the same definitions as `tool_search`. `call(name, input, { signal })` answers the tool's text, its structured result when it has one, and the assets it answered, which this app holds until it releases them; a refused or failed call rejects with the words.
 
-A call made inside a tool body runs under that call. It belongs to the same conversation and runs at the same level, its entries show in the transcript under the call that made it, and it ends when that call ends; the signal can cancel it earlier. A call made outside any tool body, such as from `activate` or an event, runs with the consent of an act outside a turn. Calls nest three deep at most: a call at the fourth level is refused.
+A call made inside a tool body runs under that call. It belongs to the same conversation and runs at the same level, its entries show in the transcript under the call that made it, and it ends when that call ends; the signal can cancel it earlier. A call made outside any tool body, such as from `activate`, an event or an `invoke` handler, belongs to no conversation. A tool that neither changes anything nor sends data out runs, and so does one the person allowed always. Any other tool is decided at this app's level: Full access and Bypass all permissions run it; Auto sends it to the review; Supervised asks the person with a card. An app with no agent has no level, and such a call runs only a tool the person allowed always. Calls nest three deep at most: a call at the fourth level is refused.
 
 ## Suggest a package
 
-When an agent's `tool_search` finds only tools of a package the Marketplace lists and the person has not installed, the person sees a chip in the conversation at once, never a card, and the search tells the agent that the person can install it. Installing it shows the package's enable card first.
+When the best match of an agent's `tool_search` query is a tool of a package the Marketplace lists and the person has not installed, the person sees a chip in the conversation at once, never a card, and the search tells the agent that the person can install it. A call to a tool of such a package shows the same chip and is refused in words. Installing it shows the package's enable card first.
 
 `recommends` in the manifest names packages the app works with. Installing the app from the Marketplace offers each one, on by default; an installed recommended connector is attached to the new app.
 

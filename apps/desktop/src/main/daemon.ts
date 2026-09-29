@@ -21,6 +21,7 @@ import {
   type AttachedHello,
   type DiscoveryFile,
   type Hello,
+  mediaTypeOf,
 } from '@hearthscale/contract';
 import {
   ClientError,
@@ -30,7 +31,6 @@ import {
   type Answer,
   type Client,
 } from '@hearthscale/client';
-import { mediaTypeOf } from '../shared/file-types.ts';
 import { platformDataRoot } from './data-root.ts';
 import { LEADS_GROUP, killTree } from './kill-tree.ts';
 
@@ -321,7 +321,7 @@ export class Daemon {
   }
 
   /** Adds a realm guest: a token for its app is minted on the owning
-   *  window's attachment and bound to the guest's instance. */
+   *  window's attachment. */
   async addGuest(contents: WebContents, app: string, owner: WebContents): Promise<void> {
     const guest: HeldGuest = { contents, app, owner: owner.id, token: null, minting: null };
     this.guests.set(contents.id, guest);
@@ -341,7 +341,7 @@ export class Daemon {
         }
         const url = this.state.url;
         const mint = (attachment: string) =>
-          connect({ url, token: attachment }).tokens.realm(guest.app, String(guest.contents.id));
+          connect({ url, token: attachment }).tokens.realm(guest.app);
         const token = await mint(owner.attachment.token).catch(async (e: unknown) => {
           if (!(e instanceof ClientError) || e.status !== 401) throw e;
           return mint((await this.reregister(owner, url)).token);

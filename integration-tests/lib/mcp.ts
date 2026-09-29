@@ -2,8 +2,8 @@
  * Fake MCP servers for the connector tests: a stdio connector folder whose
  * entry speaks MCP through the SDK the platform lends it, a Streamable
  * HTTP server answered by hand, and a minimal OAuth authorization server
- * for the loopback sign-in. Every server listens on loopback only and
- * keeps what it was sent, so a test can read it.
+ * for the sign-ins of connectors and apps. Every server listens on
+ * loopback only and keeps what it was sent, so a test can read it.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
@@ -268,27 +268,61 @@ export class HttpMcpServer {
   }
 }
 
+/** The grant type of the device authorization grant (RFC 8628). */
+export const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
+
 /**
- * A minimal OAuth authorization server for the loopback grant with PKCE:
- * RFC 8414 metadata, dynamic client registration, an authorization
- * endpoint that answers with a redirect carrying a code, and a token
- * endpoint that checks the verifier against the challenge.
+ * A minimal OAuth authorization server: RFC 8414 metadata, dynamic client
+ * registration, an authorization endpoint for the loopback grant with
+ * PKCE that answers with a redirect carrying a code, a token endpoint
+ * that checks the verifier against the challenge and answers the refresh
+ * grant, and a userinfo endpoint that answers a live access token. On
+ * request its metadata also names a device authorization endpoint (RFC
+ * 8628) and a revocation endpoint (RFC 7009).
  */
 export class OAuthServer {
   readonly registrations: Record<string, unknown>[] = [];
   readonly tokenRequests: Record<string, string>[] = [];
+  /** The form bodies the revocation endpoint was sent. */
+  readonly revocations: Record<string, string>[] = [];
   private readonly codes = new Map<
     string,
     { challenge: string; clientId: string; redirectUri: string; resource: string }
   >();
+  /** The device codes handed out, by device code. */
+  private readonly deviceCodes = new Map<string, { userCode: string; approved: boolean }>();
   private server: Server | null = null;
   private port = 0;
-  /** The access token the token endpoint mints. */
+  /** The access token the authorization code and device grants mint. */
   readonly accessToken = `at-${randomBytes(8).toString('hex')}`;
+  /** The refresh token every grant carries. */
+  readonly refreshToken = `rt-${randomBytes(8).toString('hex')}`;
+  /** The access tokens the refresh grant minted, in order. */
+  readonly refreshed: string[] = [];
   readonly clientId = `client-${randomBytes(4).toString('hex')}`;
+  /** The lifetime in seconds of every access token minted. */
+  lifetime = 3600;
+  /** The scope every grant names as granted; a grant names none while it
+   *  is null. */
+  grantedScope: string | null = null;
+  /** Whether the metadata names the device authorization endpoint. */
+  device = false;
+  /** The lifetime in seconds of a device code. */
+  readonly deviceLifetime = 900;
+  /** How the revocation endpoint answers: its status, and the error its
+   *  body names. The metadata names no revocation endpoint while it is
+   *  null. */
+  revocation: { status: number; error?: string } | null = null;
 
   get issuer(): string {
     return `http://127.0.0.1:${this.port}`;
+  }
+
+  /** The person approves a user code at the verification address. */
+  approve(userCode: string): void {
+    const code = [...this.deviceCodes.values()].find((c) => c.userCode === userCode);
+    if (!code) throw new Error(`no device code has the user code ${userCode}`);
+    code.approved = true;
   }
 
   async start(): Promise<this> {
@@ -324,6 +358,18 @@ export class OAuthServer {
     res.end(JSON.stringify(body));
   }
 
+  /** A grant of `accessToken` with the refresh token, the lifetime and
+   *  the granted scope. */
+  private grant(accessToken: string): Record<string, unknown> {
+    return {
+      access_token: accessToken,
+      token_type: 'bearer',
+      expires_in: this.lifetime,
+      refresh_token: this.refreshToken,
+      ...(this.grantedScope !== null && { scope: this.grantedScope }),
+    };
+  }
+
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', this.issuer);
     if (url.pathname === '/.well-known/oauth-authorization-server') {
@@ -332,10 +378,35 @@ export class OAuthServer {
         authorization_endpoint: `${this.issuer}/authorize`,
         token_endpoint: `${this.issuer}/token`,
         registration_endpoint: `${this.issuer}/register`,
+        ...(this.device && { device_authorization_endpoint: `${this.issuer}/device` }),
+        ...(this.revocation && { revocation_endpoint: `${this.issuer}/revoke` }),
         code_challenge_methods_supported: ['S256'],
         token_endpoint_auth_methods_supported: ['none'],
         response_types_supported: ['code'],
       });
+    }
+    if (url.pathname === '/device' && req.method === 'POST' && this.device) {
+      const deviceCode = `dc-${randomBytes(6).toString('hex')}`;
+      const userCode = randomBytes(4).toString('hex').toUpperCase();
+      this.deviceCodes.set(deviceCode, { userCode, approved: false });
+      return this.json(res, 200, {
+        device_code: deviceCode,
+        user_code: userCode,
+        verification_uri: `${this.issuer}/activate`,
+        expires_in: this.deviceLifetime,
+        interval: 1,
+      });
+    }
+    if (url.pathname === '/revoke' && req.method === 'POST' && this.revocation) {
+      this.revocations.push(Object.fromEntries(new URLSearchParams(await readBody(req))));
+      const { status, error } = this.revocation;
+      return this.json(res, status, error ? { error } : {});
+    }
+    if (url.pathname === '/userinfo') {
+      const live = [this.accessToken, ...this.refreshed].map((t) => `Bearer ${t}`);
+      return live.includes(req.headers.authorization ?? '')
+        ? this.json(res, 200, { sub: 'person' })
+        : this.json(res, 401, { error: 'invalid_token' });
     }
     if (url.pathname === '/register' && req.method === 'POST') {
       const body = JSON.parse(await readBody(req)) as Record<string, unknown>;
@@ -363,6 +434,21 @@ export class OAuthServer {
     if (url.pathname === '/token' && req.method === 'POST') {
       const form = Object.fromEntries(new URLSearchParams(await readBody(req)));
       this.tokenRequests.push(form);
+      if (form.grant_type === 'refresh_token') {
+        if (form.refresh_token !== this.refreshToken) {
+          return this.json(res, 400, { error: 'invalid_grant' });
+        }
+        const accessToken = `at-${randomBytes(8).toString('hex')}`;
+        this.refreshed.push(accessToken);
+        return this.json(res, 200, this.grant(accessToken));
+      }
+      if (form.grant_type === DEVICE_GRANT) {
+        const device = this.deviceCodes.get(form.device_code ?? '');
+        if (!device) return this.json(res, 400, { error: 'invalid_grant' });
+        if (!device.approved) return this.json(res, 400, { error: 'authorization_pending' });
+        this.deviceCodes.delete(form.device_code!);
+        return this.json(res, 200, this.grant(this.accessToken));
+      }
       const held = this.codes.get(form.code ?? '');
       const challenge = createHash('sha256')
         .update(form.code_verifier ?? '')
@@ -377,11 +463,7 @@ export class OAuthServer {
         return this.json(res, 400, { error: 'invalid_grant' });
       }
       this.codes.delete(form.code!);
-      return this.json(res, 200, {
-        access_token: this.accessToken,
-        token_type: 'bearer',
-        expires_in: 3600,
-      });
+      return this.json(res, 200, this.grant(this.accessToken));
     }
     return this.json(res, 404, {});
   }

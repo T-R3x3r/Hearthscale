@@ -98,10 +98,7 @@ after(async () => {
 });
 
 test('a fresh data root holds its format file, and the discovery file names the daemon without a token', async () => {
-  assert.equal(
-    readFileSync(join(dataRoot, 'format.json'), 'utf8'),
-    `{\n  "api": ${PLATFORM_API}\n}\n`,
-  );
+  assert.equal(readFileSync(join(dataRoot, 'format.json'), 'utf8'), '{\n  "api": 3\n}\n');
   assert.ok(existsSync(join(dataRoot, 'hearthp.lock')), 'the lock is held through a file');
   const discovery = discoveryFile(dataRoot);
   assert.ok(discovery, 'hearthp.json is written at boot');
@@ -607,7 +604,7 @@ test('a folder of another format, or with files and no format, is refused at boo
       name: 'old-format',
       files: { 'format.json': '{"api":1}\n', 'sessions/x.jsonl': '{}\n' },
       message: (root) =>
-        `${root} is a data root of api 1, and this daemon serves api ${PLATFORM_API}. Nothing is migrated: delete it or pick another folder.`,
+        `${root} is a data root of format 1, and this daemon reads format 3. Nothing is migrated: delete it or pick another folder.`,
     },
   ];
   try {

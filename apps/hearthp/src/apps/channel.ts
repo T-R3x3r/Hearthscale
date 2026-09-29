@@ -4,13 +4,15 @@
  * a request made inside a tool body is held against that body's flags:
  * `net.*` needs `outbound`, a write, an export, a run or a session write
  * needs `mutating`. Files are handles inside mounts; assets are ids owned
- * by the app; the relay carries every byte out; a sandboxed run raises a
- * violation card at Supervised and is refused at every other level.
+ * by the app; the relay carries every byte out; what the fence kept a
+ * sandboxed run from raises a card at Supervised, goes to the review at
+ * Auto and is allowed at Full access.
  */
 import { mkdir, readFile, readdir } from 'node:fs/promises';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import {
   MODEL_KINDS,
+  PERMISSION_LEVEL_LABELS,
   perScheme,
   type AskFacts,
   type AskKind,
@@ -28,7 +30,7 @@ import type { LevelStore } from '../authority/levels.ts';
 import type { LocalLog } from '../boot/log.ts';
 import type { KeychainStore } from '../boot/secrets.ts';
 import type { Asks } from '../consent/asks.ts';
-import { fenceRefusal } from '../consent/ladder.ts';
+import { atFullAccess, keptFloor, keptFrom, landed, verdictOf } from '../consent/ladder.ts';
 import { appOwner, conversationOwner, type Fence } from '../env/fence.ts';
 import type { Relay } from '../env/relay.ts';
 import type { Jobs } from '../models/jobs.ts';
@@ -49,6 +51,7 @@ import { inOneFile, isInside, isOneFile, samePath } from '../tools/paths.ts';
 import { atomicWrite } from '../tools/write.ts';
 import type { AppCatalogue } from './catalogue.ts';
 import { HostSupervisor, type Running, type RunningCall } from './hosts.ts';
+import type { AppLogins } from './logins.ts';
 import type { ProjectStore } from '../projects/projects.ts';
 import type { Readers } from '../readers/readers.ts';
 import type { Capabilities } from '../capabilities/index.ts';
@@ -70,6 +73,7 @@ interface ChannelDeps {
   relay: Relay;
   fence: Fence;
   secrets: KeychainStore;
+  logins: AppLogins;
   store: SessionStore;
   turns: TurnRunner;
   models: ModelRegistry;
@@ -81,6 +85,9 @@ interface ChannelDeps {
   capabilities: Capabilities;
   dispatcher: Dispatcher;
   surface: Surface;
+  /** The folders that hold credentials or a browser profile, which no
+   *  program is given below Bypass all permissions. */
+  denyRead: string[];
 }
 
 type Params<M extends keyof ChannelToCore> = ChannelToCore[M]['params'];
@@ -102,7 +109,8 @@ function str(value: unknown, name: string): string {
   return value;
 }
 
-/** Whether an app, or one of its own sessions, holds an asset. */
+/** Whether an app, or one of its own sessions, holds an asset: a helper's
+ *  and an archived one's count. */
 export function appHolds(
   assets: AssetStore,
   store: SessionStore,
@@ -110,8 +118,11 @@ export function appHolds(
   id: string,
 ): boolean {
   return (
-    assets.held(id, { kind: 'app', id: app }) ||
-    store.list({ app }).some((s) => assets.held(id, { kind: 'session', id: s.id }))
+    assets
+      .get(id)
+      ?.references.some((r) =>
+        r.owner.kind === 'app' ? r.owner.id === app : store.summary(r.owner.id)?.app === app,
+      ) ?? false
   );
 }
 
@@ -123,9 +134,15 @@ export function channelHandlers(deps: ChannelDeps) {
     const manifest = deps.catalogue.manifest(app)!;
     const uses = new Set(manifest.uses ?? []);
     const dataDir = join(running.spec.appDataDir);
+    /** The programs started here, each with the conversation whose scope
+     *  it runs in, when it runs in one. */
     const runs = new Map<
       string,
-      { done: Promise<{ exitCode: number; output: string }>; controller: AbortController }
+      {
+        done: Promise<{ exitCode: number; output: string }>;
+        controller: AbortController;
+        session?: string;
+      }
     >();
     let nextRun = 1;
     const emit = (event: ChannelEvent) => running.env.channel.event(event.name, event.data);
@@ -133,6 +150,21 @@ export function channelHandlers(deps: ChannelDeps) {
     const streams = new Map<string, AbortController>();
     /** The capability calls in flight, by the id the host chose. */
     const capabilityCalls = new Map<string, AbortController>();
+    /** Aborts when the host ends, for a request made outside any call. */
+    const hostEnded = new AbortController();
+    // A program of a conversation ends when the conversation is deleted.
+    const unsubscribe = deps.bus.subscribe((event) => {
+      if (event.type !== 'session.deleted') return;
+      for (const run of runs.values()) if (run.session === event.id) run.controller.abort();
+    });
+    // What the host started ends with it.
+    void running.env.ended.then(() => {
+      unsubscribe();
+      hostEnded.abort();
+      for (const run of runs.values()) run.controller.abort();
+      for (const controller of streams.values()) controller.abort();
+      for (const controller of capabilityCalls.values()) controller.abort();
+    });
 
     const needs = (namespace: string) => {
       if (!uses.has(namespace as never)) throw denied(`the manifest does not use "${namespace}"`);
@@ -143,13 +175,7 @@ export function channelHandlers(deps: ChannelDeps) {
     const outbound = (call: RunningCall | null) => {
       if (call?.flags && !call.flags.outbound) throw denied('this tool is not declared outbound');
     };
-    const allowedHosts = () => [
-      ...running.spec.network,
-      ...deps.grants
-        .forPrincipal(principal)
-        .filter((g) => g.right === 'net.host')
-        .map((g) => g.subject),
-    ];
+    const allowedHosts = () => deps.hosts.networkOf(app);
 
     /** The absolute path a mount handle and a path name, confined. A
      *  mount of one file holds that file, named by its base name, "." or
@@ -218,11 +244,14 @@ export function channelHandlers(deps: ChannelDeps) {
 
     /** Asks inside the call that raised the request, so the card docks on
      *  its conversation and the call waits on it; outside any call, as an
-     *  ask of no conversation. The call's time stands still meanwhile. */
+     *  ask of no conversation. The call's time stands still meanwhile. The
+     *  signal, when given, closes the card too. */
     const askFor = (
       call: RunningCall | null,
-      input: { kind: AskKind; facts: AskFacts; options: AskOption[] },
+      input: { kind: AskKind; facts: AskFacts; options: AskOption[]; deadline?: number },
+      signal?: AbortSignal,
     ) => {
+      const until = signal && call ? AbortSignal.any([call.signal, signal]) : signal;
       const session = call?.context.session;
       const asked =
         session && call.context.turn && call.context.call
@@ -235,30 +264,65 @@ export function channelHandlers(deps: ChannelDeps) {
               principal,
               chain: [principal],
               origin: 'app',
-              signal: call.signal,
+              signal: until ?? call.signal,
             })
-          : deps.asks.askOutside({ ...input, principal, chain: [principal] });
+          : deps.asks.askOutside({
+              ...input,
+              principal,
+              chain: [principal],
+              ...(until && { signal: until }),
+            });
       return call ? call.deadline.hold(asked) : asked;
     };
 
-    /** A fenced run was kept from paths or hosts, at the level of the app
-     *  the call started in, or this app's outside a call: Supervised asks,
-     *  the other levels refuse with the reason and never widen the fence. */
+    /** The app whose level a program runs at: the app the call started
+     *  in, or this app outside a call. */
+    const levelAppOf = (call: RunningCall | null): string => {
+      const started = call?.context.chain[0];
+      return started?.kind === 'app' ? started.id : app;
+    };
+
+    /** A fenced program was kept from paths or hosts, any address
+     *  included. Full access and Bypass all permissions allow it, Auto
+     *  sends it to the review, and Supervised asks, each naming where a
+     *  host lands; below Bypass, a path in the deny-read set is refused in
+     *  words. Answers who allowed it, in words, or the refusal. */
     const violation = async (
       call: RunningCall | null,
       command: string,
       facts: { paths?: string[]; hosts?: string[] },
-    ): Promise<string | null> => {
-      const started = call?.context.chain[0];
-      const level = deps.levels.levelFor(started?.kind === 'app' ? started.id : app);
-      if (level !== 'manual') return fenceRefusal(facts, level);
+    ): Promise<{ allowed: true; by: string } | { allowed: false; reason: string }> => {
+      const levelApp = levelAppOf(call);
+      const level = deps.levels.levelFor(levelApp);
+      if (level === 'bypass') return { allowed: true, by: PERMISSION_LEVEL_LABELS[level] };
+      const floor = keptFloor(facts.paths, deps.denyRead);
+      if (floor) return { allowed: false, reason: floor };
+      if (level === 'skip') return { allowed: true, by: PERMISSION_LEVEL_LABELS[level] };
+      const shown = await landed(facts);
+      if (level === 'auto') {
+        const session = call?.context.session ?? null;
+        const reviewing = verdictOf(() =>
+          deps.turns.review(
+            levelApp,
+            session,
+            `Access for the later programs of ${manifest.name}${session ? ' in this conversation' : ''}, which the sandbox kept this program from: ${keptFrom(shown)}\nThe program:\n${command}`,
+            call?.signal ?? hostEnded.signal,
+          ),
+        );
+        const verdict = await (call ? call.deadline.hold(reviewing) : reviewing);
+        return verdict.run
+          ? { allowed: true, by: 'The review' }
+          : { allowed: false, reason: verdict.reason };
+      }
       const options: AskOption[] = [{ id: 'yes', label: 'Allow' }];
       const resolution = await askFor(call, {
         kind: 'sandbox.violation',
-        facts: { tool: 'exec', command, ...facts },
+        facts: { tool: 'exec', command, ...shown },
         options,
       });
-      return resolution.allow ? null : 'refused: the person did not allow this program';
+      return resolution.allow
+        ? { allowed: true, by: 'The person' }
+        : { allowed: false, reason: 'refused: the person did not allow this program' };
     };
 
     const handlers: {
@@ -279,39 +343,43 @@ export function channelHandlers(deps: ChannelDeps) {
       },
 
       // The card offers the pick; what the person picks becomes a grant,
-      // and the grant becomes a mount at the restart that follows. A
-      // request from inside a tool body declared mutating asks to write
-      // what is picked; any other asks to read it.
+      // and the grant becomes a mount at the restart that follows the call,
+      // or the answer of a request made outside any call. A request from
+      // inside a tool body declared mutating asks to write what is picked;
+      // any other asks to read it.
       'roots.request': async (p, call) => {
         needs('roots');
         const shape = p.shape;
         if (shape !== 'folder' && shape !== 'file')
           throw new Error('"shape" is "folder" or "file"');
-        const resolution = await askFor(call, {
-          kind: 'root',
-          facts: { purpose: str(p.purpose, 'purpose'), shape },
-          options: [
+        const request = async () => {
+          const resolution = await askFor(call, {
+            kind: 'root',
+            facts: { purpose: str(p.purpose, 'purpose'), shape },
+            options: [
+              {
+                id: 'pick',
+                label: shape === 'file' ? 'Choose a file' : 'Choose a folder',
+                pick: shape,
+              },
+            ],
+          });
+          const path = resolution.path;
+          if (!resolution.allow || !path) return null;
+          const right = call?.flags?.mutating ? 'fs.write' : 'fs.read';
+          await deps.asks.mint(
             {
-              id: 'pick',
-              label: shape === 'file' ? 'Choose a file' : 'Choose a folder',
-              pick: shape,
+              principal,
+              right,
+              subject: path,
+              label: `${manifest.name} may ${right === 'fs.write' ? 'read and write' : 'read'} ${path}`,
+              createdAt: new Date().toISOString(),
             },
-          ],
-        });
-        const path = resolution.path;
-        if (!resolution.allow || !path) return null;
-        const right = call?.flags?.mutating ? 'fs.write' : 'fs.read';
-        await deps.asks.mint(
-          {
-            principal,
-            right,
-            subject: path,
-            label: `${manifest.name} may ${right === 'fs.write' ? 'read and write' : 'read'} ${path}`,
-            createdAt: new Date().toISOString(),
-          },
-          resolution.answeredBy ?? principal,
-        );
-        return deps.hosts.mountsOf(app).find((m) => samePath(m.path, path)) ?? null;
+            resolution.answeredBy ?? principal,
+          );
+          return deps.hosts.mountsOf(app).find((m) => samePath(m.path, path)) ?? null;
+        };
+        return call ? request() : deps.hosts.answering(running, request);
       },
 
       'fs.read': async (p) => {
@@ -373,7 +441,7 @@ export function channelHandlers(deps: ChannelDeps) {
         mutating(call);
         const target = inMount(p, true);
         const id = str(p.asset, 'asset');
-        if (!deps.assets.held(id, { kind: 'app', id: app }))
+        if (!appHolds(deps.assets, deps.store, app, id))
           throw new Error(`this app holds no asset ${id}`);
         await atomicWrite(target, await readFile(deps.assets.path(id)));
         return null;
@@ -459,10 +527,13 @@ export function channelHandlers(deps: ChannelDeps) {
       },
 
       // One program under the fence, run once to its end, writing the
-      // app's read-write mounts and what the person allowed in the
-      // conversation the call runs in, or for this app outside any. What
-      // the fence kept it from goes to the card when it ends; a yes allows
-      // it to the later programs of the same scope.
+      // app's read-write mounts and what was allowed in the conversation
+      // the call runs in, or for this app outside any, and reaching those
+      // hosts, the backend's own from a body that may send data out, and
+      // every address while its level is Full access. What the fence kept
+      // it from is decided at its level when it ends; what is allowed goes
+      // to the later programs of the same scope. A deleted conversation
+      // stops its programs.
       'exec.run': async (p, call) => {
         needs('exec');
         mutating(call);
@@ -479,39 +550,52 @@ export function channelHandlers(deps: ChannelDeps) {
         const controller = new AbortController();
         const onOutput = (output: string) =>
           emit({ name: 'exec.output', data: { run: id, output } });
-        const scope = call?.context.authoritySession
-          ? `session:${call.context.authoritySession}`
-          : `app:${app}`;
+        const session = call?.context.authoritySession;
+        const scope = session ? `session:${session}` : `app:${app}`;
+        const levelApp = levelAppOf(call);
         const done = (async () => {
+          const approved = deps.fence.approvedIn(scope);
           const { outcome, violations } = await running.env.run({
             argv: p.argv,
             cwd,
             wallMs,
-            signal: controller.signal,
+            // A stop of the call that started the program stops the program.
+            signal: call ? AbortSignal.any([controller.signal, call.signal]) : controller.signal,
             onOutput,
             allowed: {
-              ...deps.fence.approvedIn(scope),
-              owner: call?.context.authoritySession
-                ? conversationOwner(app, call.context.authoritySession)
-                : appOwner(app),
+              ...approved,
+              // The hosts the backend reaches, only from a body that may
+              // send data out, as `net` needs.
+              hosts: [
+                ...approved.hosts,
+                ...(call?.flags && !call.flags.outbound ? [] : allowedHosts()),
+              ],
+              owner: session ? conversationOwner(app, session) : appOwner(app),
             },
+            everyHost: () => atFullAccess(deps.levels.levelFor(levelApp)),
           });
-          const kept = violations.paths.length > 0 || violations.hosts.length > 0;
-          if (!kept || outcome.aborted)
-            return { exitCode: outcome.code ?? -1, output: outcome.output };
-          const refused = await violation(call, p.argv.join(' '), {
-            ...(violations.paths.length && { paths: violations.paths }),
-            ...(violations.hosts.length && { hosts: violations.hosts }),
-          });
-          if (!refused) deps.fence.approve(scope, violations.paths, violations.hosts);
-          const what = [
-            ...violations.paths.map((path) => `writing to ${path}`),
-            ...violations.hosts.map((host) => `reaching ${host}`),
-          ].join(', ');
-          const note = `The sandbox kept this program from ${what}. It ran to its end, so it may have changed files before that. ${refused ?? 'The person allowed this for the later programs: run it again if it still needs it.'}`;
-          return { exitCode: outcome.code ?? -1, output: `${outcome.output}\n\n${note}`.trim() };
+          const notes: string[] = [];
+          if (!outcome.aborted && violations.platform.length > 0) {
+            notes.push(
+              `The sandbox kept this program from reaching ${violations.platform.join(', ')}, the port of Hearthscale itself, which no program reaches.`,
+            );
+          }
+          if (!outcome.aborted && (violations.paths.length > 0 || violations.hosts.length > 0)) {
+            const verdict = await violation(call, p.argv.join(' '), {
+              ...(violations.paths.length && { paths: violations.paths }),
+              ...(violations.hosts.length && { hosts: violations.hosts }),
+            });
+            if (verdict.allowed) deps.fence.approve(scope, violations.paths, violations.hosts);
+            notes.push(
+              `The sandbox kept this program from ${keptFrom(violations)}. It ran to its end, so it may have changed files before that. ${verdict.allowed ? `${verdict.by} allowed this for the later programs: run it again if it still needs it.` : verdict.reason}`,
+            );
+          }
+          return {
+            exitCode: outcome.code ?? -1,
+            output: [outcome.output, ...notes].join('\n\n').trim(),
+          };
         })();
-        runs.set(id, { done, controller });
+        runs.set(id, { done, controller, ...(session && { session }) });
         void done.catch(() => {});
         return { run: id };
       },
@@ -545,13 +629,45 @@ export function channelHandlers(deps: ChannelDeps) {
 
       'secrets.get': async (p) => {
         needs('secrets');
-        return deps.secrets.get(`app:${app}/${str(p.name, 'name')}`);
+        return deps.secrets.get(`app:${app}/secret/${str(p.name, 'name')}`);
       },
 
       'secrets.set': async (p) => {
         needs('secrets');
-        deps.secrets.set(`app:${app}/${str(p.name, 'name')}`, str(p.value, 'value'));
+        deps.secrets.set(`app:${app}/secret/${str(p.name, 'name')}`, str(p.value, 'value'));
         return null;
+      },
+
+      'secrets.delete': async (p) => {
+        needs('secrets');
+        deps.secrets.delete(`app:${app}/secret/${str(p.name, 'name')}`);
+        return null;
+      },
+
+      'oauth.login': async (p, call) => {
+        needs('oauth');
+        outbound(call);
+        const login = deps.logins.login(
+          { app, name: manifest.name, hosts: allowedHosts() },
+          p,
+          (input, signal) => askFor(call, input, signal),
+          call?.signal ?? hostEnded.signal,
+        );
+        return call ? call.deadline.hold(login) : login;
+      },
+
+      'oauth.token': async (p) => {
+        needs('oauth');
+        return deps.logins.token({ app, hosts: allowedHosts() }, str(asObject(p).issuer, 'issuer'));
+      },
+
+      'oauth.logout': async (p) => {
+        needs('oauth');
+        return deps.logins.logout(
+          { app, name: manifest.name, hosts: allowedHosts() },
+          str(asObject(p).issuer, 'issuer'),
+          principal,
+        );
       },
 
       'events.emit': async (p) => {
@@ -728,7 +844,6 @@ export function channelHandlers(deps: ChannelDeps) {
           app: target,
           appVersion: agent.version,
           agent: agentName,
-          budget: agent.agent.budget ?? {},
           ...(project && { project }),
           startedBy: principal,
           by: principal,
@@ -883,19 +998,21 @@ export function channelHandlers(deps: ChannelDeps) {
         }
         const summary = deps.store.summary(call.context.session);
         if (!summary) throw new Error(`no such session ${call.context.session}`);
-        const resolution = await deps.asks.ask({
-          session: summary.id,
-          authoritySession: summary.authoritySession,
-          turn: call.context.turn,
-          callId: call.callId,
-          kind: `app:${app}/${kind}`,
-          principal,
-          chain: [principal],
-          facts: { title: declared.title, text: str(p.text, 'text').slice(0, 1500) },
-          options: [{ id: 'done', label: 'Done' }],
-          origin: call.context.origin,
-          signal: call.signal,
-        });
+        const resolution = await call.deadline.hold(
+          deps.asks.ask({
+            session: summary.id,
+            authoritySession: summary.authoritySession,
+            turn: call.context.turn,
+            callId: call.callId,
+            kind: `app:${app}/${kind}`,
+            principal,
+            chain: [principal],
+            facts: { title: declared.title, text: str(p.text, 'text').slice(0, 1500) },
+            options: [{ id: 'done', label: 'Done' }],
+            origin: call.context.origin,
+            signal: call.signal,
+          }),
+        );
         return { allow: resolution.allow, ...(resolution.option && { option: resolution.option }) };
       },
 

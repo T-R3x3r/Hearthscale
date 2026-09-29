@@ -3,7 +3,7 @@ title: Build a page
 description: Draw the app's own main view and panels in its realm, with the standard chat inside them.
 ---
 
-Use the `chat` main view when the app is mainly a conversation: Hearthscale draws it. Give the app a page of its own for an `own` main view or a panel. The page runs in the app's realm: a `<webview>` guest inside the Hearthscale window, under the browser's sandbox, with storage of its own, loading your `ui.js` with the design system's stylesheet and a client as its only bridge. The guest takes part in the window's layout, so Hearthscale's menus, tooltips and approval cards draw over it.
+Use the `chat` main view when the app is mainly a conversation: Hearthscale draws it. Give the app a page of its own for an `own` main view or a panel. The page runs in the app's realm: a `<webview>` guest inside the Hearthscale window, under the browser's sandbox, with storage of its own, loading your `ui.js` with the design system's stylesheet and the client it reaches Hearthscale through. The guest takes part in the window's layout, so Hearthscale's menus, tooltips and approval cards draw over it.
 
 ## Declare what the page draws
 
@@ -61,15 +61,17 @@ export default function activate(client) {
 }
 ```
 
-`client.chat(element, options)` fills the element with the chat and answers `{ open(session), dispose() }`: open a conversation by id, or `null` for the opening screen. The chat runs this app's conversations, on its agent, with its views rendered inline. The approval cards stay the shell's: the shell docks them on the chat's composer, in its own look, and your page cannot press them. The level control in the chat's composer opens the shell's level menu; your page cannot change the level. `client.composer.draft(listener)` hears text a hosted view drafts into the composer.
+`client.chat(element, options)` fills the element with the chat and answers `{ open(session), dispose() }`: open a conversation by id, or `null` for the opening screen. The chat runs this app's conversations, on its agent, with its views rendered inline. The approval cards stay the shell's: the shell docks them on the chat's composer, in its own look, and your page cannot press them. The level control in the chat's composer opens the shell's level menu; your page cannot change the level.
 
 The chat's draft, the files waiting to be sent and where the person was reading are kept by the shell for each conversation, not in your page's storage, so they come back when the page loads again.
 
-Files reach the chat only from the person: a file dropped or pasted into it, or one chosen in the picker its **+** opens. Your page's code cannot attach a file, and a path it names never reaches the platform.
+The chat takes files from the person: a file dropped or pasted into it, or one chosen in the picker its **+** opens. The chat runs in your page's document, so your page's code can reach its calls too: it can open the picker and attach pictures and sounds it made; see [the realm bridge](/docs/developers/reference/bridge). A file a message names by its path must lie inside the conversation's folders.
 
 A page that draws a composer of its own tells the shell where it is with `client.asks.anchor(element)`. The cards of your app's conversation on screen then dock on that element the same way, and a press in the first half second after a card appears or moves is ignored. The call answers a function that stops following the element. Without an anchor, a card floats over the window. The standard chat anchors its composer by itself.
 
-The chat and the sidebar show the same conversation. A conversation the person picks in the sidebar opens in every chat your page has mounted, and the conversation your chat opens, by `open` or by its first message, is selected in the sidebar and named in the window's header. `onSession` hears each change either way. A conversation of another app is never selected from your page.
+While a card waits on your composer, `client.asks.docked(listener)` tells you what it is, at once and on every change: `question` when the agent asked the person something, `request` for any other card, such as a permission request, and `null` when nothing waits. A request is answered only with the buttons on its card, so hide or disable your composer while one waits. A question also takes the person's own words: send what they type with `client.asks.answer(text)` in place of a new message, as the standard chat does.
+
+The chat and the sidebar show the same conversation. A conversation the person picks in the sidebar opens in every chat your page has mounted, and the conversation your chat opens, by `open` or by its first message, is selected in the sidebar and named in the window's header. `onSession` hears each change either way. The chat never selects a conversation of another app, and `client.open({ session })` opens a conversation of your app by its id; another app's id is refused in words.
 
 The chat stays usable down to 360 pixels wide. When the panel beside it narrows your page, switch your own layout with a width media query in `ui.css`, for example by moving a side column under the chat.
 
@@ -112,16 +114,16 @@ module.exports = {
 
 ## Open a terminal
 
-`client.terminals.open({ id, cwd, cols, rows })` opens the person's own shell in a folder, outside every sandbox, and `write`, `resize`, `stream` and `close` drive it. Because the shell is the person's, both the open and what your page types into it follow the app's permission level. At **Full access** and **Bypass all permissions** the page opens the shell and types freely. At **Auto** the open goes to the review, and so does each line the page sends that the built-in check does not let through at once: the input is held until the line ends and reaches the shell only when it is allowed. At **Supervised** the open asks, and each line asks with the line as the command. Every line your page writes counts as the page's, including keys it passes on from a terminal it draws, and every one is written to the authority log. An app with no agent has no level: its page opens a shell only in a folder the person granted it.
+`client.terminals.open({ id, cwd, cols, rows })` opens the person's own shell in a folder, outside every sandbox, and `write`, `resize`, `stream` and `close` drive it. Because the shell is the person's, both the open and what your page types into it follow the app's permission level. At **Full access** and **Bypass all permissions** the page opens the shell and types freely. At **Auto** the open goes to the review, and so does each line the page sends that the built-in check does not let through at once: the input is held until the line ends and reaches the shell only when it is allowed. At **Supervised** the open asks, and each line asks with the line as the command. Every line your page writes counts as the page's, including keys it passes on from a terminal it draws, and every one is written to the authority log. An app with no agent has no level of its own: its page opens a shell only in a folder the person granted it, and types into that shell with no card and no review.
 
 ## What a page may load
 
 The realm is locked down:
 
-- Scripts come only from your `ui.js`. There is no `eval` and no remote script.
+- Scripts load only from the daemon, such as your `ui.js`. There is no `eval`, no inline script and no remote script.
 - The page connects to nothing but the daemon; a request to a service goes through the backend and its `environment.network`.
-- Images and fonts come from the daemon, `data:` or `blob:` addresses.
+- Images come from the daemon, `data:` or `blob:` addresses, and fonts from the daemon or `data:` addresses.
 - Hearthscale serves only `ui.js`, `ui.css`, `icon.svg`, `icon.png` and files under `assets/`, at `/apps/<id>/ui/<file>`. Bundle everything else into `ui.js`. Another app's icon loads from the same address, with the file name `ctx.apps.list()` answers.
-- Links open in the person's browser through `client.open({ url })`, from a click, and a conversation through `client.open({ session })`.
+- An `https` link opens in the person's browser through `client.open({ url })`, right after the person's own click or key press; any other address is refused. A conversation of your app opens through `client.open({ session })`.
 
 See [the realm bridge](/docs/developers/reference/bridge) for everything the client offers.

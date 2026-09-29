@@ -219,7 +219,10 @@ export class AccountClient {
       } catch {
         continue;
       }
+      // A cancel while the request was in flight ended this flow; a link
+      // started after it is another flow's to end.
       if (res.status === 403 || res.status === 410) {
+        if (this.flow !== flow) return;
         this.flow = null;
         await log.write(
           'account',
@@ -237,7 +240,12 @@ export class AccountClient {
       } | null;
       if (body?.status !== 'linked' || !body.deviceToken) continue;
       const record: DeviceRecord = { token: body.deviceToken, api };
+      // An approval that lands after a cancel is kept too: the account
+      // holds this device's row, and only its token can remove it. Any
+      // flow ends with the stored token, so the state never reads as
+      // linked and linking at once.
       this.options.secrets.set(ITEM, JSON.stringify(record));
+      this.flow = null;
       // The label is what the person saw, resolved from the read the new
       // token already authorizes; the origin is the most specific true
       // name left when that read fails.
@@ -247,7 +255,6 @@ export class AccountClient {
         { kind: 'core' },
         { type: 'account.linked', api, endpointId: endpointIdOf(secret), label },
       );
-      this.flow = null;
       await log.write('account', 'info', `linked to ${api} as ${label}`);
       return;
     }

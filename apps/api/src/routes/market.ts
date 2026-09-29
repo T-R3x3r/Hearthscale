@@ -6,7 +6,14 @@ import type { MarketConnectorEntry, MarketEntry } from '@hearthscale/contract';
 import { getDb } from '../db/client.js';
 import { requireAdmin } from '../auth/admin.js';
 import { resolveUserId } from '../auth/session.js';
-import { checkRelease, latestScan, publisherLogin, rescan, submit } from '../market/registry.js';
+import {
+  checkRelease,
+  latestScan,
+  publisherLogin,
+  rescan,
+  submit,
+  withheldForOlderMajor,
+} from '../market/registry.js';
 import {
   appInstallUrl,
   canVerify,
@@ -185,6 +192,8 @@ marketRouter.post('/market/:id/rescan', (req, res) =>
 marketRouter.post('/market/:id/source', async (req, res) => {
   const { status, error, row } = await ownRow(req, String(req.params.id));
   if (!row) return res.status(status).json({ ok: false, error });
+  if (row.kind === 'connector')
+    return res.status(400).json({ ok: false, error: 'A connector is not built from a source' });
   if (!canVerify())
     return res.status(503).json({ ok: false, error: 'Verification is not offered' });
   const given = (req.body as { repo?: unknown })?.repo;
@@ -223,6 +232,9 @@ for (const [verb, state] of [
     const { status, error, row } = await ownRow(req, String(req.params.id));
     if (!row) return res.status(status).json({ ok: false, error });
     if (row.state === 'removed') return res.status(403).json({ ok: false, error: 'Removed' });
+    if (state === 'listed' && (await withheldForOlderMajor(row))) {
+      return res.json({ ok: true, state: 'withheld' });
+    }
     const next: MarketState = state === 'listed' && !row.entry ? 'withheld' : state;
     await getDb()!
       .update(marketEntry)

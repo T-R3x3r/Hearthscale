@@ -23,6 +23,7 @@ import { createWriteStream, type WriteStream } from 'node:fs';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Entry, PrincipalRef } from '@hearthscale/contract';
+import type { LocalLog } from '../boot/log.ts';
 import type { Violations } from '../env/fence.ts';
 import { clipTail, killBashGroup, killTree } from '../env/runs.ts';
 import { startTimeOf } from '../env/started.ts';
@@ -121,6 +122,7 @@ interface ProcessesOptions {
   bus: EventBus;
   /** Where the captures are written while their commands run. */
   dir: string;
+  log: LocalLog;
 }
 
 const sizeWords = (bytes: number) =>
@@ -308,7 +310,9 @@ export class Processes {
   }
 
   /** Ends a command's record once: its end, its fence released, and its
-   *  end recorded when it ran in the background. */
+   *  end recorded when it ran in the background. A record that cannot be
+   *  written, such as on a full disk, is logged; the command ends all the
+   *  same. */
   private async finish(proc: Running, code: number | null, leftBehind = false): Promise<void> {
     if (proc.end) return;
     const end: ProcessEnd = {
@@ -328,16 +332,24 @@ export class Processes {
     await proc.spec.release().catch(() => {});
     this.live.get(proc.session)?.delete(proc);
     if (proc.adopting) {
-      await proc.adopting;
-      await this.append(proc.session, {
-        type: 'process.ended',
-        process: proc.id!,
-        callId: proc.callId,
-        outcome: end.code === null ? 'stopped' : 'exited',
-        ...(end.code !== null && { code: end.code }),
-        ...(end.stopped && { reason: end.stopped }),
-        output: this.lastOutput(proc, TAIL_CHARS).slice(-TAIL_CHARS),
-      });
+      try {
+        await proc.adopting;
+        await this.append(proc.session, {
+          type: 'process.ended',
+          process: proc.id!,
+          callId: proc.callId,
+          outcome: end.code === null ? 'stopped' : 'exited',
+          ...(end.code !== null && { code: end.code }),
+          ...(end.stopped && { reason: end.stopped }),
+          output: this.lastOutput(proc, TAIL_CHARS).slice(-TAIL_CHARS),
+        });
+      } catch (e) {
+        await this.options.log.write(
+          'command',
+          'error',
+          `${proc.session}: the end of a background command was not recorded: ${e instanceof Error ? e.message : String(e)}`,
+        );
+      }
     }
     proc.settle(end);
     for (const wake of proc.wake) wake();

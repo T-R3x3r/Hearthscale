@@ -29,7 +29,7 @@ const USES_WORDS: Record<Uses, string> = {
   roots: 'Asks for folders to work in',
   exec: 'Runs programs in its sandbox',
   catalogue: 'Finds and uses other apps',
-  oauth: 'Signs in to its own online service',
+  oauth: 'Signs in to online services of its own, with your approval',
   surface: 'Can browse as you',
 };
 
@@ -54,9 +54,7 @@ const CORE_TOOL_WORDS: Record<CoreToolName, string> = {
   message_agent: 'Messages its helpers',
   wait_agents: 'Waits for its helpers',
   stop_agent: 'Stops its helpers',
-  finish: 'Answers a result to whoever started it',
   ask: 'Asks you questions',
-  memory: 'Keeps notes between conversations',
   tool_search: 'Finds tools of other apps and connectors',
   tool_call: 'Calls tools of other apps and connectors',
 };

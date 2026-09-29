@@ -104,6 +104,7 @@ export function SkillsPage({
           <ToggleRow
             id="skill-switch"
             title="Use this skill"
+            help="While it is off, the skill stays in its folder and in the list."
             sub={
               skill.enabled
                 ? `On: ${skill.app ? `${appName(skill.app)}'s agent` : "every app's agent"} can follow it, and the composer offers it after /.`

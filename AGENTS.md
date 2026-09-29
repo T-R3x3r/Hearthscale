@@ -53,16 +53,20 @@ beside its replacement is not.
 
 The `packages/contract` boundary follows this too. It is versioned and it
 breaks **loudly**: a peer on an older major is told so in the handshake and
-must fail visibly. Required fields are never added to existing messages. Do
-not add capability negotiation or optional-field gates to accommodate a peer
-nobody is running.
+must fail visibly. From the public launch on, required fields are never added
+to existing messages; before it, both sides change in the same commit and the
+major stays. Do not add capability negotiation or optional-field gates to
+accommodate a peer nobody is running.
 
-### 4. No programmatic tests
+### 4. Tests live only in `integration-tests/`, and only when asked
 
-Do not write unit, integration, or browser tests, and do not add test
-runners. Verification is done by hand, on the real machine, through the real
-UI. Tools a person runs (`hearthscale fsck`, the release scripts under
-`tools/`) are not tests.
+Do not write unit or browser tests, and do not add test runners. The one
+exception is `integration-tests/`: add a test there only when a person
+explicitly asks for it. Never change a test to make a failing run pass; a
+failing test points at the code. When the behaviour a test checks changes on
+purpose, change the test with it. Verification is still done by hand, on the
+real machine, through the real UI. Tools a person runs (`hearthscale fsck`,
+the release scripts under `tools/`) are not tests.
 
 ### 5. And the rest
 
@@ -110,12 +114,16 @@ Respect these. Do not re-open them; do not invent the rest.
    release. A fork of a family is a source of builds for that family, added
    by repository on the family's Runtime card. Nothing in code names a
    specific fork or model.
-5. **Permission levels never ask at Auto or Full access.** Only Supervised
-   raises a card; Auto reviews commands and out-of-reach file access and
-   refuses what fails the review. The level of a call is the level of the
-   conversation's app. A fourth level, Bypass all permissions, is chosen
-   only on an app's settings page after a warning: the agent runs with no
-   sandbox, no checks and no floor.
+5. **Permission levels never ask at Auto or Full access, and only grow.**
+   What runs inside what the person gave runs at every level. What needs a
+   yes is the same at every level: Supervised raises a card, Auto sends it to
+   a review and refuses what fails it, and Full access allows it. Auto and
+   Full access never allow less than Supervised, and a lasting grant holds at
+   every level. A handoff that only the person can do (a sign-in, a folder
+   pick) is not a permission request and shows at every level. The level of
+   a call is the level of the conversation's app. A fourth level, Bypass all
+   permissions, is chosen only on an app's settings page after a warning:
+   the agent runs with no sandbox, no checks and no floor.
 6. **Pricing, as the site states it**: Hearthscale and Ash are free; a
    Supporter plan at 5 USD a month; a licence for organisations at 20 USD per
    user a month or 200 USD per user a year. Cloud models and every other paid
@@ -165,6 +173,8 @@ tools/         Person-run scripts: release/ (the version stamp, the resources
                mock-engine.mjs (a stand-in OpenAI-compatible endpoint for the
                compaction failure paths).
 docs/          BACKLOG.md, the one list of what is not built.
+integration-tests/  The integration tests of the daemon and the desktop client
+               (rule 4), run against the built programs.
 web/brand/     Brand assets and the scripts that regenerate them.
 infra/caddy/   The public router container for the site and the api.
 .design-sync/  The design system's vocabulary and conventions.
@@ -202,6 +212,9 @@ CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-srtwin-target" cargo build --release
 
 On Windows the fence needs the sandbox helper: build it before
 `pnpm --filter hearthp build`, which copies it beside the bundle.
+
+The integration tests run from their own folder, against those builds: see
+`integration-tests/README.md`.
 
 The daemon runs inside the Server shell, so a daemon change needs a release
 build of `hearthscale-server` copied into `apps/desktop/resources/inference`

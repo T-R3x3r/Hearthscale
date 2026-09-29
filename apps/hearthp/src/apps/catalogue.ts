@@ -35,6 +35,7 @@ import type { GrantStore } from '../authority/grants.ts';
 import type { LevelStore } from '../authority/levels.ts';
 import type { AuthorityLog } from '../authority/log.ts';
 import type { LocalLog } from '../boot/log.ts';
+import type { KeychainStore } from '../boot/secrets.ts';
 import { isInside } from '../tools/paths.ts';
 import { atomicWrite } from '../tools/write.ts';
 
@@ -89,6 +90,9 @@ interface CatalogueOptions {
   authority: AuthorityLog;
   grants: GrantStore;
   levels: LevelStore;
+  /** The apps' keychain, whose accounts are `app:<id>/secret/<name>`
+   *  and `app:<id>/login/<issuer>`. */
+  secrets: KeychainStore;
   emit(event: PlatformEvent): void;
   /** What the process environment enforces, for availability. */
   enforces(): Enforcement;
@@ -389,6 +393,8 @@ export class AppCatalogue {
     for (const g of this.options.grants.list())
       if (g.principal.kind === 'app') ids.add(g.principal.id);
     for (const id of Object.keys(this.options.levels.get().apps)) ids.add(id);
+    const secrets = this.options.secrets.accounts('app:');
+    for (const account of secrets) ids.add(account.slice('app:'.length, account.indexOf('/')));
     for (const id of this.held.keys()) ids.delete(id);
     const out: AppLeftover[] = [];
     for (const id of [...ids].sort()) {
@@ -400,6 +406,7 @@ export class AppCatalogue {
           .list()
           .filter((g) => g.principal.kind === 'app' && g.principal.id === id).length,
         level: this.options.levels.get().apps[id] !== undefined,
+        secrets: secrets.filter((account) => account.startsWith(`app:${id}/`)).length,
       });
     }
     return out;
@@ -413,6 +420,9 @@ export class AppCatalogue {
     delete this.state[id];
     await this.persist();
     await rm(join(this.options.appDataDir, id), { recursive: true, force: true });
+    for (const account of this.options.secrets.accounts(`app:${id}/`)) {
+      this.options.secrets.delete(account);
+    }
     await this.options.releaseAssets(id);
     await this.options.authority.append(by, { type: 'app.removed', app: id });
     this.emitGone(id, 'removed');

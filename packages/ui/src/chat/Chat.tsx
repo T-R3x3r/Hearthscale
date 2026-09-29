@@ -22,13 +22,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { JSONContent } from '@tiptap/core';
-import {
-  isTreeEntry,
-  type CapabilityEntry,
-  type Entry,
-  type Session,
-  type UserPart,
-} from '@hearthscale/contract';
+import { isTreeEntry, type Entry, type Session, type UserPart } from '@hearthscale/contract';
 import { Lightbox, type LightboxItem } from '../Lightbox.js';
 import { AttachGlyph, ChevronDownGlyph, FolderGlyph } from '../shell-icons.js';
 import { ShellConfirm } from '../ShellConfirm.js';
@@ -95,6 +89,9 @@ export interface ChatProps {
   onShelfChange: (items: ShelfItem[]) => void;
   /** What leads the composer's footer: the level control. */
   composerLeading?: ReactNode;
+  /** A level change the control asked for and the platform refused, in
+   *  the platform's words; the composer shows it. */
+  levelRefused?: string;
   /** Requests and proposals the host docks on the composer. */
   dock?: ReactNode;
   /** A request waits in the dock: the editor rests until it is answered. */
@@ -149,11 +146,13 @@ export function Chat(props: ChatProps) {
   const [streamReasoning, setStreamReasoning] = useState('');
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [confirm, setConfirm] = useState<{ id: string; text: string; hidden: number } | null>(null);
+  /** The notice of a refused message or a refused Stop. */
   const [failure, setFailure] = useState<string | null>(null);
+  const refusedMessage = (e: unknown) =>
+    setFailure(`The message was refused: ${e instanceof Error ? e.message : String(e)}`);
   const [outputs, setOutputs] = useState<ReadonlyMap<string, string>>(new Map());
   const [progress, setProgress] = useState<ReadonlyMap<string, number>>(new Map());
   const [children, setChildren] = useState<Session[]>([]);
-  const [catalogue, setCatalogue] = useState<CapabilityEntry[]>([]);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [lightbox, setLightbox] = useState<{ items: LightboxItem[]; start: number } | null>(null);
   const [atEnd, setAtEnd] = useState(true);
@@ -161,6 +160,7 @@ export function Chat(props: ChatProps) {
   const contentRef = useRef<HTMLDivElement | null>(null);
   const spacerRef = useRef<HTMLDivElement | null>(null);
   const composeRef = useRef<HTMLDivElement | null>(null);
+  const composeBoxRef = useRef<HTMLDivElement | null>(null);
   const composer = useRef<ChatComposerHandle | null>(null);
   const mode = useRef<ScrollMode>('follow');
   const restore = useRef<number | null>(null);
@@ -264,21 +264,6 @@ export function Chat(props: ChatProps) {
     void load(sessionId).catch(() => {});
   }, [sessionId, load, resetTurn, records]);
 
-  // The catalogue gives an app's and a connector's tools their words and
-  // marks; it is read once per conversation.
-  useEffect(() => {
-    let current = true;
-    void source.capabilities().then(
-      (entries) => {
-        if (current) setCatalogue(entries);
-      },
-      () => undefined,
-    );
-    return () => {
-      current = false;
-    };
-  }, [source, sessionId]);
-
   useEffect(() => {
     return source.events((event) => {
       const session = sessionRef.current;
@@ -375,7 +360,9 @@ export function Chat(props: ChatProps) {
         case 'budget.reached':
         case 'repair.interrupted':
         case 'app.entry':
-          setPath(add);
+          // A call's result under another call has no parent and stays
+          // off the path, as in the log.
+          if (isTreeEntry(entry)) setPath(add);
           setTree(add);
           break;
         default:
@@ -433,11 +420,10 @@ export function Chat(props: ChatProps) {
         if (part.kind === 'asset') assetNames.set(part.asset, part.name);
     }
     return {
-      tools: new Map(catalogue.map((t) => [t.name, t])),
       assetNames,
       helpers: new Map(children.map((c) => [c.id, c.title])),
     };
-  }, [catalogue, path, children]);
+  }, [path, children]);
 
   const described = useMemo(() => {
     const out = new Map<string, Described>();
@@ -655,6 +641,21 @@ export function Chat(props: ChatProps) {
     return () => observer.disconnect();
   }, [place, restored]);
 
+  // The room under the last row is the composer's height, which grows with
+  // its drawers, a docked card and a longer draft.
+  useEffect(() => {
+    const vp = viewportRef.current;
+    const box = composeBoxRef.current;
+    if (!vp || !box) return;
+    const observer = new ResizeObserver(() => {
+      vp.style.setProperty('--compose-height', `${box.offsetHeight}px`);
+      if (restored()) return;
+      if (mode.current !== 'free') place();
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [place, restored]);
+
   // Following stops only on a gesture that moves the view away from the
   // end: a wheel up in the transcript itself, a press on its scroll bar,
   // or a key that pages up; it resumes when the reader is back at the end.
@@ -765,7 +766,7 @@ export function Chat(props: ChatProps) {
     } catch (e) {
       if (wasRunning) setQueued((q) => q.filter((t) => t !== shown));
       else resetTurn();
-      setFailure(e instanceof Error ? e.message : String(e));
+      refusedMessage(e);
       return false;
     }
   };
@@ -775,7 +776,13 @@ export function Chat(props: ChatProps) {
   /** Stops the running turn; the steers it had not read go back to the
    *  person. */
   const interrupt = () => {
-    if (sessionId) void source.post(sessionId, { type: 'user.interrupt' }).catch(() => {});
+    if (sessionId) {
+      void source
+        .post(sessionId, { type: 'user.interrupt' })
+        .catch((e: unknown) =>
+          setFailure(`Stop was refused: ${e instanceof Error ? e.message : String(e)}`),
+        );
+    }
     const left = queuedRef.current;
     setQueued([]);
     return left;
@@ -849,7 +856,7 @@ export function Chat(props: ChatProps) {
     try {
       await source.leaf(sessionId, target.parent, leaf);
     } catch (e) {
-      setFailure(e instanceof Error ? e.message : String(e));
+      refusedMessage(e);
       return;
     }
     setPath((current) =>
@@ -872,7 +879,7 @@ export function Chat(props: ChatProps) {
       });
     } catch (e) {
       resetTurn();
-      setFailure(e instanceof Error ? e.message : String(e));
+      refusedMessage(e);
     }
   };
 
@@ -883,7 +890,7 @@ export function Chat(props: ChatProps) {
       await source.leaf(sessionId, newestLeafUnder(tree, siblingId), leaf);
       await load(sessionId);
     } catch (e) {
-      setFailure(e instanceof Error ? e.message : String(e));
+      refusedMessage(e);
     }
   };
 
@@ -1103,7 +1110,7 @@ export function Chat(props: ChatProps) {
                       kind: 'notice',
                       id: 'refused',
                       tone: 'bad',
-                      text: `The message was refused: ${failure}`,
+                      text: failure,
                     }}
                   />
                 )}
@@ -1145,7 +1152,7 @@ export function Chat(props: ChatProps) {
                       </button>
                     </div>
                   )}
-                  <div className="hs-compose-box">
+                  <div ref={composeBoxRef} className="hs-compose-box">
                     <ChatComposer
                       ref={composer}
                       key={sessionId ?? `new:${props.app}`}
@@ -1170,6 +1177,7 @@ export function Chat(props: ChatProps) {
                       version={version}
                       dock={props.dock}
                       leading={props.composerLeading}
+                      {...(props.levelRefused && { levelRefused: props.levelRefused })}
                       send={send}
                       interrupt={interrupt}
                       viewWork={viewWork}

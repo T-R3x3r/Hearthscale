@@ -1,9 +1,10 @@
 /**
  * Installing a theme from the Marketplace: the asset checked against the
  * catalogue's hash and the theme lint, unpacked into a staging folder and
- * renamed into `<shared>/themes/<id>`. A copy already there is renamed
- * aside first and deleted only once the new one stands. Nothing here
- * touches what is worn.
+ * renamed into `<shared>/themes/<id>` with the Marketplace's mark. A
+ * copy the Marketplace put there is renamed aside first and deleted only
+ * once the new one stands; a folder of the person's own is never replaced.
+ * Nothing here touches what is worn.
  */
 import { createHash } from 'node:crypto';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
@@ -17,6 +18,7 @@ import {
   parseThemeManifest,
   type MarketThemeEntry,
 } from '@hearthscale/contract';
+import { MARKET_MARK } from '../shared/theme.ts';
 
 /** What the store hands over: the catalogue's theme entry, in the fields
  *  the install reads. */
@@ -55,6 +57,12 @@ async function download(entry: ThemeInstall): Promise<Uint8Array> {
 }
 
 export async function installTheme(themesDir: string, entry: ThemeInstall): Promise<void> {
+  const target = join(themesDir, entry.id);
+  if (existsSync(target) && !existsSync(join(target, MARKET_MARK))) {
+    throw new Error(
+      `A theme of your own uses the folder ${entry.id}. Rename it to install this one.`,
+    );
+  }
   const bytes = await download(entry);
   const files = unzipSync(bytes, { filter: archiveFilter() });
   for (const name of Object.keys(files)) if (name.endsWith('/')) delete files[name];
@@ -73,7 +81,6 @@ export async function installTheme(themesDir: string, entry: ThemeInstall): Prom
   const staging = join(dirname(themesDir), '.theme-staging');
   const unpacked = join(staging, `${entry.id}-${entry.version}`);
   const aside = join(staging, `${entry.id}.old`);
-  const target = join(themesDir, entry.id);
   await rm(unpacked, { recursive: true, force: true });
   await mkdir(unpacked, { recursive: true });
   try {
@@ -82,6 +89,7 @@ export async function installTheme(themesDir: string, entry: ThemeInstall): Prom
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, content);
     }
+    await writeFile(join(unpacked, MARKET_MARK), '{}\n');
     if (existsSync(target)) await rename(target, aside);
     try {
       await rename(unpacked, target);

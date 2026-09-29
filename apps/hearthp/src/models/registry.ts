@@ -484,6 +484,13 @@ export class ModelRegistry {
     return null;
   }
 
+  /** Clears every card one app runs on, when what it left goes. */
+  async forgetApp(app: string): Promise<void> {
+    for (const kind of Object.keys(this.file.apps[app] ?? {}) as ModelKind[]) {
+      await this.setAppCard(app, kind, null);
+    }
+  }
+
   /** Writes the card one app runs a kind on, or clears it. */
   async setAppCard(app: string, kind: ModelKind, cardId: string | null): Promise<string | null> {
     const held = this.file.apps[app] ?? {};

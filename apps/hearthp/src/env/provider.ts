@@ -49,17 +49,22 @@ export interface RunInEnvironment {
   wallMs: number;
   signal: AbortSignal;
   onOutput?: (output: string) => void;
-  /** What the person allowed the program's scope beyond the app's own
-   *  folders: paths to write, folders to create entries in and hosts to
-   *  reach, and the owner the folders are given by (its conversation, or
-   *  the app outside one). */
+  /** What the program's scope reaches beyond the app's own folders:
+   *  paths to write, folders to create entries in and hosts to reach, and
+   *  the owner the folders are given by (its conversation, or the app
+   *  outside one). */
   allowed: { write: string[]; create: string[]; hosts: string[]; owner: string };
+  /** Whether the program reaches every address now, which its level
+   *  decides at each request. */
+  everyHost(): boolean;
 }
 
-/** A sandboxed run's outcome, with what its fence kept it from. */
+/** A sandboxed run's outcome, with what its fence kept it from: paths
+ *  and hosts a yes may open, and the platform's own port, which nothing
+ *  opens. */
 export interface RunResult {
   outcome: RunOutcome;
-  violations: { paths: string[]; hosts: string[] };
+  violations: { paths: string[]; hosts: string[]; platform: string[] };
 }
 
 export interface Environment {

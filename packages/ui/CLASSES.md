@@ -161,12 +161,13 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-inline-chip`, `hs-inline-chip-mark`                                                              | a file, a folder or a skill in the editor or a sent prompt (`data-kind` is `file`, `folder` or `skill`), its mark     |
 | `hs-composer-shelf`, `hs-shelf-tiles`, `hs-shelf-tile`, `hs-shelf-tile-open`, `hs-shelf-remove`      | what rides the next prompt; its pictures, one tile, the tile's opener, a remove button                                |
 | `hs-shelf-file`, `hs-shelf-file-name`, `hs-shelf-file-size`                                          | another file on the shelf, its name, its size                                                                         |
-| `hs-shelf-chips`, `hs-shelf-chip`, `hs-shelf-chip-note`, `hs-shelf-refused`                          | the chips (`data-kind` is `folder`, `comment` or `terminal`), the "read only" note, a file refused in words           |
+| `hs-shelf-chips`, `hs-shelf-chip`, `hs-shelf-chip-note`                                              | the chips (`data-kind` is `folder`, `comment` or `terminal`), the "read only" note                                    |
+| `hs-shelf-refused`                                                                                   | a file the composer could not attach, or a level change the platform refused, in words                                |
 | `hs-ring`, `hs-ring-panel`, `hs-ring-title`, `hs-ring-share`, `hs-ring-note`                         | the context ring, its popover, the popover's title, the share used, its sentence                                      |
 | `hs-ring-actions`, `hs-ring-answer`, `hs-ring-details-toggle`, `hs-ring-details`                     | Compact and the daemon's answer; the Details disclosure and what it holds                                             |
 | `hs-ring-fact`, `hs-ring-layer`, `hs-ring-layer-line`, `hs-ring-cost`, `hs-ring-text`                | a fact of the prompt; one layer, its line (`data-static` for a tool's), its cost, its text                            |
 | `hs-ask`, `hs-ask-head`, `hs-ask-mark`, `hs-ask-title`, `hs-ask-app`, `hs-ask-count`                 | a request (`data-placement` is `docked` or `floating`), its head, mark, title, app, and "1 of 3"                      |
-| `hs-ask-body`, `hs-ask-note`, `hs-ask-data`, `hs-ask-command`                                        | its sentence, a warning under it, a path or a code in it, the command it would run                                    |
+| `hs-ask-body`, `hs-ask-note`, `hs-ask-data`, `hs-ask-command`                                        | its sentence, a warning under it, a path or a code in it, the command it would run or a tool call's arguments         |
 | `hs-ask-tools`, `hs-ask-tool`, `hs-ask-tool-name`, `hs-ask-tool-text`                                | a connector's tools, one tool, its name, its description                                                              |
 | `hs-ask-actions`, `hs-ask-keys`, `hs-ask-options`, `hs-ask-option`                                   | the request's buttons and the keys that answer it; a question's options, one option                                   |
 | `hs-chat-destination`                                                                                | the project the first message of an opening screen goes into                                                          |
@@ -309,8 +310,7 @@ named shell presentation hooks. They follow these component families:
 | Overlays            | `hs-menu-*`, `hs-submenu-*`, `hs-confirm-*`, `hs-sheet-*`, `hs-tooltip*`                                                                |
 
 Selection uses `data-sel="true"`; settings buttons expose `data-strong` and
-`data-danger`, menu items expose `data-disabled`, selects expose `data-open`,
-and a toggle row that is not built yet exposes `data-soon`.
+`data-danger`, menu items expose `data-disabled`, and selects expose `data-open`.
 `hs-floating-tip` is a help tip placed beside its mark, `hs-range-value` the
 value beside a slider, `hs-size-step` a step of a size stepper,
 `hs-row-anchor` a row that positions a mark over its corner, and
@@ -409,6 +409,15 @@ the controls below a 470px card width without changing other settings layouts.
   offered in the window.
 - `.hs-tab-dot` — the mark on a panel tab an agent drives.
 - `.hs-panel-favicon` — a browser tab's page icon in the tab strip.
+- `.hs-browser-pages` — the layer over the inner window that holds one page per browser
+  tab, above the panel and under the window's toolbar; `.hs-browser-page` is one tab's
+  page in it, and `data-placed` is `true` while it lies over its tab's
+  `.hs-browser-page-slot`, the place a browser tab keeps for it in the panel, which also
+  holds its stop in the Tab order and hands the focus to the page. A page not placed is
+  unseen. Every popover or tip of the panel that can lie over a page is drawn in the
+  popup root (`MenuSurface`, `useFloatingTips`).
+- `.hs-panel-edge` — a box of the panel's width over the page layer that holds the
+  panel's resize grip, `.hs-panel-resize`.
 - `.hs-settings-plate` — the 52px plate beside an app's name on its settings page.
 - `.hs-connector-unattached` — the words on a connector's row while no app has it attached.
 - `.hs-skill-text` — a skill's own text on its settings page.
@@ -449,4 +458,8 @@ Removed or renamed classes, with what replaces them:
 | `hs-model-label`                                                                          | `hs-model-trigger-name`                                                            |
 | `hs-provider-field`                                                                       | `hs-input`                                                                         |
 | `hs-colourway-name-input`                                                                 | `hs-input`                                                                         |
+| `data-soon` on `hs-toggle-row`                                                            | nothing                                                                            |
+| `hs-market-lightbox`, `hs-market-lightbox-arrow`, `-close`, `-count`                      | `hs-lightbox` and its parts                                                        |
 | `hs-pulse`, `hs-menu-section-sub`                                                         | nothing                                                                            |
+| `hs-browser-webview`                                                                      | `hs-browser-page-slot` in the tab, `hs-browser-page` in `hs-browser-pages`         |
+| `hs-browser-menu-popover`, `hs-browser-site-popover`                                      | `hs-menu-position` (`MenuSurface`)                                                 |

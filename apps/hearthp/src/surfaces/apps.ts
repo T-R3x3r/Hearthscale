@@ -1,14 +1,18 @@
 /**
  * The app routes: the catalogue and one record; the enable, disable,
  * revoke and remove acts; the leftovers; the dev-link with its card; an
- * app's environment; the realm's private call into its own backend and
- * its key-value store; and the realm token a window mints for a guest.
+ * app's environment; the services it is signed in to, a sign-out, and a
+ * window's half of a sign-in; the realm's private call into its own
+ * backend and its key-value store; and the realm token a window mints for
+ * a guest.
  */
 import { Hono } from 'hono';
 import type { AppEnvironment, PrincipalRef, RealmTokenRequest } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import { storeGet, storeSet } from '../apps/channel.ts';
 import type { HostSupervisor } from '../apps/hosts.ts';
+import type { AppLogins } from '../apps/logins.ts';
+import type { ModelRegistry } from '../models/registry.ts';
 import type { AuthorityLog } from '../authority/log.ts';
 import { Refusal, ownApp, refusing, scoped, type Variables } from '../authority/principals.ts';
 import type { Attachments } from '../authority/tokens.ts';
@@ -19,6 +23,8 @@ import type { Dispatcher } from '../harness/dispatch.ts';
 export interface AppRoutesOptions {
   apps: AppCatalogue;
   hosts: HostSupervisor;
+  logins: AppLogins;
+  models: ModelRegistry;
   provider: EnvironmentProvider;
   asks: Asks;
   attachments: Attachments;
@@ -49,11 +55,42 @@ export function appRoutes(options: AppRoutesOptions): Hono<{ Variables: Variable
 
   app.get('/leftover', scoped('surface'), async (c) => c.json(await apps.leftovers()));
 
-  app.delete('/leftover/:id', scoped('surface'), async (c) => {
-    await refusing('refused', () =>
-      apps.removeLeftover(c.req.param('id'), c.get('caller').principal),
+  /** The window's half of an app's sign-in, once the person pressed Sign
+   *  in on its card: the window's loopback address in, the address its
+   *  browser opens out; then what the browser brought back. */
+  app.post('/login/:loginId/start', scoped('surface'), async (c) => {
+    const { redirectUri } = (await c.req.json().catch(() => ({}))) as { redirectUri?: unknown };
+    if (typeof redirectUri !== 'string') throw new Refusal('invalid', 'redirectUri is required');
+    const authorizationUrl = await options.logins.start(
+      c.req.param('loginId'),
+      redirectUri,
+      c.get('caller').principal,
     );
-    return c.json({ removed: true });
+    return c.json({ authorizationUrl });
+  });
+
+  app.post('/login/:loginId/callback', scoped('surface'), async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const field = (name: string) =>
+      typeof body[name] === 'string' ? { [name]: body[name] as string } : {};
+    await options.logins.finish(c.req.param('loginId'), {
+      ...field('code'),
+      ...field('state'),
+      ...field('iss'),
+      ...field('error'),
+    });
+    return c.json({ signedIn: true });
+  });
+
+  /** An absent app's sign-ins end at their services before the rest of
+   *  what it left goes, its model choices with it; an installed app keeps
+   *  them, and the catalogue refuses its removal here. */
+  app.delete('/leftover/:id', scoped('surface'), async (c) => {
+    const id = c.req.param('id');
+    const unrevoked = apps.record(id) ? null : await options.logins.forgetAll(id);
+    await refusing('refused', () => apps.removeLeftover(id, c.get('caller').principal));
+    await options.models.forgetApp(id);
+    return c.json({ removed: true, ...(unrevoked && { unrevoked }) });
   });
 
   // A dev-link is a person's act from the CLI: the first link of a path
@@ -97,6 +134,25 @@ export function appRoutes(options: AppRoutesOptions): Hono<{ Variables: Variable
       ...(running && { host: { pid: running.pid, since: running.since } }),
     };
     return c.json(answer);
+  });
+
+  app.get('/:id/logins', scoped('surface'), (c) => {
+    const id = c.req.param('id');
+    recordOr404(id);
+    return c.json(options.logins.list(id));
+  });
+
+  app.post('/:id/logout', scoped('surface'), async (c) => {
+    const id = c.req.param('id');
+    const record = recordOr404(id);
+    const { issuer } = (await c.req.json().catch(() => ({}))) as { issuer?: unknown };
+    if (typeof issuer !== 'string') throw new Refusal('invalid', 'issuer is required');
+    const unrevoked = await options.logins.logout(
+      { app: id, name: record.manifest.name, hosts: hosts.networkOf(id) },
+      issuer,
+      c.get('caller').principal,
+    );
+    return c.json({ loggedOut: true, ...(unrevoked && { unrevoked }) });
   });
 
   app.post('/:id/enable', scoped('surface'), async (c) => {
@@ -182,21 +238,19 @@ export function appRoutes(options: AppRoutesOptions): Hono<{ Variables: Variable
   return app;
 }
 
-/** `POST /tokens`: a realm token bound to the calling attachment, for the
- *  guest instance the window names. The app must be runnable, and the
- *  host it belongs to stays up while the token lives. */
+/** `POST /tokens`: a realm token for one app, bound to the calling
+ *  attachment. The app must be runnable, and the host it belongs to stays
+ *  up while the token lives. */
 export function tokenRoutes(options: AppRoutesOptions): Hono<{ Variables: Variables }> {
   const app = new Hono<{ Variables: Variables }>();
   app.use('*', scoped('surface'));
   app.post('/', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as Partial<RealmTokenRequest>;
     if (typeof body.app !== 'string' || !body.app) throw new Refusal('invalid', 'app is required');
-    if (typeof body.instance !== 'string' || !body.instance)
-      throw new Refusal('invalid', 'instance is required');
     const refused = options.apps.runnable(body.app);
     if (refused) throw new Refusal('refused', refused);
     const caller = c.get('caller');
-    const realm = options.attachments.mintRealm(caller.attachment.id, body.app, body.instance);
+    const realm = options.attachments.mintRealm(caller.attachment.id, body.app);
     if (!realm) throw new Refusal('unauthorized', 'the attachment has ended');
     options.hosts.hold(body.app, realm.token);
     await options.authority.append(caller.principal, {

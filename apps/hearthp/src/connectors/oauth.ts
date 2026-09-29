@@ -4,44 +4,52 @@
  * identity, PKCE and the redemption, so the verifier never leaves it.
  * One single-use login binds the redirect, the state, the verifier and
  * the initiating principal together; a card names the connector, the
- * issuer and the port before any address is issued. A server that
+ * issuer and the sign-in page before any address is issued. A server that
  * offers the device authorization grant takes it instead: the card shows
- * the code and the address, and the daemon polls for the token. Tokens
- * live in the platform keychain under `connector:<id>/oauth` and are
- * refreshed at half their lifetime whenever the daemon runs.
+ * the code and the address, and the daemon polls for the token until it
+ * lands, the code expires, the person turns the card down, or the
+ * connector signs out or is removed. Tokens live in the platform keychain
+ * under `connector:<id>/oauth` and are refreshed at half their lifetime
+ * whenever the daemon runs; a sign-out revokes them where the issuer's
+ * metadata names a revocation endpoint, and forgets them either way.
  */
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
-import { Agent } from 'undici';
-import {
-  isLoopbackUrl,
-  type ConnectorConfig,
-  type ConnectorLogin,
-  type PrincipalRef,
-} from '@hearthscale/contract';
+import { Agent, fetch, type RequestInit, type Response } from 'undici';
+import type { ConnectorConfig, ConnectorLogin, PrincipalRef } from '@hearthscale/contract';
 import type { KeychainStore } from '../boot/secrets.ts';
 import type { LocalLog } from '../boot/log.ts';
 import type { Asks } from '../consent/asks.ts';
+import {
+  authorizationUrl,
+  callbackCode,
+  deviceCode,
+  deviceGrant,
+  freshTokens,
+  issuerMetadata,
+  jsonAt,
+  KeptGrants,
+  LOGIN_TTL_MS,
+  loopbackRedirect,
+  pkce,
+  refusedWords,
+  registerClient,
+  tokenRequest,
+  withinLimit,
+  type DeviceCode,
+  type Grant,
+  type KeptGrant,
+  type OAuthFetch,
+} from '../env/oauth.ts';
+import { bare, isPrivateAddress } from '../env/hosts.ts';
 
-const LOGIN_TTL_MS = 10 * 60_000;
 const REFRESH_SWEEP_MS = 5 * 60_000;
-/** How often the device grant is polled when the server names no interval. */
-const DEVICE_POLL_MS = 5_000;
 
-export function tokenAccount(connectorId: string): string {
-  return `connector:${connectorId}/oauth`;
-}
+const tokenAccount = (connectorId: string) => `connector:${connectorId}/oauth`;
 
-interface StoredTokens {
-  accessToken: string;
-  refreshToken?: string;
-  /** Epoch ms; `expiresInMs` absent when the server named no lifetime. */
-  issuedAt: number;
-  expiresInMs?: number;
+interface StoredTokens extends KeptGrant {
   issuer: string;
-  tokenEndpoint: string;
-  clientId: string;
   /** The RFC 8707 resource the token was minted for. */
   resource: string;
   /** The scope the authorization request carried; absent when it carried
@@ -54,6 +62,7 @@ interface OpenLogin {
   connector: string;
   issuer: string;
   tokenEndpoint: string;
+  revocationEndpoint?: string;
   clientId: string;
   verifier: string;
   state: string;
@@ -61,6 +70,9 @@ interface OpenLogin {
   resource: string;
   scope?: string;
   principal: PrincipalRef;
+  /** The connector is on this computer or the local network, so its
+   *  sign-in may reach addresses there. */
+  local: boolean;
   timer: NodeJS.Timeout;
 }
 
@@ -78,34 +90,22 @@ interface OAuthRelayOptions {
 
 export class OAuthRelay {
   private readonly logins = new Map<string, OpenLogin>();
+  private readonly grants: KeptGrants<StoredTokens>;
+  /** The sign-in each connector waits on, from its discovery to its
+   *  loopback card or to the end of its device poll; a new sign-in, a
+   *  sign-out or a removal stops it. */
+  private readonly waits = new Map<string, AbortController>();
 
-  constructor(private readonly options: OAuthRelayOptions) {}
+  constructor(private readonly options: OAuthRelayOptions) {
+    this.grants = new KeptGrants<StoredTokens>(options.secrets);
+  }
 
   /** The current access token, refreshed past half-life. `null` means no
    *  login has landed, or the refresh needs the person again. */
-  async accessToken(connectorId: string): Promise<string | null> {
-    const tokens = this.stored(connectorId);
-    if (!tokens) return null;
-    if (
-      tokens.refreshToken &&
-      tokens.expiresInMs !== undefined &&
-      Date.now() > tokens.issuedAt + tokens.expiresInMs / 2
-    ) {
-      const refreshed = await this.refresh(connectorId, tokens).catch(() => null);
-      if (refreshed) return refreshed.accessToken;
-      if (Date.now() > tokens.issuedAt + tokens.expiresInMs) return null;
-    }
-    return tokens.accessToken;
-  }
-
-  private stored(connectorId: string): StoredTokens | null {
-    const raw = this.options.secrets.get(tokenAccount(connectorId));
-    if (!raw) return null;
-    try {
-      return JSON.parse(raw) as StoredTokens;
-    } catch {
-      return null;
-    }
+  accessToken(config: ConnectorConfig): Promise<string | null> {
+    return this.grants.token(tokenAccount(config.id), viaConnector(config), (message) =>
+      this.note(config.id, message),
+    );
   }
 
   /** Drops a stored token that was issued for a scope other than the one
@@ -114,59 +114,50 @@ export class OAuthRelay {
    *  holds. */
   async dropTokenForOtherScope(connectorId: string, scope: string | undefined): Promise<void> {
     if (scope === undefined) return;
-    const tokens = this.stored(connectorId);
+    const tokens = this.grants.get(tokenAccount(connectorId));
     if (!tokens || tokens.scope === scope) return;
-    this.options.secrets.delete(tokenAccount(connectorId));
+    this.grants.forget(tokenAccount(connectorId));
     await this.note(
       connectorId,
       `the stored token was issued for the scope ${tokens.scope ?? '(none)'} and the connector carries ${scope}; the token was dropped`,
     );
   }
 
-  forget(connectorId: string): void {
-    this.options.secrets.delete(tokenAccount(connectorId));
+  /** Stops the connector's sign-ins, the ones that wait for the browser
+   *  included, and forgets its tokens, revoked at the server where its
+   *  issuer names a revocation endpoint; the answer is the words when the
+   *  server may still hold the access. */
+  logout(config: ConnectorConfig): Promise<string | null> {
+    this.waits.get(config.id)?.abort();
+    this.waits.delete(config.id);
+    for (const [id, login] of this.logins) {
+      if (login.connector !== config.id) continue;
+      clearTimeout(login.timer);
+      this.logins.delete(id);
+    }
+    return this.grants.logout(tokenAccount(config.id), viaConnector(config), config.name);
+  }
+
+  /** The wait of a new sign-in of the connector, which stops the one
+   *  before it. */
+  private nextWait(connectorId: string): AbortController {
+    this.waits.get(connectorId)?.abort();
+    const wait = new AbortController();
+    this.waits.set(connectorId, wait);
+    return wait;
+  }
+
+  private release(connectorId: string, wait: AbortController): void {
+    if (this.waits.get(connectorId) === wait) this.waits.delete(connectorId);
   }
 
   /** One sweep over the given connectors on an interval, so refreshes
    *  happen while the daemon is up. */
-  startSweep(ids: () => string[]): void {
+  startSweep(configs: () => ConnectorConfig[]): void {
     const timer = setInterval(() => {
-      for (const id of ids()) void this.accessToken(id);
+      for (const config of configs()) void this.accessToken(config);
     }, REFRESH_SWEEP_MS);
     timer.unref();
-  }
-
-  private async refresh(connectorId: string, tokens: StoredTokens): Promise<StoredTokens | null> {
-    const body = new URLSearchParams({
-      grant_type: 'refresh_token',
-      refresh_token: tokens.refreshToken!,
-      client_id: tokens.clientId,
-      resource: tokens.resource,
-    });
-    const res = await safeFetch(tokens.tokenEndpoint, isLoopbackUrl(tokens.tokenEndpoint), {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: body.toString(),
-    });
-    if (!res.ok) return null;
-    const grant = (await res.json()) as {
-      access_token?: string;
-      refresh_token?: string;
-      expires_in?: number;
-    };
-    if (!grant.access_token) return null;
-    const refreshToken = grant.refresh_token ?? tokens.refreshToken;
-    const expiresInMs =
-      grant.expires_in !== undefined ? grant.expires_in * 1000 : tokens.expiresInMs;
-    const next: StoredTokens = {
-      ...tokens,
-      accessToken: grant.access_token,
-      issuedAt: Date.now(),
-      ...(refreshToken !== undefined && { refreshToken }),
-      ...(expiresInMs !== undefined && { expiresInMs }),
-    };
-    this.options.secrets.set(tokenAccount(connectorId), JSON.stringify(next));
-    return next;
   }
 
   private note(connectorId: string, message: string): Promise<void> {
@@ -199,7 +190,8 @@ export class OAuthRelay {
    * Starts one login: discovery, the grant choice, a client identity,
    * the card, and the address or the code. Throws
    * `needs_client_registration` when a server that offers registration
-   * issues no client, and `consent.refused` when the card is refused.
+   * issues no client, and `consent.refused` when the card is refused or
+   * a sign-out, a removal or a new sign-in closes it.
    */
   async startLogin(
     config: ConnectorConfig,
@@ -207,246 +199,198 @@ export class OAuthRelay {
     principal: PrincipalRef,
   ): Promise<ConnectorLogin> {
     if (config.transport.kind !== 'http') throw new Error('only an http connector signs in');
-    // A connector the person pointed at their own machine may keep its
-    // issuer there too; a remote connector's metadata must not steer the
-    // daemon into a private range.
-    const allowLoopback = isLoopbackUrl(config.transport.url);
-    const meta = await discover(config.transport.url, allowLoopback);
-    await this.note(
-      config.id,
-      `discovery for ${config.transport.url}: resource ${meta.resource}, authorization server ${meta.issuer}`,
-    );
-    const grant = await this.chooseGrant(config.id, meta);
-    const scope = config.scope ?? meta.scope;
-    let clientId = config.clientId ?? null;
-    if (!clientId) {
-      if (!meta.registrationEndpoint) {
-        throw new Error(`${meta.issuer} issues no client identity and none is configured`);
+    const wait = this.nextWait(config.id);
+    try {
+      const local = await isLocal(config);
+      const fetch = via(local);
+      const meta = await discover(config.transport.url, local);
+      await this.note(
+        config.id,
+        `discovery for ${config.transport.url}: resource ${meta.resource}, authorization server ${meta.issuer}`,
+      );
+      const grant = await this.chooseGrant(config.id, meta);
+      const scope = config.scope ?? meta.scope;
+      let clientId = config.clientId ?? null;
+      if (!clientId) {
+        if (!meta.registrationEndpoint) {
+          throw new Error(`${meta.issuer} issues no client identity and none is configured`);
+        }
+        clientId = await registerClient(fetch, meta.registrationEndpoint, {
+          name: 'Hearthscale',
+          redirectUri,
+          grant,
+        });
+        if (!clientId) throw new Error('needs_client_registration');
       }
-      clientId = await registerClient(meta.registrationEndpoint, redirectUri, grant, allowLoopback);
-      if (!clientId) throw new Error('needs_client_registration');
-    }
-    if (grant === 'device') {
-      return this.startDevice(config, meta, clientId, scope, principal, allowLoopback);
-    }
-    if (!redirectUri) throw new Error('the loopback grant needs a redirect address');
-    const redirect = new URL(redirectUri);
-    if (
-      redirect.protocol !== 'http:' ||
-      (redirect.hostname !== '127.0.0.1' && redirect.hostname !== 'localhost')
-    ) {
-      throw new Error('the redirect must be http://127.0.0.1:<port> or http://localhost:<port>');
-    }
-    const answer = await this.options.asks.askOutside({
-      kind: 'connector.login',
-      principal,
-      chain: [principal],
-      facts: { connector: config.id, issuer: meta.issuer, port: Number(redirect.port || 80) },
-      options: [{ id: 'yes', label: 'Sign in' }],
-    });
-    if (!answer.allow) throw new Error('consent.refused');
-
-    const verifier = randomBytes(32).toString('base64url');
-    const challenge = createHash('sha256').update(verifier).digest('base64url');
-    const state = randomBytes(16).toString('base64url');
-    const loginId = randomUUID();
-    const url = new URL(meta.authorizationEndpoint);
-    url.searchParams.set('response_type', 'code');
-    url.searchParams.set('client_id', clientId);
-    url.searchParams.set('redirect_uri', redirectUri);
-    url.searchParams.set('code_challenge', challenge);
-    url.searchParams.set('code_challenge_method', 'S256');
-    url.searchParams.set('state', state);
-    url.searchParams.set('resource', meta.resource);
-    if (scope) url.searchParams.set('scope', scope);
-    const timer = setTimeout(() => this.logins.delete(loginId), LOGIN_TTL_MS);
-    timer.unref();
-    this.logins.set(loginId, {
-      id: loginId,
-      connector: config.id,
-      issuer: meta.issuer,
-      tokenEndpoint: meta.tokenEndpoint,
-      clientId,
-      verifier,
-      state,
-      redirectUri,
-      resource: meta.resource,
-      ...(scope && { scope }),
-      principal,
-      timer,
-    });
-    return { kind: 'loopback', loginId, authorizationUrl: url.toString() };
-  }
-
-  /** The device authorization grant: the server hands out a code, the
-   *  card shows it with the address, and the daemon polls the token
-   *  endpoint until the person has approved it there. */
-  private async startDevice(
-    config: ConnectorConfig,
-    meta: Discovery,
-    clientId: string,
-    scope: string | undefined,
-    principal: PrincipalRef,
-    allowLoopback: boolean,
-  ): Promise<ConnectorLogin> {
-    const body = new URLSearchParams({ client_id: clientId, resource: meta.resource });
-    if (scope) body.set('scope', scope);
-    const res = await safeFetch(meta.deviceAuthorizationEndpoint!, allowLoopback, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: body.toString(),
-    });
-    if (!res.ok) throw new Error(`the device authorization endpoint answered ${res.status}`);
-    const device = (await res.json()) as {
-      device_code?: string;
-      user_code?: string;
-      verification_uri?: string;
-      verification_uri_complete?: string;
-      interval?: number;
-      expires_in?: number;
-    };
-    if (!device.device_code || !device.user_code || !device.verification_uri) {
-      throw new Error('the device authorization endpoint answered without a code');
-    }
-    const verificationUri = device.verification_uri_complete ?? device.verification_uri;
-    const deadline = Date.now() + (device.expires_in ?? 600) * 1000;
-    const interval = device.interval !== undefined ? device.interval * 1000 : DEVICE_POLL_MS;
-    // The card carries the code; the person approves it in a browser of
-    // their own, and the poll below lands the token.
-    void this.options.asks
-      .askOutside({
+      if (grant === 'device') {
+        return await this.startDevice(config, meta, clientId, scope, principal, local, wait);
+      }
+      if (!redirectUri) throw new Error('the loopback grant needs a redirect address');
+      loopbackRedirect(redirectUri);
+      const answer = await this.options.asks.askOutside({
         kind: 'connector.login',
         principal,
         chain: [principal],
         facts: {
           connector: config.id,
           issuer: meta.issuer,
-          userCode: device.user_code,
-          verificationUri,
+          authorizationEndpoint: meta.authorizationEndpoint,
         },
-        options: [{ id: 'yes', label: 'Done' }],
-      })
-      .catch(() => {});
-    void this.pollDevice(
-      config.id,
-      meta,
-      clientId,
-      device.device_code,
-      scope,
-      interval,
-      deadline,
-      principal,
-    );
-    return { kind: 'device', userCode: device.user_code, verificationUri };
+        options: [{ id: 'yes', label: 'Sign in' }],
+        signal: wait.signal,
+      });
+      this.release(config.id, wait);
+      if (!answer.allow) throw new Error('consent.refused');
+
+      const { verifier, challenge, state } = pkce();
+      const loginId = randomUUID();
+      const url = authorizationUrl(meta.authorizationEndpoint, {
+        clientId,
+        redirectUri,
+        challenge,
+        state,
+        resource: meta.resource,
+        ...(scope && { scope }),
+      });
+      const timer = setTimeout(() => this.logins.delete(loginId), LOGIN_TTL_MS);
+      timer.unref();
+      this.logins.set(loginId, {
+        id: loginId,
+        connector: config.id,
+        issuer: meta.issuer,
+        tokenEndpoint: meta.tokenEndpoint,
+        ...(meta.revocationEndpoint && { revocationEndpoint: meta.revocationEndpoint }),
+        clientId,
+        verifier,
+        state,
+        redirectUri,
+        resource: meta.resource,
+        ...(scope && { scope }),
+        principal,
+        local,
+        timer,
+      });
+      return { kind: 'loopback', loginId, authorizationUrl: url };
+    } catch (e) {
+      this.release(config.id, wait);
+      throw e;
+    }
   }
 
-  private async pollDevice(
+  /** The device authorization grant: the server hands out a code, the
+   *  card shows it with the address, and the daemon polls the token
+   *  endpoint until the person has approved it there. The address the
+   *  person opens follows the connector's reach, as every sign-in address
+   *  does. */
+  private async startDevice(
+    config: ConnectorConfig,
+    meta: Discovery,
+    clientId: string,
+    scope: string | undefined,
+    principal: PrincipalRef,
+    local: boolean,
+    poll: AbortController,
+  ): Promise<ConnectorLogin> {
+    const fetch = via(local);
+    const code = await deviceCode(fetch, meta.deviceAuthorizationEndpoint!, {
+      client_id: clientId,
+      resource: meta.resource,
+      scope,
+    });
+    await checkedAddress(new URL(code.verificationUri), local);
+    void this.landDevice(config.id, meta, clientId, code, scope, principal, fetch, poll);
+    return { kind: 'device', userCode: code.userCode, verificationUri: code.verificationUri };
+  }
+
+  /** The card carries the code until the grant lands, the code expires,
+   *  the person turns the card down, or the connector signs out or is
+   *  removed; the person approves the code in a browser of their own. */
+  private async landDevice(
     connectorId: string,
     meta: Discovery,
     clientId: string,
-    deviceCode: string,
+    code: DeviceCode,
     scope: string | undefined,
-    intervalMs: number,
-    deadline: number,
     principal: PrincipalRef,
+    fetch: OAuthFetch,
+    poll: AbortController,
   ): Promise<void> {
-    let wait = intervalMs;
-    while (Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, wait));
-      const body = new URLSearchParams({
-        grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
-        device_code: deviceCode,
-        client_id: clientId,
-        resource: meta.resource,
-      });
-      const res = await safeFetch(meta.tokenEndpoint, isLoopbackUrl(meta.tokenEndpoint), {
-        method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded' },
-        body: body.toString(),
-      }).catch(() => null);
-      if (!res) continue;
-      const grant = (await res.json().catch(() => ({}))) as {
-        access_token?: string;
-        refresh_token?: string;
-        expires_in?: number;
-        error?: string;
-      };
-      if (res.ok && grant.access_token) {
-        this.options.secrets.set(
-          tokenAccount(connectorId),
-          JSON.stringify({
-            accessToken: grant.access_token,
-            ...(grant.refresh_token && { refreshToken: grant.refresh_token }),
-            issuedAt: Date.now(),
-            ...(grant.expires_in !== undefined && { expiresInMs: grant.expires_in * 1000 }),
+    const polled = await deviceGrant(
+      fetch,
+      meta.tokenEndpoint,
+      code,
+      { client_id: clientId, resource: meta.resource },
+      (until) =>
+        this.options.asks.askOutside({
+          kind: 'connector.login',
+          principal,
+          chain: [principal],
+          facts: {
+            connector: connectorId,
             issuer: meta.issuer,
-            tokenEndpoint: meta.tokenEndpoint,
-            clientId,
-            resource: meta.resource,
-            ...(scope && { scope }),
-          } satisfies StoredTokens),
-        );
-        await this.note(connectorId, 'the device grant landed');
-        this.options.onAuthorized(connectorId, meta.issuer, principal);
-        return;
-      }
-      if (grant.error === 'slow_down') wait += 5_000;
-      else if (grant.error !== 'authorization_pending') {
-        await this.note(connectorId, `the device grant ended: ${grant.error ?? res.status}`);
-        return;
-      }
+            userCode: code.userCode,
+            verificationUri: code.verificationUri,
+          },
+          options: [{ id: 'yes', label: 'Done' }],
+          deadline: code.deadline,
+          signal: until,
+        }),
+      poll.signal,
+    );
+    this.release(connectorId, poll);
+    if ('ended' in polled) {
+      await this.note(connectorId, polled.ended);
+      return;
     }
-    await this.note(connectorId, 'the device grant expired before the person approved it');
+    this.keep(connectorId, polled.grant, {
+      issuer: meta.issuer,
+      tokenEndpoint: meta.tokenEndpoint,
+      ...(meta.revocationEndpoint && { revocationEndpoint: meta.revocationEndpoint }),
+      clientId,
+      resource: meta.resource,
+      ...(scope && { scope }),
+    });
+    await this.note(connectorId, 'the device grant landed');
+    this.options.onAuthorized(connectorId, meta.issuer, principal);
+  }
+
+  /** Stores a fresh grant with what its refresh needs. */
+  private keep(
+    connectorId: string,
+    grant: Grant,
+    origin: Omit<StoredTokens, 'accessToken' | 'refreshToken' | 'issuedAt' | 'expiresInMs'>,
+  ): void {
+    this.grants.keep(tokenAccount(connectorId), { ...freshTokens(grant), ...origin });
   }
 
   /** The surface posts back what the browser delivered; the daemon
    *  validates and redeems with the verifier that never left it. */
   async finishLogin(
     loginId: string,
-    callback: { code?: string; state?: string; iss?: string },
+    callback: { code?: string; state?: string; iss?: string; error?: string },
   ): Promise<string> {
     const login = this.logins.get(loginId);
     this.logins.delete(loginId);
     if (!login) throw new Error('no such login');
     clearTimeout(login.timer);
-    if (!callback.code || callback.state !== login.state) {
-      throw new Error('the callback state did not match');
-    }
-    if (callback.iss && new URL(callback.iss).origin !== new URL(login.issuer).origin) {
-      throw new Error('the callback issuer did not match');
-    }
-    const body = new URLSearchParams({
+    const code = callbackCode(callback, login);
+    const answer = await tokenRequest(via(login.local), login.tokenEndpoint, {
       grant_type: 'authorization_code',
-      code: callback.code,
+      code,
       redirect_uri: login.redirectUri,
       client_id: login.clientId,
       code_verifier: login.verifier,
       resource: login.resource,
     });
-    const res = await safeFetch(login.tokenEndpoint, isLoopbackUrl(login.tokenEndpoint), {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: body.toString(),
-    });
-    if (!res.ok) throw new Error(`the token endpoint answered ${res.status}`);
-    const grant = (await res.json()) as {
-      access_token?: string;
-      refresh_token?: string;
-      expires_in?: number;
-    };
-    if (!grant.access_token) throw new Error('the token endpoint returned no access token');
-    const tokens: StoredTokens = {
-      accessToken: grant.access_token,
-      ...(grant.refresh_token && { refreshToken: grant.refresh_token }),
-      issuedAt: Date.now(),
-      ...(grant.expires_in !== undefined && { expiresInMs: grant.expires_in * 1000 }),
+    if (!answer.grant) throw new Error(refusedWords(answer));
+    this.keep(login.connector, answer.grant, {
       issuer: login.issuer,
       tokenEndpoint: login.tokenEndpoint,
+      ...(login.revocationEndpoint && { revocationEndpoint: login.revocationEndpoint }),
       clientId: login.clientId,
       resource: login.resource,
       ...(login.scope && { scope: login.scope }),
-    };
-    this.options.secrets.set(tokenAccount(login.connector), JSON.stringify(tokens));
+    });
     this.options.onAuthorized(login.connector, login.issuer, login.principal);
     return login.connector;
   }
@@ -467,6 +411,7 @@ interface Discovery {
   tokenEndpoint: string;
   registrationEndpoint?: string;
   deviceAuthorizationEndpoint?: string;
+  revocationEndpoint?: string;
   /** The token endpoint accepts a client that proves nothing but PKCE. */
   publicClient: boolean;
   /** The scope the challenge named; a resource's `scopes_supported` is
@@ -490,7 +435,7 @@ function parseChallenge(header: string | null): Challenge {
 
 /** The card line a `403 insufficient_scope` earns: the scope the server
  *  asked for is named to the person and never added to a request. */
-export function insufficientScope(response: Response): string | null {
+export function insufficientScope(response: globalThis.Response): string | null {
   if (response.status !== 403) return null;
   const challenge = parseChallenge(response.headers.get('www-authenticate'));
   if (challenge.error !== 'insufficient_scope') return null;
@@ -504,15 +449,19 @@ export function insufficientScope(response: Response): string | null {
  *  document names the resource and its authorization server, and RFC
  *  8414 or OIDC discovery on that server names the endpoints. Every
  *  missing step is a refusal: none of it can be guessed. */
-async function discover(serverUrl: string, allowLoopback: boolean): Promise<Discovery> {
+async function discover(serverUrl: string, local: boolean): Promise<Discovery> {
   const server = new URL(serverUrl);
   const challenge = parseChallenge(
-    (await safeFetch(serverUrl, allowLoopback, { method: 'GET' })).headers.get('www-authenticate'),
+    (
+      await withinLimit(serverUrl, (signal) =>
+        safeFetch(serverUrl, local, { method: 'GET', signal }),
+      )
+    ).headers.get('www-authenticate'),
   );
   const resourceMetadataUrl =
     challenge.resourceMetadata ??
     `${server.origin}/.well-known/oauth-protected-resource${server.pathname === '/' ? '' : server.pathname}`;
-  const prm = (await fetchJson(resourceMetadataUrl, allowLoopback).catch(() => null)) as {
+  const prm = (await jsonAt(via(local), resourceMetadataUrl)) as {
     resource?: string;
     authorization_servers?: string[];
   } | null;
@@ -523,109 +472,88 @@ async function discover(serverUrl: string, allowLoopback: boolean): Promise<Disc
   }
   const issuer = prm.authorization_servers?.[0];
   if (!issuer) throw new Error(`${resourceMetadataUrl} names no authorization server`);
-  const issuerUrl = new URL(issuer);
-  const issuerLoopback = allowLoopback && isLoopbackUrl(issuer);
-  if (!issuerLoopback) await checkedAddress(issuerUrl.hostname, false);
-  const path = issuerUrl.pathname === '/' ? '' : issuerUrl.pathname;
-  const meta =
-    (await fetchJson(
-      `${issuerUrl.origin}/.well-known/oauth-authorization-server${path}`,
-      issuerLoopback,
-    ).catch(() => null)) ??
-    (await fetchJson(
-      `${issuerUrl.origin}${path}/.well-known/openid-configuration`,
-      issuerLoopback,
-    ).catch(() => null));
-  const m = meta as {
-    issuer?: string;
-    authorization_endpoint?: string;
-    token_endpoint?: string;
-    registration_endpoint?: string;
-    device_authorization_endpoint?: string;
-    code_challenge_methods_supported?: string[];
-    token_endpoint_auth_methods_supported?: string[];
-  } | null;
+  const m = await issuerMetadata(via(local), issuer);
   if (!m?.authorization_endpoint || !m.token_endpoint) {
     throw new Error(`no authorization-server metadata was found for ${issuer}`);
+  }
+  if (m.issuer && m.issuer !== issuer) {
+    throw new Error(`the metadata at ${issuer} names the issuer ${m.issuer}`);
   }
   if (!m.code_challenge_methods_supported?.length) {
     throw new Error(
       `${issuer} advertises no code_challenge_methods_supported, and every request Hearthscale sends carries PKCE`,
     );
   }
+  // Every endpoint passes the checks its requests will, before any card.
+  for (const endpoint of [
+    m.authorization_endpoint,
+    m.token_endpoint,
+    m.registration_endpoint,
+    m.device_authorization_endpoint,
+    m.revocation_endpoint,
+  ]) {
+    if (endpoint) await checkedAddress(new URL(endpoint), local);
+  }
   return {
     resource: prm.resource,
-    issuer: m.issuer ?? issuer,
+    issuer,
     authorizationEndpoint: m.authorization_endpoint,
     tokenEndpoint: m.token_endpoint,
     ...(m.registration_endpoint && { registrationEndpoint: m.registration_endpoint }),
     ...(m.device_authorization_endpoint && {
       deviceAuthorizationEndpoint: m.device_authorization_endpoint,
     }),
+    ...(m.revocation_endpoint && { revocationEndpoint: m.revocation_endpoint }),
     publicClient: (m.token_endpoint_auth_methods_supported ?? []).includes('none'),
     ...(challenge.scope && { scope: challenge.scope }),
   };
 }
 
-/** RFC 7591 dynamic registration with a public (PKCE) client. */
-async function registerClient(
-  registrationEndpoint: string,
-  redirectUri: string | null,
-  grant: 'device' | 'loopback',
-  allowLoopback: boolean,
-): Promise<string | null> {
-  const res = await safeFetch(registrationEndpoint, allowLoopback, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      client_name: 'Hearthscale',
-      ...(redirectUri && { redirect_uris: [redirectUri] }),
-      token_endpoint_auth_method: 'none',
-      grant_types:
-        grant === 'device'
-          ? ['urn:ietf:params:oauth:grant-type:device_code', 'refresh_token']
-          : ['authorization_code', 'refresh_token'],
-      ...(grant === 'loopback' && { response_types: ['code'] }),
-    }),
-  }).catch(() => null);
-  if (!res?.ok) return null;
-  const body = (await res.json()) as { client_id?: string };
-  return body.client_id ?? null;
+/** The shared OAuth steps' fetch for a connector: the safe fetch, each
+ *  request within a time limit, with this computer and the local network
+ *  reachable only where the connector is local. */
+function via(local: boolean): OAuthFetch {
+  return (url, init) =>
+    withinLimit(url, async (signal) => {
+      const res = await safeFetch(url, local, { ...init, signal });
+      return { status: res.status, body: await res.text() };
+    });
 }
 
-async function fetchJson(url: string, allowLoopback: boolean): Promise<unknown> {
-  const res = await safeFetch(url, allowLoopback, {});
-  if (!res.ok) throw new Error(`${url} answered ${res.status}`);
-  return res.json();
+/** The fetch of a connector's refresh and revoke, under the reach its
+ *  own address gives when each request is sent. */
+function viaConnector(config: ConnectorConfig): OAuthFetch {
+  return async (url, init) => via(await isLocal(config))(url, init);
 }
 
-/** A fetch that resolves the host itself, refuses private and link-local
- *  ranges at every hop, dials the address it checked, and follows only
- *  https redirects: a 303 turns into a GET without a body as the
- *  standard says, every other redirect keeps the method and the body. */
-export async function safeFetch(
-  url: string,
-  allowLoopback: boolean,
-  init: RequestInit,
-): Promise<Response> {
+/** Whether the connector's server is on this computer or the local
+ *  network. Only then may its sign-in reach addresses there: a remote
+ *  connector's metadata cannot steer a request, the token request
+ *  included, to this computer or into the local network. */
+async function isLocal(config: ConnectorConfig): Promise<boolean> {
+  if (config.transport.kind !== 'http') return false;
+  const addresses = await resolveAll(bare(new URL(config.transport.url).hostname));
+  return addresses.every(isPrivateAddress);
+}
+
+/** A fetch that resolves the host itself and checks every hop, the
+ *  redirects included, as `checkedAddress` does, then dials the address
+ *  it checked: a 303 turns into a GET without a body as the standard
+ *  says, every other redirect keeps the method and the body. */
+export async function safeFetch(url: string, local: boolean, init: RequestInit): Promise<Response> {
   let current = url;
   let request = init;
   for (let hop = 0; hop < 5; hop++) {
-    const target = new URL(current);
-    const address = await checkedAddress(target.hostname, allowLoopback);
+    const address = await checkedAddress(new URL(current), local);
     const res = await fetch(current, {
       ...request,
       redirect: 'manual',
       ...(address && { dispatcher: pinnedDispatcher(address) }),
-    } as unknown as RequestInit);
+    });
     if (res.status >= 300 && res.status < 400) {
       const location = res.headers.get('location');
       if (!location) return res;
-      const next = new URL(location, current);
-      if (next.protocol !== 'https:' && !(allowLoopback && isLoopbackHost(next.hostname))) {
-        throw new Error(`refused: ${current} redirects to ${next.protocol} ${next.hostname}`);
-      }
-      current = next.toString();
+      current = new URL(location, current).toString();
       if (res.status === 303) {
         const { body: _dropped, ...rest } = init;
         request = { ...rest, method: 'GET' };
@@ -638,7 +566,9 @@ export async function safeFetch(
 }
 
 /** An undici dispatcher that connects to the address the check saw, so
- *  a name cannot resolve one way for the check and another for the dial. */
+ *  a name cannot resolve one way for the check and another for the dial.
+ *  Only undici's own fetch drives it: the fetch Node ships runs an older
+ *  undici, whose requests this dispatcher refuses. */
 function pinnedDispatcher(address: string): Agent {
   return new Agent({
     connect: {
@@ -652,15 +582,25 @@ function isLoopbackHost(host: string): boolean {
   return host === 'localhost' || host === '127.0.0.1' || host === '::1';
 }
 
-/** The address a host is dialled at: a loopback name where that is
- *  allowed, else one resolved and checked address. */
-async function checkedAddress(host: string, allowLoopback: boolean): Promise<string | null> {
-  if (allowLoopback && isLoopbackHost(host)) return null;
+/** The address a request to `url` is dialled at, or the refusal: a
+ *  loopback name as it is where `local` allows it, else one resolved and
+ *  checked address. An address on this computer or the local network is
+ *  reached only where `local` allows it, and it alone may take plain
+ *  http; every other request goes over https. */
+async function checkedAddress(url: URL, local: boolean): Promise<string | null> {
+  const host = bare(url.hostname);
+  if (local && isLoopbackHost(host)) return null;
   const addresses = await resolveAll(host);
-  for (const address of addresses) {
-    if (isPrivateAddress(address)) {
-      throw new Error(`refused: ${host} resolves into a private address range (${address})`);
+  if (!local) {
+    for (const address of addresses) {
+      if (isPrivateAddress(address)) {
+        throw new Error(`refused: ${host} resolves into a private address range (${address})`);
+      }
     }
+  }
+  const inside = addresses.every(isPrivateAddress);
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && inside)) {
+    throw new Error(`refused: ${url.href} is not an https address`);
   }
   return addresses[0] ?? null;
 }
@@ -672,29 +612,4 @@ async function resolveAll(host: string): Promise<string[]> {
   const addresses = found.map((a) => a.address);
   if (addresses.length === 0) throw new Error(`${host} did not resolve`);
   return addresses;
-}
-
-function isPrivateAddress(address: string): boolean {
-  const lower = address.toLowerCase();
-  if (lower.startsWith('::ffff:')) return isPrivateAddress(lower.slice('::ffff:'.length));
-  if (lower.includes(':')) {
-    return (
-      lower === '::1' ||
-      lower === '::' ||
-      lower.startsWith('fe80:') ||
-      lower.startsWith('fc') ||
-      lower.startsWith('fd')
-    );
-  }
-  const parts = address.split('.').map(Number);
-  const [a, b] = parts;
-  return (
-    a === 127 ||
-    a === 10 ||
-    a === 0 ||
-    (a === 172 && b! >= 16 && b! <= 31) ||
-    (a === 192 && b === 168) ||
-    (a === 169 && b === 254) ||
-    (a === 100 && b! >= 64 && b! <= 127)
-  );
 }

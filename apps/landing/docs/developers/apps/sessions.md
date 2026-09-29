@@ -14,13 +14,13 @@ for (const s of await ctx.sessions.list()) console.log(s.app, s.title, s.updated
 const { entries } = await ctx.sessions.open(id);
 ```
 
-`ctx.sessions.create({ title, message, agent })` starts one in this app, on a named agent when `agent` is given; `send(id, text)` posts a message; `wait(id)` resolves when the turn ends, with the stop reason, the reply's text and the agent's [result](/docs/developers/apps/agent#result) when it declares one. `ctx.sessions.on('finished', fn)` hears a turn end in a conversation the app started, here or in another app. `on('deleted', fn)` hears every conversation deleted on the computer, of any app.
+`ctx.sessions.create({ title, message, agent })` starts one in this app, on a named agent when `agent` is given; `send(id, text)` posts a message; `wait(id)` resolves when the turn ends, with the stop reason, the reply's text and the agent's [result](/docs/developers/apps/agent#result) when it declares one. `ctx.sessions.on('finished', fn)` hears a turn end in a conversation the app started, here or in another app. `on('deleted', fn)` hears the id of a conversation the app holds or started when it is deleted, so you can drop what you kept for it. A backend that is not running hears nothing, so compare what you kept with `ctx.sessions.list()` when it starts as well.
 
 A conversation a backend starts runs under the app's permission level, and a card it raises waits for a window. Nothing runs while no window can answer, so a backend that works on its own should ask for nothing a card must answer. An agent's [question](/docs/developers/apps/agent#questions) in such a conversation, or in one of its helpers, answers at once that nobody can answer now.
 
 ## Helpers
 
-An agent that names `spawn_agent` hands self-contained tasks to helpers: conversations of their own in this app, on the default agent or a named one, which work while the agent goes on. Several run at the same time, and the agent reads each one's final reply, or its result, with `wait_agents`. A helper's budget counts against the conversation that started it. See [Helpers](/docs/developers/apps/agent#helpers).
+An agent that names `spawn_agent` hands self-contained tasks to helpers: conversations of their own in this app, on the default agent or a named one, which work while the agent goes on. Several run at the same time, and the agent reads each one's final reply, or its result, with `wait_agents`. What a helper spends counts against the budget of the conversation's newest turn, also after that turn has ended. See [Helpers](/docs/developers/apps/agent#helpers).
 
 ## Start a conversation in another app
 
@@ -43,4 +43,4 @@ An `app` that is not enabled, or holds no conversations, is refused with the app
 
 ## From a page
 
-A page reaches the same through its client: `client.sessions.list()`, `open(id)`, `create({ title, message })`, `send(id, text)` and `entries(id)`, for this app's conversations only. `client.open({ session })` shows one in the desktop.
+A page reaches the same through its client, for this app's conversations only: `client.sessions.list()`, `open(id)`, which answers the conversation's record without its entries, `entries(id)`, which answers its entries, `create({ title, message })` and `send(id, text)`. `client.open({ session })` shows one in the desktop.

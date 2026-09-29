@@ -58,10 +58,10 @@ function manifestName(dir: string): string | null {
   }
 }
 
-/** The folders across `dirs` that carry a named manifest, the first
- *  directory winning a name that appears in several. */
-export function listSets(dirs: string[]): string[] {
-  const seen = new Set<string>();
+/** The folders across `dirs` that carry a named manifest, with that name,
+ *  the first directory winning a folder that appears in several. */
+export function listSets(dirs: string[]): { folder: string; name: string }[] {
+  const seen = new Map<string, string>();
   for (const dir of dirs) {
     let entries;
     try {
@@ -70,12 +70,12 @@ export function listSets(dirs: string[]): string[] {
       continue;
     }
     for (const entry of entries) {
-      if (entry.isDirectory() && !seen.has(entry.name) && manifestName(join(dir, entry.name))) {
-        seen.add(entry.name);
-      }
+      if (!entry.isDirectory() || seen.has(entry.name)) continue;
+      const name = manifestName(join(dir, entry.name));
+      if (name) seen.set(entry.name, name);
     }
   }
-  return [...seen];
+  return [...seen].map(([folder, name]) => ({ folder, name }));
 }
 
 /** The directory a named set sits in: a drop-in folder of its own first,
@@ -131,25 +131,44 @@ export function readIconSet(
   return { folder, name, icons: svgsIn(base), chat: svgsIn(join(base, 'chat')) };
 }
 
+interface FontManifest {
+  name: string;
+  app: string;
+  mono?: unknown;
+  faces?: { family?: unknown; file?: unknown; weight?: unknown; style?: unknown }[];
+}
+
+/** A font folder's manifest, or null where it names no font: `name` and
+ *  `app` are required. */
+function fontManifest(dir: string): FontManifest | null {
+  let manifest: { name?: unknown; app?: unknown };
+  try {
+    manifest = JSON.parse(readUtf8(join(dir, 'manifest.json')));
+  } catch {
+    return null;
+  }
+  return typeof manifest.name === 'string' && manifest.name && typeof manifest.app === 'string'
+    ? (manifest as FontManifest)
+    : null;
+}
+
+/** Whether a theme folder brings an icon set and a font of its own, read
+ *  no further than their manifests. */
+export function themeSets(base: string): { icons: boolean; font: boolean } {
+  return {
+    icons: manifestName(join(base, 'icons')) !== null,
+    font: fontManifest(join(base, 'fonts')) !== null,
+  };
+}
+
 export function readFontSet(
   fontDirs: string[],
   themeDirs: string[],
   folder: string,
 ): FontSetData | null {
   const base = setDir(fontDirs, themeDirs, folder, 'fonts');
-  if (!base) return null;
-  let manifest: {
-    name?: unknown;
-    app?: unknown;
-    mono?: unknown;
-    faces?: { family?: unknown; file?: unknown; weight?: unknown; style?: unknown }[];
-  };
-  try {
-    manifest = JSON.parse(readUtf8(join(base, 'manifest.json')));
-  } catch {
-    return null;
-  }
-  if (typeof manifest.name !== 'string' || typeof manifest.app !== 'string') return null;
+  const manifest = base && fontManifest(base);
+  if (!base || !manifest) return null;
   const faces: FontFace[] = [];
   for (const face of Array.isArray(manifest.faces) ? manifest.faces : []) {
     if (typeof face.family !== 'string' || typeof face.file !== 'string') continue;

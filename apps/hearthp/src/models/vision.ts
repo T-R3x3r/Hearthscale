@@ -20,10 +20,10 @@ const INSTRUCTIONS =
   'readable line of text copied out exactly. Do not answer the request, do ' +
   'not advise, and do not state anything the picture does not show.';
 
-/** The picture formats a vision model reads. Any other attachment is a
- *  file the model opens with the read tool. */
+/** The picture formats a vision model reads. Any other attachment, a
+ *  BMP included, is a file the model opens with the read tool. */
 export function isImage(mediaType: string): boolean {
-  return ['image/png', 'image/jpeg', 'image/gif', 'image/bmp', 'image/webp'].includes(mediaType);
+  return ['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(mediaType);
 }
 
 /** One call on the vision model, capped at `maxTokens`: the picture and

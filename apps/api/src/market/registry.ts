@@ -411,9 +411,34 @@ async function pollAll(): Promise<void> {
   }
 }
 
-/** A package listed for an older manifest major is withheld with a
- *  notice: the installer compares facts byte for byte, and facts of
- *  another major never match. Runs once per start. */
+/** Withholds an app or a plugin built for an older manifest major, with
+ *  a notice, and answers whether it did: the installer compares facts
+ *  byte for byte, and facts of another major never match. */
+export async function withheldForOlderMajor(row: EntryRow): Promise<boolean> {
+  const entry = row.entry as MarketEntry | null;
+  if (!entry || entry.kind === 'connector' || entry.kind === 'theme' || entry.api === MANIFEST_API)
+    return false;
+  await getDb()!
+    .update(marketEntry)
+    .set({ state: 'withheld', updatedAt: new Date() })
+    .where(eq(marketEntry.id, row.id));
+  await recordScan(
+    row.id,
+    entry.version,
+    [
+      {
+        section: 'manifest',
+        level: 'error',
+        message: `built for api ${entry.api}; Hearthscale now runs api ${MANIFEST_API}, so a new release is needed`,
+      },
+    ],
+    false,
+  );
+  return true;
+}
+
+/** Withholds every listed package built for an older manifest major.
+ *  Runs once per start. */
 async function withholdOlderMajor(): Promise<void> {
   const db = getDb();
   if (!db) return;
@@ -421,32 +446,7 @@ async function withholdOlderMajor(): Promise<void> {
     .select()
     .from(marketEntry)
     .where(and(inArray(marketEntry.kind, ['app', 'plugin']), eq(marketEntry.state, 'listed')));
-  for (const row of rows) {
-    const entry = row.entry as MarketEntry | null;
-    if (
-      !entry ||
-      entry.kind === 'connector' ||
-      entry.kind === 'theme' ||
-      entry.api === MANIFEST_API
-    )
-      continue;
-    await db
-      .update(marketEntry)
-      .set({ state: 'withheld', updatedAt: new Date() })
-      .where(eq(marketEntry.id, row.id));
-    await recordScan(
-      row.id,
-      entry.version,
-      [
-        {
-          section: 'manifest',
-          level: 'error',
-          message: `built for api ${entry.api}; Hearthscale now runs api ${MANIFEST_API}, so a new release is needed`,
-        },
-      ],
-      false,
-    );
-  }
+  for (const row of rows) await withheldForOlderMajor(row);
 }
 
 /** The five-minute poll; a tick that finds the last one still running

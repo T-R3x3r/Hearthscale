@@ -1,7 +1,7 @@
 /**
- * The capability routes: the index as the calling app sees it, a search
- * over it, and a call from a surface or a realm with the app as the
- * caller, outside any conversation.
+ * The capability routes: the index as the calling app sees it, and a call
+ * from a surface or a realm with the app as the caller, outside any
+ * conversation.
  */
 import { Hono } from 'hono';
 import type { Capabilities } from '../capabilities/index.ts';
@@ -22,8 +22,6 @@ export function capabilityRoutes(options: CapabilityRoutesOptions): Hono<{ Varia
     const caller = c.get('caller');
     const asApp = caller.scope === 'realm' ? caller.realm.app : c.req.query('app');
     if (!asApp) throw new Refusal('invalid', 'app is required');
-    const q = c.req.query('q');
-    if (q) return c.json({ answer: capabilities.search(asApp, [q]).text });
     return c.json(capabilities.entries(asApp));
   });
 

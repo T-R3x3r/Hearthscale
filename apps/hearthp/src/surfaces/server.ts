@@ -21,6 +21,7 @@ import {
 } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { HostSupervisor } from '../apps/hosts.ts';
+import type { AppLogins } from '../apps/logins.ts';
 import type { AuthorityLog } from '../authority/log.ts';
 import {
   Refusal,
@@ -47,7 +48,6 @@ import type { Fence } from '../env/fence.ts';
 import type { Roots } from '../session/roots.ts';
 import type { AssetStore } from '../session/assets.ts';
 import type { Terminals } from '../env/terminals.ts';
-import type { Reach } from '../consent/reach.ts';
 import type { EnvironmentProvider } from '../env/provider.ts';
 import { accountRoutes } from './account.ts';
 import { appRoutes, tokenRoutes } from './apps.ts';
@@ -96,6 +96,7 @@ export interface ServerOptions {
   store: SessionStore;
   apps: AppCatalogue;
   hosts: HostSupervisor;
+  logins: AppLogins;
   provider: EnvironmentProvider;
   /** The design system's build, served to realms. */
   uiDir: string;
@@ -111,7 +112,6 @@ export interface ServerOptions {
   roots: Roots;
   assets: AssetStore;
   terminals: Terminals;
-  reach: Reach;
   denyRead: string[];
   projects: ProjectStore;
   memory: Memory;
@@ -245,6 +245,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       ...(typeof body.title === 'string' && { title: body.title }),
       ...(body.result !== undefined && { result: body.result }),
       ...(typeof body.asset === 'string' && { asset: body.asset }),
+      ...(typeof body.shown === 'boolean' && { shown: body.shown }),
       ...(typeof body.error === 'string' && { error: body.error }),
     };
     const taken = await refusing('scope', () =>
@@ -421,6 +422,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       store,
       surface: options.surface,
       apps: options.apps,
+      hosts: options.hosts,
       models: options.models,
       turns: options.turns,
       bus,
@@ -471,6 +473,8 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   const appRouteOptions = {
     apps: options.apps,
     hosts: options.hosts,
+    logins: options.logins,
+    models: options.models,
     provider: options.provider,
     asks: options.asks,
     attachments,
@@ -504,7 +508,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       roots: options.roots,
     }),
   );
-  app.route('/vcs', vcsRoutes(options.reach));
+  app.route('/vcs', vcsRoutes({ levels: options.levels, denyRead: options.denyRead }));
   app.route(
     '/terminals',
     terminalRoutes({

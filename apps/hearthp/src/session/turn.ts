@@ -40,6 +40,7 @@ import type {
   UserPart,
   Usage,
 } from '@hearthscale/contract';
+import { isPlugin } from '@hearthscale/contract';
 import type { LocalLog } from '../boot/log.ts';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { HostSupervisor } from '../apps/hosts.ts';
@@ -141,6 +142,14 @@ interface ActiveTurn {
   /** The reason an abort from outside the conversation ends the turn
    *  with: an app update or a disable, instead of a cancel. */
   stopWith: StopReason | null;
+  /** The turn the body runs, once it has chosen its id. */
+  id: string | null;
+}
+
+/** Whoever waits on a session's running turn. */
+interface Waiter {
+  resolve(end: TurnEnd): void;
+  reject(error: Error): void;
 }
 
 /** What a turn ended with, for a waiter. */
@@ -203,8 +212,6 @@ interface HeldPrefix {
   memoryKey: string;
   /** A hash of the deferred listing the prefix carries. */
   listingKey: string;
-  /** How many deferred tools the listing counts. */
-  deferredCount: number;
   /** The bridge tools the app could call when the prefix was built. */
   bridge: Callable[];
   prefix: Prefix;
@@ -299,7 +306,12 @@ export class TurnRunner {
   /** One chain of tree appends per session, so concurrent results each
    *  take the leaf the previous one left. */
   private readonly chains = new Map<string, Promise<unknown>>();
-  private readonly waiters = new Map<string, Set<(end: TurnEnd) => void>>();
+  private readonly waiters = new Map<string, Set<Waiter>>();
+  /** The newest turn of a session that failed where its loop does not
+   *  catch it, until the session's next turn starts: `wait` answers it,
+   *  and while the log holds it open, its end is written before the
+   *  session's next message. */
+  private readonly failures = new Map<string, string>();
   private accepting = true;
   private readonly compaction: Compaction;
 
@@ -336,6 +348,7 @@ export class TurnRunner {
     }
     const state = await this.options.store.open(sessionId);
     if (!state) throw new Error(`no session ${sessionId}`);
+    await this.endFailed(sessionId);
     await this.appendMessage(sessionId, message, message.origin);
     this.start(sessionId, state.created.app, (turn) =>
       this.run(sessionId, turn, message.origin, null),
@@ -353,7 +366,8 @@ export class TurnRunner {
    *  ended first, starts the next turn as a message to an idle session
    *  does, with the rest queued in that turn. While shutting down, or
    *  after an app's update or disable ended the turn, it is only
-   *  appended. */
+   *  appended. A body or an append that fails, such as on a full disk,
+   *  is logged and ends the turn as `failed` says; `done` never rejects. */
   private start(sessionId: string, app: string, body: (turn: ActiveTurn) => Promise<void>): void {
     const controller = new AbortController();
     const turn: ActiveTurn = {
@@ -362,24 +376,81 @@ export class TurnRunner {
       queue: [],
       done: Promise.resolve(),
       stopWith: null,
+      id: null,
     };
     this.active.set(sessionId, turn);
-    turn.done = body(turn).finally(async () => {
+    turn.done = (async () => {
+      try {
+        await body(turn);
+      } catch (e) {
+        await this.failed(sessionId, turn.id, e);
+      }
       const [next, ...rest] = turn.queue.splice(0);
       if (next && this.accepting && turn.stopWith === null) {
         this.start(sessionId, app, async (following) => {
           following.queue.push(...rest);
+          await this.endFailed(sessionId);
           await this.appendMessage(sessionId, next, next.origin);
           await this.run(sessionId, following, next.origin, null);
         });
       } else {
         this.active.delete(sessionId);
-        for (const message of next ? [next, ...rest] : []) {
-          await this.appendMessage(sessionId, message, message.origin);
+        try {
+          for (const message of next ? [next, ...rest] : []) {
+            await this.appendMessage(sessionId, message, message.origin);
+          }
+        } catch (e) {
+          await this.failed(sessionId, null, e);
         }
       }
       this.options.bus.emit({ type: 'session.changed', session: sessionId });
-    });
+    })();
+  }
+
+  /** A turn that failed where its loop does not catch it: the reason goes
+   *  to the log, and the turn ends with `error`, in the log where it takes
+   *  the end, so the session stops running; whoever waits on the turn
+   *  gets that end. A failure before any turn began ends the waits with
+   *  the reason. */
+  private async failed(sessionId: string, turnId: string | null, e: unknown): Promise<void> {
+    const message = e instanceof Error ? e.message : String(e);
+    await this.options.log.write('turn', 'error', `${sessionId}: ${message}`);
+    if (turnId) {
+      this.failures.set(sessionId, turnId);
+      await this.endFailed(sessionId).catch(
+        (reason: unknown) =>
+          void this.options.log.write(
+            'turn',
+            'error',
+            `${sessionId}: the end of turn ${turnId} waits for the log to take it: ${reason instanceof Error ? reason.message : String(reason)}`,
+          ),
+      );
+    }
+    const waiters = this.waiters.get(sessionId);
+    this.waiters.delete(sessionId);
+    if (!waiters) return;
+    const state = turnId ? await this.options.store.open(sessionId).catch(() => null) : null;
+    for (const waiter of waiters) {
+      if (turnId && state) waiter.resolve(endOf(state.entries, turnId, 'error'));
+      else waiter.reject(new Error(`the turn failed: ${message}`));
+    }
+  }
+
+  /** Writes the end of the session's failed turn while its log still
+   *  holds that turn open; answers whether it wrote one. */
+  async endFailed(sessionId: string): Promise<boolean> {
+    const turnId = this.failures.get(sessionId);
+    if (!turnId) return false;
+    const { store } = this.options;
+    if ((await store.open(sessionId))?.openTurn !== turnId) return false;
+    this.emitEntry(
+      await store.append(
+        sessionId,
+        { type: 'turn.finished', turn: turnId, stopReason: 'error' },
+        { by: { kind: 'core' }, origin: 'user', fsync: true },
+      ),
+    );
+    return true;
   }
 
   /** Appends a message at the leaf. */
@@ -409,7 +480,7 @@ export class TurnRunner {
       turn.stopWith = reason;
       turn.queue.length = 0;
       turn.controller.abort();
-      ending.push(turn.done.catch(() => {}));
+      ending.push(turn.done);
     }
     await Promise.all(ending);
   }
@@ -419,12 +490,14 @@ export class TurnRunner {
   async wait(sessionId: string): Promise<TurnEnd> {
     if (!this.active.has(sessionId)) {
       const state = await this.options.store.open(sessionId);
+      const failed = this.failures.get(sessionId);
+      if (state && failed) return endOf(state.entries, failed, 'error');
       if (!state?.lastTurn) throw new Error('this session has not run a turn');
       return endOf(state.entries, state.lastTurn.id, state.lastTurn.stopReason);
     }
-    return new Promise<TurnEnd>((resolve) => {
+    return new Promise<TurnEnd>((resolve, reject) => {
       const set = this.waiters.get(sessionId) ?? new Set();
-      set.add(resolve);
+      set.add({ resolve, reject });
       this.waiters.set(sessionId, set);
     });
   }
@@ -445,16 +518,18 @@ export class TurnRunner {
     for (let turn = this.active.get(sessionId); turn; turn = this.active.get(sessionId)) {
       turn.queue.length = 0;
       turn.controller.abort();
-      await turn.done.catch(() => {});
+      await turn.done;
     }
   }
 
   /** Drops what the runner holds for a deleted session: its prefix, its
-   *  chain of appends and its measured history. */
+   *  chain of appends, its measured history and its turn's budget. */
   forget(sessionId: string): void {
+    this.failures.delete(sessionId);
     this.prefixes.delete(sessionId);
     this.chains.delete(sessionId);
     this.compaction.forget(sessionId);
+    this.options.budgets.forget(sessionId);
   }
 
   /** A turn waiting on a card is left as it is at shutdown: the log holds
@@ -469,7 +544,7 @@ export class TurnRunner {
     const running = [...this.active].filter(([id]) => !this.parked(id));
     if (running.length === 0) return 0;
     await Promise.race([
-      Promise.all(running.map(([, t]) => t.done.catch(() => {}))),
+      Promise.all(running.map(([, t]) => t.done)),
       new Promise<void>((resolve) => setTimeout(resolve, ms).unref()),
     ]);
     return [...this.active].filter(([id]) => !this.parked(id)).length;
@@ -481,7 +556,7 @@ export class TurnRunner {
       [...this.active].map(([id, turn]) => {
         if (this.parked(id)) return Promise.resolve();
         turn.controller.abort();
-        return turn.done.catch(() => {});
+        return turn.done;
       }),
     );
   }
@@ -507,7 +582,7 @@ export class TurnRunner {
     block: string,
   ): Promise<{ path: Entry[]; messages: ChatMessage[]; history: number }> {
     const path = await this.options.store.leafPath(sessionId);
-    const projection = this.compaction.project(state.fold, state.cleared, path, t.usable);
+    const projection = this.compaction.project(state, state.fold, path, t.usable);
     const messages = messagesOf(projection.path, block, viewOptions(state, card, projection, held));
     const history = this.compaction.estimate(sessionId, state, projection, messages, t.prompt);
     return { path, messages, history };
@@ -532,26 +607,13 @@ export class TurnRunner {
     return {
       model: card.id,
       contextTokens: card.contextTokens,
-      ...(card.slots !== undefined && { slots: card.slots }),
       layers: held.prefix.layers,
       tools: held.prefix.toolCosts,
-      deferred: {
-        tokens: held.prefix.layers.find((l) => l.name === 'deferred')?.tokens ?? 0,
-        eager: held.prefix.toolCosts.length,
-        deferred: held.deferredCount,
-        found: foundTools(state.entries),
-      },
+      deferred: { found: foundTools(state.entries) },
       turnBlock: block,
       prefixHash: held.prefix.hash,
-      estimate: {
-        prompt: t.prompt,
-        history,
-        usable: t.usable,
-        reserve: t.reserve,
-        tier1: t.tier1,
-        fold: t.fold,
-      },
-      spent: { ...state.spent, reserved: this.options.budgets.reservedOf(sessionId) },
+      estimate: { prompt: t.prompt, history, reserve: t.reserve, fold: t.fold },
+      spent: state.spent,
       roots: held.roots,
     };
   }
@@ -678,9 +740,12 @@ export class TurnRunner {
   }
 
   /** The skills an app's agent carries: the app's folders first, then the
-   *  person's own where the name is still free. */
+   *  person's own, then those other enabled apps offer to it, each where
+   *  the name is still free. A plugin offers to the apps it is attached
+   *  to. */
   async skillsOf(app: string, agent: AgentDefinition): Promise<SkillRow[]> {
-    const dir = this.options.apps.dir(app);
+    const { apps } = this.options;
+    const dir = apps.dir(app);
     const on = (rows: SkillRow[]) =>
       rows.map((row) => this.options.skillSwitches.mark(row)).filter((row) => row.enabled);
     const lists: SkillRow[][] = [];
@@ -688,6 +753,15 @@ export class TurnRunner {
       if (dir) lists.push(on(await scanSkills(join(dir, folder), { source: 'app', app })));
     }
     lists.push(on(await scanSkills(this.options.personSkillsDir, { source: 'user' })));
+    for (const record of apps.records()) {
+      if (record.id === app || record.state !== 'enabled') continue;
+      if (isPlugin(record.manifest) && !apps.attached(record.id, app)) continue;
+      const offerer = apps.dir(record.id);
+      if (!offerer) continue;
+      for (const folder of record.manifest.capabilities?.skills ?? []) {
+        lists.push(on(await scanSkills(join(offerer, folder), { source: 'app', app: record.id })));
+      }
+    }
     return mergeSkills(lists).skills;
   }
 
@@ -801,9 +875,9 @@ export class TurnRunner {
     const bridged = names.includes('tool_search');
     const listing = bridged
       ? this.options.capabilities.listing(state.created.app, card.contextTokens)
-      : { text: '', count: 0 };
+      : '';
     const bridge = bridged ? this.options.capabilities.callable(state.created.app) : [];
-    const listingKey = createHash('sha256').update(listing.text).digest('hex');
+    const listingKey = createHash('sha256').update(listing).digest('hex');
     const manifest = this.options.apps.manifest(state.created.app);
     const carried = [
       ...(memoryRoot?.mode === 'read-write' ? [memoryTool] : []),
@@ -873,7 +947,7 @@ export class TurnRunner {
       tools: tools.map((t) => t.definition),
       roots: rootWords(roots),
       skills: skillsIndex(skills, Math.floor(card.contextTokens * 0.05)),
-      deferred: listing.text,
+      deferred: listing,
       project,
       memory,
     });
@@ -884,7 +958,6 @@ export class TurnRunner {
       rootsKey,
       memoryKey,
       listingKey,
-      deferredCount: listing.count,
       bridge,
       prefix,
       tools,
@@ -941,6 +1014,8 @@ export class TurnRunner {
     const by: PrincipalRef = { kind: 'core' };
     const signal = turn.controller.signal;
     const turnId = resumeTurn ?? shortId();
+    turn.id = turnId;
+    this.failures.delete(sessionId);
     const state = await store.open(sessionId);
     if (!state) return;
     const appId = state.created.app;
@@ -957,7 +1032,7 @@ export class TurnRunner {
       if (waiters) {
         this.waiters.delete(sessionId);
         const end = endOf(state.entries, turnId, stopReason);
-        for (const resolve of waiters) resolve(end);
+        for (const waiter of waiters) waiter.resolve(end);
       }
     };
     const refuse = async (error: string): Promise<void> => {
@@ -984,37 +1059,14 @@ export class TurnRunner {
     const chosen = this.definitionOf(state);
     if (typeof chosen === 'string') return refuse(chosen);
     const { agent, card } = chosen;
+    this.options.budgets.begin(sessionId, agent.agent.budget ?? {});
 
-    // A record of the definition the turn runs under, written when it
-    // changes.
     const heldBefore = this.prefixes.get(sessionId);
     const first = await this.readable(sessionId, state, agent, card, true);
     if (typeof first === 'string') return refuse(first);
     let held = first;
     const memoryChanged = heldBefore !== undefined && heldBefore.memoryKey !== held.memoryKey;
     const listingChanged = heldBefore !== undefined && heldBefore.listingKey !== held.listingKey;
-    const definition = state.definition;
-    if (
-      !definition ||
-      definition.revision !== held.revision ||
-      definition.model !== held.model ||
-      definition.contextTokens !== held.contextTokens
-    ) {
-      this.emitEntry(
-        await store.append(
-          sessionId,
-          {
-            type: 'session.definition',
-            appVersion: agent.version,
-            agent: state.created.agent,
-            revision: held.revision,
-            model: card.id,
-            contextTokens: card.contextTokens,
-          },
-          { by, origin },
-        ),
-      );
-    }
 
     const facts = [
       ...this.turnFacts(state, new Date()),
@@ -1309,6 +1361,7 @@ export class TurnRunner {
                   arguments: call.arguments,
                   context,
                   ...(tool?.capability && { pin: tool.capability.pin }),
+                  ...(tool?.label && { label: tool.label }),
                 },
                 { by, origin, fsync: true },
               ),

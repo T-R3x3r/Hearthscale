@@ -32,19 +32,21 @@ src/
   session/     the JSONL session store and its index, the event bus, the
                prompt, the model view of a session, the one token estimator,
                the turn runner with its tool loop, roots, memory, skills,
-               the asset store, compaction, forks, titles, the budgets of a
-               session tree, the helpers an agent starts and steers and
-               `finish`, recovery at boot
+               the asset store, compaction, forks, titles, the budget of a
+               turn and its helpers' work, the helpers an agent starts and
+               steers and `finish`, recovery at boot
   models/      the provider registry (this device's Server, paired Servers, Ollama,
                LM Studio, OpenAI-compatible endpoints), the cards per kind, one
                streaming completion, the jobs, the image describer
   identity/    the iroh dialer that reaches a paired Server, and the account link
   apps/        the app catalogue (the scan of <data>/apps, the dev-links,
                states, reviews, updates, quarantine), the host supervisor,
-               the core's side of the app channel, the app tools the loop runs
+               the core's side of the app channel, the apps' sign-ins to
+               their own services, the app tools the loop runs
   env/         the environment provider interface, the process provider that
-               forks the app host, the per-app network relay, sandboxed runs,
-               the fence over the sandbox runtime, terminals, git
+               forks the app host, the per-app network relay, the OAuth steps
+               connectors and apps share, sandboxed runs, the fence over the
+               sandbox runtime, terminals, git
   tools/       the core tools: read, write, edit, find, grep, bash and
                bash_wait, exec and exec_wait, generate, ask, memory, and the
                bridge (tool_search, tool_call); the helper tools live in
@@ -65,8 +67,7 @@ src/
   market/      the catalogue this machine reads (the copy and the
                refresh), installs of packages and connectors with the
                recommended ids, and the updates of what it installed
-  consent/     the ladder, the judge, the reviewer, the durable asks, and
-               the reach of a window's panel reads
+  consent/     the ladder, the judge, the reviewer and the durable asks
   surface/     surface commands: a tool body drives a tab on the session's
                executor window; the executor binding and the one dispatch
                per command
@@ -77,7 +78,8 @@ src/
                the authority (asks, grants, levels, the sandbox setup), the
                assets, projects, memory, skills, readers, connectors, the
                capabilities, the Marketplace, the account, the files,
-               repositories and terminals a window's panel reads, the realm
+               repositories and terminals a window's panel reads with the
+               path rule of those reads, the realm
                documents with the design system's build and the chat a
                realm mounts, and the views: an app's `ui://` resources, the
                instances a window hosts, and the calls a hosted view makes
@@ -104,8 +106,9 @@ the TypeScript source through tsx.
 
 - The data root is per OS (`%LOCALAPPDATA%\Hearthscale\platform` on
   Windows); `HEARTHSCALE_DATA_ROOT` or `--data-root` points a scratch daemon
-  elsewhere. A folder with files and no `format.json` of this api is refused:
-  nothing is migrated.
+  elsewhere. A folder with files and no `format.json` of this format is
+  refused: nothing is migrated. The format is its own number, apart from the
+  session API's major, and stays under the key `api` in that file.
 - The lock is an exclusive SQLite handle, so a second `serve` on the same
   root is refused with the holder's pid and port, and a dead holder leaves
   no stale lock.

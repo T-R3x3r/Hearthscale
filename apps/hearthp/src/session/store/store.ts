@@ -2,13 +2,13 @@
  * The session store over the append-only log: every durable fact is one
  * numbered entry in `sessions/<id>/session.jsonl`, the disposable index
  * answers lists, cursors and open turns, and nothing rewrites history.
- * One writer per data root; the caller serialises appends per session.
+ * One writer per data root; the appends of one session run one after
+ * another.
  */
 import { existsSync } from 'node:fs';
 import { readdir, rename, rm, stat, truncate } from 'node:fs/promises';
 import { join } from 'node:path';
 import type {
-  Budget,
   Entry,
   Origin,
   PrincipalRef,
@@ -17,16 +17,17 @@ import type {
   StopReason,
 } from '@hearthscale/contract';
 import { isTreeEntry } from '@hearthscale/contract';
+import type { LocalLog } from '../../boot/log.ts';
 import { shortId, uuidv7 } from './ids.ts';
 import { SessionIndex, type EntryRow, type ListOptions, type SessionRow } from './index.ts';
 import { appendLine, createLog, openLog, readEntryAt, sessionFilePath } from './jsonl.ts';
 import { Sequence } from './seq.ts';
+import { serialQueue } from '../../tools/write.ts';
 
 type Created = Extract<Entry, { type: 'session.created' }>;
-type Definition = Extract<Entry, { type: 'session.definition' }>;
 export type Described = Extract<Entry, { type: 'asset.described' }>;
 type Folded = Extract<Entry, { type: 'compaction.folded' }>;
-export type Cleared = Extract<Entry, { type: 'compaction.cleared' }>;
+type Cleared = Extract<Entry, { type: 'compaction.cleared' }>;
 
 /** One session as the store holds it in memory. */
 export interface Loaded {
@@ -41,8 +42,6 @@ export interface Loaded {
   preview: string;
   model: string | null;
   filing: { project: string | null; pinned: boolean; archived: boolean; rank: number } | null;
-  definition: Definition | null;
-  budget: Budget;
   openTurn: string | null;
   /** The asks of the open turn without an answer. */
   openAsks: Set<string>;
@@ -87,12 +86,11 @@ export interface CreateOptions {
   app: string;
   appVersion: string;
   agent: string;
-  budget: Budget;
   project?: string;
   startedBy?: PrincipalRef;
   forkedFrom?: { session: string; leaf: string };
-  /** A helper: the `spawn_agent` call that started it and the root of its tree. */
-  spawnedBy?: { session: string; callId: string; parentLeaf: string | null };
+  /** A helper: the session and the `spawn_agent` call that started it. */
+  spawnedBy?: { session: string; callId: string };
   authoritySession?: string;
   by: PrincipalRef;
   origin: Origin;
@@ -102,18 +100,20 @@ export class SessionStore {
   private readonly index: SessionIndex;
   private readonly seq: Sequence;
   private readonly loaded = new Map<string, Loaded>();
-  /** What a session's tree has reserved right now, from the budgets. */
-  reservedOf: (id: string) => number = () => 0;
-  /** The sessions whose appends are refused for the process's life, after
-   *  one failed and the file was truncated back to its last known-good
-   *  offset, whether or not the transcript is resident. */
+  /** The sessions whose appends are refused for the process's life: one
+   *  failed and the file could not be truncated back to its last
+   *  known-good offset, so a torn line may end it until a restart cuts
+   *  it. */
   private readonly frozen = new Set<string>();
   private readonly lastOpened = new Map<string, number>();
+  /** The queue of each session's appends. */
+  private readonly appends = new Map<string, ReturnType<typeof serialQueue>>();
 
   constructor(
     private readonly root: string,
     indexFile: string,
     seqFile: string,
+    private readonly log: LocalLog,
   ) {
     this.index = new SessionIndex(indexFile);
     this.seq = new Sequence(seqFile);
@@ -158,11 +158,13 @@ export class SessionStore {
     for (const id of known.keys()) this.index.delete(id);
   }
 
-  /** Re-reads one session file into the index and the cache. A cut tail
-   *  becomes a `repair.tail` entry naming the loss. */
+  /** Re-reads one session file into the index and the cache. */
   private async reindex(id: string): Promise<void> {
     const dir = this.dir(id);
     const opened = await openLog(dir);
+    if (opened.cut > 0) {
+      await this.log.write('sessions', 'warn', `${id}: a torn tail of ${opened.cut} bytes was cut`);
+    }
     const state = buildState(opened.entries, opened.bytes);
     this.loaded.set(id, state);
     this.index.replaceEntries(
@@ -175,13 +177,6 @@ export class SessionStore {
       })),
     );
     this.index.upsertSession(this.row(id, state));
-    if (opened.truncatedBytes > 0 || opened.skippedLines > 0) {
-      await this.append(
-        id,
-        { type: 'repair.tail', cut: opened.truncatedBytes, skipped: opened.skippedLines },
-        { by: { kind: 'core' }, origin: 'user' },
-      );
-    }
   }
 
   private dir(id: string): string {
@@ -224,7 +219,6 @@ export class SessionStore {
       openTurn: state.openTurn,
       waiting: state.openAsks.size > 0,
       lastTurn: state.lastTurn,
-      budget: state.budget,
       spent: state.spent,
       roots: state.roots,
       cells: [...state.cells].map(([cell, callId]) => ({ cell, callId })),
@@ -256,16 +250,6 @@ export class SessionStore {
     this.loaded.set(id, state);
     this.lastOpened.set(id, Date.now());
     this.index.recordAppend(this.row(id, state), { seq: first.seq, session: id, offset: 0, bytes });
-    if (Object.keys(options.budget).length > 0) {
-      await this.append(
-        id,
-        { type: 'session.budget', ...options.budget },
-        {
-          by: options.by,
-          origin: options.origin,
-        },
-      );
-    }
     return id;
   }
 
@@ -279,7 +263,7 @@ export class SessionStore {
   }
 
   private toSession(row: SessionRow): SessionRecord {
-    return toSession(row, this.reservedOf(row.id), this.heldCalls.has(row.id));
+    return toSession(row, this.heldCalls.has(row.id));
   }
 
   /** The calls of open turns that wait for a window to run their surface
@@ -343,12 +327,26 @@ export class SessionStore {
   }
 
   /**
-   * Appends one entry, assigning the envelope. Tree entries carry the
-   * parent the caller chose. On a failed append the session freezes and
-   * the file is truncated back to its last known-good offset: a full disk
-   * is a state, not a crash.
+   * Appends one entry, assigning the envelope, after the session's appends
+   * before it. Tree entries carry the parent the caller chose. A failed
+   * append truncates the file back to its last known-good offset, so a
+   * full disk is a state, not a crash, and a later append tries again; a
+   * truncate that fails too freezes the session.
    */
-  async append<D extends Draft>(
+  append<D extends Draft>(
+    id: string,
+    draft: D,
+    options: AppendOptions,
+  ): Promise<Extract<Entry, { type: D['type'] }>> {
+    let queue = this.appends.get(id);
+    if (!queue) {
+      queue = serialQueue();
+      this.appends.set(id, queue);
+    }
+    return queue(() => this.appendNow(id, draft, options));
+  }
+
+  private async appendNow<D extends Draft>(
     id: string,
     draft: D,
     options: AppendOptions,
@@ -371,8 +369,7 @@ export class SessionStore {
     try {
       bytes = await appendLine(this.dir(id), entry, options.fsync === true);
     } catch (e) {
-      this.frozen.add(id);
-      await truncate(sessionFilePath(this.dir(id)), state.bytes).catch(() => {});
+      await truncate(sessionFilePath(this.dir(id)), state.bytes).catch(() => this.frozen.add(id));
       throw e;
     }
     const offset = state.bytes;
@@ -410,6 +407,7 @@ export class SessionStore {
     this.loaded.delete(id);
     this.frozen.delete(id);
     this.lastOpened.delete(id);
+    this.appends.delete(id);
     const dir = this.dir(id);
     if (!existsSync(dir)) return;
     const doomed = `${dir}.deleting`;
@@ -445,8 +443,6 @@ function buildState(entries: Entry[], bytes: number): Loaded {
     preview: '',
     model: null,
     filing: null,
-    definition: null,
-    budget: {},
     openTurn: null,
     openAsks: new Set(),
     lastTurn: null,
@@ -468,7 +464,7 @@ function buildState(entries: Entry[], bytes: number): Loaded {
 }
 
 /** Folds one entry into the derived state: the leaf, the title, the
- *  preview, the model choice, the definition, the open turn. */
+ *  preview, the model choice, the open turn. */
 function applyEntry(state: Loaded, entry: Entry): void {
   if (isTreeEntry(entry)) state.leaf = entry.id;
   switch (entry.type) {
@@ -490,15 +486,6 @@ function applyEntry(state: Loaded, entry: Entry): void {
     case 'session.settings':
       if (entry.model !== undefined) state.model = entry.model;
       break;
-    case 'session.definition':
-      state.definition = entry;
-      break;
-    case 'session.budget':
-      state.budget = {
-        ...(entry.tokens && { tokens: entry.tokens }),
-        ...(entry.rounds && { rounds: entry.rounds }),
-      };
-      break;
     case 'session.roots':
       state.roots = entry.attached;
       break;
@@ -514,9 +501,6 @@ function applyEntry(state: Loaded, entry: Entry): void {
     case 'agent.message':
       // A refused turn writes its reply before any request.
       if (entry.stop !== 'refused') state.spent.rounds += 1;
-      if (entry.usage) state.spent.tokens += entry.usage.input + entry.usage.output;
-      break;
-    case 'consent.decision':
       if (entry.usage) state.spent.tokens += entry.usage.input + entry.usage.output;
       break;
     case 'ask.opened':
@@ -597,7 +581,7 @@ export type SessionRecord = Omit<Session, 'agentName' | 'effective'>;
 
 /** `held` says a call of the open turn waits for a window to run its
  *  surface command. */
-function toSession(row: SessionRow, reserved: number, held: boolean): SessionRecord {
+function toSession(row: SessionRow, held: boolean): SessionRecord {
   return {
     id: row.id,
     app: row.app,
@@ -622,8 +606,7 @@ function toSession(row: SessionRow, reserved: number, held: boolean): SessionRec
     ...(row.spawnedBy && { spawnedBy: row.spawnedBy }),
     ...(row.spawnedByCall && { spawnedByCall: row.spawnedByCall }),
     authoritySession: row.authoritySession,
-    budget: row.budget,
-    spent: { ...row.spent, reserved },
+    spent: row.spent,
     roots: row.roots,
     ...(row.lastTurn && { lastTurn: row.lastTurn }),
     cells: row.cells,

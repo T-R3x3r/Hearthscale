@@ -60,6 +60,7 @@ protocol.registerSchemesAsPrivileged([
     privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
   },
 ]);
+import { LoginStart } from './login-start.ts';
 import { loadPlatform } from './platform/platform.ts';
 import { ServerApp } from './server-app.ts';
 import { installTheme, type ThemeInstall } from './theme-install.ts';
@@ -157,6 +158,12 @@ async function start(): Promise<void> {
   const themesDir = join(sharedDir, 'themes');
   await mkdir(dataDir, { recursive: true });
   await mkdir(themesDir, { recursive: true });
+  const loginStart = new LoginStart(platform, join(dataDir, 'login.json'));
+  await loginStart.load();
+  ipcMain.handle('hs:login', () => loginStart.state());
+  ipcMain.handle('hs:login:set', (_event, patch: { launch?: unknown; minimized?: unknown }) =>
+    loginStart.set(patch),
+  );
 
   // A download a past session left behind installs before anything else
   // starts, and the installer starts the new version.
@@ -260,7 +267,9 @@ async function start(): Promise<void> {
   // theme has to agree with the colourway or a plate lands invisible.
   nativeTheme.themeSource = source;
 
+  // A start at sign-in with Start minimized on stays in the tray.
   const win = new BrowserWindow({
+    show: !loginStart.hidden(),
     width: 1360,
     height: 860,
     minWidth: 860,
@@ -351,6 +360,32 @@ async function start(): Promise<void> {
   halts.push(() => {
     for (const page of pages.keys()) if (!page.isDestroyed()) page.close();
   });
+
+  // A site in a browser tab gets no device, location, notification or
+  // clipboard read, which nothing asks the person about; the shell and the
+  // other guests keep Electron's answers.
+  const tabRefuses = new Set([
+    'media',
+    'display-capture',
+    'geolocation',
+    'notifications',
+    'clipboard-read',
+    'midi',
+    'midiSysex',
+    'idle-detection',
+    'window-management',
+    'speaker-selection',
+  ]);
+  const tabRefused = (contents: WebContents | null, permission: string) =>
+    tabRefuses.has(permission) &&
+    contents?.getType() === 'webview' &&
+    contents.session === session.defaultSession;
+  session.defaultSession.setPermissionRequestHandler((contents, permission, callback) =>
+    callback(!tabRefused(contents, permission)),
+  );
+  session.defaultSession.setPermissionCheckHandler(
+    (contents, permission) => !tabRefused(contents, permission),
+  );
 
   // The shell's window admits four kinds of `<webview>` guest, each told
   // by the partition and address the shell gave it, and sets their
@@ -482,15 +517,15 @@ async function start(): Promise<void> {
   ipcMain.handle('hs:theme-install', (_event, entry: ThemeInstall) =>
     installTheme(themesDir, entry),
   );
-  // The surface's half of a connector sign-in: this process owns the
-  // loopback listener the browser comes back to; the daemon owns
-  // discovery, the verifier and the redemption. One sign-in at a time.
-  let loopback: {
-    server: import('node:http').Server;
-    landed: Promise<{ code?: string; state?: string; iss?: string } | null>;
-  } | null = null;
+  // The surface's half of a connector's or an app's sign-in: this process
+  // owns the loopback listeners the browser comes back to, one per
+  // sign-in, by its redirect address; the daemon owns discovery, the
+  // verifier and the redemption. A listener takes only its `/callback`
+  // and closes once the browser came back, after ten minutes, or when
+  // the sign-in needs no browser after all.
+  type Landing = { code?: string; state?: string; iss?: string; error?: string } | null;
+  const loopbacks = new Map<string, { landed: Promise<Landing>; close: () => void }>();
   ipcMain.handle('hs:oauth-loopback', async () => {
-    loopback?.server.close();
     const { createServer } = await import('node:http');
     const server = createServer();
     const port = await new Promise<number>((resolvePort) => {
@@ -499,119 +534,63 @@ async function start(): Promise<void> {
       });
     });
     const redirectUri = `http://127.0.0.1:${port}/callback`;
-    const landed = new Promise<{ code?: string; state?: string; iss?: string } | null>(
-      (resolveLanding) => {
-        const deadline = setTimeout(() => {
-          server.close();
-          resolveLanding(null);
-        }, OAUTH_WAIT_MS);
-        server.on('request', (req, res) => {
-          const url = new URL(req.url ?? '/', redirectUri);
-          res.end('Signed in. You can return to Hearthscale.');
-          clearTimeout(deadline);
-          server.close();
-          const field = (name: string) =>
-            url.searchParams.has(name) ? { [name]: url.searchParams.get(name)! } : {};
-          resolveLanding({ ...field('code'), ...field('state'), ...field('iss') });
-        });
-      },
-    );
-    loopback = { server, landed };
+    let land!: (landing: Landing) => void;
+    const landed = new Promise<Landing>((resolveLanding) => (land = resolveLanding));
+    const end = (landing: Landing) => {
+      clearTimeout(deadline);
+      server.close();
+      loopbacks.delete(redirectUri);
+      land(landing);
+    };
+    const deadline = setTimeout(() => end(null), OAUTH_WAIT_MS);
+    server.on('request', (req, res) => {
+      const url = new URL(req.url ?? '/', redirectUri);
+      if (url.pathname !== '/callback') {
+        res.statusCode = 404;
+        res.end();
+        return;
+      }
+      res.end('You can return to Hearthscale.');
+      const field = (name: string) =>
+        url.searchParams.has(name) ? { [name]: url.searchParams.get(name)! } : {};
+      end({ ...field('code'), ...field('state'), ...field('iss'), ...field('error') });
+    });
+    loopbacks.set(redirectUri, { landed, close: () => end(null) });
     return redirectUri;
   });
-  ipcMain.handle('hs:oauth-callback', () => loopback?.landed ?? null);
+  ipcMain.handle(
+    'hs:oauth-callback',
+    (_event, redirectUri: string) => loopbacks.get(redirectUri)?.landed ?? null,
+  );
+  ipcMain.handle('hs:oauth-close', (_event, redirectUri: string) => {
+    loopbacks.get(redirectUri)?.close();
+  });
 
+  /** A browser tab's page by its id: a guest of this window on the default
+   *  session, which only a browser tab is. */
+  const browserPage = (id: unknown): WebContents | null => {
+    const contents = webContents.fromId(Number(id));
+    return contents?.getType() === 'webview' &&
+      contents.hostWebContents === win.webContents &&
+      contents.session === session.defaultSession
+      ? contents
+      : null;
+  };
   // A driven tab's screenshot, captured by the process that owns the
   // guest; an unfocused or occluded webview still paints here.
-  ipcMain.handle('hs:browser-capture', async (_event, webContentsId: number) => {
-    const contents = webContents.fromId(Number(webContentsId));
+  ipcMain.handle('hs:browser-capture', async (event, id: unknown) => {
+    const contents = event.sender === win.webContents ? browserPage(id) : null;
     if (!contents) return null;
     const image = await contents.capturePage();
     return image.toPNG().toString('base64');
   });
+  // A page an agent's turn drives runs at full speed and draws while out
+  // of sight, until the turn ends and it rests as a background page again.
+  ipcMain.handle('hs:browser-awake', (event, id: unknown, awake: unknown) => {
+    if (event.sender !== win.webContents) return;
+    browserPage(id)?.setBackgroundThrottling(awake !== true);
+  });
 
-  // The headless half of a driven tab: a hidden window per session on the
-  // one persistent profile, for a tab the person has not asked to see or
-  // a session not on screen. A hidden `BrowserWindow` loads and runs
-  // script reliably where an offscreen `<webview>` guest does not, and
-  // shares the default session's cookies with the visible tabs. Only a
-  // navigation creates one; five idle minutes destroy it, and a command
-  // on a destroyed one fails by name rather than answering from a blank
-  // page.
-  const HEADLESS_IDLE_MS = 300_000;
-  const headlessWindows = new Map<string, BrowserWindow>();
-  const headlessTimers = new Map<string, NodeJS.Timeout>();
-  const destroyHeadless = (sessionId: string) => {
-    const timer = headlessTimers.get(sessionId);
-    if (timer) clearTimeout(timer);
-    headlessTimers.delete(sessionId);
-    const hidden = headlessWindows.get(sessionId);
-    if (hidden && !hidden.isDestroyed()) hidden.destroy();
-    headlessWindows.delete(sessionId);
-  };
-  halts.push(() => {
-    for (const id of [...headlessWindows.keys()]) destroyHeadless(id);
-  });
-  const touchHeadless = (sessionId: string) => {
-    const timer = headlessTimers.get(sessionId);
-    if (timer) clearTimeout(timer);
-    headlessTimers.set(
-      sessionId,
-      setTimeout(() => destroyHeadless(sessionId), HEADLESS_IDLE_MS),
-    );
-  };
-  const liveHeadless = (sessionId: string): BrowserWindow | null => {
-    const hidden = headlessWindows.get(sessionId);
-    return hidden && !hidden.isDestroyed() ? hidden : null;
-  };
-  const headlessInfo = (hidden: BrowserWindow) => ({
-    url: hidden.webContents.getURL(),
-    title: hidden.webContents.getTitle(),
-    wcId: hidden.webContents.id,
-  });
-  // The page runs at full speed only while a command is in flight.
-  const unthrottled = async <T>(hidden: BrowserWindow, run: () => Promise<T>): Promise<T> => {
-    hidden.webContents.setBackgroundThrottling(false);
-    try {
-      return await run();
-    } finally {
-      if (!hidden.isDestroyed()) hidden.webContents.setBackgroundThrottling(true);
-    }
-  };
-  ipcMain.handle('hs:hb:navigate', async (_event, sessionId: string, url: string) => {
-    if (quitting) throw new Error('Hearthscale is closing');
-    const id = String(sessionId);
-    let hidden = liveHeadless(id);
-    if (!hidden) {
-      hidden = new BrowserWindow({
-        show: false,
-        width: 1280,
-        height: 800,
-        webPreferences: { session: session.defaultSession },
-      });
-      headlessWindows.set(id, hidden);
-    }
-    touchHeadless(id);
-    const target = hidden;
-    await unthrottled(target, () =>
-      target.loadURL(String(url)).catch(() => {
-        // A redirect chain aborts the first load; the info below reports
-        // wherever the page settled.
-      }),
-    );
-    return headlessInfo(target);
-  });
-  ipcMain.handle('hs:hb:exec', async (_event, sessionId: string, code: string) => {
-    const id = String(sessionId);
-    const hidden = liveHeadless(id);
-    if (!hidden) throw new Error('this browse session was closed; navigate again');
-    touchHeadless(id);
-    const result = await unthrottled(hidden, () =>
-      hidden.webContents.executeJavaScript(String(code), true),
-    );
-    return { result, ...headlessInfo(hidden) };
-  });
-  ipcMain.handle('hs:hb:close', (_event, sessionId: string) => destroyHeadless(String(sessionId)));
   // A page is handed to the machine's own browser. Only the web schemes
   // travel, so a page cannot aim the shell at a file or a protocol handler.
   ipcMain.handle('hs:open-external', (_event, url: string) => {
@@ -823,6 +802,13 @@ async function start(): Promise<void> {
     win.focus();
     const url = linkIn(argv);
     if (url) openLink(url);
+  });
+  // macOS opens a running app again, or answers its Dock icon, with
+  // `activate` in place of a second instance.
+  app.on('activate', () => {
+    if (quitting) return;
+    win.show();
+    win.focus();
   });
   app.on('open-url', (event, url) => {
     event.preventDefault();

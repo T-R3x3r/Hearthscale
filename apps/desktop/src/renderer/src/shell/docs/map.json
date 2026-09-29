@@ -2,7 +2,7 @@
   "pages": {
     "general": {
       "path": "app/settings",
-      "rows": ["server-startup", "updates"]
+      "rows": ["launch", "server-startup", "updates"]
     },
     "appearance": {
       "path": "app/settings/appearance",

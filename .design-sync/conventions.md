@@ -340,9 +340,6 @@ uppercase` and no letter-spacing on labels; headers are in sentence case.
   modal errors. A destructive or irreversible action asks through
   `<ShellConfirm>`; a small text entry opens in `<ShellTextSheet>`; a list to
   pick from opens in `<SelectionDialog>`.
-- **Designed-but-unbuilt is shown, not hidden.** `<ToggleRow comingSoon>` sets
-  `data-soon` on the row, which dims and disables it. Ship the surface, admit
-  it is inert.
 - **Settings are cards under muted headings.** Every group starts with a
   `<SettingsSection>` (`first` on the first one) and sits in one
   `<SettingsCard>`; rows are `<ToggleRow>`, `<InfoRow>`, `<FactRow>` (a row of

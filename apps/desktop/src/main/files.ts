@@ -4,10 +4,10 @@
  * person picks and a small picture of one, and a file of a conversation
  * saved where the person picks or opened in the system's own app.
  */
-import { mkdir, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { app, dialog, ipcMain, nativeImage, shell, type BrowserWindow } from 'electron';
-import { mediaTypeOf, openingExtension } from '../shared/file-types.ts';
+import { mediaTypeOf, openingExtension } from '@hearthscale/contract';
 import type { Daemon } from './daemon.ts';
 import { defaultAppOf } from './default-app.ts';
 import { folderIconOf } from './folder-icon.ts';
@@ -82,6 +82,17 @@ export function registerFiles(win: BrowserWindow, daemon: Daemon): void {
     return picture.isEmpty() ? null : picture.resize({ height: PREVIEW_HEIGHT }).toDataURL();
   });
 
+  // A BMP picture's bytes, for the shell or a realm's bridge, which turns
+  // it into a PNG before it is sent: this process has no decoder for BMP.
+  ipcMain.handle('hs:file-bmp', async (event, path: unknown) => {
+    const inWindow =
+      event.sender === win.webContents || event.sender.hostWebContents === win.webContents;
+    if (!inWindow || typeof path !== 'string' || mediaTypeOf(path) !== 'image/bmp') {
+      throw new Error('only a BMP picture the window attaches is read here');
+    }
+    return new Uint8Array(await readFile(path));
+  });
+
   // The save dialog is the person's consent; the bytes come from the
   // daemon on the window's attachment and never pass through a page.
   ipcMain.handle('hs:asset:save', async (event, asset: unknown, name: unknown) => {
@@ -96,6 +107,18 @@ export function registerFiles(win: BrowserWindow, daemon: Daemon): void {
     if (!answer.ok) return false;
     await writeFile(picked.filePath, new Uint8Array(await answer.arrayBuffer()));
     return true;
+  });
+
+  // A picture's bytes for the clipboard, on the window's attachment.
+  ipcMain.handle('hs:asset:bytes', async (event, asset: unknown) => {
+    if (event.sender !== win.webContents) throw new Error('only the window reads an asset');
+    if (typeof asset !== 'string' || !ASSET_ID.test(asset)) throw new Error('no such asset');
+    const answer = await daemon.assetResponse(asset, null);
+    if (!answer.ok) throw new Error(`the asset answered ${answer.status}`);
+    return {
+      bytes: new Uint8Array(await answer.arrayBuffer()),
+      mediaType: answer.headers.get('content-type') ?? 'application/octet-stream',
+    };
   });
 
   // A copy opens under the extension its type names, and only a type the

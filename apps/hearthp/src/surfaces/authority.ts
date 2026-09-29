@@ -49,6 +49,16 @@ export function authorityRoutes(options: AuthorityRoutesOptions): Hono<{ Variabl
     const utility = models.choose('utility');
     return { ...levels.get(), ...(typeof utility === 'string' && { autoUnavailable: utility }) };
   };
+  // Auto's availability moves with the models, so a change of it is a
+  // change of the levels the windows show.
+  let autoUnavailable = state().autoUnavailable;
+  bus.subscribe((event) => {
+    if (event.type !== 'provider.changed') return;
+    const now = state().autoUnavailable;
+    if (now === autoUnavailable) return;
+    autoUnavailable = now;
+    bus.emit({ type: 'level.changed' });
+  });
   const app = new Hono<{ Variables: Variables }>();
 
   app.get('/grants', scoped('surface', 'realm'), (c) => {

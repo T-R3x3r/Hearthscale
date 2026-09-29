@@ -98,10 +98,15 @@ export async function localLog(daemon: Daemon): Promise<string> {
   return out.join('');
 }
 
-/** A value the platform keychain holds for this daemon, or null. */
-export function keychainValue(daemon: Daemon, account: string): string | null {
+/** A value a keychain service holds for this daemon, the platform's
+ *  unless another is named, or null. */
+export function keychainValue(
+  daemon: Daemon,
+  account: string,
+  service = platformService(daemon.dataRoot),
+): string | null {
   try {
-    return new keyring.Entry(platformService(daemon.dataRoot), account).getPassword();
+    return new keyring.Entry(service, account).getPassword();
   } catch {
     return null;
   }

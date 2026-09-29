@@ -183,6 +183,9 @@
        while the drag runs. */
     --sidebar-hold-top: 0px;
     --sidebar-hold-bottom: 0px;
+    /* The composer's height, set on the transcript as the chat measures
+       it. */
+    --compose-height: 0px;
     /* How far project members and helpers stand in from the list, and the
        width a row's actions take at its right, where its title fades. */
     --sidebar-inset: 14px;

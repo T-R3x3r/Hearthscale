@@ -5,8 +5,10 @@
  * with no card and no model call. The judge never rejects: everything it
  * does not cover it abstains on, and the reviewer decides. A node outside
  * the grammar, an environment assignment, a value the text does not
- * resolve, and a flag a rule names as one that runs a program or reaches
- * a place of its own choosing all abstain.
+ * resolve, a flag a rule names as one that runs a program, reaches a
+ * place of its own choosing or prints stored credentials, a filter's word
+ * that reads the environment or a file, a setting's name that may hold a
+ * credential, and a path into a `.git` folder all abstain.
  *
  * Every rule carries commands it must accept and commands it must not,
  * and `checkJudgeTable` runs them at boot.
@@ -50,6 +52,10 @@ interface Rule {
   pathed?: string;
   /** Flags that supply the pattern, after which every operand is a path. */
   patternFlags?: string;
+  /** Words that abstain in a free operand: a filter's words that read the
+   *  environment or a file of the filter's own choosing, and the names of
+   *  settings that may hold a credential. */
+  deniedText?: RegExp;
   /** How many leading operands are free text — a pattern, a revision, a
    *  name — rather than paths; `all` where no operand is a path. */
   free?: number | 'all';
@@ -78,6 +84,11 @@ const RG_VALUED =
   '--regex-size-limit -j --threads --engine --context-separator ' +
   '--field-context-separator --field-match-separator --path-separator --encoding -E';
 
+/** yq's flags that write in place or take the filter from a file, and
+ *  its filter words that read the environment or a file. */
+const YQ_DENIED = '-i --inplace --from-file -s --split-exp --split-exp-file';
+const YQ_READS = /\b(?:env|strenv|load\w*|eval)\s*\(|\benvsubst\b/;
+
 const RULES: Rule[] = [
   // Reading files under the working directory.
   {
@@ -91,13 +102,15 @@ const RULES: Rule[] = [
       'cat *.md',
       'cat {/etc/passwd,x}',
       'cat {..,x}/secret',
+      'cat .git/config',
+      'cat sub/.git/config',
     ],
   },
   {
     cmd: 'head',
     valued: '-n -c --lines --bytes',
     yes: ['head -n 20 log.txt', 'head -20 log.txt', 'head -c 100 blob.bin'],
-    no: ['head /var/log/syslog'],
+    no: ['head /var/log/syslog', 'head ./.git/config'],
   },
   {
     cmd: 'tail',
@@ -220,19 +233,66 @@ const RULES: Rule[] = [
   { cmd: 'base64', yes: ['base64 image.png', 'base64 -d payload.txt'], no: ['base64 ~/.npmrc'] },
   {
     cmd: 'jq',
-    denied: '--arg --argjson --slurpfile --rawfile --args --jsonargs',
+    denied:
+      '--arg --argjson --slurpfile --rawfile --args --jsonargs -f --from-file -L --library-path',
     valued: '--indent',
-    pathed: '-f --from-file',
+    deniedText: /(?<![.\w$"])env\b|\$ENV\b|\b(?:import|include)\s*"|\bmodulemeta\b/,
     free: 1,
-    yes: ['jq . package.json', "jq -r '.name' package.json", 'jq .version package.json'],
-    no: ['jq . /etc/config.json', 'jq --rawfile k ~/.ssh/id_rsa .'],
+    yes: [
+      'jq . package.json',
+      "jq -r '.name' package.json",
+      'jq .version package.json',
+      'jq .include tsconfig.json',
+      "jq '.env' app.json",
+      'jq . config/env.json',
+    ],
+    no: [
+      'jq . /etc/config.json',
+      'jq --rawfile k ~/.ssh/id_rsa .',
+      'jq -n env',
+      "jq -n '$ENV'",
+      'jq -n env.OPENAI_API_KEY',
+      `jq -n '"\\(env.HOME)"'`,
+      'jq -f filter.jq data.json',
+      `jq -L lib 'import "keys" as $k; $k' data.json`,
+    ],
   },
   {
     cmd: 'yq',
-    denied: '-i --inplace',
+    denied: YQ_DENIED,
+    // A first operand that names a command, such as `eval`, puts the
+    // filter after it, which the rules of `yq eval` and `yq e` judge.
+    deniedText: new RegExp(`^(?:e|eval|ea|eval-all)$|${YQ_READS.source}`),
     free: 1,
-    yes: ['yq .services docker-compose.yml'],
-    no: ['yq -i .a=1 config.yml'],
+    yes: ['yq .services docker-compose.yml', "yq '.jobs.build.env' .github/workflows/ci.yml"],
+    no: [
+      'yq -i .a=1 config.yml',
+      "yq -n 'env(HOME)'",
+      "yq -n '.a = strenv(OPENAI_API_KEY)'",
+      `yq -n 'load_str("/etc/passwd")'`,
+      `yq -n '"\${HOME}" | envsubst'`,
+      `yq -n 'eval("e" + "nv(HOME)")'`,
+      'yq --from-file filter.yq config.yml',
+      "yq -s '.name' docs.yml",
+      "yq --split-exp '.name' docs.yml",
+      "yq ea '.a = strenv(OPENAI_API_KEY)' config.yml",
+    ],
+  },
+  {
+    cmd: 'yq eval',
+    denied: YQ_DENIED,
+    deniedText: YQ_READS,
+    free: 1,
+    yes: ["yq eval '.services' docker-compose.yml"],
+    no: ["yq eval '.a = strenv(OPENAI_API_KEY)' config.yml", "yq eval '.a' /etc/app.yml"],
+  },
+  {
+    cmd: 'yq e',
+    denied: YQ_DENIED,
+    deniedText: YQ_READS,
+    free: 1,
+    yes: ["yq e '.services' docker-compose.yml"],
+    no: ["yq e '.a = strenv(OPENAI_API_KEY)' config.yml"],
   },
   // Searching under the working directory.
   {
@@ -260,6 +320,8 @@ const RULES: Rule[] = [
       'grep --color x /etc/passwd',
       'grep -ie foo /etc/passwd',
       'grep -rie key ~/.ssh',
+      'grep url .git/config',
+      'grep -r token .git',
     ],
   },
   {
@@ -321,15 +383,12 @@ const RULES: Rule[] = [
   { cmd: 'uptime', free: 'all', yes: ['uptime'], no: [] },
   {
     cmd: 'date',
-    denied: '-s --set',
+    denied: '-s --set -f --file',
     free: 'all',
     yes: ['date', 'date +%Y-%m-%d'],
-    no: ['date -s 2026-01-01'],
+    no: ['date -s 2026-01-01', 'date -f ~/.netrc', 'date --file=.env'],
   },
   { cmd: 'cal', free: 'all', yes: ['cal', 'cal 2026'], no: [] },
-  { cmd: 'printenv', free: 'all', yes: ['printenv', 'printenv PATH'], no: [] },
-  { cmd: 'env', bare: true, yes: ['env'], no: ['env ls', 'env FOO=1 ls', 'env -i ls'] },
-  { cmd: 'ps', free: 'all', yes: ['ps aux', 'ps -o pid,cmd -p 1'], no: [] },
   { cmd: 'ss', free: 'all', yes: ['ss -tlnp'], no: [] },
   { cmd: 'netstat', free: 'all', yes: ['netstat -an'], no: [] },
   // Words, numbers and time.
@@ -357,6 +416,7 @@ const RULES: Rule[] = [
       'cd && cat .ssh/id_rsa',
       'cd -P && cat .aws/credentials',
       'cd -- && ls',
+      'cd .git && cat config',
     ],
   },
   // Git, reporting.
@@ -409,15 +469,15 @@ const RULES: Rule[] = [
   },
   {
     cmd: 'git remote',
+    denied: '-v --verbose',
     bare: true,
-    yes: ['git remote', 'git remote -v'],
-    no: ['git remote add origin x', 'git remote remove origin'],
-  },
-  {
-    cmd: 'git remote get-url',
-    free: 'all',
-    yes: ['git remote get-url origin'],
-    no: ['git remote set-url origin x'],
+    yes: ['git remote'],
+    no: [
+      'git remote add origin x',
+      'git remote remove origin',
+      'git remote -v',
+      'git remote get-url origin',
+    ],
   },
   { cmd: 'git describe', free: 'all', yes: ['git describe --tags'], no: [] },
   { cmd: 'git ls-files', free: 'all', yes: ['git ls-files src'], no: [] },
@@ -448,13 +508,25 @@ const RULES: Rule[] = [
   },
   {
     cmd: 'git config --get',
+    denied: '-f --file --blob',
+    deniedText: /url|header|credential|token|pass|secret|proxy/i,
     free: 'all',
     yes: ['git config --get user.name'],
-    no: ['git config user.name Bob', 'git config --global user.name Bob'],
+    no: [
+      'git config user.name Bob',
+      'git config --global user.name Bob',
+      'git config --get remote.origin.url',
+      'git config --get http.extraheader',
+      'git config --get-regexp remote',
+      'git config --list',
+      'git config -l',
+      'git config --get -f app.ini db.name',
+      'git config --get --file /etc/app.ini db.name',
+      'git config --get --blob HEAD:app.ini db.name',
+      'git config --get sendemail.smtpPass',
+      'git config --get http.proxy',
+    ],
   },
-  { cmd: 'git config --get-regexp', free: 'all', yes: ['git config --get-regexp remote'], no: [] },
-  { cmd: 'git config --list', free: 'all', yes: ['git config --list'], no: [] },
-  { cmd: 'git config -l', free: 'all', yes: ['git config -l'], no: [] },
   { cmd: 'git --version', bare: true, yes: ['git --version'], no: [] },
   { cmd: 'git version', bare: true, yes: ['git version'], no: [] },
   {
@@ -639,6 +711,7 @@ interface Compiled {
   valued: Set<string>;
   pathed: Set<string>;
   patternFlags: Set<string>;
+  deniedText: RegExp | null;
   /** Every long flag the lists name. */
   long: string[];
   free: number | 'all';
@@ -659,6 +732,7 @@ const TABLE: Compiled[] = RULES.map((rule) => {
     valued,
     pathed,
     patternFlags,
+    deniedText: rule.deniedText ?? null,
     long: [...new Set([...denied, ...valued, ...pathed, ...patternFlags])].filter((f) =>
       f.startsWith('--'),
     ),
@@ -814,7 +888,10 @@ function allowed(rule: Compiled, tokens: string[]): boolean {
     }
     operands++;
     if (rule.bare) return false;
-    if (free === 'all' || operands <= free) continue;
+    if (free === 'all' || operands <= free) {
+      if (rule.deniedText?.test(arg)) return false;
+      continue;
+    }
     if (!contained(arg)) return false;
   }
   return true;
@@ -878,11 +955,13 @@ function isFlag(word: string): boolean {
 }
 
 /** True when the operand names something under the working directory:
- *  no absolute path, no home, no drive, no step above it, and not the
- *  lone dash that is a previous directory to `cd`. */
+ *  no absolute path, no home, no drive, no step above it, not the lone
+ *  dash that is a previous directory to `cd`, and nothing in a `.git`
+ *  folder, whose `config` may hold a remote's address with its token. */
 function contained(word: string): boolean {
   if (word === '' || word === '-') return false;
   if (word.startsWith('~') || word.startsWith('/') || word.startsWith('\\')) return false;
   if (/^[A-Za-z]:[\\/]/.test(word)) return false;
-  return !word.split(/[\\/]/).includes('..');
+  const parts = word.split(/[\\/]/);
+  return !parts.includes('..') && !parts.some((p) => p.toLowerCase() === '.git');
 }

@@ -49,27 +49,30 @@ See [Environments](/docs/developers/apps/environment).
 | `agent`  | The app's default assistant, drawn in the app's conversations.                                                 |
 | `agents` | Named agents beside it, `{ "<name>": { … } }`, for helpers and for sessions another app starts. Needs `agent`. |
 
+A key of `agents` is lowercase letters, digits and dashes, and starts with a letter or a digit, such as `researcher` or `code-review`. It is the name a helper call or another app uses to pick the agent.
+
 Each agent block:
 
-| Field        | Value                                                                                                                                                                                 |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`       | The agent's name.                                                                                                                                                                     |
-| `model`      | What it needs of a model: `kind`, `tools`, `vision`, `recommend`, `sampling`, `reasoning`. See [Compose the agent](/docs/developers/apps/agent).                                      |
-| `prompt`     | Files under `prompt/`, in order, that make its instructions.                                                                                                                          |
-| `compaction` | `{ focus }`: what a summary of a long conversation must keep.                                                                                                                         |
-| `skills`     | Folders of skills it reads, such as `["skills"]`.                                                                                                                                     |
-| `tools`      | The tools it gets: core tools by name, and the app's own tools by name. An agent gets no tool it does not name.                                                                       |
-| `roots`      | The well-known folders it works in: `home`, `workspace`, `memory`. Naming `memory` also gives it the `memory` tool in a project. See [Roots](/docs/developers/apps/roots).            |
-| `budget`     | `{ tokens?, rounds? }`: the most a turn may spend.                                                                                                                                    |
-| `projects`   | `true` to let people file the default agent's conversations into projects.                                                                                                            |
-| `result`     | An object schema: the typed answer a conversation of this agent gives through `finish` when a helper's parent or an app started it. See [Result](/docs/developers/apps/agent#result). |
+| Field         | Value                                                                                                                                                                                      |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`        | The agent's name.                                                                                                                                                                          |
+| `description` | What the agent is for, up to 300 characters. The default agent reads it to pick a named agent for a helper.                                                                                |
+| `model`       | What it needs of a model: `kind`, `tools`, `vision`, `recommend`, `sampling`, `reasoning`. See [Compose the agent](/docs/developers/apps/agent).                                           |
+| `prompt`      | Files under `prompt/`, in order, that make its instructions.                                                                                                                               |
+| `compaction`  | `{ focus }`: what a summary of a long conversation must keep.                                                                                                                              |
+| `skills`      | Folders of skills it reads, such as `["skills"]`.                                                                                                                                          |
+| `tools`       | The tools it gets: core tools by name, and the app's own tools by name. An agent gets no tool it does not name. It never names `finish` or `memory`, which come with `result` and `roots`. |
+| `roots`       | The well-known folders it works in: `home`, `workspace`, `memory`. Naming `memory` also gives it the `memory` tool in a project. See [Roots](/docs/developers/apps/roots).                 |
+| `budget`      | `{ tokens?, rounds? }`: the most one turn and its helpers may spend together; the next message starts with the full budget. See [Budget](/docs/developers/apps/agent#budget).              |
+| `projects`    | `true` to let people file the default agent's conversations into projects.                                                                                                                 |
+| `result`      | An object schema: the typed answer a conversation of this agent gives through `finish` when a helper's parent or an app started it. See [Result](/docs/developers/apps/agent#result).      |
 
 ## Models the app runs itself
 
 `models` declares the kinds of model the app itself uses outside its agent's conversations: `chat` for the completions its backend asks for, and `image`, `music`, `speech`, `transcription` or `embedding` for jobs:
 
 ```json
-"models": { "image": { "required": true, "recommend": ["stable-diffusion-3.5-medium"] } }
+"models": { "image": { "required": true } }
 ```
 
 `required: true` says the app does not work without a model of that kind; the enable card and the Marketplace say it needs one. Each declared kind gets a model picker in the window's header and a row on the app's settings page. See [Run models](/docs/developers/apps/models).
@@ -81,7 +84,7 @@ Each agent block:
 | Field         | Value                                                                                                   |
 | ------------- | ------------------------------------------------------------------------------------------------------- |
 | `name`        | 1 to 64 letters, digits, `_` or `-`. Unique in the app; never a core tool's name.                       |
-| `title`       | The label in the transcript.                                                                            |
+| `title`       | The label in the transcript. A call keeps the title and the icon it ran with.                           |
 | `description` | What the model reads to decide when to call it.                                                         |
 | `input`       | The JSON Schema of its input; every call is checked against it before the body runs.                    |
 | `output`      | The object schema of its structured result; a body that declares it answers one object that matches.    |
@@ -107,13 +110,13 @@ See [Build useful tools](/docs/developers/apps/tools).
 
 `contributes` declares every surface the app adds. Code binds an implementation to a declared id; it cannot add surfaces at runtime.
 
-| Field        | Value                                                                                                                                                                                                                          |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `main`       | `{ kind, title }`. `chat`: Hearthscale draws the conversation. `own`: your `ui.js` draws the view. Absent, the package is a plugin.                                                                                            |
-| `panels`     | `[{ id, title, icon?, instances? }]`. `icon` is a picture from the package, `icon.svg`, `icon.png` or a file under `assets/`, shown beside the title; absent, the app's icon shows. `instances: "many"` opens one tab per key. |
-| `corePanels` | The built-in panels the app's window offers: `files`, `diff`, `terminal`, `browser`. The window offers only the ones named; absent, none.                                                                                      |
-| `asks`       | `[{ kind, title }]`: the kinds of question `ctx.ask` may put to the person.                                                                                                                                                    |
-| `formats`    | `[{ id, extensions }]`: file formats the app reads for every app's `read` tool, through `ctx.readers`.                                                                                                                         |
+| Field        | Value                                                                                                                                                                                                                                                                                                                           |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `main`       | `{ kind, title }`. `chat`: Hearthscale draws the conversation. `own`: your `ui.js` draws the view. Absent, the package is a plugin.                                                                                                                                                                                             |
+| `panels`     | `[{ id, title, icon?, instances? }]`. `icon` is a picture from the package, `icon.svg`, `icon.png` or a file under `assets/`, shown beside the title; absent, the app's icon shows. `instances: "many"` opens one tab per key.                                                                                                  |
+| `corePanels` | The built-in panels the app's window offers: `files`, `diff`, `terminal`, `browser`. The window offers only the ones named; absent, none.                                                                                                                                                                                       |
+| `asks`       | `[{ kind, title }]`: the kinds of question `ctx.ask` may put to the person.                                                                                                                                                                                                                                                     |
+| `formats`    | `[{ id, extensions }]`: file formats the backend reads to text through `ctx.readers`, for the `read` tool of the app's own agents. Another app's agent uses a format once the person switches it on for every app under **File readers** on the app's settings page. Hearthscale reads `.pdf` itself and ignores a claim on it. |
 
 The right panel's launcher lists the app's own panels, the core panels it names, and under **From other apps** the panels of the plugins attached to it. See [Build a page](/docs/developers/apps/ui).
 
@@ -123,14 +126,61 @@ A package with no `contributes.main` is a plugin: it has no window of its own, a
 
 ## What the backend calls
 
-`uses` lists the namespaces the backend calls; a namespace not listed is absent from `ctx`. The values are `sessions`, `sessions.create`, `secrets`, `notifications`, `readers`, `roots`, `exec`, `catalogue`, `oauth` and `surface`. See [permissions](/docs/developers/apps/permissions).
+`uses` lists the namespaces the backend calls; a namespace not listed is absent from `ctx`. The values are `sessions`, `sessions.create`, `secrets`, `oauth`, `notifications`, `readers`, `roots`, `exec`, `catalogue` and `surface`. Most of them give the part of `ctx` with the same name. The others give these:
+
+| Value             | Gives the backend                                                                                                            |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `roots`           | `ctx.roots` and `ctx.fs`. `ctx.fs` needs it for the app's own `data` folder too.                                             |
+| `catalogue`       | `ctx.capabilities`.                                                                                                          |
+| `notifications`   | `ctx.notify`.                                                                                                                |
+| `sessions.create` | `ctx.projects`, and, with `sessions` beside it, conversations that `ctx.sessions.create` starts in other apps with an agent. |
+
+See [permissions](/docs/developers/apps/permissions#declare-namespaces).
 
 ## Other packages
 
-| Field        | Value                                                                                                                                                        |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `recommends` | Ids of listed packages the app works with. Installing the app from the Marketplace offers them, one switch each.                                             |
-| `onboarding` | `{ version, cards }`: cards shown once after the app is enabled, and again when `version` rises. A card has `title`, `text`, `image`, `rows` and `download`. |
+| Field        | Value                                                                                                            |
+| ------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `recommends` | Ids of listed packages the app works with. Installing the app from the Marketplace offers them, one switch each. |
+| `onboarding` | Cards that introduce the app. See [An introduction](#onboarding).                                                |
+
+## An introduction {#onboarding}
+
+`onboarding` declares a short sequence of cards that Hearthscale shows after the person enables your app. When they reach the end and press **Done**, the cards stay closed until you raise `version`, so you can introduce a new feature in a later release. When they close the cards early, the cards come back at the next start of Hearthscale. The app's settings page has **Show introduction**, which opens them at any time.
+
+```json
+"onboarding": {
+  "version": 1,
+  "cards": [
+    {
+      "title": "Plan your week",
+      "text": "Tell Planner what you have to do, and it fits the work around your meetings.",
+      "image": "assets/intro-week.png"
+    },
+    {
+      "title": "Before you start",
+      "rows": [
+        { "icon": "clock", "title": "Your calendar", "text": "Planner reads the events you share." },
+        { "icon": "brain", "title": "A chat model", "text": "Planner thinks on this computer." }
+      ],
+      "download": "hearthscale/qwen3-4b"
+    }
+  ]
+}
+```
+
+| Field     | Value                                                                        |
+| --------- | ---------------------------------------------------------------------------- |
+| `version` | A positive whole number. Raise it to show the cards again.                   |
+| `cards`   | One or more cards, in the order they show. Each card takes the fields below. |
+
+| Card field | Value                                                                                                                                                                                     |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `title`    | Required. The card's heading.                                                                                                                                                             |
+| `text`     | A paragraph under the heading.                                                                                                                                                            |
+| `image`    | A picture from your package: `icon.svg`, `icon.png` or a file under `assets/`. A file the package does not hold stops the build.                                                          |
+| `rows`     | Short lines, each `{ icon, title, text }`, where `icon` is one of the [transcript icons](#chat-icons).                                                                                    |
+| `download` | A model the person can download from the card, by the id this computer's Server lists it under, such as `hearthscale/qwen3-4b`. A model the Server does not offer shows as not available. |
 
 ## Transcript icons {#chat-icons}
 

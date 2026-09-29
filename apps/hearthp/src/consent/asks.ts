@@ -28,6 +28,7 @@ import type {
 import type { AuthorityLog } from '../authority/log.ts';
 import type { GrantStore } from '../authority/grants.ts';
 import { Refusal } from '../authority/principals.ts';
+import type { LocalLog } from '../boot/log.ts';
 import type { EventBus } from '../session/bus.ts';
 import type { SessionStore } from '../session/store/store.ts';
 
@@ -51,6 +52,8 @@ interface OpenAsk {
   ask: Ask;
   origin: Origin;
   timer: NodeJS.Timeout | null;
+  /** Closes the ask when it aborts. */
+  signal: AbortSignal;
   resolve: (resolution: AskResolution) => void;
 }
 
@@ -59,6 +62,7 @@ export interface AsksOptions {
   grants: GrantStore;
   authority: AuthorityLog;
   bus: EventBus;
+  log: LocalLog;
   /** How many attachments can draw a card now. */
   windows(): number;
 }
@@ -76,6 +80,9 @@ export interface OpenAskInput {
   options: AskOption[];
   origin: Origin;
   signal: AbortSignal;
+  /** Epoch ms the card expires at, for a card whose subject ends then;
+   *  absent, the card waits its own time. */
+  deadline?: number;
 }
 
 export class Asks {
@@ -108,7 +115,10 @@ export class Asks {
       facts: input.facts,
       options: input.options,
       openedAt: new Date(now).toISOString(),
-      ...(!parked && !question && { deadline: new Date(now + ASK_DEADLINE_MS).toISOString() }),
+      ...(!parked &&
+        !question && {
+          deadline: new Date(input.deadline ?? now + ASK_DEADLINE_MS).toISOString(),
+        }),
     };
     this.emit(
       await this.options.store.append(
@@ -136,13 +146,14 @@ export class Asks {
   }
 
   /** Opens an ask that belongs to no session: a surface's own click on a
-   *  file or a folder outside every root. It lives in memory only, so a
-   *  restart drops it, and windows learn of it through `ask.changed`. */
+   *  file or a folder outside every root, or a backend's request outside
+   *  any call. It lives in memory only, so a restart drops it, and windows
+   *  learn of it through `ask.changed`. The signal, when given, closes it. */
   askOutside(
     input: Omit<
       OpenAskInput,
       'session' | 'authoritySession' | 'turn' | 'callId' | 'origin' | 'signal'
-    >,
+    > & { signal?: AbortSignal },
   ): Promise<AskResolution> {
     const now = Date.now();
     const ask: Ask = {
@@ -153,10 +164,10 @@ export class Asks {
       facts: input.facts,
       options: input.options,
       openedAt: new Date(now).toISOString(),
-      deadline: new Date(now + ASK_DEADLINE_MS).toISOString(),
+      deadline: new Date(input.deadline ?? now + ASK_DEADLINE_MS).toISOString(),
     };
     this.options.bus.emit({ type: 'ask.changed' });
-    return this.wait(ask, 'user', new AbortController().signal);
+    return this.wait(ask, 'user', input.signal ?? new AbortController().signal);
   }
 
   /** Registers an ask the log holds open after a restart and parks the
@@ -167,21 +178,21 @@ export class Asks {
 
   private wait(ask: Ask, origin: Origin, signal: AbortSignal): Promise<AskResolution> {
     return new Promise<AskResolution>((resolve) => {
-      const remaining = ask.deadline ? Date.parse(ask.deadline) - Date.now() : null;
-      const timer =
-        remaining === null
-          ? null
-          : setTimeout(
-              () => void this.close(ask.id, { ask: ask.id, allow: false, outcome: 'expired' }),
-              Math.max(0, remaining),
-            );
-      this.open.set(ask.id, { ask, origin, timer, resolve });
-      signal.addEventListener(
-        'abort',
-        () => void this.close(ask.id, { ask: ask.id, allow: false, outcome: 'closed' }),
-        { once: true },
-      );
+      this.open.set(ask.id, { ask, origin, timer: this.expiry(ask), signal, resolve });
+      const closed = () =>
+        void this.close(ask.id, { ask: ask.id, allow: false, outcome: 'closed' });
+      if (signal.aborted) closed();
+      else signal.addEventListener('abort', closed, { once: true });
     });
+  }
+
+  /** The timer that expires an ask at its deadline; none without one. */
+  private expiry(ask: Ask): NodeJS.Timeout | null {
+    if (!ask.deadline) return null;
+    return setTimeout(
+      () => void this.close(ask.id, { ask: ask.id, allow: false, outcome: 'expired' }),
+      Math.max(0, Date.parse(ask.deadline) - Date.now()),
+    );
   }
 
   /** Records a grant the person gave, logs it, tells the windows, and
@@ -234,30 +245,37 @@ export class Asks {
     // grant is written finds nothing.
     this.open.delete(id);
     if (held.timer) clearTimeout(held.timer);
-    let grant: Grant | undefined;
-    if (option?.grant) {
-      grant = {
-        principal: option.grant.principal,
-        right: option.grant.right,
-        subject: option.grant.subject,
-        label: option.label,
-        createdAt: new Date().toISOString(),
-        ...(option.grant.pin && { pin: option.grant.pin }),
-        // A session grant belongs to the tree: a child's card grants the
-        // root, so the siblings and the root itself are covered.
-        ...(option.grant.scope === 'session' &&
-          held.ask.authoritySession && { session: held.ask.authoritySession }),
-      };
-      await this.mint(grant, by);
-    }
-    if (!question) {
-      await this.options.authority.append(by, {
-        type: 'ask.answered',
-        ask: id,
-        kind: held.ask.kind,
-        option: option?.id ?? 'no',
-        allow: answer.allow,
-      });
+    const grant: Grant | undefined = option?.grant && {
+      principal: option.grant.principal,
+      right: option.grant.right,
+      subject: option.grant.subject,
+      label: option.label,
+      createdAt: new Date().toISOString(),
+      ...(option.grant.pin && { pin: option.grant.pin }),
+      // A session grant belongs to the tree: a child's card grants the
+      // root, so the siblings and the root itself are covered.
+      ...(option.grant.scope === 'session' &&
+        held.ask.authoritySession && { session: held.ask.authoritySession }),
+    };
+    try {
+      if (grant) await this.mint(grant, by);
+      if (!question) {
+        await this.options.authority.append(by, {
+          type: 'ask.answered',
+          ask: id,
+          kind: held.ask.kind,
+          option: option?.id ?? 'no',
+          allow: answer.allow,
+        });
+      }
+    } catch (e) {
+      // A grant or an answer record the store refuses leaves the ask open
+      // for another answer, unless its call stopped meanwhile.
+      this.open.set(id, held);
+      held.timer = this.expiry(held.ask);
+      this.options.bus.emit({ type: 'ask.changed' });
+      if (held.signal.aborted) void this.close(id, { ask: id, allow: false, outcome: 'closed' });
+      throw e;
     }
     await this.finish(held, {
       ask: id,
@@ -295,12 +313,23 @@ export class Asks {
     }
   }
 
+  /** Closes an ask on its abort or its deadline. The caller resumes also
+   *  when the close cannot be recorded, and the local log keeps the
+   *  failure. */
   private async close(id: string, resolution: AskResolution): Promise<void> {
     const held = this.open.get(id);
     if (!held) return;
     this.open.delete(id);
     if (held.timer) clearTimeout(held.timer);
-    await this.finish(held, resolution);
+    try {
+      await this.finish(held, resolution);
+    } catch (e) {
+      await this.options.log.write(
+        'ask',
+        'error',
+        `${held.ask.session}: the close of a card was not recorded: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
   }
 
   private async finish(held: OpenAsk, resolution: AskResolution): Promise<void> {

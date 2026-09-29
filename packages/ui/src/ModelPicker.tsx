@@ -36,13 +36,15 @@ export interface ModelPickerProps {
   onPick: (kind: ModelKind, card: string | null) => void;
 }
 
-const KIND_WORDS: Record<ModelKind, string> = {
-  chat: 'Chat',
-  embedding: 'Search',
-  image: 'Pictures',
-  music: 'Music',
-  speech: 'Speech',
-  transcription: 'Transcription',
+/** What every page calls each kind of model, and the utility role. */
+export const MODEL_KIND_WORDS: Record<ModelKind | 'utility', string> = {
+  chat: 'Chat model',
+  utility: 'Utility model',
+  embedding: 'Embedding model',
+  image: 'Image model',
+  music: 'Music model',
+  speech: 'Speech model',
+  transcription: 'Transcription model',
 };
 
 /** Longer lists open with a search field above them. */
@@ -222,7 +224,7 @@ function Trigger({
       {!open && (
         <Tip
           style={{ top: 32, right: 0 }}
-          title={`${KIND_WORDS[entry.kind]} model`}
+          title={MODEL_KIND_WORDS[entry.kind]}
           sub={current.card ? whereWords(current.card, provider) : current.reason}
         />
       )}
@@ -280,7 +282,7 @@ export function ModelPicker({ kinds, providers, waiting, onPick }: ModelPickerPr
             >
               <CardMark card={k.current.card} size={20} />
               <span className="hs-picker-row-text">
-                <span className="hs-picker-row-name">{KIND_WORDS[k.kind]}</span>
+                <span className="hs-picker-row-name">{MODEL_KIND_WORDS[k.kind]}</span>
                 <span className="hs-picker-row-sub">
                   {k.current.card ? k.current.card.label : 'No model'}
                 </span>

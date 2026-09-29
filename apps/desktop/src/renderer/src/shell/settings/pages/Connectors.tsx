@@ -6,7 +6,8 @@
  * the caller's, so the breadcrumb can name it.
  */
 import { useCallback, useEffect, useState } from 'react';
-import type { AppRecord, ConnectorInfo, ConnectorState } from '@hearthscale/contract';
+import type { AppRecord, Ask, ConnectorInfo, ConnectorState } from '@hearthscale/contract';
+import { ClientError } from '@hearthscale/client';
 import {
   Button,
   FactRow,
@@ -29,6 +30,7 @@ import {
 import { client } from '../../../platform.ts';
 import { usePlatformEvent } from '../../../events.ts';
 import { plural, problemWords } from '../../words.ts';
+import { browserSignIn } from '../../sign-in.ts';
 import { ConnectorMark } from '../ConnectorMark.tsx';
 
 const STATE: Record<ConnectorState, [string, StatusTone]> = {
@@ -87,7 +89,10 @@ export function ConnectorsPage({
   const [connectors, setConnectors] = useState<ConnectorInfo[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [device, setDevice] = useState<{ userCode: string; verificationUri: string } | null>(null);
+  /** The open cards: a connector's page repeats the code its sign-in
+   *  card shows, with a button that opens the address, while that card
+   *  is open. */
+  const [asks, setAsks] = useState<Ask[]>([]);
   const [draft, setDraft] = useState(EMPTY);
   const [removing, setRemoving] = useState(false);
 
@@ -99,7 +104,14 @@ export function ConnectorsPage({
   }, []);
   useEffect(load, [load]);
   usePlatformEvent(['connector.changed'], load);
-  useEffect(() => setDevice(null), [openId]);
+  const loadAsks = useCallback(() => {
+    void client.asks
+      .list()
+      .then(setAsks)
+      .catch(() => {});
+  }, []);
+  useEffect(loadAsks, [loadAsks]);
+  usePlatformEvent(['ask.changed'], loadAsks);
 
   const act = async (key: string, work: () => Promise<unknown>) => {
     setBusy(key);
@@ -115,19 +127,22 @@ export function ConnectorsPage({
   };
   const label = (key: string, words: string) => (busy === key ? `${words}…` : words);
 
+  // Not now on the sign-in card is the person's own answer, which needs
+  // no notice.
   const signIn = (id: string) =>
-    act('login', async () => {
-      const redirectUri = await window.hearthscale.oauthLoopback();
-      const started = await client.connectors.login(id, redirectUri);
-      if (started.kind === 'device') {
-        setDevice({ userCode: started.userCode, verificationUri: started.verificationUri });
-        return;
-      }
-      await window.hearthscale.openExternal(started.authorizationUrl);
-      const callback = await window.hearthscale.oauthCallback();
-      if (!callback) throw new Error('the browser never came back');
-      await client.connectors.finishLogin(started.loginId, callback);
-    });
+    act('login', () =>
+      browserSignIn(async (redirectUri) => {
+        const started = await client.connectors.login(id, redirectUri).catch((e: unknown) => {
+          if (e instanceof ClientError && e.message === 'consent.refused') return null;
+          throw e;
+        });
+        if (!started || started.kind === 'device') return null;
+        return {
+          address: started.authorizationUrl,
+          finish: (callback) => client.connectors.finishLogin(started.loginId, callback),
+        };
+      }),
+    );
 
   const install = () =>
     act('install', async () => {
@@ -167,6 +182,11 @@ export function ConnectorsPage({
     const accepted = c.tools.filter((t) => t.pinned);
     const pending = c.tools.filter((t) => !t.pinned && !t.off);
     const used = usedBy(c, apps);
+    const card = asks.find((a) => a.kind === 'connector.login' && a.facts.connector === id)?.facts;
+    const device =
+      card?.userCode && card.verificationUri
+        ? { userCode: card.userCode, verificationUri: card.verificationUri }
+        : null;
     return (
       <>
         <SettingsHeader
@@ -312,7 +332,9 @@ export function ConnectorsPage({
           {transport.kind === 'http' && c.state === 'connected' && (
             <Button
               disabled={busy !== null}
-              onClick={() => void act('logout', () => client.connectors.logout(id))}
+              onClick={() =>
+                void act('logout', async () => setNotice(await client.connectors.logout(id)))
+              }
             >
               {label('logout', 'Log out')}
             </Button>
@@ -337,13 +359,14 @@ export function ConnectorsPage({
         {removing && (
           <ShellConfirm
             title={`Remove ${c.config.name}?`}
-            body="Its tools leave every app it is attached to, and the secrets it keeps in this computer's keychain are deleted."
+            body="Its tools leave every app it is attached to, it is signed out, and the secrets it keeps in this computer's keychain are deleted."
             action="Remove"
             onConfirm={() => {
               setRemoving(false);
               void act('remove', async () => {
-                await client.connectors.remove(id);
+                const unrevoked = await client.connectors.remove(id);
                 onOpen(null);
+                setNotice(unrevoked);
               });
             }}
             onCancel={() => setRemoving(false)}
@@ -391,6 +414,7 @@ export function ConnectorsPage({
         <InfoRow
           id="install"
           title="Connect to"
+          help="A server address for a connector that runs online, or a folder on this computer that holds a connector.json."
           value={
             <SettingsSelect
               label="Connect to"

@@ -11,12 +11,12 @@ import type {
   AppEnvironment,
   AppLeftover,
   AppRecord,
+  AppSignIn,
   Ask,
   AskAnswer,
   Asset,
   AttachedHello,
   AuthorityEntry,
-  Budget,
   CompactResult,
   CapabilityEntry,
   ComposerTarget,
@@ -68,9 +68,12 @@ import type {
   ViewSize,
   VcsDiff,
   VcsDiffQuery,
+  VcsFile,
+  VcsFileQuery,
   VcsRefs,
   VcsRepo,
 } from '@hearthscale/contract';
+import { mediaTypeOf } from '@hearthscale/contract/file-kinds';
 import { checkAnswer, httpTransport, sseFrames, type Transport } from './transport.ts';
 
 /** How long a dropped stream waits before it dials again, at most. */
@@ -101,8 +104,6 @@ export interface Client {
       project?: string;
       title?: string;
       message?: { parts: UserPart[] };
-      /** Narrows the manifest's budget for this session. */
-      budget?: Budget;
     }): Promise<Session>;
     list(options?: {
       app?: string;
@@ -110,7 +111,7 @@ export interface Client {
       spawnedBy?: string | null;
     }): Promise<Session[]>;
     get(id: string): Promise<Session>;
-    entries(id: string, options?: { path?: 'leaf'; after?: number }): Promise<Entry[]>;
+    entries(id: string, options?: { path?: 'leaf' }): Promise<Entry[]>;
     post(
       id: string,
       event: SessionEvent,
@@ -179,7 +180,9 @@ export interface Client {
     /** A stdio connector from a folder that holds a `connector.json`; the
      *  secrets ride once, keyed by the variable names its `env` declares. */
     addFolder(path: string, secrets?: Record<string, string>): Promise<ConnectorInfo>;
-    remove(id: string): Promise<void>;
+    /** Removes the connector and signs it out as `logout` does; the
+     *  answer is the same words, or null. */
+    remove(id: string): Promise<string | null>;
     attach(id: string, app: string): Promise<void>;
     detach(id: string, app: string): Promise<void>;
     /** Switches the connector off for an app it is attached to, or on
@@ -190,7 +193,10 @@ export interface Client {
     /** Raises the card over the tools the server added; the answer names them. */
     review(id: string): Promise<string[]>;
     disconnect(id: string): Promise<void>;
-    logout(id: string): Promise<void>;
+    /** Forgets the connector's token, revoked at the server where its
+     *  issuer offers that; the answer is the words when the server did
+     *  not confirm the revocation and may still hold the access. */
+    logout(id: string): Promise<string | null>;
     /** Starts a sign-in. With a loopback redirect address the answer is
      *  the address to open; a server with the device grant answers a code
      *  and finishes on its own. */
@@ -199,13 +205,12 @@ export interface Client {
      *  fields; the daemon redeems them. */
     finishLogin(
       loginId: string,
-      callback: { code?: string; state?: string; iss?: string },
+      callback: { code?: string; state?: string; iss?: string; error?: string },
     ): Promise<void>;
   };
   capabilities: {
     /** The catalogue as one app sees it. */
     list(app: string): Promise<CapabilityEntry[]>;
-    search(app: string, query: string): Promise<string>;
     /** A call outside any turn, with the app as the caller. */
     call(
       app: string,
@@ -263,6 +268,7 @@ export interface Client {
     repo(path: string, app: string): Promise<VcsRepo | null>;
     refs(root: string, app: string): Promise<VcsRefs>;
     diff(query: VcsDiffQuery, app: string): Promise<VcsDiff>;
+    file(query: VcsFileQuery, app: string): Promise<VcsFile>;
   };
   terminals: {
     open(body: {
@@ -329,17 +335,35 @@ export interface Client {
     revoke(id: string): Promise<void>;
     remove(id: string): Promise<void>;
     leftovers(): Promise<AppLeftover[]>;
-    removeLeftover(id: string): Promise<void>;
+    /** Deletes what an absent app left, its sign-ins revoked first as
+     *  `logout` does; the answer is the words for each service that did
+     *  not confirm it, or null. */
+    removeLeftover(id: string): Promise<string | null>;
     /** Dev-links a built folder; the first link of a path raises a card. */
     dev(path: string): Promise<AppRecord>;
     environment(id: string): Promise<AppEnvironment>;
+    /** The services the app is signed in to. */
+    logins(id: string): Promise<AppSignIn[]>;
+    /** Forgets the app's tokens for one service, revoked there where its
+     *  metadata names a revocation endpoint; the answer is the words when
+     *  the service did not confirm the revocation and may still hold the
+     *  access. */
+    logout(id: string, issuer: string): Promise<string | null>;
+    /** Starts an app's sign-in whose card this window drew: the card is
+     *  answered, and the answer is the address the browser opens. */
+    startLogin(loginId: string, redirectUri: string): Promise<string>;
+    /** What the browser brought back to the loopback listener. */
+    finishLogin(
+      loginId: string,
+      callback: { code?: string; state?: string; iss?: string; error?: string },
+    ): Promise<void>;
     /** A file of the app's own package, such as a picture its manifest
      *  names, with its type by its extension. */
     file(id: string, name: string): Promise<{ bytes: Uint8Array; mediaType: string }>;
   };
   tokens: {
     /** A realm token for an app's guest, bound to this attachment. */
-    realm(app: string, instance: string): Promise<string>;
+    realm(app: string): Promise<string>;
   };
   views: {
     /** The view's document, for the host that frames it. */
@@ -393,20 +417,6 @@ async function readAll(body: ReadableStream<Uint8Array>): Promise<Uint8Array> {
   return out;
 }
 
-/** The type of a picture an app's package holds, by its extension. */
-function pictureType(name: string): string {
-  const extension = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
-  const types: Record<string, string> = {
-    svg: 'image/svg+xml',
-    png: 'image/png',
-    jpg: 'image/jpeg',
-    jpeg: 'image/jpeg',
-    webp: 'image/webp',
-    gif: 'image/gif',
-  };
-  return types[extension] ?? 'application/octet-stream';
-}
-
 /** A client over one transport. */
 export function connect(
   connection: { url: string; token: string } | { transport: Transport },
@@ -450,7 +460,7 @@ export function connect(
         ),
       get: (id) => call('GET', `/sessions/${id}`),
       entries: async (id, options = {}) => {
-        const path = `/sessions/${id}/entries${query({ path: options.path, after: options.after })}`;
+        const path = `/sessions/${id}/entries${query({ path: options.path })}`;
         const answer = await transport.request('GET', path);
         checkAnswer(answer, path);
         return answer.text
@@ -534,9 +544,8 @@ export function connect(
         call('POST', '/connectors', { config, ...(secrets && { secrets }) }),
       addFolder: (path, secrets) =>
         call('POST', '/connectors/folder', { path, ...(secrets && { secrets }) }),
-      remove: async (id) => {
-        await call('DELETE', `/connectors/${id}`);
-      },
+      remove: async (id) =>
+        (await call<{ unrevoked?: string }>('DELETE', `/connectors/${id}`)).unrevoked ?? null,
       attach: async (id, app) => {
         await call('POST', `/connectors/${id}/attach`, { app });
       },
@@ -557,9 +566,8 @@ export function connect(
       disconnect: async (id) => {
         await call('POST', `/connectors/${id}/disconnect`);
       },
-      logout: async (id) => {
-        await call('POST', `/connectors/${id}/logout`);
-      },
+      logout: async (id) =>
+        (await call<{ unrevoked?: string }>('POST', `/connectors/${id}/logout`)).unrevoked ?? null,
       login: (id, redirectUri) =>
         call('POST', `/connectors/${id}/login`, redirectUri ? { redirectUri } : {}),
       finishLogin: async (loginId, callback) => {
@@ -568,8 +576,6 @@ export function connect(
     },
     capabilities: {
       list: (app) => call('GET', `/capabilities${query({ app })}`),
-      search: async (app, q) =>
-        (await call<{ answer: string }>('GET', `/capabilities${query({ app, q })}`)).answer,
       call: (app, name, input) => call('POST', `/capabilities/${app}/${name}/call`, { input }),
     },
     market: {
@@ -629,6 +635,8 @@ export function connect(
         for (const path of q.paths ?? []) search.append('paths', path);
         return call('GET', `/vcs/diff?${search.toString()}`);
       },
+      file: (q, app) =>
+        call('GET', `/vcs/file${query({ root: q.root, scope: q.scope, path: q.path, app })}`),
     },
     terminals: {
       open: (body) => call('POST', '/terminals', body),
@@ -697,15 +705,27 @@ export function connect(
         await call('DELETE', `/apps/${id}`);
       },
       leftovers: () => call('GET', '/apps/leftover'),
-      removeLeftover: async (id) => {
-        await call('DELETE', `/apps/leftover/${id}`);
-      },
+      removeLeftover: async (id) =>
+        (await call<{ unrevoked?: string }>('DELETE', `/apps/leftover/${id}`)).unrevoked ?? null,
       dev: (path) => call('POST', '/apps/dev', { path }),
       environment: (id) => call('GET', `/apps/${id}/environment`),
+      logins: (id) => call('GET', `/apps/${id}/logins`),
+      logout: async (id, issuer) =>
+        (await call<{ unrevoked?: string }>('POST', `/apps/${id}/logout`, { issuer })).unrevoked ??
+        null,
+      startLogin: async (loginId, redirectUri) =>
+        (
+          await call<{ authorizationUrl: string }>('POST', `/apps/login/${loginId}/start`, {
+            redirectUri,
+          })
+        ).authorizationUrl,
+      finishLogin: async (loginId, callback) => {
+        await call('POST', `/apps/login/${loginId}/callback`, callback);
+      },
       file: async (id, name) => {
         const path = `/apps/${id}/ui/${name.split('/').map(encodeURIComponent).join('/')}`;
         const body = await transport.stream('GET', path, undefined, new AbortController().signal);
-        return { bytes: await readAll(body), mediaType: pictureType(name) };
+        return { bytes: await readAll(body), mediaType: mediaTypeOf(name) };
       },
     },
     views: {
@@ -720,8 +740,7 @@ export function connect(
       asset: (instance, id) => call('GET', `/views/assets/${instance}/${encodeURIComponent(id)}`),
     },
     tokens: {
-      realm: async (app, instance) =>
-        (await call<{ token: string }>('POST', '/tokens', { app, instance })).token,
+      realm: async (app) => (await call<{ token: string }>('POST', '/tokens', { app })).token,
     },
     events: (after, signal) => follow(transport, after, signal),
   };

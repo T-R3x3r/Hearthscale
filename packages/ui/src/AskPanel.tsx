@@ -1,15 +1,16 @@
 /**
  * One request that waits for the person, on an opaque card: a head with
  * the shield, the question in plain words and the app quiet at the right,
- * one sentence with the command or the path as data, and the answers: Not
- * now, the first option, and the durable options behind More. Enter and
- * Escape answer while no field has the focus; a question's options take
- * their number keys. Docked on a composer or anchored on an app's page,
+ * one sentence with the command or the path as data, the command or a
+ * tool call's arguments below it, and the answers: Not now, the first
+ * option, and the durable options behind More. Enter and Escape answer
+ * while no field has the focus; a question's options take their number
+ * keys. Docked on a composer or anchored on an app's page,
  * the panel ignores presses for a moment after it appears or moves, so a
  * click meant for something else cannot land on an answer.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { Ask, AskAnswer, AskOption } from '@hearthscale/contract';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { Ask, AskAnswer, AskFacts, AskOption } from '@hearthscale/contract';
 import { Button } from './Button.js';
 import { Card } from './Card.js';
 import { Kbd } from './Kbd.js';
@@ -51,6 +52,39 @@ function Data({ children }: { children: ReactNode }) {
   return <code className="hs-ask-data">{children}</code>;
 }
 
+/** A tool call's arguments as the card shows them: indented where they
+ *  parse as JSON, as the core sent them otherwise, and none for a call
+ *  that takes none. */
+function argumentsShown(text: string | undefined): string | undefined {
+  if (text === undefined) return undefined;
+  try {
+    const value: unknown = JSON.parse(text);
+    if (value && typeof value === 'object' && Object.keys(value).length === 0) return undefined;
+    return JSON.stringify(value, null, 2);
+  } catch {
+    return text;
+  }
+}
+
+/** The host of a sign-in's address, as the person knows the service. */
+export function serviceOf(address: string | undefined): string {
+  return (address && URL.parse(address)?.host) || 'a service';
+}
+
+/** The page an app's sign-in card sends the person to. */
+const signInPage = (facts: AskFacts) =>
+  facts.userCode ? facts.verificationUri : facts.authorizationEndpoint;
+
+/** The device grant's step: the address to open and the code to enter. */
+function DeviceCode({ facts }: { facts: AskFacts }) {
+  return (
+    <>
+      Open <Data>{facts.verificationUri ?? ''}</Data> and enter the code{' '}
+      <Data>{facts.userCode}</Data>.
+    </>
+  );
+}
+
 /** What a request asks, as its title. */
 export function askTitle(ask: Ask, appName: string): string {
   const { facts } = ask;
@@ -70,6 +104,8 @@ export function askTitle(ask: Ask, appName: string): string {
       return `New tools from ${facts.connector ?? 'a connector'}`;
     case 'connector.login':
       return `Sign in to ${facts.connector ?? 'a connector'}?`;
+    case 'app.login':
+      return `Sign in to ${serviceOf(signInPage(facts))} for ${appName}?`;
     case 'app.dev':
       return 'Link an app in development?';
     case 'tool': {
@@ -132,14 +168,31 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
       );
     case 'connector.login':
       return facts.userCode ? (
-        <>
-          Open <Data>{facts.verificationUri ?? ''}</Data> and enter the code{' '}
-          <Data>{facts.userCode}</Data>.
-        </>
+        <DeviceCode facts={facts} />
       ) : (
+        <>Your browser opens {serviceOf(facts.authorizationEndpoint)}.</>
+      );
+    case 'app.login':
+      return (
         <>
-          Your browser opens {facts.issuer ?? 'the sign-in page'}; this card closes when you are
-          back.
+          {facts.userCode ? (
+            <DeviceCode facts={facts} />
+          ) : (
+            <>Your browser opens {serviceOf(facts.authorizationEndpoint)}.</>
+          )}{' '}
+          {appName} gets its own access there
+          {facts.scopes?.length ? (
+            <>
+              , for{' '}
+              {facts.scopes.map((scope, i) => (
+                <Fragment key={scope}>
+                  {i > 0 && ', '}
+                  <Data>{scope}</Data>
+                </Fragment>
+              ))}
+            </>
+          ) : null}
+          .
         </>
       );
     case 'app.dev':
@@ -224,6 +277,8 @@ export function AskPanel({
   chooseRef.current = choose;
   const declineRef = useRef(decline);
   declineRef.current = decline;
+  // The panel listens on the document, which a key reaches before the
+  // window, so an Escape it answers closes no mode behind it.
   useEffect(() => {
     if (!keys) return;
     const onKey = (event: KeyboardEvent) => {
@@ -243,11 +298,14 @@ export function AskPanel({
         }
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
   }, [ask, first, question, keys]);
 
-  const data = ask.kind === 'sandbox.violation' ? facts.stderr : facts.command;
+  const data =
+    ask.kind === 'sandbox.violation'
+      ? facts.stderr
+      : (facts.command ?? (ask.kind === 'tool' ? argumentsShown(facts.arguments) : undefined));
   return (
     <div className="hs-ask" data-placement={placement}>
       <Card variant="gate" tone={question ? 'info' : 'warn'}>

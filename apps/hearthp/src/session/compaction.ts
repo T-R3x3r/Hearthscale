@@ -11,26 +11,27 @@
  * never rewritten, and every projection is reproducible from the entries
  * alone.
  */
-import type {
-  ChatMessage,
-  CompactResult,
-  Entry,
-  Sampling,
-  Usage,
-  UserPart,
+import {
+  callFilePath,
+  compactedView,
+  toolResultText,
+  type ChatMessage,
+  type CompactResult,
+  type Entry,
+  type Sampling,
+  type Usage,
+  type UserPart,
 } from '@hearthscale/contract';
 import type { LocalLog } from '../boot/log.ts';
 import { ModelError } from '../models/openai.ts';
 import type { ModelRegistry, ResolvedCard } from '../models/registry.ts';
 import { tokensOf } from './estimate.ts';
-import type { Cleared, Loaded, SessionStore } from './store/store.ts';
+import type { Loaded, SessionStore } from './store/store.ts';
 import { completeText } from './utility.ts';
 import { replyText } from './view.ts';
 
-/** Tier 1 keeps the newest rounds' output whole, and clears a result
- *  only when it is longer than this. */
+/** Tier 1 keeps the newest rounds' output whole. */
 const CLEAR_ROUNDS = 3;
-const CLEAR_CHARS = 1_000;
 
 /** The thresholds, as shares of the usable window. */
 const TIER1_SHARE = 0.6;
@@ -127,17 +128,6 @@ type ToolResult = Extract<Entry, { type: 'tool.result' }>;
 type Prepared = Extract<Entry, { type: 'call.prepared' }>;
 type UserMessage = Extract<Entry, { type: 'user.message' }>;
 
-/** A tool result's text as the model would read it. */
-function resultText(entry: ToolResult): string {
-  const lines = entry.content.map((c) =>
-    c.kind === 'text' ? c.text : c.kind === 'asset' ? `[asset ${c.asset}]` : `[link ${c.uri}]`,
-  );
-  if (entry.structured && !entry.content.some((c) => c.kind === 'text')) {
-    lines.push(JSON.stringify(entry.structured));
-  }
-  return lines.join('\n');
-}
-
 /** A file or a skill the person named, as the estimator counts it and the
  *  summariser reads it. */
 function namedText(part: Extract<UserPart, { kind: 'file' | 'skill' }>): string {
@@ -162,7 +152,7 @@ function entryText(entry: Entry, described: Map<string, string>): string {
     case 'agent.message':
       return replyText(entry.parts) + JSON.stringify(entry.toolCalls ?? '');
     case 'tool.result':
-      return resultText(entry);
+      return toolResultText(entry);
     case 'app.entry':
       return entry.context ?? '';
     default:
@@ -172,7 +162,7 @@ function entryText(entry: Entry, described: Map<string, string>): string {
 
 /** A result with its middle cut out. */
 function clipped(entry: ToolResult, chars: number): ToolResult {
-  const text = resultText(entry);
+  const text = toolResultText(entry);
   if (text.length <= chars * 2) return entry;
   const cut = text.length - chars * 2;
   return {
@@ -198,18 +188,6 @@ function callWords(prepared: Prepared | undefined): string {
     return key ? `${prepared.name} ${String(args[key]).slice(0, 80)}` : prepared.name;
   } catch {
     return prepared.name;
-  }
-}
-
-/** The file a read, write or edit call names, as `root/path`. */
-function pathOf(prepared: Prepared): string | null {
-  if (!['read', 'write', 'edit'].includes(prepared.name)) return null;
-  try {
-    const args = JSON.parse(prepared.arguments) as { root?: unknown; path?: unknown };
-    if (typeof args.path !== 'string') return null;
-    return `${typeof args.root === 'string' ? args.root : ''}/${args.path}`;
-  } catch {
-    return null;
   }
 }
 
@@ -263,65 +241,22 @@ export class Compaction {
 
   constructor(private readonly options: CompactionOptions) {}
 
-  /** The projection of a branch: the fold's verbatim set and tail, then
-   *  the clearing, then the clipping of a tail round that is over the
-   *  tail budget. A fold or a clearing watermark written on another branch
-   *  leaves this one as it is. */
-  project(fold: Fold | null, cleared: Cleared | null, path: Entry[], usable: number): Projection {
-    let view = path;
-    const tailAt = fold ? path.findIndex((e) => e.id === fold.tailStart) : -1;
-    if (fold && tailAt !== -1) {
-      const kept = new Set(fold.kept);
-      view = [...path.slice(0, tailAt).filter((e) => kept.has(e.id)), ...path.slice(tailAt)];
-    }
-    const watermark = cleared && path.find((e) => e.id === cleared.watermark);
-    if (cleared && watermark) view = this.clear(view, watermark.seq, cleared.rounds);
-    view = this.clipTail(view, usable);
-    return { summary: fold && tailAt !== -1 ? fold.summary : null, path: view };
-  }
-
-  /** Tier 1's projection: results outside the newest rounds and longer
-   *  than the floor, and reads a later read or write of the same path made
-   *  obsolete, become one-line placeholders. Only entries at or before the
-   *  watermark's seq are subject to it, so the rule reads the same on every
-   *  request until the next watermark. */
-  private clear(path: Entry[], watermark: number, rounds: number): Entry[] {
+  /** The projection of a branch of a session under a fold: the fold's
+   *  verbatim set and tail, then tier 1's placeholders, then the clipping
+   *  of a tail round that is over the tail budget. */
+  project(state: Loaded, fold: Fold | null, path: Entry[], usable: number): Projection {
+    const view = compactedView(path, state.entries, fold, state.cleared);
     const prepared = new Map<string, Prepared>();
-    for (const e of path) if (e.type === 'call.prepared') prepared.set(e.callId, e);
-    // The round of a result is the count of agent messages before it.
-    const totalRounds = path.filter((e) => e.type === 'agent.message').length;
-    const keepFrom = Math.max(0, totalRounds - rounds);
-    // The last touch of every file path decides which reads are obsolete.
-    const lastTouch = new Map<string, number>();
-    for (const e of path) {
-      if (e.type !== 'call.prepared') continue;
-      const file = pathOf(e);
-      if (file) lastTouch.set(file, e.seq);
-    }
-    let round = 0;
-    return path.map((entry) => {
-      if (entry.type === 'agent.message') round += 1;
-      if (entry.type !== 'tool.result' || entry.seq > watermark) return entry;
-      const call = prepared.get(entry.callId);
-      const text = resultText(entry);
-      const file = call ? pathOf(call) : null;
-      const obsolete =
-        file !== null &&
-        call !== undefined &&
-        (lastTouch.get(file) ?? 0) > call.seq &&
-        call.name === 'read';
-      const old = round < keepFrom && text.length > CLEAR_CHARS;
-      if (!obsolete && !old) return entry;
-      return {
-        ...entry,
-        content: [
-          {
-            kind: 'text',
-            text: `[tool output cleared: ${callWords(call)}, ${text.length} chars; run it again to see it]`,
-          },
-        ],
-      };
+    for (const e of state.entries) if (e.type === 'call.prepared') prepared.set(e.callId, e);
+    const shown = view.entries.map((entry): Entry => {
+      if (entry.type !== 'tool.result' || !view.cleared.has(entry.callId)) return entry;
+      const text = `[tool output cleared: ${callWords(prepared.get(entry.callId))}, ${toolResultText(entry).length} chars; run it again to see it]`;
+      return { ...entry, content: [{ kind: 'text', text }] };
     });
+    return {
+      summary: fold && view.folded ? fold.summary : null,
+      path: this.clipTail(shown, usable),
+    };
   }
 
   /** When the newest round alone is over the tail budget, its results
@@ -393,15 +328,9 @@ export class Compaction {
   private wouldClearMore(state: Loaded, path: Entry[], rounds: number): boolean {
     const leaf = path.at(-1);
     if (!leaf) return false;
-    const count = (view: Entry[]) =>
-      view.filter(
-        (e) => e.type === 'tool.result' && resultText(e).startsWith('[tool output cleared:'),
-      ).length;
-    const { cleared } = state;
-    const watermark = cleared && path.find((e) => e.id === cleared.watermark);
-    const before =
-      cleared && watermark ? count(this.clear(path, watermark.seq, cleared.rounds)) : 0;
-    return count(this.clear(path, leaf.seq, rounds)) > before;
+    const before = compactedView(path, state.entries, null, state.cleared).cleared.size;
+    const after = compactedView(path, state.entries, null, { watermark: leaf.id, rounds });
+    return after.cleared.size > before;
   }
 
   /** Appends a clearing watermark at the leaf. */
@@ -445,12 +374,7 @@ export class Compaction {
     options: { minimum?: boolean; focus?: string; history: number },
   ): Promise<CompactResult> {
     const { store, models, log } = this.options;
-    const projection = this.project(
-      state.fold,
-      state.cleared,
-      await store.leafPath(sessionId),
-      t.usable,
-    );
+    const projection = this.project(state, state.fold, await store.leafPath(sessionId), t.usable);
     const view = projection.path;
     const described = new Map<string, string>();
     for (const [asset, d] of state.descriptions) if (d.text) described.set(asset, d.text);
@@ -589,8 +513,8 @@ export class Compaction {
         .join('\n\n');
       const tailStartId = view[tailStart]!.id;
       const nextView = this.project(
+        state,
         { tailStart: tailStartId, kept: [...kept], summary },
-        state.cleared,
         await store.leafPath(sessionId),
         t.usable,
       );
@@ -663,7 +587,7 @@ export class Compaction {
       case 'tool.result': {
         const call = prepared.get(entry.callId);
         const refused = refusals.get(entry.callId);
-        const text = resultText(clipped(entry, CLIP_CHARS));
+        const text = toolResultText(clipped(entry, CLIP_CHARS));
         return `[result of ${call?.name ?? 'a tool'}${entry.isError ? ', failed' : ''}]${refused ? ` refused: ${refused}` : ''} ${text}`;
       }
       case 'app.entry':
@@ -680,7 +604,7 @@ export class Compaction {
     for (const e of span) {
       if (e.type !== 'tool.result') continue;
       const call = prepared.get(e.callId);
-      const file = call ? pathOf(call) : null;
+      const file = call ? callFilePath(call) : null;
       if (file && call?.name === 'read') read.add(file);
       if (file && call && call.name !== 'read') changed.add(file);
       for (const p of e.wrote ?? []) changed.add(p);

@@ -5,6 +5,16 @@
   "type": "module",
   "main": "src/index.ts",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./src/index.ts"
+    },
+    "./file-kinds": {
+      "types": "./dist/file-kinds.d.ts",
+      "default": "./src/file-kinds.ts"
+    }
+  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit"

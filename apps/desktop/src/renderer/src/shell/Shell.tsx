@@ -31,6 +31,8 @@ import {
   type PlatformEvent,
   type Session,
   type VcsRepo,
+  mediaTypeOf,
+  openingExtension,
 } from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
 import {
@@ -39,9 +41,11 @@ import {
   AskPanel,
   AttachPlusGlyph,
   askTitle,
+  BrowserPages,
   Button,
   Card,
   Chat,
+  createPageHost,
   DocGlyph,
   FolderGlyph,
   GearGlyph,
@@ -62,6 +66,7 @@ import {
   PinGlyph,
   ProjectGlyph,
   RestartGlyph,
+  serviceOf,
   ShellConfirm,
   ShellTextSheet,
   shelfKey,
@@ -89,12 +94,12 @@ import {
   ViewFrame,
   ViewSheet,
 } from '@hearthscale/ui';
-import { mediaTypeOf, openingExtension } from '../../../shared/file-types.ts';
 import { useAppearance, useGuestAppearance } from '../appearance.tsx';
 import { client } from '../platform.ts';
 import { PlatformEvents } from '../events.ts';
 import { PREVIEW_PARTITION } from '../../../shared/preview.ts';
 import { AppMark, PanelMark } from './AppMark.tsx';
+import { browserSignIn } from './sign-in.ts';
 import { problemWords } from './words.ts';
 import { QuitSheet } from './QuitSheet.tsx';
 import { appPicture } from './appPicture.ts';
@@ -111,7 +116,7 @@ import {
   writeComposer,
   writePanel,
 } from './records.ts';
-import { registerWebview, useSurfaceExecutor } from './surfaceExecutor.ts';
+import { useSurfaceExecutor } from './surfaceExecutor.ts';
 import { Sidebar, type DropTarget, type ShellApp } from './Sidebar.tsx';
 import { TitleBar } from './TitleBar.tsx';
 import { DocsNav } from './docs/DocsNav.tsx';
@@ -240,6 +245,14 @@ interface SessionMemory {
   panel?: PanelState;
 }
 
+/** A conversation's memory, read from the window's record the first time
+ *  the window needs it: to show the conversation, or to change its panel
+ *  while it is off screen. */
+function recalled(memory: Record<string, SessionMemory>, key: string): SessionMemory {
+  const held = memory[key];
+  return held?.shelf === undefined ? { ...readShellRecord(key), ...held } : held;
+}
+
 export function Shell() {
   const [apps, setApps] = useState<AppRecord[]>([]);
   const appsRef = useRef(apps);
@@ -282,7 +295,31 @@ export function Shell() {
   const loadsRef = useRef(loads);
   loadsRef.current = loads;
   const [levels, setLevels] = useState<LevelState | null>(null);
+  /** The words of a level change a composer asked for and the platform
+   *  refused, with the app, the conversation it was asked in and the
+   *  app's level in force then; they stand until the next pick or until
+   *  that level moves. */
+  const [levelRefused, setLevelRefused] = useState<{
+    app: string;
+    session: string | null;
+    from: PermissionLevel | null;
+    words: string;
+  } | null>(null);
+  const setAppLevel = (app: string, next: PermissionLevel | null) => {
+    setLevelRefused(null);
+    const session = selSession;
+    const from = levels && (levels.apps[app] ?? levels.global);
+    void client.levels
+      .set(app, next)
+      .catch((e: unknown) => setLevelRefused({ app, session, from, words: problemWords(e) }));
+  };
+  useEffect(() => {
+    if (!levels) return;
+    setLevelRefused((r) => (r && (levels.apps[r.app] ?? levels.global) !== r.from ? null : r));
+  }, [levels]);
   const [asks, setAsks] = useState<Ask[]>([]);
+  /** The app sign-ins whose browser half this window runs. */
+  const signingIn = useRef(new Set<string>());
   /** The helpers the selected conversation started, whose requests name
    *  the helper they were raised in. */
   const [children, setChildren] = useState<Session[]>([]);
@@ -345,6 +382,11 @@ export function Shell() {
   const [memory, setMemory] = useState<Record<string, SessionMemory>>({});
   const memoryRef = useRef(memory);
   memoryRef.current = memory;
+  /** The window's browser pages, which live in its page layer. */
+  const [pageHost] = useState(createPageHost);
+  /** Ends the pages of a conversation in the archive; set where the
+   *  surface executor mounts. */
+  const archivePages = useRef<(key: string) => void>(() => {});
   const [settings, setSettings] = useState<{ page: string; query: string } | null>(null);
   /** The documentation on screen, over whatever was there. */
   const [docs, setDocs] = useState<DocsTarget | null>(null);
@@ -473,6 +515,7 @@ export function Shell() {
             void client.sessions
               .get(event.session)
               .then((summary) => {
+                if (summary.archived) archivePages.current(summary.id);
                 // A helper moves no row of the list; one of the open
                 // family moves its own row under its parent.
                 if (summary.spawnedBy) {
@@ -547,7 +590,6 @@ export function Shell() {
           case 'provider.changed':
             void refreshModels();
             void refreshSessions().catch(() => {});
-            void refreshLevels();
             break;
           case 'level.changed':
             void refreshLevels();
@@ -749,22 +791,22 @@ export function Shell() {
     setMarket({ id });
   };
   const closeMarket = () => setMarket(null);
-  // A theme installed from the catalogue follows the version the catalogue
-  // lists, at start and every six hours: a theme has no facts to consent
-  // to, so a differing version is put in place silently. The daemon
-  // refreshes the catalogue only for what it installed, so the check reads
-  // it afresh.
+  // A theme the Marketplace installed follows the version the catalogue
+  // lists, at start and every six hours while one is there: a theme has
+  // no facts to consent to, so a differing version is put in place
+  // silently. The daemon refreshes the catalogue only for what it
+  // installed, so the check reads it afresh.
   useEffect(() => {
-    const check = () =>
+    const check = () => {
+      const installed = window.hearthscale.marketThemes();
+      if (installed.length === 0) return;
       void client.market
         .refresh()
         .then(() => client.market.list())
         .then(async (listing) => {
-          const mine = window.hearthscale.userThemes();
-          for (const entry of listing.entries) {
-            if (entry.kind !== 'theme' || !mine.includes(entry.id)) continue;
-            const held = window.hearthscale.readTheme(entry.id);
-            if (!held || held.manifest.version === entry.version) continue;
+          for (const held of installed) {
+            const entry = listing.entries.find((e) => e.kind === 'theme' && e.id === held.folder);
+            if (entry?.kind !== 'theme' || held.version === entry.version) continue;
             await window.hearthscale.installTheme({
               id: entry.id,
               version: entry.version,
@@ -775,6 +817,7 @@ export function Shell() {
           }
         })
         .catch(() => {});
+    };
     check();
     const timer = setInterval(check, 6 * 60 * 60 * 1000);
     return () => clearInterval(timer);
@@ -827,11 +870,8 @@ export function Shell() {
   const forkedFrom =
     listedFork?.title ?? (readFork && readFork.id === forkSource ? readFork.title : undefined);
   const memKey = selSession ?? `new:${selAppId}`;
-  // A conversation's composer and panel open from the window's record
-  // the first time it shows.
   if (memory[memKey]?.shelf === undefined) {
-    const stored = readShellRecord(memKey);
-    setMemory((m) => ({ ...m, [memKey]: { ...stored, ...m[memKey] } }));
+    setMemory((m) => ({ ...m, [memKey]: recalled(m, memKey) }));
   }
   // Each conversation's panel is written to the record once it rests,
   // whoever changed it: the person, an app's page or an agent.
@@ -898,9 +938,10 @@ export function Shell() {
    *  hold. */
   const patchPanelOf = useCallback((key: string, change: PanelChange) => {
     setMemory((m) => {
-      const held = m[key]?.panel ?? PANEL_DEFAULT;
-      const patch = typeof change === 'function' ? change(held) : change;
-      return { ...m, [key]: { ...(m[key] ?? {}), panel: { ...held, ...patch } } };
+      const held = recalled(m, key);
+      const panel = held.panel ?? PANEL_DEFAULT;
+      const patch = typeof change === 'function' ? change(panel) : change;
+      return { ...m, [key]: { ...held, panel: { ...panel, ...patch } } };
     });
   }, []);
   /** Changes the panel of the conversation on screen. */
@@ -1010,6 +1051,10 @@ export function Shell() {
     />
   );
 
+  /** A refused level change, shown only in the conversation it was
+   *  asked in. */
+  const shownRefused = levelRefused?.session === selSession ? levelRefused : null;
+
   // A realm guest keeps its chat's records in this window and shows its
   // app's level, which only the window's menu changes.
   const realmRecordsOf = useRef(new Map<string, RealmRecords>());
@@ -1024,9 +1069,9 @@ export function Shell() {
       level: levels && {
         inForce: levels.apps[app] ?? levels.global,
         ...(levels.autoUnavailable && { autoUnavailable: levels.autoUnavailable }),
+        ...(shownRefused?.app === app && { refused: shownRefused.words }),
       },
-      onLevel: (next: Exclude<PermissionLevel, 'bypass'>) =>
-        void client.levels.set(app, next).catch(() => {}),
+      onLevel: (next: Exclude<PermissionLevel, 'bypass'>) => setAppLevel(app, next),
     };
   };
 
@@ -1066,6 +1111,7 @@ export function Shell() {
       },
       refs: (root) => client.vcs.refs(root, selAppId ?? ''),
       diff: (query) => client.vcs.diff(query, selAppId ?? ''),
+      diffFile: (query) => client.vcs.file(query, selAppId ?? ''),
       terminalOpen: (body) =>
         client.terminals.open({ ...body, app: selAppId ?? '' }).catch((e: unknown) => {
           throw e instanceof ClientError ? { code: e.code, message: e.message } : e;
@@ -1096,7 +1142,7 @@ export function Shell() {
       defaultApp: (path) => window.hearthscale.files.defaultApp(path),
       openPath: (path) => void window.hearthscale.openPath(path),
       openExternal: (url) => void window.hearthscale.openExternal(url),
-      registerWebview,
+      pages: pageHost,
       shortcut: keyChip,
       onStep: (listener) => window.hearthscale.onPanelStep(listener),
       events: subscribeTurn,
@@ -1135,6 +1181,7 @@ export function Shell() {
     [
       selAppId,
       levels,
+      shownRefused,
       prefs.scheme,
       prefs.light,
       prefs.dark,
@@ -1150,12 +1197,49 @@ export function Shell() {
 
   // The window executes the daemon's surface commands for any app,
   // against the panel of the session each command names.
-  useSurfaceExecutor({
+  const { hiddenTabs, forget: forgetSurface } = useSurfaceExecutor({
     subscribe: subscribeTurn,
-    selectedSession: () => selSessionRef.current,
-    getPanel: (id) => memoryRef.current[id]?.panel ?? PANEL_DEFAULT,
+    pages: pageHost,
+    getPanel: (id) => recalled(memoryRef.current, id).panel ?? PANEL_DEFAULT,
     patchPanel: patchPanelOf,
   });
+  // An archived conversation keeps no page: its record keeps the panel and
+  // the composer as they stand, so a restore opens its tabs' addresses
+  // again, and the agent's tab that no panel lists goes.
+  archivePages.current = (key) => {
+    const held = memoryRef.current[key];
+    if (held?.panel) writePanel(key, held.panel);
+    if (held?.shelf) writeComposer(key, { draft: held.draft ?? null, shelf: held.shelf });
+    writtenPanels.current.delete(key);
+    setMemory((m) => dropKey(m, key));
+    forgetSurface(key);
+  };
+  /** Every browser tab with a page: those of each conversation the window
+   *  holds, and the agent's tabs that no panel lists. */
+  const browserPages = useMemo(
+    () => [
+      ...Object.values(memory).flatMap((held) =>
+        (held.panel?.tabs ?? []).flatMap((t) =>
+          t.kind === 'browser' && t.url ? [{ tab: t.id, url: t.url }] : [],
+        ),
+      ),
+      ...hiddenTabs.map((tab) => ({ tab, url: 'about:blank' })),
+    ],
+    [memory, hiddenTabs],
+  );
+  /** What a page tells of itself, for its tab in whichever conversation's
+   *  panel lists it. */
+  const patchPage = useCallback(
+    (tab: string, patch: Partial<PanelTab>) => {
+      const held = memoryRef.current;
+      const key = Object.keys(held).find((k) => held[k]?.panel?.tabs.some((t) => t.id === tab));
+      if (!key) return;
+      patchPanelOf(key, (panel) => ({
+        tabs: panel.tabs.map((t) => (t.id === tab ? { ...t, ...patch } : t)),
+      }));
+    },
+    [patchPanelOf],
+  );
   // A realm opens and closes tabs of its own panels in this window: a
   // one-instance panel opens once, and a many-instance panel once per key
   // or anew when the opening names no key.
@@ -1724,9 +1808,9 @@ export function Shell() {
   viewsRef.current = views;
   const source = useMemo<ChatSource>(
     () => ({
-      capabilities: () => client.capabilities.list(chatLive.current.app ?? ''),
       children: (session) => client.sessions.list({ spawnedBy: session }),
       openLink: (url) => chatLive.current.openLink(url),
+      appName: (app) => chatLive.current.apps.find((a) => a.id === app)?.manifest.name ?? null,
       appIcon: async (app) => {
         const record = chatLive.current.apps.find((a) => a.id === app);
         const icon = record?.manifest.icon;
@@ -1781,6 +1865,10 @@ export function Shell() {
       stopProcess: (id, process) => client.sessions.stopProcess(id, process),
       leaf: (id, to, expectedLeaf) => client.sessions.leaf(id, { to, expectedLeaf }),
       assetUrl: (asset) => `hs-asset://${asset}/`,
+      assetBlob: async (asset) => {
+        const { bytes, mediaType } = await window.hearthscale.files.bytes(asset);
+        return new Blob([bytes as BlobPart], { type: mediaType });
+      },
       describe: (session, asset) => client.assets.describe(asset, session),
       skills: (target) => client.skills.of(target),
       findFiles: (target, query) => client.fs.find(target, query, FIND_LIMIT),
@@ -1842,7 +1930,34 @@ export function Shell() {
   );
   const answerAsk = (ask: Ask, answer: AskAnswer) => {
     setAsks((open) => open.filter((a) => a.id !== ask.id));
-    void client.asks.answer(ask.id, answer).catch(() => void refreshAsks());
+    // Sign in on an app's sign-in card is this window's to run: its start
+    // answers the card, then the browser opens. A second press on the same
+    // card starts nothing.
+    const login = ask.kind === 'app.login' && answer.allow ? ask.facts.login : undefined;
+    if (login) {
+      if (signingIn.current.has(login)) return;
+      signingIn.current.add(login);
+      void browserSignIn(async (redirectUri) => ({
+        address: await client.apps.startLogin(login, redirectUri),
+        finish: (callback) => client.apps.finishLogin(login, callback),
+      }))
+        .catch((e: unknown) => {
+          void refreshAsks();
+          window.hearthscale.notify({
+            title: `Sign in to ${serviceOf(ask.facts.authorizationEndpoint)}`,
+            body: problemWords(e),
+          });
+        })
+        .finally(() => signingIn.current.delete(login));
+      return;
+    }
+    // An answer to a request that is closed only drops it; any other
+    // refusal leaves it open, and the notice gives the reason.
+    void client.asks.answer(ask.id, answer).catch((e: unknown) => {
+      void refreshAsks();
+      if (e instanceof ClientError && e.code === 'not-found') return;
+      window.hearthscale.notify({ title: 'Your answer was not saved', body: problemWords(e) });
+    });
   };
   /** The words that answer the first of these requests, when it is the
    *  agent's question. */
@@ -2014,6 +2129,7 @@ export function Shell() {
 
           <div className="hs-window-wrap">
             <div className="hs-window">
+              <BrowserPages host={pageHost} pages={browserPages} onPatch={patchPage} />
               {daemon?.kind === 'stopped' && (
                 <div className="hs-window-notice" role="alert">
                   <Card variant="gate">
@@ -2181,11 +2297,12 @@ export function Shell() {
                                   {...(levels.autoUnavailable && {
                                     autoUnavailable: levels.autoUnavailable,
                                   })}
-                                  onChange={(next) =>
-                                    void client.levels.set(selApp.id, next).catch(() => {})
-                                  }
+                                  onChange={(next) => setAppLevel(selApp.id, next)}
                                 />
                               ),
+                              ...(shownRefused?.app === selApp.id && {
+                                levelRefused: shownRefused.words,
+                              }),
                             })}
                         />
                       ) : showEnable && selApp ? (

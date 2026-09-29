@@ -5,7 +5,14 @@
  * own app; a picture can also be copied.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { DownloadGlyph, ExternalGlyph, CopyGlyph, PauseGlyph, PlayGlyph } from '../shell-icons.js';
+import {
+  DoneGlyph,
+  DownloadGlyph,
+  ExternalGlyph,
+  CopyGlyph,
+  PauseGlyph,
+  PlayGlyph,
+} from '../shell-icons.js';
 import { useChat, type AssetUrl } from './source.js';
 import type { TimelineRow } from './timeline.js';
 import { inputOf } from './tool-words.js';
@@ -46,22 +53,29 @@ export function playAsset(asset: string): boolean {
   return true;
 }
 
-/** Writes a picture to the clipboard, as the PNG the clipboard takes. */
-async function copyPicture(src: string): Promise<void> {
-  const picture = new Image();
-  picture.src = src;
-  await picture.decode();
-  const canvas = document.createElement('canvas');
-  canvas.width = picture.naturalWidth;
-  canvas.height = picture.naturalHeight;
-  canvas.getContext('2d')!.drawImage(picture, 0, 0);
-  const png = await new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error('the picture did not encode'))),
-      'image/png',
-    ),
-  );
-  await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+/** Writes a picture to the clipboard, as the PNG the clipboard takes. The
+ *  picture is drawn from its own bytes, because one drawn from another
+ *  origin leaves the canvas unreadable. */
+async function copyPicture(bytes: Blob): Promise<void> {
+  const url = URL.createObjectURL(bytes);
+  try {
+    const picture = new Image();
+    picture.src = url;
+    await picture.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = picture.naturalWidth;
+    canvas.height = picture.naturalHeight;
+    canvas.getContext('2d')!.drawImage(picture, 0, 0);
+    const png = await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob(
+        (blob) => (blob ? resolve(blob) : reject(new Error('the picture did not encode'))),
+        'image/png',
+      ),
+    );
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 /** The width over height a call asked for, from a size such as
@@ -85,6 +99,7 @@ function ChatImage({
   const src = useAssetUrl(source.assetUrl, item.asset);
   const name = item.name ?? 'picture';
   const [broken, setBroken] = useState(false);
+  const [copied, setCopied] = useState(false);
   return (
     <div className="hs-chat-image" style={{ aspectRatio: aspect }}>
       {broken ? (
@@ -115,9 +130,18 @@ function ChatImage({
           <button
             type="button"
             aria-label="Copy the picture"
-            onClick={() => void copyPicture(src).catch(() => {})}
+            onClick={() =>
+              void source
+                .assetBlob(item.asset)
+                .then(copyPicture)
+                .then(() => {
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 1000);
+                })
+                .catch(() => {})
+            }
           >
-            <CopyGlyph size={14} />
+            {copied ? <DoneGlyph size={14} /> : <CopyGlyph size={14} />}
           </button>
         )}
         {source.canOpen?.(item.mediaType) && (

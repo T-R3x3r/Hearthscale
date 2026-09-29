@@ -124,7 +124,7 @@ describe('with the account service out of reach', () => {
 
   test('a page reaches none of the account routes', async () => {
     await chatApp(daemon, 'account-page');
-    const token = await daemon.client.tokens.realm('account-page', 'guest-account');
+    const token = await daemon.client.tokens.realm('account-page');
     for (const [method, path] of [
       ['GET', '/account'],
       ['POST', '/account/link'],

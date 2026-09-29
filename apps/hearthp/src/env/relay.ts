@@ -3,7 +3,8 @@
  * here, against the hosts its manifest names and the hosts the person
  * added. A target is resolved before it is dialled and refused when it
  * lands on a loopback, link-local or private address, unless the manifest
- * names that host, which is its own consent fact. `net.fetch` is one
+ * names that host, which is its own consent fact, and always refused on
+ * the platform's own port on this computer. `net.fetch` is one
  * request with the result whole; `net.connect` is a TCP or TLS stream,
  * `net.startTls` an upgrade of the same socket after the app's protocol
  * exchange. No protocol parser lives here. One local log line names each
@@ -13,9 +14,14 @@ import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { connect as netConnect, type Socket } from 'node:net';
 import { connect as tlsConnect, type TLSSocket } from 'node:tls';
-import type { ChannelEvent, FetchAnswer, FetchParams } from '@hearthscale/contract';
+import {
+  isLoopbackUrl,
+  type ChannelEvent,
+  type FetchAnswer,
+  type FetchParams,
+} from '@hearthscale/contract';
 import type { LocalLog } from '../boot/log.ts';
-import { allows, resolveAllowed } from './hosts.ts';
+import { allows, bare, hostPort, onThisComputer, resolveAllowed } from './hosts.ts';
 
 /** The most a fetched body may hold. */
 const FETCH_BODY_MAX = 32 * 1024 * 1024;
@@ -40,16 +46,42 @@ export class Relay {
   private readonly handles = new Map<string, Handle>();
   private next = 1;
 
-  constructor(private readonly log: LocalLog) {}
+  constructor(
+    private readonly log: LocalLog,
+    private readonly daemonPort: () => number,
+  ) {}
 
   /** The reason a host is refused for an app, or null. */
   private refusal(host: string, port: number, allow: string[]): string | null {
-    return allows(allow, host, port) ? null : `${host}:${port} is not a host this app may reach`;
+    return allows(allow, host, port)
+      ? null
+      : `${hostPort(host, port)} is not a host this app may reach`;
+  }
+
+  /** The resolved address of an allowed host, refused when it is the
+   *  platform's own port on this computer. */
+  private async resolve(
+    host: string,
+    port: number,
+    allow: string[],
+  ): Promise<{ address: string; family: number }> {
+    const resolved = await resolveAllowed(host, allow);
+    if (port === this.daemonPort() && onThisComputer(resolved.address)) {
+      throw new Error(`${hostPort(host, port)} is Hearthscale's own port, which no app reaches`);
+    }
+    return resolved;
   }
 
   /** One HTTP request, executed here with the resolved address pinned,
-   *  redirects followed with the same checks, the body whole. */
-  async fetch(app: string, allow: string[], params: FetchParams): Promise<FetchAnswer> {
+   *  redirects followed with the same checks, the body whole. With
+   *  `secure`, a redirect goes only to https or to http on this computer;
+   *  the signal ends the request. */
+  async fetch(
+    app: string,
+    allow: string[],
+    params: FetchParams,
+    rules: { secure?: boolean; signal?: AbortSignal } = {},
+  ): Promise<FetchAnswer> {
     let url: URL;
     try {
       url = new URL(params.url);
@@ -64,9 +96,10 @@ export class Relay {
         throw new Error(`${url.href} is not an http(s) URL`);
       }
       const port = url.port ? Number(url.port) : url.protocol === 'https:' ? 443 : 80;
-      const refused = this.refusal(url.hostname, port, allow);
+      const host = bare(url.hostname);
+      const refused = this.refusal(host, port, allow);
       if (refused) throw new Error(refused);
-      const { address, family } = await resolveAllowed(url.hostname, allow);
+      const { address, family } = await this.resolve(host, port, allow);
       const answer = await new Promise<{
         status: number;
         headers: Record<string, string>;
@@ -81,6 +114,7 @@ export class Relay {
             method,
             headers,
             servername: url.hostname,
+            ...(rules.signal && { signal: rules.signal }),
             lookup: (_host, options, callback) => {
               const opts = options as { all?: boolean };
               if (opts.all)
@@ -119,6 +153,9 @@ export class Relay {
       const location = answer.headers.location;
       if (location && [301, 302, 303, 307, 308].includes(answer.status) && hop < REDIRECTS_MAX) {
         url = new URL(location, url);
+        if (rules.secure && url.protocol !== 'https:' && !isLoopbackUrl(url.href)) {
+          throw new Error(`the redirect to ${url.href} is not https`);
+        }
         if (
           answer.status === 303 ||
           ((answer.status === 301 || answer.status === 302) && method === 'POST')
@@ -145,9 +182,10 @@ export class Relay {
     target: { host: string; port: number; tls: boolean },
     emit: (event: ChannelEvent) => void,
   ): Promise<{ conn: string; state: 'plain' | 'tls' }> {
-    const refused = this.refusal(target.host, target.port, allow);
+    const host = bare(target.host);
+    const refused = this.refusal(host, target.port, allow);
     if (refused) throw new Error(refused);
-    const { address, family } = await resolveAllowed(target.host, allow);
+    const { address, family } = await this.resolve(host, target.port, allow);
     const id = `c${this.next++}`;
     const failed = (e: Error) => new Error(`${target.host}:${target.port}: ${e.message}`);
     // The plain socket dials the pinned address; a TLS stream wraps it

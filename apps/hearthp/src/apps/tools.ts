@@ -41,7 +41,11 @@ function misfit(answer: ToolAnswer): string | null {
 }
 
 /** One declared tool of an app, run in that app's host. */
-export function appTool(app: string, declared: ToolDeclaration, hosts: HostSupervisor): CoreTool {
+export function appTool(
+  app: { id: string; name: string },
+  declared: ToolDeclaration,
+  hosts: HostSupervisor,
+): CoreTool {
   return {
     definition: {
       name: declared.name,
@@ -49,14 +53,19 @@ export function appTool(app: string, declared: ToolDeclaration, hosts: HostSuper
       parameters: declared.input,
     },
     title: declared.title,
+    label: {
+      title: declared.title,
+      ...(declared.icon && { icon: declared.icon }),
+      source: { kind: 'app', ...app },
+    },
     mutating: declared.mutating,
     outbound: declared.outbound,
     target: () => null,
-    executor: () => hosts.instanceOf(app),
+    executor: () => hosts.instanceOf(app.id),
     declared: declared.output ? { output: declared.output } : {},
     async body(args, run) {
       const answer = await hosts.execute(
-        app,
+        app.id,
         declared,
         args,
         run.context,
@@ -65,8 +74,8 @@ export function appTool(app: string, declared: ToolDeclaration, hosts: HostSuper
       );
       if (answer.usage) run.charge(answer.usage);
       const problem = misfit(answer);
-      if (problem) throw new Error(`refused: ${app} answered ${problem}`);
-      const view = answerView(answer.view, declared.view, app);
+      if (problem) throw new Error(`refused: ${app.id} answered ${problem}`);
+      const view = answerView(answer.view, declared.view, app.id);
       return {
         content: answer.content,
         ...(answer.structured && { structured: answer.structured }),
@@ -78,5 +87,7 @@ export function appTool(app: string, declared: ToolDeclaration, hosts: HostSuper
 
 /** Every tool an app declares, for its own agent. */
 export function appTools(app: string, manifest: Manifest, hosts: HostSupervisor): CoreTool[] {
-  return (manifest.tools ?? []).map((declared) => appTool(app, declared, hosts));
+  return (manifest.tools ?? []).map((declared) =>
+    appTool({ id: app, name: manifest.name }, declared, hosts),
+  );
 }

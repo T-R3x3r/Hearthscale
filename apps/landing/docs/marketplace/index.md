@@ -32,7 +32,7 @@ Choose **Install** in Hearthscale. On the website, choose **Open in Hearthscale*
 
 For an app or plugin, Hearthscale asks first: the confirmation lists what the package may do, and choosing **Install** there installs and enables it. Hearthscale downloads and checks the package before installing it. Apps with a main view appear in the sidebar; plugins provide tools without adding a main view.
 
-A connector may need you to sign in before it can be used. For a theme, choose **Apply** to use the appearance settings it provides. Installed themes also appear in **Settings → Appearance**.
+A connector may need you to sign in before it can be used. For a theme, choose **Apply** to use the appearance settings it provides. Installed themes also appear in **Settings → Appearance**. A theme or colourway of your own is never replaced: when its folder has the name of a theme in the catalogue, the Marketplace asks you to rename your folder first.
 
 For a package that recommends other extensions, the same confirmation has one switch per recommendation, on by default, with what each one may do. An extension you already have is reused, and a recommended connector is attached to the new app.
 
@@ -42,7 +42,7 @@ An internet connection is required to browse and to install. Offline, Marketplac
 
 ## Get updates {#updates}
 
-Opening Marketplace refreshes the catalogue. Hearthscale also checks every six hours while you have extensions installed from it.
+Opening Marketplace refreshes the catalogue. While you have extensions installed from it, Hearthscale also checks it when it starts and every six hours after that.
 
 Available updates install automatically. If an app update asks for more access, the app stops and its settings page shows what changed. Review and accept that access before enabling it again. Theme updates apply without an access request.
 

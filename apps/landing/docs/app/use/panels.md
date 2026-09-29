@@ -50,7 +50,7 @@ Press **Ctrl+P** or choose **Files** in the launcher. A new Files tab starts in 
 A preview only shows the file: nothing in it runs, and nothing leaves your computer. Unless the app is at Bypass all permissions, Hearthscale does not open a file inside a folder that holds credentials or a browser profile; the preview says why.
 
 :::figure{caption="The Files panel: the folder's contents on the right, a formatted Markdown preview on the left, and Add to chat and Open in at the top."}
-![The Files panel beside a conversation, with a folder's files on the right, a Markdown file shown formatted on the left, the path at the top, and the Add to chat and Open in buttons.](/docs/images/files-preview.jpg)
+![The Files panel beside a conversation about a garden plan, with the folder's files on the right, garden-plan.md shown formatted on the left, and the path at the top with the Add to chat and Open in buttons.](/docs/images/files-preview.jpg)
 :::
 
 ## Browser {#browser}
@@ -59,11 +59,13 @@ Press **Ctrl+T** or choose **Browser** in the launcher for a new browser tab. Ty
 
 The address rests as the site's name. Point at it to edit the address, to see whether the connection is encrypted, or to open the page in your own browser. The buttons before it go back, forward and reload. The **⋮** menu holds **Find in page**, **Print…**, the zoom, **Open in your browser** and **New tab**.
 
+A browser tab keeps its page while you are elsewhere: switch to another conversation, open Settings or the Marketplace, and when you come back the page is where you left it, with what you typed and how far you scrolled. The page stays loaded until you close the tab, archive or delete the conversation, or quit Hearthscale; after a restart, or when you restore the conversation from the archive, the tab opens its address again. When an agent works in a browser tab, you see its page as it works.
+
 The browser tab shares its sign-ins with an agent's browsing, so a site you sign in to here is open to the agent too. See [Browse with an agent](/docs/app/use/browser).
 
 ## Diff {#diff}
 
-The Diff panel shows the changes in a Git repository the app may reach. Choose the repository at the top, then **Working tree**, **Staged**, or **Compared with** a branch. Expand a file to see its changes, and the unchanged lines around them when you need them. The reload button reads the changes again.
+The Diff panel shows the changes in a Git repository. It reads with your own access, so it never asks for permission; like a file preview, it does not open a folder that holds credentials or a browser profile unless the app is at Bypass all permissions, and it says how many changed files it leaves out for that reason. Choose the repository at the top, then **Working tree**, **Staged**, or **Compared with** a branch. Expand a file to see its changes, and the unchanged lines around them when you need them. The reload button reads the changes again.
 
 Select lines and choose **Comment** to add a review comment about them to your next message. It waits in the composer as a chip with the file's name and lines.
 
@@ -85,4 +87,4 @@ An app's own page can open a terminal too, and type into it. At **Supervised** i
 
 An app can offer panels of its own, and a plugin attached to the app can add its panels under **From other apps** ([Plugins](/docs/app/use/apps#plugins)). A tool's result may also open as a tab when you ask for it there.
 
-A panel another app draws runs in its own frame: it can draft text into your composer and call its own app's tools, and nothing else.
+A panel an app or a plugin draws is that app's own page, with that app's access: its backend, its conversations and its permission level. A tool's result that opens as a tab runs in its own frame: it can draft text into your composer, call its own app's tools and open an `https` link in your browser, and reach nothing else.

@@ -6,7 +6,6 @@
  */
 import { createContext, useContext, useMemo } from 'react';
 import type {
-  CapabilityEntry,
   ComposerTarget,
   DescriptionFailure,
   Entry,
@@ -45,11 +44,11 @@ export interface ChatSource {
   stopProcess(session: string, process: number): Promise<void>;
   leaf(session: string, to: string | null, expectedLeaf: string | null): Promise<unknown>;
   assetUrl: AssetUrl;
+  /** A file kept as an asset, as bytes of this document: a picture drawn
+   *  from them leaves a canvas readable, so it can be copied. */
+  assetBlob(asset: string): Promise<Blob>;
   /** The vision model reads a picture of the session again. */
   describe(session: string, asset: string): Promise<void>;
-  /** The capability catalogue the session's app sees: the words and marks
-   *  of the tools its conversations call. */
-  capabilities(): Promise<CapabilityEntry[]>;
   /** The helpers a conversation started. */
   children(session: string): Promise<Session[]>;
   /** A web address an answer links to. */
@@ -58,6 +57,9 @@ export interface ChatSource {
   views?: ViewHost;
   /** An app's own icon, when its manifest names one. */
   appIcon?(app: string): Promise<string | null>;
+  /** The name the person knows an installed app by; null for an app this
+   *  surface does not know. */
+  appName(app: string): string | null;
   /** A file's system icon, by its path or its name. */
   fileIcon?: FileIconSource;
   /** A model's display name, by its card. */
@@ -93,10 +95,10 @@ export interface ChatSource {
    *  composer shows. */
   roots?(session: string): Promise<SessionRoot[]>;
   /** Files the person chooses in the host's picker: attached to the
-   *  conversation, or held for it before it exists. */
-  pickFiles?(session: string | null): Promise<ShelfItem[]>;
-  /** Files dropped on the chat or pasted into it, by the same rule; what
-   *  cannot be attached comes back in words. */
+   *  conversation, or held for it before it exists; each file that cannot
+   *  be attached comes back in words. */
+  pickFiles?(session: string | null): Promise<{ items: ShelfItem[]; refused: string[] }>;
+  /** Files dropped on the chat or pasted into it, by the same rule. */
   takeFiles?(
     session: string | null,
     files: File[],

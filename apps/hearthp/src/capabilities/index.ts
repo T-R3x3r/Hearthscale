@@ -169,7 +169,7 @@ export class Capabilities {
           mutating: false,
           outbound: false,
           state: enabled ? 'available' : 'unenabled',
-          attached: true,
+          attached: !isPlugin(manifest) || catalogue.attached(record.id, caller),
         });
       }
     }
@@ -329,9 +329,9 @@ export class Capabilities {
    * grouped by source, degrading to names only and then to per-source
    * counts when it does not fit. Empty with nothing to list.
    */
-  listing(caller: string, window: number): { text: string; count: number } {
+  listing(caller: string, window: number): string {
     const entries = this.entries(caller).filter((e) => e.kind === 'tool');
-    if (entries.length === 0) return { text: '', count: 0 };
+    if (entries.length === 0) return '';
     const callerName = this.nameOf(caller);
     const budget = Math.min(Math.floor(window * LISTING_SHARE), LISTING_MAX_TOKENS);
     const schemaBudget = Math.min(Math.floor(window * LISTING_SHARE), SCHEMAS_MAX_TOKENS);
@@ -340,7 +340,7 @@ export class Capabilities {
     const definitions = callable.map((e) => this.definition(e, callerName)).join('\n\n');
     if (callable.length > 0 && tokensOf(definitions) <= schemaBudget) {
       const others = entries.filter((e) => !isCallable(e));
-      const text = [
+      return [
         `Tools you call with tool_call. ${example}`,
         definitions,
         ...(others.length > 0
@@ -350,7 +350,6 @@ export class Capabilities {
             ]
           : []),
       ].join('\n');
-      return { text, count: entries.length };
     }
     const head = `Tools you can find and call through the bridge: tool_search answers each one's whole definition, and tool_call calls it. ${example}`;
     const bySource = new Map<string, CapabilityEntry[]>();
@@ -367,9 +366,9 @@ export class Capabilities {
     ]);
     for (const shape of [full, names, counts]) {
       const text = [head, ...shape.flat()].join('\n');
-      if (tokensOf(text) <= budget) return { text, count: entries.length };
+      if (tokensOf(text) <= budget) return text;
     }
-    return { text: [head, ...counts.flat()].join('\n'), count: entries.length };
+    return [head, ...counts.flat()].join('\n');
   }
 
   private purposeOf(source: string, rows: CapabilityEntry[]): string {

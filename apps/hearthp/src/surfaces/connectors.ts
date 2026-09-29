@@ -108,8 +108,8 @@ export function connectorRoutes(options: ConnectorRoutesOptions): Hono<{ Variabl
   app.delete('/:id', async (c) => {
     const id = c.req.param('id');
     known(id);
-    await connectors.remove(id, c.get('caller').principal);
-    return c.json({ removed: true });
+    const unrevoked = await connectors.remove(id, c.get('caller').principal);
+    return c.json({ removed: true, ...(unrevoked && { unrevoked }) });
   });
 
   for (const act of ['attach', 'detach'] as const) {
@@ -171,8 +171,8 @@ export function connectorRoutes(options: ConnectorRoutesOptions): Hono<{ Variabl
   app.post('/:id/logout', async (c) => {
     const id = c.req.param('id');
     known(id);
-    await connectors.logout(id, c.get('caller').principal);
-    return c.json({ loggedOut: true });
+    const unrevoked = await connectors.logout(id, c.get('caller').principal);
+    return c.json({ loggedOut: true, ...(unrevoked && { unrevoked }) });
   });
 
   /** The surface's half of a sign-in: with a loopback redirect address
@@ -203,6 +203,7 @@ export function connectorRoutes(options: ConnectorRoutesOptions): Hono<{ Variabl
       code?: string;
       state?: string;
       iss?: string;
+      error?: string;
     };
     const connector = await refusing('invalid', () =>
       connectors.oauth.finishLogin(c.req.param('loginId'), body),

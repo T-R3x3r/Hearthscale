@@ -44,7 +44,7 @@ The first start takes a minute: it downloads Electron and builds the design syst
 ::::
 
 :::callout{type="info" title="Your own data"}
-The development desktop uses the same data folder as an installed Hearthscale, with your conversations, apps and settings. Set `HEARTHSCALE_DATA_ROOT` to a folder of your own before starting it to keep development apart from your own work.
+The development desktop uses the same data folder as an installed Hearthscale, with your conversations, apps and settings. Set `HEARTHSCALE_DATA_ROOT` to a folder of your own before starting it to keep development apart from your own work. Set it also in every shell where you run `hearthscale`, which finds the daemon through that folder.
 :::
 
 To run the daemon without a window, for example on a machine you reach over SSH, run `pnpm --filter hearthp cli serve --dev` in the checkout instead. The desktop attaches to a daemon that is already running.

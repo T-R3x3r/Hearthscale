@@ -18,7 +18,7 @@ Ordinary results need no view: text, structured results and assets show in the t
 ]
 ```
 
-`entry` is a JavaScript module under `views/`; `sizes` lists the display modes the view declares: `inline` under the tool call, `panel` as a tab of the right panel, `fullscreen` over the conversation's window. The view opens only in a mode it declares. `title` names the view's tab in the right panel, its bar over the conversation and its frame. A tool names the view that renders its results with `view`. A body that answers `{ content, view }` names that same view; an answer that names another view shows none. A package with views needs an `environment`.
+`entry` is a JavaScript module under `views/`; `sizes` lists the display modes the view declares: `inline` under the tool call, `panel` as a tab of the right panel, `fullscreen` over the conversation's window. The view always renders inline under the tool call; it opens in the right panel or full screen only when it declares that mode. `title` names the view's tab in the right panel, its bar over the conversation and its frame. A tool names the view that renders its results with `view`. A body that answers `{ content, view }` names that same view; an answer that names another view shows none. A package with views needs an `environment`.
 
 ## Write the entry
 
@@ -83,7 +83,7 @@ A view that sets its own colours keeps them in both schemes, and may be unreadab
 
 The host context names the view's own mode in `displayMode`, `inline`, `pip` for the right panel, or `fullscreen`, and the modes its `sizes` declare in `availableDisplayModes`. `requestDisplayMode` opens a second copy of the view in the mode it asks for, when the view declares that mode; the copy that asked stays where it is and answers with its own mode. Show a control only in the mode it belongs to, such as an "Open in the panel" button only while `displayMode` is `inline`, and draw again in `onhostcontextchanged`.
 
-Inline, the frame takes the height the view's document asks for, so a short result shows whole with no scroll bar.
+Inline, the frame starts 240 pixels high and then takes the height the view's document asks for, from 48 to 720 pixels, so a short result shows whole with no scroll bar.
 
 ## What a view may do
 
@@ -99,7 +99,7 @@ A view holds no token and no session: it cannot list conversations, read the tra
 
 ## A click that changes something
 
-A click inside the view is the person's own act. At **Full access** and **Auto** the tool it calls runs; at **Supervised** the person is asked once. The card names the act by the tool's `title` from the manifest, and quotes the label your view sends with the call, so name the control the person pressed:
+A click inside the view is the person's own act once the turn that drew the view has ended. Then at **Full access** and **Auto** the tool it calls runs; at **Supervised** the person is asked with a card. The card names the act by the tool's `title` from the manifest, and quotes the label your view sends with the call, so name the control the person pressed:
 
 ```javascript
 await app.callServerTool({
@@ -109,8 +109,10 @@ await app.callServerTool({
 });
 ```
 
-The card then shows "The button said: Send thanks". The label is your view's own words, so the card never shows it as the act itself. See [the permission levels](/docs/developers/apps/permissions#levels).
+The card then shows "The button said: Send thanks". The label is your view's own words, so the card never shows it as the act itself.
+
+While the turn that drew the view still runs, a click is decided like any call of that turn: at **Auto** a tool that changes something goes to the review, and at **Supervised** the card shows no label. See [the permission levels](/docs/developers/apps/permissions#levels).
 
 ## Where it shows
 
-In a `chat` app, and in the standard chat an `own` app mounts, a view renders inline under the tool call, sized to what it asks for. A copy opens as a tab of the right panel, named by the view's `title`, or over the conversation's window with a bar naming it and a close button, when the view asks for that mode. Reopening a conversation shows the view again from the recorded result, without running the tool again. A view whose entry cannot load shows the reason, and the result stays readable as text.
+In a `chat` app, and in the standard chat an `own` app mounts, a view renders inline under the tool call, sized to what it asks for, from 48 to 720 pixels high. A copy opens as a tab of the right panel, named by the view's `title`, or over the conversation's window with a bar naming it and a close button, when the view asks for that mode. Reopening a conversation shows the view again from the recorded result, without running the tool again. A view whose entry cannot load shows the reason, and the result stays readable as text.

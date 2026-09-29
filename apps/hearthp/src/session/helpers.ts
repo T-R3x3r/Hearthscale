@@ -3,11 +3,12 @@
  * `message_agent`, `wait_agents` and `stop_agent`. A helper runs in a
  * session of its own under the calling app, with its own agent definition,
  * tools and prompt, and sees only its task and the messages its parent
- * sends, never the parent's history. It is counted against the parent's
- * budget and lives under the root's authority scope: the reviewer reads the
- * root's own instructions, the root's grants cover it, and its cards are
- * drawn in the root conversation. A helper starts no helpers of its own,
- * and a conversation keeps four open at most; `stop_agent` closes one.
+ * sends, never the parent's history. What it spends counts against the
+ * budget of the parent's turn, and it lives under the root's authority
+ * scope: the reviewer reads the root's own instructions, the root's
+ * grants cover it, and its cards are drawn in the root conversation. A
+ * helper starts no helpers of its own, and a conversation keeps four open
+ * at most; `stop_agent` closes one.
  *
  * `finish` answers a typed result: a session whose agent declares one, and
  * which a parent or an app started, records the value it is called with.
@@ -155,8 +156,7 @@ export function helperTools(deps: HelperDeps): CoreTool[] {
       app: run.app,
       appVersion: agent.version,
       agent: name,
-      budget: agent.agent.budget ?? {},
-      spawnedBy: { session: parentId, callId: run.context.call, parentLeaf: parent.leaf },
+      spawnedBy: { session: parentId, callId: run.context.call },
       authoritySession: parent.created.authoritySession,
       by,
       origin: 'agent',

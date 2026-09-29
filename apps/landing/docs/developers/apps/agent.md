@@ -18,7 +18,7 @@ The manifest says what the agent needs of a model, not which model to use:
 
 The person can pick a model for one conversation in the header's model picker, or for the app on its settings page. When neither is set, the conversation runs on the default model the person set for the kind under **Settings → Providers**. With no default either, Hearthscale takes a model the app recommends that meets the requirement, else the first model on the computer that does, and the picker shows **Automatic** with its name. `recommend` names models the app is known to run well on, as a catalogue spells them; a name that matches nothing costs nothing.
 
-With `vision: true`, people can send the agent pictures; a model that cannot read them receives a description instead. Without it, the app's conversations take no pictures.
+`vision: true` says the agent works with pictures, and the enable card tells the person so. People can send pictures in every conversation either way; a model that cannot read them gets a description from this computer's picture model instead, when there is one.
 
 `sampling` sets `temperature`, `topP` and `maxTokens`; `reasoning` asks a model that can think to think `none`, `auto` or `high`.
 
@@ -53,10 +53,12 @@ The core tools Hearthscale implements:
 | `read`, `write`, `edit`, `find`, `grep`                     | Work with files inside the agent's [roots](/docs/developers/apps/roots).                                                                                            |
 | `bash`, `bash_wait`                                         | Run a command in the sandbox. A command still running after `yield_s` seconds keeps running in the background; `bash_wait` reads it, answers its input or stops it. |
 | `exec`, `exec_wait`                                         | Run a [program](#programs) that calls the agent's tools; `exec_wait` collects one that still runs.                                                                  |
-| `generate`                                                  | Make a picture, music, speech or a transcription on the person's models.                                                                                            |
+| `generate`                                                  | Make a picture, music, speech, a transcription or embeddings on the person's models.                                                                                |
 | `spawn_agent`, `message_agent`, `wait_agents`, `stop_agent` | Start and steer [helpers](#helpers).                                                                                                                                |
 | `ask`                                                       | Put a [question](#questions) to the person and wait for the answer.                                                                                                 |
 | `tool_search`, `tool_call`                                  | Reach the [capability bus](/docs/developers/apps/capabilities): other apps' offered tools and the connectors the person attached.                                   |
+
+Two more core tools come another way, and `tools` refuses their names: `finish`, which an agent gets by declaring a [result](#result), and `memory`, which it gets in a project by naming `memory` in its [roots](#memory).
 
 The agent names each one it gets; naming `bash` does not give it `bash_wait`, and naming `exec` does not give it `exec_wait`. The tools the model is offered stay the same for the whole conversation: a tool found on the bus is called through `tool_call` or from a program, never added to the list.
 
@@ -64,7 +66,7 @@ The app's own tools are the names declared under `tools`. See [Build useful tool
 
 ## Programs {#programs}
 
-With `exec`, the model can write one JavaScript program where it would otherwise make a chain of calls: read twenty files and keep a line of each, or call a search and then call a tool on each hit. The program runs in a bare JavaScript engine, with no Node, no files and no network of its own. It reaches everything through the global `tools`, one async function per tool the agent may call, and answers only what it writes with `text()`:
+With `exec`, the model can write one JavaScript program where it would otherwise make a chain of calls: read twenty files and keep a line of each, or call a search and then call a tool on each hit. The program runs in a bare JavaScript engine, with no Node, no files and no network of its own. It reaches everything through the global `tools`, one async function per tool the agent may call except `exec`, `exec_wait`, `ask`, `finish`, `tool_search` and `tool_call`, and answers only what it writes with `text()`:
 
 ```javascript
 const found = await tools.find({ root: 'workspace', query: '*.md' });
@@ -76,13 +78,13 @@ for (const path of found.text.split('\n').slice(0, 20)) {
 
 A tool resolves to `{ text, structured, assets }`, with the fields of its structured result beside them, and a refused or failed call rejects with the reason. Every call a program makes is an ordinary call of that tool: it runs at the app's level, a card it needs asks the person, and it shows in the transcript under the program's row. `picture(assetId)` shows a picture, and `store(key, value)` and `load(key)` keep JSON values between the programs of one conversation.
 
-A program still running after `yield_s` seconds answers with its cell number and keeps running; `exec_wait` collects it, or stops it. A program can run past its turn: a call it makes while no turn runs waits for the next one. It stops at its end, when the person stops it, when the conversation is deleted or the app is disabled, and when Hearthscale stops; it never resumes after a restart. One program has 256 MB of memory, ten minutes, 200 calls and 1 MB of output, and four run in a conversation at once.
+A program still running after `yield_s` seconds answers with its cell number and keeps running; `exec_wait` collects it, or stops it. A program can run past its turn: a call it makes while no turn runs waits for the next one. It stops at its end, when the person stops it, when the conversation is deleted, when the app is updated, disabled or removed, and when Hearthscale stops; it never resumes after a restart. One program has 256 MB of memory, ten minutes, 200 calls and 1 MB of output, and four run in a conversation at once.
 
 ## Helpers {#helpers}
 
 With `spawn_agent`, the agent hands a task to a helper: a conversation of its own in this app, which works while the agent goes on. The helper sees only the task and the agent's messages, never the conversation that started it. `spawn_agent` answers the helper's id at once; `wait_agents` waits until helpers end their turns and answers each one's final reply, or its result; `message_agent` sends a helper more words, or interrupts it with them; `stop_agent` closes it.
 
-A helper runs on the default agent, or on a [named agent](#named-agents) when the model names one in `agent`. It gets its agent's tools, except the four that start and steer helpers, so a helper starts none of its own. Four helpers may be open in a conversation at once. A helper's spending counts against the budget of the conversation that started it, and stopping that conversation stops its helpers.
+A helper runs on the default agent, or on a [named agent](#named-agents) when the model names one in `agent`. It gets its agent's tools, except the four that start and steer helpers, so a helper starts none of its own. Four helpers may be open in a conversation at once. A helper's spending counts against the [budget](#budget) of the conversation's newest turn, also after that turn has ended, and stopping that conversation stops its helpers.
 
 ## Questions {#questions}
 
@@ -96,13 +98,15 @@ Outside a project, the `memory` root is the person's own notes, read only, and o
 
 ## Skills
 
-`agent.skills` names folders of skills, each `<name>/SKILL.md`. Hearthscale lists their names and first sentences in the prompt, and the agent reads a skill's folder when it needs it.
+`agent.skills` names folders of skills, each `<name>/SKILL.md`. Hearthscale lists their names and first sentences in the prompt, and the agent reads a skill's `SKILL.md` with the `read` tool when it needs it, so an agent with skills names `read` in its `tools`.
 
 People pick a skill themselves with `/` in the composer. The menu lists the composer's own commands first, **compact** to fold the conversation now and **fork** to continue from the last answer in a new conversation, then the skills this agent carries. A picked skill reaches the agent at the end of the message, as an instruction to read that skill's `SKILL.md` first. A skill the person switched off under **Settings → Skills** is neither in the prompt nor in the menu. See [Build a skill](/docs/developers/extensions/skills).
 
 ## Budget
 
-`budget` bounds a conversation and the helper conversations it starts: `tokens`, the most they may spend together, and `rounds`, the most requests to the model. The turn that reaches the budget stops and says so. The app's own page may narrow the budget of a conversation it starts, never widen it. A conversation another app starts runs under this budget.
+`budget` bounds each turn: everything the conversation spends from the message that starts the turn until the next turn starts, its helpers' work included, also the work of a helper an earlier turn started. `tokens` is the most the turn and its helpers may spend together, and `rounds` the most requests to the model. The agent's requests, the model calls of your tool bodies, the descriptions of pictures, compaction and the helpers' work all count, and each request counts the whole history the model reads; an Auto review of a call is not charged. The first request of a turn always runs, whatever its size, so every message gets an answer. When a later request could cross a limit, the turn stops before it and the transcript says so. The next message starts a new turn with the full budget, so the conversation always goes on.
+
+Hearthscale reads the budget from your manifest when each turn starts, so a conversation another app starts runs under it too. A helper on a named agent with a budget of its own is also held to that budget in each of its turns, and a helper's first request is held to its parent's turn. Hearthscale keeps the turns' budgets in memory: after it restarts, a resumed turn counts from the resume, and a helper whose parent has run no turn since then is held to its own budget only.
 
 ## Result {#result}
 

@@ -31,7 +31,7 @@ import {
   ToolListChangedNotificationSchema,
   type JSONRPCMessage,
 } from '@modelcontextprotocol/sdk/types.js';
-import { parseConnectorManifest, perScheme } from '@hearthscale/contract';
+import { mediaTypeOf, parseConnectorManifest, perScheme } from '@hearthscale/contract';
 import type {
   ConnectorBinding,
   ConnectorConfig,
@@ -54,8 +54,8 @@ import type { Asks } from '../consent/asks.ts';
 import { reviewRuns } from '../consent/ladder.ts';
 import { connectorOwner, type Fence } from '../env/fence.ts';
 import type { Environment, EnvironmentProvider } from '../env/provider.ts';
-import { atomicWrite, imageMediaType } from '../tools/write.ts';
-import { insufficientScope, OAuthRelay, tokenAccount } from './oauth.ts';
+import { atomicWrite } from '../tools/write.ts';
+import { insufficientScope, OAuthRelay } from './oauth.ts';
 
 const BACKOFF_MIN_MS = 1_000;
 const BACKOFF_MAX_MS = 60_000;
@@ -322,7 +322,7 @@ export class ConnectorSupervisor {
     this.oauth.startSweep(() =>
       [...this.runtimes.values()]
         .filter((r) => r.config.transport.kind === 'http')
-        .map((r) => r.config.id),
+        .map((r) => r.config),
     );
   }
 
@@ -352,8 +352,8 @@ export class ConnectorSupervisor {
     );
     if (!manifest.icon) return undefined;
     const dataUrl = async (name: string) => {
-      const type = imageMediaType(name);
-      if (!type) throw new Error(`the icon ${name} is not a picture`);
+      const type = mediaTypeOf(name);
+      if (!type.startsWith('image/')) throw new Error(`the icon ${name} is not a picture`);
       const bytes = await readFile(join(folder, name));
       return `data:${type};base64,${bytes.toString('base64')}`;
     };
@@ -472,10 +472,13 @@ export class ConnectorSupervisor {
   }
 
   /** Removes the connector, its attachments, its pins, its folder and its
-   *  keychain entries. */
-  async remove(id: string, by: PrincipalRef): Promise<void> {
+   *  keychain entries; its tokens go as a sign-out's do, revoked at the
+   *  server where its issuer offers that. The answer is the words when
+   *  the server may still hold the access. */
+  async remove(id: string, by: PrincipalRef): Promise<string | null> {
     const r = this.runtimes.get(id);
-    if (!r) return;
+    if (!r) return null;
+    const revoking = this.oauth.logout(r.config);
     await this.disconnect(id);
     this.runtimes.delete(id);
     this.grants.bindings = this.grants.bindings.filter((b) => b.connector !== id);
@@ -484,12 +487,12 @@ export class ConnectorSupervisor {
     await this.saveGrants();
     await this.saveRegistry();
     for (const ref of Object.values(r.config.envSecrets ?? {})) this.options.secrets.delete(ref);
-    this.options.secrets.delete(tokenAccount(id));
     await rm(this.folderOf(id), { recursive: true, force: true });
     this.options.fence.forget(connectorOwner(id));
     await this.options.removed(id);
     await this.options.authority.append(by, { type: 'connector.removed', connector: id });
     this.options.emit({ type: 'connector.changed', connector: id });
+    return revoking;
   }
 
   private async saveRegistry(): Promise<void> {
@@ -533,9 +536,7 @@ export class ConnectorSupervisor {
         await transport.close().catch(() => {});
         return;
       }
-      await client.connect(transport as Transport, {
-        timeout: r.config.timeouts?.connectMs ?? CONNECT_TIMEOUT_MS,
-      });
+      await client.connect(transport as Transport, { timeout: CONNECT_TIMEOUT_MS });
       if (epoch !== r.epoch) {
         await client.close().catch(() => {});
         return;
@@ -636,7 +637,7 @@ export class ConnectorSupervisor {
     return new StreamableHTTPClientTransport(url, {
       requestInit: { headers },
       fetch: async (input, init) => {
-        const token = await relay.accessToken(id);
+        const token = await relay.accessToken(config);
         const sent = new Headers(init?.headers);
         if (token) sent.set('authorization', `Bearer ${token}`);
         const res = await fetch(input, { ...init, headers: sent });
@@ -710,16 +711,20 @@ export class ConnectorSupervisor {
     this.setState(id, 'disabled');
   }
 
-  /** Forgets the stored tokens; the next connect reports `needs_auth`. */
-  async logout(id: string, by: PrincipalRef): Promise<void> {
-    this.oauth.forget(id);
-    await this.options.authority.append(by, { type: 'connector.logout', connector: id });
+  /** Forgets the stored tokens, revoked at the server where its issuer
+   *  offers that; the next connect reports `needs_auth`. The answer is
+   *  the words when the server may still hold the access. */
+  async logout(id: string, by: PrincipalRef): Promise<string | null> {
     const r = this.runtimes.get(id);
-    if (r?.config.enabled) {
+    if (!r) return null;
+    const revoking = this.oauth.logout(r.config);
+    await this.options.authority.append(by, { type: 'connector.logout', connector: id });
+    if (r.config.enabled) {
       r.epoch += 1;
       await this.teardown(r);
       this.setState(id, 'needs_auth');
     }
+    return revoking;
   }
 
   private async teardown(r: Runtime): Promise<void> {
@@ -1079,7 +1084,7 @@ export class ConnectorSupervisor {
     }
     const result = await r.client.callTool({ name, arguments: args }, undefined, {
       signal,
-      timeout: r.config.timeouts?.callMs ?? CALL_TIMEOUT_MS,
+      timeout: CALL_TIMEOUT_MS,
       resetTimeoutOnProgress: true,
       onprogress: (p) => onProgress?.(p.message ?? `progress ${p.progress}`),
     });

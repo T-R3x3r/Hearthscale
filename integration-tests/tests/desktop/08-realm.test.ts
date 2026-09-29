@@ -190,7 +190,7 @@ test('a store write the daemon refuses reaches the page as an error', async () =
     'PUT',
     `/apps/canvas/store/${encodeURIComponent('a key with spaces')}`,
     { value: 1 },
-    await daemon.client.tokens.realm('canvas', 'probe'),
+    await daemon.client.tokens.realm('canvas'),
   );
   assert.equal(direct.status, 400, 'the daemon refuses a key with spaces');
   assert.notEqual(report.badKey, 'stored', 'the page’s set rejects with the refusal');

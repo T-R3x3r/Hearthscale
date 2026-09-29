@@ -1,14 +1,15 @@
 /**
  * The file routes, version control and assets. `/fs/list`, `/fs/read` and
  * `/fs/raw` for an app's window, with the deny-read refusal and Bypass all
- * permissions; `/fs/find` for a composer target, best match first, under
- * a limit; `/vcs/repo`, `/vcs/refs` and `/vcs/diff` against real git
- * repositories made here, the root card a folder outside every root
- * raises and a folder that is no repository; and assets: an upload into a
- * session kept by its hash, its bytes and ranges, a picture reaching a
- * model with and without vision, a text attachment read by the agent, a
- * describe, the refusals for another session's asset, a realm's reach,
- * and assets going with their sessions.
+ * permissions; `/fs/find` for a composer target, best match first, under a
+ * limit; `/vcs/repo`, `/vcs/refs` and `/vcs/diff` against real git
+ * repositories made here, read with no card wherever they are and the
+ * deny-read set only at Bypass all permissions, one file whole as each
+ * scope's new side holds it, and a folder that is no repository; and
+ * assets: an upload into a session kept by its hash, its bytes and ranges,
+ * a picture reaching a model with and without vision, a text attachment
+ * read by the agent, a describe, the refusals for another session's asset,
+ * a realm's reach, and assets going with their sessions.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -39,8 +40,6 @@ let model: ScriptedModel;
 
 const DENY_READ_WORDS =
   'This path holds credentials or another program’s secrets, so it is not opened.';
-const OUTSIDE_WORDS =
-  'This path is outside every folder you have granted. Approve the card to open it.';
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==',
   'base64',
@@ -119,8 +118,18 @@ test('fs.list answers a folder’s folders and files by name, without hidden ent
     'invalid',
     'app is required',
   );
-  await refused(daemon.client.fs.list(join(tree, 'missing'), 'files'), 400, 'invalid', /ENOENT/);
-  await refused(daemon.client.fs.list(join(tree, 'b.txt'), 'files'), 400, 'invalid', /ENOTDIR/);
+  await refused(
+    daemon.client.fs.list(join(tree, 'missing'), 'files'),
+    400,
+    'invalid',
+    'This folder does not exist.',
+  );
+  await refused(
+    daemon.client.fs.list(join(tree, 'b.txt'), 'files'),
+    400,
+    'invalid',
+    'This is a file, not a folder.',
+  );
 });
 
 test('fs.list and fs.read refuse the deny-read set in words, except at Bypass all permissions', async () => {
@@ -215,8 +224,18 @@ test('fs.read answers the head of a file: its text, or that it is binary, and it
   assert.equal(lateHead.binary, false, 'a NUL past the first 8000 bytes does not make it binary');
   assert.equal(lateHead.size, 9001);
 
-  await refused(daemon.client.fs.read(join(dir, 'missing.txt'), 'files'), 400, 'invalid', /ENOENT/);
-  await refused(daemon.client.fs.read(dir, 'files'), 400, 'invalid', /EISDIR/);
+  await refused(
+    daemon.client.fs.read(join(dir, 'missing.txt'), 'files'),
+    400,
+    'invalid',
+    'This file does not exist.',
+  );
+  await refused(
+    daemon.client.fs.read(dir, 'files'),
+    400,
+    'invalid',
+    'This is a folder, not a file.',
+  );
   isRefusal(await daemon.raw('GET', '/fs/read?app=files'), 400, 'invalid', 'path is required');
   isRefusal(
     await daemon.raw('GET', `/fs/read?path=${encodeURIComponent(hello)}`),
@@ -249,10 +268,12 @@ test('fs.raw answers a whole file or one range, with its type', async () => {
     `/fs/raw?path=${encodeURIComponent(join(daemon.scratch, 'reads'))}&app=files`,
   );
   assert.equal(folder.status, 400);
-  assert.deepEqual(folder.json, {
-    error: 'invalid',
-    message: `${join(daemon.scratch, 'reads')} is not a file`,
-  });
+  assert.deepEqual(folder.json, { error: 'invalid', message: 'This is a folder, not a file.' });
+  const missing = await fetchRaw(
+    `/fs/raw?path=${encodeURIComponent(join(daemon.scratch, 'reads', 'missing.png'))}&app=files`,
+  );
+  assert.equal(missing.status, 400);
+  assert.deepEqual(missing.json, { error: 'invalid', message: 'This file does not exist.' });
 });
 
 test('fs.find ranks the workspace’s paths for the composer, best match first, up to the limit', async () => {
@@ -432,73 +453,38 @@ async function makeHistory(): Promise<void> {
   await writeFile(join(repoA, 'e.txt'), 'untracked\n');
 }
 
-test('a folder outside every root raises one root card; its answer opens the path', async () => {
-  const events = await daemon.collectEvents(async () => {
-    await refused(daemon.client.vcs.repo(repoA, 'files'), 403, 'refused', OUTSIDE_WORDS);
-  });
-  assert.ok(
-    events.some((e) => e.type === 'ask.changed'),
-    'the windows are told a card opened',
-  );
-  const cards = await daemon.client.asks.list();
-  assert.equal(cards.length, 1);
-  const card = cards[0]!;
-  const app = { kind: 'app' as const, id: 'files' };
-  assert.equal(card.kind, 'root');
-  assert.deepEqual(card.principal, app);
-  assert.deepEqual(card.chain, [app]);
-  assert.deepEqual(card.facts, { path: repoA, shape: 'folder' });
-  assert.deepEqual(card.options, [
-    { id: 'once', label: 'Open once' },
-    {
-      id: 'always',
-      label: `Always read ${repoA}`,
-      grant: { principal: app, right: 'fs.read', subject: repoA, scope: 'always' },
-    },
-  ]);
-  assert.equal(card.session, undefined, 'the card belongs to no session');
-  assert.ok(card.deadline, 'a card outside a session has a deadline');
-  await refused(daemon.client.vcs.refs(repoA, 'files'), 403, 'refused', OUTSIDE_WORDS);
-  assert.equal((await daemon.client.asks.list()).length, 1, 'one path raises one card');
-
-  await daemon.client.asks.answer(card.id, { allow: true, option: 'once' });
-  const repo = await until('the approved path to open', async () =>
-    daemon.client.vcs.repo(repoA, 'files').catch(() => null),
-  );
-  assert.equal(resolve(repo.root), realpathSync.native(repoA));
-  assert.equal(repo.branch, 'feature');
-  assert.equal((await daemon.client.grants.list()).length, 0, 'once grants nothing durable');
-
-  const sub = join(repoA, 'sub');
-  await refused(daemon.client.vcs.repo(sub, 'files'), 403, 'refused', OUTSIDE_WORDS);
-  const subCard = (await daemon.client.asks.list()).find((a) => a.facts.path === sub)!;
-  await daemon.client.asks.answer(subCard.id, { allow: true, option: 'always' });
-  const grants = await until('the folder grant', async () => {
-    const all = await daemon.client.grants.list();
-    return all.length > 0 ? all : null;
-  });
-  assert.deepEqual(
-    grants.map(({ principal, right, subject }) => ({ principal, right, subject })),
-    [{ principal: app, right: 'fs.read', subject: sub }],
-  );
-  const inSub = await daemon.client.vcs.repo(sub, 'files');
+test('the diff panel reads a folder outside every root with no card, and the deny-read set only at Bypass all permissions', async () => {
+  const cards = (await daemon.client.asks.list()).length;
+  const repo = await daemon.client.vcs.repo(repoA, 'files');
+  assert.equal(resolve(repo!.root), realpathSync.native(repoA));
+  assert.equal(repo!.branch, 'feature');
+  const inSub = await daemon.client.vcs.repo(join(repoA, 'sub'), 'files');
   assert.equal(
     resolve(inSub!.root),
     realpathSync.native(repoA),
     'a subfolder answers its repository',
   );
-
-  const denied = join(daemon.scratch, 'tree');
-  await refused(daemon.client.vcs.repo(denied, 'files'), 403, 'refused', OUTSIDE_WORDS);
-  const deniedCard = (await daemon.client.asks.list()).find((a) => a.facts.path === denied)!;
-  await daemon.client.asks.answer(deniedCard.id, { allow: false });
-  await until('the refused card to close', async () =>
-    (await daemon.client.asks.list()).every((a) => a.id !== deniedCard.id),
+  assert.equal(
+    (await daemon.client.asks.list()).length,
+    cards,
+    'no read of the diff panel raises a card',
   );
-  await refused(daemon.client.vcs.repo(denied, 'files'), 403, 'refused', OUTSIDE_WORDS);
-  const again = (await daemon.client.asks.list()).find((a) => a.facts.path === denied);
-  assert.ok(again && again.id !== deniedCard.id, 'a no opens nothing; the next read asks again');
-  await daemon.client.asks.answer(again.id, { allow: false });
+  assert.deepEqual(await daemon.client.grants.list(), [], 'a read grants nothing');
+
+  const sessions = join(daemon.dataRoot, 'sessions');
+  await refused(daemon.client.vcs.repo(sessions, 'files'), 403, 'refused', DENY_READ_WORDS);
+  await daemon.client.levels.set('files', 'bypass');
+  try {
+    assert.equal(
+      await daemon.client.vcs.repo(sessions, 'files'),
+      null,
+      'at Bypass all permissions the deny-read set opens',
+    );
+    await refused(daemon.client.vcs.repo(sessions, 'other'), 403, 'refused', DENY_READ_WORDS);
+  } finally {
+    await daemon.client.levels.set('files', null);
+  }
+  assert.equal((await daemon.client.asks.list()).length, cards);
 });
 
 test('repo, refs and diff answer what git says about each scope', async () => {
@@ -554,22 +540,25 @@ test('repo, refs and diff answer what git says about each scope', async () => {
   assert.deepEqual(await vcs.diff({ root: repo.root, scope: 'working' }, 'files'), {
     patch: working,
     truncated: false,
+    hidden: 0,
   });
   assert.deepEqual(await vcs.diff({ root: repoA, scope: 'staged' }, 'files'), {
     patch: staged,
     truncated: false,
+    hidden: 0,
   });
   assert.deepEqual(await vcs.diff({ root: repoA, scope: 'branch', base: 'main' }, 'files'), {
     patch: branch,
     truncated: false,
+    hidden: 0,
   });
   assert.deepEqual(
     await vcs.diff({ root: repoA, scope: 'branch', base: 'main', paths: ['c.txt'] }, 'files'),
-    { patch: newC, truncated: false },
+    { patch: newC, truncated: false, hidden: 0 },
   );
   assert.deepEqual(
     await vcs.diff({ root: repoA, scope: 'working', paths: ['--output=evil.txt'] }, 'files'),
-    { patch: working, truncated: false },
+    { patch: working, truncated: false, hidden: 0 },
     'a path that reads as a flag is dropped',
   );
   assert.equal(existsSync(join(repoA, 'evil.txt')), false);
@@ -659,10 +648,12 @@ test('a folder that is no repository, a missing folder and the deny-read set', a
   assert.deepEqual(await daemon.client.vcs.diff({ root: clean, scope: 'working' }, 'files'), {
     patch: '',
     truncated: false,
+    hidden: 0,
   });
   assert.deepEqual(await daemon.client.vcs.diff({ root: clean, scope: 'staged' }, 'files'), {
     patch: '',
     truncated: false,
+    hidden: 0,
   });
   assert.deepEqual(await daemon.client.vcs.refs(clean, 'files'), {
     current: 'main',
@@ -683,22 +674,40 @@ test('a folder that is no repository, a missing folder and the deny-read set', a
   );
 });
 
-test('a folder attached to a session is readable for that app without a card', async () => {
+test('vcs.file answers one file whole as each scope’s new side holds it', async () => {
+  const repo = join(daemon.scratch, 'repo-file');
+  await makeRepo(repo);
+  await writeFile(join(repo, 'f.txt'), 'one\n');
+  await writeFile(join(repo, 'b.bin'), Buffer.from([0x50, 0x4e, 0x00, 0x47]));
+  git(repo, ['add', '.']);
+  git(repo, ['commit', '-q', '-m', 'first']);
+  await writeFile(join(repo, 'f.txt'), 'one\nstaged\n');
+  git(repo, ['add', 'f.txt']);
+  await writeFile(join(repo, 'f.txt'), 'one\nstaged\nworking\n');
+
+  const read = (scope: 'working' | 'staged' | 'branch', path = 'f.txt') =>
+    daemon.client.vcs.file({ root: repo, scope, path }, 'files');
+  assert.deepEqual(await read('working'), { text: 'one\nstaged\nworking\n' });
+  assert.deepEqual(await read('staged'), { text: 'one\nstaged\n' });
+  assert.deepEqual(await read('branch'), { text: 'one\n' });
+  for (const scope of ['working', 'staged', 'branch'] as const) {
+    await refused(read(scope, 'b.bin'), 400, 'invalid', 'This file is not text.');
+  }
+  await refused(
+    read('working', '../repo-a/a.txt'),
+    400,
+    'invalid',
+    'path is not inside the repository',
+  );
+  await refused(read('staged', 'missing.txt'), 400, 'invalid', /missing\.txt/);
+});
+
+test('a repository with no commit names its unborn branch', async () => {
   const repoC = join(daemon.scratch, 'repo-c');
   await makeRepo(repoC);
-  const session = await daemon.client.sessions.create({ app: 'files' });
-  await daemon.client.sessions.attachRoot(session.id, repoC, 'read');
-  const cards = (await daemon.client.asks.list()).length;
   const repo = await daemon.client.vcs.repo(repoC, 'files');
   assert.equal(resolve(repo!.root), realpathSync.native(repoC));
-  assert.equal(repo!.branch, 'main', 'a repository with no commit names its unborn branch');
-  assert.equal((await daemon.client.asks.list()).length, cards);
-  await refused(daemon.client.vcs.repo(repoC, 'other'), 403, 'refused', OUTSIDE_WORDS);
-  const card = (await daemon.client.asks.list()).find(
-    (a) => a.facts.path === repoC && a.principal.kind === 'app' && a.principal.id === 'other',
-  );
-  assert.ok(card, 'another app reading it raises its own card');
-  await daemon.client.asks.answer(card.id, { allow: false });
+  assert.equal(repo!.branch, 'main');
 });
 
 // ---------- Assets ----------

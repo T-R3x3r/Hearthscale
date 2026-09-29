@@ -22,15 +22,8 @@ import {
   Tip,
   TrashGlyph,
 } from '@hearthscale/ui';
-import {
-  colourwayFolder,
-  hex,
-  parseHex,
-  validColourwayName,
-  type Hsl,
-} from '../../../../../shared/colourway.ts';
+import { hex, parseHex, validColourwayName, type Hsl } from '../../../../../shared/colourway.ts';
 import { BUILT_IN, CHAT_SIZE, GLASS, UI_SIZE } from '../../../../../shared/palette.ts';
-import { client } from '../../../platform.ts';
 import {
   applyAppearance,
   previewAppearance,
@@ -249,43 +242,33 @@ export function AppearancePage() {
   // theme whose sheets failed the lint is offered on no axis, and a
   // drop-in folder wins a name a theme also uses, which is the order the
   // loader resolves them in.
-  const { mine, themes, iconOptions, fontOptions } = useMemo(() => {
+  const { mine, themes, broken, iconOptions, fontOptions } = useMemo(() => {
     const themes = window.hearthscale.listThemes();
+    const broken = window.hearthscale.brokenThemes();
     const iconSets = window.hearthscale.listIconSets();
     const fontSets = window.hearthscale.listFontSets();
     return {
-      mine: new Set(window.hearthscale.userThemes()),
+      mine: new Set([...window.hearthscale.userThemes(), ...broken.map((b) => b.folder)]),
       themes,
+      broken,
       iconOptions: [
-        ...iconSets.map((f) => ({ value: f, label: window.hearthscale.loadIconSet(f)?.name ?? f })),
+        ...iconSets.map((s) => ({ value: s.folder, label: s.name })),
         ...themes.flatMap((t) =>
-          t.icons && t.problems.length === 0 && !iconSets.includes(t.folder)
+          t.icons && t.problems.length === 0 && !iconSets.some((s) => s.folder === t.folder)
             ? [{ value: t.folder, label: t.icons.name }]
             : [],
         ),
       ],
       fontOptions: [
-        ...fontSets.map((f) => ({ value: f, label: window.hearthscale.loadFontSet(f)?.name ?? f })),
+        ...fontSets.map((s) => ({ value: s.folder, label: s.name })),
         ...themes.flatMap((t) =>
-          t.font && t.problems.length === 0 && !fontSets.includes(t.folder)
+          t.font && t.problems.length === 0 && !fontSets.some((s) => s.folder === t.folder)
             ? [{ value: t.folder, label: t.font.name }]
             : [],
         ),
       ],
     };
   }, [made]);
-  // A folder in the user's themes folder named by a theme the Marketplace
-  // lists is the one its install put there.
-  const [listed, setListed] = useState<Set<string>>(new Set());
-  useEffect(() => {
-    void client.market
-      .list()
-      .then((listing) =>
-        setListed(new Set(listing.entries.filter((e) => e.kind === 'theme').map((e) => e.id))),
-      )
-      .catch(() => {});
-  }, []);
-  const fromMarket = (t: ThemeData) => mine.has(t.folder) && listed.has(t.folder);
   // The files in a folder decide which picker offers it: a shape sheet makes
   // it a theme, both scheme sheets make it a colourway.
   const shapes = themes.filter((t) => t.css !== null);
@@ -344,18 +327,18 @@ export function AppearancePage() {
     setMade((n) => n + 1);
   };
   /** The remove control a folder under the user's themes folder carries. */
-  const removeCorner = (t: ThemeData) =>
-    mine.has(t.folder) ? (
+  const removeCorner = (folder: string, name: string) =>
+    mine.has(folder) ? (
       <span
         className="hs-hovink hs-inkbad hs-theme-remove hs-tipwrap"
-        aria-label={`Remove ${t.name}`}
+        aria-label={`Remove ${name}`}
         onClick={(e) => {
           e.stopPropagation();
-          removeTheme(t.folder);
+          removeTheme(folder);
         }}
       >
         <TrashGlyph size={12} />
-        <Tip style={{ top: 22, right: 0 }} title={`Remove ${t.name}`} />
+        <Tip style={{ top: 22, right: 0 }} title={`Remove ${name}`} />
       </span>
     ) : undefined;
 
@@ -375,7 +358,7 @@ export function AppearancePage() {
   }, [drafting]);
   const complete = draft !== null && draft.light !== null && draft.dark !== null;
   // The name's folder is the colourway's id, which no two themes share.
-  const taken = draft !== null && themes.some((t) => t.folder === colourwayFolder(draft.name));
+  const taken = draft !== null && window.hearthscale.colourwayTaken(draft.name);
   const saveDraft = () => {
     if (!draft || !draft.light || !draft.dark || !validColourwayName(draft.name) || taken) return;
     const folder = window.hearthscale.saveColourway(
@@ -454,11 +437,7 @@ export function AppearancePage() {
               sub={
                 failed
                   ? undefined
-                  : [
-                      themeAxes(t),
-                      t.author && `by ${t.author}`,
-                      fromMarket(t) && 'from the Marketplace',
-                    ]
+                  : [themeAxes(t), t.author && `by ${t.author}`, t.market && 'from the Marketplace']
                       .filter(Boolean)
                       .join(', ')
               }
@@ -467,7 +446,7 @@ export function AppearancePage() {
               onPreview={
                 failed ? undefined : (on) => (on ? previewAppearance(themeDraft(t)) : restore())
               }
-              corner={removeCorner(t)}
+              corner={removeCorner(t.folder, t.name)}
             >
               {failed ? (
                 <span className="hs-theme-problem-overlay">{t.problems[0]}</span>
@@ -488,6 +467,17 @@ export function AppearancePage() {
             </Tile>
           );
         })}
+        {broken.map((b) => (
+          <Tile
+            key={b.folder}
+            label={b.folder}
+            sub="From the Marketplace"
+            selected={prefs.theme === b.folder}
+            corner={removeCorner(b.folder, b.folder)}
+          >
+            <span className="hs-theme-problem-overlay">{b.problem}</span>
+          </Tile>
+        ))}
       </div>
 
       <SettingsSection>
@@ -512,8 +502,8 @@ export function AppearancePage() {
           <ColourwayTile
             key={c.folder}
             label={c.name}
-            {...(fromMarket(c) && { sub: 'From the Marketplace' })}
-            corner={removeCorner(c)}
+            {...(c.market && { sub: 'From the Marketplace' })}
+            corner={removeCorner(c.folder, c.name)}
           >
             {c.problems.length > 0 ? (
               <span className="hs-theme-problem">{c.problems[0]}</span>
@@ -591,7 +581,7 @@ export function AppearancePage() {
               {[
                 !validColourwayName(draft.name) &&
                   "A name is needed; its lowercase form becomes the folder's name.",
-                taken && 'A theme already uses this name; pick another.',
+                taken && 'A theme or a folder already uses this name; pick another.',
                 !complete &&
                   `Pick the ${draft.light ? 'dark' : 'light'} orb too, so both schemes have a colour.`,
               ]

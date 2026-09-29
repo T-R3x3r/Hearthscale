@@ -30,6 +30,7 @@ import {
   ShieldGlyph,
   TuneGlyph,
   Walkthrough,
+  percentWords,
   type WalkthroughCard,
 } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
@@ -128,7 +129,7 @@ function ModelRow({
         held ? (
           'On this computer'
         ) : running ? (
-          `Downloading, ${Math.round(progress * 100)} %`
+          `Downloading, ${percentWords(progress)}`
         ) : model.state === 'unavailable' ? null : (
           <SettingsButton
             strong

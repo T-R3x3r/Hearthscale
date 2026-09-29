@@ -18,12 +18,11 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
-import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron, type ElectronApplication, type Locator, type Page } from 'playwright-core';
 import { assertBuilt, desktopDir, desktopMain, removeTree, repo, requireFrom } from './repo.ts';
-import { CLOSED_URL } from './daemon.ts';
+import { CLOSED_URL, holdEnginePort, releaseEnginePort } from './daemon.ts';
 import type { AuthorityEntry } from '../../packages/contract/src/index.ts';
 
 /** The part of the shell window's bridge a test reads. */
@@ -51,39 +50,8 @@ export function actOf(entry: AuthorityEntry): Record<string, unknown> {
   return act;
 }
 
-/** The inference engine's loopback port, which the client probes. */
-export const ENGINE_PORT = 7283;
-
 /** The Electron executable the desktop package installs. */
 const electronExe = requireFrom('apps/desktop')('electron') as unknown as string;
-
-let held: Server | null = null;
-
-/** Holds the engine's port with a listener that drops every connection.
- *  A port another program holds, such as the person's own Server, fails
- *  the launch. */
-async function holdEnginePort(): Promise<void> {
-  const server = createServer((socket) => socket.destroy());
-  await new Promise<void>((done, fail) => {
-    server.once('error', (e: NodeJS.ErrnoException) =>
-      fail(
-        e.code === 'EADDRINUSE'
-          ? new Error(
-              `port ${ENGINE_PORT} is in use: quit the Hearthscale Server before the desktop tests`,
-            )
-          : e,
-      ),
-    );
-    server.listen(ENGINE_PORT, '127.0.0.1', () => done());
-  });
-  held = server;
-}
-
-async function releaseEnginePort(): Promise<void> {
-  const server = held;
-  held = null;
-  if (server) await new Promise<void>((done) => server.close(() => done()));
-}
 
 export interface LaunchOptions {
   /** The platform data root: a running daemon's to attach to, or an

@@ -94,8 +94,6 @@ function decisionWords(decision: WorkEntry['decision']): string | null {
   const refused: Partial<Record<DecisionBy, string>> = {
     person: 'Declined by you',
     review: 'Refused by the review',
-    fence: 'Refused by the sandbox',
-    judge: 'Refused by the safety check',
     floor: 'Refused: this is never allowed',
   };
   const words = refused[decision.by] ?? 'Refused';
@@ -106,7 +104,6 @@ function decisionWords(decision: WorkEntry['decision']): string | null {
  *  prompt, the reason it was refused, and raw arguments only for a tool
  *  the transcript has no words for. */
 function WorkBody({ entry }: { entry: WorkEntry }) {
-  const { words } = useChat();
   const [raw, setRaw] = useState(false);
   const decision = decisionWords(entry.decision);
   const args = entry.args;
@@ -193,7 +190,7 @@ function WorkBody({ entry }: { entry: WorkEntry }) {
           </button>
           {raw && (
             <pre className="hs-work-output hs-scroll">
-              {`${words.tools.get(entry.name)?.title ?? entry.name}\n${JSON.stringify(args, null, 2)}`}
+              {`${entry.label?.title ?? entry.name}\n${JSON.stringify(args, null, 2)}`}
             </pre>
           )}
         </>
@@ -348,7 +345,7 @@ export function RunToggleRow({ row }: { row: Extract<TimelineRow, { kind: 'work-
       onClick={() => toggle(row.groupId, line.current)}
     >
       <WorkMarkIcon mark={groupMark(row.entries, words)} />
-      <span className="hs-work-sentence">{groupSentence(row.entries, words)}</span>
+      <span className="hs-work-sentence">{groupSentence(row.entries)}</span>
     </button>
   );
 }
@@ -426,7 +423,7 @@ export function ActivityGroupRow({
     : row.active
       ? 'Thinking'
       : calls.length > 0
-        ? groupSentence(calls, words)
+        ? groupSentence(calls)
         : thoughts > 1
           ? `Thought (×${thoughts})`
           : 'Thought';

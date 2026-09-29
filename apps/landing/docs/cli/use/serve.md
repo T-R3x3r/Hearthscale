@@ -12,7 +12,7 @@ hearthd run
 The Server starts, shows its log, and serves until you press **Ctrl+C**.
 
 :::figure{caption="hearthd run after the Server has started."}
-![hearthd run: the Hearthscale mark, three log lines, then Serving on http://127.0.0.1:7283 with 5 runtimes and 21 models.](/docs/images/cli-run.png)
+![hearthd run: the Hearthscale mark, three log lines, then Serving 11 models on http://127.0.0.1:7283, with 5 runtimes running.](/docs/images/cli-run.png)
 :::
 
 ## Serve with your session {#service}

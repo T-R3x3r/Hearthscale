@@ -35,7 +35,7 @@ export { Modal, type ModalProps } from './Modal.js';
 export { SelectionDialog } from './SelectionDialog.js';
 
 /* The agent surface: the requests it puts in the person's way. */
-export { AskPanel, askTitle, type AskPanelProps } from './AskPanel.js';
+export { AskPanel, askTitle, serviceOf, type AskPanelProps } from './AskPanel.js';
 export { ThreadMark } from './ThreadMark.js';
 export {
   LevelMark,
@@ -201,7 +201,7 @@ export { shelfKey, type AttachedPart, type ShelfItem } from './chat/shelf.js';
 export { survives, type ReviewComment } from './panel/review.js';
 export { textDraft } from './chat/editor.js';
 export { Kbd } from './Kbd.js';
-export { sizeWords } from './chat/tool-words.js';
+export { percentWords, sizeWords } from './chat/tool-words.js';
 export { TextInput, type TextInputProps } from './TextInput.js';
 export { Lightbox, type LightboxItem, type LightboxProps } from './Lightbox.js';
 export { Meter, type MeterProps } from './Meter.js';
@@ -216,14 +216,16 @@ export { ViewFrame, type ViewMode, type ViewSource, type ViewTarget } from './vi
 export { ViewSheet, type ViewSheetProps } from './view/ViewSheet.js';
 export type { ViewPlacement } from './view/ViewSlot.js';
 export { Panel, type PanelProps } from './panel/Panel.js';
+export { BrowserPages, createPageHost } from './panel/BrowserPages.js';
 export {
   PANEL_DEFAULT,
   instanceTab,
   newTabId,
   type AppPanel,
+  type BrowserPage,
   type CorePanel,
   type DiffSource,
-  type DrivableWebview,
+  type PageHost,
   type PanelChange,
   type PanelKind,
   type PanelRefusal,
@@ -310,4 +312,4 @@ export { ModelFit } from './ModelFit.js';
 export { ModelAvatar } from './ModelAvatar.js';
 export { ServerLog, ModelExecution, type ServerLogEntry } from './ServerDiagnostics.js';
 export { SidebarToggle, ModeCrumbs, useEscape } from './mode.js';
-export { whereWords } from './ModelPicker.js';
+export { MODEL_KIND_WORDS, whereWords } from './ModelPicker.js';

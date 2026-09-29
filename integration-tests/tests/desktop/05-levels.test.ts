@@ -99,15 +99,13 @@ test('the composer shows the level in force and offers the three levels only', a
     'the level in force is checked',
   );
   assert.ok(rows[0]!.text.includes('Asks before anything outside its folders and the sandbox.'));
-  assert.ok(rows[2]!.text.includes('Runs everything without asking, inside the sandbox.'));
+  assert.ok(rows[2]!.text.includes('Runs everything without asking; the fixed limits still hold.'));
   if (levels.autoUnavailable) {
     assert.equal(rows[1]!.disabled, 'true', 'Auto cannot be chosen without a reviewer');
     assert.ok(rows[1]!.text.includes(levels.autoUnavailable), 'the reason is shown');
   } else {
     assert.equal(rows[1]!.disabled, null);
-    assert.ok(
-      rows[1]!.text.includes('Reviews commands and files outside the workspace, never asks.'),
-    );
+    assert.ok(rows[1]!.text.includes('Reviews what Supervised would ask about, never asks.'));
   }
   assert.equal(await page.getByText('Bypass all permissions').count(), 0);
   assert.equal(await page.getByText('Follow the global level').count(), 0);

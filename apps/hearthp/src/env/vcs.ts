@@ -1,6 +1,7 @@
 /**
  * The version-control read surface: what a repository the user attached
- * says about itself, and the patch behind the diff panel.
+ * says about itself, the patch behind the diff panel, and one file whole as
+ * a scope's new side holds it.
  *
  * `git` is the user's own program, spawned here with its stdout alone as
  * the answer: a combined capture, a clipping sentence or a tail cap far
@@ -14,10 +15,20 @@
  */
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import type { VcsDiff, VcsDiffQuery, VcsRefs, VcsRepo } from '@hearthscale/contract';
+import { readFile, stat } from 'node:fs/promises';
+import { join, relative, resolve, sep } from 'node:path';
+import type {
+  VcsDiff,
+  VcsDiffQuery,
+  VcsFile,
+  VcsFileQuery,
+  VcsRefs,
+  VcsRepo,
+} from '@hearthscale/contract';
+import { isInside } from '../tools/paths.ts';
 import { killTree } from './runs.ts';
 
-/** The most patch text one read answers with. */
+/** The most patch or file text one read answers with. */
 const VCS_PATCH_BYTES = 4_000_000;
 /** Enough of stderr for `git`'s own sentence about a refusal. */
 const STDERR_BYTES = 8_000;
@@ -149,20 +160,83 @@ export async function refsOf(root: string, signal: AbortSignal): Promise<VcsRefs
   return { current: answered(head, 'read the current branch').trim(), branches };
 }
 
-/** One scope's patch. `truncated` says the cap cut it, and what comes back
- *  is then whole files up to the cut. */
-export async function diffOf(query: VcsDiffQuery, signal: AbortSignal): Promise<VcsDiff> {
+/** The pathspecs that leave each hidden path inside the repository at
+ *  `root` out, named from its top, since a patch covers the whole
+ *  repository wherever inside it `root` lies. */
+async function exclusionsOf(
+  root: string,
+  hidden: string[],
+  signal: AbortSignal,
+): Promise<string[]> {
+  if (hidden.length === 0) return [];
+  const outcome = await spawnGit(['rev-parse', '--show-toplevel'], root, signal);
+  const top = resolve(answered(outcome, 'read this repository’s changes').trim());
+  return hidden
+    .filter((path) => isInside(path, top))
+    .map((path) => `:(top,exclude,literal)${relative(top, path).split(sep).join('/')}`);
+}
+
+/** One scope's patch, without anything inside `hidden`; `paths` are
+ *  literal, so no glob or pathspec magic reaches past that. `truncated`
+ *  says the cap cut the patch, and what comes back is then whole files up
+ *  to the cut; `hidden` counts the changed files the patch leaves out. */
+export async function diffOf(
+  query: VcsDiffQuery,
+  hidden: string[],
+  signal: AbortSignal,
+): Promise<VcsDiff> {
   const scope =
     query.scope === 'staged'
       ? ['--cached']
       : query.scope === 'branch'
         ? [`${query.base}...HEAD`]
         : [];
+  const paths = (query.paths ?? []).map((path) => `:(literal)${path}`);
+  const exclusions = await exclusionsOf(query.root, hidden, signal);
+  const changed = async (pathspecs: string[]): Promise<number> =>
+    answered(
+      await spawnGit(
+        ['--no-pager', 'diff', '--name-only', '-z', ...scope, '--', ...pathspecs],
+        query.root,
+        signal,
+      ),
+      'read this repository’s changes',
+    )
+      .split('\0')
+      .filter(Boolean).length;
   const outcome = await spawnGit(
-    ['--no-pager', 'diff', '--no-color', '--no-ext-diff', ...scope, '--', ...(query.paths ?? [])],
+    ['--no-pager', 'diff', '--no-color', '--no-ext-diff', ...scope, '--', ...paths, ...exclusions],
     query.root,
     signal,
   );
-  if (outcome.truncated) return { patch: wholePrefix(outcome.stdout), truncated: true };
-  return { patch: answered(outcome, 'read this repository’s changes'), truncated: false };
+  const patch = outcome.truncated
+    ? wholePrefix(outcome.stdout)
+    : answered(outcome, 'read this repository’s changes');
+  const left =
+    exclusions.length === 0
+      ? 0
+      : (await changed(paths)) - (await changed([...paths, ...exclusions]));
+  return { patch, truncated: outcome.truncated, hidden: left };
+}
+
+const TOO_LARGE = 'This file is too large to show whole.';
+
+/** A file's text, or the refusal of one that is no text: a NUL in its
+ *  head marks it binary, as the file panel reads it. */
+function textOf(text: string): VcsFile {
+  if (text.slice(0, 8000).includes('\0')) throw new Error('This file is not text.');
+  return { text };
+}
+
+/** One file whole, as the scope's new side holds it. */
+export async function fileOf(query: VcsFileQuery, signal: AbortSignal): Promise<VcsFile> {
+  if (query.scope === 'working') {
+    const path = join(query.root, query.path);
+    if ((await stat(path)).size > VCS_PATCH_BYTES) throw new Error(TOO_LARGE);
+    return textOf(await readFile(path, 'utf8'));
+  }
+  const at = query.scope === 'staged' ? '' : 'HEAD';
+  const outcome = await spawnGit(['--no-pager', 'show', `${at}:${query.path}`], query.root, signal);
+  if (outcome.truncated) throw new Error(TOO_LARGE);
+  return textOf(answered(outcome, 'read this file'));
 }

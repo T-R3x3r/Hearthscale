@@ -6,7 +6,9 @@
  */
 import type {
   CallContext,
+  CallLabel,
   Content,
+  DecisionBy,
   PermissionLevel,
   PrincipalRef,
   SessionRoot,
@@ -36,7 +38,7 @@ export interface ToolRun {
   markRead(path: string): void;
   /** Records a path the call changed. */
   wrote(path: string): void;
-  /** Records model tokens the body spent, against the session's budget. */
+  /** Records model tokens the body spent, against the turn's budget. */
   charge(usage: Usage): void;
   /** The text of a file through the reader an installed app claims for
    *  its extension; null when no reader claims it. */
@@ -46,23 +48,27 @@ export interface ToolRun {
   keepPrevious(path: string): Promise<void>;
   /** The app the call runs for. */
   app: string;
-  /** The level the call runs at. */
-  level: PermissionLevel;
+  /** The level of the call's app as it is now. */
+  level(): PermissionLevel;
   /** The folder a shell command starts in. */
   cwd: string;
   /** Asks the person a question on a card and waits for the answer: the
    *  chosen choice, their own words, or why nobody answered. */
   question(input: { question: string; choices: string[] }): Promise<QuestionAnswer>;
-  /** Raises a `sandbox.violation` card for what a fenced command that
-   *  ended was kept from, and answers whether the later commands of the
-   *  conversation get what the card named; at Auto and Full access the
-   *  answer is a refusal with its reason. */
+  /** Decides what a fenced command that ended was kept from: at
+   *  Supervised a `sandbox.violation` card asks, at Auto the reviewer
+   *  decides, at Full access it is allowed, and the floor refuses a path
+   *  in the deny-read set. Answers whether the later commands of the
+   *  conversation get it, who allowed it, and whether a lasting grant
+   *  gives it to the app's later conversations too. */
   violation(facts: {
     command: string;
     paths?: string[];
     hosts?: string[];
     stderr?: string;
-  }): Promise<{ allowed: true } | { allowed: false; reason: string }>;
+  }): Promise<
+    { allowed: true; decidedBy: DecisionBy; lasting: boolean } | { allowed: false; reason: string }
+  >;
 }
 
 /** How a question was answered: with a choice, with the person's own
@@ -97,6 +103,9 @@ export interface CoreTool {
    *  connector id, and the name the card shows. */
   source?: string;
   sourceName?: string;
+  /** How the transcript shows a call, for a tool an app or a connector
+   *  declares. */
+  label?: CallLabel;
   /** The durable allowance an "always" answer mints for a deferred tool,
    *  pinned to the tool as it was described. */
   capability?: { right: 'capability' | 'connector'; subject: string; pin: string };

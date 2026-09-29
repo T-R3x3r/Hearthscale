@@ -7,7 +7,9 @@
  */
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { basename, dirname, extname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { mediaTypeOf } from '@hearthscale/contract';
+import { Refusal } from '../authority/principals.ts';
 import { resolveForBody, resolveIn, writeRefusal } from '../session/roots.ts';
 import { detectLineEnding, restoreLineEndings, stripBom } from './edit-match.ts';
 import { stringArg, text, type CoreTool } from './types.ts';
@@ -23,22 +25,32 @@ export async function atomicWrite(target: string, data: string | Buffer): Promis
   });
 }
 
-/** The media type of a picture, by its extension; null for anything else. */
-export function imageMediaType(path: string): string | null {
-  switch (extname(path).toLowerCase()) {
-    case '.png':
-      return 'image/png';
-    case '.jpg':
-    case '.jpeg':
-      return 'image/jpeg';
-    case '.gif':
-      return 'image/gif';
-    case '.webp':
-      return 'image/webp';
-    case '.svg':
-      return 'image/svg+xml';
+/** A queue that runs each task once the one before it has settled; a
+ *  task's failure reaches its own caller only. */
+export function serialQueue(): <T>(task: () => Promise<T>) => Promise<T> {
+  let last: Promise<unknown> = Promise.resolve();
+  return <T>(task: () => Promise<T>): Promise<T> => {
+    const next = last.then(task);
+    last = next.catch(() => {});
+    return next;
+  };
+}
+
+/** A failed save of one of the platform's own files in the data folder,
+ *  in words; a failure the system names no known code for keeps its own
+ *  message. */
+export function saveFailure(e: unknown, file: string): Error {
+  switch ((e as NodeJS.ErrnoException).code) {
+    case 'EPERM':
+    case 'EACCES':
+    case 'EBUSY':
+      return new Error(
+        `The change was not saved: the data folder ${dirname(file)} or ${basename(file)} is read-only, or another program is using it.`,
+      );
+    case 'ENOSPC':
+      return new Refusal('storage.full', 'The change was not saved: the disk is full.');
     default:
-      return null;
+      return e instanceof Error ? e : new Error(String(e));
   }
 }
 
@@ -84,9 +96,10 @@ export const writeTool: CoreTool = {
     await atomicWrite(target, data);
     run.wrote(target);
     run.markRead(target);
-    const mediaType = imageMediaType(target);
+    const mediaType = mediaTypeOf(target);
     const answer = text(`Wrote ${Buffer.byteLength(data)} bytes to ${target}`);
-    if (mediaType) answer.push(await run.spill(Buffer.from(data), basename(target), mediaType));
+    if (mediaType.startsWith('image/'))
+      answer.push(await run.spill(Buffer.from(data), basename(target), mediaType));
     return answer;
   },
 };

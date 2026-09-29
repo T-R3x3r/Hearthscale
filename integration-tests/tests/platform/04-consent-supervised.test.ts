@@ -452,7 +452,6 @@ test('a write into a read-only root raises a tool card, and allow once writes th
     title: 'Write a file',
     arguments: JSON.stringify({ root: handle, path: 'made.txt', content: 'made once' }),
     path: target,
-    root: handle,
   });
   assert.deepEqual(
     ask.options.map((o) => [o.id, o.grant?.right, o.grant?.scope]),
@@ -739,7 +738,7 @@ test('a command runs once: always on its sandbox.violation card grants the folde
   assert.equal(call.result.outcome, 'failed');
   assert.ok(
     textOf(call.result.content).includes(
-      'The person allowed this for the rest of the conversation: run the command again if it still needs it.',
+      'The person allowed this from now on, in later conversations too: run the command again if it still needs it.',
     ),
     textOf(call.result.content),
   );

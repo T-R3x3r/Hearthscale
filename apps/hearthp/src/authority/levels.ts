@@ -2,12 +2,14 @@
  * The permission level, `<data>/levels.json`: what runs without asking,
  * per app over a global default. A level silences the card, never the
  * record. Bypass all permissions is an app's own level only, never the
- * global one. A file that does not parse stops the boot with its path.
+ * global one. A change takes effect only once it is written, and changes
+ * are written one after another. A file that does not parse stops the
+ * boot with its path.
  */
 import { existsSync } from 'node:fs';
-import { readFile, rename, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { readFile } from 'node:fs/promises';
 import type { LevelState, PermissionLevel } from '@hearthscale/contract';
+import { atomicWrite, saveFailure, serialQueue } from '../tools/write.ts';
 import { Refusal } from './principals.ts';
 
 const LEVELS = new Set<PermissionLevel>(['manual', 'auto', 'skip', 'bypass']);
@@ -20,6 +22,7 @@ type LevelFile = Omit<LevelState, 'autoUnavailable'>;
 
 export class LevelStore {
   private state: LevelFile = { global: 'manual', apps: {} };
+  private readonly writes = serialQueue();
 
   constructor(private readonly file: string) {}
 
@@ -53,19 +56,27 @@ export class LevelStore {
   /** One assignment: the global level, or one app's entry, which `null`
    *  deletes so the app follows the global level again. */
   async set(app: string | undefined, level: PermissionLevel | null): Promise<void> {
+    let apply: (state: LevelFile) => LevelFile;
     if (app === undefined) {
       if (level === null) throw new Refusal('invalid', 'the global level cannot be cleared');
       if (level === 'bypass')
         throw new Refusal('invalid', 'Bypass all permissions is set for one app only');
-      this.state = { ...this.state, global: level };
+      const global = level;
+      apply = (state) => ({ ...state, global });
     } else {
-      const apps = { ...this.state.apps };
-      if (level === null) delete apps[app];
-      else apps[app] = level;
-      this.state = { ...this.state, apps };
+      apply = (state) => {
+        const apps = { ...state.apps };
+        if (level === null) delete apps[app];
+        else apps[app] = level;
+        return { ...state, apps };
+      };
     }
-    const temp = join(dirname(this.file), `.${Date.now()}.levels.tmp`);
-    await writeFile(temp, `${JSON.stringify(this.state, null, 2)}\n`);
-    await rename(temp, this.file);
+    await this.writes(async () => {
+      const next = apply(this.state);
+      await atomicWrite(this.file, `${JSON.stringify(next, null, 2)}\n`).catch((e: unknown) => {
+        throw saveFailure(e, this.file);
+      });
+      this.state = next;
+    });
   }
 }

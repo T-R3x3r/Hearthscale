@@ -6,6 +6,7 @@
  */
 import type { AppEnvironment } from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
+import { remoteMessage } from '../../../shared/remote-error.ts';
 
 /** Items as a sentence reads them: "a", "a and b", "a, b and c". */
 export function listed(items: string[]): string {
@@ -48,11 +49,8 @@ const sentence = (text: string) => {
   return /[.!?…]$/.test(opened) ? opened : `${opened}.`;
 };
 
-/** Electron's words around a failure the main process threw back. */
-const REMOTE = /^Error invoking remote method '[^']*': (?:\w*Error: )?/;
-
 export function problemWords(e: unknown): string {
-  const message = (e instanceof Error ? e.message : String(e)).replace(REMOTE, '');
+  const message = remoteMessage(e);
   return unreachable(message) ? OFFLINE_WORDS : sentence(message);
 }
 

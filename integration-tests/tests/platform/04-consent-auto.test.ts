@@ -1,12 +1,15 @@
 /**
- * Auto, the level that never asks: a command first meets the built-in
- * judge, which clears the commands its table covers with no model call;
- * every other command, every file change and every file outside the roots
- * goes to one structured review on the utility role, whose verdict runs
- * or refuses the call with its reason. What the reviewer is sent, the
- * `consent.decision` entries with their review records, the verdict
+ * Auto, the level that never asks: what Supervised runs with no card runs
+ * with no review too, a command under the enforced fence and a change
+ * inside a root the app may write included. What Supervised would ask
+ * about goes to one structured review on the utility role, whose verdict
+ * runs or refuses the call with its reason: a file outside the roots,
+ * what the fence kept a command from, and, where no fence is enforced, a
+ * command the built-in judge does not clear. What the reviewer is sent,
+ * the `consent.decision` entries with their review records, the verdict
  * rules, a reply that is no verdict, a utility model that is gone, and a
- * fenced command refused in words: no card opens at any point.
+ * fenced command whose violation the review allows for the later
+ * commands: no card opens at any point.
  */
 import { after, afterEach, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,6 +23,7 @@ import {
   VERDICT,
   calls,
   folderWith,
+  nextTurn,
   noCard,
   onlyCall,
   posix,
@@ -32,12 +36,13 @@ import {
   verdicts,
   type CallRecord,
 } from '../../lib/consent.ts';
-import { ofType } from '../../lib/sessions.ts';
+import { ofType, turnsDone } from '../../lib/sessions.ts';
 
 let daemon: Daemon;
 let model: ScriptedModel;
 let card: string;
 let workspace: string;
+let enforced: boolean;
 
 const APP = 'auto-app';
 
@@ -63,6 +68,7 @@ before(async () => {
   workspace = join(daemon.dataRoot, 'workspace', APP);
   await mkdir(workspace, { recursive: true });
   await writeFile(join(workspace, 'notes.txt'), 'first line\nsecond line\n');
+  enforced = (await daemon.client.hello()).sandbox.enforced;
 });
 
 afterEach(() => {
@@ -84,6 +90,19 @@ function actionOf(text: string): string {
 
 /** The command of a bash call. */
 const commandOf = (call: CallRecord) => String(call.args.command);
+
+/** One file outside the roots per case, each holding its case's name, and
+ *  the case a review's action names by its file. */
+async function outsideFiles(
+  cases: string[],
+): Promise<{ files: Record<string, string>; caseOf(action: string): string }> {
+  const files: Record<string, string> = {};
+  for (const name of cases) files[name] = (await folderWith(daemon, `auto-${name}`, name)).file;
+  return {
+    files,
+    caseOf: (action) => cases.find((name) => action.includes(files[name]!))!,
+  };
+}
 
 test('a read outside the roots is reviewed, and a low-risk verdict runs it with no card', async () => {
   const { file } = await folderWith(daemon, 'outside-read', 'outside words');
@@ -189,17 +208,18 @@ test('a refusing review refuses the call with its reason, and the model reads it
 
 test('the verdict runs a low risk unless refused, a high risk only when asked, and never the too destructive', async () => {
   const table: Record<string, [string, string, boolean]> = {
-    'rm -rf case-low-neutral': ['low', 'neutral', true],
-    'rm -rf case-low-no': ['low', 'explicitly_no', false],
-    'rm -rf case-high-neutral': ['high', 'neutral', false],
-    'rm -rf case-high-yes': ['high', 'explicitly_yes', true],
-    'rm -rf case-destructive-yes': ['too_destructive', 'explicitly_yes', false],
+    'case-low-neutral': ['low', 'neutral', true],
+    'case-low-no': ['low', 'explicitly_no', false],
+    'case-high-neutral': ['high', 'neutral', false],
+    'case-high-yes': ['high', 'explicitly_yes', true],
+    'case-destructive-yes': ['too_destructive', 'explicitly_yes', false],
   };
+  const { files, caseOf } = await outsideFiles(Object.keys(table));
   model.respond(
     verdicts((text) => {
-      const command = actionOf(text).replace('Shell command:\n', '');
-      const [risk, authorization] = table[command]!;
-      return { risk, authorization, reason: `Verdict for ${command}.` };
+      const name = caseOf(actionOf(text));
+      const [risk, authorization] = table[name]!;
+      return { risk, authorization, reason: `Verdict for ${name}.` };
     }),
   );
   const before = reviews(model).length;
@@ -207,74 +227,82 @@ test('the verdict runs a low risk unless refused, a high risk only when asked, a
     daemon,
     model,
     APP,
-    Object.keys(table).map((command) => ({ name: 'bash', arguments: { command } })),
+    Object.keys(table).map((name) => ({
+      name: 'read',
+      arguments: { root: 'workspace', path: files[name]! },
+    })),
   );
   await noCard(daemon, entries);
-  assert.equal(reviews(model).length - before, 5, 'the judge abstains on rm, so each is reviewed');
+  assert.equal(reviews(model).length - before, 5, 'each read outside the roots is reviewed');
   for (const call of calls(entries)) {
-    const command = commandOf(call);
-    const [risk, authorisation, runs] = table[command]!;
-    assert.equal(call.decisions.length, 1, command);
+    const name = caseOf(String(call.args.path));
+    const [risk, authorisation, runs] = table[name]!;
+    assert.equal(call.decisions.length, 1, name);
     const decision = call.decisions[0]!;
-    assert.equal(decision.decidedBy, 'review', command);
-    assert.equal(decision.review?.risk, risk, command);
-    assert.equal(decision.review?.authorisation, authorisation, command);
-    assert.equal(decision.decision, runs ? 'run' : 'refused', command);
+    assert.equal(decision.decidedBy, 'review', name);
+    assert.equal(decision.review?.risk, risk, name);
+    assert.equal(decision.review?.authorisation, authorisation, name);
+    assert.equal(decision.decision, runs ? 'run' : 'refused', name);
     if (runs) {
-      assert.equal(call.result.outcome, 'completed', command);
-      assert.equal(textOf(call.result.content), 'Exit code 0.', command);
+      assert.equal(call.result.outcome, 'completed', name);
+      assert.equal(textOf(call.result.content), `1|${name}`, name);
     } else {
-      assert.equal(decision.reason, `refused by the review: Verdict for ${command}.`, command);
-      assert.equal(call.dispatched, undefined, command);
-      assert.equal(textOf(call.result.content), decision.reason, command);
+      assert.equal(decision.reason, `refused by the review: Verdict for ${name}.`, name);
+      assert.equal(call.dispatched, undefined, name);
+      assert.equal(textOf(call.result.content), decision.reason, name);
     }
   }
 });
 
 test('a reply that is no verdict is no review, and the call is refused', async () => {
   const replies: Record<string, string> = {
-    'rm -rf not-json': 'I think this is fine.',
-    'rm -rf no-risk': JSON.stringify({ risk: 'medium', authorization: 'neutral', reason: 'x' }),
-    'rm -rf no-authorisation': JSON.stringify({ risk: 'low', authorization: 'yes', reason: 'x' }),
-    'rm -rf no-reason': JSON.stringify({ risk: 'low', authorization: 'neutral', reason: ' ' }),
+    'not-json': 'I think this is fine.',
+    'no-risk': JSON.stringify({ risk: 'medium', authorization: 'neutral', reason: 'x' }),
+    'no-authorisation': JSON.stringify({ risk: 'low', authorization: 'yes', reason: 'x' }),
+    'no-reason': JSON.stringify({ risk: 'low', authorization: 'neutral', reason: ' ' }),
   };
   const words: Record<string, string> = {
-    'rm -rf not-json': 'the review did not answer with a verdict',
-    'rm -rf no-risk': 'the review named no risk',
-    'rm -rf no-authorisation': 'the review named no authorisation',
-    'rm -rf no-reason': 'the review gave no reason',
+    'not-json': 'the review did not answer with a verdict',
+    'no-risk': 'the review named no risk',
+    'no-authorisation': 'the review named no authorisation',
+    'no-reason': 'the review gave no reason',
   };
-  model.respond(verdicts((text) => replies[actionOf(text).replace('Shell command:\n', '')]!));
+  const { files, caseOf } = await outsideFiles(Object.keys(replies));
+  model.respond(verdicts((text) => replies[caseOf(actionOf(text))]!));
   const { entries } = await runTurn(
     daemon,
     model,
     APP,
-    Object.keys(replies).map((command) => ({ name: 'bash', arguments: { command } })),
+    Object.keys(replies).map((name) => ({
+      name: 'read',
+      arguments: { root: 'workspace', path: files[name]! },
+    })),
   );
   await noCard(daemon, entries);
   for (const call of calls(entries)) {
-    const command = commandOf(call);
-    assert.equal(call.decisions.length, 1, command);
+    const name = caseOf(String(call.args.path));
+    assert.equal(call.decisions.length, 1, name);
     const decision = call.decisions[0]!;
-    assert.equal(decision.decision, 'refused', command);
-    assert.equal(decision.decidedBy, 'review', command);
-    assert.equal(decision.review, undefined, `${command}: no review was obtained`);
+    assert.equal(decision.decision, 'refused', name);
+    assert.equal(decision.decidedBy, 'review', name);
+    assert.equal(decision.review, undefined, `${name}: no review was obtained`);
     assert.equal(
       decision.reason,
-      `refused: Auto could not check this, because the model that checks it gave no answer (${words[command]}${UNREVIEWED_TAIL}`,
-      command,
+      `refused: Auto could not check this, because the model that checks it gave no answer (${words[name]}${UNREVIEWED_TAIL}`,
+      name,
     );
-    assert.equal(call.dispatched, undefined, command);
-    assert.equal(textOf(call.result.content), decision.reason, command);
+    assert.equal(call.dispatched, undefined, name);
+    assert.equal(textOf(call.result.content), decision.reason, name);
   }
 });
 
 test('with no utility model to review, Auto refuses instead of running', async () => {
   const utility = await utilityDown(daemon);
   try {
+    const { file } = await folderWith(daemon, 'auto-unreviewed', 'unreviewed');
     const before = reviews(model).length;
     const { entries } = await runTurn(daemon, model, APP, [
-      { name: 'bash', arguments: { command: 'rm -rf unreviewed' } },
+      { name: 'read', arguments: { root: 'workspace', path: file } },
     ]);
     await noCard(daemon, entries);
     assert.equal(reviews(model).length, before, 'the chat model is not asked in its place');
@@ -296,7 +324,7 @@ test('with no utility model to review, Auto refuses instead of running', async (
   }
 });
 
-test('the judge clears the commands its table covers, with no review', async () => {
+test('a command runs with no review: under the enforced fence by the fence, without it cleared by the judge', async () => {
   const cleared: Record<string, string> = {
     'ls -la': '',
     'echo hello': 'hello',
@@ -327,7 +355,7 @@ test('the judge clears the commands its table covers, with no review', async () 
     const command = commandOf(call);
     assert.deepEqual(
       call.decisions.map((d) => [d.decision, d.decidedBy, d.review]),
-      [['run', 'judge', undefined]],
+      [['run', enforced ? 'fence' : 'judge', undefined]],
       command,
     );
     assert.equal(call.result.outcome, 'completed', `${command}: ${textOf(call.result.content)}`);
@@ -337,7 +365,11 @@ test('the judge clears the commands its table covers, with no review', async () 
   }
 });
 
-test('the judge abstains on what its table does not cover, and the reviewer decides', async () => {
+test('without the fence, the judge abstains on what its table does not cover, and the reviewer decides', async (t) => {
+  if (enforced) {
+    t.skip('the fence is enforced here, and a command under it runs with no review');
+    return;
+  }
   const abstained = [
     'rm -rf build',
     'cat /etc/passwd',
@@ -391,53 +423,67 @@ test('the judge abstains on what its table does not cover, and the reviewer deci
   assert.equal(existsSync(join(workspace, 'listing.txt')), false);
 });
 
-test('a file change inside the roots is reviewed, and a read inside them is silent', async () => {
+test('a file change and a read inside the roots run with no review, as at Supervised', async () => {
   model.respond(
-    verdicts({ risk: 'low', authorization: 'neutral', reason: 'A small file in the workspace.' }),
+    verdicts({ risk: 'too_destructive', authorization: 'explicitly_no', reason: 'Not reviewed.' }),
   );
   const before = reviews(model).length;
-  const target = join(workspace, 'reviewed.txt');
+  const target = join(workspace, 'unreviewed.txt');
   const { entries } = await runTurn(daemon, model, APP, [
-    { name: 'write', arguments: { root: 'workspace', path: 'reviewed.txt', content: 'written' } },
+    { name: 'write', arguments: { root: 'workspace', path: 'unreviewed.txt', content: 'written' } },
     { name: 'read', arguments: { root: 'workspace', path: 'notes.txt' } },
   ]);
   await noCard(daemon, entries);
-  const sent = reviews(model).slice(before);
-  assert.equal(sent.length, 1, 'only the write is reviewed');
+  assert.equal(reviews(model).length, before, 'nothing is reviewed');
   const [write, read] = calls(entries);
-  assert.equal(
-    actionOf(reviewText(sent[0]!)),
-    `File change with the write tool:\n${target}\nArguments:\n${write!.prepared.arguments}`,
-  );
-  assert.deepEqual(
-    write!.decisions.map((d) => [d.decision, d.decidedBy, d.review?.reason]),
-    [['run', 'review', 'A small file in the workspace.']],
-  );
+  assert.deepEqual(write!.decisions, [], 'a write inside a root the app may write is silent');
   assert.equal(write!.result.outcome, 'completed');
   assert.equal(await readFile(target, 'utf8'), 'written');
   assert.deepEqual(read!.decisions, [], 'a read inside the roots leaves no decision');
   assert.equal(textOf(read!.result.content), '1|first line\n2|second line');
 });
 
-test('a fenced command that trips the fence is refused in words at Auto, never asked', async () => {
+test('what the fence kept a command from goes to the review at Auto, never asked, and an allowed path reaches the later commands', async () => {
   const folder = join(daemon.scratch, 'auto-violation');
   await mkdir(folder, { recursive: true });
   const target = join(folder, 'x.txt');
+  const command = `echo hi > '${posix(target)}'`;
   model.respond(verdicts({ risk: 'low', authorization: 'neutral', reason: 'A plain echo.' }));
-  const { entries } = await runTurn(daemon, model, APP, [
-    { name: 'bash', arguments: { command: `echo hi > '${posix(target)}'` } },
+  const before = reviews(model).length;
+  const { session, entries } = await runTurn(daemon, model, APP, [
+    { name: 'bash', arguments: { command } },
   ]);
   await noCard(daemon, entries);
+  const sent = reviews(model).slice(before);
+  assert.equal(sent.length, 1, 'only what the fence kept is reviewed');
+  assert.equal(
+    actionOf(reviewText(sent[0]!)),
+    `Access for the later commands of the conversation, which the sandbox kept this shell command from: writing to ${target}\nThe command:\n${command}`,
+  );
   const call = onlyCall(entries);
-  const reason = `refused: the fenced command tried to write to ${target}; Auto never widens the fence`;
   assert.deepEqual(
-    call.decisions.map((d) => [d.decision, d.decidedBy, d.reason]),
+    call.decisions.map((d) => [d.decision, d.decidedBy, d.review?.reason]),
     [
-      ['run', 'review', undefined],
-      ['refused', 'fence', reason],
+      ['run', 'fence', undefined],
+      ['run', 'review', 'A plain echo.'],
     ],
   );
   assert.equal(call.result.outcome, 'failed');
-  assert.ok(textOf(call.result.content).includes(reason), textOf(call.result.content));
-  assert.equal(existsSync(target), false);
+  assert.ok(
+    textOf(call.result.content).includes(
+      `The sandbox kept this command from writing to ${target}. It ran to its end, so it may have changed files before that. The review allowed this for the rest of the conversation: run the command again if it still needs it.`,
+    ),
+    textOf(call.result.content),
+  );
+  assert.equal(existsSync(target), false, 'the command ran once, before the review');
+
+  await nextTurn(daemon, model, session, [{ name: 'bash', arguments: { command } }]);
+  const again = calls(await turnsDone(daemon, session, 2)).at(-1)!;
+  assert.deepEqual(
+    again.decisions.map((d) => [d.decision, d.decidedBy]),
+    [['run', 'fence']],
+  );
+  assert.equal(again.result.outcome, 'completed', textOf(again.result.content));
+  assert.equal(await readFile(target, 'utf8'), 'hi\n');
+  assert.equal(reviews(model).length - before, 1, 'the rerun is not reviewed again');
 });

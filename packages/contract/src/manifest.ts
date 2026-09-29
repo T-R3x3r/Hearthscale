@@ -29,10 +29,7 @@ const AGENT_NAME_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 const NETWORK_HOST_PATTERN =
   /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\d{1,5})?$/;
 
-/** The tools the core implements; an agent names the ones it gets, and an
- *  app's own tool may never take one of these names. `finish` is never
- *  named: an agent that declares a `result` gets it where one is asked of
- *  it. */
+/** The core tools an agent names in `tools` to get them. */
 const CORE_TOOL_NAMES = [
   'read',
   'write',
@@ -45,9 +42,7 @@ const CORE_TOOL_NAMES = [
   'message_agent',
   'wait_agents',
   'stop_agent',
-  'finish',
   'ask',
-  'memory',
   'tool_search',
   'tool_call',
   'exec',
@@ -56,6 +51,13 @@ const CORE_TOOL_NAMES = [
 ] as const;
 
 export type CoreToolName = (typeof CORE_TOOL_NAMES)[number];
+
+/** The core tools an agent gets another way, never by naming them, with
+ *  that way. */
+const GIVEN_CORE_TOOLS: Readonly<Record<string, string>> = {
+  finish: 'declaring "result"',
+  memory: 'naming "memory" in "roots"',
+};
 
 /** The kinds a model card answers on. */
 export const MODEL_KINDS = [
@@ -79,8 +81,8 @@ const AGENT_ROOTS = ['home', 'workspace', 'memory'] as const;
 
 export type AgentRoot = (typeof AGENT_ROOTS)[number];
 
-/** The backend namespaces `uses` may name. Naming a core tool implies its
- *  namespace, so this list holds only what a backend calls directly. */
+/** The backend namespaces `uses` may name. An agent's core tools need no
+ *  namespace here. */
 const USES = [
   'sessions',
   'sessions.create',
@@ -288,6 +290,9 @@ const onboardingCardSchema = z.strictObject({
 });
 
 export const manifestSchema = z.strictObject({
+  /** The address of this schema, for an editor's completion; nothing in
+   *  Hearthscale reads it. */
+  $schema: z.string().optional(),
   id: z.string().regex(APP_ID_PATTERN, 'must be lowercase kebab-case without an underscore'),
   name: z.string().min(1),
   /** Semver, shown and never interpreted. */
@@ -311,13 +316,7 @@ export const manifestSchema = z.strictObject({
   agent: agentSchema.optional(),
   agents: z.record(z.string().regex(AGENT_NAME_PATTERN), agentSchema).optional(),
   models: z
-    .partialRecord(
-      z.enum(MODEL_KINDS),
-      z.strictObject({
-        required: z.boolean(),
-        recommend: z.array(z.string().min(1)).optional(),
-      }),
-    )
+    .partialRecord(z.enum(MODEL_KINDS), z.strictObject({ required: z.boolean() }))
     .optional(),
   tools: z.array(toolSchema).optional(),
   capabilities: z
@@ -383,7 +382,9 @@ export function parsed<T extends z.ZodType>(schema: T, file: string, value: unkn
   return result.data;
 }
 
-const coreNames = new Set<string>(CORE_TOOL_NAMES);
+const namedCoreTools = new Set<string>(CORE_TOOL_NAMES);
+/** Every core tool's name, which no app tool may take. */
+const coreNames = new Set<string>([...CORE_TOOL_NAMES, ...Object.keys(GIVEN_CORE_TOOLS)]);
 
 /** The checks the schema cannot express: names that refer to other names
  *  in the same manifest, and collisions with the core's names. */
@@ -434,9 +435,10 @@ function crossChecks(m: Manifest): string[] {
     agents.push([`agents.${name}`, block]);
   for (const [where, block] of agents) {
     for (const name of block.tools ?? []) {
-      if (name === 'finish') {
-        problems.push(`"${where}.tools" names "finish", which an agent gets by declaring "result"`);
-      } else if (!coreNames.has(name) && !own.has(name)) {
+      const given = GIVEN_CORE_TOOLS[name];
+      if (given) {
+        problems.push(`"${where}.tools" names "${name}", which an agent gets by ${given}`);
+      } else if (!namedCoreTools.has(name) && !own.has(name)) {
         problems.push(
           `"${where}.tools" names "${name}", which is neither a core tool nor declared`,
         );
@@ -611,7 +613,7 @@ function agentFacts(prefix: string, block: AgentDefinition): string[] {
   const facts = [`${prefix}${modelFact(block.model)}`];
   for (const root of block.roots ?? []) facts.push(`${prefix}root:${root}`);
   for (const name of block.tools ?? []) {
-    if (coreNames.has(name)) facts.push(`${prefix}tool:core:${name}`);
+    if (namedCoreTools.has(name)) facts.push(`${prefix}tool:core:${name}`);
   }
   return facts;
 }

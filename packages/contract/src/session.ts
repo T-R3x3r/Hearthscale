@@ -60,11 +60,10 @@ export function principalWords(principal: PrincipalRef): string {
  *  window's own act outside any conversation. */
 export type Origin = 'user' | 'steer' | 'app' | 'realm' | 'agent' | 'view' | 'surface';
 
-/** `POST /tokens`: a realm token bound to the calling attachment and to
- *  the guest's `webContents` id. */
+/** `POST /tokens`: a realm token for one app, bound to the calling
+ *  attachment. */
 export interface RealmTokenRequest {
   app: string;
-  instance: string;
 }
 
 /** What every tool call, session write and job carries: who acts, where
@@ -154,6 +153,7 @@ export type AskKind =
   | 'root'
   | 'connector.tools'
   | 'connector.login'
+  | 'app.login'
   | 'terminal'
   | 'app.dev'
   | 'sandbox.violation'
@@ -199,8 +199,6 @@ export interface AskFacts {
   arguments?: string;
   /** The absolute path a file call would touch. */
   path?: string;
-  /** The root handle the path was given against. */
-  root?: string;
   command?: string;
   /** No fence holds the command. */
   unfenced?: true;
@@ -216,14 +214,18 @@ export interface AskFacts {
   /** An app's own question: the app's words. */
   text?: string;
   /** A connector card: the connector, and the tools waiting on a bulk
-   *  card, or the sign-in's issuer and loopback port, or the device
-   *  code the person types at the verification address. */
+   *  card, or the sign-in's issuer, or the device code the person types
+   *  at the verification address. An app's sign-in card carries the
+   *  issuer, the scopes, and the code or the sign-in a window starts
+   *  with the authorization endpoint its browser opens. */
   connector?: string;
   tools?: { name: string; description: string }[];
   issuer?: string;
-  port?: number;
   userCode?: string;
   verificationUri?: string;
+  scopes?: string[];
+  login?: string;
+  authorizationEndpoint?: string;
 }
 
 export interface Ask {
@@ -333,18 +335,16 @@ export interface ErrorBody {
  *  cards and execute surface commands. */
 export interface SurfaceAttachment {
   id: string;
-  /** The paired peer a remote attachment registered through. */
-  peer?: string;
   commands: boolean;
 }
 
 /** The tab commands a tool body may send to the session's executor
- *  surface; a desktop window executes the set for any app. `open` opens
- *  the session's tab, hidden, at an address; `navigate` loads an address
- *  in it; `evaluate` runs a script and answers its value; `screenshot`
- *  answers the page as an asset; `show` puts the tab in front of the
- *  person; `close` ends it. */
-export const SURFACE_OPS = ['open', 'navigate', 'evaluate', 'screenshot', 'show', 'close'] as const;
+ *  surface; a desktop window executes the set for any app. `navigate`
+ *  loads an address in the session's tab, opening it hidden when the
+ *  session has none; `evaluate` runs a script and answers its value;
+ *  `screenshot` answers the page as an asset; `show` puts the tab in
+ *  front of the person; `close` ends it. */
+export const SURFACE_OPS = ['navigate', 'evaluate', 'screenshot', 'show', 'close'] as const;
 
 export type SurfaceOp = (typeof SURFACE_OPS)[number];
 
@@ -368,6 +368,10 @@ export interface SurfaceResult {
   title?: string;
   result?: unknown;
   asset?: string;
+  /** Whether the tab is in the conversation's panel, where the person
+   *  sees it with the conversation; false while it is hidden until
+   *  `show`. Every answer but `close`'s carries it. */
+  shown?: boolean;
   error?: string;
 }
 
@@ -424,6 +428,8 @@ export type AuthorityAct =
   | { type: 'connector.tool-off'; connector: string; tool: string }
   | { type: 'connector.login'; connector: string; issuer: string }
   | { type: 'connector.logout'; connector: string }
+  | { type: 'app.login'; app: string; issuer: string }
+  | { type: 'app.logout'; app: string; issuer: string }
   | { type: 'account.linked'; api: string; endpointId: string; label: string }
   | { type: 'account.unlinked'; api: string };
 
@@ -469,6 +475,15 @@ export interface AppLeftover {
   appData: boolean;
   grants: number;
   level: boolean;
+  /** The app's secrets and sign-ins the keychain still holds. */
+  secrets: number;
+}
+
+/** A service an app is signed in to, `GET /apps/:id/logins`. */
+export interface AppSignIn {
+  issuer: string;
+  scopes: string[];
+  since: string;
 }
 
 // ---------- Connectors ----------
@@ -489,7 +504,6 @@ export interface ConnectorConfig {
      *  only credential path. */
     | { kind: 'http'; url: string; headers?: Record<string, string> };
   enabled: boolean;
-  timeouts?: { connectMs?: number; callMs?: number };
   /** Environment variable → keychain reference; the reference must match
    *  `connector:<own id>/…`. */
   envSecrets?: Record<string, string>;
@@ -682,16 +696,15 @@ export interface ReaderClaim {
 
 export type ProviderKind = 'hearthd' | 'ollama' | 'lmstudio' | 'openai-compatible';
 
-/** One model card: `<provider>/<model>`, what it answers on, the window
- *  one request gets and how many run at once, as its provider publishes
- *  them. A card with no window is listed and cannot run. */
+/** One model card: `<provider>/<model>`, what it answers on and the
+ *  window one request gets, as its provider publishes them. A card with
+ *  no window is listed and cannot run. */
 export interface ModelCard {
   id: string;
   kind: ModelKind;
   provider: string;
   label: string;
   contextTokens?: number;
-  slots?: number;
   params?: number;
   vision?: boolean;
   tools?: boolean;
@@ -893,7 +906,6 @@ export interface CompletionRequest {
 export interface Usage {
   input: number;
   output: number;
-  cached?: number;
   estimated?: true;
 }
 
@@ -948,6 +960,24 @@ export interface VcsDiff {
   patch: string;
   /** The cap cut the patch; what came back is whole files up to the cut. */
   truncated: boolean;
+  /** How many changed files the patch leaves out because they lie in the
+   *  deny-read set: folders that hold credentials or another program's
+   *  secrets. None at Bypass all permissions. */
+  hidden: number;
+}
+
+/** `GET /vcs/file`: one file whole, as a scope's new side holds it, which
+ *  the diff panel's unmodified runs are read from: the working tree's copy
+ *  for `working`, the index's for `staged` and `HEAD`'s for `branch`. */
+export interface VcsFileQuery {
+  root: string;
+  scope: VcsDiffQuery['scope'];
+  /** Relative to the repository's top, as the patch names it. */
+  path: string;
+}
+
+export interface VcsFile {
+  text: string;
 }
 
 /** One terminal as `POST /terminals` answers it and as its stream's first
@@ -1015,8 +1045,8 @@ export type StopReason =
 export type AgentStop =
   'end_turn' | 'tool_calls' | 'length' | 'cancelled' | 'error' | 'refused' | 'interrupted';
 
-/** The limits of a session and its descendants, as the manifest declares
- *  them; a field that is absent is no cap. */
+/** The limits of one turn and the work of its helpers, as the manifest
+ *  declares them; a field that is absent is no cap. */
 export type Budget = NonNullable<AgentDefinition['budget']>;
 
 /** One session as `GET /sessions` lists it. */
@@ -1050,10 +1080,8 @@ export interface Session {
   /** On a helper: the parent's `spawn_agent` call that started it. */
   spawnedByCall?: string;
   authoritySession: string;
-  budget: Budget;
-  /** What the log holds against the budget, and what running requests
-   *  have reserved. */
-  spent: { tokens: number; rounds: number; reserved: number };
+  /** What the conversation's requests have spent, by the log. */
+  spent: { tokens: number; rounds: number };
   roots: SessionRoot[];
   lastTurn?: { id: string; stopReason: StopReason };
   /** The programs running now, each with the `exec` call that started
@@ -1135,6 +1163,16 @@ export interface ReviewRecord {
   authorisedBy: string[];
 }
 
+/** How the transcript shows a call of a tool an app or a connector
+ *  declares, as the tool was when the call was prepared. */
+export interface CallLabel {
+  title: string;
+  icon?: ChatIconRole;
+  /** The app or the connector that declares the tool, and the name the
+   *  person knows it by. */
+  source: { kind: 'app' | 'connector'; id: string; name: string };
+}
+
 /** The envelope every entry shares. Tree entries carry `parent`; the
  *  others are out of the tree and apply to the whole session. */
 export interface EntryBase {
@@ -1156,7 +1194,7 @@ export type Entry = EntryBase &
         authoritySession: string;
         project?: string;
         forkedFrom?: { session: string; leaf: string };
-        spawnedBy?: { session: string; callId: string; parentLeaf: string | null };
+        spawnedBy?: { session: string; callId: string };
         startedBy?: PrincipalRef;
       }
     | { type: 'session.title'; title: string }
@@ -1173,16 +1211,7 @@ export type Entry = EntryBase &
         rank: number;
       }
     | { type: 'session.settings'; model?: string | null }
-    | {
-        type: 'session.definition';
-        appVersion: string;
-        agent: string;
-        revision: string;
-        model: string;
-        contextTokens: number;
-      }
     | { type: 'session.leaf'; to: string | null }
-    | ({ type: 'session.budget' } & Budget)
     | { type: 'session.roots'; attached: SessionRoot[] }
     | {
         type: 'turn.started';
@@ -1218,6 +1247,8 @@ export type Entry = EntryBase &
         arguments: string;
         context: CallContext;
         pin?: string;
+        /** Absent for a core tool, and for a name that named no tool. */
+        label?: CallLabel;
       }
     | {
         type: 'call.dispatched';
@@ -1256,7 +1287,6 @@ export type Entry = EntryBase &
         review?: ReviewRecord;
         ask?: string;
         grant?: Grant;
-        usage?: Usage;
         reason?: string;
       }
     | {
@@ -1360,7 +1390,6 @@ export type Entry = EntryBase &
     | { type: 'compaction.failed'; reason: string; model: string }
     | { type: 'budget.reached'; parent: string | null; turn: string; what: 'tokens' | 'rounds' }
     | { type: 'repair.interrupted'; parent: string | null; turn: string; calls: string[] }
-    | { type: 'repair.tail'; cut: number; skipped: number }
   );
 
 /** What a fold did: it folded, or why not: `nothing-to-fold` while the
@@ -1371,29 +1400,19 @@ export type CompactResult = { folded: true } | { folded: false; reason: string }
 export interface HarnessView {
   model: string;
   contextTokens: number;
-  slots?: number;
   layers: { name: string; text: string; tokens: number; cut: boolean }[];
   tools: { name: string; tokens: number }[];
   /** The block the next turn will fence on its newest message. */
   turnBlock: string;
   prefixHash: string;
-  /** The estimator's count of what the next request sends, and where
-   *  the two compaction tiers start. */
-  estimate: {
-    prompt: number;
-    history: number;
-    usable: number;
-    reserve: number;
-    tier1: number;
-    fold: number;
-  };
-  /** What the log holds against the budget, and what running requests
-   *  of the session's tree have reserved. */
-  spent: { tokens: number; rounds: number; reserved: number };
+  /** The estimator's count of what the next request sends, the reply it
+   *  reserves, and where the fold starts. */
+  estimate: { prompt: number; history: number; reserve: number; fold: number };
+  /** What the conversation's requests have spent, by the log. */
+  spent: { tokens: number; rounds: number };
   roots: SessionRoot[];
-  /** The deferred tools: the listing's cost, how many tools are eager
-   *  and deferred, and the names the session's searches found. */
-  deferred: { tokens: number; eager: number; deferred: number; found: string[] };
+  /** The deferred tools the session's searches found. */
+  deferred: { found: string[] };
 }
 
 /** Whether an entry is a node of the branch tree. */
@@ -1405,8 +1424,6 @@ export function isTreeEntry(entry: Entry): entry is Entry & { parent: string | n
 export interface UserMessageEvent {
   type: 'user.message';
   parts: UserPart[];
-  /** The card this and later turns use. */
-  model?: string;
   /** The leaf the client believes is current; a mismatch answers
    *  `stale-leaf` with the real one. */
   expectedLeaf?: string | null;
@@ -1417,12 +1434,4 @@ export interface UserInterruptEvent {
   type: 'user.interrupt';
 }
 
-/** New limits for the session; usage already spent stays. A field that
- *  is null lifts the cap, one that is absent keeps the limit. */
-export interface UserBudgetEvent {
-  type: 'user.budget';
-  tokens?: number | null;
-  rounds?: number | null;
-}
-
-export type SessionEvent = UserMessageEvent | UserInterruptEvent | UserBudgetEvent;
+export type SessionEvent = UserMessageEvent | UserInterruptEvent;

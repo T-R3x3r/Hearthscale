@@ -192,6 +192,7 @@ function GrantDialog({
  *  the switch that lets its reader serve every app. */
 function Readers({ apps }: { apps: AppRecord[] }) {
   const [claims, setClaims] = useState<ReaderClaim[]>([]);
+  const [problem, setProblem] = useState<string | null>(null);
   const refresh = useCallback(
     () =>
       void client.readers
@@ -223,16 +224,18 @@ function Readers({ apps }: { apps: AppRecord[] }) {
             title={`${name} reads ${claim.extension} files`}
             sub={claim.promoted ? 'For every app' : 'For itself only'}
             on={claim.promoted}
-            onFlip={() =>
+            onFlip={() => {
+              setProblem(null);
               void (
                 claim.promoted
                   ? client.readers.demote(claim.app, claim.extension)
                   : client.readers.promote(claim.app, claim.extension)
-              ).catch(() => {})
-            }
+              ).catch((e: unknown) => setProblem(problemWords(e)));
+            }}
           />
         );
       })}
+      {problem && <SettingsNote tone="bad">{problem}</SettingsNote>}
     </>
   );
 }
@@ -242,6 +245,7 @@ function heldWords(row: AppLeftover): string[] {
   return [
     ...(row.appData ? ['its data folder'] : []),
     ...(row.grants > 0 ? [plural(row.grants, 'permission')] : []),
+    ...(row.secrets > 0 ? [plural(row.secrets, 'secret or sign-in', 'secrets or sign-ins')] : []),
     ...(row.level ? ['its own permission level'] : []),
     ...(row.consent ? ['the record of what you approved'] : []),
   ];
@@ -252,7 +256,9 @@ function heldWords(row: AppLeftover): string[] {
 function LeftBehind() {
   const [rows, setRows] = useState<AppLeftover[]>([]);
   const [doomed, setDoomed] = useState<AppLeftover | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  /** A failed delete, or the words of a service that did not confirm
+   *  that it ended a removed app's sign-in. */
+  const [notice, setNotice] = useState<string | null>(null);
   const refresh = useCallback(
     () =>
       void client.apps
@@ -263,7 +269,7 @@ function LeftBehind() {
   );
   useEffect(refresh, [refresh]);
   usePlatformEvent(['app.changed', 'grant.changed'], refresh);
-  if (rows.length === 0) return null;
+  if (rows.length === 0 && !notice) return null;
   return (
     <>
       <SettingsSection>
@@ -283,7 +289,7 @@ function LeftBehind() {
           }
         />
       ))}
-      {error && <SettingsNote tone="bad">{error}</SettingsNote>}
+      {notice && <SettingsNote tone="bad">{notice}</SettingsNote>}
       {doomed && (
         <ShellConfirm
           title={`Delete what ${doomed.id} left behind?`}
@@ -292,11 +298,14 @@ function LeftBehind() {
           onConfirm={() => {
             const id = doomed.id;
             setDoomed(null);
-            setError(null);
+            setNotice(null);
             void client.apps
               .removeLeftover(id)
-              .then(refresh)
-              .catch((e: unknown) => setError(problemWords(e)));
+              .then((unrevoked) => {
+                setNotice(unrevoked);
+                refresh();
+              })
+              .catch((e: unknown) => setNotice(problemWords(e)));
           }}
           onCancel={() => setDoomed(null)}
         />

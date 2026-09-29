@@ -20,9 +20,8 @@ export type Caller =
       scope: 'realm';
       principal: PrincipalRef;
       attachment: SurfaceAttachment;
-      /** The app the realm token names, and the guest instance the window
-       *  named when it minted the token. */
-      realm: { app: string; instance: string };
+      /** The app the realm token names. */
+      realm: { app: string };
     };
 
 export type Variables = { caller: Caller };
@@ -107,7 +106,7 @@ export function authenticate(
         principal: { kind: 'app', id: resolved.realm.app },
         scope: 'realm',
         attachment: resolved.attachment,
-        realm: { app: resolved.realm.app, instance: resolved.realm.instance },
+        realm: { app: resolved.realm.app },
       });
     } else {
       c.set('caller', {

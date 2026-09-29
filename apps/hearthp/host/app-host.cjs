@@ -250,6 +250,14 @@ function buildContext(params) {
     ctx.secrets = {
       get: (name) => rpc('secrets.get', { name }),
       set: (name, value) => rpc('secrets.set', { name, value }),
+      delete: (name) => rpc('secrets.delete', { name }),
+    };
+  }
+  if (uses.has('oauth')) {
+    ctx.oauth = {
+      login: (request) => rpc('oauth.login', request),
+      token: (issuer) => rpc('oauth.token', { issuer }),
+      logout: (issuer) => rpc('oauth.logout', { issuer }),
     };
   }
   if (uses.has('notifications')) {

@@ -28,6 +28,7 @@ import type { ViewPlacement, ViewTarget } from '@hearthscale/ui';
 import { ClientError, checkAnswer, connect } from '@hearthscale/client';
 import type { StreamFrame } from '../main/daemon.ts';
 import { attacher } from '../shared/attach.ts';
+import { remoteMessage } from '../shared/remote-error.ts';
 import { relayTransport } from '../shared/relay.ts';
 import { wearAppearance } from './appearance.ts';
 
@@ -97,6 +98,16 @@ const assetOf = async (id: string): Promise<{ bytes: Uint8Array; mediaType: stri
 
 const textParts = (text: string): UserPart[] => [{ kind: 'text', text }];
 
+/** A page's call to the main process; a refusal reaches the page in the
+ *  main process's own words. */
+const toMain = async <T>(channel: string, ...args: unknown[]): Promise<T> => {
+  try {
+    return (await ipcRenderer.invoke(channel, ...args)) as T;
+  } catch (e) {
+    throw new Error(remoteMessage(e));
+  }
+};
+
 /** How many files and folders `@` lists. */
 const FIND_LIMIT = 50;
 
@@ -118,12 +129,15 @@ ipcRenderer.on('hs:realm:view-size', (_event, call: string, height: number) => {
   for (const fn of sizeHooks) fn(call, height);
 });
 
-/** A picture of the chat, fetched on this realm's token and kept as a
- *  blob of this document. */
-const assetUrl = async (id: string): Promise<string> => {
+/** A file of the chat, fetched on this realm's token as bytes of this
+ *  document. */
+const assetBlob = async (id: string): Promise<Blob> => {
   const { bytes, mediaType } = await assetOf(id);
-  return URL.createObjectURL(new Blob([bytes as BlobPart], { type: mediaType }));
+  return new Blob([bytes as BlobPart], { type: mediaType });
 };
+
+/** A picture of the chat, kept as a blob of this document. */
+const assetUrl = async (id: string): Promise<string> => URL.createObjectURL(await assetBlob(id));
 
 /** The boxes the chat keeps for views, in the page's pixels at its zoom,
  *  so the shell draws its hosts over them. */
@@ -165,6 +179,7 @@ const files = attacher({
   uploadFile: (session, path) => ipcRenderer.invoke('hs:platform:upload-file', path, session),
   uploadBytes: async (session, file) =>
     client.assets.upload(session, file.name, file.type, new Uint8Array(await file.arrayBuffer())),
+  bmpOf: (path) => ipcRenderer.invoke('hs:file-bmp', path),
   stat: (path) => ipcRenderer.invoke('hs:file-stat', path),
   pictureOf: (path) => ipcRenderer.invoke('hs:file-picture', path),
   pathOf: (file) => webUtils.getPathForFile(file) || null,
@@ -198,6 +213,14 @@ ipcRenderer.on('hs:realm:level', (_event, next: PermissionLevel) => {
   level = next;
   for (const fn of levelHooks) fn(next);
 });
+/** The words of a level change the platform refused, as the shell last
+ *  sent them. */
+let levelRefused: string | null = null;
+const refusedHooks = new Set<(words: string | null) => void>();
+ipcRenderer.on('hs:realm:level-refused', (_event, words: string | null) => {
+  levelRefused = words;
+  for (const fn of refusedHooks) fn(words);
+});
 const levels = {
   watch: (fn: (level: PermissionLevel) => void): (() => void) => {
     levelHooks.add(fn);
@@ -206,6 +229,11 @@ const levels = {
   },
   menu: (at: PageRect): void => {
     ipcRenderer.sendToHost('hs:realm:level-menu', measured(at));
+  },
+  refused: (fn: (words: string | null) => void): (() => void) => {
+    refusedHooks.add(fn);
+    fn(levelRefused);
+    return () => refusedHooks.delete(fn);
   },
 };
 
@@ -249,10 +277,16 @@ contextBridge.exposeInMainWorld('hearthscale', {
       leaf: (id: string, to: string | null, expectedLeaf: string | null) =>
         client.sessions.leaf(id, { to, expectedLeaf }),
       assetUrl,
+      assetBlob,
       describe: (session: string, asset: string) => client.assets.describe(asset, session),
-      capabilities: () => client.capabilities.list(appId),
       children: (session: string) => client.sessions.list({ spawnedBy: session }),
+      appName: (app: string) => (app === appId ? info.app.name : null),
+      /** A link opens only while the person's own input is fresh, as the
+       *  page's `open` of an address does. */
       openLink: (url: string): void => {
+        if (!navigator.userActivation.isActive) {
+          throw new Error('a link opens only right after the person’s own click or key press');
+        }
         ipcRenderer.sendToHost('hs:realm:open-link', url);
       },
       fileIcon: (path: string): Promise<string | null> => ipcRenderer.invoke('hs:file-icon', path),
@@ -276,7 +310,6 @@ contextBridge.exposeInMainWorld('hearthscale', {
     levels,
     asks,
   },
-  composer: { draft },
 
   invoke: async (method: string, params?: unknown): Promise<unknown> => {
     const path = `/apps/${appId}/invoke`;
@@ -324,18 +357,21 @@ contextBridge.exposeInMainWorld('hearthscale', {
 
   roots: {
     list: async (): Promise<Mount[]> => (await client.apps.environment(appId)).mounts,
-    request: (purpose: string, mode: 'read' | 'read-write'): Promise<Mount | null> =>
-      ipcRenderer.invoke('hs:realm:pick-root', purpose, mode),
+    /** The picker opens only while the person's own input is fresh,
+     *  which the activation check proves. */
+    request: (
+      purpose: string,
+      shape: 'folder' | 'file',
+      mode: 'read' | 'read-write',
+    ): Promise<Mount | null> =>
+      navigator.userActivation.isActive
+        ? toMain<Mount | null>('hs:realm:pick-root', purpose, shape, mode)
+        : Promise.reject(
+            new Error('the picker opens only right after the person’s own click or key press'),
+          ),
   },
 
   storage: {
-    get: (key: string): unknown => {
-      const raw = localStorage.getItem(key);
-      return raw === null ? null : (JSON.parse(raw) as unknown);
-    },
-    set: (key: string, value: unknown): void => {
-      localStorage.setItem(key, JSON.stringify(value));
-    },
     remote: {
       get: async (key: string): Promise<unknown> => {
         const path = `/apps/${appId}/store/${encodeURIComponent(key)}`;
@@ -350,13 +386,15 @@ contextBridge.exposeInMainWorld('hearthscale', {
     },
   },
 
-  /** A session opens in the shell; a page opens in the browser only from
-   *  a click, which the activation check proves. */
+  /** A session opens in the shell; a page opens in the browser only while
+   *  the person's own input is fresh, which the activation check proves. */
   open: (target: { session: string } | { url: string }): Promise<void> => {
     if ('url' in target && !navigator.userActivation.isActive) {
-      return Promise.reject(new Error('a page opens only from the person’s own click'));
+      return Promise.reject(
+        new Error('a page opens only right after the person’s own click or key press'),
+      );
     }
-    return ipcRenderer.invoke('hs:realm:open', target);
+    return toMain<void>('hs:realm:open', target);
   },
 
   terminals: {
@@ -417,9 +455,9 @@ contextBridge.exposeInMainWorld('hearthscale', {
 
   panels: {
     open: (o: { id: string; key?: string; title?: string }): Promise<void> =>
-      ipcRenderer.invoke('hs:realm:panel', 'open', o),
+      toMain<void>('hs:realm:panel', 'open', o),
     close: (o: { id: string; key?: string }): Promise<void> =>
-      ipcRenderer.invoke('hs:realm:panel', 'close', o),
+      toMain<void>('hs:realm:panel', 'close', o),
   },
 
   onSlot: (fn: (slot: RealmSlot) => void): void => {

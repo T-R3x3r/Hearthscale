@@ -124,7 +124,7 @@ export function MarketView(props: {
     entry.kind === 'connector'
       ? connectors.some((c) => c.config.id === entry.id)
       : entry.kind === 'theme'
-        ? window.hearthscale.userThemes().includes(entry.id)
+        ? window.hearthscale.marketTheme(entry.id)
         : props.apps.some((a) => a.id === entry.id);
 
   const open = entries.find((e) => e.id === props.openId) ?? null;
@@ -446,8 +446,10 @@ function ThemeInstall({ entry, onSettings }: { entry: MarketThemeEntry; onSettin
   const [failure, setFailure] = useState<string | null>(null);
   useAppearance();
   const held = window.hearthscale.readTheme(entry.id);
-  const mine = held !== null && window.hearthscale.userThemes().includes(entry.id);
+  const mine = held?.market === true;
   const update = mine && held.manifest.version !== entry.version;
+  // A folder of the person's own that has this name is never replaced.
+  const taken = window.hearthscale.themeFolderTaken(entry.id);
   const install = async () => {
     setBusy(true);
     setFailure(null);
@@ -468,6 +470,10 @@ function ThemeInstall({ entry, onSettings }: { entry: MarketThemeEntry; onSettin
     <div className="hs-market-install">
       {mine && !update ? (
         <Installed onSettings={onSettings} />
+      ) : taken ? (
+        <span className="hs-market-install-note" data-tone="warn">
+          A theme of your own uses this name. Rename its folder to install this one.
+        </span>
       ) : (
         <SettingsButton
           strong

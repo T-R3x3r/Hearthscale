@@ -160,12 +160,11 @@ export function NoticeRow({ row }: { row: Extract<TimelineRow, { kind: 'notice' 
 /** An app's own entry: its icon and name, what it recorded, and what the
  *  model reads of it behind a disclosure. */
 export function AppEntryRow({ row }: { row: Extract<TimelineRow, { kind: 'app-entry' }> }) {
-  const { words } = useChat();
+  const { source } = useChat();
   const [open, setOpen] = useState(false);
   const entry: Extract<Entry, { type: 'app.entry' }> = row.entry;
   const icon = useAppIcon(entry.app);
-  const appName =
-    [...words.tools.values()].find((t) => t.source === entry.app)?.sourceName ?? entry.app;
+  const appName = source.appName(entry.app) ?? entry.app;
   const what = entry.kind.replace(/[._-]/g, ' ');
   return (
     <div className="hs-app-entry">

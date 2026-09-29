@@ -1,8 +1,10 @@
 /**
- * The kinds of file the client names by extension: the media type an
- * upload carries, and whether a copy may open in the system's own app. A
- * kind opens when the system shows it in a viewer or an editor and never
- * runs it as a program; a page or a drawing that can carry script does not.
+ * The kinds of file Hearthscale names by extension, one table for the
+ * client and the daemon: the media type a file is served and uploaded
+ * under, and whether a copy may open in the system's own app. A kind opens
+ * when the system shows it in a viewer or an editor and never runs it as
+ * a program; a page, a script, a font or a drawing that can carry script
+ * does not. Where two extensions share a type, the first names the copy.
  */
 const KINDS: Readonly<Record<string, { type: string; opens: boolean }>> = {
   '.pdf': { type: 'application/pdf', opens: true },
@@ -11,15 +13,22 @@ const KINDS: Readonly<Record<string, { type: string; opens: boolean }>> = {
   '.jpeg': { type: 'image/jpeg', opens: true },
   '.gif': { type: 'image/gif', opens: true },
   '.webp': { type: 'image/webp', opens: true },
+  '.bmp': { type: 'image/bmp', opens: true },
+  '.avif': { type: 'image/avif', opens: true },
+  '.ico': { type: 'image/x-icon', opens: true },
   '.svg': { type: 'image/svg+xml', opens: false },
   '.wav': { type: 'audio/wav', opens: true },
   '.mp3': { type: 'audio/mpeg', opens: true },
   '.ogg': { type: 'audio/ogg', opens: true },
+  '.oga': { type: 'audio/ogg', opens: true },
   '.flac': { type: 'audio/flac', opens: true },
   '.m4a': { type: 'audio/mp4', opens: true },
+  '.aac': { type: 'audio/aac', opens: true },
   '.mp4': { type: 'video/mp4', opens: true },
+  '.m4v': { type: 'video/mp4', opens: true },
   '.webm': { type: 'video/webm', opens: true },
   '.mov': { type: 'video/quicktime', opens: true },
+  '.ogv': { type: 'video/ogg', opens: true },
   '.md': { type: 'text/markdown', opens: true },
   '.markdown': { type: 'text/markdown', opens: true },
   '.txt': { type: 'text/plain', opens: true },
@@ -28,6 +37,10 @@ const KINDS: Readonly<Record<string, { type: string; opens: boolean }>> = {
   '.json': { type: 'application/json', opens: true },
   '.html': { type: 'text/html', opens: false },
   '.htm': { type: 'text/html', opens: false },
+  '.js': { type: 'text/javascript', opens: false },
+  '.mjs': { type: 'text/javascript', opens: false },
+  '.css': { type: 'text/css', opens: false },
+  '.woff2': { type: 'font/woff2', opens: false },
   '.rtf': { type: 'application/rtf', opens: true },
   '.docx': {
     type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -48,10 +61,11 @@ const KINDS: Readonly<Record<string, { type: string; opens: boolean }>> = {
 
 const extensionOf = (name: string) => {
   const dot = name.lastIndexOf('.');
-  return dot > 0 ? name.slice(dot).toLowerCase() : '';
+  const slash = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'));
+  return dot > slash + 1 ? name.slice(dot).toLowerCase() : '';
 };
 
-/** The media type of a file by its name. */
+/** The media type of a file by its name or its path. */
 export function mediaTypeOf(name: string): string {
   return KINDS[extensionOf(name)]?.type ?? 'application/octet-stream';
 }

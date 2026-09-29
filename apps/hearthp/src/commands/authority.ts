@@ -17,6 +17,8 @@ function cardWords(kind: AskKind): string {
       return 'a connector tools card';
     case 'connector.login':
       return 'a connector sign-in card';
+    case 'app.login':
+      return 'an app sign-in card';
     case 'terminal':
       return 'a terminal card';
     case 'app.dev':
@@ -83,6 +85,10 @@ function words(entry: AuthorityEntry): string {
       return `${entry.at} ${by} signed ${entry.connector} in at ${entry.issuer}`;
     case 'connector.logout':
       return `${entry.at} ${by} signed ${entry.connector} out`;
+    case 'app.login':
+      return `${entry.at} ${by} signed ${entry.app} in at ${entry.issuer}`;
+    case 'app.logout':
+      return `${entry.at} ${by} signed ${entry.app} out of ${entry.issuer}`;
     case 'account.linked':
       return `${entry.at} linked to ${entry.api} as ${entry.label} (endpoint ${entry.endpointId})`;
     case 'account.unlinked':
