@@ -257,6 +257,8 @@ export function AskPanel({
   chooseRef.current = choose;
   const declineRef = useRef(decline);
   declineRef.current = decline;
+  // The panel listens on the document, which a key reaches before the
+  // window, so an Escape it answers closes no mode behind it.
   useEffect(() => {
     if (!keys) return;
     const onKey = (event: KeyboardEvent) => {
@@ -276,8 +278,8 @@ export function AskPanel({
         }
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
   }, [ask, first, question, keys]);
 
   const data = ask.kind === 'sandbox.violation' ? facts.stderr : facts.command;
