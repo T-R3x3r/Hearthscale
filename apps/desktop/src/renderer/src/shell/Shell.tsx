@@ -243,6 +243,14 @@ interface SessionMemory {
   panel?: PanelState;
 }
 
+/** A conversation's memory, read from the window's record the first time
+ *  the window needs it: to show the conversation, or to change its panel
+ *  while it is off screen. */
+function recalled(memory: Record<string, SessionMemory>, key: string): SessionMemory {
+  const held = memory[key];
+  return held?.shelf === undefined ? { ...readShellRecord(key), ...held } : held;
+}
+
 export function Shell() {
   const [apps, setApps] = useState<AppRecord[]>([]);
   const appsRef = useRef(apps);
@@ -854,11 +862,8 @@ export function Shell() {
   const forkedFrom =
     listedFork?.title ?? (readFork && readFork.id === forkSource ? readFork.title : undefined);
   const memKey = selSession ?? `new:${selAppId}`;
-  // A conversation's composer and panel open from the window's record
-  // the first time it shows.
   if (memory[memKey]?.shelf === undefined) {
-    const stored = readShellRecord(memKey);
-    setMemory((m) => ({ ...m, [memKey]: { ...stored, ...m[memKey] } }));
+    setMemory((m) => ({ ...m, [memKey]: recalled(m, memKey) }));
   }
   // Each conversation's panel is written to the record once it rests,
   // whoever changed it: the person, an app's page or an agent.
@@ -925,9 +930,10 @@ export function Shell() {
    *  hold. */
   const patchPanelOf = useCallback((key: string, change: PanelChange) => {
     setMemory((m) => {
-      const held = m[key]?.panel ?? PANEL_DEFAULT;
-      const patch = typeof change === 'function' ? change(held) : change;
-      return { ...m, [key]: { ...(m[key] ?? {}), panel: { ...held, ...patch } } };
+      const held = recalled(m, key);
+      const panel = held.panel ?? PANEL_DEFAULT;
+      const patch = typeof change === 'function' ? change(panel) : change;
+      return { ...m, [key]: { ...held, panel: { ...panel, ...patch } } };
     });
   }, []);
   /** Changes the panel of the conversation on screen. */
@@ -1186,7 +1192,7 @@ export function Shell() {
   useSurfaceExecutor({
     subscribe: subscribeTurn,
     selectedSession: () => selSessionRef.current,
-    getPanel: (id) => memoryRef.current[id]?.panel ?? PANEL_DEFAULT,
+    getPanel: (id) => recalled(memoryRef.current, id).panel ?? PANEL_DEFAULT,
     patchPanel: patchPanelOf,
   });
   // A realm opens and closes tabs of its own panels in this window: a
