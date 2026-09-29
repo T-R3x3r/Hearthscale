@@ -255,8 +255,13 @@ export class HostSupervisor {
     } finally {
       if (onAbort) call.signal.removeEventListener('abort', onAbort);
       running.calls.delete(call.callId);
-      if (running.behind && running.calls.size === 0) void this.stop(running.app, 'mounts.changed');
-      else this.armIdle(running);
+      // `stop` and the idle timer end the app's current host, which is
+      // another one once this one stops.
+      if (this.running.get(running.app) === running && !running.stopping) {
+        if (running.behind && running.calls.size === 0)
+          void this.stop(running.app, 'mounts.changed');
+        else this.armIdle(running);
+      }
     }
   }
 
@@ -372,14 +377,20 @@ export class HostSupervisor {
   /** A grant changed: a host whose mounts differ from the ones it was
    *  started with restarts, because the permission model's flags are
    *  fixed at fork. A mount that went or narrowed stops the host at once,
-   *  so the access ends with the grant; mounts only added wait for the
-   *  calls in flight, so a call that asked for a folder gets its answer. */
+   *  so the access ends with the grant; mounts only added or widened wait
+   *  for the calls in flight, so a call that asked for a folder gets its
+   *  answer. */
   async mountsChanged(): Promise<void> {
     for (const running of [...this.running.values()]) {
       const next = this.mountsOf(running.app);
       if (JSON.stringify(next) === JSON.stringify(running.spec.mounts)) continue;
       const added = running.spec.mounts.every((m) =>
-        next.some((n) => n.handle === m.handle && n.path === m.path && n.mode === m.mode),
+        next.some(
+          (n) =>
+            n.handle === m.handle &&
+            n.path === m.path &&
+            (n.mode === m.mode || n.mode === 'read-write'),
+        ),
       );
       if (added && running.calls.size > 0) running.behind = true;
       else await this.stop(running.app, 'mounts.changed');
