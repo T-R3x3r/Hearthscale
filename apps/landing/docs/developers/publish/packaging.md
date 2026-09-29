@@ -104,13 +104,13 @@ A theme has `manifest.json` and no `app.json`:
 }
 ```
 
-The id matches the installed folder's name. The archive holds the manifest, any `theme.css`, `light.css` and `dark.css`, and any `icons/` and `fonts/` folders; nothing else is allowed. The stylesheets must pass the theme lint, and a listed theme must provide at least one of these.
+The id matches the installed folder's name. `author` and `payment` are optional for a local theme; a listing needs `payment`. The archive holds the manifest, any `theme.css`, `light.css` and `dark.css`, and any `icons/` and `fonts/` folders; nothing else is allowed. The stylesheets must pass the theme lint, and a listed theme must provide at least one of these.
 
 See [Make a theme](/docs/app/extend/themes) for the stylesheet format.
 
 ## Prepare the listing files {#pictures}
 
-Commit these files beside the package's manifest. The listing reads them from the repository at the release tag; they are not release attachments.
+Commit these files beside the package's manifest. The listing reads them from the repository at the release tag; they are not release attachments. A connector's listing reads none of them but the `LICENSE`: its icon, up to 256 KiB, is the file `connector.json` names in the zip.
 
 | File           | Requirement                                                                                                                           |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -125,6 +125,6 @@ The README is shown as Markdown without HTML. Relative links and pictures point 
 
 ## Check the release archive
 
-Keep each zip within 64 MiB, with every path inside the archive, and `app.json`, `connector.json` or `manifest.json` at its root. Attach one `<id>-<version>.zip` per package to the release, and never replace an attached zip: publish a new version instead.
+Keep each zip within 64 MiB, packed and unpacked, with at most 2000 entries, every path inside the archive and named once, and `app.json`, `connector.json` or `manifest.json` at its root. Attach one `<id>-<version>.zip` per package to the release, and never replace an attached zip: publish a new version instead.
 
 Next: [publish the release](/docs/developers/publish#steps).
