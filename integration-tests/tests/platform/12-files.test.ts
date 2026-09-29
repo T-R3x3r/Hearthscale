@@ -540,22 +540,25 @@ test('repo, refs and diff answer what git says about each scope', async () => {
   assert.deepEqual(await vcs.diff({ root: repo.root, scope: 'working' }, 'files'), {
     patch: working,
     truncated: false,
+    hidden: 0,
   });
   assert.deepEqual(await vcs.diff({ root: repoA, scope: 'staged' }, 'files'), {
     patch: staged,
     truncated: false,
+    hidden: 0,
   });
   assert.deepEqual(await vcs.diff({ root: repoA, scope: 'branch', base: 'main' }, 'files'), {
     patch: branch,
     truncated: false,
+    hidden: 0,
   });
   assert.deepEqual(
     await vcs.diff({ root: repoA, scope: 'branch', base: 'main', paths: ['c.txt'] }, 'files'),
-    { patch: newC, truncated: false },
+    { patch: newC, truncated: false, hidden: 0 },
   );
   assert.deepEqual(
     await vcs.diff({ root: repoA, scope: 'working', paths: ['--output=evil.txt'] }, 'files'),
-    { patch: working, truncated: false },
+    { patch: working, truncated: false, hidden: 0 },
     'a path that reads as a flag is dropped',
   );
   assert.equal(existsSync(join(repoA, 'evil.txt')), false);
@@ -645,10 +648,12 @@ test('a folder that is no repository, a missing folder and the deny-read set', a
   assert.deepEqual(await daemon.client.vcs.diff({ root: clean, scope: 'working' }, 'files'), {
     patch: '',
     truncated: false,
+    hidden: 0,
   });
   assert.deepEqual(await daemon.client.vcs.diff({ root: clean, scope: 'staged' }, 'files'), {
     patch: '',
     truncated: false,
+    hidden: 0,
   });
   assert.deepEqual(await daemon.client.vcs.refs(clean, 'files'), {
     current: 'main',
