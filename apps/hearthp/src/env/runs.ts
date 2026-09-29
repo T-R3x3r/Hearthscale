@@ -179,6 +179,8 @@ export function run(options: RunOptions): Promise<RunOutcome> {
       kill();
     }, wallMs);
     signal.addEventListener('abort', kill, { once: true });
+    // A signal that aborted before the start fires no event.
+    if (signal.aborted) kill();
 
     child.on('error', reject);
     child.on('close', (code) => {
