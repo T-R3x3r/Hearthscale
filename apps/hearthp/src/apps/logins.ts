@@ -4,12 +4,12 @@
  * in the apps' keychain under `app:<id>/login/<issuer>`, refreshes them
  * past half their lifetime, and hands the backend only the access token.
  * Every request goes through the app's relay, and every endpoint must be
- * a host the app may reach. A card names the service and the scopes
- * before anything opens. With the loopback grant, the window that
- * answers the card opens the listener and the browser, and the daemon
- * redeems the code with the verifier that never leaves it; with the
- * device grant, the card shows the code and the address, and the daemon
- * polls until the person has approved it.
+ * a host the app may reach. A card names the page the person signs in at
+ * and the scopes before anything opens. With the loopback grant, the
+ * window that answers the card opens the listener and the browser, and
+ * the daemon redeems the code with the verifier that never leaves it;
+ * with the device grant, the card shows the code and the address, and
+ * the daemon polls until the person has approved it.
  */
 import { randomUUID } from 'node:crypto';
 import {
@@ -22,27 +22,33 @@ import {
   type PrincipalRef,
 } from '@hearthscale/contract';
 import type { AuthorityLog } from '../authority/log.ts';
-import { Refusal } from '../authority/principals.ts';
+import { Refusal, refusing } from '../authority/principals.ts';
 import type { LocalLog } from '../boot/log.ts';
 import type { KeychainStore } from '../boot/secrets.ts';
 import type { AskResolution, Asks } from '../consent/asks.ts';
 import { allows } from '../env/hosts.ts';
 import {
   authorizationUrl,
+  callbackCode,
   deviceCode,
+  freshTokens,
   issuerMetadata,
+  KeptGrants,
+  LOGIN_TTL_MS,
+  loopbackRedirect,
   pkce,
   pollDevice,
+  refusedWords,
   registerClient,
   tokenRequest,
   type Grant,
+  type KeptGrant,
   type OAuthFetch,
 } from '../env/oauth.ts';
 import type { Relay } from '../env/relay.ts';
 
-/** How long a loopback sign-in waits for the browser to come back, from
- *  the window's start. */
-const LOGIN_TTL_MS = 10 * 60_000;
+/** How long one request of a sign-in may take. */
+const REQUEST_MS = 30_000;
 
 /** The authorization-address fields the protocol sets itself. */
 const PROTOCOL_PARAMS = new Set([
@@ -58,32 +64,22 @@ const PROTOCOL_PARAMS = new Set([
 
 /** The app a sign-in is for: its name for a registered client, and the
  *  hosts it may reach now. */
-export interface LoginCaller {
+interface LoginCaller {
   app: string;
   name: string;
   hosts: string[];
 }
 
 /** Raises the sign-in card where the call that asked for it is. */
-export type LoginAsk = (
+type LoginAsk = (
   input: { kind: AskKind; facts: AskFacts; options: AskOption[] },
   signal?: AbortSignal,
 ) => Promise<AskResolution>;
 
-interface HeldLogin {
-  accessToken: string;
-  refreshToken?: string;
-  /** Epoch ms of the grant; `expiresInMs` absent when the server named no
-   *  lifetime. */
-  issuedAt: number;
-  expiresInMs?: number;
+interface HeldLogin extends KeptGrant {
   /** Epoch ms of the sign-in. */
   since: number;
-  tokenEndpoint: string;
-  clientId: string;
-  clientSecret?: string;
-  resource?: string;
-  /** The scopes the person was asked for. */
+  /** The scopes the token covers. */
   scopes: string[];
 }
 
@@ -119,15 +115,24 @@ interface AppLoginsOptions {
 
 const account = (app: string, issuer: string) => `app:${app}/login/${issuer}`;
 
+/** The scopes a grant covers: the ones the service names, split at spaces
+ *  and at the commas some services put between them, else the ones asked
+ *  for. */
+const grantedScopes = (grant: Grant, asked: string[]): string[] =>
+  grant.scope ? grant.scope.split(/[\s,]+/).filter(Boolean) : asked;
+
 export class AppLogins {
   private readonly pending = new Map<string, Pending>();
   /** One sign-in at a time per app and issuer. */
   private readonly running = new Map<string, Promise<boolean>>();
-  /** One refresh at a time per app and issuer, so a rotating refresh
-   *  token is spent once. */
-  private readonly refreshing = new Map<string, Promise<HeldLogin | null>>();
+  private readonly grants: KeptGrants<HeldLogin>;
 
-  constructor(private readonly options: AppLoginsOptions) {}
+  constructor(private readonly options: AppLoginsOptions) {
+    this.grants = new KeptGrants<HeldLogin>(options.secrets, (next, grant) => ({
+      ...next,
+      scopes: grantedScopes(grant, next.scopes),
+    }));
+  }
 
   /** True once a token for the issuer covers the scopes: at once when one
    *  is held, else after the card and the grant. The signal ends the wait
@@ -139,12 +144,13 @@ export class AppLogins {
     signal: AbortSignal,
   ): Promise<boolean> {
     const request = parseLogin(raw);
-    const key = `${caller.app}\n${request.issuer}`;
+    const key = account(caller.app, request.issuer);
     for (let running = this.running.get(key); running; running = this.running.get(key)) {
-      await running.catch(() => false);
+      await settled(running, signal);
+      if (signal.aborted) return false;
     }
-    if (await this.covered(caller, request)) return true;
-    const running = this.run(caller, request, ask, signal);
+    const running = (async () =>
+      (await this.covered(caller, request)) || this.run(caller, request, ask, signal))();
     this.running.set(key, running);
     try {
       return await running;
@@ -155,23 +161,16 @@ export class AppLogins {
 
   /** The access token for the issuer, refreshed past half its lifetime;
    *  null when none is held or it expired beyond a refresh. */
-  async token(caller: Pick<LoginCaller, 'app' | 'hosts'>, issuer: string): Promise<string | null> {
-    const held = this.held(caller.app, issuer);
-    if (!held) return null;
-    if (held.expiresInMs === undefined) return held.accessToken;
-    const now = Date.now();
-    if (now <= held.issuedAt + held.expiresInMs / 2) return held.accessToken;
-    if (held.refreshToken) {
-      const refreshed = await this.refresh(caller, issuer, held);
-      if (refreshed) return refreshed.accessToken;
-    }
-    return now > held.issuedAt + held.expiresInMs ? null : held.accessToken;
+  token(caller: Pick<LoginCaller, 'app' | 'hosts'>, issuer: string): Promise<string | null> {
+    return this.grants.token(account(caller.app, issuer), this.via(caller), (message) =>
+      this.note(caller.app, message),
+    );
   }
 
   /** Forgets the app's tokens for the issuer. */
   async logout(app: string, issuer: string, by: PrincipalRef): Promise<void> {
-    if (!this.held(app, issuer)) return;
-    this.options.secrets.delete(account(app, issuer));
+    if (!this.grants.get(account(app, issuer))) return;
+    this.grants.forget(account(app, issuer));
     await this.options.authority.append(by, { type: 'app.logout', app, issuer });
   }
 
@@ -180,7 +179,7 @@ export class AppLogins {
     const prefix = account(app, '');
     return this.options.secrets.accounts(prefix).flatMap((name) => {
       const issuer = name.slice(prefix.length);
-      const held = this.held(app, issuer);
+      const held = this.grants.get(name);
       return held
         ? [{ issuer, scopes: held.scopes, since: new Date(held.since).toISOString() }]
         : [];
@@ -195,17 +194,7 @@ export class AppLogins {
     if (!pending || pending.started) {
       throw new Refusal('not-found', 'no sign-in waits for a window under this id');
     }
-    const redirect = URL.parse(redirectUri);
-    if (
-      !redirect ||
-      redirect.protocol !== 'http:' ||
-      (redirect.hostname !== '127.0.0.1' && redirect.hostname !== 'localhost')
-    ) {
-      throw new Refusal(
-        'invalid',
-        'the redirect must be http://127.0.0.1:<port> or http://localhost:<port>',
-      );
-    }
+    await refusing('invalid', () => loopbackRedirect(redirectUri));
     const card = this.options.asks
       .list()
       .find((a) => a.kind === 'app.login' && a.facts.login === loginId);
@@ -219,6 +208,11 @@ export class AppLogins {
         grant: 'loopback',
       }).catch(() => null));
     if (!clientId) throw new Refusal('refused', `${request.issuer} registered no client`);
+    // Another window's start may have taken the sign-in during the
+    // registration.
+    if (pending.started) {
+      throw new Refusal('not-found', 'no sign-in waits for a window under this id');
+    }
     pending.started = { redirectUri, clientId, by };
     if (!(await this.options.asks.answer(card.id, { allow: true, option: 'yes' }, by))) {
       pending.started = null;
@@ -247,15 +241,10 @@ export class AppLogins {
     this.pending.delete(loginId);
     const { caller, request, endpoints, started } = pending;
     try {
-      if (callback.error) throw new Error(`${request.issuer} answered ${callback.error}`);
-      if (!callback.code) throw new Error('the sign-in page came back without a code');
-      if (callback.state !== pending.state) throw new Error('the callback state did not match');
-      if (callback.iss && new URL(callback.iss).origin !== new URL(request.issuer).origin) {
-        throw new Error('the callback issuer did not match');
-      }
+      const code = callbackCode(callback, { state: pending.state, issuer: request.issuer });
       const answer = await tokenRequest(this.via(caller), endpoints.token, {
         grant_type: 'authorization_code',
-        code: callback.code,
+        code,
         redirect_uri: started.redirectUri,
         client_id: started.clientId,
         client_secret: request.clientSecret,
@@ -283,7 +272,7 @@ export class AppLogins {
   /** Whether a held token already covers the request: the same client,
    *  every scope asked for, and a token that is still good. */
   private async covered(caller: LoginCaller, request: OAuthLogin): Promise<boolean> {
-    const held = this.held(caller.app, request.issuer);
+    const held = this.grants.get(account(caller.app, request.issuer));
     if (!held) return false;
     if (request.clientId && request.clientId !== held.clientId) return false;
     if (!(request.scopes ?? []).every((scope) => held.scopes.includes(scope))) return false;
@@ -372,7 +361,12 @@ export class AppLogins {
       const answer = await ask(
         {
           kind: 'app.login',
-          facts: { issuer: request.issuer, scopes: request.scopes ?? [], login: id },
+          facts: {
+            issuer: request.issuer,
+            authorizationEndpoint: endpoints.authorization,
+            scopes: request.scopes ?? [],
+            login: id,
+          },
           options: [{ id: 'yes', label: 'Sign in' }],
         },
         signal,
@@ -430,6 +424,7 @@ export class AppLogins {
     const stop = new AbortController();
     const end = () => stop.abort();
     signal.addEventListener('abort', end, { once: true });
+    let answeredBy: PrincipalRef | undefined;
     void ask(
       {
         kind: 'app.login',
@@ -444,6 +439,7 @@ export class AppLogins {
       stop.signal,
     ).then(
       (answer) => {
+        answeredBy = answer.answeredBy;
         if (!answer.allow) stop.abort();
       },
       () => stop.abort(),
@@ -460,23 +456,19 @@ export class AppLogins {
         await this.note(caller.app, `the sign-in to ${request.issuer}: ${polled.ended}`);
         return false;
       }
-      await this.keep(caller.app, request, clientId, endpoints.token, polled.grant, {
-        kind: 'core',
-      });
+      // A grant that lands before anyone pressed Done is the app's act.
+      await this.keep(
+        caller.app,
+        request,
+        clientId,
+        endpoints.token,
+        polled.grant,
+        answeredBy ?? { kind: 'app', id: caller.app },
+      );
       return true;
     } finally {
       stop.abort();
       signal.removeEventListener('abort', end);
-    }
-  }
-
-  private held(app: string, issuer: string): HeldLogin | null {
-    const raw = this.options.secrets.get(account(app, issuer));
-    if (!raw) return null;
-    try {
-      return JSON.parse(raw) as HeldLogin;
-    } catch {
-      return null;
     }
   }
 
@@ -488,71 +480,35 @@ export class AppLogins {
     grant: Grant,
     by: PrincipalRef,
   ): Promise<void> {
-    const now = Date.now();
-    const held: HeldLogin = {
-      accessToken: grant.accessToken,
-      ...(grant.refreshToken && { refreshToken: grant.refreshToken }),
-      issuedAt: now,
-      ...(grant.expiresInMs !== undefined && { expiresInMs: grant.expiresInMs }),
-      since: now,
+    const fresh = freshTokens(grant);
+    this.grants.keep(account(app, request.issuer), {
+      ...fresh,
+      since: fresh.issuedAt,
       tokenEndpoint,
       clientId,
       ...(request.clientSecret && { clientSecret: request.clientSecret }),
       ...(request.resource && { resource: request.resource }),
-      scopes: request.scopes ?? [],
-    };
-    this.options.secrets.set(account(app, request.issuer), JSON.stringify(held));
+      scopes: grantedScopes(grant, request.scopes ?? []),
+    });
     await this.options.authority.append(by, { type: 'app.login', app, issuer: request.issuer });
   }
 
-  private refresh(
-    caller: Pick<LoginCaller, 'app' | 'hosts'>,
-    issuer: string,
-    held: HeldLogin,
-  ): Promise<HeldLogin | null> {
-    const key = `${caller.app}\n${issuer}`;
-    const running = this.refreshing.get(key);
-    if (running) return running;
-    const refreshing = (async () => {
-      const answer: { status: number; grant?: Grant; error?: string } = await tokenRequest(
-        this.via(caller),
-        held.tokenEndpoint,
-        {
-          grant_type: 'refresh_token',
-          refresh_token: held.refreshToken,
-          client_id: held.clientId,
-          client_secret: held.clientSecret,
-          resource: held.resource,
-        },
-      ).catch((e: unknown) => ({ status: 0, error: e instanceof Error ? e.message : String(e) }));
-      if (!answer.grant) {
-        await this.note(caller.app, `the refresh at ${issuer} failed: ${refusedWords(answer)}`);
-        return null;
-      }
-      const next: HeldLogin = {
-        ...held,
-        accessToken: answer.grant.accessToken,
-        issuedAt: Date.now(),
-        ...(answer.grant.refreshToken && { refreshToken: answer.grant.refreshToken }),
-        ...(answer.grant.expiresInMs !== undefined && { expiresInMs: answer.grant.expiresInMs }),
-      };
-      this.options.secrets.set(account(caller.app, issuer), JSON.stringify(next));
-      return next;
-    })().finally(() => this.refreshing.delete(key));
-    this.refreshing.set(key, refreshing);
-    return refreshing;
-  }
-
   /** The shared OAuth steps' fetch for an app: its relay, under its
-   *  hosts. */
+   *  hosts, each request within a time limit, and its redirects only to
+   *  https or to this computer. */
   private via(caller: Pick<LoginCaller, 'app' | 'hosts'>): OAuthFetch {
     return async (url, init) => {
-      const answer = await this.options.relay.fetch(caller.app, caller.hosts, {
-        url,
-        method: init.method,
-        ...(init.headers && { headers: init.headers }),
-        ...(init.body !== undefined && { body: Buffer.from(init.body).toString('base64') }),
-      });
+      const answer = await this.options.relay.fetch(
+        caller.app,
+        caller.hosts,
+        {
+          url,
+          method: init.method,
+          ...(init.headers && { headers: init.headers }),
+          ...(init.body !== undefined && { body: Buffer.from(init.body).toString('base64') }),
+        },
+        { secure: true, signal: AbortSignal.timeout(REQUEST_MS) },
+      );
       return { status: answer.status, body: Buffer.from(answer.body, 'base64').toString('utf8') };
     };
   }
@@ -562,21 +518,35 @@ export class AppLogins {
   }
 }
 
-/** The token endpoint's refusal in words. */
-function refusedWords(answer: { status: number; error?: string }): string {
-  if (answer.error) return answer.error;
-  return answer.status >= 200 && answer.status < 300
-    ? 'the token endpoint returned no access token'
-    : `the token endpoint answered ${answer.status}`;
+/** Resolves once the promise settles or the signal ends the wait. */
+function settled(promise: Promise<unknown>, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
+    const done = () => {
+      signal.removeEventListener('abort', done);
+      resolve();
+    };
+    signal.addEventListener('abort', done, { once: true });
+    promise.then(done, done);
+  });
 }
 
-/** An endpoint the sign-in may use: https, or http on this computer, at a
- *  host the app may reach. */
-function reachable(caller: LoginCaller, address: string): void {
+/** An address a sign-in may name: https, or http on this computer. */
+function secure(address: string): URL {
   const url = new URL(address);
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && isLoopbackUrl(address))) {
     throw new Error(`${address} is not an https address`);
   }
+  return url;
+}
+
+/** An endpoint the sign-in may use: a secure address at a host the app
+ *  may reach. */
+function reachable(caller: LoginCaller, address: string): void {
+  const url = secure(address);
   const port = url.port ? Number(url.port) : url.protocol === 'https:' ? 443 : 80;
   if (!allows(caller.hosts, url.hostname, port)) {
     throw new Error(
@@ -603,7 +573,7 @@ function parseLogin(raw: unknown): OAuthLogin {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('params is an object');
   const p = raw as Record<string, unknown>;
   const issuer = address(p.issuer, 'issuer');
-  if (new URL(issuer).search) throw new Error('"issuer" carries no query');
+  if (secure(issuer).search) throw new Error('"issuer" carries no query');
   const text = (value: unknown, name: string): string | undefined => {
     if (value === undefined) return undefined;
     if (typeof value !== 'string' || !value) throw new Error(`"${name}" is a non-empty string`);
