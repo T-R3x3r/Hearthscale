@@ -130,28 +130,6 @@ test('Full access still fences a command: another account, no platform port, no 
   }
 });
 
-test('Full access never lets a command reach Hearthscale’s own port, and says so', async () => {
-  await daemon.client.levels.set(APP, 'skip');
-  try {
-    const { entries } = await runTurn(daemon, model, APP, [
-      {
-        name: 'bash',
-        arguments: { command: `curl -sf -m 3 http://127.0.0.1:${daemon.port}/hello` },
-      },
-    ]);
-    await noCard(daemon, entries);
-    const call = onlyCall(entries);
-    assert.deepEqual(decided(call), [['run', 'level', undefined]]);
-    assert.equal(call.result.outcome, 'failed');
-    assert.equal(
-      textOf(call.result.content),
-      `The sandbox kept this command from reaching 127.0.0.1:${daemon.port}, the port of Hearthscale itself, which no command reaches.\n\nExit code 22.`,
-    );
-  } finally {
-    await daemon.client.levels.set(APP, null);
-  }
-});
-
 test('Full access allows what the fence kept a command from for the later commands, and never asks', async () => {
   await daemon.client.levels.set(APP, 'skip');
   try {
