@@ -17,7 +17,7 @@ The command copies your app into a build folder in your temp directory, never in
 | `ui.css`, `icon.svg`, `icon.png`          | Copied.                                                   |
 | `prompt/`, `skills/`, `assets/`, `views/` | Copied with everything inside.                            |
 
-Anything else your code needs must be bundled. Write the backend as `backend.ts` and import npm packages freely: esbuild bundles them, and only `@hearthscale/app` stays outside. A plain `backend.js` is copied alone, so it cannot `require` a second file of yours.
+Anything else your code needs must be bundled. Write the backend as `backend.ts` and import npm packages written in plain JavaScript: esbuild bundles them, and only `@hearthscale/app` stays outside. The backend runs under Node's permission model, so it cannot start a process or a worker thread or load a native addon, and a package that does fails when it runs. To run a program, declare `exec` in `uses` and call [`ctx.exec.run`](/docs/developers/apps/environment#running-programs). A plain `backend.js` is copied alone, so it cannot `require` a second file of yours.
 
 Saving any file in the folder, also one under `node_modules` or `.git`, rebuilds and links again. The next conversation turn, tool call or page starts a fresh backend from the new build. A page that is already open keeps what it loaded: open the app again to load a new `ui.js`.
 
