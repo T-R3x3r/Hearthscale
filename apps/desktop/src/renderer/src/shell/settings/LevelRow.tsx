@@ -2,9 +2,10 @@
  * The row that sets a permission level: the level every app follows, or
  * one app's own. The App and Permissions pages share it; the control
  * offers the four levels and warns before Bypass all permissions, and a
- * pick goes to the daemon from here; a refused pick shows its refusal.
+ * pick goes to the daemon from here; a refused pick shows its refusal
+ * until the next pick or until the level moves.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { LevelState } from '@hearthscale/contract';
 import { InfoRow, PermissionLevelControl, SettingsNote } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
@@ -21,7 +22,9 @@ export function LevelRow({
   levels: LevelState;
 }) {
   const own = app ? (levels.apps[app.id] ?? null) : levels.global;
+  const inForce = own ?? levels.global;
   const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => setProblem(null), [own, inForce]);
   return (
     <>
       <InfoRow
@@ -34,7 +37,7 @@ export function LevelRow({
           <PermissionLevelControl
             {...(app ? { scope: 'app' as const, appName: app.name } : { scope: 'global' as const })}
             level={own}
-            inForce={own ?? levels.global}
+            inForce={inForce}
             {...(levels.autoUnavailable && { autoUnavailable: levels.autoUnavailable })}
             onChange={(level) => {
               setProblem(null);
