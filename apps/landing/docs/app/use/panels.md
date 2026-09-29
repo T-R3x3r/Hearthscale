@@ -65,7 +65,7 @@ The browser tab shares its sign-ins with an agent's browsing, so a site you sign
 
 ## Diff {#diff}
 
-The Diff panel shows the changes in a Git repository. It reads with your own access, so it never asks for permission; like a file preview, it does not open a folder that holds credentials or a browser profile unless the app is at Bypass all permissions. Choose the repository at the top, then **Working tree**, **Staged**, or **Compared with** a branch. Expand a file to see its changes, and the unchanged lines around them when you need them. The reload button reads the changes again.
+The Diff panel shows the changes in a Git repository. It reads with your own access, so it never asks for permission; like a file preview, it does not open a folder that holds credentials or a browser profile unless the app is at Bypass all permissions, and it says how many changed files it leaves out for that reason. Choose the repository at the top, then **Working tree**, **Staged**, or **Compared with** a branch. Expand a file to see its changes, and the unchanged lines around them when you need them. The reload button reads the changes again.
 
 Select lines and choose **Comment** to add a review comment about them to your next message. It waits in the composer as a chip with the file's name and lines.
 
