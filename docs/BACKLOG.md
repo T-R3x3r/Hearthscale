@@ -146,6 +146,12 @@ the rest.
   passes.
 - **Building an extension without the source checkout.** The installed
   `hearthscale` cannot build an app (esbuild is not shipped).
+- **Signing an app in from the CLI.** `hearthscale connector login` signs a
+  connector in on a computer with no desktop window; no command does that
+  for an app. An app's sign-in card shows only in a window, so on a
+  computer with only the CLI an app's `ctx.oauth.login` cannot finish. A
+  `hearthscale app login` would take the card, open the browser and take
+  the callback, as `connector login` does.
 - **The standard chat out of the page's reach.** The chat a page mounts with
   `client.chat` runs in the page's own document, so the page's code reaches
   the chat's whole bridge, `window.hearthscale.chat`: it can post to its
