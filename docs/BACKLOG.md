@@ -240,15 +240,6 @@ the rest.
   restarts, or whose Server updates, is never dialled again: its row says it
   did not answer until the person presses Check again. It needs a second
   device to verify.
-- **Contract fields that nothing reads or writes.** `session.definition`
-  (written only to be compared with itself), review tokens that are not
-  charged and `consent.decision.usage`, `spawnedBy.parentLeaf`,
-  `SurfaceAttachment.peer`, the realm token's required `instance`, the card
-  facts `arguments`, `root` and `port`, the `HarnessView` fields no surface
-  reads, `repair.tail`, `MarketCapabilities.skills` and its tool fields,
-  `MarketListing.stale`, `generation.ts` with only `AudioSpeechRequest`, the
-  recorded audit data, the api's `self`, `plannedContextLength`,
-  `CatalogModel.slots` and `models[kind].recommend`.
 - **One home for the data-root, discovery and keychain names.** The
   desktop's `data-root.ts`, `inference-token.ts` and `daemon.ts` copy the
   daemon's paths, discovery file reader and keychain names, and a landing
