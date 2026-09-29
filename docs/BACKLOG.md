@@ -243,6 +243,21 @@ the rest.
   of an owner whose `forget` did not run stay on the sandbox account; a
   `forget` at boot of the owners that are no longer live would take them
   back.
+- **The floor for a command with no fence.** Where no fence is enforced (on
+  Linux, and on Windows before the sandbox setup), an agent's command runs
+  with the person's own access: at Full access it can read the keychain and
+  reach the platform's port, and at Auto a quick check refuses such a
+  command with no review although a Supervised card can allow it. One check
+  at every level below Bypass all permissions would hold the floor for these
+  commands too.
+- **Words for what the fence kept a program from reading.** A command the
+  fence keeps from a path tells the agent why; an app's program kept from a
+  read gets no words.
+- **Fence approvals that outlive Full access.** At Full access, what the
+  fence kept a command or a program from is allowed for the rest of its
+  conversation or its app, in memory until a restart, and stays allowed when
+  the level drops; an approval Full access made on its own could end with
+  the level.
 - **The Windows sandbox after an uninstall.** The client's uninstaller
   removes only its `PATH` entry and its start at sign-in; the `hs-sandbox`
   account and its group, the firewall filters, the write-denies on system
