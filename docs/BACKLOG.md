@@ -184,10 +184,6 @@ the rest.
   waits for a card or a review is written into the terminal id when the
   answer comes; when the window closed and a new shell opened under that
   id, the line goes into the new shell.
-- **One process-level handler for errors nothing awaits.** A turn that
-  fails after its loop, for example on a full disk, rejects a promise
-  nothing awaits, and the daemon has no `unhandledRejection` handler, so the
-  daemon stops.
 - **Turn and call ids with a collision check.** They are 32-bit random ids
   with no check, so a repeated call id pairs a new call with an old result;
   entry ids are checked.
