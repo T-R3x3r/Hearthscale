@@ -84,7 +84,7 @@ A program still running after `yield_s` seconds answers with its cell number and
 
 With `spawn_agent`, the agent hands a task to a helper: a conversation of its own in this app, which works while the agent goes on. The helper sees only the task and the agent's messages, never the conversation that started it. `spawn_agent` answers the helper's id at once; `wait_agents` waits until helpers end their turns and answers each one's final reply, or its result; `message_agent` sends a helper more words, or interrupts it with them; `stop_agent` closes it.
 
-A helper runs on the default agent, or on a [named agent](#named-agents) when the model names one in `agent`. It gets its agent's tools, except the four that start and steer helpers, so a helper starts none of its own. Four helpers may be open in a conversation at once. A helper's spending counts against the [budget](#budget) of the conversation's current turn, and stopping that conversation stops its helpers.
+A helper runs on the default agent, or on a [named agent](#named-agents) when the model names one in `agent`. It gets its agent's tools, except the four that start and steer helpers, so a helper starts none of its own. Four helpers may be open in a conversation at once. A helper's spending counts against the [budget](#budget) of the conversation's newest turn, also after that turn has ended, and stopping that conversation stops its helpers.
 
 ## Questions {#questions}
 
@@ -104,9 +104,9 @@ People pick a skill themselves with `/` in the composer. The menu lists the comp
 
 ## Budget
 
-`budget` bounds each turn: one message and all the work it starts, the helpers' included. `tokens` is the most the turn and its helpers may spend together, and `rounds` the most requests to the model. Everything the turn spends counts, such as the agent's requests, the model calls of your tool bodies and the helpers' work. When the next request could cross a limit, the turn stops before it and the transcript says so. The next message starts a new turn with the full budget, so the conversation always goes on.
+`budget` bounds each turn: everything the conversation spends from one message until the next, its helpers' work included, also the work of a helper an earlier turn started. `tokens` is the most the turn and its helpers may spend together, and `rounds` the most requests to the model. The agent's requests, the model calls of your tool bodies, the descriptions of pictures, compaction and the helpers' work all count, and each request counts the whole history the model reads; an Auto review of a call is not charged. The first request of a turn always runs, whatever its size, so every message gets an answer. When a later request could cross a limit, the turn stops before it and the transcript says so. The next message starts a new turn with the full budget, so the conversation always goes on.
 
-Hearthscale reads the budget from your manifest when each turn starts, so a conversation another app starts runs under it too. A helper on a named agent with a budget of its own is also held to that budget in each of its turns.
+Hearthscale reads the budget from your manifest when each turn starts, so a conversation another app starts runs under it too. A helper on a named agent with a budget of its own is also held to that budget in each of its turns, and a helper's first request is held to its parent's turn. Hearthscale keeps the turns' budgets in memory: after it restarts, a resumed turn counts from the resume, and a helper whose parent has run no turn since then is held to its own budget only.
 
 ## Result {#result}
 

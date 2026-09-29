@@ -20,7 +20,7 @@ A conversation a backend starts runs under the app's permission level, and a car
 
 ## Helpers
 
-An agent that names `spawn_agent` hands self-contained tasks to helpers: conversations of their own in this app, on the default agent or a named one, which work while the agent goes on. Several run at the same time, and the agent reads each one's final reply, or its result, with `wait_agents`. What a helper spends counts against the budget of the conversation's current turn. See [Helpers](/docs/developers/apps/agent#helpers).
+An agent that names `spawn_agent` hands self-contained tasks to helpers: conversations of their own in this app, on the default agent or a named one, which work while the agent goes on. Several run at the same time, and the agent reads each one's final reply, or its result, with `wait_agents`. What a helper spends counts against the budget of the conversation's newest turn, also after that turn has ended. See [Helpers](/docs/developers/apps/agent#helpers).
 
 ## Start a conversation in another app
 
