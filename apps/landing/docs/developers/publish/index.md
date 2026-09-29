@@ -95,13 +95,13 @@ A version that failed is not scanned again by itself. Publish a fixed release, o
 
 Open a listing under **Publishing** to see its state, its listed version and its latest scan.
 
-| Control                | Use it to                                                                       |
-| ---------------------- | ------------------------------------------------------------------------------- |
-| Check for new releases | Read the repository's latest release now.                                       |
-| Request review         | Scan the release of the latest scan again.                                      |
-| Verified source        | Link a source repository for build verification of an app, a plugin or a theme. |
-| Archive                | Take the listing out of the Marketplace.                                        |
-| Put it back            | List an archived listing again.                                                 |
+| Control                | Use it to                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------- |
+| Check for new releases | Read the repository's latest release now.                                             |
+| Request review         | Scan the release of the latest scan again.                                            |
+| Verified source        | Link a source repository for build verification of an app, a plugin or a theme.       |
+| Archive                | Take the listing out of the Marketplace.                                              |
+| Put it back            | List an archived listing again, or withhold it when it is built for an earlier major. |
 
 Archiving leaves installed copies working.
 
