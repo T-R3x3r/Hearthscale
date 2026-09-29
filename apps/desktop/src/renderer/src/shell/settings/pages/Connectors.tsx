@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import type { AppRecord, Ask, ConnectorInfo, ConnectorState } from '@hearthscale/contract';
+import { ClientError } from '@hearthscale/client';
 import {
   Button,
   FactRow,
@@ -126,11 +127,16 @@ export function ConnectorsPage({
   };
   const label = (key: string, words: string) => (busy === key ? `${words}…` : words);
 
+  // Not now on the sign-in card is the person's own answer, which needs
+  // no notice.
   const signIn = (id: string) =>
     act('login', () =>
       browserSignIn(async (redirectUri) => {
-        const started = await client.connectors.login(id, redirectUri);
-        if (started.kind === 'device') return null;
+        const started = await client.connectors.login(id, redirectUri).catch((e: unknown) => {
+          if (e instanceof ClientError && e.message === 'consent.refused') return null;
+          throw e;
+        });
+        if (!started || started.kind === 'device') return null;
         return {
           address: started.authorizationUrl,
           finish: (callback) => client.connectors.finishLogin(started.loginId, callback),
