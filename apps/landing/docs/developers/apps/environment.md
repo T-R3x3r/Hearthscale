@@ -37,7 +37,7 @@ On Windows the fence runs every process as Hearthscale's sandbox account, with f
 
 ## Services
 
-`lifetime: "service"` keeps the backend running with no window open and no call in flight: for a watcher, a scheduler, or anything that acts on its own clock. A service starts when the app is enabled and stops only when it is disabled, quarantined for crashing, or the daemon shuts down. Without it, a backend stops after a minute idle and starts again on the next need.
+`lifetime: "service"` keeps the backend running with no window open and no call in flight: for a watcher, a scheduler, or anything that acts on its own clock. A service starts when the app is enabled and each time the daemon starts. It stops when the app is disabled or quarantined for crashing and when the daemon shuts down. It also stops when a changed grant changes its mounts, and when its process exits; it then starts again on the next need, or at the next change of an app's state. Without it, a backend stops after a minute idle and starts again on the next need.
 
 ## Running programs
 
