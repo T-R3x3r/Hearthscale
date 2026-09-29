@@ -7,8 +7,8 @@
  * the grammar, an environment assignment, a value the text does not
  * resolve, a flag a rule names as one that runs a program, reaches a
  * place of its own choosing or prints stored credentials, a filter's word
- * that reads the environment or a file, and a setting's name that may
- * hold a credential all abstain.
+ * that reads the environment or a file, a setting's name that may hold a
+ * credential, and a path into a `.git` folder all abstain.
  *
  * Every rule carries commands it must accept and commands it must not,
  * and `checkJudgeTable` runs them at boot.
@@ -97,13 +97,15 @@ const RULES: Rule[] = [
       'cat *.md',
       'cat {/etc/passwd,x}',
       'cat {..,x}/secret',
+      'cat .git/config',
+      'cat sub/.git/config',
     ],
   },
   {
     cmd: 'head',
     valued: '-n -c --lines --bytes',
     yes: ['head -n 20 log.txt', 'head -20 log.txt', 'head -c 100 blob.bin'],
-    no: ['head /var/log/syslog'],
+    no: ['head /var/log/syslog', 'head ./.git/config'],
   },
   {
     cmd: 'tail',
@@ -288,6 +290,8 @@ const RULES: Rule[] = [
       'grep --color x /etc/passwd',
       'grep -ie foo /etc/passwd',
       'grep -rie key ~/.ssh',
+      'grep url .git/config',
+      'grep -r token .git',
     ],
   },
   {
@@ -382,6 +386,7 @@ const RULES: Rule[] = [
       'cd && cat .ssh/id_rsa',
       'cd -P && cat .aws/credentials',
       'cd -- && ls',
+      'cd .git && cat config',
     ],
   },
   // Git, reporting.
@@ -912,11 +917,13 @@ function isFlag(word: string): boolean {
 }
 
 /** True when the operand names something under the working directory:
- *  no absolute path, no home, no drive, no step above it, and not the
- *  lone dash that is a previous directory to `cd`. */
+ *  no absolute path, no home, no drive, no step above it, not the lone
+ *  dash that is a previous directory to `cd`, and nothing in a `.git`
+ *  folder, whose `config` may hold a remote's address with its token. */
 function contained(word: string): boolean {
   if (word === '' || word === '-') return false;
   if (word.startsWith('~') || word.startsWith('/') || word.startsWith('\\')) return false;
   if (/^[A-Za-z]:[\\/]/.test(word)) return false;
-  return !word.split(/[\\/]/).includes('..');
+  const parts = word.split(/[\\/]/);
+  return !parts.includes('..') && !parts.some((p) => p.toLowerCase() === '.git');
 }
