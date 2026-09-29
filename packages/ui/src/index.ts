@@ -216,14 +216,16 @@ export { ViewFrame, type ViewMode, type ViewSource, type ViewTarget } from './vi
 export { ViewSheet, type ViewSheetProps } from './view/ViewSheet.js';
 export type { ViewPlacement } from './view/ViewSlot.js';
 export { Panel, type PanelProps } from './panel/Panel.js';
+export { BrowserPages, createPageHost } from './panel/BrowserPages.js';
 export {
   PANEL_DEFAULT,
   instanceTab,
   newTabId,
   type AppPanel,
+  type BrowserPage,
   type CorePanel,
   type DiffSource,
-  type DrivableWebview,
+  type PageHost,
   type PanelChange,
   type PanelKind,
   type PanelRefusal,

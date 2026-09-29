@@ -41,9 +41,11 @@ import {
   AskPanel,
   AttachPlusGlyph,
   askTitle,
+  BrowserPages,
   Button,
   Card,
   Chat,
+  createPageHost,
   DocGlyph,
   FolderGlyph,
   GearGlyph,
@@ -114,7 +116,7 @@ import {
   writeComposer,
   writePanel,
 } from './records.ts';
-import { registerWebview, useSurfaceExecutor } from './surfaceExecutor.ts';
+import { useSurfaceExecutor } from './surfaceExecutor.ts';
 import { Sidebar, type DropTarget, type ShellApp } from './Sidebar.tsx';
 import { TitleBar } from './TitleBar.tsx';
 import { DocsNav } from './docs/DocsNav.tsx';
@@ -380,6 +382,8 @@ export function Shell() {
   const [memory, setMemory] = useState<Record<string, SessionMemory>>({});
   const memoryRef = useRef(memory);
   memoryRef.current = memory;
+  /** The window's browser pages, which live in its page layer. */
+  const [pageHost] = useState(createPageHost);
   const [settings, setSettings] = useState<{ page: string; query: string } | null>(null);
   /** The documentation on screen, over whatever was there. */
   const [docs, setDocs] = useState<DocsTarget | null>(null);
@@ -1134,7 +1138,7 @@ export function Shell() {
       defaultApp: (path) => window.hearthscale.files.defaultApp(path),
       openPath: (path) => void window.hearthscale.openPath(path),
       openExternal: (url) => void window.hearthscale.openExternal(url),
-      registerWebview,
+      pages: pageHost,
       shortcut: keyChip,
       onStep: (listener) => window.hearthscale.onPanelStep(listener),
       events: subscribeTurn,
@@ -1189,12 +1193,38 @@ export function Shell() {
 
   // The window executes the daemon's surface commands for any app,
   // against the panel of the session each command names.
-  useSurfaceExecutor({
+  const hiddenTabs = useSurfaceExecutor({
     subscribe: subscribeTurn,
-    selectedSession: () => selSessionRef.current,
+    pages: pageHost,
     getPanel: (id) => recalled(memoryRef.current, id).panel ?? PANEL_DEFAULT,
     patchPanel: patchPanelOf,
   });
+  /** Every browser tab with a page: those of each conversation the window
+   *  holds, and the agent's tabs that no panel lists. */
+  const browserPages = useMemo(
+    () => [
+      ...Object.values(memory).flatMap((held) =>
+        (held.panel?.tabs ?? []).flatMap((t) =>
+          t.kind === 'browser' && t.url ? [{ tab: t.id, url: t.url }] : [],
+        ),
+      ),
+      ...hiddenTabs.map((tab) => ({ tab, url: 'about:blank' })),
+    ],
+    [memory, hiddenTabs],
+  );
+  /** What a page tells of itself, for its tab in whichever conversation's
+   *  panel lists it. */
+  const patchPage = useCallback(
+    (tab: string, patch: Partial<PanelTab>) => {
+      const held = memoryRef.current;
+      const key = Object.keys(held).find((k) => held[k]?.panel?.tabs.some((t) => t.id === tab));
+      if (!key) return;
+      patchPanelOf(key, (panel) => ({
+        tabs: panel.tabs.map((t) => (t.id === tab ? { ...t, ...patch } : t)),
+      }));
+    },
+    [patchPanelOf],
+  );
   // A realm opens and closes tabs of its own panels in this window: a
   // one-instance panel opens once, and a many-instance panel once per key
   // or anew when the opening names no key.
@@ -2084,6 +2114,7 @@ export function Shell() {
 
           <div className="hs-window-wrap">
             <div className="hs-window">
+              <BrowserPages host={pageHost} pages={browserPages} onPatch={patchPage} />
               {daemon?.kind === 'stopped' && (
                 <div className="hs-window-notice" role="alert">
                   <Card variant="gate">

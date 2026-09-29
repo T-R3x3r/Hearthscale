@@ -408,6 +408,14 @@ the controls below a 470px card width without changing other settings layouts.
   offered in the window.
 - `.hs-tab-dot` — the mark on a panel tab an agent drives.
 - `.hs-panel-favicon` — a browser tab's page icon in the tab strip.
+- `.hs-browser-pages` — the layer over the inner window that holds one page per browser
+  tab, above the panel and under the window's toolbar; `.hs-browser-page` is one tab's
+  page in it, and `data-placed` is `true` while it lies over its tab's
+  `.hs-browser-page-slot`, the place a browser tab keeps for it in the panel. A page
+  not placed is unseen. Every popover or tip of the panel that can lie over a page is
+  drawn in the popup root (`MenuSurface`, `useFloatingTips`).
+- `.hs-panel-edge` — a box of the panel's width over the page layer that holds the
+  panel's resize grip, `.hs-panel-resize`.
 - `.hs-settings-plate` — the 52px plate beside an app's name on its settings page.
 - `.hs-connector-unattached` — the words on a connector's row while no app has it attached.
 - `.hs-skill-text` — a skill's own text on its settings page.
@@ -451,3 +459,5 @@ Removed or renamed classes, with what replaces them:
 | `data-soon` on `hs-toggle-row`                                                            | nothing                                                                            |
 | `hs-market-lightbox`, `hs-market-lightbox-arrow`, `-close`, `-count`                      | `hs-lightbox` and its parts                                                        |
 | `hs-pulse`, `hs-menu-section-sub`                                                         | nothing                                                                            |
+| `hs-browser-webview`                                                                      | `hs-browser-page-slot` in the tab, `hs-browser-page` in `hs-browser-pages`         |
+| `hs-browser-menu-popover`, `hs-browser-site-popover`                                      | `hs-menu-position` (`MenuSurface`)                                                 |

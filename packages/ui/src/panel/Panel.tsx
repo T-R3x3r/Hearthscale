@@ -346,6 +346,7 @@ export function Panel({
   const ownPanels = source.appPanels.filter((p) => !p.plugin);
   const pluginPanels = source.appPanels.filter((p) => p.plugin);
   const width = clampWidth(dragWidth ?? state.w);
+  const boxWidth = state.open ? (state.full && dragWidth === null ? '100%' : panelWidth(width)) : 0;
 
   return (
     <>
@@ -353,15 +354,8 @@ export function Panel({
         className="hs-rpanel hs-panel-spacer"
         style={{ width: state.open ? spacerWidth(width) : 0 }}
       />
-      <div
-        ref={panelRef}
-        className="hs-rpanel hs-panel-position"
-        style={{
-          width: state.open ? (state.full && dragWidth === null ? '100%' : panelWidth(width)) : 0,
-        }}
-      >
+      <div ref={panelRef} className="hs-rpanel hs-panel-position" style={{ width: boxWidth }}>
         <div className="hs-panel-surface">
-          <span className="hs-panel-resize" onMouseDown={startResize} />
           <div className="hs-panel-toolbar">
             <div
               ref={stripRef}
@@ -463,6 +457,7 @@ export function Panel({
                   {tab.kind === 'browser' ? (
                     <BrowserTab
                       tab={tab}
+                      shown={state.open && tab.id === state.active}
                       source={source}
                       onPatch={(patch) => patchTab(tab.id, patch)}
                       onNewTab={() =>
@@ -504,6 +499,11 @@ export function Panel({
             ),
           )}
         </div>
+      </div>
+      {/* The edge's grip lies over the browser pages, which lie over the
+          panel. */}
+      <div className="hs-rpanel hs-panel-edge" style={{ width: boxWidth }}>
+        <span className="hs-panel-resize" onMouseDown={startResize} />
       </div>
     </>
   );
