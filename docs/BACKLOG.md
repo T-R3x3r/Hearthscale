@@ -273,6 +273,11 @@ the rest.
   project refusal of `02-sessions`, `23-fence` a Supervised command of
   `04-consent-supervised`, `04-consent-floor` the skill-root read of
   `11-memory-skills`, and `05-apps` the revoke test of `04-consent-levels`.
+- **An intermittent connection reset in the platform suite.** In about
+  one full run in three on Windows, one request of a test to the daemon
+  fails with `ECONNRESET` while the daemon keeps running, during the
+  process, fence or fork tests; a run of those files alone passes, and a
+  trace of the daemon's sockets has not caught it yet.
 - **Services started again after they stop.** A service backend that
   crashes below the quarantine limit, or stops for a changed mount while
   nothing runs in it, starts again only at its next call or at the next
