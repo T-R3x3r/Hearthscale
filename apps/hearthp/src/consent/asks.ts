@@ -28,6 +28,7 @@ import type {
 import type { AuthorityLog } from '../authority/log.ts';
 import type { GrantStore } from '../authority/grants.ts';
 import { Refusal } from '../authority/principals.ts';
+import type { LocalLog } from '../boot/log.ts';
 import type { EventBus } from '../session/bus.ts';
 import type { SessionStore } from '../session/store/store.ts';
 
@@ -61,6 +62,7 @@ export interface AsksOptions {
   grants: GrantStore;
   authority: AuthorityLog;
   bus: EventBus;
+  log: LocalLog;
   /** How many attachments can draw a card now. */
   windows(): number;
 }
@@ -314,12 +316,23 @@ export class Asks {
     }
   }
 
+  /** Closes an ask on its abort or its deadline. The caller resumes also
+   *  when the close cannot be recorded, and the local log keeps the
+   *  failure. */
   private async close(id: string, resolution: AskResolution): Promise<void> {
     const held = this.open.get(id);
     if (!held) return;
     this.open.delete(id);
     if (held.timer) clearTimeout(held.timer);
-    await this.finish(held, resolution);
+    try {
+      await this.finish(held, resolution);
+    } catch (e) {
+      await this.options.log.write(
+        'ask',
+        'error',
+        `${held.ask.session}: the close of a card was not recorded: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
   }
 
   private async finish(held: OpenAsk, resolution: AskResolution): Promise<void> {

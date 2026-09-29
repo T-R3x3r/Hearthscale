@@ -321,6 +321,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       grants,
       authority,
       bus,
+      log,
       windows: () => attachments.list().filter((a) => a.commands).length,
     });
     const logins = new AppLogins({ secrets: appSecrets, relay, asks, authority, log });
