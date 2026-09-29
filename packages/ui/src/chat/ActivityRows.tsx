@@ -94,8 +94,6 @@ function decisionWords(decision: WorkEntry['decision']): string | null {
   const refused: Partial<Record<DecisionBy, string>> = {
     person: 'Declined by you',
     review: 'Refused by the review',
-    fence: 'Refused by the sandbox',
-    judge: 'Refused by the safety check',
     floor: 'Refused: this is never allowed',
   };
   const words = refused[decision.by] ?? 'Refused';
