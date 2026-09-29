@@ -876,6 +876,13 @@ async function start(): Promise<void> {
     const url = linkIn(argv);
     if (url) openLink(url);
   });
+  // macOS opens a running app again, or answers its Dock icon, with
+  // `activate` in place of a second instance.
+  app.on('activate', () => {
+    if (quitting) return;
+    win.show();
+    win.focus();
+  });
   app.on('open-url', (event, url) => {
     event.preventDefault();
     if (!quitting) openLink(url);

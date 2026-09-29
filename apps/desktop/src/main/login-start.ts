@@ -24,8 +24,10 @@ export class LoginStart {
     private readonly file: string,
   ) {}
 
-  /** Reads the tray preference; a file that is not one stops the start. */
+  /** Reads the tray preference; a file that is not one stops the start.
+   *  An installed client writes its start at sign-in again for itself. */
   async load(): Promise<void> {
+    if (app.isPackaged) await this.platform.renewLoginEntry();
     try {
       const value: unknown = JSON.parse(await readFile(this.file, 'utf8'));
       if (
