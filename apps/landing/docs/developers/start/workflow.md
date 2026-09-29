@@ -29,14 +29,14 @@ A linked app is enabled at once and never quarantined for crashing. The link out
 
 ## Where problems show
 
-| Problem                                                     | Where you see it                                                                                                                                |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| An invalid `app.json`                                       | The terminal. On the first build the command stops; fix the file and run it again. On a later save it prints `build failed` and keeps watching. |
-| A TypeScript or bundling error                              | The terminal, from esbuild. On the first build the command stops; on a later save it prints `build failed` and keeps watching.                  |
-| `activate` throws or takes longer than 5 seconds            | The conversation: the turn fails with the app's error. The log and the app's page under **Settings → Apps** say the same.                       |
-| A declared tool with no body, or a body with no declaration | The same: activation fails with the tool's name.                                                                                                |
-| A tool throws                                               | The tool result in the transcript. The model reads the message and can react to it.                                                             |
-| `console.log` and `console.error` in the backend            | The log, as `INFO` and `ERROR` lines.                                                                                                           |
+| Problem                                                     | Where you see it                                                                                                                                                                                      |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An invalid `app.json`                                       | The terminal. On the first build the command stops; fix the file and run it again. On a later save it prints `build failed` and keeps watching.                                                       |
+| A TypeScript or bundling error                              | The terminal, from esbuild. On the first build the command stops; on a later save it prints `build failed` and keeps watching.                                                                        |
+| `activate` throws or takes longer than 5 seconds            | The call that started the backend fails with `<app name> did not start: <reason>`. In a conversation that is the tool call, and the model reads the message. The log has an `activation failed` line. |
+| A declared tool with no body, or a body with no declaration | The same: activation fails with the tool's name.                                                                                                                                                      |
+| A tool throws                                               | The tool result in the transcript. The model reads the message and can react to it.                                                                                                                   |
+| `console.log` and `console.error` in the backend            | The log, as `INFO` and `ERROR` lines.                                                                                                                                                                 |
 
 ## Read the log
 

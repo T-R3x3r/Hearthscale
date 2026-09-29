@@ -113,12 +113,12 @@ Change the text the tool returns and save `backend.js`. The terminal prints `reb
 
 ## If it does not work
 
-| What you see                                             | What to do                                                                                                         |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `no daemon is running on …`                              | No desktop was running. Start the development desktop first, then run the command again.                           |
-| A refusal that names development links                   | The command reached an installed Hearthscale. Quit it, including its tray icon, and start the development desktop. |
-| An error about `app.json`, and the command stops         | Fix the manifest field it names and run the command again.                                                         |
-| The turn fails with a message that names the app's start | The backend failed to activate or a tool body is missing. `hearthscale logs hello-hearthscale` shows the log.      |
-| The reply never calls the tool                           | Choose a larger model that takes tool definitions.                                                                 |
+| What you see                                               | What to do                                                                                                         |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `no daemon is running on …`                                | No desktop was running. Start the development desktop first, then run the command again.                           |
+| A refusal that names development links                     | The command reached an installed Hearthscale. Quit it, including its tray icon, and start the development desktop. |
+| An error about `app.json`, and the command stops           | Fix the manifest field it names and run the command again.                                                         |
+| The tool call fails with `Hello Hearthscale did not start` | The backend failed to activate or a tool body is missing. `hearthscale logs hello-hearthscale` shows the log.      |
+| The reply never calls the tool                             | Choose a larger model that takes tool definitions.                                                                 |
 
 Next: [develop and debug](/docs/developers/start/workflow), [the manifest](/docs/developers/apps/manifest), or [offer the tool to other apps](/docs/developers/apps/capabilities).
