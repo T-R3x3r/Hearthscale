@@ -3,10 +3,12 @@
  * conversation's app; a provider on the chain brings no level of its own.
  * Bypass all permissions runs everything with nothing in the way. Below
  * it, the deny-write floor holds and a path in the deny-read set is
- * refused in words; Full access runs the rest; Auto judges, then reviews,
- * then runs or refuses with the reason and never asks; Supervised runs the
- * silent cases and raises a card for the rest. A grant is minted only by a
- * person's yes on a card, keyed by the ask.
+ * refused in words, and Full access runs the rest. What the person gave
+ * runs at Supervised and Auto alike with no card and no review. The rest
+ * is one list at every level: Supervised raises a card for it, and Auto,
+ * which never asks, sends it to the review and runs or refuses it with
+ * the reason, except a call that changes nothing, which runs. A grant is
+ * minted only by a person's yes on a card, keyed by the ask.
  */
 import { stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
@@ -21,7 +23,6 @@ import type {
   ReviewRecord,
   SessionRoot,
 } from '@hearthscale/contract';
-import { PERMISSION_LEVEL_LABELS } from '@hearthscale/contract';
 import type { GrantStore } from '../authority/grants.ts';
 import type { LevelStore } from '../authority/levels.ts';
 import type { Fence } from '../env/fence.ts';
@@ -98,6 +99,34 @@ const UNFENCED_FORBIDDEN = [
 /** The refusal of a path in the deny-read set, in words. */
 function denyReadRefusal(path: string): string {
   return `refused: ${path} is inside a folder that holds credentials or a browser profile, which nothing reads below Bypass all permissions`;
+}
+
+/** Whether a level allows everything below the floor with no card and no
+ *  review: Full access and Bypass all permissions. */
+export function atFullAccess(level: PermissionLevel): boolean {
+  return level === 'skip' || level === 'bypass';
+}
+
+/** A call of a tool with no path, as the review reads it: the tool, where
+ *  it comes from, and its arguments. */
+export function toolAction(tool: CoreTool, argumentsText: string): string {
+  return `The tool "${tool.title}"${tool.sourceName ? ` of ${tool.sourceName}` : ''}, with the arguments:\n${argumentsText.slice(0, 1500)}`;
+}
+
+/** The floor's refusal of what the fence kept a run from, in words, or
+ *  null: no level below Bypass all permissions opens a path in the
+ *  deny-read set to a run. */
+export function keptFloor(paths: string[] | undefined, denyRead: string[]): string | null {
+  const floor = (paths ?? []).find((p) => isInsideAny(p, denyRead));
+  return floor ? denyReadRefusal(floor) : null;
+}
+
+/** What the fence kept a run from, in words. */
+export function keptFrom(facts: { paths?: string[]; hosts?: string[] }): string {
+  return [
+    ...(facts.paths ?? []).map((p) => `writing to ${p}`),
+    ...(facts.hosts ?? []).map((h) => `reaching ${h}`),
+  ].join(', ');
 }
 
 /** Whether a review lets the action run: `low` runs unless the person
@@ -202,40 +231,11 @@ export class Ladder {
     // 2. Full access answers everything a conversation can answer.
     if (level === 'skip') return { run: true, decidedBy: 'level' };
 
-    const writable = target?.root.mode === 'read-write';
-
-    // 3. Auto asks nothing. A command is judged and then reviewed; a
-    // mutating call is reviewed; everything else runs inside the roots the
-    // person gave.
-    if (level === 'auto') {
-      if (command !== null) {
-        if (!this.fenced()) {
-          const forbidden = UNFENCED_FORBIDDEN.find((rule) => rule.test(command));
-          if (forbidden) {
-            return {
-              run: false,
-              decidedBy: 'review',
-              reason:
-                'refused: with no fence enforced, a command that reads the keychain, reaches the platform or runs hearthscale never runs at Auto',
-            };
-          }
-        }
-        return this.reviewed(input, command, `Shell command:\n${command}`);
-      }
-      if (tool.mutating) {
-        return this.reviewed(
-          input,
-          null,
-          `File change with the ${name} tool${path ? `:\n${path}` : ''}\nArguments:\n${input.argumentsText.slice(0, 1500)}`,
-        );
-      }
-      return { run: true, decidedBy: 'silent' };
-    }
-
-    // 4. Supervised. A read inside the roots and a write under a root the
-    // app may write run silently; the shell runs quietly under an
-    // enforced fence, which raises its own card on a violation; a
-    // deferred tool the person granted always, pinned as it is now, runs.
+    // 3. What the person gave runs at Supervised and Auto alike: a
+    // deferred tool the person granted always, pinned as it is now; a call
+    // that neither changes anything nor sends data out; the shell under an
+    // enforced fence, which raises its own violation; a write under a root
+    // the app may write.
     if (tool.capability) {
       const held = this.options.grants
         .forPrincipal(principal, input.authoritySession)
@@ -249,12 +249,38 @@ export class Ladder {
     }
     if (!tool.mutating && !tool.outbound) return { run: true, decidedBy: 'silent' };
     if (command !== null && this.fenced()) return { run: true, decidedBy: 'fence' };
-    if (path && tool.mutating && !tool.outbound && writable) {
-      const granted = target?.root.kind === 'folder' || target?.root.kind === 'file';
+    if (path && tool.mutating && !tool.outbound && target?.root.mode === 'read-write') {
+      const granted = target.root.kind === 'folder' || target.root.kind === 'file';
       return { run: true, decidedBy: granted ? 'grant' : 'silent' };
     }
 
-    // 5. The card.
+    // 4. Auto asks nothing: what Supervised asks about goes to the review,
+    // except a call that changes nothing, which runs. A command here runs
+    // with no fence, so the judge sees it first, and one that could read
+    // the keychain or reach the platform never runs.
+    if (level === 'auto') {
+      if (command !== null) {
+        if (UNFENCED_FORBIDDEN.some((rule) => rule.test(command))) {
+          return {
+            run: false,
+            decidedBy: 'review',
+            reason:
+              'refused: with no fence enforced, a command that reads the keychain, reaches the platform or runs hearthscale never runs at Auto',
+          };
+        }
+        return this.reviewed(input, command, `Shell command:\n${command}`);
+      }
+      if (!tool.mutating) return { run: true, decidedBy: 'level' };
+      return this.reviewed(
+        input,
+        null,
+        path
+          ? `File change with the ${name} tool:\n${path}\nArguments:\n${input.argumentsText.slice(0, 1500)}`
+          : toolAction(tool, input.argumentsText),
+      );
+    }
+
+    // 5. Supervised raises the card.
     const options: AskOption[] = [{ id: 'once', label: 'Allow once' }];
     if (tool.capability) {
       options.push({
@@ -302,7 +328,6 @@ export class Ladder {
             ...(input.via.length > 0 && { via: input.via }),
             arguments: input.argumentsText.slice(0, 1500),
             ...(path && { path }),
-            ...(target && { root: target.root.handle }),
             ...(command !== null && { command, unfenced: true as const }),
           },
           options,
@@ -400,12 +425,11 @@ ${input.argumentsText.slice(0, 1500)}`,
     return answered.run ? { ...answered, widen: outsideRoot(folder, mode) } : answered;
   }
 
-  /** A fenced run was kept from paths or hosts: Supervised asks, and a
-   *  yes allows them to the later commands of the conversation, or as a
-   *  durable grant of the folder. At Auto the reviewer decides the hosts
-   *  a run needed, for the later commands of the conversation; a run also
-   *  kept from a path, or kept again from a host the review allowed, is
-   *  refused there in words, and Full access refuses every run so. */
+  /** A fenced command was kept from paths or hosts, any address included.
+   *  What is allowed widens the later commands of the conversation, and a
+   *  card's lasting answer grants the folder. Full access and Bypass all
+   *  permissions allow it, Auto sends it to the review, and Supervised
+   *  asks; below Bypass, a path in the deny-read set is refused in words. */
   async violation(
     input: Pick<
       GateInput,
@@ -414,22 +438,16 @@ ${input.argumentsText.slice(0, 1500)}`,
     facts: { command: string; paths?: string[]; hosts?: string[]; stderr?: string },
   ): Promise<GateResult> {
     const level = this.levelFor(input.app);
-    const hosts = facts.hosts ?? [];
-    if (level === 'auto' && hosts.length > 0 && (facts.paths ?? []).length === 0) {
-      // A host the review allowed opens no private address, so the fence
-      // keeping it again means the host is on this computer or the local
-      // network.
-      const { reviewed } = this.options.fence.approvedIn(`session:${input.authoritySession}`);
-      if (!hosts.some((host) => reviewed.includes(host))) {
-        return this.reviewed(
-          input,
-          null,
-          `Network access for the rest of the conversation, to ${hosts.join(', ')}, which this shell command needed:\n${facts.command}`,
-        );
-      }
-    }
-    if (level !== 'manual') {
-      return { run: false, decidedBy: 'fence', reason: fenceRefusal(facts, level, 'command') };
+    if (level === 'bypass') return { run: true, decidedBy: 'level' };
+    const floor = keptFloor(facts.paths, this.options.denyRead);
+    if (floor) return { run: false, decidedBy: 'floor', reason: floor };
+    if (level === 'skip') return { run: true, decidedBy: 'level' };
+    if (level === 'auto') {
+      return this.reviewed(
+        input,
+        null,
+        `Access for the later commands of the conversation, which the sandbox kept this shell command from: ${keptFrom(facts)}\nThe command:\n${facts.command}`,
+      );
     }
     const principal: PrincipalRef = { kind: 'app', id: input.app };
     const folders = [...new Set((facts.paths ?? []).map((p) => dirname(p)))];
@@ -498,25 +516,4 @@ ${input.argumentsText.slice(0, 1500)}`,
     );
     return { ...verdict, decidedBy: 'review' };
   }
-}
-
-/** A fenced run's refusal in words, at a level that does not widen the
- *  fence for it: Auto widens it only for the hosts of a command its
- *  review allows. */
-export function fenceRefusal(
-  facts: { paths?: string[]; hosts?: string[] },
-  level: PermissionLevel,
-  run: 'command' | 'program',
-): string {
-  const what = [
-    ...(facts.paths ?? []).map((p) => `write to ${p}`),
-    ...(facts.hosts ?? []).map((h) => `reach ${h}`),
-  ].join(', ');
-  const why =
-    level !== 'auto'
-      ? `${PERMISSION_LEVEL_LABELS[level]} never widens the fence`
-      : run === 'program'
-        ? 'Auto never widens the fence for a program'
-        : 'Auto never widens the fence for a path, or for an address on this computer or the local network';
-  return `refused: the fenced ${run} tried to ${what}; ${why}`;
 }

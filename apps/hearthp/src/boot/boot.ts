@@ -445,6 +445,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       readers,
       capabilities,
       dispatcher,
+      denyRead,
     });
     // A grant that becomes a new mount restarts the host that lacks it;
     // a session an app started reports its end to that app; every move of

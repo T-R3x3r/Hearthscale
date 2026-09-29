@@ -2,13 +2,14 @@
  * What holds at every level below Bypass all permissions, and what
  * Bypass removes. Full access asks nothing and reviews nothing, yet its
  * commands run inside the fence: under another account, with no keychain
- * and no platform port, and a command that trips the fence is refused in
- * words. The deny-read set (credentials, Hearthscale's own state) and the
- * data root's own files are refused at Supervised, Auto and Full access,
- * in words and with no card or review; a skill root inside an installed
- * app's package is the one exemption. Bypass all permissions runs the
- * same command outside the fence with the person's own access and reads
- * and writes what the floor protects.
+ * and never reaching the platform's own port, which is told in words;
+ * what else the fence kept a command from is allowed for the later
+ * commands of the conversation. The deny-read set (credentials,
+ * Hearthscale's own state) and the data root's own files are refused at
+ * Supervised, Auto and Full access, in words and with no card or review;
+ * a skill root inside an installed app's package is the one exemption.
+ * Bypass all permissions runs the same command outside the fence with the
+ * person's own access and reads and writes what the floor protects.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,6 +23,7 @@ import { MANIFEST_API, chatApp } from '../../lib/fixtures.ts';
 import {
   calls,
   folderWith,
+  nextTurn,
   noCard,
   onlyCall,
   posix,
@@ -105,12 +107,7 @@ test('Full access still fences a command: another account, no platform port, no 
     ]);
     await noCard(daemon, entries);
     const call = onlyCall(entries);
-    const reason =
-      'refused: the fenced command tried to reach 127.0.0.1; Full access never widens the fence';
-    assert.deepEqual(decided(call), [
-      ['run', 'level', undefined],
-      ['refused', 'fence', reason],
-    ]);
+    assert.deepEqual(decided(call), [['run', 'level', undefined]]);
     assert.equal(call.result.outcome, 'completed');
     const lines = textOf(call.result.content).split('\n');
     assert.ok(lines[0], 'whoami answered');
@@ -124,7 +121,7 @@ test('Full access still fences a command: another account, no platform port, no 
       'keychain:blocked',
       'file:denied',
       '',
-      `The sandbox kept this command from reaching 127.0.0.1. It ran to its end, so it may have changed files before that. ${reason}`,
+      `The sandbox kept this command from reaching 127.0.0.1:${daemon.port}, the port of Hearthscale itself, which no command reaches.`,
       '',
       'Exit code 0.',
     ]);
@@ -133,7 +130,7 @@ test('Full access still fences a command: another account, no platform port, no 
   }
 });
 
-test('Full access refuses in words a command that trips the fence, and never asks', async () => {
+test('Full access never lets a command reach Hearthscale’s own port, and says so', async () => {
   await daemon.client.levels.set(APP, 'skip');
   try {
     const { entries } = await runTurn(daemon, model, APP, [
@@ -144,17 +141,49 @@ test('Full access refuses in words a command that trips the fence, and never ask
     ]);
     await noCard(daemon, entries);
     const call = onlyCall(entries);
-    const reason =
-      'refused: the fenced command tried to reach 127.0.0.1; Full access never widens the fence';
-    assert.deepEqual(decided(call), [
-      ['run', 'level', undefined],
-      ['refused', 'fence', reason],
-    ]);
+    assert.deepEqual(decided(call), [['run', 'level', undefined]]);
     assert.equal(call.result.outcome, 'failed');
     assert.equal(
       textOf(call.result.content),
-      `The sandbox kept this command from reaching 127.0.0.1. It ran to its end, so it may have changed files before that. ${reason}\n\nExit code 22.`,
+      `The sandbox kept this command from reaching 127.0.0.1:${daemon.port}, the port of Hearthscale itself, which no command reaches.\n\nExit code 22.`,
     );
+  } finally {
+    await daemon.client.levels.set(APP, null);
+  }
+});
+
+test('Full access allows what the fence kept a command from for the later commands, and never asks', async () => {
+  await daemon.client.levels.set(APP, 'skip');
+  try {
+    const folder = join(daemon.scratch, 'full-kept');
+    await mkdir(folder, { recursive: true });
+    const target = join(folder, 'x.txt');
+    const command = `echo hi > '${posix(target)}'`;
+    const before = reviews(model).length;
+    const { session, entries } = await runTurn(daemon, model, APP, [
+      { name: 'bash', arguments: { command } },
+    ]);
+    await noCard(daemon, entries);
+    const call = onlyCall(entries);
+    assert.deepEqual(decided(call), [
+      ['run', 'level', undefined],
+      ['run', 'level', undefined],
+    ]);
+    assert.equal(call.result.outcome, 'failed');
+    assert.ok(
+      textOf(call.result.content).includes(
+        `The sandbox kept this command from writing to ${target}. It ran to its end, so it may have changed files before that. Full access allows this for the rest of the conversation: run the command again if it still needs it.`,
+      ),
+      textOf(call.result.content),
+    );
+    assert.equal(existsSync(target), false, 'the command ran once, before the allowance');
+
+    await nextTurn(daemon, model, session, [{ name: 'bash', arguments: { command } }]);
+    const again = calls(await turnsDone(daemon, session, 2)).at(-1)!;
+    assert.deepEqual(decided(again), [['run', 'level', undefined]]);
+    assert.equal(again.result.outcome, 'completed', textOf(again.result.content));
+    assert.equal(await readFile(target, 'utf8'), 'hi\n');
+    assert.equal(reviews(model).length, before, 'nothing is reviewed');
   } finally {
     await daemon.client.levels.set(APP, null);
   }

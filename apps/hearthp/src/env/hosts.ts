@@ -1,20 +1,27 @@
 /**
  * The host rules the relay and the fence's proxy share: an allowlist
- * entry is `host[:port]`, `*.domain[:port]`, or `*` for any host, and a
- * name is dialled only at the address it resolved to when it was checked.
- * A name that resolves to a loopback, link-local or private address is
- * refused unless the allowlist names that host itself, which is its own
- * consent fact; `*` names none.
+ * entry is `host[:port]` or `*.domain[:port]`, and a name is dialled only
+ * at an address it resolved to when it was checked. A name that resolves
+ * to a loopback, link-local or private address is refused unless the
+ * allowlist names that host itself, which is its own consent fact.
  */
 import { lookup } from 'node:dns/promises';
 import { BlockList, isIP } from 'node:net';
 
-/** The allowlist entry that covers every host. */
-export const ANY_HOST = '*';
+/** The loopback and unspecified ranges: an address in them reaches this
+ *  computer itself. */
+const THIS_COMPUTER = new BlockList();
+THIS_COMPUTER.addSubnet('0.0.0.0', 8, 'ipv4');
+THIS_COMPUTER.addSubnet('127.0.0.0', 8, 'ipv4');
+THIS_COMPUTER.addAddress('::', 'ipv6');
+THIS_COMPUTER.addAddress('::1', 'ipv6');
 
-/** The refusal of a host that is, or resolves to, a private address the
- *  allowlist does not name. */
-export class PrivateAddress extends Error {}
+/** Whether an address reaches this computer itself. An IPv4 address
+ *  written as IPv6 counts as its IPv4 form. */
+export function onThisComputer(address: string): boolean {
+  const family = isIP(address);
+  return family !== 0 && THIS_COMPUTER.check(address, family === 6 ? 'ipv6' : 'ipv4');
+}
 
 /** The unspecified, loopback, link-local, private and shared ranges. An
  *  IPv4 address written as IPv6 matches its IPv4 range. */
@@ -61,7 +68,6 @@ function split(entry: string): { host: string; port: number | null } {
 
 /** Whether one allowlist entry covers a host and port. */
 function covers(entry: string, host: string, port: number): boolean {
-  if (entry === ANY_HOST) return true;
   const { host: e, port: entryPort } = split(entry);
   if (entryPort !== null && entryPort !== port) return false;
   const h = host.toLowerCase();
@@ -80,25 +86,37 @@ function named(host: string, allow: string[]): boolean {
   return allow.some((entry) => split(entry).host === h);
 }
 
-/** Whether a host given as an address is one the allowlist may not reach:
- *  a loopback, link-local or private address it does not name. A name is
- *  checked where it resolves. */
-export function refusedAddress(host: string, allow: string[]): boolean {
-  return isPrivateAddress(host) && !named(host, allow);
+/** One address a host resolved to. */
+export interface Resolved {
+  address: string;
+  family: 4 | 6;
+}
+
+/** Every address a host resolves to, in the order the system gives them,
+ *  or the refusal of a name that does not resolve, in words. An address
+ *  resolves to itself. */
+export async function lookupHost(host: string): Promise<Resolved[]> {
+  const found = await lookup(host, { all: true }).catch((e: unknown) => {
+    throw new Error(`${host} does not resolve: ${e instanceof Error ? e.message : String(e)}`);
+  });
+  return found.map(({ address, family }) => ({ address, family: family as 4 | 6 }));
+}
+
+/** The refusal of a host that resolves to a loopback, link-local or
+ *  private address the allowlist does not name, in words; null when it
+ *  may be reached. */
+export function privateRefusal(host: string, found: Resolved[], allow: string[]): string | null {
+  return found.some((f) => isPrivateAddress(f.address)) && !named(host, allow)
+    ? `${host} resolves to a private address, which may not be reached`
+    : null;
 }
 
 /** The address a host is dialled at, or the refusal in words: a name that
- *  does not resolve, or a `PrivateAddress` for one that lands on a
- *  private address the allowlist does not name. */
-export async function resolveAllowed(
-  host: string,
-  allow: string[],
-): Promise<{ address: string; family: 4 | 6 }> {
-  const found = await lookup(host).catch((e: unknown) => {
-    throw new Error(`${host} does not resolve: ${e instanceof Error ? e.message : String(e)}`);
-  });
-  if (isPrivateAddress(found.address) && !named(host, allow)) {
-    throw new PrivateAddress(`${host} resolves to a private address, which may not be reached`);
-  }
-  return { address: found.address, family: found.family as 4 | 6 };
+ *  does not resolve, or one that lands on a private address the allowlist
+ *  does not name. */
+export async function resolveAllowed(host: string, allow: string[]): Promise<Resolved> {
+  const found = await lookupHost(host);
+  const refusal = privateRefusal(host, found, allow);
+  if (refusal) throw new Error(refusal);
+  return found[0]!;
 }

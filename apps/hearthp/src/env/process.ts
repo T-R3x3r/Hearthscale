@@ -274,7 +274,6 @@ export class ProcessProvider implements EnvironmentProvider {
               },
             ],
             hosts: spec.network,
-            reviewed: [],
           },
         },
       );
@@ -332,7 +331,7 @@ export class ProcessProvider implements EnvironmentProvider {
             },
           ],
           hosts: input.allowed.hosts,
-          reviewed: input.allowed.reviewed,
+          everyHost: () => input.everyHost(),
         },
       });
       try {
@@ -345,10 +344,10 @@ export class ProcessProvider implements EnvironmentProvider {
           signal: input.signal,
           ...(input.onOutput && { onUpdate: input.onOutput }),
         });
-        const violations = outcome.aborted
-          ? { paths: [], hosts: [] }
+        const { paths, hosts, platform } = outcome.aborted
+          ? { paths: [], hosts: [], platform: [] }
           : fenced.violations(outcome.stderr);
-        return { outcome, violations: { paths: violations.paths, hosts: violations.hosts } };
+        return { outcome, violations: { paths, hosts, platform } };
       } finally {
         await fenced.release();
       }

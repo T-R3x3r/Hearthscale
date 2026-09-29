@@ -4,13 +4,15 @@
  * a request made inside a tool body is held against that body's flags:
  * `net.*` needs `outbound`, a write, an export, a run or a session write
  * needs `mutating`. Files are handles inside mounts; assets are ids owned
- * by the app; the relay carries every byte out; a sandboxed run raises a
- * violation card at Supervised and is refused at every other level.
+ * by the app; the relay carries every byte out; what the fence kept a
+ * sandboxed run from raises a card at Supervised, goes to the review at
+ * Auto and is allowed at Full access.
  */
 import { mkdir, readFile, readdir } from 'node:fs/promises';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import {
   MODEL_KINDS,
+  PERMISSION_LEVEL_LABELS,
   perScheme,
   type AskFacts,
   type AskKind,
@@ -28,7 +30,7 @@ import type { LevelStore } from '../authority/levels.ts';
 import type { LocalLog } from '../boot/log.ts';
 import type { KeychainStore } from '../boot/secrets.ts';
 import type { Asks } from '../consent/asks.ts';
-import { fenceRefusal } from '../consent/ladder.ts';
+import { atFullAccess, keptFloor, keptFrom, verdictOf } from '../consent/ladder.ts';
 import { appOwner, conversationOwner, type Fence } from '../env/fence.ts';
 import type { Relay } from '../env/relay.ts';
 import type { Jobs } from '../models/jobs.ts';
@@ -83,6 +85,9 @@ interface ChannelDeps {
   capabilities: Capabilities;
   dispatcher: Dispatcher;
   surface: Surface;
+  /** The folders that hold credentials or a browser profile, which no
+   *  program is given below Bypass all permissions. */
+  denyRead: string[];
 }
 
 type Params<M extends keyof ChannelToCore> = ChannelToCore[M]['params'];
@@ -129,9 +134,15 @@ export function channelHandlers(deps: ChannelDeps) {
     const manifest = deps.catalogue.manifest(app)!;
     const uses = new Set(manifest.uses ?? []);
     const dataDir = join(running.spec.appDataDir);
+    /** The programs started here, each with the conversation whose scope
+     *  it runs in, when it runs in one. */
     const runs = new Map<
       string,
-      { done: Promise<{ exitCode: number; output: string }>; controller: AbortController }
+      {
+        done: Promise<{ exitCode: number; output: string }>;
+        controller: AbortController;
+        session?: string;
+      }
     >();
     let nextRun = 1;
     const emit = (event: ChannelEvent) => running.env.channel.event(event.name, event.data);
@@ -141,8 +152,14 @@ export function channelHandlers(deps: ChannelDeps) {
     const capabilityCalls = new Map<string, AbortController>();
     /** Aborts when the host ends, for a request made outside any call. */
     const hostEnded = new AbortController();
+    // A program of a conversation ends when the conversation is deleted.
+    const unsubscribe = deps.bus.subscribe((event) => {
+      if (event.type !== 'session.deleted') return;
+      for (const run of runs.values()) if (run.session === event.id) run.controller.abort();
+    });
     // What the host started ends with it.
     void running.env.ended.then(() => {
+      unsubscribe();
       hostEnded.abort();
       for (const run of runs.values()) run.controller.abort();
       for (const controller of streams.values()) controller.abort();
@@ -264,24 +281,53 @@ export function channelHandlers(deps: ChannelDeps) {
       return call ? call.deadline.hold(asked) : asked;
     };
 
-    /** A fenced run was kept from paths or hosts, at the level of the app
-     *  the call started in, or this app's outside a call: Supervised asks,
-     *  the other levels refuse with the reason and never widen the fence. */
+    /** The app whose level a program runs at: the app the call started
+     *  in, or this app outside a call. */
+    const levelAppOf = (call: RunningCall | null): string => {
+      const started = call?.context.chain[0];
+      return started?.kind === 'app' ? started.id : app;
+    };
+
+    /** A fenced program was kept from paths or hosts, any address
+     *  included. Full access and Bypass all permissions allow it, Auto
+     *  sends it to the review, and Supervised asks; below Bypass, a path in
+     *  the deny-read set is refused in words. Answers who allowed it, in
+     *  words, or the refusal. */
     const violation = async (
       call: RunningCall | null,
       command: string,
       facts: { paths?: string[]; hosts?: string[] },
-    ): Promise<string | null> => {
-      const started = call?.context.chain[0];
-      const level = deps.levels.levelFor(started?.kind === 'app' ? started.id : app);
-      if (level !== 'manual') return fenceRefusal(facts, level, 'program');
+    ): Promise<{ allowed: true; by: string } | { allowed: false; reason: string }> => {
+      const levelApp = levelAppOf(call);
+      const level = deps.levels.levelFor(levelApp);
+      if (level === 'bypass') return { allowed: true, by: PERMISSION_LEVEL_LABELS[level] };
+      const floor = keptFloor(facts.paths, deps.denyRead);
+      if (floor) return { allowed: false, reason: floor };
+      if (level === 'skip') return { allowed: true, by: PERMISSION_LEVEL_LABELS[level] };
+      if (level === 'auto') {
+        const session = call?.context.session ?? null;
+        const reviewing = verdictOf(() =>
+          deps.turns.review(
+            levelApp,
+            session,
+            `Access for the later programs of ${manifest.name}${session ? ' in this conversation' : ''}, which the sandbox kept this program from: ${keptFrom(facts)}\nThe program:\n${command}`,
+            call?.signal ?? hostEnded.signal,
+          ),
+        );
+        const verdict = await (call ? call.deadline.hold(reviewing) : reviewing);
+        return verdict.run
+          ? { allowed: true, by: 'The review' }
+          : { allowed: false, reason: verdict.reason };
+      }
       const options: AskOption[] = [{ id: 'yes', label: 'Allow' }];
       const resolution = await askFor(call, {
         kind: 'sandbox.violation',
         facts: { tool: 'exec', command, ...facts },
         options,
       });
-      return resolution.allow ? null : 'refused: the person did not allow this program';
+      return resolution.allow
+        ? { allowed: true, by: 'The person' }
+        : { allowed: false, reason: 'refused: the person did not allow this program' };
     };
 
     const handlers: {
@@ -482,11 +528,13 @@ export function channelHandlers(deps: ChannelDeps) {
       },
 
       // One program under the fence, run once to its end, writing the
-      // app's read-write mounts and what the person allowed in the
-      // conversation the call runs in, or for this app outside any, and
-      // reaching those hosts and, from a body that may send data out, the
-      // backend's own. What the fence kept it from goes to the card when
-      // it ends; a yes allows it to the later programs of the same scope.
+      // app's read-write mounts and what was allowed in the conversation
+      // the call runs in, or for this app outside any, and reaching those
+      // hosts, the backend's own from a body that may send data out, and
+      // every address while its level is Full access. What the fence kept
+      // it from is decided at its level when it ends; what is allowed goes
+      // to the later programs of the same scope. A deleted conversation
+      // stops its programs.
       'exec.run': async (p, call) => {
         needs('exec');
         mutating(call);
@@ -503,9 +551,9 @@ export function channelHandlers(deps: ChannelDeps) {
         const controller = new AbortController();
         const onOutput = (output: string) =>
           emit({ name: 'exec.output', data: { run: id, output } });
-        const scope = call?.context.authoritySession
-          ? `session:${call.context.authoritySession}`
-          : `app:${app}`;
+        const session = call?.context.authoritySession;
+        const scope = session ? `session:${session}` : `app:${app}`;
+        const levelApp = levelAppOf(call);
         const done = (async () => {
           const approved = deps.fence.approvedIn(scope);
           const { outcome, violations } = await running.env.run({
@@ -523,27 +571,32 @@ export function channelHandlers(deps: ChannelDeps) {
                 ...approved.hosts,
                 ...(call?.flags && !call.flags.outbound ? [] : allowedHosts()),
               ],
-              owner: call?.context.authoritySession
-                ? conversationOwner(app, call.context.authoritySession)
-                : appOwner(app),
+              owner: session ? conversationOwner(app, session) : appOwner(app),
             },
+            everyHost: () => atFullAccess(deps.levels.levelFor(levelApp)),
           });
-          const kept = violations.paths.length > 0 || violations.hosts.length > 0;
-          if (!kept || outcome.aborted)
-            return { exitCode: outcome.code ?? -1, output: outcome.output };
-          const refused = await violation(call, p.argv.join(' '), {
-            ...(violations.paths.length && { paths: violations.paths }),
-            ...(violations.hosts.length && { hosts: violations.hosts }),
-          });
-          if (!refused) deps.fence.approve(scope, violations.paths, violations.hosts, 'person');
-          const what = [
-            ...violations.paths.map((path) => `writing to ${path}`),
-            ...violations.hosts.map((host) => `reaching ${host}`),
-          ].join(', ');
-          const note = `The sandbox kept this program from ${what}. It ran to its end, so it may have changed files before that. ${refused ?? 'The person allowed this for the later programs: run it again if it still needs it.'}`;
-          return { exitCode: outcome.code ?? -1, output: `${outcome.output}\n\n${note}`.trim() };
+          const notes: string[] = [];
+          if (!outcome.aborted && violations.platform.length > 0) {
+            notes.push(
+              `The sandbox kept this program from reaching ${violations.platform.join(', ')}, the port of Hearthscale itself, which no program reaches.`,
+            );
+          }
+          if (!outcome.aborted && (violations.paths.length > 0 || violations.hosts.length > 0)) {
+            const verdict = await violation(call, p.argv.join(' '), {
+              ...(violations.paths.length && { paths: violations.paths }),
+              ...(violations.hosts.length && { hosts: violations.hosts }),
+            });
+            if (verdict.allowed) deps.fence.approve(scope, violations.paths, violations.hosts);
+            notes.push(
+              `The sandbox kept this program from ${keptFrom(violations)}. It ran to its end, so it may have changed files before that. ${verdict.allowed ? `${verdict.by} allowed this for the later programs: run it again if it still needs it.` : verdict.reason}`,
+            );
+          }
+          return {
+            exitCode: outcome.code ?? -1,
+            output: [outcome.output, ...notes].join('\n\n').trim(),
+          };
         })();
-        runs.set(id, { done, controller });
+        runs.set(id, { done, controller, ...(session && { session }) });
         void done.catch(() => {});
         return { run: id };
       },

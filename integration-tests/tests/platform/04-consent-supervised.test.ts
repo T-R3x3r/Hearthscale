@@ -452,7 +452,6 @@ test('a write into a read-only root raises a tool card, and allow once writes th
     title: 'Write a file',
     arguments: JSON.stringify({ root: handle, path: 'made.txt', content: 'made once' }),
     path: target,
-    root: handle,
   });
   assert.deepEqual(
     ask.options.map((o) => [o.id, o.grant?.right, o.grant?.scope]),

@@ -105,9 +105,7 @@ test('the composer shows the level in force and offers the three levels only', a
     assert.ok(rows[1]!.text.includes(levels.autoUnavailable), 'the reason is shown');
   } else {
     assert.equal(rows[1]!.disabled, null);
-    assert.ok(
-      rows[1]!.text.includes('Reviews commands and files outside the workspace, never asks.'),
-    );
+    assert.ok(rows[1]!.text.includes('Reviews what Supervised would ask about, never asks.'));
   }
   assert.equal(await page.getByText('Bypass all permissions').count(), 0);
   assert.equal(await page.getByText('Follow the global level').count(), 0);
