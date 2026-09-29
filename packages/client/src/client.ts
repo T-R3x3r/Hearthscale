@@ -73,6 +73,7 @@ import type {
   VcsRefs,
   VcsRepo,
 } from '@hearthscale/contract';
+import { mediaTypeOf } from '@hearthscale/contract/file-kinds';
 import { checkAnswer, httpTransport, sseFrames, type Transport } from './transport.ts';
 
 /** How long a dropped stream waits before it dials again, at most. */
@@ -405,20 +406,6 @@ async function readAll(body: ReadableStream<Uint8Array>): Promise<Uint8Array> {
   return out;
 }
 
-/** The type of a picture an app's package holds, by its extension. */
-function pictureType(name: string): string {
-  const extension = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
-  const types: Record<string, string> = {
-    svg: 'image/svg+xml',
-    png: 'image/png',
-    jpg: 'image/jpeg',
-    jpeg: 'image/jpeg',
-    webp: 'image/webp',
-    gif: 'image/gif',
-  };
-  return types[extension] ?? 'application/octet-stream';
-}
-
 /** A client over one transport. */
 export function connect(
   connection: { url: string; token: string } | { transport: Transport },
@@ -730,7 +717,7 @@ export function connect(
       file: async (id, name) => {
         const path = `/apps/${id}/ui/${name.split('/').map(encodeURIComponent).join('/')}`;
         const body = await transport.stream('GET', path, undefined, new AbortController().signal);
-        return { bytes: await readAll(body), mediaType: pictureType(name) };
+        return { bytes: await readAll(body), mediaType: mediaTypeOf(name) };
       },
     },
     views: {
