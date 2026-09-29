@@ -9,6 +9,10 @@
 // connectors copy it, with its dependencies, into the tree their entries
 // import from.
 //
+// `keepNames` keeps each function and class its own `name`, which a
+// bundled dependency may tell an error by: the fence proxy's refusals
+// keep their 403 only so.
+//
 // The banner gives the bundled CommonJS dependencies a real `require`,
 // which esbuild's ESM output otherwise leaves throwing. It binds
 // `createRequire` under a name of its own: esbuild does not parse the
@@ -27,6 +31,7 @@ await build({
   platform: 'node',
   target: 'node22',
   format: 'esm',
+  keepNames: true,
   external: [
     '@modelcontextprotocol/sdk',
     'esbuild',
