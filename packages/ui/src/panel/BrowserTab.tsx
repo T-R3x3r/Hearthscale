@@ -375,7 +375,12 @@ export function BrowserTab({
         </div>
       )}
       {loaded ? (
-        <div ref={slot} className="hs-browser-page-slot" />
+        <div
+          ref={slot}
+          className="hs-browser-page-slot"
+          tabIndex={0}
+          onFocus={() => page?.focus()}
+        />
       ) : (
         <div className="hs-rview hs-panel-empty-view">
           <div className="hs-panel-empty-content">

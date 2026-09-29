@@ -211,5 +211,7 @@ function Page({
     };
   }, [tab, layer]);
 
-  return <webview ref={ref as never} className="hs-browser-page" src={src} />;
+  // The layer comes first in the window, so the page leaves the Tab order;
+  // its tab's slot holds the page's place in it.
+  return <webview ref={ref as never} className="hs-browser-page" src={src} tabIndex={-1} />;
 }
