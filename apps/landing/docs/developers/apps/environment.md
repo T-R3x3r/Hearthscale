@@ -33,7 +33,7 @@ On Windows the fence runs every process as Hearthscale's sandbox account, with f
 
 ## Network
 
-`environment.network` lists the hosts the backend may reach. `ctx.net.fetch` and `ctx.net.connect` go through the platform's relay, which refuses any other host. A program the backend runs reaches the hosts in `environment.network`, except from a tool body that is not declared `outbound`. It also reaches a host already allowed for its conversation, and every address while its level is Full access. A backend with no `network` reaches nothing through the relay, and `ctx.net` is absent. Declare a host as `api.example.com`, `*.example.com` for its subdomains, or `example.com:8443` for one port; list `example.com` as well as `*.example.com` to reach the domain itself.
+`environment.network` lists the hosts the backend may reach. `ctx.net.fetch` and `ctx.net.connect` go through the platform's relay, which refuses any other host, and Hearthscale's own port on this computer even when you list `localhost`. A program the backend runs reaches the hosts in `environment.network`, except from a tool body that is not declared `outbound`. It also reaches a host already allowed for its conversation, and every address while its level is Full access. A backend with no `network` reaches nothing through the relay, and `ctx.net` is absent. Declare a host as `api.example.com`, `*.example.com` for its subdomains, or `example.com:8443` for one port; list `example.com` as well as `*.example.com` to reach the domain itself.
 
 ## Services
 

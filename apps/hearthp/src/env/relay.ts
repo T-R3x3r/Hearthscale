@@ -3,7 +3,8 @@
  * here, against the hosts its manifest names and the hosts the person
  * added. A target is resolved before it is dialled and refused when it
  * lands on a loopback, link-local or private address, unless the manifest
- * names that host, which is its own consent fact. `net.fetch` is one
+ * names that host, which is its own consent fact, and always refused on
+ * the platform's own port on this computer. `net.fetch` is one
  * request with the result whole; `net.connect` is a TCP or TLS stream,
  * `net.startTls` an upgrade of the same socket after the app's protocol
  * exchange. No protocol parser lives here. One local log line names each
@@ -20,7 +21,7 @@ import {
   type FetchParams,
 } from '@hearthscale/contract';
 import type { LocalLog } from '../boot/log.ts';
-import { allows, bare, hostPort, resolveAllowed } from './hosts.ts';
+import { allows, bare, hostPort, onThisComputer, resolveAllowed } from './hosts.ts';
 
 /** The most a fetched body may hold. */
 const FETCH_BODY_MAX = 32 * 1024 * 1024;
@@ -45,13 +46,30 @@ export class Relay {
   private readonly handles = new Map<string, Handle>();
   private next = 1;
 
-  constructor(private readonly log: LocalLog) {}
+  constructor(
+    private readonly log: LocalLog,
+    private readonly daemonPort: () => number,
+  ) {}
 
   /** The reason a host is refused for an app, or null. */
   private refusal(host: string, port: number, allow: string[]): string | null {
     return allows(allow, host, port)
       ? null
       : `${hostPort(host, port)} is not a host this app may reach`;
+  }
+
+  /** The resolved address of an allowed host, refused when it is the
+   *  platform's own port on this computer. */
+  private async resolve(
+    host: string,
+    port: number,
+    allow: string[],
+  ): Promise<{ address: string; family: number }> {
+    const resolved = await resolveAllowed(host, allow);
+    if (port === this.daemonPort() && onThisComputer(resolved.address)) {
+      throw new Error(`${hostPort(host, port)} is Hearthscale's own port, which no app reaches`);
+    }
+    return resolved;
   }
 
   /** One HTTP request, executed here with the resolved address pinned,
@@ -81,7 +99,7 @@ export class Relay {
       const host = bare(url.hostname);
       const refused = this.refusal(host, port, allow);
       if (refused) throw new Error(refused);
-      const { address, family } = await resolveAllowed(host, allow);
+      const { address, family } = await this.resolve(host, port, allow);
       const answer = await new Promise<{
         status: number;
         headers: Record<string, string>;
@@ -167,7 +185,7 @@ export class Relay {
     const host = bare(target.host);
     const refused = this.refusal(host, target.port, allow);
     if (refused) throw new Error(refused);
-    const { address, family } = await resolveAllowed(host, allow);
+    const { address, family } = await this.resolve(host, target.port, allow);
     const id = `c${this.next++}`;
     const failed = (e: Error) => new Error(`${target.host}:${target.port}: ${e.message}`);
     // The plain socket dials the pinned address; a TLS stream wraps it

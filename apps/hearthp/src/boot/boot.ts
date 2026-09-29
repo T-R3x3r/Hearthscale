@@ -212,7 +212,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     });
     started.push({ name: 'the fence', stop: () => fence.close() });
     const provider = new ProcessProvider({ fence, hostPath: hostScriptPath(), log });
-    const relay = new Relay(log);
+    const relay = new Relay(log, () => port);
 
     // The machine's one iroh identity, minted on first use, shared by the
     // dialer that reaches a paired Server and by the account link.
