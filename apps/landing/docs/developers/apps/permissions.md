@@ -26,7 +26,7 @@ List a namespace in `uses` before you call its part of `ctx`; a namespace you do
 
 ## Declare hosts
 
-`environment.network` lists the hosts the backend talks to. The backend reaches them through `ctx.net`, the platform relays the requests, the Marketplace scan checks your code against the list, and a program the backend runs in the sandbox reaches only them, from a tool body declared `outbound`. A backend with no `network` reaches nothing.
+`environment.network` lists the hosts the backend talks to. The backend reaches them through `ctx.net`, the platform relays the requests, and the Marketplace scan checks your code against the list. A program the backend runs reaches the hosts in `environment.network`, except from a tool body that is not declared `outbound`. It also reaches a host already allowed for the commands of its conversation. A backend with no `network` reaches nothing.
 
 ## Ask for a folder
 

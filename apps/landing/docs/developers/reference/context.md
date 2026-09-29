@@ -127,7 +127,7 @@ Each `on` answers a function that stops that listener.
 
 ### Runs {#runs}
 
-`ctx.exec.run(argv, cwd, { wall? })` starts `argv[0]` with the other items as its arguments, in a folder `cwd` inside a mount, and answers a run at once. `wall` is the longest the program may run, in milliseconds: 120 seconds when you give none, 10 minutes at most. The program reaches the hosts in `environment.network` when the tool body is declared `outbound`, and none otherwise. A program also stops when the person stops the turn that started it, and when your backend stops, as it does after a minute with no call unless its `lifetime` is `service`.
+`ctx.exec.run(argv, cwd, { wall? })` starts `argv[0]` with the other items as its arguments, in a folder `cwd` inside a mount, and answers a run at once. `wall` is the longest the program may run, in milliseconds: 120 seconds when you give none, 10 minutes at most. The program reaches the hosts in `environment.network`, except from a tool body that is not declared `outbound`. It also reaches a host already allowed for the commands of its conversation. A program also stops when the person stops the turn that started it, and when your backend stops, as it does after a minute with no call unless its `lifetime` is `service`.
 
 | Member             | What it is                                                                                                                                                |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |

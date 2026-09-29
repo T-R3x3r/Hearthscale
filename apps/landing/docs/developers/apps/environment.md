@@ -33,7 +33,7 @@ On Windows the fence runs every process as Hearthscale's sandbox account, with f
 
 ## Network
 
-`environment.network` lists the hosts the backend may reach. `ctx.net.fetch` and `ctx.net.connect` go through the platform's relay, which refuses any other host; a program the backend runs in the sandbox reaches the same hosts, unless it runs from a tool body that is not declared `outbound`, which reaches none. A backend with no `network` reaches nothing, and `ctx.net` is absent. Declare a host as `api.example.com`, `*.example.com` for a domain and its subdomains, or `example.com:8443` for one port.
+`environment.network` lists the hosts the backend may reach. `ctx.net.fetch` and `ctx.net.connect` go through the platform's relay, which refuses any other host. A program the backend runs reaches the hosts in `environment.network`, except from a tool body that is not declared `outbound`. It also reaches a host already allowed for the commands of its conversation. A backend with no `network` reaches nothing, and `ctx.net` is absent. Declare a host as `api.example.com`, `*.example.com` for its subdomains, or `example.com:8443` for one port; list `example.com` as well as `*.example.com` to reach the domain itself.
 
 ## Services
 
@@ -41,10 +41,10 @@ On Windows the fence runs every process as Hearthscale's sandbox account, with f
 
 ## Running programs
 
-With `exec` in `uses`, `ctx.exec.run(argv, cwd)` runs a program inside a mount, in the sandbox, and answers a run with `wait()`, `cancel()` and its output. The program sees the mounts the backend sees, and its hosts when the tool body is declared `outbound`, as `ctx.net` needs.
+With `exec` in `uses`, `ctx.exec.run(argv, cwd)` runs a program inside a mount, in the sandbox, and answers a run with `wait()`, `cancel()` and its output. The program sees the mounts the backend sees. It reaches the hosts in `environment.network`, except from a tool body that is not declared `outbound`. It also reaches a host already allowed for the commands of its conversation.
 
 ## What an app cannot be
 
 - **A server.** No release enforces `listen`, so a backend cannot open a port other programs connect to.
 - **A native binary.** A backend is JavaScript on the platform's own Node; a manifest cannot name a program to install.
-- **A way around the person.** A backend never receives a token, a credential or a path outside its mounts; it asks through `ctx.roots.request` and `ctx.ask`, and the platform decides.
+- **A way around the person.** A backend never receives the platform's tokens or a path outside its mounts; it asks through `ctx.roots.request` and `ctx.ask`, and the platform decides.
