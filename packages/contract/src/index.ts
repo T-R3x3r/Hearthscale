@@ -6,7 +6,9 @@
  *
  * Versioned, and versioned loudly: a peer speaking another major version is
  * told so in the handshake response; it must never fail as if it had never
- * connected. Required fields are never added to existing messages.
+ * connected. From the public launch on, required fields are never added to
+ * existing messages; before it, both sides change in the same commit and
+ * the major stays.
  */
 export const CONTRACT_VERSION = '5.0.0';
 
