@@ -60,11 +60,10 @@ export function principalWords(principal: PrincipalRef): string {
  *  window's own act outside any conversation. */
 export type Origin = 'user' | 'steer' | 'app' | 'realm' | 'agent' | 'view' | 'surface';
 
-/** `POST /tokens`: a realm token bound to the calling attachment and to
- *  the guest's `webContents` id. */
+/** `POST /tokens`: a realm token for one app, bound to the calling
+ *  attachment. */
 export interface RealmTokenRequest {
   app: string;
-  instance: string;
 }
 
 /** What every tool call, session write and job carries: who acts, where
@@ -200,8 +199,6 @@ export interface AskFacts {
   arguments?: string;
   /** The absolute path a file call would touch. */
   path?: string;
-  /** The root handle the path was given against. */
-  root?: string;
   command?: string;
   /** No fence holds the command. */
   unfenced?: true;
@@ -217,15 +214,13 @@ export interface AskFacts {
   /** An app's own question: the app's words. */
   text?: string;
   /** A connector card: the connector, and the tools waiting on a bulk
-   *  card, or the sign-in's issuer and loopback port, or the device
-   *  code the person types at the verification address. An app's
-   *  sign-in card carries the issuer, the scopes, and the code or the
-   *  sign-in a window starts with the authorization endpoint its browser
-   *  opens. */
+   *  card, or the sign-in's issuer, or the device code the person types
+   *  at the verification address. An app's sign-in card carries the
+   *  issuer, the scopes, and the code or the sign-in a window starts
+   *  with the authorization endpoint its browser opens. */
   connector?: string;
   tools?: { name: string; description: string }[];
   issuer?: string;
-  port?: number;
   userCode?: string;
   verificationUri?: string;
   scopes?: string[];
@@ -340,8 +335,6 @@ export interface ErrorBody {
  *  cards and execute surface commands. */
 export interface SurfaceAttachment {
   id: string;
-  /** The paired peer a remote attachment registered through. */
-  peer?: string;
   commands: boolean;
 }
 
@@ -699,16 +692,15 @@ export interface ReaderClaim {
 
 export type ProviderKind = 'hearthd' | 'ollama' | 'lmstudio' | 'openai-compatible';
 
-/** One model card: `<provider>/<model>`, what it answers on, the window
- *  one request gets and how many run at once, as its provider publishes
- *  them. A card with no window is listed and cannot run. */
+/** One model card: `<provider>/<model>`, what it answers on and the
+ *  window one request gets, as its provider publishes them. A card with
+ *  no window is listed and cannot run. */
 export interface ModelCard {
   id: string;
   kind: ModelKind;
   provider: string;
   label: string;
   contextTokens?: number;
-  slots?: number;
   params?: number;
   vision?: boolean;
   tools?: boolean;
@@ -910,7 +902,6 @@ export interface CompletionRequest {
 export interface Usage {
   input: number;
   output: number;
-  cached?: number;
   estimated?: true;
 }
 
@@ -1196,7 +1187,7 @@ export type Entry = EntryBase &
         authoritySession: string;
         project?: string;
         forkedFrom?: { session: string; leaf: string };
-        spawnedBy?: { session: string; callId: string; parentLeaf: string | null };
+        spawnedBy?: { session: string; callId: string };
         startedBy?: PrincipalRef;
       }
     | { type: 'session.title'; title: string }
@@ -1213,14 +1204,6 @@ export type Entry = EntryBase &
         rank: number;
       }
     | { type: 'session.settings'; model?: string | null }
-    | {
-        type: 'session.definition';
-        appVersion: string;
-        agent: string;
-        revision: string;
-        model: string;
-        contextTokens: number;
-      }
     | { type: 'session.leaf'; to: string | null }
     | { type: 'session.roots'; attached: SessionRoot[] }
     | {
@@ -1297,7 +1280,6 @@ export type Entry = EntryBase &
         review?: ReviewRecord;
         ask?: string;
         grant?: Grant;
-        usage?: Usage;
         reason?: string;
       }
     | {
@@ -1401,7 +1383,6 @@ export type Entry = EntryBase &
     | { type: 'compaction.failed'; reason: string; model: string }
     | { type: 'budget.reached'; parent: string | null; turn: string; what: 'tokens' | 'rounds' }
     | { type: 'repair.interrupted'; parent: string | null; turn: string; calls: string[] }
-    | { type: 'repair.tail'; cut: number; skipped: number }
   );
 
 /** What a fold did: it folded, or why not: `nothing-to-fold` while the
@@ -1412,7 +1393,6 @@ export type CompactResult = { folded: true } | { folded: false; reason: string }
 export interface HarnessView {
   model: string;
   contextTokens: number;
-  slots?: number;
   layers: { name: string; text: string; tokens: number; cut: boolean }[];
   tools: { name: string; tokens: number }[];
   /** The block the next turn will fence on its newest message. */
@@ -1423,7 +1403,6 @@ export interface HarnessView {
   estimate: {
     prompt: number;
     history: number;
-    usable: number;
     reserve: number;
     tier1: number;
     fold: number;
@@ -1432,9 +1411,8 @@ export interface HarnessView {
    *  running requests of its tree have reserved. */
   spent: { tokens: number; rounds: number; reserved: number };
   roots: SessionRoot[];
-  /** The deferred tools: the listing's cost, how many tools are eager
-   *  and deferred, and the names the session's searches found. */
-  deferred: { tokens: number; eager: number; deferred: number; found: string[] };
+  /** The deferred tools the session's searches found, by name. */
+  deferred: { found: string[] };
 }
 
 /** Whether an entry is a node of the branch tree. */

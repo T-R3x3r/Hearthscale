@@ -94,7 +94,6 @@ export interface MarketPackageEntry extends MarketArtifactBase {
 export interface MarketCapabilities {
   tools: { name: string; title: string; summary: string; mutating: boolean; outbound: boolean }[];
   views: { id: string; title: string }[];
-  skills: number;
 }
 
 /** A theme: a folder of sheets the client installs into its own themes
@@ -158,7 +157,6 @@ export function recommendsOf(entry: MarketEntry): string[] {
 export interface MarketListing {
   entries: MarketEntry[];
   fetchedAt: string | null;
-  stale: boolean;
   /** The ids this machine took from the catalogue. */
   installed: string[];
 }

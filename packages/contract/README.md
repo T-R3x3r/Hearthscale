@@ -6,9 +6,6 @@ its requesters, the session API's wire vocabulary between the platform and
 every surface, the app manifest, the app channel, the realm bridge and the
 Marketplace's entries.
 
-- **Generation** (`src/generation.ts`) — the OpenAI-compatible half of the
-  inference contract: the `/v1/audio/speech` body, whose fields go beyond the
-  OpenAI shape.
 - **Control** (`src/control.ts`) — the first-party API for what the OpenAI
   shape cannot say: the handshake, health and engine state, the catalogue
   with each model's publisher identity, capability flags, Hub tasks, window
@@ -65,11 +62,11 @@ Rules:
   makes every device on the previous build report as never connected,
   recoverable only by reinstall.
 - The Rust types in `apps/inference/hearthd/src/contract.rs` mirror the
-  inference half of this package by hand: `control.ts`, `generation.ts` and
-  the constants of `index.ts`. The model settings, the plans, the runtime
-  spec and the render jobs are mirrored where the Server uses them, in
-  `load.rs`, `model_settings.rs`, `music.rs`, `plans.rs`, `state.rs` and
-  `render.rs`. Change both sides in the same commit.
+  inference half of this package by hand: `control.ts` and the constants of
+  `index.ts`. The model settings, the plans, the runtime spec and the render
+  jobs are mirrored where the Server uses them, in `load.rs`,
+  `model_settings.rs`, `music.rs`, `plans.rs`, `state.rs` and `render.rs`.
+  Change both sides in the same commit.
 - Code the desktop's realm or view-host preload bundles imports values only
   from `@hearthscale/contract/file-kinds`, never from the package root.
   Those preloads run under the Chromium sandbox and load nothing but

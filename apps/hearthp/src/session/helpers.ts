@@ -156,7 +156,7 @@ export function helperTools(deps: HelperDeps): CoreTool[] {
       app: run.app,
       appVersion: agent.version,
       agent: name,
-      spawnedBy: { session: parentId, callId: run.context.call, parentLeaf: parent.leaf },
+      spawnedBy: { session: parentId, callId: run.context.call },
       authoritySession: parent.created.authoritySession,
       by,
       origin: 'agent',

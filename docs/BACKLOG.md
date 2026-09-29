@@ -146,6 +146,20 @@ the rest.
   passes.
 - **Building an extension without the source checkout.** The installed
   `hearthscale` cannot build an app (esbuild is not shipped).
+- **Signing an app in from the CLI.** `hearthscale connector login` signs a
+  connector in on a computer with no desktop window; no command does that
+  for an app. An app's sign-in card shows only in a window, so on a
+  computer with only the CLI an app's `ctx.oauth.login` cannot finish. A
+  `hearthscale app login` would take the card, open the browser and take
+  the callback, as `connector login` does.
+- **The standard chat out of the page's reach.** The chat a page mounts with
+  `client.chat` runs in the page's own document, so the page's code reaches
+  the chat's whole bridge, `window.hearthscale.chat`: it can post to its
+  app's conversations, attach pictures and sounds it made, open the file
+  picker and a web link without the person's click, read and write what
+  the shell keeps for each chat, and hear the platform-wide notices of the
+  chat's event stream. The chat's calls belong where the page's code cannot
+  reach them; the change goes with the work on the realm's routes.
 - **Discarding idle browser tabs.** Every tab keeps its page loaded while
   it stays open.
 - **A per-entry character count cached by entry id for the composer's
@@ -222,15 +236,6 @@ the rest.
   restarts, or whose Server updates, is never dialled again: its row says it
   did not answer until the person presses Check again. It needs a second
   device to verify.
-- **Contract fields that nothing reads or writes.** `session.definition`
-  (written only to be compared with itself), review tokens that are not
-  charged and `consent.decision.usage`, `spawnedBy.parentLeaf`,
-  `SurfaceAttachment.peer`, the realm token's required `instance`, the card
-  facts `arguments`, `root` and `port`, the `HarnessView` fields no surface
-  reads, `repair.tail`, `MarketCapabilities.skills` and its tool fields,
-  `MarketListing.stale`, `generation.ts` with only `AudioSpeechRequest`, the
-  recorded audit data, the api's `self`, `plannedContextLength`,
-  `CatalogModel.slots` and `models[kind].recommend`.
 - **One home for the data-root, discovery and keychain names.** The
   desktop's `data-root.ts`, `inference-token.ts` and `daemon.ts` copy the
   daemon's paths, discovery file reader and keychain names, and a landing

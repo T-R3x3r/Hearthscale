@@ -11,6 +11,7 @@ An app keeps its data in places Hearthscale gives it. Each has one purpose; choo
 | Passwords, keys and tokens          | `ctx.secrets`                                | `secrets` |
 | Sign-ins to the person's accounts   | `ctx.oauth`                                  | `oauth`   |
 | Pictures, documents and other blobs | `ctx.assets`                                 |           |
+| Files the backend keeps for itself  | The app's own folder, the `data` mount       |           |
 | Files the person works with         | A mount the person granted, through `ctx.fs` | `roots`   |
 | What a page keeps between its loads | `client.storage.remote` in the page          |           |
 
@@ -34,7 +35,11 @@ Declare `secrets` and use `ctx.secrets.set(name, value)`, `ctx.secrets.get(name)
 
 ## Keep blobs as assets
 
-`ctx.assets.put(bytes, mediaType, name?)` stores bytes and answers an id; `ctx.assets.get(id)` reads them back; `ctx.assets.import(path, mediaType)` copies a file out of a mount; `ctx.fs.export(asset, path)` writes one into a read-write mount. An asset answered in a tool result belongs to that conversation and shows in the transcript. The backend holds nothing on disk of its own: a file the app makes for the person goes into a mount they granted, and everything else is an asset or a store value.
+`ctx.assets.put(bytes, mediaType, name?)` stores bytes and answers an id; `ctx.assets.get(id)` reads them back; `ctx.assets.import(path, mediaType)` copies a file out of a mount; `ctx.fs.export(asset, path)` writes one into a read-write mount. An asset answered in a tool result belongs to that conversation and shows in the transcript. A file the app makes for the person goes into a mount they granted.
+
+## The app's own folder {#data}
+
+Every backend has a read-write mount `data` on the app's own folder in Hearthscale's data root. The backend runs in it: your code reads and writes it with Node's `fs`, by paths relative to its working folder, and the programs it runs with `ctx.exec.run` may write it; with `roots` in `uses`, `ctx.fs` works in it too. Keep files there that only the app needs, such as an index or a cache. The folder also holds `store.json`, where Hearthscale keeps `ctx.store`: leave that file to Hearthscale, since a `store.json` that does not parse makes every store call fail. When the person removes your app, the folder stays with its secrets until they delete what it left behind.
 
 ## Files the person granted
 

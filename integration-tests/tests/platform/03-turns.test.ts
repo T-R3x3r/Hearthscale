@@ -666,7 +666,6 @@ test('max_tokens is the sampling limit or the reserved reply on a local card, an
   model.queue({ text: 'Small window answer.' });
   const smallEntries = await turn(u.id, 'Small window limit.');
   assert.equal(only(smallEntries, 'turn.started').model, small);
-  assert.equal(only(smallEntries, 'session.definition').contextTokens, 8_192);
   const [smallRequest] = requestsWith(model, 'Small window limit.');
   assert.equal(smallRequest!.max_tokens, 1_228, 'fifteen per cent of an 8192-token window');
 
@@ -749,7 +748,6 @@ test('a round budget and a token budget end the turn with budget.reached before 
   const none = await turn(z.id, 'No room at all.');
   assert.deepEqual(types(none).slice(2), [
     'user.message',
-    'session.definition',
     'turn.started',
     'budget.reached',
     'turn.finished',

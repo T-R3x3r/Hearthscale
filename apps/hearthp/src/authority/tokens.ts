@@ -22,8 +22,6 @@ export type DetachReason = 'closed' | 'detached' | 'restart';
 export interface RealmToken {
   token: string;
   app: string;
-  /** The guest's `webContents` id, as the desktop's main process bound it. */
-  instance: string;
   attachment: string;
 }
 
@@ -67,8 +65,8 @@ export class Attachments {
 
   /** Registers one attachment; the grace runs from now, because a client
    *  that never opens its stream is one that left. */
-  register(commands: boolean, peer?: string): { surface: SurfaceAttachment; token: string } {
-    const attachment: SurfaceAttachment = { id: randomUUID(), commands, ...(peer && { peer }) };
+  register(commands: boolean): { surface: SurfaceAttachment; token: string } {
+    const attachment: SurfaceAttachment = { id: randomUUID(), commands };
     const live: Live = {
       attachment,
       token: randomBytes(32).toString('hex'),
@@ -147,13 +145,12 @@ export class Attachments {
   }
 
   /** Mints a realm token for an app's guest inside an attachment. */
-  mintRealm(attachmentId: string, app: string, instance: string): RealmToken | null {
+  mintRealm(attachmentId: string, app: string): RealmToken | null {
     const live = this.byId.get(attachmentId);
     if (!live) return null;
     const realm: RealmToken = {
       token: randomBytes(32).toString('hex'),
       app,
-      instance,
       attachment: attachmentId,
     };
     this.realms.set(realm.token, realm);

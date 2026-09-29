@@ -3,7 +3,7 @@ title: The realm bridge
 description: The client an app's ui.js receives, and what a hosted view receives.
 ---
 
-An app's page runs in its realm, a `<webview>` guest of the desktop window, with one bridge: the client the default export of `ui.js` is called with. Every method is a message to the desktop, attributed to the guest and forwarded to the daemon on a token the page never sees. The type is `RealmClient`, exported by `@hearthscale/app`.
+An app's page runs in its realm, a `<webview>` guest of the desktop window, and reaches Hearthscale through the client the default export of `ui.js` is called with. Every method is a message to the desktop, attributed to the guest and forwarded to the daemon on a token the page never sees. The type is `RealmClient`, exported by `@hearthscale/app`.
 
 ```typescript
 import type { RealmClient } from '@hearthscale/app';
@@ -14,6 +14,8 @@ export default function activate(client: RealmClient) {
   });
 }
 ```
+
+The realm builds the client from `window.hearthscale`, which the desktop puts into the page's document. That object also carries the calls of the [standard chat](/docs/developers/apps/ui#mount-the-standard-chat), which runs in the same document, and your page's code can reach all of it: the chat's calls post to your app's conversations, attach pictures and sounds, and open the file picker and a web link without the person's click. What they send the daemon goes on the realm's token, which reaches only your app, and the chat's event stream also carries a few notices about the whole platform, such as a Marketplace install. Build on the client: the rest of `window.hearthscale` belongs to the standard chat and is not an API.
 
 ## Surfaces
 

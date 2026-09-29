@@ -232,21 +232,19 @@ export function appRoutes(options: AppRoutesOptions): Hono<{ Variables: Variable
   return app;
 }
 
-/** `POST /tokens`: a realm token bound to the calling attachment, for the
- *  guest instance the window names. The app must be runnable, and the
- *  host it belongs to stays up while the token lives. */
+/** `POST /tokens`: a realm token for one app, bound to the calling
+ *  attachment. The app must be runnable, and the host it belongs to stays
+ *  up while the token lives. */
 export function tokenRoutes(options: AppRoutesOptions): Hono<{ Variables: Variables }> {
   const app = new Hono<{ Variables: Variables }>();
   app.use('*', scoped('surface'));
   app.post('/', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as Partial<RealmTokenRequest>;
     if (typeof body.app !== 'string' || !body.app) throw new Refusal('invalid', 'app is required');
-    if (typeof body.instance !== 'string' || !body.instance)
-      throw new Refusal('invalid', 'instance is required');
     const refused = options.apps.runnable(body.app);
     if (refused) throw new Refusal('refused', refused);
     const caller = c.get('caller');
-    const realm = options.attachments.mintRealm(caller.attachment.id, body.app, body.instance);
+    const realm = options.attachments.mintRealm(caller.attachment.id, body.app);
     if (!realm) throw new Refusal('unauthorized', 'the attachment has ended');
     options.hosts.hold(body.app, realm.token);
     await options.authority.append(caller.principal, {

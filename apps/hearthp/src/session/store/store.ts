@@ -22,7 +22,6 @@ import { appendLine, createLog, openLog, readEntryAt, sessionFilePath } from './
 import { Sequence } from './seq.ts';
 
 type Created = Extract<Entry, { type: 'session.created' }>;
-type Definition = Extract<Entry, { type: 'session.definition' }>;
 export type Described = Extract<Entry, { type: 'asset.described' }>;
 type Folded = Extract<Entry, { type: 'compaction.folded' }>;
 type Cleared = Extract<Entry, { type: 'compaction.cleared' }>;
@@ -40,7 +39,6 @@ export interface Loaded {
   preview: string;
   model: string | null;
   filing: { project: string | null; pinned: boolean; archived: boolean; rank: number } | null;
-  definition: Definition | null;
   openTurn: string | null;
   /** The asks of the open turn without an answer. */
   openAsks: Set<string>;
@@ -88,8 +86,8 @@ export interface CreateOptions {
   project?: string;
   startedBy?: PrincipalRef;
   forkedFrom?: { session: string; leaf: string };
-  /** A helper: the `spawn_agent` call that started it and the root of its tree. */
-  spawnedBy?: { session: string; callId: string; parentLeaf: string | null };
+  /** A helper: the session and the `spawn_agent` call that started it. */
+  spawnedBy?: { session: string; callId: string };
   authoritySession?: string;
   by: PrincipalRef;
   origin: Origin;
@@ -155,8 +153,7 @@ export class SessionStore {
     for (const id of known.keys()) this.index.delete(id);
   }
 
-  /** Re-reads one session file into the index and the cache. A cut tail
-   *  becomes a `repair.tail` entry naming the loss. */
+  /** Re-reads one session file into the index and the cache. */
   private async reindex(id: string): Promise<void> {
     const dir = this.dir(id);
     const opened = await openLog(dir);
@@ -172,13 +169,6 @@ export class SessionStore {
       })),
     );
     this.index.upsertSession(this.row(id, state));
-    if (opened.truncatedBytes > 0 || opened.skippedLines > 0) {
-      await this.append(
-        id,
-        { type: 'repair.tail', cut: opened.truncatedBytes, skipped: opened.skippedLines },
-        { by: { kind: 'core' }, origin: 'user' },
-      );
-    }
   }
 
   private dir(id: string): string {
@@ -431,7 +421,6 @@ function buildState(entries: Entry[], bytes: number): Loaded {
     preview: '',
     model: null,
     filing: null,
-    definition: null,
     openTurn: null,
     openAsks: new Set(),
     lastTurn: null,
@@ -453,7 +442,7 @@ function buildState(entries: Entry[], bytes: number): Loaded {
 }
 
 /** Folds one entry into the derived state: the leaf, the title, the
- *  preview, the model choice, the definition, the open turn. */
+ *  preview, the model choice, the open turn. */
 function applyEntry(state: Loaded, entry: Entry): void {
   if (isTreeEntry(entry)) state.leaf = entry.id;
   switch (entry.type) {
@@ -475,9 +464,6 @@ function applyEntry(state: Loaded, entry: Entry): void {
     case 'session.settings':
       if (entry.model !== undefined) state.model = entry.model;
       break;
-    case 'session.definition':
-      state.definition = entry;
-      break;
     case 'session.roots':
       state.roots = entry.attached;
       break;
@@ -493,9 +479,6 @@ function applyEntry(state: Loaded, entry: Entry): void {
     case 'agent.message':
       // A refused turn writes its reply before any request.
       if (entry.stop !== 'refused') state.spent.rounds += 1;
-      if (entry.usage) state.spent.tokens += entry.usage.input + entry.usage.output;
-      break;
-    case 'consent.decision':
       if (entry.usage) state.spent.tokens += entry.usage.input + entry.usage.output;
       break;
     case 'ask.opened':

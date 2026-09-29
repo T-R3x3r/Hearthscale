@@ -216,12 +216,12 @@ export class OAuthRelay {
       return this.startDevice(config, meta, clientId, scope, principal, fetch);
     }
     if (!redirectUri) throw new Error('the loopback grant needs a redirect address');
-    const redirect = loopbackRedirect(redirectUri);
+    loopbackRedirect(redirectUri);
     const answer = await this.options.asks.askOutside({
       kind: 'connector.login',
       principal,
       chain: [principal],
-      facts: { connector: config.id, issuer: meta.issuer, port: Number(redirect.port || 80) },
+      facts: { connector: config.id, issuer: meta.issuer },
       options: [{ id: 'yes', label: 'Sign in' }],
     });
     if (!answer.allow) throw new Error('consent.refused');
