@@ -215,7 +215,8 @@ export interface AppContext {
   models: {
     /** One streaming completion on the card this app runs chat on, or
      *  the chat role; `format` asks for JSON against a schema. A call
-     *  inside a tool body counts against that session's budget. */
+     *  inside a tool body counts against the budget of the turn that
+     *  made the call. */
     complete(request: CompletionRequest, signal?: AbortSignal): AsyncIterable<CompletionDelta>;
     /** The chat cards an app's sessions may run on: this app's, or
      *  another app's under the `sessions.create` grant. */

@@ -315,8 +315,8 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
           tone: 'warn',
           text:
             entry.what === 'rounds'
-              ? 'This conversation reached its limit of requests.'
-              : 'This conversation reached its limit of tokens.',
+              ? 'This turn reached its limit of requests. Send a message to continue.'
+              : 'This turn reached its limit of tokens. Send a message to continue.',
         });
         break;
       case 'repair.interrupted':

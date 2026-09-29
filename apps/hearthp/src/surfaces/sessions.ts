@@ -253,7 +253,6 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
       app: body.app,
       appVersion: agent.version,
       agent: agentKey,
-      budget: agent.agent.budget ?? {},
       ...(project && { project }),
       by,
       origin,

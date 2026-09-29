@@ -450,11 +450,12 @@ export class TurnRunner {
   }
 
   /** Drops what the runner holds for a deleted session: its prefix, its
-   *  chain of appends and its measured history. */
+   *  chain of appends, its measured history and its turn's budget. */
   forget(sessionId: string): void {
     this.prefixes.delete(sessionId);
     this.chains.delete(sessionId);
     this.compaction.forget(sessionId);
+    this.options.budgets.forget(sessionId);
   }
 
   /** A turn waiting on a card is left as it is at shutdown: the log holds
@@ -984,6 +985,7 @@ export class TurnRunner {
     const chosen = this.definitionOf(state);
     if (typeof chosen === 'string') return refuse(chosen);
     const { agent, card } = chosen;
+    this.options.budgets.begin(sessionId, agent.agent.budget ?? {});
 
     // A record of the definition the turn runs under, written when it
     // changes.

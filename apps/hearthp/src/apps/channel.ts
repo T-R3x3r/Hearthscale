@@ -789,7 +789,6 @@ export function channelHandlers(deps: ChannelDeps) {
           app: target,
           appVersion: agent.version,
           agent: agentName,
-          budget: agent.agent.budget ?? {},
           ...(project && { project }),
           startedBy: principal,
           by: principal,

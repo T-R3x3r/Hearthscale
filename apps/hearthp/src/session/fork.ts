@@ -1,13 +1,13 @@
 /**
- * A fork: a new session of the same app, agent, project and budget that
- * starts with a copy of one path of the source, root to the chosen
- * entry, with fresh entry ids. It shows the source's title until its own
- * first exchange names it, and carries the chosen card, the folders and
- * files attached to the source, the descriptions of the source's
- * pictures, the calls the copied agent messages propose, the fold and
- * clearing watermark when they point into the path, and a reference to
- * every asset the copied entries name. The copied turns have no
- * `turn.started` of their own. The source is never touched.
+ * A fork: a new session of the same app, agent and project that starts
+ * with a copy of one path of the source, root to the chosen entry, with
+ * fresh entry ids. It shows the source's title until its own first
+ * exchange names it, and carries the chosen card, the folders and files
+ * attached to the source, the descriptions of the source's pictures, the
+ * calls the copied agent messages propose, the fold and clearing
+ * watermark when they point into the path, and a reference to every
+ * asset the copied entries name. The copied turns have no `turn.started`
+ * of their own. The source is never touched.
  */
 import { readFile } from 'node:fs/promises';
 import type { Entry, PrincipalRef } from '@hearthscale/contract';
@@ -48,7 +48,6 @@ export async function forkSession(
     app: state.created.app,
     appVersion: state.created.appVersion,
     agent: state.created.agent,
-    budget: state.budget,
     ...(summary.project && { project: summary.project }),
     forkedFrom: { session: id, leaf: leafId ?? '' },
     by,

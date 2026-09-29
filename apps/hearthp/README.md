@@ -32,9 +32,9 @@ src/
   session/     the JSONL session store and its index, the event bus, the
                prompt, the model view of a session, the one token estimator,
                the turn runner with its tool loop, roots, memory, skills,
-               the asset store, compaction, forks, titles, the budgets of a
-               session tree, the helpers an agent starts and steers and
-               `finish`, recovery at boot
+               the asset store, compaction, forks, titles, the budget of a
+               turn and its helpers' work, the helpers an agent starts and
+               steers and `finish`, recovery at boot
   models/      the provider registry (this device's Server, paired Servers, Ollama,
                LM Studio, OpenAI-compatible endpoints), the cards per kind, one
                streaming completion, the jobs, the image describer

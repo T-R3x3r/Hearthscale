@@ -5,9 +5,9 @@
  * results and their effects on disk; bad calls; several calls in one
  * reply; a reply cut at its length; empty replies and provider errors;
  * what `max_tokens` a request carries by provider location; the round and
- * token budgets; a message posted while a turn runs; interrupts; manual
- * and automatic compaction and what the model is sent after a fold; and
- * the title step.
+ * token budgets of a turn; a message posted while a turn runs; interrupts;
+ * manual and automatic compaction and what the model is sent after a fold;
+ * and the title step.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -692,7 +692,7 @@ test('max_tokens is the sampling limit or the reserved reply on a local card, an
   }
 });
 
-test('a round budget and a token budget end the turn with budget.reached before the request that would cross them', async () => {
+test('a round budget and a token budget end the turn with budget.reached before the request that would cross them, and the next message starts with the full budget', async () => {
   /** A session of an app like `tools` whose agent declares the budget,
    *  with a file to read in its workspace. */
   const capped = async (id: string, budget: { tokens?: number; rounds?: number }) => {
@@ -723,10 +723,12 @@ test('a round budget and a token budget end the turn with budget.reached before 
     rounds: 1,
     reserved: 0,
   });
-  const second = await turn(r.id, 'Another turn on a spent budget.');
+  model.queue({ text: 'A new turn with the full budget.' });
+  const second = await turn(r.id, 'Another turn after the limit.');
   const tail = newestTurn(second);
-  assert.equal(only(tail, 'budget.reached').what, 'rounds', 'the budget holds across turns');
-  assert.equal(requestsWith(model, 'Another turn on a spent budget.').length, 0);
+  assert.deepEqual(ofType(tail, 'budget.reached'), [], 'each turn starts with the full budget');
+  assert.equal(only(tail, 'turn.finished').stopReason, 'end_turn');
+  assert.equal(requestsWith(model, 'Another turn after the limit.').length, 1);
 
   const probe = await session('tools');
   const view = await client().sessions.harness(probe.id);

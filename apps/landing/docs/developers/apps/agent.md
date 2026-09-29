@@ -84,7 +84,7 @@ A program still running after `yield_s` seconds answers with its cell number and
 
 With `spawn_agent`, the agent hands a task to a helper: a conversation of its own in this app, which works while the agent goes on. The helper sees only the task and the agent's messages, never the conversation that started it. `spawn_agent` answers the helper's id at once; `wait_agents` waits until helpers end their turns and answers each one's final reply, or its result; `message_agent` sends a helper more words, or interrupts it with them; `stop_agent` closes it.
 
-A helper runs on the default agent, or on a [named agent](#named-agents) when the model names one in `agent`. It gets its agent's tools, except the four that start and steer helpers, so a helper starts none of its own. Four helpers may be open in a conversation at once. A helper's spending counts against the budget of the conversation that started it, and stopping that conversation stops its helpers.
+A helper runs on the default agent, or on a [named agent](#named-agents) when the model names one in `agent`. It gets its agent's tools, except the four that start and steer helpers, so a helper starts none of its own. Four helpers may be open in a conversation at once. A helper's spending counts against the [budget](#budget) of the conversation's current turn, and stopping that conversation stops its helpers.
 
 ## Questions {#questions}
 
@@ -104,7 +104,9 @@ People pick a skill themselves with `/` in the composer. The menu lists the comp
 
 ## Budget
 
-`budget` bounds a conversation and the helper conversations it starts: `tokens`, the most they may spend together, and `rounds`, the most requests to the model. The turn that reaches the budget stops and says so. A conversation another app starts runs under this budget.
+`budget` bounds each turn: one message and all the work it starts, the helpers' included. `tokens` is the most the turn and its helpers may spend together, and `rounds` the most requests to the model. Everything the turn spends counts, such as the agent's requests, the model calls of your tool bodies and the helpers' work. When the next request could cross a limit, the turn stops before it and the transcript says so. The next message starts a new turn with the full budget, so the conversation always goes on.
+
+Hearthscale reads the budget from your manifest when each turn starts, so a conversation another app starts runs under it too. A helper on a named agent with a budget of its own is also held to that budget in each of its turns.
 
 ## Result {#result}
 

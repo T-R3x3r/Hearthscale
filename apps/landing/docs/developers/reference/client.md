@@ -45,7 +45,7 @@ Every method answers the route's JSON or throws a `ClientError` with the daemon'
 
 ## Start a conversation, call a tool
 
-`client.sessions.create({ app, agent, project, title, message })` starts a conversation of an app, on one of its [named agents](/docs/developers/apps/agent#named-agents) when `agent` names one, and runs the first turn when `message` is given, as `{ parts: [{ kind: 'text', text }] }`. The agent's budget from the manifest applies.
+`client.sessions.create({ app, agent, project, title, message })` starts a conversation of an app, on one of its [named agents](/docs/developers/apps/agent#named-agents) when `agent` names one, and runs the first turn when `message` is given, as `{ parts: [{ kind: 'text', text }] }`. The agent's budget from the manifest bounds each turn.
 
 `client.capabilities.call(app, name, input)` runs a tool from the bus outside any conversation, with `app` as the caller and at that app's permission level: `name` is the tool as that app's agent finds it, such as `lookup_find_word`, and the answer is the tool's content and structured result.
 
