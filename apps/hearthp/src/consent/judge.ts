@@ -5,9 +5,10 @@
  * with no card and no model call. The judge never rejects: everything it
  * does not cover it abstains on, and the reviewer decides. A node outside
  * the grammar, an environment assignment, a value the text does not
- * resolve, a flag a rule names as one that runs a program or reaches a
- * place of its own choosing, and a filter's word that reads the
- * environment or a file all abstain.
+ * resolve, a flag a rule names as one that runs a program, reaches a
+ * place of its own choosing or prints stored credentials, a filter's word
+ * that reads the environment or a file, and a setting's name that may
+ * hold a credential all abstain.
  *
  * Every rule carries commands it must accept and commands it must not,
  * and `checkJudgeTable` runs them at boot.
@@ -52,7 +53,8 @@ interface Rule {
   /** Flags that supply the pattern, after which every operand is a path. */
   patternFlags?: string;
   /** Words that abstain in any operand: a filter's words that read the
-   *  environment or a file of the filter's own choosing. */
+   *  environment or a file of the filter's own choosing, and the names of
+   *  settings that may hold a credential. */
   deniedText?: RegExp;
   /** How many leading operands are free text — a pattern, a revision, a
    *  name — rather than paths; `all` where no operand is a path. */
@@ -347,10 +349,10 @@ const RULES: Rule[] = [
   { cmd: 'uptime', free: 'all', yes: ['uptime'], no: [] },
   {
     cmd: 'date',
-    denied: '-s --set',
+    denied: '-s --set -f --file',
     free: 'all',
     yes: ['date', 'date +%Y-%m-%d'],
-    no: ['date -s 2026-01-01'],
+    no: ['date -s 2026-01-01', 'date -f ~/.netrc', 'date --file=.env'],
   },
   { cmd: 'cal', free: 'all', yes: ['cal', 'cal 2026'], no: [] },
   { cmd: 'ss', free: 'all', yes: ['ss -tlnp'], no: [] },
@@ -432,15 +434,15 @@ const RULES: Rule[] = [
   },
   {
     cmd: 'git remote',
+    denied: '-v --verbose',
     bare: true,
-    yes: ['git remote', 'git remote -v'],
-    no: ['git remote add origin x', 'git remote remove origin'],
-  },
-  {
-    cmd: 'git remote get-url',
-    free: 'all',
-    yes: ['git remote get-url origin'],
-    no: ['git remote set-url origin x'],
+    yes: ['git remote'],
+    no: [
+      'git remote add origin x',
+      'git remote remove origin',
+      'git remote -v',
+      'git remote get-url origin',
+    ],
   },
   { cmd: 'git describe', free: 'all', yes: ['git describe --tags'], no: [] },
   { cmd: 'git ls-files', free: 'all', yes: ['git ls-files src'], no: [] },
@@ -471,13 +473,19 @@ const RULES: Rule[] = [
   },
   {
     cmd: 'git config --get',
+    deniedText: /url|header|credential|token|password|secret/i,
     free: 'all',
     yes: ['git config --get user.name'],
-    no: ['git config user.name Bob', 'git config --global user.name Bob'],
+    no: [
+      'git config user.name Bob',
+      'git config --global user.name Bob',
+      'git config --get remote.origin.url',
+      'git config --get http.extraheader',
+      'git config --get-regexp remote',
+      'git config --list',
+      'git config -l',
+    ],
   },
-  { cmd: 'git config --get-regexp', free: 'all', yes: ['git config --get-regexp remote'], no: [] },
-  { cmd: 'git config --list', free: 'all', yes: ['git config --list'], no: [] },
-  { cmd: 'git config -l', free: 'all', yes: ['git config -l'], no: [] },
   { cmd: 'git --version', bare: true, yes: ['git --version'], no: [] },
   { cmd: 'git version', bare: true, yes: ['git version'], no: [] },
   {
