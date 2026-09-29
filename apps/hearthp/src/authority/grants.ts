@@ -16,7 +16,7 @@ import {
   type Right,
 } from '@hearthscale/contract';
 import { isInside, isInsideAny, linkTarget } from '../tools/paths.ts';
-import { atomicWrite, saveFailure } from '../tools/write.ts';
+import { atomicWrite, saveFailure, serialQueue } from '../tools/write.ts';
 
 const FILE_RIGHTS = new Set<Right>(['fs.read', 'fs.write']);
 
@@ -36,8 +36,7 @@ const sameKey = (a: Grant, b: Grant): boolean =>
 
 export class GrantStore {
   private grants: Grant[] = [];
-  /** The last change, which the next one waits for. */
-  private written: Promise<unknown> = Promise.resolve();
+  private readonly writes = serialQueue();
 
   constructor(private readonly options: GrantStoreOptions) {}
 
@@ -141,7 +140,7 @@ export class GrantStore {
    *  the change leaves, written before it replaces the held one, and what
    *  the caller is told. */
   private change<T>(make: (grants: Grant[]) => { next: Grant[]; answer: T }): Promise<T> {
-    const run = this.written.then(async () => {
+    return this.writes(async () => {
       const { next, answer } = make(this.grants);
       if (next !== this.grants) {
         const { file } = this.options;
@@ -152,7 +151,5 @@ export class GrantStore {
       }
       return answer;
     });
-    this.written = run.catch(() => {});
-    return run;
   }
 }

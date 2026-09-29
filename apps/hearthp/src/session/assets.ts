@@ -14,6 +14,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdir, open, readdir, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Asset, AssetOwner } from '@hearthscale/contract';
+import { serialQueue } from '../tools/write.ts';
 
 const FORMAT = 1;
 
@@ -27,7 +28,8 @@ const SHA256 = /^[0-9a-f]{64}$/;
 export class AssetStore {
   private readonly db: DatabaseSync;
   private readonly dir: string;
-  private chain: Promise<unknown> = Promise.resolve();
+  /** Publication and cleanup, one after another. */
+  private readonly writes = serialQueue();
 
   constructor(dataRoot: string) {
     this.dir = join(dataRoot, 'assets');
@@ -167,9 +169,7 @@ export class AssetStore {
       }
       return this.get(id)!;
     };
-    const next = this.chain.then(run, run);
-    this.chain = next.catch(() => {});
-    return next;
+    return this.writes(run);
   }
 
   /** Drops one owner's reference; the bytes go when none is left. */
@@ -180,9 +180,7 @@ export class AssetStore {
         .run(id, owner.kind, owner.id);
       await this.sweep();
     };
-    const next = this.chain.then(run, run);
-    this.chain = next.catch(() => {});
-    return next;
+    return this.writes(run);
   }
 
   /** Drops every reference an owner held. */
@@ -193,9 +191,7 @@ export class AssetStore {
         .run(owner.kind, owner.id);
       await this.sweep();
     };
-    const next = this.chain.then(run, run);
-    this.chain = next.catch(() => {});
-    return next;
+    return this.writes(run);
   }
 
   /** Unlinks the bytes of every asset without a reference, then its row,

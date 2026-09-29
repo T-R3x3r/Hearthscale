@@ -40,7 +40,7 @@ import {
 import { folderFiles } from '../apps/catalogue.ts';
 import { stdioConfig, type ConnectorSupervisor } from '../connectors/connectors.ts';
 import { safeFetch } from '../connectors/oauth.ts';
-import { atomicWrite } from '../tools/write.ts';
+import { atomicWrite, serialQueue } from '../tools/write.ts';
 
 /** The published catalogue this build reads; `HEARTHSCALE_MARKET_URL`
  *  points a scratch daemon at another. */
@@ -84,8 +84,9 @@ export class Market {
   private readonly file: string;
   private cache: MarketCache = { entries: [], etag: null, fetchedAt: null, installed: [] };
   private timer: ReturnType<typeof setInterval> | null = null;
-  /** The last write of the cache, finished or not. */
-  private saving: Promise<void> = Promise.resolve();
+  /** The writes of the cache, one after another: two renames onto one
+   *  file at once fail on Windows. */
+  private readonly writes = serialQueue();
   /** The ids being installed right now; a second call for one of them is
    *  refused rather than raced. */
   private readonly installing = new Set<string>();
@@ -557,14 +558,8 @@ export class Market {
     }
   }
 
-  /** Each write of the cache waits for the one before it: two renames onto
-   *  one file at once fail on Windows. */
   private save(): Promise<void> {
-    const written = this.saving.then(() =>
-      atomicWrite(this.file, JSON.stringify(this.cache, null, 2)),
-    );
-    this.saving = written.catch(() => undefined);
-    return written;
+    return this.writes(() => atomicWrite(this.file, JSON.stringify(this.cache, null, 2)));
   }
 }
 
