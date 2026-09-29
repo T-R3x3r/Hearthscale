@@ -31,8 +31,8 @@ import {
   deviceCode,
   deviceGrant,
   freshTokens,
-  getJson,
   issuerMetadata,
+  jsonAt,
   KeptGrants,
   LOGIN_TTL_MS,
   loopbackRedirect,
@@ -40,6 +40,7 @@ import {
   refusedWords,
   registerClient,
   tokenRequest,
+  withinLimit,
   type DeviceCode,
   type Grant,
   type KeptGrant,
@@ -411,12 +412,16 @@ export function insufficientScope(response: Response): string | null {
 async function discover(serverUrl: string, allowLoopback: boolean): Promise<Discovery> {
   const server = new URL(serverUrl);
   const challenge = parseChallenge(
-    (await safeFetch(serverUrl, allowLoopback, { method: 'GET' })).headers.get('www-authenticate'),
+    (
+      await withinLimit(serverUrl, (signal) =>
+        safeFetch(serverUrl, allowLoopback, { method: 'GET', signal }),
+      )
+    ).headers.get('www-authenticate'),
   );
   const resourceMetadataUrl =
     challenge.resourceMetadata ??
     `${server.origin}/.well-known/oauth-protected-resource${server.pathname === '/' ? '' : server.pathname}`;
-  const prm = (await getJson(via(allowLoopback), resourceMetadataUrl).catch(() => null)) as {
+  const prm = (await jsonAt(via(allowLoopback), resourceMetadataUrl)) as {
     resource?: string;
     authorization_servers?: string[];
   } | null;
@@ -453,13 +458,15 @@ async function discover(serverUrl: string, allowLoopback: boolean): Promise<Disc
   };
 }
 
-/** The shared OAuth steps' fetch for a connector: the safe fetch, with
- *  the loopback reachable only where the caller allows it. */
+/** The shared OAuth steps' fetch for a connector: the safe fetch, each
+ *  request within a time limit, with the loopback reachable only where
+ *  the caller allows it. */
 function via(allowLoopback: boolean): OAuthFetch {
-  return async (url, init) => {
-    const res = await safeFetch(url, allowLoopback, init);
-    return { status: res.status, body: await res.text() };
-  };
+  return (url, init) =>
+    withinLimit(url, async (signal) => {
+      const res = await safeFetch(url, allowLoopback, { ...init, signal });
+      return { status: res.status, body: await res.text() };
+    });
 }
 
 /** Whether the connector's server is on this computer. Only then may its

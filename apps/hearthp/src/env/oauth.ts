@@ -14,6 +14,8 @@ import type { KeychainStore } from '../boot/secrets.ts';
 
 /** How long a loopback sign-in waits for the browser to come back. */
 export const LOGIN_TTL_MS = 10 * 60_000;
+/** How long one request of a sign-in may take. */
+const REQUEST_MS = 30_000;
 /** How often the device grant is polled when the server names no interval. */
 const DEVICE_POLL_MS = 5_000;
 const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
@@ -55,6 +57,21 @@ export interface DeviceCode {
 }
 
 const ok = (status: number) => status >= 200 && status < 300;
+
+/** One request of a sign-in to `url`, ended by the signal once it passes
+ *  its time limit; it then rejects with words that say so. */
+export async function withinLimit<T>(
+  url: string,
+  request: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const limit = AbortSignal.timeout(REQUEST_MS);
+  try {
+    return await request(limit);
+  } catch (e) {
+    if (!limit.aborted) throw e;
+    throw new Error(`${url} did not answer within ${REQUEST_MS / 1000} seconds`);
+  }
+}
 
 const FORM_HEADERS = {
   'content-type': 'application/x-www-form-urlencoded',
@@ -155,16 +172,18 @@ export function callbackCode(
   return callback.code;
 }
 
-/** A JSON document; a status outside 2xx is an error. */
-export async function getJson(fetch: OAuthFetch, url: string): Promise<unknown> {
+/** The JSON object an address answers; null when the answer is outside
+ *  2xx or holds none. A request that fails rejects with its reason. */
+export async function jsonAt(
+  fetch: OAuthFetch,
+  url: string,
+): Promise<Record<string, unknown> | null> {
   const res = await fetch(url, { method: 'GET', headers: { accept: 'application/json' } });
-  if (!ok(res.status)) throw new Error(`${url} answered ${res.status}`);
-  return JSON.parse(res.body) as unknown;
+  return ok(res.status) ? jsonObject(res.body) : null;
 }
 
 /** RFC 8414 metadata of an issuer, else its OIDC discovery document; null
- *  when it publishes neither. A request that fails rejects with its
- *  reason. */
+ *  when it publishes neither. */
 export async function issuerMetadata(
   fetch: OAuthFetch,
   issuer: string,
@@ -175,8 +194,7 @@ export async function issuerMetadata(
     `${url.origin}/.well-known/oauth-authorization-server${path}`,
     `${url.origin}${path}/.well-known/openid-configuration`,
   ]) {
-    const res = await fetch(address, { method: 'GET', headers: { accept: 'application/json' } });
-    const found = ok(res.status) ? jsonObject(res.body) : null;
+    const found = await jsonAt(fetch, address);
     if (found) return found as IssuerMetadata;
   }
   return null;

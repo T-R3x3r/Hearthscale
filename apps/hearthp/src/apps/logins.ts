@@ -41,14 +41,12 @@ import {
   refusedWords,
   registerClient,
   tokenRequest,
+  withinLimit,
   type Grant,
   type KeptGrant,
   type OAuthFetch,
 } from '../env/oauth.ts';
 import type { Relay } from '../env/relay.ts';
-
-/** How long one request of a sign-in may take. */
-const REQUEST_MS = 30_000;
 
 /** The authorization-address fields the protocol sets itself. */
 const PROTOCOL_PARAMS = new Set([
@@ -490,9 +488,8 @@ export class AppLogins {
    *  https or to this computer. */
   private via(caller: Pick<LoginCaller, 'app' | 'hosts'>): OAuthFetch {
     return async (url, init) => {
-      const limit = AbortSignal.timeout(REQUEST_MS);
-      const answer = await this.options.relay
-        .fetch(
+      const answer = await withinLimit(url, (signal) =>
+        this.options.relay.fetch(
           caller.app,
           caller.hosts,
           {
@@ -501,12 +498,9 @@ export class AppLogins {
             ...(init.headers && { headers: init.headers }),
             ...(init.body !== undefined && { body: Buffer.from(init.body).toString('base64') }),
           },
-          { secure: true, signal: limit },
-        )
-        .catch((e: unknown) => {
-          if (!limit.aborted) throw e;
-          throw new Error(`${url} did not answer within ${REQUEST_MS / 1000} seconds`);
-        });
+          { secure: true, signal },
+        ),
+      );
       return { status: answer.status, body: Buffer.from(answer.body, 'base64').toString('utf8') };
     };
   }
