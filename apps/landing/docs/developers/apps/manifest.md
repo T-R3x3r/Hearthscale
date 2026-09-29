@@ -110,13 +110,13 @@ See [Build useful tools](/docs/developers/apps/tools).
 
 `contributes` declares every surface the app adds. Code binds an implementation to a declared id; it cannot add surfaces at runtime.
 
-| Field        | Value                                                                                                                                                                                                                          |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `main`       | `{ kind, title }`. `chat`: Hearthscale draws the conversation. `own`: your `ui.js` draws the view. Absent, the package is a plugin.                                                                                            |
-| `panels`     | `[{ id, title, icon?, instances? }]`. `icon` is a picture from the package, `icon.svg`, `icon.png` or a file under `assets/`, shown beside the title; absent, the app's icon shows. `instances: "many"` opens one tab per key. |
-| `corePanels` | The built-in panels the app's window offers: `files`, `diff`, `terminal`, `browser`. The window offers only the ones named; absent, none.                                                                                      |
-| `asks`       | `[{ kind, title }]`: the kinds of question `ctx.ask` may put to the person.                                                                                                                                                    |
-| `formats`    | `[{ id, extensions }]`: file formats the app reads for every app's `read` tool, through `ctx.readers`.                                                                                                                         |
+| Field        | Value                                                                                                                                                                                                                                                                                                                           |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `main`       | `{ kind, title }`. `chat`: Hearthscale draws the conversation. `own`: your `ui.js` draws the view. Absent, the package is a plugin.                                                                                                                                                                                             |
+| `panels`     | `[{ id, title, icon?, instances? }]`. `icon` is a picture from the package, `icon.svg`, `icon.png` or a file under `assets/`, shown beside the title; absent, the app's icon shows. `instances: "many"` opens one tab per key.                                                                                                  |
+| `corePanels` | The built-in panels the app's window offers: `files`, `diff`, `terminal`, `browser`. The window offers only the ones named; absent, none.                                                                                                                                                                                       |
+| `asks`       | `[{ kind, title }]`: the kinds of question `ctx.ask` may put to the person.                                                                                                                                                                                                                                                     |
+| `formats`    | `[{ id, extensions }]`: file formats the backend reads to text through `ctx.readers`, for the `read` tool of the app's own agents. Another app's agent uses a format once the person switches it on for every app under **File readers** on the app's settings page. Hearthscale reads `.pdf` itself and ignores a claim on it. |
 
 The right panel's launcher lists the app's own panels, the core panels it names, and under **From other apps** the panels of the plugins attached to it. See [Build a page](/docs/developers/apps/ui).
 
@@ -126,7 +126,16 @@ A package with no `contributes.main` is a plugin: it has no window of its own, a
 
 ## What the backend calls
 
-`uses` lists the namespaces the backend calls; a namespace not listed is absent from `ctx`. The values are `sessions`, `sessions.create`, `secrets`, `oauth`, `notifications`, `readers`, `roots`, `exec`, `catalogue` and `surface`. See [permissions](/docs/developers/apps/permissions).
+`uses` lists the namespaces the backend calls; a namespace not listed is absent from `ctx`. The values are `sessions`, `sessions.create`, `secrets`, `oauth`, `notifications`, `readers`, `roots`, `exec`, `catalogue` and `surface`. Most of them give the part of `ctx` with the same name. The others give these:
+
+| Value             | Gives the backend                                                                                                            |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `roots`           | `ctx.roots` and `ctx.fs`. `ctx.fs` needs it for the app's own `data` folder too.                                             |
+| `catalogue`       | `ctx.capabilities`.                                                                                                          |
+| `notifications`   | `ctx.notify`.                                                                                                                |
+| `sessions.create` | `ctx.projects`, and, with `sessions` beside it, conversations that `ctx.sessions.create` starts in other apps with an agent. |
+
+See [permissions](/docs/developers/apps/permissions#declare-namespaces).
 
 ## Other packages
 
