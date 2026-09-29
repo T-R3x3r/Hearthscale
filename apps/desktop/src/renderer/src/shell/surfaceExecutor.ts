@@ -4,11 +4,12 @@
  * browser tab has one live page in the window's page layer, so a command
  * drives the page the person sees, whether its conversation is on screen
  * or not, and what the person does in the page is what the agent reads.
- * A tab the agent opens stays out of the panel until `show` lists it.
+ * A tab the agent opens stays out of the panel, muted, until `show` lists
+ * it.
  * Only what needs the page is a command; every piece of page logic is a
  * script the app sends.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PlatformEvent, SurfaceCommand, SurfaceResult } from '@hearthscale/contract';
 import {
   newTabId,
@@ -59,11 +60,18 @@ interface ExecutorBridge {
 }
 
 /** Mounts the command loop for the window's lifetime. Answers the tabs
- *  the agent opened that no panel lists, whose pages the layer holds. */
-export function useSurfaceExecutor(bridge: ExecutorBridge): string[] {
+ *  the agent opened that no panel lists, whose pages the layer holds, and
+ *  the way to let a session's tab go when its conversation leaves the
+ *  window. */
+export function useSurfaceExecutor(bridge: ExecutorBridge): {
+  hiddenTabs: string[];
+  forget: (sessionId: string) => void;
+} {
   const [hiddenTabs, setHiddenTabs] = useState<string[]>([]);
   const bridgeRef = useRef(bridge);
   bridgeRef.current = bridge;
+  const forgetRef = useRef<(sessionId: string) => void>(() => {});
+  const forgetSession = useCallback((sessionId: string) => forgetRef.current(sessionId), []);
 
   useEffect(() => {
     const b = () => bridgeRef.current;
@@ -101,6 +109,7 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): string[] {
       awake.delete(sessionId);
       if (tab !== undefined && hidden.delete(tab)) publish();
     };
+    forgetRef.current = forget;
 
     const perform = async (cmd: SurfaceCommand): Promise<Omit<SurfaceResult, 'id'>> => {
       const { session: sessionId, op, args } = cmd;
@@ -181,6 +190,9 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): string[] {
           publish();
         }
         const shown = !hidden.has(tab);
+        // A page no panel lists stays silent: the person could not find
+        // where its sound comes from.
+        page.setAudioMuted(!shown);
         if (shown && (op === 'show' || op === 'navigate')) {
           b().patchPanel(sessionId, { open: true, active: tab });
         }
@@ -233,11 +245,15 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): string[] {
           });
       } else if (event.type === 'entry' && event.entry.type === 'turn.finished') {
         rest(event.entry.session);
+      } else if (event.type === 'resync') {
+        // A turn's end may be among the events the window missed; a turn
+        // that still runs wakes its pages again with its next command.
+        for (const sessionId of [...awake.keys()]) rest(sessionId);
       } else if (event.type === 'session.deleted') {
         forget(event.id);
       }
     });
   }, []);
 
-  return hiddenTabs;
+  return { hiddenTabs, forget: forgetSession };
 }

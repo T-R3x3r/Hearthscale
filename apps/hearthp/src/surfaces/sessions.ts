@@ -313,8 +313,9 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
   app.get('/:id/entries', async (c) => {
     const id = c.req.param('id');
     own(c, id);
-    if (c.get('caller').scope === 'surface')
-      options.surface.noteReader(id, c.get('caller').attachment);
+    // A page reads inside its window, whose attachment runs the session's
+    // surface commands as the window's own chat would.
+    options.surface.noteReader(id, c.get('caller').attachment);
     const entries =
       c.req.query('path') === 'leaf' ? await store.leafPath(id) : await store.entries(id);
     if (!entries) throw new Refusal('not-found', 'no such session');
@@ -382,8 +383,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
       }
     }
     const outcome = await turns.post(id, { parts, by, origin });
-    if (c.get('caller').scope === 'surface')
-      options.surface.noteMessage(id, c.get('caller').attachment);
+    options.surface.noteMessage(id, c.get('caller').attachment);
     bus.emit({ type: 'session.changed', session: id });
     return c.json({ [outcome]: true }, 202);
   });

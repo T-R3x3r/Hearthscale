@@ -411,9 +411,10 @@ the controls below a 470px card width without changing other settings layouts.
 - `.hs-browser-pages` — the layer over the inner window that holds one page per browser
   tab, above the panel and under the window's toolbar; `.hs-browser-page` is one tab's
   page in it, and `data-placed` is `true` while it lies over its tab's
-  `.hs-browser-page-slot`, the place a browser tab keeps for it in the panel. A page
-  not placed is unseen. Every popover or tip of the panel that can lie over a page is
-  drawn in the popup root (`MenuSurface`, `useFloatingTips`).
+  `.hs-browser-page-slot`, the place a browser tab keeps for it in the panel, which also
+  holds its stop in the Tab order and hands the focus to the page. A page not placed is
+  unseen. Every popover or tip of the panel that can lie over a page is drawn in the
+  popup root (`MenuSurface`, `useFloatingTips`).
 - `.hs-panel-edge` — a box of the panel's width over the page layer that holds the
   panel's resize grip, `.hs-panel-resize`.
 - `.hs-settings-plate` — the 52px plate beside an app's name on its settings page.

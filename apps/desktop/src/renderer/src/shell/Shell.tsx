@@ -384,6 +384,9 @@ export function Shell() {
   memoryRef.current = memory;
   /** The window's browser pages, which live in its page layer. */
   const [pageHost] = useState(createPageHost);
+  /** Ends the pages of a conversation in the archive; set where the
+   *  surface executor mounts. */
+  const archivePages = useRef<(key: string) => void>(() => {});
   const [settings, setSettings] = useState<{ page: string; query: string } | null>(null);
   /** The documentation on screen, over whatever was there. */
   const [docs, setDocs] = useState<DocsTarget | null>(null);
@@ -512,6 +515,7 @@ export function Shell() {
             void client.sessions
               .get(event.session)
               .then((summary) => {
+                if (summary.archived) archivePages.current(summary.id);
                 // A helper moves no row of the list; one of the open
                 // family moves its own row under its parent.
                 if (summary.spawnedBy) {
@@ -1193,12 +1197,23 @@ export function Shell() {
 
   // The window executes the daemon's surface commands for any app,
   // against the panel of the session each command names.
-  const hiddenTabs = useSurfaceExecutor({
+  const { hiddenTabs, forget: forgetSurface } = useSurfaceExecutor({
     subscribe: subscribeTurn,
     pages: pageHost,
     getPanel: (id) => recalled(memoryRef.current, id).panel ?? PANEL_DEFAULT,
     patchPanel: patchPanelOf,
   });
+  // An archived conversation keeps no page: its record keeps the panel and
+  // the composer as they stand, so a restore opens its tabs' addresses
+  // again, and the agent's tab that no panel lists goes.
+  archivePages.current = (key) => {
+    const held = memoryRef.current[key];
+    if (held?.panel) writePanel(key, held.panel);
+    if (held?.shelf) writeComposer(key, { draft: held.draft ?? null, shelf: held.shelf });
+    writtenPanels.current.delete(key);
+    setMemory((m) => dropKey(m, key));
+    forgetSurface(key);
+  };
   /** Every browser tab with a page: those of each conversation the window
    *  holds, and the agent's tabs that no panel lists. */
   const browserPages = useMemo(
