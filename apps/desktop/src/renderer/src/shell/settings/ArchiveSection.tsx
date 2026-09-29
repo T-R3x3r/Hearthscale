@@ -1,6 +1,6 @@
 /**
  * One app's archived conversations: hidden from the sidebar, kept in the
- * log, restored or deleted from here after a confirm. Archiving or
+ * log, restored, or deleted after a confirm. Archiving or
  * restoring one moves the helper conversations it started with it.
  */
 import { useCallback, useEffect, useState } from 'react';
@@ -71,9 +71,9 @@ export function ArchiveSection({ app }: { app: string }) {
       </SettingsCard>
       {doomed && (
         <ShellConfirm
-          title={`Delete ${doomed.title}?`}
+          title="Delete this session?"
           body="It is gone for good, with everything it did."
-          action="Delete"
+          action="Delete session"
           onConfirm={() => {
             setDoomed(null);
             act(client.sessions.delete(doomed.id));
