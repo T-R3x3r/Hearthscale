@@ -141,6 +141,8 @@ interface ActiveTurn {
   /** The reason an abort from outside the conversation ends the turn
    *  with: an app update or a disable, instead of a cancel. */
   stopWith: StopReason | null;
+  /** The turn the body runs, once it has chosen its id. */
+  id: string | null;
 }
 
 /** Whoever waits on a session's running turn. */
@@ -306,6 +308,11 @@ export class TurnRunner {
    *  take the leaf the previous one left. */
   private readonly chains = new Map<string, Promise<unknown>>();
   private readonly waiters = new Map<string, Set<Waiter>>();
+  /** The newest turn of a session that failed where its loop does not
+   *  catch it, until the session's next turn starts: `wait` answers it,
+   *  and while the log holds it open, its end is written before the
+   *  session's next message. */
+  private readonly failures = new Map<string, string>();
   private accepting = true;
   private readonly compaction: Compaction;
 
@@ -342,6 +349,7 @@ export class TurnRunner {
     }
     const state = await this.options.store.open(sessionId);
     if (!state) throw new Error(`no session ${sessionId}`);
+    await this.endFailed(sessionId);
     await this.appendMessage(sessionId, message, message.origin);
     this.start(sessionId, state.created.app, (turn) =>
       this.run(sessionId, turn, message.origin, null),
@@ -360,7 +368,7 @@ export class TurnRunner {
    *  does, with the rest queued in that turn. While shutting down, or
    *  after an app's update or disable ended the turn, it is only
    *  appended. A body or an append that fails, such as on a full disk,
-   *  is logged and ends the waits on the turn; `done` never rejects. */
+   *  is logged and ends the turn as `failed` says; `done` never rejects. */
   private start(sessionId: string, app: string, body: (turn: ActiveTurn) => Promise<void>): void {
     const controller = new AbortController();
     const turn: ActiveTurn = {
@@ -369,18 +377,20 @@ export class TurnRunner {
       queue: [],
       done: Promise.resolve(),
       stopWith: null,
+      id: null,
     };
     this.active.set(sessionId, turn);
     turn.done = (async () => {
       try {
         await body(turn);
       } catch (e) {
-        this.failed(sessionId, e);
+        await this.failed(sessionId, turn.id, e);
       }
       const [next, ...rest] = turn.queue.splice(0);
       if (next && this.accepting && turn.stopWith === null) {
         this.start(sessionId, app, async (following) => {
           following.queue.push(...rest);
+          await this.endFailed(sessionId);
           await this.appendMessage(sessionId, next, next.origin);
           await this.run(sessionId, following, next.origin, null);
         });
@@ -391,7 +401,7 @@ export class TurnRunner {
             await this.appendMessage(sessionId, message, message.origin);
           }
         } catch (e) {
-          this.failed(sessionId, e);
+          await this.failed(sessionId, null, e);
         }
       }
       this.options.bus.emit({ type: 'session.changed', session: sessionId });
@@ -399,13 +409,49 @@ export class TurnRunner {
   }
 
   /** A turn that failed where its loop does not catch it: the reason goes
-   *  to the log, and whoever waits on the turn gets it. */
-  private failed(sessionId: string, e: unknown): void {
+   *  to the log, and the turn ends with `error`, in the log where it takes
+   *  the end, so the session stops running; whoever waits on the turn
+   *  gets that end. A failure before any turn began ends the waits with
+   *  the reason. */
+  private async failed(sessionId: string, turnId: string | null, e: unknown): Promise<void> {
     const message = e instanceof Error ? e.message : String(e);
-    void this.options.log.write('turn', 'error', `${sessionId}: ${message}`);
+    await this.options.log.write('turn', 'error', `${sessionId}: ${message}`);
+    if (turnId) {
+      this.failures.set(sessionId, turnId);
+      await this.endFailed(sessionId).catch(
+        (reason: unknown) =>
+          void this.options.log.write(
+            'turn',
+            'error',
+            `${sessionId}: the end of turn ${turnId} waits for the log to take it: ${reason instanceof Error ? reason.message : String(reason)}`,
+          ),
+      );
+    }
     const waiters = this.waiters.get(sessionId);
     this.waiters.delete(sessionId);
-    for (const waiter of waiters ?? []) waiter.reject(new Error(`the turn failed: ${message}`));
+    if (!waiters) return;
+    const state = turnId ? await this.options.store.open(sessionId).catch(() => null) : null;
+    for (const waiter of waiters) {
+      if (turnId && state) waiter.resolve(endOf(state.entries, turnId, 'error'));
+      else waiter.reject(new Error(`the turn failed: ${message}`));
+    }
+  }
+
+  /** Writes the end of the session's failed turn while its log still
+   *  holds that turn open; answers whether it wrote one. */
+  async endFailed(sessionId: string): Promise<boolean> {
+    const turnId = this.failures.get(sessionId);
+    if (!turnId) return false;
+    const { store } = this.options;
+    if ((await store.open(sessionId))?.openTurn !== turnId) return false;
+    this.emitEntry(
+      await store.append(
+        sessionId,
+        { type: 'turn.finished', turn: turnId, stopReason: 'error' },
+        { by: { kind: 'core' }, origin: 'user', fsync: true },
+      ),
+    );
+    return true;
   }
 
   /** Appends a message at the leaf. */
@@ -445,6 +491,8 @@ export class TurnRunner {
   async wait(sessionId: string): Promise<TurnEnd> {
     if (!this.active.has(sessionId)) {
       const state = await this.options.store.open(sessionId);
+      const failed = this.failures.get(sessionId);
+      if (state && failed) return endOf(state.entries, failed, 'error');
       if (!state?.lastTurn) throw new Error('this session has not run a turn');
       return endOf(state.entries, state.lastTurn.id, state.lastTurn.stopReason);
     }
@@ -478,6 +526,7 @@ export class TurnRunner {
   /** Drops what the runner holds for a deleted session: its prefix, its
    *  chain of appends, its measured history and its turn's budget. */
   forget(sessionId: string): void {
+    this.failures.delete(sessionId);
     this.prefixes.delete(sessionId);
     this.chains.delete(sessionId);
     this.compaction.forget(sessionId);
@@ -967,6 +1016,8 @@ export class TurnRunner {
     const by: PrincipalRef = { kind: 'core' };
     const signal = turn.controller.signal;
     const turnId = resumeTurn ?? shortId();
+    turn.id = turnId;
+    this.failures.delete(sessionId);
     const state = await store.open(sessionId);
     if (!state) return;
     const appId = state.created.app;
