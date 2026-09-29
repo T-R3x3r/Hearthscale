@@ -11,12 +11,13 @@ import { withDaemon } from './daemon.ts';
 
 const CALLBACK_WAIT_MS = 10 * 60_000;
 
-/** Hands an https address to the desktop's browser. The address is also
+/** Hands an https address to the desktop's browser, with no shell that
+ *  could read a character of the address as its own. The address is also
  *  printed, so a shell with no desktop can be followed by hand. */
 function openInBrowser(url: string): void {
   const [command, args] =
     process.platform === 'win32'
-      ? ['cmd', ['/c', 'start', '', url]]
+      ? ['rundll32', ['url.dll,FileProtocolHandler', url]]
       : process.platform === 'darwin'
         ? ['open', [url]]
         : ['xdg-open', [url]];
