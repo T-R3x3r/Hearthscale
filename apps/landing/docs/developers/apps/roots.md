@@ -41,6 +41,13 @@ for (const mount of ctx.mounts) {
 
 A path is `{ root: handle, path }`, forward slashes, never leaving the mount. `ctx.fs.read` answers text, with `offset` and `limit` for a slice; `write` and `edit` need a read-write mount.
 
+| Mount          | What it is                                                                                                                                                                                                    |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data`         | The app's own folder in Hearthscale's data root, read-write, in every backend. The backend runs in it, and the programs it runs may write it. See [the app's own folder](/docs/developers/apps/storage#data). |
+| Any other name | A folder or a file the person granted the app, `read` or `read-write`.                                                                                                                                        |
+
+The `data` folder also holds `store.json`, where Hearthscale keeps `ctx.store`. Leave that file to Hearthscale and keep values with `ctx.store`: a `store.json` that does not parse makes every store call fail.
+
 ## Ask for a folder
 
 A backend that needs a folder of the person's asks for one:
