@@ -361,6 +361,32 @@ async function start(): Promise<void> {
     for (const page of pages.keys()) if (!page.isDestroyed()) page.close();
   });
 
+  // A site in a browser tab gets no device, location, notification or
+  // clipboard read, which nothing asks the person about; the shell and the
+  // other guests keep Electron's answers.
+  const tabRefuses = new Set([
+    'media',
+    'display-capture',
+    'geolocation',
+    'notifications',
+    'clipboard-read',
+    'midi',
+    'midiSysex',
+    'idle-detection',
+    'window-management',
+    'speaker-selection',
+  ]);
+  const tabRefused = (contents: WebContents | null, permission: string) =>
+    tabRefuses.has(permission) &&
+    contents?.getType() === 'webview' &&
+    contents.session === session.defaultSession;
+  session.defaultSession.setPermissionRequestHandler((contents, permission, callback) =>
+    callback(!tabRefused(contents, permission)),
+  );
+  session.defaultSession.setPermissionCheckHandler(
+    (contents, permission) => !tabRefused(contents, permission),
+  );
+
   // The shell's window admits four kinds of `<webview>` guest, each told
   // by the partition and address the shell gave it, and sets their
   // preferences itself: an app's page on the app's partition with the

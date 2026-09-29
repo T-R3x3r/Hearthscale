@@ -161,9 +161,14 @@ the rest.
   stream. The chat's calls belong where the page's code cannot reach them;
   the change goes with the work on the realm's routes.
 - **Closing browser pages that stay idle.** Every browser tab keeps its page
-  loaded until the tab closes, its conversation is deleted or Hearthscale
-  quits, also while nobody looks at it; a page idle for a long time could
-  close and load its address again when the person comes back to its tab.
+  loaded until the tab closes, its conversation is archived or deleted or
+  Hearthscale quits, also while nobody looks at it; a page idle for a long
+  time could close and load its address again when the person comes back to
+  its tab.
+- **A site's permission request in a browser tab.** A site in a browser tab
+  is refused the camera, the microphone, the location, notifications and
+  clipboard reads with no question; a card on the tab would let the person
+  allow one for that site, as a browser asks.
 - **A per-entry character count cached by entry id for the composer's
   context ring.** The ring measures the transcript tail since the last
   reported usage.
