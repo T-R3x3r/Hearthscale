@@ -11,7 +11,7 @@ import { Entry, findCredentials } from '@napi-rs/keyring';
 
 /** The most UTF-16 units one part holds. */
 const PART = 1280;
-const CONTINUATION = /^part\d+:/;
+const CONTINUATION = /^part(\d+):/;
 
 const partAccount = (account: string, n: number) => `part${n}:${account}`;
 
@@ -74,13 +74,13 @@ export class KeychainStore {
   }
 
   /** Deletes the parts of an account from the `from`th on, which a
-   *  longer value before this one left. */
+   *  longer value before this one left, found by listing the service so
+   *  a gap in the numbers hides none. */
   private dropParts(account: string, from: number): void {
-    for (let n = from; ; n++) {
-      try {
-        if (!new Entry(this.service, partAccount(account, n)).deletePassword()) return;
-      } catch {
-        return;
+    for (const { account: name } of findCredentials(this.service)) {
+      const part = CONTINUATION.exec(name);
+      if (part && Number(part[1]) >= from && name.slice(part[0].length) === account) {
+        new Entry(this.service, name).deletePassword();
       }
     }
   }
