@@ -322,7 +322,7 @@ export class ConnectorSupervisor {
     this.oauth.startSweep(() =>
       [...this.runtimes.values()]
         .filter((r) => r.config.transport.kind === 'http')
-        .map((r) => r.config.id),
+        .map((r) => r.config),
     );
   }
 
@@ -634,7 +634,7 @@ export class ConnectorSupervisor {
     return new StreamableHTTPClientTransport(url, {
       requestInit: { headers },
       fetch: async (input, init) => {
-        const token = await relay.accessToken(id);
+        const token = await relay.accessToken(config);
         const sent = new Headers(init?.headers);
         if (token) sent.set('authorization', `Bearer ${token}`);
         const res = await fetch(input, { ...init, headers: sent });
@@ -708,16 +708,20 @@ export class ConnectorSupervisor {
     this.setState(id, 'disabled');
   }
 
-  /** Forgets the stored tokens; the next connect reports `needs_auth`. */
-  async logout(id: string, by: PrincipalRef): Promise<void> {
-    this.oauth.forget(id);
-    await this.options.authority.append(by, { type: 'connector.logout', connector: id });
+  /** Forgets the stored tokens, revoked at the server where its issuer
+   *  offers that; the next connect reports `needs_auth`. The answer is
+   *  the words when the server may still hold the access. */
+  async logout(id: string, by: PrincipalRef): Promise<string | null> {
     const r = this.runtimes.get(id);
-    if (r?.config.enabled) {
+    if (!r) return null;
+    const revoking = this.oauth.logout(r.config);
+    await this.options.authority.append(by, { type: 'connector.logout', connector: id });
+    if (r.config.enabled) {
       r.epoch += 1;
       await this.teardown(r);
       this.setState(id, 'needs_auth');
     }
+    return revoking;
   }
 
   private async teardown(r: Runtime): Promise<void> {

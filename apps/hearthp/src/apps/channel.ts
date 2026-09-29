@@ -254,7 +254,7 @@ export function channelHandlers(deps: ChannelDeps) {
      *  signal, when given, closes the card too. */
     const askFor = (
       call: RunningCall | null,
-      input: { kind: AskKind; facts: AskFacts; options: AskOption[] },
+      input: { kind: AskKind; facts: AskFacts; options: AskOption[]; deadline?: number },
       signal?: AbortSignal,
     ) => {
       const until = signal && call ? AbortSignal.any([call.signal, signal]) : signal;
@@ -664,8 +664,11 @@ export function channelHandlers(deps: ChannelDeps) {
 
       'oauth.logout': async (p) => {
         needs('oauth');
-        await deps.logins.logout(app, str(asObject(p).issuer, 'issuer'), principal);
-        return null;
+        return deps.logins.logout(
+          { app, name: manifest.name, hosts: allowedHosts() },
+          str(asObject(p).issuer, 'issuer'),
+          principal,
+        );
       },
 
       'events.emit': async (p) => {

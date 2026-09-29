@@ -6,10 +6,12 @@
  * the initiating principal together; a card names the connector, the
  * issuer and the port before any address is issued. A server that
  * offers the device authorization grant takes it instead: the card shows
- * the code and the address, and the daemon polls for the token until the
+ * the code and the address, and the daemon polls for the token until it
+ * lands, the code expires, the person turns the card down, or the
  * connector signs out or is removed. Tokens live in the platform keychain
  * under `connector:<id>/oauth` and are refreshed at half their lifetime
- * whenever the daemon runs.
+ * whenever the daemon runs; a sign-out revokes them where the issuer's
+ * metadata names a revocation endpoint, and forgets them either way.
  */
 import { randomUUID } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
@@ -28,17 +30,18 @@ import {
   authorizationUrl,
   callbackCode,
   deviceCode,
+  deviceGrant,
   freshTokens,
-  getJson,
   issuerMetadata,
+  jsonAt,
   KeptGrants,
   LOGIN_TTL_MS,
   loopbackRedirect,
   pkce,
-  pollDevice,
   refusedWords,
   registerClient,
   tokenRequest,
+  withinLimit,
   type DeviceCode,
   type Grant,
   type KeptGrant,
@@ -63,6 +66,7 @@ interface OpenLogin {
   connector: string;
   issuer: string;
   tokenEndpoint: string;
+  revocationEndpoint?: string;
   clientId: string;
   verifier: string;
   state: string;
@@ -70,6 +74,8 @@ interface OpenLogin {
   resource: string;
   scope?: string;
   principal: PrincipalRef;
+  /** The connector is on this computer, so its sign-in may reach it. */
+  allowLoopback: boolean;
   timer: NodeJS.Timeout;
 }
 
@@ -98,9 +104,9 @@ export class OAuthRelay {
 
   /** The current access token, refreshed past half-life. `null` means no
    *  login has landed, or the refresh needs the person again. */
-  accessToken(connectorId: string): Promise<string | null> {
-    return this.grants.token(tokenAccount(connectorId), atTokenEndpoint, (message) =>
-      this.note(connectorId, message),
+  accessToken(config: ConnectorConfig): Promise<string | null> {
+    return this.grants.token(tokenAccount(config.id), via(onThisComputer(config)), (message) =>
+      this.note(config.id, message),
     );
   }
 
@@ -121,16 +127,28 @@ export class OAuthRelay {
 
   /** Stops the connector's device grant and forgets its tokens. */
   forget(connectorId: string): void {
+    this.stopPoll(connectorId);
+    this.grants.forget(tokenAccount(connectorId));
+  }
+
+  /** Stops the connector's device grant and forgets its tokens, revoked
+   *  at the server where its issuer names a revocation endpoint; the
+   *  answer is the words when the server may still hold the access. */
+  logout(config: ConnectorConfig): Promise<string | null> {
+    this.stopPoll(config.id);
+    return this.grants.logout(tokenAccount(config.id), via(onThisComputer(config)), config.name);
+  }
+
+  private stopPoll(connectorId: string): void {
     this.polls.get(connectorId)?.abort();
     this.polls.delete(connectorId);
-    this.grants.forget(tokenAccount(connectorId));
   }
 
   /** One sweep over the given connectors on an interval, so refreshes
    *  happen while the daemon is up. */
-  startSweep(ids: () => string[]): void {
+  startSweep(configs: () => ConnectorConfig[]): void {
     const timer = setInterval(() => {
-      for (const id of ids()) void this.accessToken(id);
+      for (const config of configs()) void this.accessToken(config);
     }, REFRESH_SWEEP_MS);
     timer.unref();
   }
@@ -173,10 +191,8 @@ export class OAuthRelay {
     principal: PrincipalRef,
   ): Promise<ConnectorLogin> {
     if (config.transport.kind !== 'http') throw new Error('only an http connector signs in');
-    // A connector the person pointed at their own machine may keep its
-    // issuer there too; a remote connector's metadata must not steer the
-    // daemon into a private range.
-    const allowLoopback = isLoopbackUrl(config.transport.url);
+    const allowLoopback = onThisComputer(config);
+    const fetch = via(allowLoopback);
     const meta = await discover(config.transport.url, allowLoopback);
     await this.note(
       config.id,
@@ -189,7 +205,7 @@ export class OAuthRelay {
       if (!meta.registrationEndpoint) {
         throw new Error(`${meta.issuer} issues no client identity and none is configured`);
       }
-      clientId = await registerClient(via(allowLoopback), meta.registrationEndpoint, {
+      clientId = await registerClient(fetch, meta.registrationEndpoint, {
         name: 'Hearthscale',
         redirectUri,
         grant,
@@ -197,7 +213,7 @@ export class OAuthRelay {
       if (!clientId) throw new Error('needs_client_registration');
     }
     if (grant === 'device') {
-      return this.startDevice(config, meta, clientId, scope, principal, allowLoopback);
+      return this.startDevice(config, meta, clientId, scope, principal, fetch);
     }
     if (!redirectUri) throw new Error('the loopback grant needs a redirect address');
     const redirect = loopbackRedirect(redirectUri);
@@ -227,6 +243,7 @@ export class OAuthRelay {
       connector: config.id,
       issuer: meta.issuer,
       tokenEndpoint: meta.tokenEndpoint,
+      ...(meta.revocationEndpoint && { revocationEndpoint: meta.revocationEndpoint }),
       clientId,
       verifier,
       state,
@@ -234,6 +251,7 @@ export class OAuthRelay {
       resource: meta.resource,
       ...(scope && { scope }),
       principal,
+      allowLoopback,
       timer,
     });
     return { kind: 'loopback', loginId, authorizationUrl: url };
@@ -248,9 +266,9 @@ export class OAuthRelay {
     clientId: string,
     scope: string | undefined,
     principal: PrincipalRef,
-    allowLoopback: boolean,
+    fetch: OAuthFetch,
   ): Promise<ConnectorLogin> {
-    const code = await deviceCode(via(allowLoopback), meta.deviceAuthorizationEndpoint!, {
+    const code = await deviceCode(fetch, meta.deviceAuthorizationEndpoint!, {
       client_id: clientId,
       resource: meta.resource,
       scope,
@@ -258,27 +276,13 @@ export class OAuthRelay {
     this.polls.get(config.id)?.abort();
     const poll = new AbortController();
     this.polls.set(config.id, poll);
-    // The card carries the code; the person approves it in a browser of
-    // their own, and the poll below lands the token.
-    void this.options.asks
-      .askOutside({
-        kind: 'connector.login',
-        principal,
-        chain: [principal],
-        facts: {
-          connector: config.id,
-          issuer: meta.issuer,
-          userCode: code.userCode,
-          verificationUri: code.verificationUri,
-        },
-        options: [{ id: 'yes', label: 'Done' }],
-        signal: poll.signal,
-      })
-      .catch(() => {});
-    void this.landDevice(config.id, meta, clientId, code, scope, principal, poll);
+    void this.landDevice(config.id, meta, clientId, code, scope, principal, fetch, poll);
     return { kind: 'device', userCode: code.userCode, verificationUri: code.verificationUri };
   }
 
+  /** The card carries the code until the grant lands, the code expires,
+   *  the person turns the card down, or the connector signs out or is
+   *  removed; the person approves the code in a browser of their own. */
   private async landDevice(
     connectorId: string,
     meta: Discovery,
@@ -286,13 +290,29 @@ export class OAuthRelay {
     code: DeviceCode,
     scope: string | undefined,
     principal: PrincipalRef,
+    fetch: OAuthFetch,
     poll: AbortController,
   ): Promise<void> {
-    const polled = await pollDevice(
-      atTokenEndpoint,
+    const polled = await deviceGrant(
+      fetch,
       meta.tokenEndpoint,
       code,
       { client_id: clientId, resource: meta.resource },
+      (until) =>
+        this.options.asks.askOutside({
+          kind: 'connector.login',
+          principal,
+          chain: [principal],
+          facts: {
+            connector: connectorId,
+            issuer: meta.issuer,
+            userCode: code.userCode,
+            verificationUri: code.verificationUri,
+          },
+          options: [{ id: 'yes', label: 'Done' }],
+          deadline: code.deadline,
+          signal: until,
+        }),
       poll.signal,
     );
     if (this.polls.get(connectorId) === poll) this.polls.delete(connectorId);
@@ -300,11 +320,10 @@ export class OAuthRelay {
       await this.note(connectorId, polled.ended);
       return;
     }
-    // A sign-out or a removal during the last request keeps no token.
-    if (poll.signal.aborted) return;
     this.keep(connectorId, polled.grant, {
       issuer: meta.issuer,
       tokenEndpoint: meta.tokenEndpoint,
+      ...(meta.revocationEndpoint && { revocationEndpoint: meta.revocationEndpoint }),
       clientId,
       resource: meta.resource,
       ...(scope && { scope }),
@@ -333,7 +352,7 @@ export class OAuthRelay {
     if (!login) throw new Error('no such login');
     clearTimeout(login.timer);
     const code = callbackCode(callback, login);
-    const answer = await tokenRequest(atTokenEndpoint, login.tokenEndpoint, {
+    const answer = await tokenRequest(via(login.allowLoopback), login.tokenEndpoint, {
       grant_type: 'authorization_code',
       code,
       redirect_uri: login.redirectUri,
@@ -345,6 +364,7 @@ export class OAuthRelay {
     this.keep(login.connector, answer.grant, {
       issuer: login.issuer,
       tokenEndpoint: login.tokenEndpoint,
+      ...(login.revocationEndpoint && { revocationEndpoint: login.revocationEndpoint }),
       clientId: login.clientId,
       resource: login.resource,
       ...(login.scope && { scope: login.scope }),
@@ -369,6 +389,7 @@ interface Discovery {
   tokenEndpoint: string;
   registrationEndpoint?: string;
   deviceAuthorizationEndpoint?: string;
+  revocationEndpoint?: string;
   /** The token endpoint accepts a client that proves nothing but PKCE. */
   publicClient: boolean;
   /** The scope the challenge named; a resource's `scopes_supported` is
@@ -409,12 +430,16 @@ export function insufficientScope(response: Response): string | null {
 async function discover(serverUrl: string, allowLoopback: boolean): Promise<Discovery> {
   const server = new URL(serverUrl);
   const challenge = parseChallenge(
-    (await safeFetch(serverUrl, allowLoopback, { method: 'GET' })).headers.get('www-authenticate'),
+    (
+      await withinLimit(serverUrl, (signal) =>
+        safeFetch(serverUrl, allowLoopback, { method: 'GET', signal }),
+      )
+    ).headers.get('www-authenticate'),
   );
   const resourceMetadataUrl =
     challenge.resourceMetadata ??
     `${server.origin}/.well-known/oauth-protected-resource${server.pathname === '/' ? '' : server.pathname}`;
-  const prm = (await getJson(via(allowLoopback), resourceMetadataUrl).catch(() => null)) as {
+  const prm = (await jsonAt(via(allowLoopback), resourceMetadataUrl)) as {
     resource?: string;
     authorization_servers?: string[];
   } | null;
@@ -446,23 +471,30 @@ async function discover(serverUrl: string, allowLoopback: boolean): Promise<Disc
     ...(m.device_authorization_endpoint && {
       deviceAuthorizationEndpoint: m.device_authorization_endpoint,
     }),
+    ...(m.revocation_endpoint && { revocationEndpoint: m.revocation_endpoint }),
     publicClient: (m.token_endpoint_auth_methods_supported ?? []).includes('none'),
     ...(challenge.scope && { scope: challenge.scope }),
   };
 }
 
-/** The shared OAuth steps' fetch for a connector: the safe fetch, with
- *  the loopback reachable only where the caller allows it. */
+/** The shared OAuth steps' fetch for a connector: the safe fetch, each
+ *  request within a time limit, with the loopback reachable only where
+ *  the caller allows it. */
 function via(allowLoopback: boolean): OAuthFetch {
-  return async (url, init) => {
-    const res = await safeFetch(url, allowLoopback, init);
-    return { status: res.status, body: await res.text() };
-  };
+  return (url, init) =>
+    withinLimit(url, async (signal) => {
+      const res = await safeFetch(url, allowLoopback, { ...init, signal });
+      return { status: res.status, body: await res.text() };
+    });
 }
 
-/** The fetch for a token endpoint: the loopback reachable only when the
- *  endpoint itself is there. */
-const atTokenEndpoint: OAuthFetch = (url, init) => via(isLoopbackUrl(url))(url, init);
+/** Whether the connector's server is on this computer. Only then may its
+ *  sign-in reach this computer: a remote connector's metadata cannot steer
+ *  a request, the token request included, to this computer or into a
+ *  private range. */
+function onThisComputer(config: ConnectorConfig): boolean {
+  return config.transport.kind === 'http' && isLoopbackUrl(config.transport.url);
+}
 
 /** A fetch that resolves the host itself, refuses private and link-local
  *  ranges at every hop, dials the address it checked, and follows only

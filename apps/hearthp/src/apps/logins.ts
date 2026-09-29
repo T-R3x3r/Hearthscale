@@ -9,7 +9,9 @@
  * window that answers the card opens the listener and the browser, and
  * the daemon redeems the code with the verifier that never leaves it;
  * with the device grant, the card shows the code and the address, and
- * the daemon polls until the person has approved it.
+ * the daemon polls until the person has approved it. A sign-out revokes
+ * the tokens where the issuer's metadata names a revocation endpoint,
+ * and forgets them either way.
  */
 import { randomUUID } from 'node:crypto';
 import {
@@ -31,24 +33,22 @@ import {
   authorizationUrl,
   callbackCode,
   deviceCode,
+  deviceGrant,
   freshTokens,
   issuerMetadata,
   KeptGrants,
   LOGIN_TTL_MS,
   loopbackRedirect,
   pkce,
-  pollDevice,
   refusedWords,
   registerClient,
   tokenRequest,
+  withinLimit,
   type Grant,
   type KeptGrant,
   type OAuthFetch,
 } from '../env/oauth.ts';
 import type { Relay } from '../env/relay.ts';
-
-/** How long one request of a sign-in may take. */
-const REQUEST_MS = 30_000;
 
 /** The authorization-address fields the protocol sets itself. */
 const PROTOCOL_PARAMS = new Set([
@@ -70,9 +70,10 @@ interface LoginCaller {
   hosts: string[];
 }
 
-/** Raises the sign-in card where the call that asked for it is. */
+/** Raises the sign-in card where the call that asked for it is; a
+ *  deadline, in epoch ms, replaces the card's own. */
 type LoginAsk = (
-  input: { kind: AskKind; facts: AskFacts; options: AskOption[] },
+  input: { kind: AskKind; facts: AskFacts; options: AskOption[]; deadline?: number },
   signal?: AbortSignal,
 ) => Promise<AskResolution>;
 
@@ -88,6 +89,7 @@ interface Endpoints {
   token: string;
   device?: string;
   registration?: string;
+  revocation?: string;
 }
 
 /** A loopback sign-in that waits for a window: the card first, then the
@@ -167,11 +169,24 @@ export class AppLogins {
     );
   }
 
-  /** Forgets the app's tokens for the issuer. */
-  async logout(app: string, issuer: string, by: PrincipalRef): Promise<void> {
-    if (!this.grants.get(account(app, issuer))) return;
-    this.grants.forget(account(app, issuer));
-    await this.options.authority.append(by, { type: 'app.logout', app, issuer });
+  /** Forgets the app's tokens for the issuer, revoked at the service
+   *  where its metadata names a revocation endpoint; the answer is the
+   *  words when the service may still hold the access. */
+  async logout(caller: LoginCaller, issuer: string, by: PrincipalRef): Promise<string | null> {
+    const key = account(caller.app, issuer);
+    if (!this.grants.get(key)) return null;
+    const via = this.via(caller);
+    const words = await this.grants.logout(
+      key,
+      async (url, init) => {
+        reachable(caller, url);
+        return via(url, init);
+      },
+      new URL(issuer).host,
+    );
+    await this.options.authority.append(by, { type: 'app.logout', app: caller.app, issuer });
+    if (words) await this.note(caller.app, words);
+    return words;
   }
 
   /** The services the app is signed in to. */
@@ -202,11 +217,13 @@ export class AppLogins {
     const { caller, request, endpoints } = pending;
     const clientId =
       request.clientId ??
-      (await registerClient(this.via(caller), endpoints.registration!, {
-        name: caller.name,
-        redirectUri,
-        grant: 'loopback',
-      }).catch(() => null));
+      (await refusing('refused', () =>
+        registerClient(this.via(caller), endpoints.registration!, {
+          name: caller.name,
+          redirectUri,
+          grant: 'loopback',
+        }),
+      ));
     if (!clientId) throw new Refusal('refused', `${request.issuer} registered no client`);
     // Another window's start may have taken the sign-in during the
     // registration.
@@ -252,14 +269,7 @@ export class AppLogins {
         resource: request.resource,
       });
       if (!answer.grant) throw new Error(refusedWords(answer));
-      await this.keep(
-        caller.app,
-        request,
-        started.clientId,
-        endpoints.token,
-        answer.grant,
-        started.by,
-      );
+      await this.keep(caller.app, request, started.clientId, endpoints, answer.grant, started.by);
       pending.settle(true);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
@@ -315,6 +325,7 @@ export class AppLogins {
           device: meta.device_authorization_endpoint,
         }),
         ...(meta.registration_endpoint && { registration: meta.registration_endpoint }),
+        ...(meta.revocation_endpoint && { revocation: meta.revocation_endpoint }),
       };
     }
     if (!request.clientId && !endpoints.registration) {
@@ -419,64 +430,53 @@ export class AppLogins {
       scope: request.scopes?.length ? request.scopes.join(' ') : undefined,
       resource: request.resource,
     });
-    // The card shows the code until the grant lands; turning it down, or
-    // the call's end, stops the poll.
-    const stop = new AbortController();
-    const end = () => stop.abort();
-    signal.addEventListener('abort', end, { once: true });
     let answeredBy: PrincipalRef | undefined;
-    void ask(
-      {
-        kind: 'app.login',
-        facts: {
-          issuer: request.issuer,
-          scopes: request.scopes ?? [],
-          userCode: code.userCode,
-          verificationUri: code.verificationUri,
-        },
-        options: [{ id: 'yes', label: 'Done' }],
-      },
-      stop.signal,
-    ).then(
-      (answer) => {
+    const polled = await deviceGrant(
+      fetch,
+      endpoints.token,
+      code,
+      { client_id: clientId, client_secret: request.clientSecret, resource: request.resource },
+      async (until) => {
+        const answer = await ask(
+          {
+            kind: 'app.login',
+            facts: {
+              issuer: request.issuer,
+              scopes: request.scopes ?? [],
+              userCode: code.userCode,
+              verificationUri: code.verificationUri,
+            },
+            options: [{ id: 'yes', label: 'Done' }],
+            deadline: code.deadline,
+          },
+          until,
+        );
         answeredBy = answer.answeredBy;
-        if (!answer.allow) stop.abort();
+        return answer;
       },
-      () => stop.abort(),
+      signal,
     );
-    try {
-      const polled = await pollDevice(
-        fetch,
-        endpoints.token,
-        code,
-        { client_id: clientId, client_secret: request.clientSecret, resource: request.resource },
-        stop.signal,
-      );
-      if ('ended' in polled) {
-        await this.note(caller.app, `the sign-in to ${request.issuer}: ${polled.ended}`);
-        return false;
-      }
-      // A grant that lands before anyone pressed Done is the app's act.
-      await this.keep(
-        caller.app,
-        request,
-        clientId,
-        endpoints.token,
-        polled.grant,
-        answeredBy ?? { kind: 'app', id: caller.app },
-      );
-      return true;
-    } finally {
-      stop.abort();
-      signal.removeEventListener('abort', end);
+    if ('ended' in polled) {
+      await this.note(caller.app, `the sign-in to ${request.issuer}: ${polled.ended}`);
+      return false;
     }
+    // A grant that lands before anyone pressed Done is the app's act.
+    await this.keep(
+      caller.app,
+      request,
+      clientId,
+      endpoints,
+      polled.grant,
+      answeredBy ?? { kind: 'app', id: caller.app },
+    );
+    return true;
   }
 
   private async keep(
     app: string,
     request: OAuthLogin,
     clientId: string,
-    tokenEndpoint: string,
+    endpoints: Endpoints,
     grant: Grant,
     by: PrincipalRef,
   ): Promise<void> {
@@ -484,7 +484,8 @@ export class AppLogins {
     this.grants.keep(account(app, request.issuer), {
       ...fresh,
       since: fresh.issuedAt,
-      tokenEndpoint,
+      tokenEndpoint: endpoints.token,
+      ...(endpoints.revocation && { revocationEndpoint: endpoints.revocation }),
       clientId,
       ...(request.clientSecret && { clientSecret: request.clientSecret }),
       ...(request.resource && { resource: request.resource }),
@@ -498,16 +499,18 @@ export class AppLogins {
    *  https or to this computer. */
   private via(caller: Pick<LoginCaller, 'app' | 'hosts'>): OAuthFetch {
     return async (url, init) => {
-      const answer = await this.options.relay.fetch(
-        caller.app,
-        caller.hosts,
-        {
-          url,
-          method: init.method,
-          ...(init.headers && { headers: init.headers }),
-          ...(init.body !== undefined && { body: Buffer.from(init.body).toString('base64') }),
-        },
-        { secure: true, signal: AbortSignal.timeout(REQUEST_MS) },
+      const answer = await withinLimit(url, (signal) =>
+        this.options.relay.fetch(
+          caller.app,
+          caller.hosts,
+          {
+            url,
+            method: init.method,
+            ...(init.headers && { headers: init.headers }),
+            ...(init.body !== undefined && { body: Buffer.from(init.body).toString('base64') }),
+          },
+          { secure: true, signal },
+        ),
       );
       return { status: answer.status, body: Buffer.from(answer.body, 'base64').toString('utf8') };
     };

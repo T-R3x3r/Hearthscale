@@ -78,6 +78,9 @@ export interface OpenAskInput {
   options: AskOption[];
   origin: Origin;
   signal: AbortSignal;
+  /** Epoch ms the card expires at, for a card whose subject ends then;
+   *  absent, the card waits its own time. */
+  deadline?: number;
 }
 
 export class Asks {
@@ -110,7 +113,10 @@ export class Asks {
       facts: input.facts,
       options: input.options,
       openedAt: new Date(now).toISOString(),
-      ...(!parked && !question && { deadline: new Date(now + ASK_DEADLINE_MS).toISOString() }),
+      ...(!parked &&
+        !question && {
+          deadline: new Date(input.deadline ?? now + ASK_DEADLINE_MS).toISOString(),
+        }),
     };
     this.emit(
       await this.options.store.append(
@@ -156,7 +162,7 @@ export class Asks {
       facts: input.facts,
       options: input.options,
       openedAt: new Date(now).toISOString(),
-      deadline: new Date(now + ASK_DEADLINE_MS).toISOString(),
+      deadline: new Date(input.deadline ?? now + ASK_DEADLINE_MS).toISOString(),
     };
     this.options.bus.emit({ type: 'ask.changed' });
     return this.wait(ask, 'user', input.signal ?? new AbortController().signal);

@@ -2,8 +2,9 @@
  * The OAuth steps the connector relay and the apps' sign-ins share: PKCE,
  * the authorization address, the loopback redirect and the callback's
  * checks, an issuer's RFC 8414 or OIDC metadata, RFC 7591 registration of
- * a public client, the token endpoint's grants, and the kept grants with
- * their refresh. Every request goes through the caller's own fetch, which
+ * a public client, the token endpoint's grants, the device grant with its
+ * card, and the kept grants with their refresh and their RFC 7009
+ * revocation. Every request goes through the caller's own fetch, which
  * holds that caller's address rules.
  */
 import { createHash, randomBytes } from 'node:crypto';
@@ -13,6 +14,8 @@ import type { KeychainStore } from '../boot/secrets.ts';
 
 /** How long a loopback sign-in waits for the browser to come back. */
 export const LOGIN_TTL_MS = 10 * 60_000;
+/** How long one request of a sign-in may take. */
+const REQUEST_MS = 30_000;
 /** How often the device grant is polled when the server names no interval. */
 const DEVICE_POLL_MS = 5_000;
 const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
@@ -39,6 +42,7 @@ interface IssuerMetadata {
   token_endpoint?: string;
   registration_endpoint?: string;
   device_authorization_endpoint?: string;
+  revocation_endpoint?: string;
   code_challenge_methods_supported?: string[];
   token_endpoint_auth_methods_supported?: string[];
 }
@@ -54,6 +58,52 @@ export interface DeviceCode {
 }
 
 const ok = (status: number) => status >= 200 && status < 300;
+
+/** One request of a sign-in to `url`, ended by the signal once it passes
+ *  its time limit; it then rejects with words that say so. */
+export async function withinLimit<T>(
+  url: string,
+  request: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const limit = AbortSignal.timeout(REQUEST_MS);
+  try {
+    return await request(limit);
+  } catch (e) {
+    if (!limit.aborted) throw e;
+    throw new Error(`${url} did not answer within ${REQUEST_MS / 1000} seconds`);
+  }
+}
+
+const FORM_HEADERS = {
+  'content-type': 'application/x-www-form-urlencoded',
+  accept: 'application/json',
+};
+
+/** A form body; fields left undefined are not sent. */
+function formBody(fields: Record<string, string | undefined>): string {
+  const body = new URLSearchParams();
+  for (const [key, value] of Object.entries(fields)) if (value !== undefined) body.set(key, value);
+  return body.toString();
+}
+
+/** A JSON object out of a body; null when the body holds none. */
+function jsonObject(body: string): Record<string, unknown> | null {
+  try {
+    const parsed = JSON.parse(body) as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A lifetime in seconds as a server sends it, a number or a string of
+ *  digits; undefined when it is neither or not above zero. */
+function seconds(value: unknown): number | undefined {
+  const n = typeof value === 'string' ? Number(value) : value;
+  return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : undefined;
+}
 
 /** A PKCE verifier with its S256 challenge, and a state value. */
 export function pkce(): { verifier: string; challenge: string; state: string } {
@@ -123,11 +173,14 @@ export function callbackCode(
   return callback.code;
 }
 
-/** A JSON document; a status outside 2xx is an error. */
-export async function getJson(fetch: OAuthFetch, url: string): Promise<unknown> {
+/** The JSON object an address answers; null when the answer is outside
+ *  2xx or holds none. A request that fails rejects with its reason. */
+export async function jsonAt(
+  fetch: OAuthFetch,
+  url: string,
+): Promise<Record<string, unknown> | null> {
   const res = await fetch(url, { method: 'GET', headers: { accept: 'application/json' } });
-  if (!ok(res.status)) throw new Error(`${url} answered ${res.status}`);
-  return JSON.parse(res.body) as unknown;
+  return ok(res.status) ? jsonObject(res.body) : null;
 }
 
 /** RFC 8414 metadata of an issuer, else its OIDC discovery document; null
@@ -142,14 +195,14 @@ export async function issuerMetadata(
     `${url.origin}/.well-known/oauth-authorization-server${path}`,
     `${url.origin}${path}/.well-known/openid-configuration`,
   ]) {
-    const found = await getJson(fetch, address).catch(() => null);
-    if (found && typeof found === 'object') return found as IssuerMetadata;
+    const found = await jsonAt(fetch, address);
+    if (found) return found as IssuerMetadata;
   }
   return null;
 }
 
 /** RFC 7591 registration of a public (PKCE) client; null when the server
- *  issues none. */
+ *  answers without one. A request that fails rejects with its reason. */
 export async function registerClient(
   fetch: OAuthFetch,
   endpoint: string,
@@ -168,10 +221,9 @@ export async function registerClient(
           : ['authorization_code', 'refresh_token'],
       ...(request.grant === 'loopback' && { response_types: ['code'] }),
     }),
-  }).catch(() => null);
-  if (!res || !ok(res.status)) return null;
-  const body = JSON.parse(res.body) as { client_id?: string };
-  return body.client_id ?? null;
+  });
+  const clientId = ok(res.status) ? jsonObject(res.body)?.client_id : undefined;
+  return typeof clientId === 'string' ? clientId : null;
 }
 
 /** One request at the token endpoint: the grant, or the status and the
@@ -181,40 +233,23 @@ export async function tokenRequest(
   endpoint: string,
   fields: Record<string, string | undefined>,
 ): Promise<{ status: number; grant?: Grant; error?: string }> {
-  const body = new URLSearchParams();
-  for (const [key, value] of Object.entries(fields)) if (value !== undefined) body.set(key, value);
   const res = await fetch(endpoint, {
     method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
-    body: body.toString(),
+    headers: FORM_HEADERS,
+    body: formBody(fields),
   });
-  let answer: {
-    access_token?: unknown;
-    refresh_token?: unknown;
-    expires_in?: unknown;
-    scope?: unknown;
-    error?: unknown;
-  } = {};
-  try {
-    answer = JSON.parse(res.body) as typeof answer;
-  } catch {
-    // A body that is not JSON carries neither a grant nor an error name.
-  }
+  const answer = jsonObject(res.body) ?? {};
   const error = typeof answer.error === 'string' ? answer.error : undefined;
   if (!ok(res.status) || typeof answer.access_token !== 'string') {
     return { status: res.status, ...(error && { error }) };
   }
-  // Some servers send the lifetime as a string of digits.
-  const seconds =
-    typeof answer.expires_in === 'string' ? Number(answer.expires_in) : answer.expires_in;
+  const lifetime = seconds(answer.expires_in);
   return {
     status: res.status,
     grant: {
       accessToken: answer.access_token,
       ...(typeof answer.refresh_token === 'string' && { refreshToken: answer.refresh_token }),
-      ...(typeof seconds === 'number' &&
-        Number.isFinite(seconds) &&
-        seconds > 0 && { expiresInMs: seconds * 1000 }),
+      ...(lifetime !== undefined && { expiresInMs: lifetime * 1000 }),
       ...(typeof answer.scope === 'string' && { scope: answer.scope }),
     },
   };
@@ -235,24 +270,26 @@ export async function deviceCode(
   endpoint: string,
   fields: Record<string, string | undefined>,
 ): Promise<DeviceCode> {
-  const body = new URLSearchParams();
-  for (const [key, value] of Object.entries(fields)) if (value !== undefined) body.set(key, value);
   const res = await fetch(endpoint, {
     method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
-    body: body.toString(),
+    headers: FORM_HEADERS,
+    body: formBody(fields),
   });
   if (!ok(res.status)) throw new Error(`the device authorization endpoint answered ${res.status}`);
-  const device = JSON.parse(res.body) as {
+  const device = (jsonObject(res.body) ?? {}) as {
     device_code?: string;
     user_code?: string;
     verification_uri?: string;
     verification_uri_complete?: string;
     interval?: number;
-    expires_in?: number;
+    expires_in?: unknown;
   };
   if (!device.device_code || !device.user_code || !device.verification_uri) {
     throw new Error('the device authorization endpoint answered without a code');
+  }
+  const lifetime = seconds(device.expires_in);
+  if (lifetime === undefined) {
+    throw new Error('the device authorization endpoint answered without the lifetime of the code');
   }
   const verificationUri = device.verification_uri_complete ?? device.verification_uri;
   if (!verificationUri.startsWith('https://') && !isLoopbackUrl(verificationUri)) {
@@ -265,13 +302,43 @@ export async function deviceCode(
     userCode: device.user_code,
     verificationUri,
     intervalMs: device.interval !== undefined ? device.interval * 1000 : DEVICE_POLL_MS,
-    deadline: Date.now() + (device.expires_in ?? 600) * 1000,
+    deadline: Date.now() + lifetime * 1000,
   };
+}
+
+/**
+ * The device grant's wait for the person: `card` raises the card that
+ * shows the code, with the signal that closes it. Turning the card down,
+ * or the caller's signal, stops the poll; the card closes when the poll
+ * ends. A grant that lands after a stop ends the wait as stopped.
+ */
+export async function deviceGrant(
+  fetch: OAuthFetch,
+  endpoint: string,
+  code: DeviceCode,
+  fields: Record<string, string | undefined>,
+  card: (signal: AbortSignal) => Promise<{ allow: boolean }>,
+  signal: AbortSignal,
+): Promise<{ grant: Grant } | { ended: string }> {
+  const stop = new AbortController();
+  const until = AbortSignal.any([signal, stop.signal]);
+  void card(until).then(
+    (answer) => {
+      if (!answer.allow) stop.abort();
+    },
+    () => stop.abort(),
+  );
+  try {
+    const polled = await pollDevice(fetch, endpoint, code, fields, until);
+    return until.aborted ? { ended: 'the device grant was stopped' } : polled;
+  } finally {
+    stop.abort();
+  }
 }
 
 /** Polls the token endpoint until the person approved the code: the
  *  grant, or the words for why it ended. The signal stops the poll. */
-export async function pollDevice(
+async function pollDevice(
   fetch: OAuthFetch,
   endpoint: string,
   code: DeviceCode,
@@ -306,6 +373,8 @@ export interface KeptGrant {
   issuedAt: number;
   expiresInMs?: number;
   tokenEndpoint: string;
+  /** The RFC 7009 endpoint the issuer's metadata names. */
+  revocationEndpoint?: string;
   clientId: string;
   clientSecret?: string;
   resource?: string;
@@ -355,6 +424,40 @@ export class KeptGrants<T extends KeptGrant> {
 
   forget(account: string): void {
     this.secrets.delete(account);
+  }
+
+  /**
+   * Forgets the account's grant once a refresh in flight settled, then
+   * revokes it at the endpoint its issuer names (RFC 7009): the refresh
+   * token when the grant holds one, else the access token, with the
+   * client's credentials as the token request sends them. Null once the
+   * service confirmed it, or when the issuer names no endpoint; else the
+   * words that `service` may still hold the access.
+   */
+  async logout(account: string, fetch: OAuthFetch, service: string): Promise<string | null> {
+    await this.refreshing.get(account)?.catch(() => null);
+    const held = this.get(account);
+    this.forget(account);
+    if (!held?.revocationEndpoint) return null;
+    let reason: string;
+    try {
+      const res = await fetch(held.revocationEndpoint, {
+        method: 'POST',
+        headers: FORM_HEADERS,
+        body: formBody({
+          token: held.refreshToken ?? held.accessToken,
+          token_type_hint: held.refreshToken ? 'refresh_token' : 'access_token',
+          client_id: held.clientId,
+          client_secret: held.clientSecret,
+        }),
+      });
+      if (ok(res.status)) return null;
+      const error = jsonObject(res.body)?.error;
+      reason = `it answered ${typeof error === 'string' ? error : res.status}`;
+    } catch (e) {
+      reason = e instanceof Error ? e.message : String(e);
+    }
+    return `Hearthscale forgot the sign-in, but ${service} did not confirm that it ended the access (${reason}). The service may still hold the access until it is ended on its own account page.`;
   }
 
   /** The access token, refreshed past half its lifetime; null when none

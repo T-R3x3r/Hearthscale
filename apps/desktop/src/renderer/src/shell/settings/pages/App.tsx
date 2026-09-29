@@ -748,7 +748,8 @@ function ModelSection({
 }
 
 /** The services the app signed in to on its own, each with Log out,
- *  which forgets the app's tokens there. */
+ *  which forgets the app's tokens there and says so when the service may
+ *  still hold the access. */
 function SignInSection({
   app,
   busy,
@@ -760,6 +761,7 @@ function SignInSection({
 }) {
   const id = app.id;
   const [signIns, setSignIns] = useState<AppSignIn[]>([]);
+  const [unrevoked, setUnrevoked] = useState<string | null>(null);
   const read = useCallback(() => {
     void client.apps
       .logins(id)
@@ -785,13 +787,19 @@ function SignInSection({
             actions={
               <Button
                 disabled={busy}
-                onClick={() => void act(() => client.apps.logout(id, signIn.issuer))}
+                onClick={() =>
+                  void act(async () => {
+                    setUnrevoked(null);
+                    setUnrevoked(await client.apps.logout(id, signIn.issuer));
+                  })
+                }
               >
                 Log out
               </Button>
             }
           />
         ))}
+        {unrevoked && <SettingsNote tone="bad">{unrevoked}</SettingsNote>}
       </SettingsCard>
     </>
   );

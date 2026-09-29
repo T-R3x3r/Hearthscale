@@ -9,7 +9,7 @@ Your app can sign the person in to an online service of its own, such as their c
 
 Register your app with the service as a desktop, native or public client. Where the service asks for a redirect address, give `http://127.0.0.1/callback`: the browser comes back there, on a free port of the person's computer that changes each time, and services allow any port on a loopback address. Keep the client id; some services, such as Google, also give desktop clients a client secret that the token exchange needs.
 
-Then declare `oauth` in `uses`, and name every host the sign-in talks to in `environment.network`: the issuer, for its metadata, the hosts of its authorization, token and device endpoints, and its registration endpoint when you leave `clientId` out, next to the API you call afterwards.
+Then declare `oauth` in `uses`, and name every host the sign-in talks to in `environment.network`: the issuer, for its metadata, the hosts of its authorization, token and device endpoints, its registration endpoint when you leave `clientId` out, and its revocation endpoint, which a sign-out uses, next to the API you call afterwards.
 
 ```json
 {
@@ -40,7 +40,7 @@ if (!signedIn) return 'You did not sign in to Google, so I cannot read your cale
 
 When a token for the issuer is already held and covers the scopes, `login` answers `true` at once, with no card. Otherwise the person sees a card, **Sign in to accounts.google.com for your app?**, that names the site their browser opens and the scopes you ask for. **Sign in** opens their browser there; when the browser comes back, Hearthscale redeems the code and `login` answers `true`. The card shows at every permission level, in the conversation when a turn called the tool, and over the window otherwise. While it waits, the call's time limit stands still.
 
-`login` answers `false` when the person or the service says no: the person turns the card down, the service refuses the sign-in, or the browser has not come back ten minutes after **Sign in**. It rejects with the reason when the sign-in cannot start: the request breaks a rule below, a host is not in your `network`, or the service does not answer or does not publish what the sign-in needs.
+`login` answers `false` when the person or the service says no: the person turns the card down, the service refuses the sign-in, or the browser has not come back ten minutes after **Sign in**. It rejects with the reason when the sign-in cannot start: the request breaks a rule below, a host is not in your `network`, or the service does not answer a request within 30 seconds or does not publish what the sign-in needs.
 
 Only one sign-in to an issuer runs at a time: a second `login` for the same issuer waits for the first, then answers `true` at once when the first one's token covers it, or shows its own card.
 
@@ -96,10 +96,12 @@ await ctx.oauth.login({
 });
 ```
 
-The card shows the address and the code. The person enters the code there, on this computer or on another device, and `login` answers `true` once the service confirms it; the card closes on its own. **Not now** on the card stops the sign-in, and `login` answers `false`.
+The card shows the address and the code. The person enters the code there, on this computer or on another device, and `login` answers `true` once the service confirms it; the card closes on its own. The card stays open as long as the code is valid, which the service sets with the code. **Not now** on the card, or a code that expires first, stops the sign-in, and `login` answers `false`.
 
 ## Sign out
 
-`ctx.oauth.logout(issuer)` forgets the tokens for that issuer. The person can do the same on your app's settings page, where **Sign-ins** lists every service your app is signed in to, with a **Log out** for each. Hearthscale forgets the tokens and does not tell the service; point the person to the service's own account page if they want to end the grant there too.
+`ctx.oauth.logout(issuer)` signs your app out of that issuer. The person can do the same on your app's settings page, where **Sign-ins** lists every service your app is signed in to, with a **Log out** for each.
+
+Hearthscale forgets the tokens, whatever the service answers. When the issuer's metadata names a revocation endpoint (RFC 7009), as Google's does, Hearthscale also asks the service there to end the access: it sends the refresh token, or the access token when there is none, with your client's id and secret as the token request sends them. The revocation endpoint's host must be in your `network`. `logout` answers `null` when the service confirmed it or names no revocation endpoint. It answers the reason in words when the service did not confirm it, because the service may then still hold the access; show those words to the person, who can end the access on the service's own account page. A service that publishes no metadata, where you name the endpoints yourself, is not told.
 
 When the person removes your app, its tokens stay with its data, in case they install it again, until they delete what it left behind.

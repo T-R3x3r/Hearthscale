@@ -185,7 +185,11 @@ export interface AppContext {
      *  null when the app must sign in again. A token the service revoked
      *  early still comes back: after a 401, `logout` and `login` again. */
     token(issuer: string): Promise<string | null>;
-    logout(issuer: string): Promise<void>;
+    /** Forgets the tokens for the issuer, revoked at the service where
+     *  its metadata names a revocation endpoint. Null, or the words when
+     *  the service did not confirm the revocation and may still hold the
+     *  access. */
+    logout(issuer: string): Promise<string | null>;
   };
   events: {
     emit(event: AppEvent): Promise<void>;

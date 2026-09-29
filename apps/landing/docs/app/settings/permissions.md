@@ -90,7 +90,7 @@ Access to files and folders, to the tools of a connector or another app, and to 
 
 ### Sign-ins {#sign-ins}
 
-An app that works with an online account of yours, such as a calendar, asks you to sign in to that service. The card names the service and what the app asks for there, at every permission level. **Sign in** opens your browser at the service; for some services the card shows a code to enter at the service's address instead. The app's settings page lists the services it is signed in to under **Sign-ins**, and **Log out** makes Hearthscale forget the app's access there. To end the access at the service too, use that service's own account settings.
+An app that works with an online account of yours, such as a calendar, asks you to sign in to that service. The card names the service and what the app asks for there, at every permission level. **Sign in** opens your browser at the service; for some services the card shows a code to enter at the service's address instead, and stays open as long as that code is valid. The app's settings page lists the services it is signed in to under **Sign-ins**. **Log out** asks the service to end the app's access, when the service offers that, and Hearthscale forgets the access either way. If the service does not confirm it, the page says so: the service may then still hold the access, and you end it in that service's own account settings. A service that offers no such step is not told; end the access there in the same way.
 
 ## Check the fence {#sandbox}
 

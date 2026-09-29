@@ -118,6 +118,18 @@ export class HostSupervisor {
     return [...mounts, ...seen.values()];
   }
 
+  /** The hosts an app reaches now: the ones its manifest names and the
+   *  ones the person granted it. */
+  networkOf(app: string): string[] {
+    return [
+      ...(this.options.catalogue.manifest(app)?.environment?.network ?? []),
+      ...this.options.grants
+        .forPrincipal({ kind: 'app', id: app })
+        .filter((g) => g.right === 'net.host')
+        .map((g) => g.subject),
+    ];
+  }
+
   /** The environment of an app, started and activated on first need. */
   private ensure(app: string): Promise<Running> {
     const held = this.running.get(app);
