@@ -18,7 +18,7 @@ The manifest says what the agent needs of a model, not which model to use:
 
 The person can pick a model for one conversation in the header's model picker, or for the app on its settings page. When neither is set, the conversation runs on the default model the person set for the kind under **Settings → Providers**. With no default either, Hearthscale takes a model the app recommends that meets the requirement, else the first model on the computer that does, and the picker shows **Automatic** with its name. `recommend` names models the app is known to run well on, as a catalogue spells them; a name that matches nothing costs nothing.
 
-With `vision: true`, people can send the agent pictures; a model that cannot read them receives a description instead. Without it, the app's conversations take no pictures.
+`vision: true` says the agent works with pictures, and the enable card tells the person so. People can send pictures in every conversation either way; a model that cannot read them gets a description from this computer's picture model instead, when there is one.
 
 `sampling` sets `temperature`, `topP` and `maxTokens`; `reasoning` asks a model that can think to think `none`, `auto` or `high`.
 
