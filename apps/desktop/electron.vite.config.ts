@@ -29,9 +29,6 @@ function inlinePerPreload(): Plugin {
  * koffi carry binaries the bundler cannot inline. The preloads are
  * CommonJS: the realm's and the view host's run under the Chromium
  * sandbox, which loads no ES module preload.
- *
- * The renderer's dep-optimizer cache lives outside the repo: Dropbox holds
- * file locks that make vite's cache-directory renames fail with EBUSY.
  */
 export default defineConfig({
   main: {
@@ -55,7 +52,6 @@ export default defineConfig({
     },
   },
   renderer: {
-    cacheDir: join(process.env.LOCALAPPDATA ?? '.', 'hearthscale-vite'),
     plugins: [react()],
   },
 });

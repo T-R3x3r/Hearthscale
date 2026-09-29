@@ -31,7 +31,7 @@ pnpm typecheck · pnpm lint · pnpm build · pnpm format
 pnpm --filter @hearthscale/desktop dev
 
 cd apps/inference
-CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-target" cargo check --workspace
+cargo check --workspace
 ```
 
 Personal use is free; the Supporter plan and the organisation licence are

@@ -4,8 +4,8 @@
 //
 //   node tools/release/stage-resources.mjs
 //
-// The programs are copied out of the Cargo target directory, which the
-// house rule keeps outside the checkout, so no `extraResources` entry can
+// The programs are copied out of the Cargo target directory, which a
+// release job sets outside the checkout, so no `extraResources` entry can
 // name a fixed source for them.
 import { copyFileSync, cpSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,9 +15,7 @@ import { stageCatalog } from './catalog.mjs';
 const EXE = process.platform === 'win32' ? '.exe' : '';
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const resources = join(repo, 'apps', 'desktop', 'resources');
-const target =
-  process.env.CARGO_TARGET_DIR ??
-  join(process.env.LOCALAPPDATA ?? process.env.HOME, 'hearthscale-target');
+const target = process.env.CARGO_TARGET_DIR ?? join(repo, 'apps', 'inference', 'target');
 const release = join(target, 'release');
 
 /** The Server program, under the name this platform's install layout gives

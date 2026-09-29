@@ -198,16 +198,13 @@ pnpm --filter hearthp cli serve             # the platform daemon in a terminal
 pnpm --filter hearthp cli logs              # the `hearthscale` CLI; `logs` follows the daemon's log
 ```
 
-For the Rust side, **always redirect the Cargo target directory** — the repo
-lives in Dropbox, and Dropbox's file locks break builds in place:
+For the Rust side, each Cargo workspace builds into its own `target/`, where
+the release scripts look for its programs:
 
 ```
-cd apps/inference
-CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-target" cargo check --workspace
-cd apps/installer
-CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-installer-target" cargo check
-cd apps/srt-win
-CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-srtwin-target" cargo build --release
+cd apps/inference && cargo check --workspace
+cd apps/installer && cargo check
+cd apps/srt-win && cargo build --release
 ```
 
 On Windows the fence needs the sandbox helper: build it before
@@ -226,8 +223,7 @@ page from Vite so edits hot-reload. `pnpm --filter @hearthscale/installer-ui dev
 first, then in `apps/installer`:
 
 ```
-TAURI_CONFIG='{"build":{"devUrl":"http://localhost:5173"}}' \
-CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-installer-target" cargo run --features preview
+TAURI_CONFIG='{"build":{"devUrl":"http://localhost:5173"}}' cargo run --features preview
 ```
 
 ## Conventions

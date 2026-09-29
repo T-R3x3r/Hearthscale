@@ -11,21 +11,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
-// Both build trees stay outside the checkout, because Dropbox holds file
-// locks there that break a rebuild in place.
-const target =
-  process.env.CARGO_TARGET_DIR ??
-  join(process.env.LOCALAPPDATA ?? process.env.HOME, 'hearthscale-target');
-const output = join(process.env.LOCALAPPDATA ?? process.env.HOME, 'hearthscale-package');
+const output = join(repo, 'build-output');
 
 function run(command, args, cwd) {
   console.log(`\n> ${command} ${args.join(' ')}`);
-  execFileSync(command, args, {
-    cwd: cwd ?? repo,
-    stdio: 'inherit',
-    shell: true,
-    env: { ...process.env, CARGO_TARGET_DIR: target },
-  });
+  execFileSync(command, args, { cwd: cwd ?? repo, stdio: 'inherit', shell: true });
 }
 
 run('node', ['tools/release/stamp-version.mjs']);

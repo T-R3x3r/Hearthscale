@@ -14,7 +14,7 @@ is built first:
 ```
 pnpm install
 cd apps/srt-win
-CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-srtwin-target" cargo build --release
+cargo build --release
 cd ../..
 pnpm --filter hearthp build
 pnpm --filter @hearthscale/desktop build

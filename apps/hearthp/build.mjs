@@ -67,7 +67,7 @@ for (const name of [
 // has a fence that reports the helper missing.
 if (process.platform === 'win32') {
   const target =
-    process.env.CARGO_TARGET_DIR ?? join(process.env.LOCALAPPDATA, 'hearthscale-srtwin-target');
+    process.env.CARGO_TARGET_DIR ?? fileURLToPath(new URL('../srt-win/target/', import.meta.url));
   const helper = join(target, 'release', 'srt-win.exe');
   if (existsSync(helper)) {
     mkdirSync(`${dist}sandbox`, { recursive: true });

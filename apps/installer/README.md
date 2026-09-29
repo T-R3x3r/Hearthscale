@@ -10,7 +10,6 @@ events carry the Server catalogue's resolved publisher identity; artwork uses
 the shared `ModelAvatar`, never a model-name or architecture guess. These event
 shapes are mirrored in `src/setup.rs` and `ui/src/App.tsx`.
 
-Build the UI before the native executable. This is a separate Cargo workspace:
-set `CARGO_TARGET_DIR` to `$LOCALAPPDATA/hearthscale-installer-target` to keep
-build outputs outside Dropbox. Changes to the offer also need to compile with
+Build the UI before the native executable. This is a separate Cargo workspace
+with its own `target/`. Changes to the offer also need to compile with
 `--features preview`, which supplies the rehearsal data in `src/main.rs`.

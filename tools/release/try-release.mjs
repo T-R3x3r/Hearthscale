@@ -5,7 +5,7 @@
 // runs on the real data root exactly as a released build does.
 //
 //   pnpm --filter @hearthscale/desktop package     the client package and its latest.yml
-//   cargo build --release                          in apps/installer, with CARGO_TARGET_DIR set
+//   cargo build --release                          in apps/installer
 //   node tools/release/try-release.mjs
 //
 // The feed stops when the bootstrapper exits.
@@ -14,10 +14,10 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const local = process.env.LOCALAPPDATA;
-const feedDir = join(local, 'hearthscale-package');
+const repo = fileURLToPath(new URL('../../', import.meta.url));
+const feedDir = join(repo, 'build-output');
 const installer = join(
-  process.env.CARGO_TARGET_DIR ?? join(local, 'hearthscale-installer-target'),
+  process.env.CARGO_TARGET_DIR ?? join(repo, 'apps', 'installer', 'target'),
   'release',
   'hearthscale-installer.exe',
 );

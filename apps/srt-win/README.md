@@ -24,10 +24,8 @@ database per Windows user.
 
 ## Traps
 
-- **Build outside Dropbox.** Set `CARGO_TARGET_DIR` to
-  `$LOCALAPPDATA/hearthscale-srtwin-target`: Dropbox's file locks break a build
-  in place, and `pnpm --filter hearthp build` copies `release/srt-win.exe` from
-  that folder beside the bundle. Build the release helper first.
+- **Build the release helper first.** `pnpm --filter hearthp build` copies
+  `target/release/srt-win.exe` beside the bundle.
 - **The daemon runs a copy.** The account cannot read the user's profile, so
   `hearthp` copies the helper into `%ProgramData%\hearthscale\srt-win.exe`
   whenever the copy there differs from its own build. `exec` share-locks the

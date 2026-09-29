@@ -20,6 +20,7 @@ npm-debug.log*
 # Build output
 dist/
 build/
+build-output/
 *.tsbuildinfo
 
 # Test output

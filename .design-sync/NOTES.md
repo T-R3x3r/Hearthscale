@@ -35,11 +35,9 @@ package implements.
 
 ## Repo-specific gotchas
 
-- **Never build `ds-bundle/` inside the repo.** Dropbox holds file locks and
-  `package-build.mjs` dies with `EBUSY: rmdir 'ds-bundle/components'`. Build to
-  `C:/Users/Bebob/hearthscale-ds-bundle` (outside Dropbox, outside AppData —
-  AppData reads on this machine go through a stale sandbox mirror). Pass that
-  path to both `--out` and `finalize_plan`'s `localDir`.
+- **Build `ds-bundle/` outside the repo**, which does not ignore it, such as
+  to `E:/Coding_Projects/hearthscale-ds-bundle`. Pass that path to both
+  `--out` and `finalize_plan`'s `localDir`.
 - **Component grouping needs `componentSrcMap`.** Groups come from the JSDoc
   `@category` tag, which the converter only reads once a component is matched to
   a source file — and the fuzzy find only matches `<Name>.tsx`. This library

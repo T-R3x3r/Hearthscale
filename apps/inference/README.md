@@ -112,11 +112,11 @@ ownership pipe.
 
 ## Development
 
-A separate Cargo workspace. Keep build output outside Dropbox:
+A separate Cargo workspace, which builds into its own `target/`:
 
 ```
-CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-target" cargo check --workspace
-CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-target" cargo build --release -p hearthscale-server
+cargo check --workspace
+cargo build --release -p hearthscale-server
 node scripts/stage.mjs
 ```
 

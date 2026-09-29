@@ -68,7 +68,7 @@ copies `hearthd` and `Hearthscale Server.exe` out of the Cargo target
 directory and the engine catalogue from `apps/inference/catalog.json`. Only
 the icons, the colourways, the fonts and the notices are committed.
 `package` runs the release job's own step list and writes the installer to
-`%LOCALAPPDATA%\hearthscale-package`.
+`build-output/` at the repository root, as the release job does.
 
 `HEARTHSCALE_DOCS_ORIGIN=http://localhost:4173` makes a development run read Help from a local build of the site (`pnpm --filter @hearthscale/landing build`, then `pnpm --filter @hearthscale/landing preview`); a packaged build always reads https://hearthscale.com.
 
