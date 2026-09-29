@@ -7,6 +7,7 @@
  */
 import {
   compactedView,
+  type CallLabel,
   type CellOutcome,
   type Content,
   type DecisionBy,
@@ -31,6 +32,8 @@ export interface WorkEntry {
   turn: string;
   /** The tool as the model called it. */
   name: string;
+  /** How an app's or a connector's tool is shown, as the log recorded it. */
+  label?: CallLabel;
   args: Record<string, unknown>;
   /** When the model asked for it, and when its result came. */
   at: string;
@@ -192,12 +195,14 @@ export function workEntriesOf(path: Entry[], all: Entry[], live: WorkLive): Map<
   for (const entry of path) if (entry.type === 'tool.result') results.set(entry.callId, entry);
   const decisions = new Map<string, Extract<Entry, { type: 'consent.decision' }>>();
   const open = new Map<string, string>();
+  const labels = new Map<string, CallLabel>();
   const under = new Map<string, Prepared[]>();
   const background = backgroundOf(all);
   for (const entry of all) {
     if (entry.type === 'consent.decision') decisions.set(entry.callId, entry);
     if (entry.type === 'ask.opened' && entry.ask.callId) open.set(entry.ask.id, entry.ask.callId);
     if (entry.type === 'ask.closed') open.delete(entry.ask);
+    if (entry.type === 'call.prepared' && entry.label) labels.set(entry.callId, entry.label);
     if (entry.type === 'call.prepared' && entry.under !== undefined) {
       under.set(entry.under, [...(under.get(entry.under) ?? []), entry]);
     }
@@ -233,10 +238,12 @@ export function workEntriesOf(path: Entry[], all: Entry[], live: WorkLive): Map<
     const content = result?.content ?? [];
     const child = live.children.get(call.id);
     const progress = live.progress.get(call.id);
+    const label = labels.get(call.id);
     return {
       id: call.id,
       turn,
       name: call.name,
+      ...(label && { label }),
       args: parsed(call.arguments),
       at,
       endedAt: runsOn ? (runsOn.end?.at ?? null) : (result?.at ?? null),

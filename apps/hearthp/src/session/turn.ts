@@ -1309,6 +1309,7 @@ export class TurnRunner {
                   arguments: call.arguments,
                   context,
                   ...(tool?.capability && { pin: tool.capability.pin }),
+                  ...(tool?.label && { label: tool.label }),
                 },
                 { by, origin, fsync: true },
               ),

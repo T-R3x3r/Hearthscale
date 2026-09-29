@@ -1164,6 +1164,16 @@ export interface ReviewRecord {
   authorisedBy: string[];
 }
 
+/** How the transcript shows a call of a tool an app or a connector
+ *  declares, as the tool was when the call was prepared. */
+export interface CallLabel {
+  title: string;
+  icon?: ChatIconRole;
+  /** The app or the connector that declares the tool, and the name the
+   *  person knows it by. */
+  source: { kind: 'app' | 'connector'; id: string; name: string };
+}
+
 /** The envelope every entry shares. Tree entries carry `parent`; the
  *  others are out of the tree and apply to the whole session. */
 export interface EntryBase {
@@ -1247,6 +1257,8 @@ export type Entry = EntryBase &
         arguments: string;
         context: CallContext;
         pin?: string;
+        /** Absent for a core tool, and for a name that named no tool. */
+        label?: CallLabel;
       }
     | {
         type: 'call.dispatched';

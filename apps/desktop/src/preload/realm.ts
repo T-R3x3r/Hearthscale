@@ -265,8 +265,8 @@ contextBridge.exposeInMainWorld('hearthscale', {
       assetUrl,
       assetBlob,
       describe: (session: string, asset: string) => client.assets.describe(asset, session),
-      capabilities: () => client.capabilities.list(appId),
       children: (session: string) => client.sessions.list({ spawnedBy: session }),
+      appName: (app: string) => (app === appId ? info.app.name : null),
       openLink: (url: string): void => {
         ipcRenderer.sendToHost('hs:realm:open-link', url);
       },

@@ -22,13 +22,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { JSONContent } from '@tiptap/core';
-import {
-  isTreeEntry,
-  type CapabilityEntry,
-  type Entry,
-  type Session,
-  type UserPart,
-} from '@hearthscale/contract';
+import { isTreeEntry, type Entry, type Session, type UserPart } from '@hearthscale/contract';
 import { Lightbox, type LightboxItem } from '../Lightbox.js';
 import { AttachGlyph, ChevronDownGlyph, FolderGlyph } from '../shell-icons.js';
 import { ShellConfirm } from '../ShellConfirm.js';
@@ -153,7 +147,6 @@ export function Chat(props: ChatProps) {
   const [outputs, setOutputs] = useState<ReadonlyMap<string, string>>(new Map());
   const [progress, setProgress] = useState<ReadonlyMap<string, number>>(new Map());
   const [children, setChildren] = useState<Session[]>([]);
-  const [catalogue, setCatalogue] = useState<CapabilityEntry[]>([]);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [lightbox, setLightbox] = useState<{ items: LightboxItem[]; start: number } | null>(null);
   const [atEnd, setAtEnd] = useState(true);
@@ -263,21 +256,6 @@ export function Chat(props: ChatProps) {
     restore.current = record && record.scroll !== 'end' ? record.scroll : null;
     void load(sessionId).catch(() => {});
   }, [sessionId, load, resetTurn, records]);
-
-  // The catalogue gives an app's and a connector's tools their words and
-  // marks; it is read once per conversation.
-  useEffect(() => {
-    let current = true;
-    void source.capabilities().then(
-      (entries) => {
-        if (current) setCatalogue(entries);
-      },
-      () => undefined,
-    );
-    return () => {
-      current = false;
-    };
-  }, [source, sessionId]);
 
   useEffect(() => {
     return source.events((event) => {
@@ -433,11 +411,10 @@ export function Chat(props: ChatProps) {
         if (part.kind === 'asset') assetNames.set(part.asset, part.name);
     }
     return {
-      tools: new Map(catalogue.map((t) => [t.name, t])),
       assetNames,
       helpers: new Map(children.map((c) => [c.id, c.title])),
     };
-  }, [catalogue, path, children]);
+  }, [path, children]);
 
   const described = useMemo(() => {
     const out = new Map<string, Described>();

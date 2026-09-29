@@ -1730,9 +1730,9 @@ export function Shell() {
   viewsRef.current = views;
   const source = useMemo<ChatSource>(
     () => ({
-      capabilities: () => client.capabilities.list(chatLive.current.app ?? ''),
       children: (session) => client.sessions.list({ spawnedBy: session }),
       openLink: (url) => chatLive.current.openLink(url),
+      appName: (app) => chatLive.current.apps.find((a) => a.id === app)?.manifest.name ?? null,
       appIcon: async (app) => {
         const record = chatLive.current.apps.find((a) => a.id === app);
         const icon = record?.manifest.icon;

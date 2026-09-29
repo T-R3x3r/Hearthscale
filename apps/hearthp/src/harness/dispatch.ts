@@ -24,6 +24,7 @@ import {
   type Ask,
   type AssetOwner,
   type CallContext,
+  type CallLabel,
   type CapabilityEntry,
   type Content,
   type Origin,
@@ -322,10 +323,20 @@ export class Dispatcher {
   private toolOf(entry: CapabilityEntry): CoreTool | string {
     const { catalogue, hosts, connectors } = this.options;
     const right = entry.id.startsWith('connector:') ? 'connector' : 'capability';
+    const label: CallLabel = {
+      title: entry.title,
+      ...(entry.icon && { icon: entry.icon }),
+      source: {
+        kind: right === 'connector' ? 'connector' : 'app',
+        id: entry.source,
+        name: entry.sourceName,
+      },
+    };
     const common = {
       title: entry.title,
       source: entry.source,
       sourceName: entry.sourceName,
+      label,
       ...(entry.pin && { capability: { right, subject: entry.id, pin: entry.pin } as const }),
     };
     if (right === 'connector') {
@@ -362,7 +373,7 @@ export class Dispatcher {
       .manifest(entry.source)
       ?.tools?.find((t) => `${entry.source}_${t.name}` === entry.name);
     if (!declared) return `refused: ${entry.sourceName} no longer declares ${entry.name}`;
-    const own = appTool(entry.source, declared, hosts);
+    const own = appTool({ id: entry.source, name: entry.sourceName }, declared, hosts);
     return {
       ...own,
       ...common,
@@ -386,13 +397,14 @@ export class Dispatcher {
   }
 
   /** Records a call under another before anything else of it happens; a
-   *  root call of a turn is prepared by its turn. */
+   *  root call of a turn is prepared by its turn. The tool is absent for
+   *  a name that named none. */
   private async prepare(
     invocation: Invocation,
     name: string,
     argumentsText: string,
     context: CallContext,
-    pin?: string,
+    tool?: CoreTool,
   ): Promise<void> {
     const session = invocation.session;
     if (invocation.under === null || !session) return;
@@ -406,7 +418,8 @@ export class Dispatcher {
         name,
         arguments: argumentsText,
         context,
-        ...(pin && { pin }),
+        ...(tool?.capability && { pin: tool.capability.pin }),
+        ...(tool?.label && { label: tool.label }),
       },
       CORE,
       true,
@@ -431,13 +444,7 @@ export class Dispatcher {
     const chain = [...invocation.chain, ...(tool.chain ?? [])];
     const context = contextOf(invocation, chain);
     const scope = this.scopeOf(invocation);
-    await this.prepare(
-      invocation,
-      tool.definition.name,
-      argumentsText,
-      context,
-      tool.capability?.pin,
-    );
+    await this.prepare(invocation, tool.definition.name, argumentsText, context, tool);
     if (invocation.signal.aborted) return this.settle(invocation, skipped());
     if (invocation.depth >= MAX_DEPTH) {
       return this.settle(

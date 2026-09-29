@@ -84,7 +84,7 @@ Each agent block:
 | Field         | Value                                                                                                   |
 | ------------- | ------------------------------------------------------------------------------------------------------- |
 | `name`        | 1 to 64 letters, digits, `_` or `-`. Unique in the app; never a core tool's name.                       |
-| `title`       | The label in the transcript.                                                                            |
+| `title`       | The label in the transcript. A call keeps the title and the icon it ran with.                           |
 | `description` | What the model reads to decide when to call it.                                                         |
 | `input`       | The JSON Schema of its input; every call is checked against it before the body runs.                    |
 | `output`      | The object schema of its structured result; a body that declares it answers one object that matches.    |

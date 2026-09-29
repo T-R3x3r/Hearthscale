@@ -2,16 +2,14 @@
  * The words and marks of the transcript's work: one table of verbs for the
  * platform's own tools, the subject each one names, the program a command
  * runs, and the sentence a finished run of calls folds into. An app's or a
- * connector's tool takes its words from the capability catalogue and its
- * mark from its manifest; nothing here names an app's tools.
+ * connector's tool takes its words and its mark from the label the log
+ * recorded with the call; nothing here names an app's tools.
  */
-import type { CapabilityEntry, ChatIconRole, JobKind } from '@hearthscale/contract';
+import type { ChatIconRole, JobKind } from '@hearthscale/contract';
 import type { WorkEntry, WorkStatus } from './work.js';
 
 /** What words a call needs from outside its own record. */
 export interface WordContext {
-  /** The catalogue the session's app sees, by the names the model calls. */
-  tools: ReadonlyMap<string, CapabilityEntry>;
   /** The names of the files the person attached, by asset id. */
   assetNames: ReadonlyMap<string, string>;
   /** The titles of the conversation's helpers, by session id. */
@@ -74,6 +72,12 @@ const VERBS: Record<string, Verb> = {
     done: 'Looked for a tool',
     action: 'look for a tool',
     role: 'search',
+  },
+  tool_call: {
+    running: 'Calling a tool',
+    done: 'Called a tool',
+    action: 'call a tool',
+    role: 'hammer',
   },
 };
 
@@ -271,7 +275,7 @@ function subjectOf(name: string, args: Record<string, unknown>, ctx: WordContext
 
 /** The words and the mark of one call, at a status. */
 export function workLabel(
-  entry: Pick<WorkEntry, 'name' | 'args' | 'process'>,
+  entry: Pick<WorkEntry, 'name' | 'label' | 'args' | 'process'>,
   status: WorkStatus,
   ctx: WordContext,
 ): { label: string; mark: WorkMark } {
@@ -326,15 +330,15 @@ export function workLabel(
       mark: { role: verb.role },
     };
   }
-  const tool = ctx.tools.get(name);
-  const mark: WorkMark = tool?.icon
-    ? { role: tool.icon }
-    : tool?.id.startsWith('connector:')
+  const { label } = entry;
+  const mark: WorkMark = label?.icon
+    ? { role: label.icon }
+    : label?.source.kind === 'connector'
       ? { role: 'connector' }
-      : tool
-        ? { app: tool.source }
+      : label
+        ? { app: label.source.id }
         : { role: 'hammer' };
-  return { label: tool?.title ?? 'A tool', mark };
+  return { label: label?.title ?? 'A tool', mark };
 }
 
 /** A call's words with how far its job got: "Making an image, 42 %" for
@@ -362,10 +366,12 @@ type Action =
   | 'handoff'
   | 'helper'
   | 'result'
+  | 'question'
+  | 'call'
   | 'source'
   | 'other';
 
-function actionOf(entry: WorkEntry, ctx: WordContext): { action: Action; source?: string } {
+function actionOf(entry: WorkEntry): { action: Action; source?: string } {
   const name = entry.name;
   if (name === 'read') return { action: text(entry.args.root) === MEMORY_ROOT ? 'note' : 'read' };
   if (name === 'write' || name === 'edit') return { action: 'change' };
@@ -379,8 +385,9 @@ function actionOf(entry: WorkEntry, ctx: WordContext): { action: Action; source?
     return { action: 'helper' };
   }
   if (name === 'finish') return { action: 'result' };
-  const tool = ctx.tools.get(name);
-  if (tool) return { action: 'source', source: tool.sourceName };
+  if (name === 'ask') return { action: 'question' };
+  if (name === 'tool_call') return { action: 'call' };
+  if (entry.label) return { action: 'source', source: entry.label.source.name };
   return { action: 'other' };
 }
 
@@ -393,11 +400,11 @@ function joined(parts: string[]): string {
 
 /** The one sentence a finished run of calls folds into: "Read 3 files,
  *  ran 2 commands and changed 1 file", "Used Scratch Echo". */
-export function groupSentence(entries: WorkEntry[], ctx: WordContext): string {
-  const read = entries.filter((e) => actionOf(e, ctx).action === 'read').length;
+export function groupSentence(entries: WorkEntry[]): string {
+  const read = entries.filter((e) => actionOf(e).action === 'read').length;
   // A file counts as changed once a call wrote it; a call that wrote
   // nothing, because it failed, was refused or still runs, only tried.
-  const changes = entries.filter((e) => actionOf(e, ctx).action === 'change');
+  const changes = entries.filter((e) => actionOf(e).action === 'change');
   const changedPaths = new Set(changes.flatMap((e) => e.changedFiles));
   const changed = changedPaths.size;
   const changedNames = new Set([...changedPaths].map(baseName));
@@ -407,23 +414,25 @@ export function groupSentence(entries: WorkEntry[], ctx: WordContext): string {
       .map((e) => baseName(text(e.args.path)))
       .filter((name) => name && !changedNames.has(name)),
   ).size;
-  const commands = entries.filter((e) => actionOf(e, ctx).action === 'command').length;
-  const programs = entries.filter((e) => actionOf(e, ctx).action === 'program').length;
-  const media = entries.filter((e) => actionOf(e, ctx).action === 'media');
-  const notes = entries.filter((e) => actionOf(e, ctx).action === 'note');
-  const searches = entries.filter((e) => actionOf(e, ctx).action === 'search').length;
-  const handoffs = entries.filter((e) => actionOf(e, ctx).action === 'handoff').length;
-  const steered = entries.some((e) => actionOf(e, ctx).action === 'helper');
-  const resulted = entries.some((e) => actionOf(e, ctx).action === 'result');
+  const commands = entries.filter((e) => actionOf(e).action === 'command').length;
+  const programs = entries.filter((e) => actionOf(e).action === 'program').length;
+  const media = entries.filter((e) => actionOf(e).action === 'media');
+  const notes = entries.filter((e) => actionOf(e).action === 'note');
+  const searches = entries.filter((e) => actionOf(e).action === 'search').length;
+  const handoffs = entries.filter((e) => actionOf(e).action === 'handoff').length;
+  const steered = entries.some((e) => actionOf(e).action === 'helper');
+  const resulted = entries.some((e) => actionOf(e).action === 'result');
+  const questions = entries.filter((e) => actionOf(e).action === 'question').length;
+  const bridged = entries.filter((e) => actionOf(e).action === 'call').length;
   const sources = [
     ...new Set(
       entries.flatMap((e) => {
-        const a = actionOf(e, ctx);
+        const a = actionOf(e);
         return a.action === 'source' && a.source ? [a.source] : [];
       }),
     ),
   ];
-  const others = entries.filter((e) => actionOf(e, ctx).action === 'other').length;
+  const others = entries.filter((e) => actionOf(e).action === 'other').length;
   const madeKinds = new Map<Generated, number>();
   for (const e of media) {
     const kind = generatedOf(e.args);
@@ -445,6 +454,8 @@ export function groupSentence(entries: WorkEntry[], ctx: WordContext): string {
     handoffs && `started ${count(handoffs, 'a helper', 'helpers')}`,
     steered && 'worked with helpers',
     resulted && 'finished with a result',
+    questions && `asked you ${count(questions, 'a question', 'questions')}`,
+    bridged && `called ${count(bridged, 'a tool', 'tools')}`,
     sources.length > 0 && `used ${joined(sources)}`,
     others && `used ${count(others, 'a tool', 'tools')}`,
   ].filter((p): p is string => typeof p === 'string' && p.length > 0);

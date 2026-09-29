@@ -6,6 +6,7 @@
  */
 import type {
   CallContext,
+  CallLabel,
   Content,
   PermissionLevel,
   PrincipalRef,
@@ -101,6 +102,9 @@ export interface CoreTool {
    *  connector id, and the name the card shows. */
   source?: string;
   sourceName?: string;
+  /** How the transcript shows a call, for a tool an app or a connector
+   *  declares. */
+  label?: CallLabel;
   /** The durable allowance an "always" answer mints for a deferred tool,
    *  pinned to the tool as it was described. */
   capability?: { right: 'capability' | 'connector'; subject: string; pin: string };

@@ -6,7 +6,6 @@
  */
 import { createContext, useContext, useMemo } from 'react';
 import type {
-  CapabilityEntry,
   ComposerTarget,
   DescriptionFailure,
   Entry,
@@ -50,9 +49,6 @@ export interface ChatSource {
   assetBlob(asset: string): Promise<Blob>;
   /** The vision model reads a picture of the session again. */
   describe(session: string, asset: string): Promise<void>;
-  /** The capability catalogue the session's app sees: the words and marks
-   *  of the tools its conversations call. */
-  capabilities(): Promise<CapabilityEntry[]>;
   /** The helpers a conversation started. */
   children(session: string): Promise<Session[]>;
   /** A web address an answer links to. */
@@ -61,6 +57,9 @@ export interface ChatSource {
   views?: ViewHost;
   /** An app's own icon, when its manifest names one. */
   appIcon?(app: string): Promise<string | null>;
+  /** The name the person knows an installed app by; null for an app this
+   *  surface does not know. */
+  appName(app: string): string | null;
   /** A file's system icon, by its path or its name. */
   fileIcon?: FileIconSource;
   /** A model's display name, by its card. */
