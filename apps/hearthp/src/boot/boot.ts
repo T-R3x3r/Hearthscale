@@ -243,7 +243,12 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     });
     started.push({ name: 'the model registry', stop: () => models.close() });
     await models.init();
-    const jobs = new Jobs({ models, assets, emit: (event) => bus.emit(event) });
+    const jobs = new Jobs({
+      models,
+      assets,
+      appOf: (session) => store.summary(session)?.app,
+      emit: (event) => bus.emit(event),
+    });
     const account = new AccountClient({ secrets, irohSecret, authority, log });
 
     const roots = new Roots({ dataRoot, grants });
