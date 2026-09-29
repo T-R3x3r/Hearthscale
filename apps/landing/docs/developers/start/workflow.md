@@ -80,6 +80,6 @@ The platform keeps its data in one folder:
 | macOS   | `~/Library/Application Support/Hearthscale/platform` |
 | Linux   | `~/.local/share/hearthscale/platform`                |
 
-Inside it, `apps/<id>` holds installed apps, `skills/` your own skills, and `logs/` one log file a day. `HEARTHSCALE_DATA_ROOT` names another folder for a daemon of your own.
+Inside it, `apps/<id>` holds installed apps, `skills/` your own skills, and `logs/` one log file a day. `HEARTHSCALE_DATA_ROOT` names another folder for a daemon of your own. Set it also in every shell where you run `hearthscale`, which finds the daemon through that folder.
 
 Next: [how apps work](/docs/developers/apps), [the manifest](/docs/developers/apps/manifest), or [the command reference](/docs/developers/reference/cli).
