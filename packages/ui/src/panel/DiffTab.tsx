@@ -5,7 +5,7 @@
  * nothing else.
  */
 import { useEffect, useRef, useState } from 'react';
-import type { VcsRefs, VcsRepo } from '@hearthscale/contract';
+import type { VcsDiff, VcsRefs, VcsRepo } from '@hearthscale/contract';
 import { DiffView, parsePatch } from '../Diff.js';
 import { commentOn, type ReviewComment } from './review.js';
 import { BranchGlyph, ChevronDownGlyph, CloseGlyph, ReloadGlyph } from '../shell-icons.js';
@@ -24,6 +24,13 @@ function scopeLabel(source: DiffSource): string {
   return source.scope === 'branch'
     ? `${SCOPE_LABEL.branch} ${source.base}`
     : SCOPE_LABEL[source.scope];
+}
+
+/** The changed files a patch leaves out, in words. */
+function hiddenWords(count: number): string {
+  return count === 1
+    ? '1 changed file is not shown: it is in a folder that holds credentials or another program’s secrets.'
+    : `${count} changed files are not shown: they are in folders that hold credentials or another program’s secrets.`;
 }
 
 /** A sentence in the middle of the panel: an empty state, or why there is
@@ -74,9 +81,7 @@ export function DiffTab({
 }) {
   const [repos, setRepos] = useState<VcsRepo[]>([]);
   const [repoError, setRepoError] = useState<string | null>(null);
-  const [read, setRead] = useState<
-    { patch: string; truncated: boolean } | { error: string } | null
-  >(null);
+  const [read, setRead] = useState<VcsDiff | { error: string } | null>(null);
   const [refs, setRefs] = useState<VcsRefs | null>(null);
   const [menu, setMenu] = useState<'repo' | 'scope' | null>(null);
   const [asked, setAsked] = useState(0);
@@ -276,7 +281,9 @@ export function DiffTab({
       ) : read === null ? null : 'error' in read ? (
         <DiffNote text={read.error} />
       ) : read.patch.trim() === '' ? (
-        <DiffNote text="Nothing has changed here yet." />
+        <DiffNote
+          text={read.hidden > 0 ? hiddenWords(read.hidden) : 'Nothing has changed here yet.'}
+        />
       ) : (
         <>
           {read.truncated && (
@@ -285,6 +292,7 @@ export function DiffTab({
               {shown === 1 ? 'file' : 'files'}.
             </span>
           )}
+          {read.hidden > 0 && <span className="hs-panel-warning">{hiddenWords(read.hidden)}</span>}
           <DiffView
             patch={read.patch}
             loadFile={loadFile}

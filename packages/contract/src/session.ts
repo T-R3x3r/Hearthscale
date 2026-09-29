@@ -960,6 +960,10 @@ export interface VcsDiff {
   patch: string;
   /** The cap cut the patch; what came back is whole files up to the cut. */
   truncated: boolean;
+  /** How many changed files the patch leaves out because they lie in the
+   *  deny-read set: folders that hold credentials or another program's
+   *  secrets. None at Bypass all permissions. */
+  hidden: number;
 }
 
 /** `GET /vcs/file`: one file whole, as a scope's new side holds it, which

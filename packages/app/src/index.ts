@@ -12,14 +12,18 @@ import type {
   AppNotice,
   AppQuestion,
   CallContext,
+  ChatContentPart,
+  ChatMessage,
   CompletionDelta,
   CompletionRequest,
+  CompletionStop,
   Content,
   EffectiveModel,
   FetchAnswer,
   FetchParams,
   Job,
   JobInput,
+  JobInputs,
   JobKind,
   ModelKind,
   ModelListing,
@@ -35,17 +39,27 @@ import type {
   RealmChatOptions,
   RealmClient as Client,
   RealmSlot,
+  Sampling,
   Session,
+  SessionCell,
   SessionCreate,
   SessionListing,
+  SessionProcess,
+  SessionRoot,
+  SessionStatus,
   SlotRenderer as Renderer,
+  StopReason,
+  Structured,
   SurfaceAnswer,
   SurfaceOp,
-  Structured,
+  SurfaceResult,
   TerminalFrame,
   TerminalSnapshot,
   ToolAnswer,
+  ToolCall,
+  ToolDefinition,
   TurnOutcome,
+  Usage,
 } from '@hearthscale/contract';
 
 export type {
@@ -55,14 +69,18 @@ export type {
   AppNotice,
   AppQuestion,
   CallContext,
+  ChatContentPart,
+  ChatMessage,
   CompletionDelta,
   CompletionRequest,
+  CompletionStop,
   Content,
   EffectiveModel,
   FetchAnswer,
   FetchParams,
   Job,
   JobInput,
+  JobInputs,
   JobKind,
   ModelKind,
   ModelListing,
@@ -77,16 +95,26 @@ export type {
   RealmChat,
   RealmChatOptions,
   RealmSlot,
+  Sampling,
   Session,
+  SessionCell,
   SessionCreate,
   SessionListing,
+  SessionProcess,
+  SessionRoot,
+  SessionStatus,
+  StopReason,
   Structured,
   SurfaceAnswer,
   SurfaceOp,
+  SurfaceResult,
   TerminalFrame,
   TerminalSnapshot,
   ToolAnswer,
+  ToolCall,
+  ToolDefinition,
   TurnOutcome,
+  Usage,
 };
 
 /** What `ui.js`'s default export is called with, drawing into DOM elements. */
@@ -128,8 +156,9 @@ export interface AppContext {
   roots?: {
     list(): Promise<Mount[]>;
     /** Raises the folder card; the person's pick becomes a mount, which
-     *  the call answers. The host restarts with it once its calls in
-     *  flight have ended, so the mount works from the next call. */
+     *  the request answers. The host restarts with it once its calls and
+     *  folder requests in flight have ended, so the mount works from the
+     *  next call; asked outside any call, the answer comes first. */
     request(purpose: string, shape: 'folder' | 'file'): Promise<Mount | null>;
   };
   fs?: {

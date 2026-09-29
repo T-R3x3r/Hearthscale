@@ -179,7 +179,7 @@ async function exclusionsOf(
 /** One scope's patch, without anything inside `hidden`; `paths` are
  *  literal, so no glob or pathspec magic reaches past that. `truncated`
  *  says the cap cut the patch, and what comes back is then whole files up
- *  to the cut. */
+ *  to the cut; `hidden` counts the changed files the patch leaves out. */
 export async function diffOf(
   query: VcsDiffQuery,
   hidden: string[],
@@ -193,13 +193,30 @@ export async function diffOf(
         : [];
   const paths = (query.paths ?? []).map((path) => `:(literal)${path}`);
   const exclusions = await exclusionsOf(query.root, hidden, signal);
+  const changed = async (pathspecs: string[]): Promise<number> =>
+    answered(
+      await spawnGit(
+        ['--no-pager', 'diff', '--name-only', '-z', ...scope, '--', ...pathspecs],
+        query.root,
+        signal,
+      ),
+      'read this repository’s changes',
+    )
+      .split('\0')
+      .filter(Boolean).length;
   const outcome = await spawnGit(
     ['--no-pager', 'diff', '--no-color', '--no-ext-diff', ...scope, '--', ...paths, ...exclusions],
     query.root,
     signal,
   );
-  if (outcome.truncated) return { patch: wholePrefix(outcome.stdout), truncated: true };
-  return { patch: answered(outcome, 'read this repository’s changes'), truncated: false };
+  const patch = outcome.truncated
+    ? wholePrefix(outcome.stdout)
+    : answered(outcome, 'read this repository’s changes');
+  const left =
+    exclusions.length === 0
+      ? 0
+      : (await changed(paths)) - (await changed([...paths, ...exclusions]));
+  return { patch, truncated: outcome.truncated, hidden: left };
 }
 
 const TOO_LARGE = 'This file is too large to show whole.';

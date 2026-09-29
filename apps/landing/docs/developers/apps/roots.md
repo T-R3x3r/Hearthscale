@@ -3,7 +3,7 @@ title: Roots
 description: The folders an agent works in, and the mounts a backend reaches.
 ---
 
-Everything on disk an app touches is inside a root: a folder the platform names for it, or one the person granted. Paths outside are refused.
+An app works on disk inside its roots: the folders the platform names for it, and the folders and files the person granted. An agent's file tools reach a path outside them only as the permission level decides, and a backend never leaves its mounts.
 
 ## The well-known roots
 
@@ -13,14 +13,14 @@ An agent names its roots in the manifest:
 "agent": { "roots": ["home", "workspace", "memory"] }
 ```
 
-| Root        | What it is                                                                                                  |
-| ----------- | ----------------------------------------------------------------------------------------------------------- |
-| `home`      | The person's home folder, read-only for the file tools; a write asks. Commands on Windows do not reach it.  |
-| `workspace` | The app's own workspace under the person's Hearthscale folder, read-write. Projects are folders inside it.  |
-| `memory`    | In a project, the project's notes, kept with the `memory` tool; outside one, the person's notes, read only. |
-| `project`   | The conversation's project folder, when the conversation is in a project; an agent gets it on its own.      |
+| Root        | What it is                                                                                                                                   |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `home`      | The person's home folder, read-only for the file tools; a write goes by the permission level, as below. Commands on Windows do not reach it. |
+| `workspace` | The app's own workspace, `workspace/<app id>` in Hearthscale's data root, read-write. Projects are folders inside it.                        |
+| `memory`    | In a project, the project's notes, kept with the `memory` tool; outside one, the person's notes, read only.                                  |
+| `project`   | The conversation's project folder, when the conversation is in a project; an agent gets it on its own.                                       |
 
-The core file tools, `read`, `write`, `edit`, `find` and `grep`, work inside these roots and inside the folders and files the person attached to the conversation. `bash` runs in the conversation's working folder. Under Supervised, a write outside the workspace asks; under Auto, a path outside the granted folders is reviewed and refused when the review fails.
+The core file tools, `read`, `write`, `edit`, `find` and `grep`, work inside these roots and inside the folders and files the person attached to the conversation. `bash` runs in the conversation's working folder. A read inside a root runs without asking, and so does a write inside a root the agent may write. A path outside every root, and a write into a read-only root such as `home`, go by the permission level: Supervised asks, Auto sends it to the review and refuses what fails it, and Full access allows it.
 
 In a project, an agent that names `memory` also gets the `memory` tool, the one way to keep or forget a note: it writes each note as a file with its front matter and a line in the folder's `index.md`, which the agent reads at the start of every conversation. The file tools read the notes and never write them. Outside a project, the root holds the notes the person keeps for the app, read only, when the person gave them to it in **Settings → Memory**. See [Compose the agent](/docs/developers/apps/agent#memory).
 
@@ -39,7 +39,7 @@ for (const mount of ctx.mounts) {
 }
 ```
 
-A path is `{ root: handle, path }`, forward slashes, never leaving the mount. `ctx.fs.read` answers text, with `offset` and `limit` for a slice; `write` and `edit` need a read-write mount.
+A path is `{ root: handle, path }`, forward slashes, never leaving the mount. `ctx.fs.read` answers the text of the file's first 256 KiB; for a slice, `offset` is the line to start at, counted from 1, and `limit` the number of lines. A file that holds a NUL byte is refused as binary. `write` and `edit` need a read-write mount.
 
 | Mount          | What it is                                                                                                                                                                                                    |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -56,7 +56,7 @@ A backend that needs a folder of the person's asks for one:
 const mount = await ctx.roots.request('The photos to sort', 'folder');
 ```
 
-The person sees a card with **Choose a folder**, or **Choose a file** when you pass `'file'`, picks one, and the pick becomes a grant, the grant a mount. Asked from a tool body, the card docks on the conversation the call runs in, and the call's time stands still until the person answers. You get a read-write mount when you ask from inside a tool body declared `mutating`, and a read-only mount otherwise. A file's mount holds that one file: name it with `path: ''` or its file name. The call answers the new mount. Your backend restarts with it once its calls in flight have ended, so use the mount from the next call on. `null` means the person refused or closed the card, or the card went unanswered for 10 minutes; a card raised inside a call while no window is open waits until a window opens and the person answers.
+The person sees a card with **Choose a folder**, or **Choose a file** when you pass `'file'`, picks one, and the pick becomes a grant, the grant a mount. Asked from a tool call of a conversation, the card shows in that conversation, and over the window otherwise. Inside a call, the call's time stands still until the person answers. You get a read-write mount when you ask from inside a tool body declared `mutating`, and a read-only mount otherwise. A file's mount holds that one file: name it with `path: ''` or its file name. The request answers the new mount. Asked inside a call, your backend restarts with the mount once its calls and folder requests in flight have ended, so use it from the next call on. Asked outside any call, for example from a timer of your own, the answer reaches your backend first, and the backend then stops and starts again with the mount at its next need, as it does for every changed grant (see [Services](/docs/developers/apps/environment#services)). `null` means the person refused or closed the card, or the card went unanswered for 10 minutes; a card raised inside a tool call of a conversation while no window is open waits until a window opens and the person answers.
 
 ## Ask from the page {#page}
 
@@ -68,7 +68,7 @@ button.onclick = async () => {
 };
 ```
 
-The system's picker opens with your purpose as its title and the access on its button, such as **Let Photo Sorter read and change**. It opens only right after the person's own click or key press in your page: any other call is refused. The pick becomes a grant and a mount, with the `mode` you asked for, `read` or `read-write`. The app needs `roots` in `uses`. As with a backend's request, the backend restarts with the new mount once its calls in flight have ended, and `null` means the person closed the picker.
+The system's picker opens with your purpose as its title and the access on its button, such as **Let Photo Sorter read and change**. It opens only right after the person's own click or key press in your page: any other call is refused. The pick becomes a grant and a mount, with the `mode` you asked for, `read` or `read-write`. The app needs `roots` in `uses`. As with a backend's request, the backend restarts with the new mount once its calls and folder requests in flight have ended, and `null` means the person closed the picker.
 
 ## What the person sees
 

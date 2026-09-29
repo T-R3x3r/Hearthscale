@@ -124,6 +124,6 @@ The realm is locked down:
 - The page connects to nothing but the daemon; a request to a service goes through the backend and its `environment.network`.
 - Images come from the daemon, `data:` or `blob:` addresses, and fonts from the daemon or `data:` addresses.
 - Hearthscale serves only `ui.js`, `ui.css`, `icon.svg`, `icon.png` and files under `assets/`, at `/apps/<id>/ui/<file>`. Bundle everything else into `ui.js`. Another app's icon loads from the same address, with the file name `ctx.apps.list()` answers.
-- Links open in the person's browser through `client.open({ url })`, right after the person's own click or key press, and a conversation through `client.open({ session })`.
+- An `https` link opens in the person's browser through `client.open({ url })`, right after the person's own click or key press; any other address is refused. A conversation of your app opens through `client.open({ session })`.
 
 See [the realm bridge](/docs/developers/reference/bridge) for everything the client offers.

@@ -10,12 +10,13 @@
  * client never spawns `hearthd` itself.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { LOOPBACK_PORT } from '@hearthscale/contract';
 import { inferenceDataRoot } from './data-root.ts';
 import { readInferenceToken } from './inference-token.ts';
 import { LEADS_GROUP, killTree } from './kill-tree.ts';
+import { readSetting, writeSetting } from './setting-file.ts';
 
 const ENGINE_URL = `http://127.0.0.1:${LOOPBACK_PORT}`;
 
@@ -133,19 +134,7 @@ export class ServerApp {
 
   /** Reads the startup preference and sends the first probe. */
   async initialize(): Promise<void> {
-    try {
-      const value: unknown = JSON.parse(await readFile(this.preferencesFile, 'utf8'));
-      if (
-        !value ||
-        typeof value !== 'object' ||
-        !('automatic' in value) ||
-        typeof value.automatic !== 'boolean'
-      )
-        throw new Error('Server startup preferences are invalid.');
-      this.automatic = value.automatic;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    }
+    this.automatic = (await readSetting(this.preferencesFile, 'automatic')) ?? true;
     this.poke();
   }
 
@@ -164,7 +153,7 @@ export class ServerApp {
 
   async setAutomatic(on: boolean): Promise<boolean> {
     if (typeof on !== 'boolean') throw new Error('Automatic startup must be a boolean.');
-    await writeFile(this.preferencesFile, `${JSON.stringify({ automatic: on }, null, 2)}\n`);
+    await writeSetting(this.preferencesFile, 'automatic', on);
     this.automatic = on;
     if (this.child?.stdin?.writable) {
       // The owned Server starts its engine when told to start on its own.

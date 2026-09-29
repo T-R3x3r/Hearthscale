@@ -57,10 +57,11 @@ Rules:
 
 - The contract is **versioned** (`CONTRACT_VERSION`) and changes **loudly**:
   a peer on another major is told so, never left to fail as if it had never
-  connected. Never add a required field to an existing message — add a new
-  message or an optional field. A required field added to a hello message
-  makes every device on the previous build report as never connected,
-  recoverable only by reinstall.
+  connected. From the public launch on, required fields are never added to
+  existing messages; before it, both sides change in the same commit and
+  the major stays. A required field added to a hello message makes every
+  device on the previous build report as never connected, recoverable only
+  by reinstall.
 - The Rust types in `apps/inference/hearthd/src/contract.rs` mirror the
   inference half of this package by hand: `control.ts` and the constants of
   `index.ts`. The model settings, the plans, the runtime spec and the render

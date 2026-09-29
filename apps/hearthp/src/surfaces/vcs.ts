@@ -3,7 +3,8 @@
  * a folder, the branches a comparison may use, one scope's patch, and one
  * file whole as the scope's new side holds it.
  * A read's path follows `panelPath`, and so does every path inside the
- * repository a read names; a patch leaves out what the deny-read set holds.
+ * repository a read names; a patch leaves out what the deny-read set holds
+ * and says how many changed files that is.
  */
 import { relative, resolve, sep } from 'node:path';
 import { Hono } from 'hono';

@@ -349,39 +349,43 @@ export function channelHandlers(deps: ChannelDeps) {
       },
 
       // The card offers the pick; what the person picks becomes a grant,
-      // and the grant becomes a mount at the restart that follows. A
-      // request from inside a tool body declared mutating asks to write
-      // what is picked; any other asks to read it.
+      // and the grant becomes a mount at the restart that follows the call,
+      // or the answer of a request made outside any call. A request from
+      // inside a tool body declared mutating asks to write what is picked;
+      // any other asks to read it.
       'roots.request': async (p, call) => {
         needs('roots');
         const shape = p.shape;
         if (shape !== 'folder' && shape !== 'file')
           throw new Error('"shape" is "folder" or "file"');
-        const resolution = await askFor(call, {
-          kind: 'root',
-          facts: { purpose: str(p.purpose, 'purpose'), shape },
-          options: [
+        const request = async () => {
+          const resolution = await askFor(call, {
+            kind: 'root',
+            facts: { purpose: str(p.purpose, 'purpose'), shape },
+            options: [
+              {
+                id: 'pick',
+                label: shape === 'file' ? 'Choose a file' : 'Choose a folder',
+                pick: shape,
+              },
+            ],
+          });
+          const path = resolution.path;
+          if (!resolution.allow || !path) return null;
+          const right = call?.flags?.mutating ? 'fs.write' : 'fs.read';
+          await deps.asks.mint(
             {
-              id: 'pick',
-              label: shape === 'file' ? 'Choose a file' : 'Choose a folder',
-              pick: shape,
+              principal,
+              right,
+              subject: path,
+              label: `${manifest.name} may ${right === 'fs.write' ? 'read and write' : 'read'} ${path}`,
+              createdAt: new Date().toISOString(),
             },
-          ],
-        });
-        const path = resolution.path;
-        if (!resolution.allow || !path) return null;
-        const right = call?.flags?.mutating ? 'fs.write' : 'fs.read';
-        await deps.asks.mint(
-          {
-            principal,
-            right,
-            subject: path,
-            label: `${manifest.name} may ${right === 'fs.write' ? 'read and write' : 'read'} ${path}`,
-            createdAt: new Date().toISOString(),
-          },
-          resolution.answeredBy ?? principal,
-        );
-        return deps.hosts.mountsOf(app).find((m) => samePath(m.path, path)) ?? null;
+            resolution.answeredBy ?? principal,
+          );
+          return deps.hosts.mountsOf(app).find((m) => samePath(m.path, path)) ?? null;
+        };
+        return call ? request() : deps.hosts.answering(running, request);
       },
 
       'fs.read': async (p) => {
