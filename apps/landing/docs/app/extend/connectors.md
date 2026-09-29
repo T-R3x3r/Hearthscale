@@ -28,7 +28,7 @@ An app finds a connector's tools by searching for them in a conversation, and an
 
 ## Sign in {#sign-in}
 
-An `https://` connector that needs a sign-in shows **Sign in** on its page. The page opens your browser; the sign-in comes back to Hearthscale on this computer, and the token stays in the keychain. Some servers give a code instead: the card shows it and the address to enter it at, for as long as the server keeps the code valid, and closes on its own once you have signed in there. **Not now** on that card stops the sign-in. **Log out** asks the server to end the access, when its sign-in service offers that, and forgets the token either way; if the server does not confirm it, the page says so. On a computer with no window, `hearthscale connector login <id>` does the same from a terminal.
+A connector at a server address that needs a sign-in shows **Sign in** on its page. The page opens your browser; the sign-in comes back to Hearthscale on this computer, and the token stays in the keychain. A connector on this computer or your local network signs in there as well; the sign-in of a connector anywhere else never reaches this computer or your local network, and it goes over https only. Some servers give a code instead: the card shows it and the address to enter it at, for as long as the server keeps the code valid, and closes on its own once you have signed in there. **Not now** on that card stops the sign-in. **Log out** asks the server to end the access, when its sign-in service offers that, and forgets the token either way; if the server does not confirm it, the page says so. On a computer with no window, `hearthscale connector login <id>` does the same from a terminal.
 
 ## Plugins {#plugins}
 
@@ -36,6 +36,6 @@ A plugin is an app from the Marketplace that offers tools, views, panels or skil
 
 ## Disconnect or remove
 
-**Disconnect** stops a connector, and **Connect** starts it again. **Reconnect** retries a connection that failed or is unavailable. **Remove** deletes its configuration, its folder and its secrets. To take access away from one app, switch the app off on the connector's page.
+**Disconnect** stops a connector, and **Connect** starts it again. **Reconnect** retries a connection that failed or is unavailable. **Remove** signs it out as **Log out** does, then deletes its configuration, its folder and its secrets. To take access away from one app, switch the app off on the connector's page.
 
 Building a connector? Start with the [developer documentation](/docs/developers/extensions/connectors).

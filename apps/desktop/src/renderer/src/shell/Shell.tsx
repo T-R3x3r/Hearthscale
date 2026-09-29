@@ -286,14 +286,27 @@ export function Shell() {
   loadsRef.current = loads;
   const [levels, setLevels] = useState<LevelState | null>(null);
   /** The words of a level change a composer asked for and the platform
-   *  refused, for the app it named, until the next pick. */
-  const [levelRefused, setLevelRefused] = useState<{ app: string; words: string } | null>(null);
+   *  refused, with the app, the conversation it was asked in and the
+   *  app's level in force then; they stand until the next pick or until
+   *  that level moves. */
+  const [levelRefused, setLevelRefused] = useState<{
+    app: string;
+    session: string | null;
+    from: PermissionLevel | null;
+    words: string;
+  } | null>(null);
   const setAppLevel = (app: string, next: PermissionLevel | null) => {
     setLevelRefused(null);
+    const session = selSession;
+    const from = levels && (levels.apps[app] ?? levels.global);
     void client.levels
       .set(app, next)
-      .catch((e: unknown) => setLevelRefused({ app, words: problemWords(e) }));
+      .catch((e: unknown) => setLevelRefused({ app, session, from, words: problemWords(e) }));
   };
+  useEffect(() => {
+    if (!levels) return;
+    setLevelRefused((r) => (r && (levels.apps[r.app] ?? levels.global) !== r.from ? null : r));
+  }, [levels]);
   const [asks, setAsks] = useState<Ask[]>([]);
   /** The app sign-ins whose browser half this window runs. */
   const signingIn = useRef(new Set<string>());
@@ -561,7 +574,6 @@ export function Shell() {
           case 'provider.changed':
             void refreshModels();
             void refreshSessions().catch(() => {});
-            void refreshLevels();
             break;
           case 'level.changed':
             void refreshLevels();
@@ -1025,6 +1037,10 @@ export function Shell() {
     />
   );
 
+  /** A refused level change, shown only in the conversation it was
+   *  asked in. */
+  const shownRefused = levelRefused?.session === selSession ? levelRefused : null;
+
   // A realm guest keeps its chat's records in this window and shows its
   // app's level, which only the window's menu changes.
   const realmRecordsOf = useRef(new Map<string, RealmRecords>());
@@ -1039,7 +1055,7 @@ export function Shell() {
       level: levels && {
         inForce: levels.apps[app] ?? levels.global,
         ...(levels.autoUnavailable && { autoUnavailable: levels.autoUnavailable }),
-        ...(levelRefused?.app === app && { refused: levelRefused.words }),
+        ...(shownRefused?.app === app && { refused: shownRefused.words }),
       },
       onLevel: (next: Exclude<PermissionLevel, 'bypass'>) => setAppLevel(app, next),
     };
@@ -1151,7 +1167,7 @@ export function Shell() {
     [
       selAppId,
       levels,
-      levelRefused,
+      shownRefused,
       prefs.scheme,
       prefs.light,
       prefs.dark,
@@ -2232,8 +2248,8 @@ export function Shell() {
                                   onChange={(next) => setAppLevel(selApp.id, next)}
                                 />
                               ),
-                              ...(levelRefused?.app === selApp.id && {
-                                levelRefused: levelRefused.words,
+                              ...(shownRefused?.app === selApp.id && {
+                                levelRefused: shownRefused.words,
                               }),
                             })}
                         />

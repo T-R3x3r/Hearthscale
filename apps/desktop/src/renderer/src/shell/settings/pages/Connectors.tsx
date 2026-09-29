@@ -6,7 +6,7 @@
  * the caller's, so the breadcrumb can name it.
  */
 import { useCallback, useEffect, useState } from 'react';
-import type { AppRecord, ConnectorInfo, ConnectorState } from '@hearthscale/contract';
+import type { AppRecord, Ask, ConnectorInfo, ConnectorState } from '@hearthscale/contract';
 import {
   Button,
   FactRow,
@@ -88,7 +88,10 @@ export function ConnectorsPage({
   const [connectors, setConnectors] = useState<ConnectorInfo[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [device, setDevice] = useState<{ userCode: string; verificationUri: string } | null>(null);
+  /** The open cards: a connector's page repeats the code its sign-in
+   *  card shows, with a button that opens the address, while that card
+   *  is open. */
+  const [asks, setAsks] = useState<Ask[]>([]);
   const [draft, setDraft] = useState(EMPTY);
   const [removing, setRemoving] = useState(false);
 
@@ -100,12 +103,14 @@ export function ConnectorsPage({
   }, []);
   useEffect(load, [load]);
   usePlatformEvent(['connector.changed'], load);
-  useEffect(() => setDevice(null), [openId]);
-  const openState = connectors?.find((x) => x.config.id === openId)?.state;
-  // A connector that signed in has spent its code.
-  useEffect(() => {
-    if (openState === 'connected') setDevice(null);
-  }, [openState]);
+  const loadAsks = useCallback(() => {
+    void client.asks
+      .list()
+      .then(setAsks)
+      .catch(() => {});
+  }, []);
+  useEffect(loadAsks, [loadAsks]);
+  usePlatformEvent(['ask.changed'], loadAsks);
 
   const act = async (key: string, work: () => Promise<unknown>) => {
     setBusy(key);
@@ -125,10 +130,7 @@ export function ConnectorsPage({
     act('login', () =>
       browserSignIn(async (redirectUri) => {
         const started = await client.connectors.login(id, redirectUri);
-        if (started.kind === 'device') {
-          setDevice({ userCode: started.userCode, verificationUri: started.verificationUri });
-          return null;
-        }
+        if (started.kind === 'device') return null;
         return {
           address: started.authorizationUrl,
           finish: (callback) => client.connectors.finishLogin(started.loginId, callback),
@@ -174,6 +176,11 @@ export function ConnectorsPage({
     const accepted = c.tools.filter((t) => t.pinned);
     const pending = c.tools.filter((t) => !t.pinned && !t.off);
     const used = usedBy(c, apps);
+    const card = asks.find((a) => a.kind === 'connector.login' && a.facts.connector === id)?.facts;
+    const device =
+      card?.userCode && card.verificationUri
+        ? { userCode: card.userCode, verificationUri: card.verificationUri }
+        : null;
     return (
       <>
         <SettingsHeader
@@ -346,13 +353,14 @@ export function ConnectorsPage({
         {removing && (
           <ShellConfirm
             title={`Remove ${c.config.name}?`}
-            body="Its tools leave every app it is attached to, and the secrets it keeps in this computer's keychain are deleted."
+            body="Its tools leave every app it is attached to, it is signed out, and the secrets it keeps in this computer's keychain are deleted."
             action="Remove"
             onConfirm={() => {
               setRemoving(false);
               void act('remove', async () => {
-                await client.connectors.remove(id);
+                const unrevoked = await client.connectors.remove(id);
                 onOpen(null);
+                setNotice(unrevoked);
               });
             }}
             onCancel={() => setRemoving(false)}

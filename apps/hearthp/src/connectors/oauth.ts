@@ -16,13 +16,8 @@
 import { randomUUID } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
-import { Agent } from 'undici';
-import {
-  isLoopbackUrl,
-  type ConnectorConfig,
-  type ConnectorLogin,
-  type PrincipalRef,
-} from '@hearthscale/contract';
+import { Agent, fetch, type RequestInit, type Response } from 'undici';
+import type { ConnectorConfig, ConnectorLogin, PrincipalRef } from '@hearthscale/contract';
 import type { KeychainStore } from '../boot/secrets.ts';
 import type { LocalLog } from '../boot/log.ts';
 import type { Asks } from '../consent/asks.ts';
@@ -74,8 +69,9 @@ interface OpenLogin {
   resource: string;
   scope?: string;
   principal: PrincipalRef;
-  /** The connector is on this computer, so its sign-in may reach it. */
-  allowLoopback: boolean;
+  /** The connector is on this computer or the local network, so its
+   *  sign-in may reach addresses there. */
+  local: boolean;
   timer: NodeJS.Timeout;
 }
 
@@ -105,7 +101,7 @@ export class OAuthRelay {
   /** The current access token, refreshed past half-life. `null` means no
    *  login has landed, or the refresh needs the person again. */
   accessToken(config: ConnectorConfig): Promise<string | null> {
-    return this.grants.token(tokenAccount(config.id), via(onThisComputer(config)), (message) =>
+    return this.grants.token(tokenAccount(config.id), viaConnector(config), (message) =>
       this.note(config.id, message),
     );
   }
@@ -125,18 +121,12 @@ export class OAuthRelay {
     );
   }
 
-  /** Stops the connector's device grant and forgets its tokens. */
-  forget(connectorId: string): void {
-    this.stopPoll(connectorId);
-    this.grants.forget(tokenAccount(connectorId));
-  }
-
   /** Stops the connector's device grant and forgets its tokens, revoked
    *  at the server where its issuer names a revocation endpoint; the
    *  answer is the words when the server may still hold the access. */
   logout(config: ConnectorConfig): Promise<string | null> {
     this.stopPoll(config.id);
-    return this.grants.logout(tokenAccount(config.id), via(onThisComputer(config)), config.name);
+    return this.grants.logout(tokenAccount(config.id), viaConnector(config), config.name);
   }
 
   private stopPoll(connectorId: string): void {
@@ -191,9 +181,9 @@ export class OAuthRelay {
     principal: PrincipalRef,
   ): Promise<ConnectorLogin> {
     if (config.transport.kind !== 'http') throw new Error('only an http connector signs in');
-    const allowLoopback = onThisComputer(config);
-    const fetch = via(allowLoopback);
-    const meta = await discover(config.transport.url, allowLoopback);
+    const local = await isLocal(config);
+    const fetch = via(local);
+    const meta = await discover(config.transport.url, local);
     await this.note(
       config.id,
       `discovery for ${config.transport.url}: resource ${meta.resource}, authorization server ${meta.issuer}`,
@@ -251,7 +241,7 @@ export class OAuthRelay {
       resource: meta.resource,
       ...(scope && { scope }),
       principal,
-      allowLoopback,
+      local,
       timer,
     });
     return { kind: 'loopback', loginId, authorizationUrl: url };
@@ -352,7 +342,7 @@ export class OAuthRelay {
     if (!login) throw new Error('no such login');
     clearTimeout(login.timer);
     const code = callbackCode(callback, login);
-    const answer = await tokenRequest(via(login.allowLoopback), login.tokenEndpoint, {
+    const answer = await tokenRequest(via(login.local), login.tokenEndpoint, {
       grant_type: 'authorization_code',
       code,
       redirect_uri: login.redirectUri,
@@ -413,7 +403,7 @@ function parseChallenge(header: string | null): Challenge {
 
 /** The card line a `403 insufficient_scope` earns: the scope the server
  *  asked for is named to the person and never added to a request. */
-export function insufficientScope(response: Response): string | null {
+export function insufficientScope(response: globalThis.Response): string | null {
   if (response.status !== 403) return null;
   const challenge = parseChallenge(response.headers.get('www-authenticate'));
   if (challenge.error !== 'insufficient_scope') return null;
@@ -427,19 +417,19 @@ export function insufficientScope(response: Response): string | null {
  *  document names the resource and its authorization server, and RFC
  *  8414 or OIDC discovery on that server names the endpoints. Every
  *  missing step is a refusal: none of it can be guessed. */
-async function discover(serverUrl: string, allowLoopback: boolean): Promise<Discovery> {
+async function discover(serverUrl: string, local: boolean): Promise<Discovery> {
   const server = new URL(serverUrl);
   const challenge = parseChallenge(
     (
       await withinLimit(serverUrl, (signal) =>
-        safeFetch(serverUrl, allowLoopback, { method: 'GET', signal }),
+        safeFetch(serverUrl, local, { method: 'GET', signal }),
       )
     ).headers.get('www-authenticate'),
   );
   const resourceMetadataUrl =
     challenge.resourceMetadata ??
     `${server.origin}/.well-known/oauth-protected-resource${server.pathname === '/' ? '' : server.pathname}`;
-  const prm = (await jsonAt(via(allowLoopback), resourceMetadataUrl)) as {
+  const prm = (await jsonAt(via(local), resourceMetadataUrl)) as {
     resource?: string;
     authorization_servers?: string[];
   } | null;
@@ -450,10 +440,7 @@ async function discover(serverUrl: string, allowLoopback: boolean): Promise<Disc
   }
   const issuer = prm.authorization_servers?.[0];
   if (!issuer) throw new Error(`${resourceMetadataUrl} names no authorization server`);
-  const issuerUrl = new URL(issuer);
-  const issuerLoopback = allowLoopback && isLoopbackUrl(issuer);
-  if (!issuerLoopback) await checkedAddress(issuerUrl.hostname, false);
-  const m = await issuerMetadata(via(issuerLoopback), issuer);
+  const m = await issuerMetadata(via(local), issuer);
   if (!m?.authorization_endpoint || !m.token_endpoint) {
     throw new Error(`no authorization-server metadata was found for ${issuer}`);
   }
@@ -461,6 +448,16 @@ async function discover(serverUrl: string, allowLoopback: boolean): Promise<Disc
     throw new Error(
       `${issuer} advertises no code_challenge_methods_supported, and every request Hearthscale sends carries PKCE`,
     );
+  }
+  // Every endpoint passes the checks its requests will, before any card.
+  for (const endpoint of [
+    m.authorization_endpoint,
+    m.token_endpoint,
+    m.registration_endpoint,
+    m.device_authorization_endpoint,
+    m.revocation_endpoint,
+  ]) {
+    if (endpoint) await checkedAddress(new URL(endpoint), local);
   }
   return {
     resource: prm.resource,
@@ -478,51 +475,50 @@ async function discover(serverUrl: string, allowLoopback: boolean): Promise<Disc
 }
 
 /** The shared OAuth steps' fetch for a connector: the safe fetch, each
- *  request within a time limit, with the loopback reachable only where
- *  the caller allows it. */
-function via(allowLoopback: boolean): OAuthFetch {
+ *  request within a time limit, with this computer and the local network
+ *  reachable only where the connector is local. */
+function via(local: boolean): OAuthFetch {
   return (url, init) =>
     withinLimit(url, async (signal) => {
-      const res = await safeFetch(url, allowLoopback, { ...init, signal });
+      const res = await safeFetch(url, local, { ...init, signal });
       return { status: res.status, body: await res.text() };
     });
 }
 
-/** Whether the connector's server is on this computer. Only then may its
- *  sign-in reach this computer: a remote connector's metadata cannot steer
- *  a request, the token request included, to this computer or into a
- *  private range. */
-function onThisComputer(config: ConnectorConfig): boolean {
-  return config.transport.kind === 'http' && isLoopbackUrl(config.transport.url);
+/** The fetch of a connector's refresh and revoke, under the reach its
+ *  own address gives when each request is sent. */
+function viaConnector(config: ConnectorConfig): OAuthFetch {
+  return async (url, init) => via(await isLocal(config))(url, init);
 }
 
-/** A fetch that resolves the host itself, refuses private and link-local
- *  ranges at every hop, dials the address it checked, and follows only
- *  https redirects: a 303 turns into a GET without a body as the
- *  standard says, every other redirect keeps the method and the body. */
-export async function safeFetch(
-  url: string,
-  allowLoopback: boolean,
-  init: RequestInit,
-): Promise<Response> {
+/** Whether the connector's server is on this computer or the local
+ *  network. Only then may its sign-in reach addresses there: a remote
+ *  connector's metadata cannot steer a request, the token request
+ *  included, to this computer or into the local network. */
+async function isLocal(config: ConnectorConfig): Promise<boolean> {
+  if (config.transport.kind !== 'http') return false;
+  const addresses = await resolveAll(bare(new URL(config.transport.url).hostname));
+  return addresses.every(isPrivateAddress);
+}
+
+/** A fetch that resolves the host itself and checks every hop, the
+ *  redirects included, as `checkedAddress` does, then dials the address
+ *  it checked: a 303 turns into a GET without a body as the standard
+ *  says, every other redirect keeps the method and the body. */
+export async function safeFetch(url: string, local: boolean, init: RequestInit): Promise<Response> {
   let current = url;
   let request = init;
   for (let hop = 0; hop < 5; hop++) {
-    const target = new URL(current);
-    const address = await checkedAddress(target.hostname, allowLoopback);
+    const address = await checkedAddress(new URL(current), local);
     const res = await fetch(current, {
       ...request,
       redirect: 'manual',
       ...(address && { dispatcher: pinnedDispatcher(address) }),
-    } as unknown as RequestInit);
+    });
     if (res.status >= 300 && res.status < 400) {
       const location = res.headers.get('location');
       if (!location) return res;
-      const next = new URL(location, current);
-      if (next.protocol !== 'https:' && !(allowLoopback && isLoopbackHost(next.hostname))) {
-        throw new Error(`refused: ${current} redirects to ${next.protocol} ${next.hostname}`);
-      }
-      current = next.toString();
+      current = new URL(location, current).toString();
       if (res.status === 303) {
         const { body: _dropped, ...rest } = init;
         request = { ...rest, method: 'GET' };
@@ -535,7 +531,9 @@ export async function safeFetch(
 }
 
 /** An undici dispatcher that connects to the address the check saw, so
- *  a name cannot resolve one way for the check and another for the dial. */
+ *  a name cannot resolve one way for the check and another for the dial.
+ *  Only undici's own fetch drives it: the fetch Node ships runs an older
+ *  undici, whose requests this dispatcher refuses. */
 function pinnedDispatcher(address: string): Agent {
   return new Agent({
     connect: {
@@ -549,15 +547,30 @@ function isLoopbackHost(host: string): boolean {
   return host === 'localhost' || host === '127.0.0.1' || host === '::1';
 }
 
-/** The address a host is dialled at: a loopback name where that is
- *  allowed, else one resolved and checked address. */
-async function checkedAddress(host: string, allowLoopback: boolean): Promise<string | null> {
-  if (allowLoopback && isLoopbackHost(host)) return null;
+/** A URL's hostname without the brackets of an IPv6 address. */
+function bare(hostname: string): string {
+  return hostname.startsWith('[') && hostname.endsWith(']') ? hostname.slice(1, -1) : hostname;
+}
+
+/** The address a request to `url` is dialled at, or the refusal: a
+ *  loopback name as it is where `local` allows it, else one resolved and
+ *  checked address. An address on this computer or the local network is
+ *  reached only where `local` allows it, and it alone may take plain
+ *  http; every other request goes over https. */
+async function checkedAddress(url: URL, local: boolean): Promise<string | null> {
+  const host = bare(url.hostname);
+  if (local && isLoopbackHost(host)) return null;
   const addresses = await resolveAll(host);
-  for (const address of addresses) {
-    if (isPrivateAddress(address)) {
-      throw new Error(`refused: ${host} resolves into a private address range (${address})`);
+  if (!local) {
+    for (const address of addresses) {
+      if (isPrivateAddress(address)) {
+        throw new Error(`refused: ${host} resolves into a private address range (${address})`);
+      }
     }
+  }
+  const inside = addresses.every(isPrivateAddress);
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && inside)) {
+    throw new Error(`refused: ${url.href} is not an https address`);
   }
   return addresses[0] ?? null;
 }

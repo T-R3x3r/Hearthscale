@@ -99,9 +99,10 @@ export class SessionStore {
   private readonly loaded = new Map<string, Loaded>();
   /** What a session's tree has reserved right now, from the budgets. */
   reservedOf: (id: string) => number = () => 0;
-  /** The sessions whose appends are refused for the process's life, after
-   *  one failed and the file was truncated back to its last known-good
-   *  offset, whether or not the transcript is resident. */
+  /** The sessions whose appends are refused for the process's life: one
+   *  failed and the file could not be truncated back to its last
+   *  known-good offset, so a torn line may end it until a restart cuts
+   *  it. */
   private readonly frozen = new Set<string>();
   private readonly lastOpened = new Map<string, number>();
 
@@ -320,9 +321,10 @@ export class SessionStore {
 
   /**
    * Appends one entry, assigning the envelope. Tree entries carry the
-   * parent the caller chose. On a failed append the session freezes and
-   * the file is truncated back to its last known-good offset: a full disk
-   * is a state, not a crash.
+   * parent the caller chose. A failed append truncates the file back to
+   * its last known-good offset, so a full disk is a state, not a crash,
+   * and a later append tries again; a truncate that fails too freezes the
+   * session.
    */
   async append<D extends Draft>(
     id: string,
@@ -347,8 +349,7 @@ export class SessionStore {
     try {
       bytes = await appendLine(this.dir(id), entry, options.fsync === true);
     } catch (e) {
-      this.frozen.add(id);
-      await truncate(sessionFilePath(this.dir(id)), state.bytes).catch(() => {});
+      await truncate(sessionFilePath(this.dir(id)), state.bytes).catch(() => this.frozen.add(id));
       throw e;
     }
     const offset = state.bytes;

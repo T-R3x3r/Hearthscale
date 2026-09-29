@@ -356,7 +356,8 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     const by: PrincipalRef = c.get('caller').principal;
     const origin = c.get('caller').scope === 'realm' ? 'realm' : 'user';
     if (event.type === 'user.interrupt') {
-      const turn = turns.interrupt(id);
+      // A turn that failed with its end unwritten stops here as well.
+      const turn = turns.interrupt(id) || (await turns.endFailed(id));
       // The Stop of a conversation stops its helpers' running turns too.
       const helpers = store.helpers(id).filter((h) => turns.interrupt(h.id)).length;
       const programs = await options.programs.stopSession(id, 'stopped by the person');

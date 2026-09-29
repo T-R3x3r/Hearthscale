@@ -77,7 +77,7 @@ Hearthscale never runs a command line from a form: a stdio connector is always a
 
 ## Connect an HTTP server
 
-Under the same form, set **Connect to** to **A server address**, and enter a **Name** and the server's MCP endpoint, including its path, as the **Address**. The name is what people see, and the connector's id is made from it. If the server uses OAuth, choose **Sign in** on the connector's page and finish in the browser; the token stays in the keychain. A server that needs a registered client and offers no way to register one says so. Never put an access token in the address.
+Under the same form, set **Connect to** to **A server address**, and enter a **Name** and the server's MCP endpoint, including its path, as the **Address**. The name is what people see, and the connector's id is made from it. If the server uses OAuth, choose **Sign in** on the connector's page and finish in the browser; the token stays in the keychain. A server that needs a registered client and offers no way to register one says so. A server on this computer or the local network may name sign-in addresses there, over plain http as well; the sign-in of a server anywhere else never reaches this computer or the local network, whatever its metadata names. Every other sign-in address, the token and revocation endpoints included, must be https, or the sign-in is refused before it starts. Never put an access token in the address.
 
 ## Tool changes need review
 
