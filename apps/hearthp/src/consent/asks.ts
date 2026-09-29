@@ -245,40 +245,37 @@ export class Asks {
     // grant is written finds nothing.
     this.open.delete(id);
     if (held.timer) clearTimeout(held.timer);
-    let grant: Grant | undefined;
-    if (option?.grant) {
-      grant = {
-        principal: option.grant.principal,
-        right: option.grant.right,
-        subject: option.grant.subject,
-        label: option.label,
-        createdAt: new Date().toISOString(),
-        ...(option.grant.pin && { pin: option.grant.pin }),
-        // A session grant belongs to the tree: a child's card grants the
-        // root, so the siblings and the root itself are covered.
-        ...(option.grant.scope === 'session' &&
-          held.ask.authoritySession && { session: held.ask.authoritySession }),
-      };
-      try {
-        await this.mint(grant, by);
-      } catch (e) {
-        // A grant the store refuses leaves the ask open for another
-        // answer, unless its call stopped meanwhile.
-        this.open.set(id, held);
-        held.timer = this.expiry(held.ask);
-        this.options.bus.emit({ type: 'ask.changed' });
-        if (held.signal.aborted) void this.close(id, { ask: id, allow: false, outcome: 'closed' });
-        throw e;
+    const grant: Grant | undefined = option?.grant && {
+      principal: option.grant.principal,
+      right: option.grant.right,
+      subject: option.grant.subject,
+      label: option.label,
+      createdAt: new Date().toISOString(),
+      ...(option.grant.pin && { pin: option.grant.pin }),
+      // A session grant belongs to the tree: a child's card grants the
+      // root, so the siblings and the root itself are covered.
+      ...(option.grant.scope === 'session' &&
+        held.ask.authoritySession && { session: held.ask.authoritySession }),
+    };
+    try {
+      if (grant) await this.mint(grant, by);
+      if (!question) {
+        await this.options.authority.append(by, {
+          type: 'ask.answered',
+          ask: id,
+          kind: held.ask.kind,
+          option: option?.id ?? 'no',
+          allow: answer.allow,
+        });
       }
-    }
-    if (!question) {
-      await this.options.authority.append(by, {
-        type: 'ask.answered',
-        ask: id,
-        kind: held.ask.kind,
-        option: option?.id ?? 'no',
-        allow: answer.allow,
-      });
+    } catch (e) {
+      // A grant or an answer record the store refuses leaves the ask open
+      // for another answer, unless its call stopped meanwhile.
+      this.open.set(id, held);
+      held.timer = this.expiry(held.ask);
+      this.options.bus.emit({ type: 'ask.changed' });
+      if (held.signal.aborted) void this.close(id, { ask: id, allow: false, outcome: 'closed' });
+      throw e;
     }
     await this.finish(held, {
       ask: id,
