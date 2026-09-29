@@ -56,8 +56,11 @@ const uploads = (mediaType: string) =>
   mediaType.startsWith('image/') || mediaType.startsWith('audio/');
 const BMP = 'image/bmp';
 
+/** A failure's words, to end a sentence of this rule's own. */
+const reason = (e: unknown) => remoteMessage(e).replace(/\.$/, '');
+
 /** The words for a file that could not be attached, with the reason. */
-const refusal = (name: string, e: unknown) => `${name} could not be attached: ${remoteMessage(e)}.`;
+const refusal = (name: string, e: unknown) => `${name} could not be attached: ${reason(e)}.`;
 
 /** A BMP picture as a PNG, decoded by Chromium. */
 async function asPng(bmp: File): Promise<File> {
@@ -173,7 +176,10 @@ export function attacher(host: AttachHost): Attacher {
     pickFiles: (session) =>
       host.pickFiles().then(
         (paths) => takePaths(session, paths),
-        (e: unknown) => ({ items: [], refused: [`The picker did not open: ${remoteMessage(e)}.`] }),
+        (e: unknown) => ({
+          items: [],
+          refused: [`The picker did not open: ${reason(e)}.`],
+        }),
       ),
     takeFiles: async (session, files) =>
       sorted(
