@@ -67,8 +67,7 @@ src/
   market/      the catalogue this machine reads (the copy and the
                refresh), installs of packages and connectors with the
                recommended ids, and the updates of what it installed
-  consent/     the ladder, the judge, the reviewer, the durable asks, and
-               the reach of a window's panel reads
+  consent/     the ladder, the judge, the reviewer and the durable asks
   surface/     surface commands: a tool body drives a tab on the session's
                executor window; the executor binding and the one dispatch
                per command
@@ -79,7 +78,8 @@ src/
                the authority (asks, grants, levels, the sandbox setup), the
                assets, projects, memory, skills, readers, connectors, the
                capabilities, the Marketplace, the account, the files,
-               repositories and terminals a window's panel reads, the realm
+               repositories and terminals a window's panel reads with the
+               path rule of those reads, the realm
                documents with the design system's build and the chat a
                realm mounts, and the views: an app's `ui://` resources, the
                instances a window hosts, and the calls a hosted view makes

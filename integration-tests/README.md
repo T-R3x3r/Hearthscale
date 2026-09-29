@@ -1,9 +1,9 @@
 # Integration tests
 
 Tests of the `hearthp` platform daemon and the desktop client, run against
-the built programs of this checkout. Nothing else in the repository knows
-this folder: it has its own `package.json`, installed with npm, and deleting
-it breaks nothing.
+the built programs of this checkout. No build, workspace or script of the
+repository uses this folder: it has its own `package.json`, installed with
+npm, and deleting it breaks nothing.
 
 ## Running
 
