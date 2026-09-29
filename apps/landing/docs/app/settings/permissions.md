@@ -61,7 +61,7 @@ While an app is at this level, its row in the sidebar carries a warning mark, an
 
 ## Understand Auto review {#review}
 
-At **Auto**, a command first meets a quick built-in check, which lets common harmless commands run at once. Every other command, every file change, every file outside the folders the app reaches and every site a command needs goes to a review by the Utility model:
+At **Auto**, a command first meets a quick built-in check, which lets common harmless commands run at once. Every other command, every file change, every file outside the folders the app reaches and every site the fence kept a command from goes to a review by the Utility model:
 
 - A low risk runs, unless you said in the conversation that you do not want it.
 - A high risk runs only when you asked for it in the conversation.

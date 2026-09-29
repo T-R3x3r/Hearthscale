@@ -77,7 +77,8 @@ const done = await new Promise((resolve) => {
 });
 stop();
 if (done.status !== 'completed') throw new Error(done.error ?? done.status);
-const [vectors] = done.result;
+const [asset] = done.result;
+const vectors = JSON.parse(new TextDecoder().decode((await ctx.assets.get(asset)).bytes));
 ```
 
 A job can end before `submit` answers, so the listener alone may never hear its end: read the job with `ctx.jobs.get` once the listener is in place.
