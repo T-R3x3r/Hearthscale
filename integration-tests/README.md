@@ -28,8 +28,8 @@ pnpm --filter hearthp cli sandbox setup
 
 Many tests need the fence enforced, and a machine without it fails them
 rather than skipping them: parts of `01-attach`, `03-turns`,
-`04-consent-floor` and `16-cli`, and every fence card in
-`04-consent-supervised` and `23-fence`.
+`04-consent-auto`, `04-consent-floor` and `16-cli`, and every fence card
+in `04-consent-supervised` and `23-fence`.
 
 Quit the Hearthscale Server before a run: the tests expect nothing on
 `127.0.0.1:7283`, and every test fails at the start of its daemon while

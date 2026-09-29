@@ -42,7 +42,7 @@ import type { Capabilities } from '../capabilities/index.ts';
 import { declarationOf } from '../capabilities/schema-text.ts';
 import type { ConnectorSupervisor } from '../connectors/connectors.ts';
 import type { Asks } from '../consent/asks.ts';
-import { verdictOf, type GateResult, type Ladder } from '../consent/ladder.ts';
+import { toolAction, verdictOf, type GateResult, type Ladder } from '../consent/ladder.ts';
 import type { Readers } from '../readers/readers.ts';
 import type { AssetStore } from '../session/assets.ts';
 import type { EventBus } from '../session/bus.ts';
@@ -701,12 +701,11 @@ export class Dispatcher {
     if (level === 'auto') {
       if (invocation.activation) return { run: true, decidedBy: 'person' };
       if (!tool.mutating) return { run: true, decidedBy: 'level' };
-      const source = tool.source ? (catalogue.manifest(tool.source)?.name ?? tool.source) : null;
       const verdict = await verdictOf(() =>
         this.options.review(
           invocation.app,
           null,
-          `The tool "${tool.title}"${source ? ` of ${source}` : ''}, with the arguments:\n${argumentsText}`,
+          toolAction(tool, argumentsText),
           invocation.signal,
         ),
       );
@@ -849,7 +848,7 @@ export class Dispatcher {
       contextTokens: scope?.contextTokens ?? OUTSIDE_CONTEXT_TOKENS,
       denyRead: this.options.denyRead,
       app: invocation.app,
-      level: ladder.levelFor(invocation.app),
+      level: () => ladder.levelFor(invocation.app),
       cwd: at.cwd,
       ...(session && {
         onUpdate: (output: string) =>
@@ -957,7 +956,7 @@ export class Dispatcher {
         return verdict.run
           ? {
               allowed: true,
-              reviewed: verdict.decidedBy === 'review',
+              decidedBy: verdict.decidedBy,
               lasting: verdict.grant !== undefined && !verdict.grant.session,
             }
           : { allowed: false, reason: verdict.reason };

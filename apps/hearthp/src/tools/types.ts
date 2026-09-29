@@ -8,6 +8,7 @@ import type {
   CallContext,
   CallLabel,
   Content,
+  DecisionBy,
   PermissionLevel,
   PrincipalRef,
   SessionRoot,
@@ -47,8 +48,8 @@ export interface ToolRun {
   keepPrevious(path: string): Promise<void>;
   /** The app the call runs for. */
   app: string;
-  /** The level the call runs at. */
-  level: PermissionLevel;
+  /** The level of the call's app as it is now. */
+  level(): PermissionLevel;
   /** The folder a shell command starts in. */
   cwd: string;
   /** Asks the person a question on a card and waits for the answer: the
@@ -56,17 +57,17 @@ export interface ToolRun {
   question(input: { question: string; choices: string[] }): Promise<QuestionAnswer>;
   /** Decides what a fenced command that ended was kept from: at
    *  Supervised a `sandbox.violation` card asks, at Auto the reviewer
-   *  decides the hosts it needed, and the rest is a refusal with its
-   *  reason. Answers whether the later commands of the conversation get
-   *  it, whether the review or the person allowed it, and whether a
-   *  lasting grant gives it to the app's later conversations too. */
+   *  decides, at Full access it is allowed, and the floor refuses a path
+   *  in the deny-read set. Answers whether the later commands of the
+   *  conversation get it, who allowed it, and whether a lasting grant
+   *  gives it to the app's later conversations too. */
   violation(facts: {
     command: string;
     paths?: string[];
     hosts?: string[];
     stderr?: string;
   }): Promise<
-    { allowed: true; reviewed: boolean; lasting: boolean } | { allowed: false; reason: string }
+    { allowed: true; decidedBy: DecisionBy; lasting: boolean } | { allowed: false; reason: string }
   >;
 }
 
