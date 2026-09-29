@@ -29,14 +29,15 @@ reaches the renderer on every change.
 src/
   main/                 Electron main process: the daemon supervisor, the
                         Server supervisor, the updater; windows, IPC
-    platform/           everything OS-specific, behind one interface
+    platform/           the client's folder and its start at sign-in, one
+                        module per OS behind one interface
       platform.ts         the interface every OS module implements
       windows/ macos/ linux/
   preload/              what the renderer may reach
   renderer/             the product UI (React, @hearthscale/ui components)
-  shared/               appearance, themes, keybindings, file kinds, commands
-                        and the relayed transport, used by main, the
-                        preloads and the renderer
+  shared/               appearance, themes, keybindings, commands and the
+                        relayed transport, used by main, the preloads and
+                        the renderer
 ```
 
 ## The resources tree
@@ -102,9 +103,16 @@ app is selected.
 
 ## Rules
 
-- **The renderer is identical on all three OSes.** Anything that differs per
-  OS lives only under `src/main/platform/` behind `platform.ts`. Nothing
-  outside that directory may branch on `process.platform`.
+- **What differs per OS lives under `src/main/platform/`**, behind
+  `platform.ts`, where it can: the client's folder and its start at
+  sign-in. Seven other files branch on `process.platform` in place:
+  `data-root.ts` (the product's folder), `inference-token.ts` (where the
+  token is kept), `kill-tree.ts` (a child's process tree), `default-app.ts`
+  and `folder-icon.ts` (the system's app and icon for a file), `index.ts`
+  (the Server program's name, the caption buttons, the tray icon and the
+  notification id) and `src/preload/index.ts` (the caption area on
+  Windows). The preload hands the renderer `platformName`, which the grab
+  bar, the key names and the sandbox's words read.
 - **Every UI element starts from `@hearthscale/ui`** — no one-off elements
   outside the design system.
 - The renderer renders what the daemon says and decides nothing on its
@@ -130,7 +138,11 @@ app is selected.
 - The three preloads are CommonJS (`out/preload/*.cjs`), built by one
   config: the realm's and the view host's run under the Chromium sandbox,
   which loads no ES module preload and nothing a preload requires but
-  `electron`.
+  `electron`. A value from the root of `@hearthscale/contract` pulls Ajv
+  into a chunk the preloads share, so the realm preload and what it imports
+  take a contract value from `@hearthscale/contract/file-kinds`, never from
+  the root. After a build, `out/preload/realm.cjs` and `view-host.cjs`
+  require only `electron`.
 - A `<webview>` loads again when React moves it to another parent; each
   realm and view-host guest keeps one place in the tree. A token minted for
   a guest that went is left to the attachment it was minted on, which ends
@@ -153,10 +165,12 @@ the runtime reads them and the user's themes folder without network access.
 Cupertino is a community theme developed and released in
 [T-R3x3r/hearthscale-cupertino](https://github.com/T-R3x3r/hearthscale-cupertino);
 it is not bundled. A theme installs from the Marketplace, or by extracting a
-release folder into Appearance's Themes folder. A theme in the user's themes
-folder under an id the catalogue lists follows the catalogue: at start and
-every six hours the client puts the listed version in place, without
-asking, when it differs.
+release folder into Appearance's Themes folder. A theme the Marketplace
+installed carries `marketplace.json` in its folder and follows the
+catalogue: at start and every six hours, while one is there, the client puts
+the listed version in place, without asking, when it differs. A folder of
+the person's own, an extracted release among them, is never replaced; the
+Marketplace page of its id asks for a rename in place of Install.
 
 `shared/worn-appearance.ts` resolves the independent appearance axes;
 `shared/font-faces.ts` renders a font set's faces.
