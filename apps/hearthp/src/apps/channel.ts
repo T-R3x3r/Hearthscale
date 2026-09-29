@@ -175,13 +175,7 @@ export function channelHandlers(deps: ChannelDeps) {
     const outbound = (call: RunningCall | null) => {
       if (call?.flags && !call.flags.outbound) throw denied('this tool is not declared outbound');
     };
-    const allowedHosts = () => [
-      ...running.spec.network,
-      ...deps.grants
-        .forPrincipal(principal)
-        .filter((g) => g.right === 'net.host')
-        .map((g) => g.subject),
-    ];
+    const allowedHosts = () => deps.hosts.networkOf(app);
 
     /** The absolute path a mount handle and a path name, confined. A
      *  mount of one file holds that file, named by its base name, "." or
