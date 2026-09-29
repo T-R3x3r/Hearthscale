@@ -101,6 +101,24 @@ guest, cut to the slot, and binds it to its view through main
 against that view. A main-slot realm stays mounted, unseen, while another
 app is selected.
 
+## Browser pages
+
+Every browser tab's page is one `<webview>` guest on the default session
+in the page layer (`BrowserPages` in `@hearthscale/ui`), the inner
+window's first child, which stays mounted while the window lives. It holds
+a page for each browser tab of every conversation the window has shown or
+an agent has touched, and for each tab an agent opened hidden; a page ends
+when its tab closes, its conversation is deleted, or the renderer goes.
+The tab on screen lays its page over the slot it keeps in the panel
+(`PageHost.place`); every other page keeps its last box, unseen, as a
+background page. The layer lies above the panel and under the window's
+toolbar, so a popover of the panel that can lie over a page draws in the
+popup root, and the panel's resize grip sits in an edge box above the
+layer. The surface executor (`src/renderer/src/shell/surfaceExecutor.ts`)
+drives the same page for an agent's commands, and a turn keeps the pages
+it drives running at full speed and drawing out of sight until it ends
+(`hs:browser-awake`).
+
 ## Rules
 
 - **What differs per OS lives under `src/main/platform/`**, behind
@@ -143,10 +161,12 @@ app is selected.
   take a contract value from `@hearthscale/contract/file-kinds`, never from
   the root. After a build, `out/preload/realm.cjs` and `view-host.cjs`
   require only `electron`.
-- A `<webview>` loads again when React moves it to another parent; each
-  realm and view-host guest keeps one place in the tree. A token minted for
-  a guest that went is left to the attachment it was minted on, which ends
-  it.
+- A `<webview>` loads again when React moves it to another parent, and
+  when its `src` changes; each realm and view-host guest keeps one place in
+  the tree, and the page layer only appends and removes its pages, in the
+  order it first met them, and writes each page's `src` once. A token
+  minted for a guest that went is left to the attachment it was minted on,
+  which ends it.
 - The owned Server's stdin must stay piped to the desktop. Closing that pipe
   on Quit, or losing it when the desktop crashes, stops the hidden Server.
   Ignoring stdin lets a hidden Server outlive its owner without a tray.
