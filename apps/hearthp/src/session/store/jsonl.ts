@@ -33,6 +33,13 @@ export async function createLog(dir: string, first: Entry): Promise<number> {
   writeSync(fd, line);
   fsyncSync(fd);
   closeSync(fd);
+  syncFolder(dir);
+  return Buffer.byteLength(line);
+}
+
+/** Fsyncs a folder, so a file created or renamed in it stays after a
+ *  crash. */
+export function syncFolder(dir: string): void {
   const dirFd = openSync(dir, 'r');
   try {
     fsyncSync(dirFd);
@@ -40,7 +47,6 @@ export async function createLog(dir: string, first: Entry): Promise<number> {
     // Windows refuses fsync on directory handles; the file fsync stands.
   }
   closeSync(dirFd);
-  return Buffer.byteLength(line);
 }
 
 /**
