@@ -187,4 +187,12 @@ Each `on` answers a function that stops that listener.
 | `Run`                         | A [run](#runs) from `ctx.exec.run`.                                                                                      |
 | `RealmClient`, `SlotRenderer` | The page's client, and the renderer that `client.view` and `client.panel` take.                                          |
 
-The package also exports the shapes these types name, among them `Content`, `Structured`, `ToolAnswer`, `CallContext`, `PrincipalRef`, `Origin`, `Mount`, `MountPath`, `FetchParams`, `FetchAnswer`, `OAuthLogin`, `CompletionRequest`, `CompletionDelta`, `Job`, `JobKind`, `JobInput`, `ModelKind`, `EffectiveModel`, `ModelSource`, `SessionCreate`, `SessionListing`, `OpenedSession`, `TurnOutcome`, `Session`, `TerminalFrame` and `TerminalSnapshot`.
+The package also exports every shape these types name:
+
+- A tool's answer and its caller: `Content`, `Structured`, `ToolAnswer`, `CallContext`, `PrincipalRef` and `Origin`.
+- Folders and the network: `Mount`, `MountPath`, `FetchParams`, `FetchAnswer` and `OAuthLogin`.
+- Models: `CompletionRequest`, `ChatMessage`, `ChatContentPart`, `ToolDefinition`, `Sampling`, `CompletionDelta`, `ToolCall`, `Usage`, `CompletionStop`, `ModelKind`, `ModelListing`, `EffectiveModel` and `ModelSource`.
+- Jobs: `Job`, `JobKind`, `JobInput` and `JobInputs`.
+- Conversations: `SessionCreate`, `SessionListing`, `OpenedSession`, `TurnOutcome`, `Session`, `SessionStatus`, `SessionRoot`, `StopReason`, `SessionProcess`, `SessionCell` and `ProjectListing`.
+- Apps and the person: `AppListing`, `AppEvent`, `AppNotice`, `AppQuestion` and `AppAnswer`.
+- The window: `SurfaceOp`, `SurfaceAnswer`, `SurfaceResult`, `TerminalFrame`, `TerminalSnapshot`, `RealmChat`, `RealmChatOptions` and `RealmSlot`.
