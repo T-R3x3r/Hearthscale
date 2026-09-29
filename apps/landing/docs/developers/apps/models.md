@@ -19,14 +19,14 @@ An app never names a model the person must have. An agent's `model` block states
 
 The kinds are `chat`, for the completions the backend asks for, and `embedding`, `image`, `music`, `speech` and `transcription`, for jobs. `required: true` says the app does not work without a model of that kind: its enable card and its Marketplace listing say it needs one.
 
-Each declared kind, and the kind of the app's agent, gets a model picker in the window's header while the app is on screen, and a row on the app's settings page. The person chooses the model each kind runs on for the app there.
+Each declared kind, and the kind of the app's agent, gets a model picker in the window's header while the app is on screen, and a row on the app's settings page. The settings page chooses the model each kind runs on for the app. In the header, the picker of the agent's kind chooses the model of the conversation on screen, and every other picker chooses the app's model for its kind.
 
 ## Which model runs {#effective}
 
 For a kind of the app, Hearthscale takes the first of these that is set:
 
-1. For the agent's conversations, the model the person picked for the conversation.
-2. The model the person chose for the app, in the header or on its settings page.
+1. For the agent's conversations, the model the person picked for the conversation in the header.
+2. The model the person chose for the app: on its settings page, or in the header for a kind other than the agent's.
 3. The default model the person set for the kind under **Settings → Providers**.
 4. For the agent's kind, a model the manifest's `agent.model.recommend` names that meets the agent's need.
 5. The first model on the computer that meets the need.
@@ -41,7 +41,7 @@ if (chosen.card === null) console.log(chosen.reason);
 else console.log(chosen.card, chosen.source);
 ```
 
-The answer is `{ card, source }`, where `source` is `session`, `app`, `role` for the person's default, or `automatic` for Hearthscale's own pick; or `{ card: null, reason }` when nothing can run the kind. A form can show it as "Automatic" with the model's name from `ctx.models.for()`.
+The answer is `{ card, source }`, where `source` is `session`, `app`, `role` for the person's default, or `automatic` for Hearthscale's own pick; or `{ card: null, reason }` when nothing can run the kind. For the `chat` kind of an app with an agent, a form can show it as "Automatic" with the model's name from `ctx.models.for()`; that list holds chat models only, and it throws for an app with no agent.
 
 ## Complete on the chat model
 

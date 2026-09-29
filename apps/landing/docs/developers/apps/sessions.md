@@ -43,4 +43,4 @@ An `app` that is not enabled, or holds no conversations, is refused with the app
 
 ## From a page
 
-A page reaches the same through its client: `client.sessions.list()`, `open(id)`, `create({ title, message })`, `send(id, text)` and `entries(id)`, for this app's conversations only. `client.open({ session })` shows one in the desktop.
+A page reaches the same through its client, for this app's conversations only: `client.sessions.list()`, `open(id)`, which answers the conversation's record without its entries, `entries(id)`, which answers its entries, `create({ title, message })` and `send(id, text)`. `client.open({ session })` shows one in the desktop.

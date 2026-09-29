@@ -53,7 +53,7 @@ The core tools Hearthscale implements:
 | `read`, `write`, `edit`, `find`, `grep`                     | Work with files inside the agent's [roots](/docs/developers/apps/roots).                                                                                            |
 | `bash`, `bash_wait`                                         | Run a command in the sandbox. A command still running after `yield_s` seconds keeps running in the background; `bash_wait` reads it, answers its input or stops it. |
 | `exec`, `exec_wait`                                         | Run a [program](#programs) that calls the agent's tools; `exec_wait` collects one that still runs.                                                                  |
-| `generate`                                                  | Make a picture, music, speech or a transcription on the person's models.                                                                                            |
+| `generate`                                                  | Make a picture, music, speech, a transcription or embeddings on the person's models.                                                                                |
 | `spawn_agent`, `message_agent`, `wait_agents`, `stop_agent` | Start and steer [helpers](#helpers).                                                                                                                                |
 | `ask`                                                       | Put a [question](#questions) to the person and wait for the answer.                                                                                                 |
 | `tool_search`, `tool_call`                                  | Reach the [capability bus](/docs/developers/apps/capabilities): other apps' offered tools and the connectors the person attached.                                   |
@@ -66,7 +66,7 @@ The app's own tools are the names declared under `tools`. See [Build useful tool
 
 ## Programs {#programs}
 
-With `exec`, the model can write one JavaScript program where it would otherwise make a chain of calls: read twenty files and keep a line of each, or call a search and then call a tool on each hit. The program runs in a bare JavaScript engine, with no Node, no files and no network of its own. It reaches everything through the global `tools`, one async function per tool the agent may call, and answers only what it writes with `text()`:
+With `exec`, the model can write one JavaScript program where it would otherwise make a chain of calls: read twenty files and keep a line of each, or call a search and then call a tool on each hit. The program runs in a bare JavaScript engine, with no Node, no files and no network of its own. It reaches everything through the global `tools`, one async function per tool the agent may call except `exec`, `exec_wait`, `ask`, `finish`, `tool_search` and `tool_call`, and answers only what it writes with `text()`:
 
 ```javascript
 const found = await tools.find({ root: 'workspace', query: '*.md' });
@@ -78,7 +78,7 @@ for (const path of found.text.split('\n').slice(0, 20)) {
 
 A tool resolves to `{ text, structured, assets }`, with the fields of its structured result beside them, and a refused or failed call rejects with the reason. Every call a program makes is an ordinary call of that tool: it runs at the app's level, a card it needs asks the person, and it shows in the transcript under the program's row. `picture(assetId)` shows a picture, and `store(key, value)` and `load(key)` keep JSON values between the programs of one conversation.
 
-A program still running after `yield_s` seconds answers with its cell number and keeps running; `exec_wait` collects it, or stops it. A program can run past its turn: a call it makes while no turn runs waits for the next one. It stops at its end, when the person stops it, when the conversation is deleted or the app is disabled, and when Hearthscale stops; it never resumes after a restart. One program has 256 MB of memory, ten minutes, 200 calls and 1 MB of output, and four run in a conversation at once.
+A program still running after `yield_s` seconds answers with its cell number and keeps running; `exec_wait` collects it, or stops it. A program can run past its turn: a call it makes while no turn runs waits for the next one. It stops at its end, when the person stops it, when the conversation is deleted, when the app is updated, disabled or removed, and when Hearthscale stops; it never resumes after a restart. One program has 256 MB of memory, ten minutes, 200 calls and 1 MB of output, and four run in a conversation at once.
 
 ## Helpers {#helpers}
 

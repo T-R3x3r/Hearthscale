@@ -9,7 +9,7 @@ A surface is a window on the person's whole authority: it sees every app, every 
 
 ## Attach
 
-A surface registers one attachment with the daemon's bootstrap token, which the keychain holds for the data root under the service `hearthscale-platform (<data root>)`. The discovery file `hearthp.json` in the data root names the daemon's port and instance.
+A surface registers one attachment with the daemon's bootstrap token, which the keychain holds for the data root under the service `hearthscale-platform (<data root>)` and the account `bootstrap`. The discovery file `hearthp.json` in the data root names the daemon's port and instance.
 
 ```typescript
 import { connect, hello, register } from '@hearthscale/client';
@@ -47,7 +47,7 @@ Every method answers the route's JSON or throws a `ClientError` with the daemon'
 
 `client.sessions.create({ app, agent, project, title, message })` starts a conversation of an app, on one of its [named agents](/docs/developers/apps/agent#named-agents) when `agent` names one, and runs the first turn when `message` is given, as `{ parts: [{ kind: 'text', text }] }`. The agent's budget from the manifest bounds each turn.
 
-`client.capabilities.call(app, name, input)` runs a tool from the bus outside any conversation, with `app` as the caller and at that app's permission level: `name` is the tool as that app's agent finds it, such as `lookup_find_word`, and the answer is the tool's content and structured result.
+`client.capabilities.call(app, name, input)` runs a tool from the bus outside any conversation, with `app` as the caller and at that app's permission level; an app with no agent runs only the tools the person granted it. `name` is the tool as that app's agent finds it, such as `lookup_find_word`, and the answer is the tool's content and structured result.
 
 ## What a page gets instead
 
