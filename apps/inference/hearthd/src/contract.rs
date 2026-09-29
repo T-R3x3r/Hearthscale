@@ -1,7 +1,6 @@
-//! Rust mirror of the inference half of `packages/contract`: `control.ts`,
-//! `generation.ts` and the constants of `index.ts`. The model settings, the
-//! plans, the runtime spec and the render jobs are mirrored where the Server
-//! uses them. The TS package is the canonical statement of the shapes; the
+//! Rust mirror of the inference half of `packages/contract`: `control.ts`
+//! and the constants of `index.ts`. The model settings, the plans, the
+//! runtime spec and the render jobs are mirrored where the Server uses them. The TS package is the canonical statement of the shapes; the
 //! two are kept in sync by hand, loudly.
 
 use serde::{Deserialize, Serialize};
@@ -14,21 +13,6 @@ pub const LOOPBACK_PORT: u16 = 7283;
 
 /// ALPN for the identical protocol served over iroh streams.
 pub const IROH_ALPN: &[u8] = b"hearthscale/contract/5";
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct AudioSpeechRequest {
-    pub model: String,
-    pub input: String,
-    pub voice: Option<String>,
-    pub speed: Option<f32>,
-    pub response_format: Option<String>,
-    pub instructions: Option<String>,
-    pub duration: Option<f64>,
-    pub seed: Option<u32>,
-    pub steps: Option<u32>,
-    pub guidance_scale: Option<f64>,
-}
 
 /// `POST /control/renders`: one media job, answered with its id at once.
 #[derive(Deserialize)]

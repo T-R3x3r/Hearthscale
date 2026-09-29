@@ -17,7 +17,6 @@ export const LOOPBACK_PORT = 7283;
 /** ALPN for the identical protocol served over iroh streams. */
 export const IROH_ALPN = 'hearthscale/contract/5';
 
-export * from './generation.ts';
 export * from './control.ts';
 export * from './model-settings.ts';
 export * from './model-tasks.ts';

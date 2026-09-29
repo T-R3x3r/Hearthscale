@@ -14,6 +14,7 @@ use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
+use serde::Deserialize;
 use serde_json::json;
 
 use crate::engines::{self, EngineSpec};
@@ -188,10 +189,27 @@ async fn transcription(
         .context("the transcript is not UTF-8 text")
 }
 
+/// `POST /v1/audio/speech`: speech, or music for a music model; the answer
+/// is WAV audio. Its fields go beyond the OpenAI shape of the route.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AudioSpeechRequest {
+    model: String,
+    input: String,
+    voice: Option<String>,
+    speed: Option<f32>,
+    response_format: Option<String>,
+    instructions: Option<String>,
+    duration: Option<f64>,
+    seed: Option<u32>,
+    steps: Option<u32>,
+    guidance_scale: Option<f64>,
+}
+
 async fn speech(
     State(state): State<SharedState>,
     peer: Option<axum::Extension<crate::server::Peer>>,
-    Json(request): Json<crate::contract::AudioSpeechRequest>,
+    Json(request): Json<AudioSpeechRequest>,
 ) -> Response {
     match synthesize(&state, peer, request).await {
         Ok(wav) => (
@@ -209,7 +227,7 @@ async fn speech(
 async fn synthesize(
     state: &SharedState,
     peer: Option<axum::Extension<crate::server::Peer>>,
-    request: crate::contract::AudioSpeechRequest,
+    request: AudioSpeechRequest,
 ) -> Result<Vec<u8>> {
     let (principal, kind) = principal_of(&peer);
     if request
