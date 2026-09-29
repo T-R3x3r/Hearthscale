@@ -25,9 +25,17 @@ export class LoginStart {
   ) {}
 
   /** Reads the tray preference; a file that is not one stops the start.
-   *  An installed client writes its start at sign-in again for itself. */
+   *  An installed client writes its start at sign-in again for itself;
+   *  a failed write is logged and the client starts. */
   async load(): Promise<void> {
-    if (app.isPackaged) await this.platform.renewLoginEntry();
+    if (app.isPackaged)
+      await this.platform
+        .renewLoginEntry()
+        .catch((e: unknown) =>
+          console.log(
+            `start at sign-in: the entry was not written again: ${e instanceof Error ? e.message : String(e)}`,
+          ),
+        );
     try {
       const value: unknown = JSON.parse(await readFile(this.file, 'utf8'));
       if (
