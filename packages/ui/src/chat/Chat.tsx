@@ -359,7 +359,9 @@ export function Chat(props: ChatProps) {
         case 'budget.reached':
         case 'repair.interrupted':
         case 'app.entry':
-          setPath(add);
+          // A call's result under another call has no parent and stays
+          // off the path, as in the log.
+          if (isTreeEntry(entry)) setPath(add);
           setTree(add);
           break;
         default:
