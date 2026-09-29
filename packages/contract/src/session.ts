@@ -692,16 +692,15 @@ export interface ReaderClaim {
 
 export type ProviderKind = 'hearthd' | 'ollama' | 'lmstudio' | 'openai-compatible';
 
-/** One model card: `<provider>/<model>`, what it answers on, the window
- *  one request gets and how many run at once, as its provider publishes
- *  them. A card with no window is listed and cannot run. */
+/** One model card: `<provider>/<model>`, what it answers on and the
+ *  window one request gets, as its provider publishes them. A card with
+ *  no window is listed and cannot run. */
 export interface ModelCard {
   id: string;
   kind: ModelKind;
   provider: string;
   label: string;
   contextTokens?: number;
-  slots?: number;
   params?: number;
   vision?: boolean;
   tools?: boolean;

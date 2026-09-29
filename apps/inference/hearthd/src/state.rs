@@ -1029,9 +1029,7 @@ impl AppState {
                     size_bytes: m.files.iter().map(|f| f.size_bytes).sum(),
                     params: m.params,
                     max_context_length: m.max_context_length,
-                    planned_context_length,
                     context_tokens,
-                    slots: Some(streams),
                     capabilities: CatalogCapabilities {
                         tasks: {
                             let mut tasks = m.capabilities.tasks.clone();

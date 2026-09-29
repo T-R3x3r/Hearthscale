@@ -104,14 +104,9 @@ export interface CatalogModel {
   params: number | null;
   /** What the weights support, never a budget. */
   maxContextLength: number | null;
-  /** The window one request gets under the plan: the context of the load
-   *  config the host resolved, divided among its parallel slots. */
-  plannedContextLength: number | null;
   /** The window one request gets: the pool divided by the slots, from
    *  the loaded instance while one is resident and from the plan before. */
   contextTokens: number | null;
-  /** How many requests run at once on the loaded or planned instance. */
-  slots: number | null;
   capabilities: { vision: boolean; tools: boolean; reasoning: boolean; tasks: string[] };
   /** Every row this engine serves is on its own device. */
   location: 'device';
