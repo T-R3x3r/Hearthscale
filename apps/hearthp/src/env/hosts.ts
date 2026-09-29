@@ -7,7 +7,7 @@
  * connector sign-in reads the same private ranges.
  */
 import { lookup } from 'node:dns/promises';
-import { BlockList, isIP } from 'node:net';
+import { BlockList, SocketAddress, isIP } from 'node:net';
 
 /** The loopback and unspecified ranges: an address in them reaches this
  *  computer itself. */
@@ -106,6 +106,48 @@ export async function lookupHost(host: string): Promise<Resolved[]> {
     throw new Error(`${host} does not resolve: ${e instanceof Error ? e.message : String(e)}`);
   });
   return found.map(({ address, family }) => ({ address, family: family as 4 | 6 }));
+}
+
+/** A host as the words name it: an IPv6 address in its short form, and
+ *  an IPv4 address written as IPv6 in its IPv4 form. */
+export function addressWords(host: string): string {
+  if (isIP(host) !== 6) return host;
+  const short = new SocketAddress({ address: host, family: 'ipv6' }).address;
+  const mapped = short.startsWith('::ffff:') ? short.slice('::ffff:'.length) : '';
+  return isIP(mapped) === 4 ? mapped : short;
+}
+
+/** A host and a port as the words name them, an IPv6 address in
+ *  brackets. */
+export function hostPort(host: string, port: number): string {
+  const name = addressWords(host);
+  return isIP(name) === 6 ? `[${name}]:${port}` : `${name}:${port}`;
+}
+
+/** Where a host lands, in words: the host, and each address of it on this
+ *  computer or the local network with where that is, or that it does not
+ *  resolve. */
+export async function landing(host: string): Promise<string> {
+  const name = addressWords(host);
+  const place = (address: string): string | null =>
+    onThisComputer(address)
+      ? 'on this computer'
+      : isPrivateAddress(address)
+        ? 'on the local network'
+        : null;
+  if (isIP(host) !== 0) {
+    const where = place(host);
+    return where ? `${name} (${where})` : name;
+  }
+  const found = await lookupHost(host).catch(() => null);
+  if (!found) return `${name} (does not resolve)`;
+  const near = new Map<string, Set<string>>();
+  for (const { address } of found) {
+    const where = place(address);
+    if (where) near.set(where, (near.get(where) ?? new Set()).add(addressWords(address)));
+  }
+  const said = [...near].map(([where, list]) => `${[...list].join(' and ')} ${where}`);
+  return said.length > 0 ? `${name} (resolves to ${said.join(', and ')})` : name;
 }
 
 /** The refusal of a host that resolves to a loopback, link-local or

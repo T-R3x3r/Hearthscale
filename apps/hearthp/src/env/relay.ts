@@ -20,7 +20,7 @@ import {
   type FetchParams,
 } from '@hearthscale/contract';
 import type { LocalLog } from '../boot/log.ts';
-import { allows, bare, resolveAllowed } from './hosts.ts';
+import { allows, bare, hostPort, resolveAllowed } from './hosts.ts';
 
 /** The most a fetched body may hold. */
 const FETCH_BODY_MAX = 32 * 1024 * 1024;
@@ -49,7 +49,9 @@ export class Relay {
 
   /** The reason a host is refused for an app, or null. */
   private refusal(host: string, port: number, allow: string[]): string | null {
-    return allows(allow, host, port) ? null : `${host}:${port} is not a host this app may reach`;
+    return allows(allow, host, port)
+      ? null
+      : `${hostPort(host, port)} is not a host this app may reach`;
   }
 
   /** One HTTP request, executed here with the resolved address pinned,

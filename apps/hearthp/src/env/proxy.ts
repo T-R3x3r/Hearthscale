@@ -19,6 +19,7 @@ import { Socks5Server } from '@pondwader/socks5-server';
 import {
   allows,
   bare,
+  hostPort,
   lookupHost,
   onThisComputer,
   privateRefusal,
@@ -157,7 +158,7 @@ export class FenceProxy {
     const every = pass.everyHost();
     if (!every && !allows(pass.hosts, host, port)) {
       pass.refused.add(host);
-      throw new Refused(`${host}:${port} is not a host this process may reach`);
+      throw new Refused(`${hostPort(host, port)} is not a host this process may reach`);
     }
     const found = await lookupHost(host);
     const refusal = every ? null : privateRefusal(host, found, pass.hosts);
@@ -166,9 +167,9 @@ export class FenceProxy {
       throw new Refused(refusal);
     }
     if (port === this.daemonPort() && found.some((f) => onThisComputer(f.address))) {
-      pass.platform.add(`${host}:${port}`);
+      pass.platform.add(hostPort(host, port));
       throw new Refused(
-        `${host}:${port} is Hearthscale's own port, which no fenced process reaches`,
+        `${hostPort(host, port)} is Hearthscale's own port, which no fenced process reaches`,
       );
     }
     return found;
