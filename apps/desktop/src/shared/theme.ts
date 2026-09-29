@@ -15,6 +15,7 @@ import {
   readFontSet,
   readIconSet,
   readUtf8,
+  themeSets,
   type FontSetData,
   type IconSetData,
 } from './interface.ts';
@@ -92,6 +93,16 @@ function readText(dir: string, file: string): string | null {
   }
 }
 
+/** The lint failures of a folder's sheets, each naming the file and the
+ *  line. */
+function sheetProblems(css: string | null, light: string | null, dark: string | null): string[] {
+  return [
+    ...(css ? lintThemeSheet('theme.css', css) : []),
+    ...(light ? [...lintThemeSheet('light.css', light), ...frameProblems('light.css', light)] : []),
+    ...(dark ? [...lintThemeSheet('dark.css', dark), ...frameProblems('dark.css', dark)] : []),
+  ];
+}
+
 /** The folder inside one directory, or null when it holds no manifest
  *  naming it — which is what makes a directory a theme at all. */
 function themeIn(dir: string, folder: string): ThemeData | null {
@@ -111,13 +122,7 @@ function themeIn(dir: string, folder: string): ThemeData | null {
     dark,
     icons: readIconSet([], [dir], folder),
     font: readFontSet([], [dir], folder),
-    problems: [
-      ...(css ? lintThemeSheet('theme.css', css) : []),
-      ...(light
-        ? [...lintThemeSheet('light.css', light), ...frameProblems('light.css', light)]
-        : []),
-      ...(dark ? [...lintThemeSheet('dark.css', dark), ...frameProblems('dark.css', dark)] : []),
-    ],
+    problems: sheetProblems(css, light, dark),
     market: existsSync(join(base, MARKET_MARK)),
   };
 }
@@ -191,6 +196,45 @@ export function listThemes(dirs: string[]): ThemeData[] {
       if (found.has(folder)) continue;
       const theme = themeIn(dir, folder);
       if (theme) found.set(folder, theme);
+    }
+  }
+  return [...found.values()];
+}
+
+/** What a theme folder offers, for a list that names it: the pickers its
+ *  files put it in, and none where a sheet fails the lint. */
+export interface ThemeKinds {
+  folder: string;
+  name: string;
+  theme: boolean;
+  colourway: boolean;
+  icons: boolean;
+  font: boolean;
+}
+
+/** Every theme folder across the directories, as `listThemes` finds them,
+ *  read no further than the manifests and the sheets. */
+export function listThemeKinds(dirs: string[]): ThemeKinds[] {
+  const found = new Map<string, ThemeKinds>();
+  for (const dir of dirs) {
+    for (const folder of foldersIn(dir)) {
+      if (found.has(folder)) continue;
+      const base = join(dir, folder);
+      const manifest = readManifest(join(base, 'manifest.json'));
+      if (!manifest || manifest.id !== folder) continue;
+      const css = readText(base, 'theme.css');
+      const light = readText(base, 'light.css');
+      const dark = readText(base, 'dark.css');
+      const clean = sheetProblems(css, light, dark).length === 0;
+      const sets = themeSets(base);
+      found.set(folder, {
+        folder,
+        name: manifest.name,
+        theme: clean && css !== null,
+        colourway: clean && light !== null && dark !== null,
+        icons: clean && sets.icons,
+        font: clean && sets.font,
+      });
     }
   }
   return [...found.values()];

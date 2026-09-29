@@ -233,7 +233,6 @@ export function useSettingsIndex(
   /** The platform's events; a change to what the index names reads it again. */
   subscribe: (fn: (event: PlatformEvent) => void) => () => void,
 ): { hits: SettingsHit[]; names: PageNames } {
-  const open = page !== null;
   const overrides = useKeybindingOverrides();
   const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
   const [grants, setGrants] = useState<Grant[]>([]);
@@ -277,16 +276,24 @@ export function useSettingsIndex(
     });
   }, [page, load, subscribe]);
 
+  // The folders on disk, read once for each page: a theme folder is found
+  // once for every kind its files make it, and a folder whose sheets failed
+  // the lint is found as none of them. A drop-in icon set or font wins a
+  // name a theme also brings, as the Appearance page offers them.
+  const folders = useMemo(
+    () =>
+      page === null
+        ? { themes: [], iconSets: [], fontSets: [] }
+        : {
+            themes: window.hearthscale.listThemeKinds(),
+            iconSets: window.hearthscale.listIconSets(),
+            fontSets: window.hearthscale.listFontSets(),
+          },
+    [page],
+  );
+
   return useMemo(() => {
-    // A theme folder is found once for every kind its files make it, and a
-    // folder whose sheets failed the lint is found as none of them.
-    const themes = open
-      ? window.hearthscale.listThemes().filter((t) => t.problems.length === 0)
-      : [];
-    // A drop-in icon set or font wins a name a theme also brings, as the
-    // Appearance page offers them.
-    const iconSets = open ? window.hearthscale.listIconSets() : [];
-    const fontSets = open ? window.hearthscale.listFontSets() : [];
+    const { themes, iconSets, fontSets } = folders;
     const names: GrantNames = {
       app: (id) => apps.find((a) => a.id === id)?.manifest.name ?? id,
       connector: (id) => connectors.find((c) => c.config.id === id)?.config.name ?? id,
@@ -349,10 +356,10 @@ export function useSettingsIndex(
       ...themes.flatMap((t) =>
         (
           [
-            [t.css !== null, 'theme', 'Theme'],
-            [t.light !== null && t.dark !== null, 'colourway', 'Colourway'],
-            [t.icons !== null && !iconSets.some((s) => s.folder === t.folder), 'icons', 'Icon set'],
-            [t.font !== null && !fontSets.some((s) => s.folder === t.folder), 'font', 'Font'],
+            [t.theme, 'theme', 'Theme'],
+            [t.colourway, 'colourway', 'Colourway'],
+            [t.icons && !iconSets.some((s) => s.folder === t.folder), 'icons', 'Icon set'],
+            [t.font && !fontSets.some((s) => s.folder === t.folder), 'font', 'Font'],
           ] as const
         )
           .filter(([holds]) => holds)
@@ -402,7 +409,7 @@ export function useSettingsIndex(
         skills: skills.map((s) => ({ owner: s.app ?? 'user', name: s.name, title: s.title })),
       },
     };
-  }, [open, apps, connectors, grants, skills, providers, leftovers, overrides]);
+  }, [folders, apps, connectors, grants, skills, providers, leftovers, overrides]);
 }
 
 export function searchSettings(index: SettingsHit[], query: string): SettingsHit[] {

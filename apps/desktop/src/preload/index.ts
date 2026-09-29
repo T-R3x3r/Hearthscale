@@ -27,6 +27,7 @@ import {
   MARKET_MARK,
   brokenMarketThemes,
   isMarketTheme,
+  listThemeKinds,
   listThemes,
   marketThemes,
   readTheme,
@@ -356,6 +357,9 @@ const bridge = {
   readTheme: (folder: string) => readTheme(themeDirs, folder),
   /** Every theme folder, the user's first, then the bundled. */
   listThemes: () => listThemes(themeDirs),
+  /** Every theme folder's name and the pickers that offer it, read no
+   *  further than its manifests and sheets. */
+  listThemeKinds: () => listThemeKinds(themeDirs),
   /** Only the folders in the user's themes folder, which may be removed. */
   userThemes: () => themeFolders(themesDir),
   /** Whether the user's theme folder of this name is a theme the
