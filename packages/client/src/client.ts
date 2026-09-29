@@ -180,7 +180,9 @@ export interface Client {
     /** A stdio connector from a folder that holds a `connector.json`; the
      *  secrets ride once, keyed by the variable names its `env` declares. */
     addFolder(path: string, secrets?: Record<string, string>): Promise<ConnectorInfo>;
-    remove(id: string): Promise<void>;
+    /** Removes the connector and signs it out as `logout` does; the
+     *  answer is the same words, or null. */
+    remove(id: string): Promise<string | null>;
     attach(id: string, app: string): Promise<void>;
     detach(id: string, app: string): Promise<void>;
     /** Switches the connector off for an app it is attached to, or on
@@ -539,9 +541,8 @@ export function connect(
         call('POST', '/connectors', { config, ...(secrets && { secrets }) }),
       addFolder: (path, secrets) =>
         call('POST', '/connectors/folder', { path, ...(secrets && { secrets }) }),
-      remove: async (id) => {
-        await call('DELETE', `/connectors/${id}`);
-      },
+      remove: async (id) =>
+        (await call<{ unrevoked?: string }>('DELETE', `/connectors/${id}`)).unrevoked ?? null,
       attach: async (id, app) => {
         await call('POST', `/connectors/${id}/attach`, { app });
       },

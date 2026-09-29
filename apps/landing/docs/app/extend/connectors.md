@@ -36,6 +36,6 @@ A plugin is an app from the Marketplace that offers tools, views, panels or skil
 
 ## Disconnect or remove
 
-**Disconnect** stops a connector, and **Connect** starts it again. **Reconnect** retries a connection that failed or is unavailable. **Remove** deletes its configuration, its folder and its secrets. To take access away from one app, switch the app off on the connector's page.
+**Disconnect** stops a connector, and **Connect** starts it again. **Reconnect** retries a connection that failed or is unavailable. **Remove** signs it out as **Log out** does, then deletes its configuration, its folder and its secrets. To take access away from one app, switch the app off on the connector's page.
 
 Building a connector? Start with the [developer documentation](/docs/developers/extensions/connectors).

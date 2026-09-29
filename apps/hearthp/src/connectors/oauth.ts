@@ -121,12 +121,6 @@ export class OAuthRelay {
     );
   }
 
-  /** Stops the connector's device grant and forgets its tokens. */
-  forget(connectorId: string): void {
-    this.stopPoll(connectorId);
-    this.grants.forget(tokenAccount(connectorId));
-  }
-
   /** Stops the connector's device grant and forgets its tokens, revoked
    *  at the server where its issuer names a revocation endpoint; the
    *  answer is the words when the server may still hold the access. */

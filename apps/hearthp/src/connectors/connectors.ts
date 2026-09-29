@@ -472,10 +472,13 @@ export class ConnectorSupervisor {
   }
 
   /** Removes the connector, its attachments, its pins, its folder and its
-   *  keychain entries. */
-  async remove(id: string, by: PrincipalRef): Promise<void> {
+   *  keychain entries; its tokens go as a sign-out's do, revoked at the
+   *  server where its issuer offers that. The answer is the words when
+   *  the server may still hold the access. */
+  async remove(id: string, by: PrincipalRef): Promise<string | null> {
     const r = this.runtimes.get(id);
-    if (!r) return;
+    if (!r) return null;
+    const revoking = this.oauth.logout(r.config);
     await this.disconnect(id);
     this.runtimes.delete(id);
     this.grants.bindings = this.grants.bindings.filter((b) => b.connector !== id);
@@ -484,12 +487,12 @@ export class ConnectorSupervisor {
     await this.saveGrants();
     await this.saveRegistry();
     for (const ref of Object.values(r.config.envSecrets ?? {})) this.options.secrets.delete(ref);
-    this.oauth.forget(id);
     await rm(this.folderOf(id), { recursive: true, force: true });
     this.options.fence.forget(connectorOwner(id));
     await this.options.removed(id);
     await this.options.authority.append(by, { type: 'connector.removed', connector: id });
     this.options.emit({ type: 'connector.changed', connector: id });
+    return revoking;
   }
 
   private async saveRegistry(): Promise<void> {

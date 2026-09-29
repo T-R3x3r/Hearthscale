@@ -346,13 +346,14 @@ export function ConnectorsPage({
         {removing && (
           <ShellConfirm
             title={`Remove ${c.config.name}?`}
-            body="Its tools leave every app it is attached to, and the secrets it keeps in this computer's keychain are deleted."
+            body="Its tools leave every app it is attached to, it is signed out, and the secrets it keeps in this computer's keychain are deleted."
             action="Remove"
             onConfirm={() => {
               setRemoving(false);
               void act('remove', async () => {
-                await client.connectors.remove(id);
+                const unrevoked = await client.connectors.remove(id);
                 onOpen(null);
+                setNotice(unrevoked);
               });
             }}
             onCancel={() => setRemoving(false)}

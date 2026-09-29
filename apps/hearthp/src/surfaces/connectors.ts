@@ -108,8 +108,8 @@ export function connectorRoutes(options: ConnectorRoutesOptions): Hono<{ Variabl
   app.delete('/:id', async (c) => {
     const id = c.req.param('id');
     known(id);
-    await connectors.remove(id, c.get('caller').principal);
-    return c.json({ removed: true });
+    const unrevoked = await connectors.remove(id, c.get('caller').principal);
+    return c.json({ removed: true, ...(unrevoked && { unrevoked }) });
   });
 
   for (const act of ['attach', 'detach'] as const) {
