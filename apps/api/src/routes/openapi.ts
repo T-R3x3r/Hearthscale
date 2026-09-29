@@ -76,7 +76,6 @@ const ENTRY = {
             properties: { id: { type: 'string' }, title: { type: 'string' } },
           },
         },
-        skills: { type: 'integer' },
       },
     },
     theme: {

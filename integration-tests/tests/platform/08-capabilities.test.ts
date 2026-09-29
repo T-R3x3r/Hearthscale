@@ -219,7 +219,6 @@ before(async () => {
             },
           ],
           views: [],
-          skills: 0,
         },
       },
     ),

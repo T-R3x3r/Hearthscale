@@ -311,8 +311,8 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
 }
 
 /** What a package offers other apps, as the catalogue indexes it before
- *  an install: each offered tool's first sentence, the views, the count
- *  of skills folders. Absent when it offers nothing. */
+ *  an install: each offered tool's first sentence and the views. Absent
+ *  when it offers neither. */
 function capabilitiesOf(manifest: Manifest): MarketCapabilities | undefined {
   const firstSentence = (text: string) => {
     const flat = text.replace(/\s+/g, ' ').trim();
@@ -334,9 +334,8 @@ function capabilitiesOf(manifest: Manifest): MarketCapabilities | undefined {
       : [];
   });
   const views = (manifest.capabilities?.views ?? []).map((v) => ({ id: v.id, title: v.title }));
-  const skills = manifest.capabilities?.skills?.length ?? 0;
-  if (tools.length === 0 && views.length === 0 && skills === 0) return undefined;
-  return { tools, views, skills };
+  if (tools.length === 0 && views.length === 0) return undefined;
+  return { tools, views };
 }
 
 function readConnector(f: Findings, json: string, tag: string): ConnectorManifest | null {
