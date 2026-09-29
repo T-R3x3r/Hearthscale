@@ -8,7 +8,6 @@ import { existsSync } from 'node:fs';
 import { readdir, rename, rm, stat, truncate } from 'node:fs/promises';
 import { join } from 'node:path';
 import type {
-  Budget,
   Entry,
   Origin,
   PrincipalRef,
@@ -42,7 +41,6 @@ export interface Loaded {
   model: string | null;
   filing: { project: string | null; pinned: boolean; archived: boolean; rank: number } | null;
   definition: Definition | null;
-  budget: Budget;
   openTurn: string | null;
   /** The asks of the open turn without an answer. */
   openAsks: Set<string>;
@@ -87,7 +85,6 @@ export interface CreateOptions {
   app: string;
   appVersion: string;
   agent: string;
-  budget: Budget;
   project?: string;
   startedBy?: PrincipalRef;
   forkedFrom?: { session: string; leaf: string };
@@ -224,7 +221,6 @@ export class SessionStore {
       openTurn: state.openTurn,
       waiting: state.openAsks.size > 0,
       lastTurn: state.lastTurn,
-      budget: state.budget,
       spent: state.spent,
       roots: state.roots,
       cells: [...state.cells].map(([cell, callId]) => ({ cell, callId })),
@@ -256,16 +252,6 @@ export class SessionStore {
     this.loaded.set(id, state);
     this.lastOpened.set(id, Date.now());
     this.index.recordAppend(this.row(id, state), { seq: first.seq, session: id, offset: 0, bytes });
-    if (Object.keys(options.budget).length > 0) {
-      await this.append(
-        id,
-        { type: 'session.budget', ...options.budget },
-        {
-          by: options.by,
-          origin: options.origin,
-        },
-      );
-    }
     return id;
   }
 
@@ -446,7 +432,6 @@ function buildState(entries: Entry[], bytes: number): Loaded {
     model: null,
     filing: null,
     definition: null,
-    budget: {},
     openTurn: null,
     openAsks: new Set(),
     lastTurn: null,
@@ -492,12 +477,6 @@ function applyEntry(state: Loaded, entry: Entry): void {
       break;
     case 'session.definition':
       state.definition = entry;
-      break;
-    case 'session.budget':
-      state.budget = {
-        ...(entry.tokens && { tokens: entry.tokens }),
-        ...(entry.rounds && { rounds: entry.rounds }),
-      };
       break;
     case 'session.roots':
       state.roots = entry.attached;
@@ -622,7 +601,6 @@ function toSession(row: SessionRow, reserved: number, held: boolean): SessionRec
     ...(row.spawnedBy && { spawnedBy: row.spawnedBy }),
     ...(row.spawnedByCall && { spawnedByCall: row.spawnedByCall }),
     authoritySession: row.authoritySession,
-    budget: row.budget,
     spent: { ...row.spent, reserved },
     roots: row.roots,
     ...(row.lastTurn && { lastTurn: row.lastTurn }),

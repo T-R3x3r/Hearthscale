@@ -1046,8 +1046,8 @@ export type StopReason =
 export type AgentStop =
   'end_turn' | 'tool_calls' | 'length' | 'cancelled' | 'error' | 'refused' | 'interrupted';
 
-/** The limits of a session and its descendants, as the manifest declares
- *  them; a field that is absent is no cap. */
+/** The limits of one turn and the work of its helpers, as the manifest
+ *  declares them; a field that is absent is no cap. */
 export type Budget = NonNullable<AgentDefinition['budget']>;
 
 /** One session as `GET /sessions` lists it. */
@@ -1081,9 +1081,8 @@ export interface Session {
   /** On a helper: the parent's `spawn_agent` call that started it. */
   spawnedByCall?: string;
   authoritySession: string;
-  budget: Budget;
-  /** What the log holds against the budget, and what running requests
-   *  have reserved. */
+  /** What the conversation's requests have spent, by the log, and what
+   *  running requests of its tree have reserved. */
   spent: { tokens: number; rounds: number; reserved: number };
   roots: SessionRoot[];
   lastTurn?: { id: string; stopReason: StopReason };
@@ -1223,7 +1222,6 @@ export type Entry = EntryBase &
         contextTokens: number;
       }
     | { type: 'session.leaf'; to: string | null }
-    | ({ type: 'session.budget' } & Budget)
     | { type: 'session.roots'; attached: SessionRoot[] }
     | {
         type: 'turn.started';
@@ -1430,8 +1428,8 @@ export interface HarnessView {
     tier1: number;
     fold: number;
   };
-  /** What the log holds against the budget, and what running requests
-   *  of the session's tree have reserved. */
+  /** What the conversation's requests have spent, by the log, and what
+   *  running requests of its tree have reserved. */
   spent: { tokens: number; rounds: number; reserved: number };
   roots: SessionRoot[];
   /** The deferred tools: the listing's cost, how many tools are eager

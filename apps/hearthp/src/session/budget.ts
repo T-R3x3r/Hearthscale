@@ -1,14 +1,20 @@
 /**
- * Budgets: the limits of a session and its ancestors, and the room
- * running requests reserve under them. A root session's tree is one
- * ledger: a request charged to a descendant counts against the root's
- * limits and against each ancestor's own limit down to the session that
- * runs it. A request reserves its input estimate plus its longest reply
- * before it starts and one round when it is a loop request; concurrent
- * children wait on each other's reservations rather than overspend; a
- * settled request replaces its reservation with what the runtime
- * reported. A reservation lost to a crash charges nothing, because it
- * lives in memory only.
+ * Budgets: the limits of a turn, and the room running requests reserve
+ * under them. A turn runs under the budget its agent declares, read from
+ * the manifest when the turn starts, and everything its session's tree
+ * spends from that start on counts against it: the turn's requests, the
+ * calls' bodies, the reviews, and its helpers' work. A request charged
+ * to a helper counts against the helper's own turn and against the
+ * newest turn of the session that started it. A request reserves its
+ * input estimate plus its longest reply before it starts and one round
+ * when it is a loop request; concurrent requests wait on each other's
+ * reservations rather than overspend; a settled request replaces its
+ * reservation with what the runtime reported.
+ *
+ * The turns and the reservations live in memory. After a restart a
+ * resumed turn counts from the resume, a helper whose parent has run no
+ * turn since then is held to its own limits only, and a reservation lost
+ * to a crash charges nothing.
  */
 import type { Budget } from '@hearthscale/contract';
 import type { SessionStore } from './store/store.ts';
@@ -19,18 +25,23 @@ export interface Reservation {
   rounds: number;
 }
 
-/** What a session's tree has spent and reserved, against its limits. */
-interface Ledger {
+/** What a session's tree spent, by the log. */
+interface Spent {
+  tokens: number;
+  rounds: number;
+}
+
+/** A session's newest turn: its limits, and what its tree had spent when
+ *  it started. */
+interface Turn {
   budget: Budget;
-  spentTokens: number;
-  spentRounds: number;
-  reservedTokens: number;
-  reservedRounds: number;
+  start: Spent;
 }
 
 export class Budgets {
   private readonly reservations = new Set<Reservation>();
   private readonly waiters = new Set<() => void>();
+  private readonly turns = new Map<string, Turn>();
 
   constructor(private readonly store: SessionStore) {}
 
@@ -52,47 +63,50 @@ export class Budgets {
     return [sessionId, ...this.store.helpers(sessionId).map((s) => s.id)];
   }
 
-  private ledger(sessionId: string): Ledger {
-    const summary = this.store.summary(sessionId);
-    const tree = new Set(this.tree(sessionId));
-    let spentTokens = 0;
-    let spentRounds = 0;
-    for (const id of tree) {
+  private spentOf(sessionId: string): Spent {
+    const spent: Spent = { tokens: 0, rounds: 0 };
+    for (const id of this.tree(sessionId)) {
       const s = this.store.summary(id);
       if (!s) continue;
-      spentTokens += s.spent.tokens;
-      spentRounds += s.spent.rounds;
+      spent.tokens += s.spent.tokens;
+      spent.rounds += s.spent.rounds;
     }
-    let reservedTokens = 0;
-    let reservedRounds = 0;
+    return spent;
+  }
+
+  /** Starts a session's turn under its agent's budget: what the session's
+   *  tree spends from here on counts against it. */
+  begin(sessionId: string, budget: Budget): void {
+    this.turns.set(sessionId, { budget, start: this.spentOf(sessionId) });
+  }
+
+  /** Drops the turn held for a deleted session. */
+  forget(sessionId: string): void {
+    this.turns.delete(sessionId);
+  }
+
+  private reservedIn(sessionId: string): Spent {
+    const reserved: Spent = { tokens: 0, rounds: 0 };
+    const tree = new Set(this.tree(sessionId));
     for (const r of this.reservations) {
       if (!tree.has(r.session)) continue;
-      reservedTokens += r.tokens;
-      reservedRounds += r.rounds;
+      reserved.tokens += r.tokens;
+      reserved.rounds += r.rounds;
     }
-    return {
-      budget: summary?.budget ?? {},
-      spentTokens,
-      spentRounds,
-      reservedTokens,
-      reservedRounds,
-    };
+    return reserved;
   }
 
   /** What one session's tree has reserved right now. */
   reservedOf(sessionId: string): number {
-    let sum = 0;
-    const tree = new Set(this.tree(sessionId));
-    for (const r of this.reservations) if (tree.has(r.session)) sum += r.tokens;
-    return sum;
+    return this.reservedIn(sessionId).tokens;
   }
 
   /**
-   * Reserves room for a request on every ancestor's limit, waiting while
-   * other reservations hold the room, and answers the reservation; or
-   * answers what ran out, `tokens` or `rounds`, when the limit cannot hold
-   * the request even with every reservation released. The signal ends the
-   * wait.
+   * Reserves room for a request under the turn of the session and of
+   * each ancestor, waiting while other reservations hold the room, and
+   * answers the reservation; or answers what ran out, `tokens` or
+   * `rounds`, when a turn's limit cannot hold the request even with every
+   * reservation released. The signal ends the wait.
    */
   async reserve(
     sessionId: string,
@@ -103,15 +117,21 @@ export class Budgets {
     for (;;) {
       let wait = false;
       for (const id of this.lineage(sessionId)) {
-        const l = this.ledger(id);
-        if (l.budget.rounds !== undefined) {
-          if (l.spentRounds + rounds > l.budget.rounds) return 'rounds';
-          if (l.spentRounds + l.reservedRounds + rounds > l.budget.rounds) wait = true;
+        const turn = this.turns.get(id);
+        if (!turn) continue;
+        const now = this.spentOf(id);
+        const spentTokens = now.tokens - turn.start.tokens;
+        const spentRounds = now.rounds - turn.start.rounds;
+        const reserved = this.reservedIn(id);
+        const { budget } = turn;
+        if (budget.rounds !== undefined) {
+          if (spentRounds + rounds > budget.rounds) return 'rounds';
+          if (spentRounds + reserved.rounds + rounds > budget.rounds) wait = true;
         }
-        if (l.budget.tokens !== undefined) {
+        if (budget.tokens !== undefined) {
           // The request must fit its input and its longest reply.
-          if (l.spentTokens + tokens > l.budget.tokens) return 'tokens';
-          if (l.spentTokens + l.reservedTokens + tokens > l.budget.tokens) wait = true;
+          if (spentTokens + tokens > budget.tokens) return 'tokens';
+          if (spentTokens + reserved.tokens + tokens > budget.tokens) wait = true;
         }
       }
       if (!wait) {

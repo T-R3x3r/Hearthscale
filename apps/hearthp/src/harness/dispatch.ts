@@ -8,7 +8,7 @@
  * conversation's app, the call is recorded in its session, the body runs
  * on its executor, and the answer is checked against the declared
  * output; the assets it answers reach the session, and the model tokens
- * its body spent stay on its result, where the session tree's budget
+ * its body spent stay on its result, where the running turn's budget
  * counts them.
  *
  * A call inside another call keeps that call's conversation and level,

@@ -63,7 +63,7 @@ Each agent block:
 | `skills`      | Folders of skills it reads, such as `["skills"]`.                                                                                                                                          |
 | `tools`       | The tools it gets: core tools by name, and the app's own tools by name. An agent gets no tool it does not name. It never names `finish` or `memory`, which come with `result` and `roots`. |
 | `roots`       | The well-known folders it works in: `home`, `workspace`, `memory`. Naming `memory` also gives it the `memory` tool in a project. See [Roots](/docs/developers/apps/roots).                 |
-| `budget`      | `{ tokens?, rounds? }`: the most a conversation and its helpers may spend together, over all its turns. See [Budget](/docs/developers/apps/agent#budget).                                  |
+| `budget`      | `{ tokens?, rounds? }`: the most one turn and its helpers may spend together; the next message starts with the full budget. See [Budget](/docs/developers/apps/agent#budget).              |
 | `projects`    | `true` to let people file the default agent's conversations into projects.                                                                                                                 |
 | `result`      | An object schema: the typed answer a conversation of this agent gives through `finish` when a helper's parent or an app started it. See [Result](/docs/developers/apps/agent#result).      |
 

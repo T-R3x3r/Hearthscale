@@ -1,12 +1,12 @@
 /**
  * Sessions through the session API: create with and without a first
- * message, under a title, a project and a named agent, with the budget its
- * agent declares; the list and its filters; get; patch and its refusals;
- * delete and delete-all with the files and assets they remove; the entries
- * of the leaf path; moving the leaf and the stale-leaf answer; fork; the
- * harness view against what the model receives; attached folders and
- * files; the events each change emits; and the refusals for sessions and
- * apps that do not exist.
+ * message, under a title, a project and a named agent, with no copy of the
+ * budget its agent declares; the list and its filters; get; patch and its
+ * refusals; delete and delete-all with the files and assets they remove;
+ * the entries of the leaf path; moving the leaf and the stale-leaf answer;
+ * fork; the harness view against what the model receives; attached
+ * folders and files; the events each change emits; and the refusals for
+ * sessions and apps that do not exist.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -142,7 +142,6 @@ test('a session created without a message holds its creation entry and runs noth
     archived: false,
     rank: Date.parse(s.createdAt),
     authoritySession: s.id,
-    budget: {},
     spent: { tokens: 0, rounds: 0, reserved: 0 },
     roots: [],
     cells: [],
@@ -227,7 +226,7 @@ test('a first message in the create body is logged and starts a turn at once', a
   }
 });
 
-test('create files a session under a title and a project, with the budget its agent declares', async () => {
+test('create files a session under a title and a project, with no copy of the budget its agent declares', async () => {
   const project = await client().projects.create('notes', 'Launch');
   assert.equal(project.folder, join(workspace, 'Launch'));
   const mark = await rec.sync();
@@ -238,7 +237,6 @@ test('create files a session under a title and a project, with the budget its ag
   });
   assert.equal(s.title, 'Launch plan');
   assert.equal(s.project, project.id);
-  assert.deepEqual(s.budget, {});
   const entries = await client().sessions.entries(s.id);
   assert.deepEqual(types(entries), ['session.created', 'session.title']);
   const [created, title] = entries as [EntryOf<'session.created'>, EntryOf<'session.title'>];
@@ -257,13 +255,11 @@ test('create files a session under a title and a project, with the budget its ag
   assert.equal(long.title, 'x'.repeat(200));
 
   const capped = await client().sessions.create({ app: 'capped' });
-  assert.deepEqual(capped.budget, { tokens: 50_000, rounds: 7 });
-  const cappedEntries = await client().sessions.entries(capped.id);
-  assert.deepEqual(types(cappedEntries), ['session.created', 'session.budget']);
-  const budget = cappedEntries[1] as EntryOf<'session.budget'>;
-  assert.equal(budget.tokens, 50_000);
-  assert.equal(budget.rounds, 7);
-  assert.deepEqual(budget.by, { kind: 'surface', id: daemon.surfaceId });
+  assert.deepEqual(
+    types(await client().sessions.entries(capped.id)),
+    ['session.created'],
+    'each turn reads the budget from the manifest',
+  );
 });
 
 test('create runs a named agent of an app that declares agents', async () => {
@@ -827,7 +823,6 @@ test('fork copies the path to the leaf or to an earlier entry, with its settings
   assert.equal(f.title, 'Fork source', 'a fork shows the source title until it names itself');
   assert.equal(f.model, card);
   assert.deepEqual(f.roots, sourceSummary.roots);
-  assert.deepEqual(f.budget, sourceSummary.budget);
   const forked = await client().sessions.entries(f.id);
   assert.deepEqual(types(forked), [
     'session.created',

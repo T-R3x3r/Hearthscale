@@ -143,6 +143,12 @@ interface ActiveTurn {
   stopWith: StopReason | null;
 }
 
+/** Whoever waits on a session's running turn. */
+interface Waiter {
+  resolve(end: TurnEnd): void;
+  reject(error: Error): void;
+}
+
 /** What a turn ended with, for a waiter. */
 export interface TurnEnd {
   turn: string;
@@ -299,7 +305,7 @@ export class TurnRunner {
   /** One chain of tree appends per session, so concurrent results each
    *  take the leaf the previous one left. */
   private readonly chains = new Map<string, Promise<unknown>>();
-  private readonly waiters = new Map<string, Set<(end: TurnEnd) => void>>();
+  private readonly waiters = new Map<string, Set<Waiter>>();
   private accepting = true;
   private readonly compaction: Compaction;
 
@@ -353,7 +359,8 @@ export class TurnRunner {
    *  ended first, starts the next turn as a message to an idle session
    *  does, with the rest queued in that turn. While shutting down, or
    *  after an app's update or disable ended the turn, it is only
-   *  appended. */
+   *  appended. A body or an append that fails, such as on a full disk,
+   *  is logged and ends the waits on the turn; `done` never rejects. */
   private start(sessionId: string, app: string, body: (turn: ActiveTurn) => Promise<void>): void {
     const controller = new AbortController();
     const turn: ActiveTurn = {
@@ -364,7 +371,12 @@ export class TurnRunner {
       stopWith: null,
     };
     this.active.set(sessionId, turn);
-    turn.done = body(turn).finally(async () => {
+    turn.done = (async () => {
+      try {
+        await body(turn);
+      } catch (e) {
+        this.failed(sessionId, e);
+      }
       const [next, ...rest] = turn.queue.splice(0);
       if (next && this.accepting && turn.stopWith === null) {
         this.start(sessionId, app, async (following) => {
@@ -374,12 +386,26 @@ export class TurnRunner {
         });
       } else {
         this.active.delete(sessionId);
-        for (const message of next ? [next, ...rest] : []) {
-          await this.appendMessage(sessionId, message, message.origin);
+        try {
+          for (const message of next ? [next, ...rest] : []) {
+            await this.appendMessage(sessionId, message, message.origin);
+          }
+        } catch (e) {
+          this.failed(sessionId, e);
         }
       }
       this.options.bus.emit({ type: 'session.changed', session: sessionId });
-    });
+    })();
+  }
+
+  /** A turn that failed where its loop does not catch it: the reason goes
+   *  to the log, and whoever waits on the turn gets it. */
+  private failed(sessionId: string, e: unknown): void {
+    const message = e instanceof Error ? e.message : String(e);
+    void this.options.log.write('turn', 'error', `${sessionId}: ${message}`);
+    const waiters = this.waiters.get(sessionId);
+    this.waiters.delete(sessionId);
+    for (const waiter of waiters ?? []) waiter.reject(new Error(`the turn failed: ${message}`));
   }
 
   /** Appends a message at the leaf. */
@@ -409,7 +435,7 @@ export class TurnRunner {
       turn.stopWith = reason;
       turn.queue.length = 0;
       turn.controller.abort();
-      ending.push(turn.done.catch(() => {}));
+      ending.push(turn.done);
     }
     await Promise.all(ending);
   }
@@ -422,9 +448,9 @@ export class TurnRunner {
       if (!state?.lastTurn) throw new Error('this session has not run a turn');
       return endOf(state.entries, state.lastTurn.id, state.lastTurn.stopReason);
     }
-    return new Promise<TurnEnd>((resolve) => {
+    return new Promise<TurnEnd>((resolve, reject) => {
       const set = this.waiters.get(sessionId) ?? new Set();
-      set.add(resolve);
+      set.add({ resolve, reject });
       this.waiters.set(sessionId, set);
     });
   }
@@ -445,16 +471,17 @@ export class TurnRunner {
     for (let turn = this.active.get(sessionId); turn; turn = this.active.get(sessionId)) {
       turn.queue.length = 0;
       turn.controller.abort();
-      await turn.done.catch(() => {});
+      await turn.done;
     }
   }
 
   /** Drops what the runner holds for a deleted session: its prefix, its
-   *  chain of appends and its measured history. */
+   *  chain of appends, its measured history and its turn's budget. */
   forget(sessionId: string): void {
     this.prefixes.delete(sessionId);
     this.chains.delete(sessionId);
     this.compaction.forget(sessionId);
+    this.options.budgets.forget(sessionId);
   }
 
   /** A turn waiting on a card is left as it is at shutdown: the log holds
@@ -469,7 +496,7 @@ export class TurnRunner {
     const running = [...this.active].filter(([id]) => !this.parked(id));
     if (running.length === 0) return 0;
     await Promise.race([
-      Promise.all(running.map(([, t]) => t.done.catch(() => {}))),
+      Promise.all(running.map(([, t]) => t.done)),
       new Promise<void>((resolve) => setTimeout(resolve, ms).unref()),
     ]);
     return [...this.active].filter(([id]) => !this.parked(id)).length;
@@ -481,7 +508,7 @@ export class TurnRunner {
       [...this.active].map(([id, turn]) => {
         if (this.parked(id)) return Promise.resolve();
         turn.controller.abort();
-        return turn.done.catch(() => {});
+        return turn.done;
       }),
     );
   }
@@ -957,7 +984,7 @@ export class TurnRunner {
       if (waiters) {
         this.waiters.delete(sessionId);
         const end = endOf(state.entries, turnId, stopReason);
-        for (const resolve of waiters) resolve(end);
+        for (const waiter of waiters) waiter.resolve(end);
       }
     };
     const refuse = async (error: string): Promise<void> => {
@@ -984,6 +1011,7 @@ export class TurnRunner {
     const chosen = this.definitionOf(state);
     if (typeof chosen === 'string') return refuse(chosen);
     const { agent, card } = chosen;
+    this.options.budgets.begin(sessionId, agent.agent.budget ?? {});
 
     // A record of the definition the turn runs under, written when it
     // changes.

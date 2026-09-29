@@ -18,6 +18,7 @@ import { mkdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import type { CellOutcome, Content, Entry, PrincipalRef } from '@hearthscale/contract';
+import type { LocalLog } from '../boot/log.ts';
 import type { AssetStore } from '../session/assets.ts';
 import type { EventBus } from '../session/bus.ts';
 import { shortId } from '../session/store/ids.ts';
@@ -99,6 +100,7 @@ interface ProgramsOptions {
   workerPath: string;
   /** Where each session's `store` values are kept. */
   storeDir: string;
+  log: LocalLog;
 }
 
 const textOf = (content: Content[]) =>
@@ -407,7 +409,9 @@ export class Programs {
   }
 
   /** Ends a cell once: its calls are cancelled, its worker stops, and its
-   *  end is recorded with the tail of its output. */
+   *  end is recorded with the tail of its output. A record that cannot be
+   *  written, such as on a full disk, is logged; the cell ends all the
+   *  same. */
   private async end(cell: Cell, outcome: CellOutcome, error?: string): Promise<void> {
     if (cell.outcome) return;
     const stopped = Atomics.load(cell.stop, 0) === 1;
@@ -416,14 +420,22 @@ export class Programs {
     clearTimeout(cell.wall);
     cell.controller.abort();
     void cell.worker.terminate();
-    await this.append(cell.session, {
-      type: 'cell.ended',
-      cell: cell.id,
-      callId: cell.callId,
-      outcome: cell.outcome,
-      ...(cell.error && { error: cell.error }),
-      output: this.tail(cell),
-    });
+    try {
+      await this.append(cell.session, {
+        type: 'cell.ended',
+        cell: cell.id,
+        callId: cell.callId,
+        outcome: cell.outcome,
+        ...(cell.error && { error: cell.error }),
+        output: this.tail(cell),
+      });
+    } catch (e) {
+      await this.options.log.write(
+        'program',
+        'error',
+        `${cell.session}: the end of program ${cell.id} was not recorded: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
     for (const wake of cell.wake) wake();
   }
 

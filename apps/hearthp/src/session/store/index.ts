@@ -8,7 +8,6 @@
 import { rmSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import type {
-  Budget,
   PrincipalRef,
   SessionCell,
   SessionProcess,
@@ -16,7 +15,7 @@ import type {
   StopReason,
 } from '@hearthscale/contract';
 
-const FORMAT = 6;
+const FORMAT = 7;
 
 /** One session's row: the derived facts the list and the boot recovery
  *  read without opening the log. */
@@ -48,7 +47,6 @@ export interface SessionRow {
   /** Whether the open turn waits on a card. */
   waiting: boolean;
   lastTurn: { id: string; stopReason: StopReason } | null;
-  budget: Budget;
   spent: { tokens: number; rounds: number };
   roots: SessionRoot[];
   /** The programs that run now. */
@@ -128,7 +126,6 @@ export class SessionIndex {
           open_turn TEXT,
           waiting INTEGER NOT NULL,
           last_turn TEXT,
-          budget TEXT NOT NULL,
           spent TEXT NOT NULL,
           roots TEXT NOT NULL,
           cells TEXT NOT NULL,
@@ -154,9 +151,9 @@ export class SessionIndex {
       .prepare(
         `INSERT INTO session (id, app, app_version, agent, title, preview, model, created_at, updated_at,
            entries, bytes, leaf, forked_from, spawned_by, spawned_by_call, authority_session,
-           started_by, project, pinned, archived, rank, open_turn, waiting, last_turn, budget, spent,
+           started_by, project, pinned, archived, rank, open_turn, waiting, last_turn, spent,
            roots, cells, processes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            app = excluded.app, app_version = excluded.app_version, agent = excluded.agent,
            title = excluded.title, preview = excluded.preview, model = excluded.model,
@@ -166,9 +163,8 @@ export class SessionIndex {
            authority_session = excluded.authority_session,
            started_by = excluded.started_by, project = excluded.project, pinned = excluded.pinned,
            archived = excluded.archived, rank = excluded.rank, open_turn = excluded.open_turn,
-           waiting = excluded.waiting, last_turn = excluded.last_turn, budget = excluded.budget,
-           spent = excluded.spent, roots = excluded.roots, cells = excluded.cells,
-           processes = excluded.processes`,
+           waiting = excluded.waiting, last_turn = excluded.last_turn, spent = excluded.spent,
+           roots = excluded.roots, cells = excluded.cells, processes = excluded.processes`,
       )
       .run(
         row.id,
@@ -195,7 +191,6 @@ export class SessionIndex {
         row.openTurn,
         row.waiting ? 1 : 0,
         row.lastTurn ? JSON.stringify(row.lastTurn) : null,
-        JSON.stringify(row.budget),
         JSON.stringify(row.spent),
         JSON.stringify(row.roots),
         JSON.stringify(row.cells),
@@ -327,7 +322,6 @@ function toRow(row: Record<string, unknown>): SessionRow {
     lastTurn: row.last_turn
       ? (JSON.parse(row.last_turn as string) as { id: string; stopReason: StopReason })
       : null,
-    budget: JSON.parse(row.budget as string) as Budget,
     spent: JSON.parse(row.spent as string) as { tokens: number; rounds: number },
     roots: JSON.parse(row.roots as string) as SessionRoot[],
     cells: JSON.parse(row.cells as string) as SessionCell[],

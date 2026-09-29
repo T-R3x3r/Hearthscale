@@ -38,7 +38,7 @@ export interface ToolRun {
   markRead(path: string): void;
   /** Records a path the call changed. */
   wrote(path: string): void;
-  /** Records model tokens the body spent, against the session's budget. */
+  /** Records model tokens the body spent, against the turn's budget. */
   charge(usage: Usage): void;
   /** The text of a file through the reader an installed app claims for
    *  its extension; null when no reader claims it. */

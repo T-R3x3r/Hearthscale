@@ -1,13 +1,13 @@
 /**
- * A fork: a new session of the same app, agent, project and budget that
- * starts with a copy of one path of the source, root to the chosen
- * entry, with fresh entry ids. It shows the source's title until its own
- * first exchange names it, and carries the chosen card, the folders and
- * files attached to the source, the descriptions of the source's
- * pictures, the calls the copied agent messages propose, the fold and
- * clearing watermark when they point into the path, and a reference to
- * every asset the copied entries name. The copied turns have no
- * `turn.started` of their own. The source is never touched.
+ * A fork: a new session of the same app, agent and project that starts
+ * with a copy of one path of the source, root to the chosen entry, with
+ * fresh entry ids. It shows the source's title until its own first
+ * exchange names it, and carries the chosen card, the folders and files
+ * attached to the source, the descriptions of the source's pictures, the
+ * calls the copied agent messages propose with the calls made under them,
+ * the fold and clearing watermark when they point into the path, and a
+ * reference to every asset the copied entries name. The copied turns have
+ * no `turn.started` of their own. The source is never touched.
  */
 import { readFile } from 'node:fs/promises';
 import type { Entry, PrincipalRef } from '@hearthscale/contract';
@@ -48,7 +48,6 @@ export async function forkSession(
     app: state.created.app,
     appVersion: state.created.appVersion,
     agent: state.created.agent,
-    budget: state.budget,
     ...(summary.project && { project: summary.project }),
     forkedFrom: { session: id, leaf: leafId ?? '' },
     by,
@@ -73,9 +72,32 @@ export async function forkSession(
     });
   }
   const prepared = new Map<string, Entry>();
-  for (const e of state.entries) if (e.type === 'call.prepared') prepared.set(e.callId, e);
+  const under = new Map<string, Extract<Entry, { type: 'call.prepared' }>[]>();
+  const nestedResults = new Map<string, Entry>();
+  for (const e of state.entries) {
+    if (e.type === 'call.prepared') {
+      prepared.set(e.callId, e);
+      if (e.under !== undefined) under.set(e.under, [...(under.get(e.under) ?? []), e]);
+    }
+    if (e.type === 'tool.result' && e.under !== undefined) nestedResults.set(e.callId, e);
+  }
   const ids = new Map<string, string>();
   const named = new Map<string, string | undefined>();
+  const copy = async (entry: Entry): Promise<void> => {
+    await store.append(forked, strip(entry) as Draft, { by: entry.by, origin: entry.origin });
+    for (const { asset, name } of assetsOf(entry)) if (!named.has(asset)) named.set(asset, name);
+  };
+  // A call made under a copied call comes with its result; one the source
+  // holds no result for stays out, because nothing in the fork settles it.
+  const copyUnder = async (callId: string): Promise<void> => {
+    for (const call of under.get(callId) ?? []) {
+      const result = nestedResults.get(call.callId);
+      if (!result) continue;
+      await copy(call);
+      await copy(result);
+      await copyUnder(call.callId);
+    }
+  };
   for (const entry of path) {
     const draft = strip(entry) as Draft & { parent: string | null };
     const parent = (entry as Entry & { parent: string | null }).parent;
@@ -87,8 +109,9 @@ export async function forkSession(
     // A call keeps its id, so its copy still names the proposal and result.
     for (const { id: callId } of entry.toolCalls ?? []) {
       const call = prepared.get(callId);
-      if (call)
-        await store.append(forked, strip(call) as Draft, { by: call.by, origin: call.origin });
+      if (!call) continue;
+      await copy(call);
+      await copyUnder(callId);
     }
   }
   if (state.fold && onPath.has(state.fold.tailStart)) {

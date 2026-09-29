@@ -395,9 +395,10 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       assets,
       workerPath: programWorkerPath(),
       storeDir: join(dataRoot, 'programs'),
+      log,
     });
     await programs.recover();
-    const processes = new Processes({ store, bus, dir: join(dataRoot, 'processes') });
+    const processes = new Processes({ store, bus, dir: join(dataRoot, 'processes'), log });
     await processes.recover();
     const turns: TurnRunner = new TurnRunner({
       store,
