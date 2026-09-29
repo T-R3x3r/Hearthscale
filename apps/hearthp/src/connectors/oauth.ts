@@ -42,7 +42,7 @@ import {
   type KeptGrant,
   type OAuthFetch,
 } from '../env/oauth.ts';
-import { bare } from '../env/hosts.ts';
+import { bare, isPrivateAddress } from '../env/hosts.ts';
 
 const REFRESH_SWEEP_MS = 5 * 60_000;
 
@@ -578,29 +578,4 @@ async function resolveAll(host: string): Promise<string[]> {
   const addresses = found.map((a) => a.address);
   if (addresses.length === 0) throw new Error(`${host} did not resolve`);
   return addresses;
-}
-
-function isPrivateAddress(address: string): boolean {
-  const lower = address.toLowerCase();
-  if (lower.startsWith('::ffff:')) return isPrivateAddress(lower.slice('::ffff:'.length));
-  if (lower.includes(':')) {
-    return (
-      lower === '::1' ||
-      lower === '::' ||
-      lower.startsWith('fe80:') ||
-      lower.startsWith('fc') ||
-      lower.startsWith('fd')
-    );
-  }
-  const parts = address.split('.').map(Number);
-  const [a, b] = parts;
-  return (
-    a === 127 ||
-    a === 10 ||
-    a === 0 ||
-    (a === 172 && b! >= 16 && b! <= 31) ||
-    (a === 192 && b === 168) ||
-    (a === 169 && b === 254) ||
-    (a === 100 && b! >= 64 && b! <= 127)
-  );
 }

@@ -3,7 +3,8 @@
  * entry is `host[:port]` or `*.domain[:port]`, and a name is dialled only
  * at an address it resolved to when it was checked. A name that resolves
  * to a loopback, link-local or private address is refused unless the
- * allowlist names that host itself, which is its own consent fact.
+ * allowlist names that host itself, which is its own consent fact. The
+ * connector sign-in reads the same private ranges.
  */
 import { lookup } from 'node:dns/promises';
 import { BlockList, isIP } from 'node:net';
@@ -52,7 +53,7 @@ for (const [address, prefix] of [
 }
 
 /** Whether an address is unspecified, loopback, link-local or private. */
-function isPrivateAddress(address: string): boolean {
+export function isPrivateAddress(address: string): boolean {
   const family = isIP(address);
   return family !== 0 && PRIVATE.check(address, family === 6 ? 'ipv6' : 'ipv4');
 }
