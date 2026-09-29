@@ -273,6 +273,18 @@ the rest.
   project refusal of `02-sessions`, `23-fence` a Supervised command of
   `04-consent-supervised`, `04-consent-floor` the skill-root read of
   `11-memory-skills`, and `05-apps` the revoke test of `04-consent-levels`.
+- **Services started again after they stop.** A service backend that
+  crashes below the quarantine limit, or stops for a changed mount while
+  nothing runs in it, starts again only at its next call or at the next
+  change of an app's state, so a service that works from its own timer
+  stays down until then.
+- **The judge over a recursive search of a repository.** At Auto with no
+  fence, a recursive search of the working folder, such as `grep -r`, reads
+  a repository's `.git/config`, which may hold a remote's token, with no
+  review; a read of a `.git` path itself goes to the review.
+- **Updates for installed connectors.** Nothing checks the Marketplace for
+  a newer version of an installed connector, and the Marketplace shows no
+  Update for one.
 
 ### Client
 
@@ -326,6 +338,10 @@ the rest.
 - **The theme update over a broken Marketplace theme.** The update at start
   and every six hours lists only the Marketplace theme folders with a whole
   manifest, so it never repairs a broken one; Install on its page does.
+- **Words for a file "Add to chat" cannot attach.** The Files panel's Add
+  to chat drops the refused list of `attachFromPanel` in `Shell.tsx`, so a
+  folder, a file that is gone or a failed upload attaches nothing, with no
+  words.
 
 ### Site, documentation and marketplace
 
