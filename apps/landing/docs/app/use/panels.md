@@ -87,4 +87,4 @@ An app's own page can open a terminal too, and type into it. At **Supervised** i
 
 An app can offer panels of its own, and a plugin attached to the app can add its panels under **From other apps** ([Plugins](/docs/app/use/apps#plugins)). A tool's result may also open as a tab when you ask for it there.
 
-A panel another app draws runs in its own frame: it can draft text into your composer and call its own app's tools, and nothing else.
+A panel an app or a plugin draws is that app's own page, with that app's access: its backend, its conversations and its permission level. A tool's result that opens as a tab runs in its own frame: it can draft text into your composer, call its own app's tools and open an `https` link in your browser, and reach nothing else.
