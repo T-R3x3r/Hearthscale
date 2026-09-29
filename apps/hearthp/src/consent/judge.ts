@@ -52,7 +52,7 @@ interface Rule {
   pathed?: string;
   /** Flags that supply the pattern, after which every operand is a path. */
   patternFlags?: string;
-  /** Words that abstain in any operand: a filter's words that read the
+  /** Words that abstain in a free operand: a filter's words that read the
    *  environment or a file of the filter's own choosing, and the names of
    *  settings that may hold a credential. */
   deniedText?: RegExp;
@@ -83,6 +83,11 @@ const RG_VALUED =
   '--type-add -r --replace -M --max-columns --max-filesize --dfa-size-limit ' +
   '--regex-size-limit -j --threads --engine --context-separator ' +
   '--field-context-separator --field-match-separator --path-separator --encoding -E';
+
+/** yq's flags that write in place or take the filter from a file, and
+ *  its filter words that read the environment or a file. */
+const YQ_DENIED = '-i --inplace --from-file -s --split-exp --split-exp-file';
+const YQ_READS = /\b(?:env|strenv|load\w*|eval)\s*\(|\benvsubst\b/;
 
 const RULES: Rule[] = [
   // Reading files under the working directory.
@@ -231,9 +236,16 @@ const RULES: Rule[] = [
     denied:
       '--arg --argjson --slurpfile --rawfile --args --jsonargs -f --from-file -L --library-path',
     valued: '--indent',
-    deniedText: /\b(?:env|ENV|import|include|modulemeta)\b/,
+    deniedText: /(?<![.\w$"])env\b|\$ENV\b|\b(?:import|include)\s*"|\bmodulemeta\b/,
     free: 1,
-    yes: ['jq . package.json', "jq -r '.name' package.json", 'jq .version package.json'],
+    yes: [
+      'jq . package.json',
+      "jq -r '.name' package.json",
+      'jq .version package.json',
+      'jq .include tsconfig.json',
+      "jq '.env' app.json",
+      'jq . config/env.json',
+    ],
     no: [
       'jq . /etc/config.json',
       'jq --rawfile k ~/.ssh/id_rsa .',
@@ -247,22 +259,40 @@ const RULES: Rule[] = [
   },
   {
     cmd: 'yq',
-    denied: '-i --inplace --from-file -s --split-exp --split-exp-file',
-    deniedText: /\b(?:env|strenv|envsubst|load\w*)\b|\beval\s*\(/,
+    denied: YQ_DENIED,
+    // A first operand that names a command, such as `eval`, puts the
+    // filter after it, which the rules of `yq eval` and `yq e` judge.
+    deniedText: new RegExp(`^(?:e|eval|ea|eval-all)$|${YQ_READS.source}`),
     free: 1,
-    yes: ['yq .services docker-compose.yml', "yq eval '.services' docker-compose.yml"],
+    yes: ['yq .services docker-compose.yml', "yq '.jobs.build.env' .github/workflows/ci.yml"],
     no: [
       'yq -i .a=1 config.yml',
       "yq -n 'env(HOME)'",
       "yq -n '.a = strenv(OPENAI_API_KEY)'",
-      "yq e '.a = strenv(OPENAI_API_KEY)' config.yml",
       `yq -n 'load_str("/etc/passwd")'`,
       `yq -n '"\${HOME}" | envsubst'`,
       `yq -n 'eval("e" + "nv(HOME)")'`,
       'yq --from-file filter.yq config.yml',
       "yq -s '.name' docs.yml",
       "yq --split-exp '.name' docs.yml",
+      "yq ea '.a = strenv(OPENAI_API_KEY)' config.yml",
     ],
+  },
+  {
+    cmd: 'yq eval',
+    denied: YQ_DENIED,
+    deniedText: YQ_READS,
+    free: 1,
+    yes: ["yq eval '.services' docker-compose.yml"],
+    no: ["yq eval '.a = strenv(OPENAI_API_KEY)' config.yml", "yq eval '.a' /etc/app.yml"],
+  },
+  {
+    cmd: 'yq e',
+    denied: YQ_DENIED,
+    deniedText: YQ_READS,
+    free: 1,
+    yes: ["yq e '.services' docker-compose.yml"],
+    no: ["yq e '.a = strenv(OPENAI_API_KEY)' config.yml"],
   },
   // Searching under the working directory.
   {
@@ -858,8 +888,10 @@ function allowed(rule: Compiled, tokens: string[]): boolean {
     }
     operands++;
     if (rule.bare) return false;
-    if (rule.deniedText?.test(arg)) return false;
-    if (free === 'all' || operands <= free) continue;
+    if (free === 'all' || operands <= free) {
+      if (rule.deniedText?.test(arg)) return false;
+      continue;
+    }
     if (!contained(arg)) return false;
   }
   return true;
