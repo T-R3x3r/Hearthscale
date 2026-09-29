@@ -3458,7 +3458,6 @@ span.hs-chip[data-tone]:hover {
 }
 
 .hs-browser-menu-button {
-  position: relative;
   display: grid;
   place-items: center;
   width: 24px;
@@ -5199,7 +5198,6 @@ span.hs-chip[data-tone]:hover {
 }
 
 .hs-browser-site-anchor {
-  position: relative;
   flex: none;
   display: grid;
 }
