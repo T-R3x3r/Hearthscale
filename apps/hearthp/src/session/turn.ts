@@ -507,7 +507,7 @@ export class TurnRunner {
     block: string,
   ): Promise<{ path: Entry[]; messages: ChatMessage[]; history: number }> {
     const path = await this.options.store.leafPath(sessionId);
-    const projection = this.compaction.project(state.fold, state.cleared, path, t.usable);
+    const projection = this.compaction.project(state, state.fold, path, t.usable);
     const messages = messagesOf(projection.path, block, viewOptions(state, card, projection, held));
     const history = this.compaction.estimate(sessionId, state, projection, messages, t.prompt);
     return { path, messages, history };
