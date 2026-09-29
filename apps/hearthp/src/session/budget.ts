@@ -11,8 +11,8 @@
  * when it is a loop request; concurrent requests wait on each other's
  * reservations rather than overspend; a settled request replaces its
  * reservation with what the runtime reported. The first request of a turn
- * is held to the limits of the turns above it only, so every turn makes
- * at least one request.
+ * is held to the limits of the turns above it only, so the turn of a
+ * session no other session started always makes one request.
  *
  * The turns and the reservations live in memory. After a restart a
  * resumed turn counts from the resume, a helper whose parent has run no
