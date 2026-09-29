@@ -9,7 +9,7 @@
  * click meant for something else cannot land on an answer.
  */
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { Ask, AskAnswer, AskOption } from '@hearthscale/contract';
+import type { Ask, AskAnswer, AskFacts, AskOption } from '@hearthscale/contract';
 import { Button } from './Button.js';
 import { Card } from './Card.js';
 import { Kbd } from './Kbd.js';
@@ -51,9 +51,23 @@ function Data({ children }: { children: ReactNode }) {
   return <code className="hs-ask-data">{children}</code>;
 }
 
-/** The host of a sign-in's issuer, as the person knows the service. */
-function serviceOf(issuer: string | undefined): string {
-  return (issuer && URL.parse(issuer)?.host) || 'a service';
+/** The host of a sign-in's address, as the person knows the service. */
+export function serviceOf(address: string | undefined): string {
+  return (address && URL.parse(address)?.host) || 'a service';
+}
+
+/** The page an app's sign-in card sends the person to. */
+const signInPage = (facts: AskFacts) =>
+  facts.userCode ? facts.verificationUri : facts.authorizationEndpoint;
+
+/** The device grant's step: the address to open and the code to enter. */
+function DeviceCode({ facts }: { facts: AskFacts }) {
+  return (
+    <>
+      Open <Data>{facts.verificationUri ?? ''}</Data> and enter the code{' '}
+      <Data>{facts.userCode}</Data>.
+    </>
+  );
 }
 
 /** What a request asks, as its title. */
@@ -76,7 +90,7 @@ export function askTitle(ask: Ask, appName: string): string {
     case 'connector.login':
       return `Sign in to ${facts.connector ?? 'a connector'}?`;
     case 'app.login':
-      return `Sign in to ${serviceOf(facts.issuer)} for ${appName}?`;
+      return `Sign in to ${serviceOf(signInPage(facts))} for ${appName}?`;
     case 'app.dev':
       return 'Link an app in development?';
     case 'tool': {
@@ -139,10 +153,7 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
       );
     case 'connector.login':
       return facts.userCode ? (
-        <>
-          Open <Data>{facts.verificationUri ?? ''}</Data> and enter the code{' '}
-          <Data>{facts.userCode}</Data>.
-        </>
+        <DeviceCode facts={facts} />
       ) : (
         <>
           Your browser opens {facts.issuer ?? 'the sign-in page'}; this card closes when you are
@@ -153,12 +164,9 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
       return (
         <>
           {facts.userCode ? (
-            <>
-              Open <Data>{facts.verificationUri ?? ''}</Data> and enter the code{' '}
-              <Data>{facts.userCode}</Data>.
-            </>
+            <DeviceCode facts={facts} />
           ) : (
-            <>Your browser opens {serviceOf(facts.issuer)}.</>
+            <>Your browser opens {serviceOf(facts.authorizationEndpoint)}.</>
           )}{' '}
           {appName} gets its own access there
           {facts.scopes?.length ? (

@@ -64,6 +64,7 @@ import {
   PinGlyph,
   ProjectGlyph,
   RestartGlyph,
+  serviceOf,
   ShellConfirm,
   ShellTextSheet,
   shelfKey,
@@ -1866,7 +1867,7 @@ export function Shell() {
         .catch((e: unknown) => {
           void refreshAsks();
           window.hearthscale.notify({
-            title: `Sign in to ${URL.parse(ask.facts.issuer ?? '')?.host ?? 'a service'}`,
+            title: `Sign in to ${serviceOf(ask.facts.authorizationEndpoint)}`,
             body: problemWords(e),
           });
         })

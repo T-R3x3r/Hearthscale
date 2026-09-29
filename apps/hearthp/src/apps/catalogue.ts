@@ -90,7 +90,8 @@ interface CatalogueOptions {
   authority: AuthorityLog;
   grants: GrantStore;
   levels: LevelStore;
-  /** The apps' keychain, whose accounts are `app:<id>/<name>`. */
+  /** The apps' keychain, whose accounts are `app:<id>/secret/<name>`
+   *  and `app:<id>/login/<issuer>`. */
   secrets: KeychainStore;
   emit(event: PlatformEvent): void;
   /** What the process environment enforces, for availability. */
