@@ -2,7 +2,8 @@
  * How a CLI command reaches the running daemon: the discovery file names
  * the port, `/hello` confirms the instance and the api, the keychain holds
  * the bootstrap token, and the command registers one attachment of its
- * own with `commands: false`, which it detaches when it is done.
+ * own with `commands: false`, holds its event stream open, and detaches
+ * it when it is done.
  */
 import { connect, hello, register, type Client } from '@hearthscale/client';
 import { PLATFORM_API } from '@hearthscale/contract';
@@ -35,10 +36,20 @@ export async function attach(dataRoot: string): Promise<Attached> {
   if (!token) throw new Error(`the keychain holds no bootstrap token for ${dataRoot}`);
   const registered = await register(url, token, { commands: false });
   const client = connect({ url, token: registered.token });
+  // An attachment with no open event stream ends a grace after it
+  // registers, and a command can wait minutes on the person.
+  const held = new AbortController();
+  const seq = (await client.hello()).seq;
+  void (async () => {
+    for await (const event of client.events(seq, held.signal)) void event;
+  })().catch(() => {});
   return {
     client,
     url,
-    detach: () => client.detach(registered.surface.id).catch(() => {}),
+    detach: async () => {
+      held.abort();
+      await client.detach(registered.surface.id).catch(() => {});
+    },
   };
 }
 
