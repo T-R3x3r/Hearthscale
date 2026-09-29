@@ -95,10 +95,10 @@ export interface ChatSource {
    *  composer shows. */
   roots?(session: string): Promise<SessionRoot[]>;
   /** Files the person chooses in the host's picker: attached to the
-   *  conversation, or held for it before it exists. */
-  pickFiles?(session: string | null): Promise<ShelfItem[]>;
-  /** Files dropped on the chat or pasted into it, by the same rule; what
-   *  cannot be attached comes back in words. */
+   *  conversation, or held for it before it exists; each file that cannot
+   *  be attached comes back in words. */
+  pickFiles?(session: string | null): Promise<{ items: ShelfItem[]; refused: string[] }>;
+  /** Files dropped on the chat or pasted into it, by the same rule. */
   takeFiles?(
     session: string | null,
     files: File[],

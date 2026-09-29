@@ -285,12 +285,16 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
       p.running,
     ]);
 
-    const take = (files: File[]) => {
-      if (!source.takeFiles || files.length === 0) return;
-      void source.takeFiles(latest.current.sessionId, files).then(({ items, refused: words }) => {
+    /** Puts what the host attached or held on the shelf, and what it
+     *  refused under it, in words. */
+    const took = (answer: Promise<{ items: ShelfItem[]; refused: string[] }>) =>
+      void answer.then(({ items, refused: words }) => {
         addToShelf(items);
         setRefused(words);
       });
+    const take = (files: File[]) => {
+      if (!source.takeFiles || files.length === 0) return;
+      took(source.takeFiles(latest.current.sessionId, files));
     };
     const takeRef = useRef(take);
     takeRef.current = take;
@@ -514,9 +518,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
                     label="Files…"
                     onClick={() => {
                       setAttach(null);
-                      void source
-                        .pickFiles?.(latest.current.sessionId)
-                        .then(addToShelf, () => undefined);
+                      if (source.pickFiles) took(source.pickFiles(latest.current.sessionId));
                     }}
                   />
                 )}
