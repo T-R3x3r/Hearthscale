@@ -462,6 +462,7 @@ export class AppLogins {
       scope: request.scopes?.length ? request.scopes.join(' ') : undefined,
       resource: request.resource,
     });
+    secure(code.verificationUri);
     let answeredBy: PrincipalRef | undefined;
     const polled = await deviceGrant(
       fetch,

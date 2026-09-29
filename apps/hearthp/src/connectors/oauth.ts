@@ -222,7 +222,7 @@ export class OAuthRelay {
         if (!clientId) throw new Error('needs_client_registration');
       }
       if (grant === 'device') {
-        return await this.startDevice(config, meta, clientId, scope, principal, fetch, wait);
+        return await this.startDevice(config, meta, clientId, scope, principal, local, wait);
       }
       if (!redirectUri) throw new Error('the loopback grant needs a redirect address');
       loopbackRedirect(redirectUri);
@@ -278,21 +278,25 @@ export class OAuthRelay {
 
   /** The device authorization grant: the server hands out a code, the
    *  card shows it with the address, and the daemon polls the token
-   *  endpoint until the person has approved it there. */
+   *  endpoint until the person has approved it there. The address the
+   *  person opens follows the connector's reach, as every sign-in address
+   *  does. */
   private async startDevice(
     config: ConnectorConfig,
     meta: Discovery,
     clientId: string,
     scope: string | undefined,
     principal: PrincipalRef,
-    fetch: OAuthFetch,
+    local: boolean,
     poll: AbortController,
   ): Promise<ConnectorLogin> {
+    const fetch = via(local);
     const code = await deviceCode(fetch, meta.deviceAuthorizationEndpoint!, {
       client_id: clientId,
       resource: meta.resource,
       scope,
     });
+    await checkedAddress(new URL(code.verificationUri), local);
     void this.landDevice(config.id, meta, clientId, code, scope, principal, fetch, poll);
     return { kind: 'device', userCode: code.userCode, verificationUri: code.verificationUri };
   }
