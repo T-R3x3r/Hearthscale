@@ -3,7 +3,7 @@ title: Build a page
 description: Draw the app's own main view and panels in its realm, with the standard chat inside them.
 ---
 
-Use the `chat` main view when the app is mainly a conversation: Hearthscale draws it. Give the app a page of its own for an `own` main view or a panel. The page runs in the app's realm: a `<webview>` guest inside the Hearthscale window, under the browser's sandbox, with storage of its own, loading your `ui.js` with the design system's stylesheet and a client as its only bridge. The guest takes part in the window's layout, so Hearthscale's menus, tooltips and approval cards draw over it.
+Use the `chat` main view when the app is mainly a conversation: Hearthscale draws it. Give the app a page of its own for an `own` main view or a panel. The page runs in the app's realm: a `<webview>` guest inside the Hearthscale window, under the browser's sandbox, with storage of its own, loading your `ui.js` with the design system's stylesheet and the client it reaches Hearthscale through. The guest takes part in the window's layout, so Hearthscale's menus, tooltips and approval cards draw over it.
 
 ## Declare what the page draws
 
@@ -65,7 +65,7 @@ export default function activate(client) {
 
 The chat's draft, the files waiting to be sent and where the person was reading are kept by the shell for each conversation, not in your page's storage, so they come back when the page loads again.
 
-Files reach the chat only from the person: a file dropped or pasted into it, or one chosen in the picker its **+** opens. Your page's code cannot attach a file, and a path it names never reaches the platform.
+The chat takes files from the person: a file dropped or pasted into it, or one chosen in the picker its **+** opens. The chat runs in your page's document, so your page's code can reach its calls too: it can open the picker and attach pictures and sounds it made; see [the realm bridge](/docs/developers/reference/bridge). A file a message names by its path must lie inside the conversation's folders.
 
 A page that draws a composer of its own tells the shell where it is with `client.asks.anchor(element)`. The cards of your app's conversation on screen then dock on that element the same way, and a press in the first half second after a card appears or moves is ignored. The call answers a function that stops following the element. Without an anchor, a card floats over the window. The standard chat anchors its composer by itself.
 

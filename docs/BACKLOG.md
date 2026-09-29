@@ -146,6 +146,14 @@ the rest.
   passes.
 - **Building an extension without the source checkout.** The installed
   `hearthscale` cannot build an app (esbuild is not shipped).
+- **The standard chat out of the page's reach.** The chat a page mounts with
+  `client.chat` runs in the page's own document, so the page's code reaches
+  the chat's whole bridge, `window.hearthscale.chat`: it can post to its
+  app's conversations, attach pictures and sounds it made, open the file
+  picker and a web link without the person's click, read and write what
+  the shell keeps for each chat, and hear the platform-wide notices of the
+  chat's event stream. The chat's calls belong where the page's code cannot
+  reach them; the change goes with the work on the realm's routes.
 - **Discarding idle browser tabs.** Every tab keeps its page loaded while
   it stays open.
 - **A per-entry character count cached by entry id for the composer's
