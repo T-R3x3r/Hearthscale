@@ -49,7 +49,7 @@ Hearthscale checks that you own the repository and scans the latest release's pa
 ::::
 
 :::figure{caption="Publishing, under your account: the repository form, and your listings with their state and version."}
-![The Publishing page: a Repository field with the developer policies checkbox and List it, and Your entries listing Ash, Listed 0.3.2 app, and Artifacts, Listed 0.1.1 plugin.](/docs/images/dev-publishing.jpg)
+![The Publishing page: a Repository field with the developer policies checkbox and List it, and Your entries listing Ash, Listed, version 5.10.1, app.](/docs/images/dev-publishing.jpg)
 :::
 
 ## Publish an update
