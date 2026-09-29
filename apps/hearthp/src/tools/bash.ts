@@ -7,7 +7,7 @@
  * the session's read-write roots, the app's own data and what the person
  * allowed in this conversation, reads the session's roots (all but the
  * home root where the fence does not reach it), and reaches the hosts
- * allowed in it, or at Full access any public host. What the fence kept
+ * allowed in it, and at Full access any public host too. What the fence kept
  * it from is found by the answer that reports its end: at Supervised a
  * card asks, and a yes allows it for the later commands of the
  * conversation; at Auto the reviewer decides the hosts it needed; the
@@ -229,14 +229,12 @@ export function bashTools(fence: Fence, processes: Processes): CoreTool[] {
             release: async () => {},
           };
         }
+        const policy = commandPolicy(fence, ctx.app, ctx.context.authoritySession!, ctx.roots);
         const fenced = await fence.wrap(command, {
           cwd: ctx.cwd,
           label: commandLabel(ctx.app),
           ...(ctx.onUpdate && { onWait: ctx.onUpdate }),
-          policy: {
-            ...commandPolicy(fence, ctx.app, ctx.context.authoritySession!, ctx.roots),
-            ...(ctx.level === 'skip' && { hosts: [ANY_HOST] }),
-          },
+          policy: ctx.level === 'skip' ? { ...policy, hosts: [...policy.hosts, ANY_HOST] } : policy,
           env: SHELL_ENV,
         });
         return {
