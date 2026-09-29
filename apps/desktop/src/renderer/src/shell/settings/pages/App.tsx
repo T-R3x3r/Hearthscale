@@ -382,9 +382,7 @@ export function AppPage({
         </>
       )}
 
-      {app.state === 'enabled' && manifest.uses?.includes('oauth') && (
-        <SignInSection app={app} busy={busy} act={act} />
-      )}
+      {manifest.uses?.includes('oauth') && <SignInSection app={app} busy={busy} act={act} />}
 
       {app.state === 'enabled' && (
         <ConnectorSection
