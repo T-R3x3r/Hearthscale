@@ -111,7 +111,7 @@ const LISTENING = /hearthp listening on 127\.0\.0\.1:(\d+)/;
 const DATA_ROOT = /data root (.+)$/m;
 
 export const platformService = (dataRoot: string) => `hearthscale-platform (${dataRoot})`;
-const appsService = (dataRoot: string) => `hearthscale-apps (${dataRoot})`;
+export const appsService = (dataRoot: string) => `hearthscale-apps (${dataRoot})`;
 
 export function forgetSecrets(dataRoot: string): void {
   for (const service of [platformService(dataRoot), appsService(dataRoot)]) {
