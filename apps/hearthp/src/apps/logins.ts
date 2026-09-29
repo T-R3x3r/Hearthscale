@@ -203,11 +203,13 @@ export class AppLogins {
     const { caller, request, endpoints } = pending;
     const clientId =
       request.clientId ??
-      (await registerClient(this.via(caller), endpoints.registration!, {
-        name: caller.name,
-        redirectUri,
-        grant: 'loopback',
-      }).catch(() => null));
+      (await refusing('refused', () =>
+        registerClient(this.via(caller), endpoints.registration!, {
+          name: caller.name,
+          redirectUri,
+          grant: 'loopback',
+        }),
+      ));
     if (!clientId) throw new Refusal('refused', `${request.issuer} registered no client`);
     // Another window's start may have taken the sign-in during the
     // registration.
@@ -488,17 +490,23 @@ export class AppLogins {
    *  https or to this computer. */
   private via(caller: Pick<LoginCaller, 'app' | 'hosts'>): OAuthFetch {
     return async (url, init) => {
-      const answer = await this.options.relay.fetch(
-        caller.app,
-        caller.hosts,
-        {
-          url,
-          method: init.method,
-          ...(init.headers && { headers: init.headers }),
-          ...(init.body !== undefined && { body: Buffer.from(init.body).toString('base64') }),
-        },
-        { secure: true, signal: AbortSignal.timeout(REQUEST_MS) },
-      );
+      const limit = AbortSignal.timeout(REQUEST_MS);
+      const answer = await this.options.relay
+        .fetch(
+          caller.app,
+          caller.hosts,
+          {
+            url,
+            method: init.method,
+            ...(init.headers && { headers: init.headers }),
+            ...(init.body !== undefined && { body: Buffer.from(init.body).toString('base64') }),
+          },
+          { secure: true, signal: limit },
+        )
+        .catch((e: unknown) => {
+          if (!limit.aborted) throw e;
+          throw new Error(`${url} did not answer within ${REQUEST_MS / 1000} seconds`);
+        });
       return { status: answer.status, body: Buffer.from(answer.body, 'base64').toString('utf8') };
     };
   }

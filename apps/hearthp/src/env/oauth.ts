@@ -163,7 +163,8 @@ export async function getJson(fetch: OAuthFetch, url: string): Promise<unknown> 
 }
 
 /** RFC 8414 metadata of an issuer, else its OIDC discovery document; null
- *  when it publishes neither. */
+ *  when it publishes neither. A request that fails rejects with its
+ *  reason. */
 export async function issuerMetadata(
   fetch: OAuthFetch,
   issuer: string,
@@ -174,14 +175,15 @@ export async function issuerMetadata(
     `${url.origin}/.well-known/oauth-authorization-server${path}`,
     `${url.origin}${path}/.well-known/openid-configuration`,
   ]) {
-    const found = await getJson(fetch, address).catch(() => null);
-    if (found && typeof found === 'object') return found as IssuerMetadata;
+    const res = await fetch(address, { method: 'GET', headers: { accept: 'application/json' } });
+    const found = ok(res.status) ? jsonObject(res.body) : null;
+    if (found) return found as IssuerMetadata;
   }
   return null;
 }
 
 /** RFC 7591 registration of a public (PKCE) client; null when the server
- *  issues none. */
+ *  answers without one. A request that fails rejects with its reason. */
 export async function registerClient(
   fetch: OAuthFetch,
   endpoint: string,
@@ -200,10 +202,9 @@ export async function registerClient(
           : ['authorization_code', 'refresh_token'],
       ...(request.grant === 'loopback' && { response_types: ['code'] }),
     }),
-  }).catch(() => null);
-  if (!res || !ok(res.status)) return null;
-  const body = JSON.parse(res.body) as { client_id?: string };
-  return body.client_id ?? null;
+  });
+  const clientId = ok(res.status) ? jsonObject(res.body)?.client_id : undefined;
+  return typeof clientId === 'string' ? clientId : null;
 }
 
 /** One request at the token endpoint: the grant, or the status and the

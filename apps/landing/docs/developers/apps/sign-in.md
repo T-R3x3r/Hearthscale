@@ -40,7 +40,7 @@ if (!signedIn) return 'You did not sign in to Google, so I cannot read your cale
 
 When a token for the issuer is already held and covers the scopes, `login` answers `true` at once, with no card. Otherwise the person sees a card, **Sign in to accounts.google.com for your app?**, that names the site their browser opens and the scopes you ask for. **Sign in** opens their browser there; when the browser comes back, Hearthscale redeems the code and `login` answers `true`. The card shows at every permission level, in the conversation when a turn called the tool, and over the window otherwise. While it waits, the call's time limit stands still.
 
-`login` answers `false` when the person or the service says no: the person turns the card down, the service refuses the sign-in, or the browser has not come back ten minutes after **Sign in**. It rejects with the reason when the sign-in cannot start: the request breaks a rule below, a host is not in your `network`, or the service does not answer or does not publish what the sign-in needs.
+`login` answers `false` when the person or the service says no: the person turns the card down, the service refuses the sign-in, or the browser has not come back ten minutes after **Sign in**. It rejects with the reason when the sign-in cannot start: the request breaks a rule below, a host is not in your `network`, or the service does not answer a request within 30 seconds or does not publish what the sign-in needs.
 
 Only one sign-in to an issuer runs at a time: a second `login` for the same issuer waits for the first, then answers `true` at once when the first one's token covers it, or shows its own card.
 
