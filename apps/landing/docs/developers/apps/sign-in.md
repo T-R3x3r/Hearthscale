@@ -96,7 +96,7 @@ await ctx.oauth.login({
 });
 ```
 
-The card shows the address and the code. The person enters the code there, on this computer or on another device, and `login` answers `true` once the service confirms it; the card closes on its own. **Not now** on the card stops the sign-in, and `login` answers `false`.
+The card shows the address and the code. The person enters the code there, on this computer or on another device, and `login` answers `true` once the service confirms it; the card closes on its own. The card stays open as long as the code is valid, which the service sets with the code. **Not now** on the card, or a code that expires first, stops the sign-in, and `login` answers `false`.
 
 ## Sign out
 

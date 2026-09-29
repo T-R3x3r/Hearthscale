@@ -31,13 +31,13 @@ import {
   authorizationUrl,
   callbackCode,
   deviceCode,
+  deviceGrant,
   freshTokens,
   issuerMetadata,
   KeptGrants,
   LOGIN_TTL_MS,
   loopbackRedirect,
   pkce,
-  pollDevice,
   refusedWords,
   registerClient,
   tokenRequest,
@@ -70,9 +70,10 @@ interface LoginCaller {
   hosts: string[];
 }
 
-/** Raises the sign-in card where the call that asked for it is. */
+/** Raises the sign-in card where the call that asked for it is; a
+ *  deadline, in epoch ms, replaces the card's own. */
 type LoginAsk = (
-  input: { kind: AskKind; facts: AskFacts; options: AskOption[] },
+  input: { kind: AskKind; facts: AskFacts; options: AskOption[]; deadline?: number },
   signal?: AbortSignal,
 ) => Promise<AskResolution>;
 
@@ -419,57 +420,46 @@ export class AppLogins {
       scope: request.scopes?.length ? request.scopes.join(' ') : undefined,
       resource: request.resource,
     });
-    // The card shows the code until the grant lands; turning it down, or
-    // the call's end, stops the poll.
-    const stop = new AbortController();
-    const end = () => stop.abort();
-    signal.addEventListener('abort', end, { once: true });
     let answeredBy: PrincipalRef | undefined;
-    void ask(
-      {
-        kind: 'app.login',
-        facts: {
-          issuer: request.issuer,
-          scopes: request.scopes ?? [],
-          userCode: code.userCode,
-          verificationUri: code.verificationUri,
-        },
-        options: [{ id: 'yes', label: 'Done' }],
-      },
-      stop.signal,
-    ).then(
-      (answer) => {
+    const polled = await deviceGrant(
+      fetch,
+      endpoints.token,
+      code,
+      { client_id: clientId, client_secret: request.clientSecret, resource: request.resource },
+      async (until) => {
+        const answer = await ask(
+          {
+            kind: 'app.login',
+            facts: {
+              issuer: request.issuer,
+              scopes: request.scopes ?? [],
+              userCode: code.userCode,
+              verificationUri: code.verificationUri,
+            },
+            options: [{ id: 'yes', label: 'Done' }],
+            deadline: code.deadline,
+          },
+          until,
+        );
         answeredBy = answer.answeredBy;
-        if (!answer.allow) stop.abort();
+        return answer;
       },
-      () => stop.abort(),
+      signal,
     );
-    try {
-      const polled = await pollDevice(
-        fetch,
-        endpoints.token,
-        code,
-        { client_id: clientId, client_secret: request.clientSecret, resource: request.resource },
-        stop.signal,
-      );
-      if ('ended' in polled) {
-        await this.note(caller.app, `the sign-in to ${request.issuer}: ${polled.ended}`);
-        return false;
-      }
-      // A grant that lands before anyone pressed Done is the app's act.
-      await this.keep(
-        caller.app,
-        request,
-        clientId,
-        endpoints.token,
-        polled.grant,
-        answeredBy ?? { kind: 'app', id: caller.app },
-      );
-      return true;
-    } finally {
-      stop.abort();
-      signal.removeEventListener('abort', end);
+    if ('ended' in polled) {
+      await this.note(caller.app, `the sign-in to ${request.issuer}: ${polled.ended}`);
+      return false;
     }
+    // A grant that lands before anyone pressed Done is the app's act.
+    await this.keep(
+      caller.app,
+      request,
+      clientId,
+      endpoints.token,
+      polled.grant,
+      answeredBy ?? { kind: 'app', id: caller.app },
+    );
+    return true;
   }
 
   private async keep(

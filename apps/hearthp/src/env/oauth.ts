@@ -2,9 +2,10 @@
  * The OAuth steps the connector relay and the apps' sign-ins share: PKCE,
  * the authorization address, the loopback redirect and the callback's
  * checks, an issuer's RFC 8414 or OIDC metadata, RFC 7591 registration of
- * a public client, the token endpoint's grants, and the kept grants with
- * their refresh. Every request goes through the caller's own fetch, which
- * holds that caller's address rules.
+ * a public client, the token endpoint's grants, the device grant with its
+ * card, and the kept grants with their refresh. Every request goes
+ * through the caller's own fetch, which holds that caller's address
+ * rules.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -54,6 +55,37 @@ export interface DeviceCode {
 }
 
 const ok = (status: number) => status >= 200 && status < 300;
+
+const FORM_HEADERS = {
+  'content-type': 'application/x-www-form-urlencoded',
+  accept: 'application/json',
+};
+
+/** A form body; fields left undefined are not sent. */
+function formBody(fields: Record<string, string | undefined>): string {
+  const body = new URLSearchParams();
+  for (const [key, value] of Object.entries(fields)) if (value !== undefined) body.set(key, value);
+  return body.toString();
+}
+
+/** A JSON object out of a body; null when the body holds none. */
+function jsonObject(body: string): Record<string, unknown> | null {
+  try {
+    const parsed = JSON.parse(body) as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A lifetime in seconds as a server sends it, a number or a string of
+ *  digits; undefined when it is neither or not above zero. */
+function seconds(value: unknown): number | undefined {
+  const n = typeof value === 'string' ? Number(value) : value;
+  return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : undefined;
+}
 
 /** A PKCE verifier with its S256 challenge, and a state value. */
 export function pkce(): { verifier: string; challenge: string; state: string } {
@@ -181,40 +213,23 @@ export async function tokenRequest(
   endpoint: string,
   fields: Record<string, string | undefined>,
 ): Promise<{ status: number; grant?: Grant; error?: string }> {
-  const body = new URLSearchParams();
-  for (const [key, value] of Object.entries(fields)) if (value !== undefined) body.set(key, value);
   const res = await fetch(endpoint, {
     method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
-    body: body.toString(),
+    headers: FORM_HEADERS,
+    body: formBody(fields),
   });
-  let answer: {
-    access_token?: unknown;
-    refresh_token?: unknown;
-    expires_in?: unknown;
-    scope?: unknown;
-    error?: unknown;
-  } = {};
-  try {
-    answer = JSON.parse(res.body) as typeof answer;
-  } catch {
-    // A body that is not JSON carries neither a grant nor an error name.
-  }
+  const answer = jsonObject(res.body) ?? {};
   const error = typeof answer.error === 'string' ? answer.error : undefined;
   if (!ok(res.status) || typeof answer.access_token !== 'string') {
     return { status: res.status, ...(error && { error }) };
   }
-  // Some servers send the lifetime as a string of digits.
-  const seconds =
-    typeof answer.expires_in === 'string' ? Number(answer.expires_in) : answer.expires_in;
+  const lifetime = seconds(answer.expires_in);
   return {
     status: res.status,
     grant: {
       accessToken: answer.access_token,
       ...(typeof answer.refresh_token === 'string' && { refreshToken: answer.refresh_token }),
-      ...(typeof seconds === 'number' &&
-        Number.isFinite(seconds) &&
-        seconds > 0 && { expiresInMs: seconds * 1000 }),
+      ...(lifetime !== undefined && { expiresInMs: lifetime * 1000 }),
       ...(typeof answer.scope === 'string' && { scope: answer.scope }),
     },
   };
@@ -235,24 +250,26 @@ export async function deviceCode(
   endpoint: string,
   fields: Record<string, string | undefined>,
 ): Promise<DeviceCode> {
-  const body = new URLSearchParams();
-  for (const [key, value] of Object.entries(fields)) if (value !== undefined) body.set(key, value);
   const res = await fetch(endpoint, {
     method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
-    body: body.toString(),
+    headers: FORM_HEADERS,
+    body: formBody(fields),
   });
   if (!ok(res.status)) throw new Error(`the device authorization endpoint answered ${res.status}`);
-  const device = JSON.parse(res.body) as {
+  const device = (jsonObject(res.body) ?? {}) as {
     device_code?: string;
     user_code?: string;
     verification_uri?: string;
     verification_uri_complete?: string;
     interval?: number;
-    expires_in?: number;
+    expires_in?: unknown;
   };
   if (!device.device_code || !device.user_code || !device.verification_uri) {
     throw new Error('the device authorization endpoint answered without a code');
+  }
+  const lifetime = seconds(device.expires_in);
+  if (lifetime === undefined) {
+    throw new Error('the device authorization endpoint answered without the lifetime of the code');
   }
   const verificationUri = device.verification_uri_complete ?? device.verification_uri;
   if (!verificationUri.startsWith('https://') && !isLoopbackUrl(verificationUri)) {
@@ -265,13 +282,43 @@ export async function deviceCode(
     userCode: device.user_code,
     verificationUri,
     intervalMs: device.interval !== undefined ? device.interval * 1000 : DEVICE_POLL_MS,
-    deadline: Date.now() + (device.expires_in ?? 600) * 1000,
+    deadline: Date.now() + lifetime * 1000,
   };
+}
+
+/**
+ * The device grant's wait for the person: `card` raises the card that
+ * shows the code, with the signal that closes it. Turning the card down,
+ * or the caller's signal, stops the poll; the card closes when the poll
+ * ends. A grant that lands after a stop ends the wait as stopped.
+ */
+export async function deviceGrant(
+  fetch: OAuthFetch,
+  endpoint: string,
+  code: DeviceCode,
+  fields: Record<string, string | undefined>,
+  card: (signal: AbortSignal) => Promise<{ allow: boolean }>,
+  signal: AbortSignal,
+): Promise<{ grant: Grant } | { ended: string }> {
+  const stop = new AbortController();
+  const until = AbortSignal.any([signal, stop.signal]);
+  void card(until).then(
+    (answer) => {
+      if (!answer.allow) stop.abort();
+    },
+    () => stop.abort(),
+  );
+  try {
+    const polled = await pollDevice(fetch, endpoint, code, fields, until);
+    return until.aborted ? { ended: 'the device grant was stopped' } : polled;
+  } finally {
+    stop.abort();
+  }
 }
 
 /** Polls the token endpoint until the person approved the code: the
  *  grant, or the words for why it ended. The signal stops the poll. */
-export async function pollDevice(
+async function pollDevice(
   fetch: OAuthFetch,
   endpoint: string,
   code: DeviceCode,

@@ -237,7 +237,7 @@ export function channelHandlers(deps: ChannelDeps) {
      *  signal, when given, closes the card too. */
     const askFor = (
       call: RunningCall | null,
-      input: { kind: AskKind; facts: AskFacts; options: AskOption[] },
+      input: { kind: AskKind; facts: AskFacts; options: AskOption[]; deadline?: number },
       signal?: AbortSignal,
     ) => {
       const until = signal && call ? AbortSignal.any([call.signal, signal]) : signal;

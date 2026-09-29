@@ -101,6 +101,11 @@ export function ConnectorsPage({
   useEffect(load, [load]);
   usePlatformEvent(['connector.changed'], load);
   useEffect(() => setDevice(null), [openId]);
+  const openState = connectors?.find((x) => x.config.id === openId)?.state;
+  // A connector that signed in has spent its code.
+  useEffect(() => {
+    if (openState === 'connected') setDevice(null);
+  }, [openState]);
 
   const act = async (key: string, work: () => Promise<unknown>) => {
     setBusy(key);

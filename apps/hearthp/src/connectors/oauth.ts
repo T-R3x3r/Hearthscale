@@ -6,7 +6,8 @@
  * the initiating principal together; a card names the connector, the
  * issuer and the port before any address is issued. A server that
  * offers the device authorization grant takes it instead: the card shows
- * the code and the address, and the daemon polls for the token until the
+ * the code and the address, and the daemon polls for the token until it
+ * lands, the code expires, the person turns the card down, or the
  * connector signs out or is removed. Tokens live in the platform keychain
  * under `connector:<id>/oauth` and are refreshed at half their lifetime
  * whenever the daemon runs.
@@ -28,6 +29,7 @@ import {
   authorizationUrl,
   callbackCode,
   deviceCode,
+  deviceGrant,
   freshTokens,
   getJson,
   issuerMetadata,
@@ -35,7 +37,6 @@ import {
   LOGIN_TTL_MS,
   loopbackRedirect,
   pkce,
-  pollDevice,
   refusedWords,
   registerClient,
   tokenRequest,
@@ -258,27 +259,13 @@ export class OAuthRelay {
     this.polls.get(config.id)?.abort();
     const poll = new AbortController();
     this.polls.set(config.id, poll);
-    // The card carries the code; the person approves it in a browser of
-    // their own, and the poll below lands the token.
-    void this.options.asks
-      .askOutside({
-        kind: 'connector.login',
-        principal,
-        chain: [principal],
-        facts: {
-          connector: config.id,
-          issuer: meta.issuer,
-          userCode: code.userCode,
-          verificationUri: code.verificationUri,
-        },
-        options: [{ id: 'yes', label: 'Done' }],
-        signal: poll.signal,
-      })
-      .catch(() => {});
     void this.landDevice(config.id, meta, clientId, code, scope, principal, poll);
     return { kind: 'device', userCode: code.userCode, verificationUri: code.verificationUri };
   }
 
+  /** The card carries the code until the grant lands, the code expires,
+   *  the person turns the card down, or the connector signs out or is
+   *  removed; the person approves the code in a browser of their own. */
   private async landDevice(
     connectorId: string,
     meta: Discovery,
@@ -288,11 +275,26 @@ export class OAuthRelay {
     principal: PrincipalRef,
     poll: AbortController,
   ): Promise<void> {
-    const polled = await pollDevice(
+    const polled = await deviceGrant(
       atTokenEndpoint,
       meta.tokenEndpoint,
       code,
       { client_id: clientId, resource: meta.resource },
+      (until) =>
+        this.options.asks.askOutside({
+          kind: 'connector.login',
+          principal,
+          chain: [principal],
+          facts: {
+            connector: connectorId,
+            issuer: meta.issuer,
+            userCode: code.userCode,
+            verificationUri: code.verificationUri,
+          },
+          options: [{ id: 'yes', label: 'Done' }],
+          deadline: code.deadline,
+          signal: until,
+        }),
       poll.signal,
     );
     if (this.polls.get(connectorId) === poll) this.polls.delete(connectorId);
@@ -300,8 +302,6 @@ export class OAuthRelay {
       await this.note(connectorId, polled.ended);
       return;
     }
-    // A sign-out or a removal during the last request keeps no token.
-    if (poll.signal.aborted) return;
     this.keep(connectorId, polled.grant, {
       issuer: meta.issuer,
       tokenEndpoint: meta.tokenEndpoint,

@@ -28,7 +28,7 @@ An app finds a connector's tools by searching for them in a conversation, and an
 
 ## Sign in {#sign-in}
 
-An `https://` connector that needs a sign-in shows **Sign in** on its page. The page opens your browser; the sign-in comes back to Hearthscale on this computer, and the token stays in the keychain. **Log out** forgets it. On a computer with no window, `hearthscale connector login <id>` does the same from a terminal.
+An `https://` connector that needs a sign-in shows **Sign in** on its page. The page opens your browser; the sign-in comes back to Hearthscale on this computer, and the token stays in the keychain. Some servers give a code instead: the card shows it and the address to enter it at, for as long as the server keeps the code valid, and closes on its own once you have signed in there. **Not now** on that card stops the sign-in. **Log out** forgets the token. On a computer with no window, `hearthscale connector login <id>` does the same from a terminal.
 
 ## Plugins {#plugins}
 
