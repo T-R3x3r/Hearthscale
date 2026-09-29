@@ -60,7 +60,7 @@ The model's prompt lists the tools it can reach. When the definitions of every t
 
 A call runs at this app's permission level with this app as the caller; the app that offers the tool brings no level of its own. A tool that changes something or sends data out asks under Supervised, like the app's own tools, and a connector's tool always reaches out. See [the permission levels](/docs/developers/apps/permissions#levels).
 
-A backend reaches the same bus with `catalogue` in `uses`. Naming `tool_call` in an agent implies the namespace.
+A backend reaches the same bus with `catalogue` in `uses`. An agent's `tool_search` and `tool_call` need no entry in `uses`, and give the backend nothing.
 
 ```javascript
 const found = await ctx.capabilities.search('mail by subject');

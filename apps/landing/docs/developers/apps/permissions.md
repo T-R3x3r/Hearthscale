@@ -18,7 +18,7 @@ List a namespace in `uses` before you call its part of `ctx`; a namespace you do
 | `notifications`   | `ctx.notify`.                                                                                                                                 |
 | `sessions`        | `ctx.sessions`: the app's own conversations and the ones it started elsewhere.                                                                |
 | `sessions.create` | Conversations in other apps with an agent, under a grant the person can narrow per app; `ctx.projects` and `ctx.models.for(app)` for it.      |
-| `catalogue`       | `ctx.capabilities`: search and call what other apps offer; naming `tool_call` implies it.                                                     |
+| `catalogue`       | `ctx.capabilities`: search and call what other apps offer. An agent's `tool_search` and `tool_call` need no entry.                            |
 | `readers`         | `ctx.readers`: read file formats for every app's `read` tool.                                                                                 |
 | `surface`         | `ctx.surface`: drive a browser tab in the conversation's window from a tool body; see [Surface commands](/docs/developers/reference/surface). |
 
