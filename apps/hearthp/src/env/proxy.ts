@@ -16,7 +16,15 @@ import type { LookupAddress, LookupOptions, lookup } from 'node:dns';
 import { connect, createServer, type AddressInfo, type Server as NetServer } from 'node:net';
 import { RequestError, Server as HttpProxy } from 'proxy-chain';
 import { Socks5Server } from '@pondwader/socks5-server';
-import { allows, lookupHost, onThisComputer, privateRefusal, type Resolved } from './hosts.ts';
+import {
+  allows,
+  bare,
+  hostPort,
+  lookupHost,
+  onThisComputer,
+  privateRefusal,
+  type Resolved,
+} from './hosts.ts';
 
 interface Pass {
   password: string;
@@ -77,11 +85,9 @@ export class FenceProxy {
         if (!pass || pass.password !== password) {
           return { requestAuthentication: true, failMsg: 'This proxy serves fenced commands.' };
         }
-        // A URL writes an IPv6 address in brackets.
-        const host = hostname.startsWith('[') ? hostname.slice(1, -1) : hostname;
         let found: Resolved[];
         try {
-          found = await this.dial(pass, host, port);
+          found = await this.dial(pass, bare(hostname), port);
         } catch (e) {
           throw new RequestError(
             e instanceof Error ? e.message : String(e),
@@ -152,7 +158,7 @@ export class FenceProxy {
     const every = pass.everyHost();
     if (!every && !allows(pass.hosts, host, port)) {
       pass.refused.add(host);
-      throw new Refused(`${host}:${port} is not a host this process may reach`);
+      throw new Refused(`${hostPort(host, port)} is not a host this process may reach`);
     }
     const found = await lookupHost(host);
     const refusal = every ? null : privateRefusal(host, found, pass.hosts);
@@ -161,9 +167,9 @@ export class FenceProxy {
       throw new Refused(refusal);
     }
     if (port === this.daemonPort() && found.some((f) => onThisComputer(f.address))) {
-      pass.platform.add(`${host}:${port}`);
+      pass.platform.add(hostPort(host, port));
       throw new Refused(
-        `${host}:${port} is Hearthscale's own port, which no fenced process reaches`,
+        `${hostPort(host, port)} is Hearthscale's own port, which no fenced process reaches`,
       );
     }
     return found;

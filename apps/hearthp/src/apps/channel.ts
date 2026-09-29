@@ -30,7 +30,7 @@ import type { LevelStore } from '../authority/levels.ts';
 import type { LocalLog } from '../boot/log.ts';
 import type { KeychainStore } from '../boot/secrets.ts';
 import type { Asks } from '../consent/asks.ts';
-import { atFullAccess, keptFloor, keptFrom, verdictOf } from '../consent/ladder.ts';
+import { atFullAccess, keptFloor, keptFrom, landed, verdictOf } from '../consent/ladder.ts';
 import { appOwner, conversationOwner, type Fence } from '../env/fence.ts';
 import type { Relay } from '../env/relay.ts';
 import type { Jobs } from '../models/jobs.ts';
@@ -290,9 +290,9 @@ export function channelHandlers(deps: ChannelDeps) {
 
     /** A fenced program was kept from paths or hosts, any address
      *  included. Full access and Bypass all permissions allow it, Auto
-     *  sends it to the review, and Supervised asks; below Bypass, a path in
-     *  the deny-read set is refused in words. Answers who allowed it, in
-     *  words, or the refusal. */
+     *  sends it to the review, and Supervised asks, each naming where a
+     *  host lands; below Bypass, a path in the deny-read set is refused in
+     *  words. Answers who allowed it, in words, or the refusal. */
     const violation = async (
       call: RunningCall | null,
       command: string,
@@ -304,13 +304,14 @@ export function channelHandlers(deps: ChannelDeps) {
       const floor = keptFloor(facts.paths, deps.denyRead);
       if (floor) return { allowed: false, reason: floor };
       if (level === 'skip') return { allowed: true, by: PERMISSION_LEVEL_LABELS[level] };
+      const shown = await landed(facts);
       if (level === 'auto') {
         const session = call?.context.session ?? null;
         const reviewing = verdictOf(() =>
           deps.turns.review(
             levelApp,
             session,
-            `Access for the later programs of ${manifest.name}${session ? ' in this conversation' : ''}, which the sandbox kept this program from: ${keptFrom(facts)}\nThe program:\n${command}`,
+            `Access for the later programs of ${manifest.name}${session ? ' in this conversation' : ''}, which the sandbox kept this program from: ${keptFrom(shown)}\nThe program:\n${command}`,
             call?.signal ?? hostEnded.signal,
           ),
         );
@@ -322,7 +323,7 @@ export function channelHandlers(deps: ChannelDeps) {
       const options: AskOption[] = [{ id: 'yes', label: 'Allow' }];
       const resolution = await askFor(call, {
         kind: 'sandbox.violation',
-        facts: { tool: 'exec', command, ...facts },
+        facts: { tool: 'exec', command, ...shown },
         options,
       });
       return resolution.allow

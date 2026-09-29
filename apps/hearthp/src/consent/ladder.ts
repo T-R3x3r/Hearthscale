@@ -26,6 +26,7 @@ import type {
 import type { GrantStore } from '../authority/grants.ts';
 import type { LevelStore } from '../authority/levels.ts';
 import type { Fence } from '../env/fence.ts';
+import { addressWords, landing } from '../env/hosts.ts';
 import { isInsideAny } from '../tools/paths.ts';
 import type { CoreTool } from '../tools/types.ts';
 import { judge } from './judge.ts';
@@ -125,8 +126,14 @@ export function keptFloor(paths: string[] | undefined, denyRead: string[]): stri
 export function keptFrom(facts: { paths?: string[]; hosts?: string[] }): string {
   return [
     ...(facts.paths ?? []).map((p) => `writing to ${p}`),
-    ...(facts.hosts ?? []).map((h) => `reaching ${h}`),
+    ...(facts.hosts ?? []).map((h) => `reaching ${addressWords(h)}`),
   ].join(', ');
+}
+
+/** What the fence kept a run from, as the review and the card read it:
+ *  each host with where it lands. */
+export async function landed<T extends { hosts?: string[] }>(facts: T): Promise<T> {
+  return facts.hosts ? { ...facts, hosts: await Promise.all(facts.hosts.map(landing)) } : facts;
 }
 
 /** Whether a review lets the action run: `low` runs unless the person
@@ -429,7 +436,8 @@ ${input.argumentsText.slice(0, 1500)}`,
    *  What is allowed widens the later commands of the conversation, and a
    *  card's lasting answer grants the folder. Full access and Bypass all
    *  permissions allow it, Auto sends it to the review, and Supervised
-   *  asks; below Bypass, a path in the deny-read set is refused in words. */
+   *  asks, each naming where a host lands; below Bypass, a path in the
+   *  deny-read set is refused in words. */
   async violation(
     input: Pick<
       GateInput,
@@ -442,11 +450,12 @@ ${input.argumentsText.slice(0, 1500)}`,
     const floor = keptFloor(facts.paths, this.options.denyRead);
     if (floor) return { run: false, decidedBy: 'floor', reason: floor };
     if (level === 'skip') return { run: true, decidedBy: 'level' };
+    const shown = await landed(facts);
     if (level === 'auto') {
       return this.reviewed(
         input,
         null,
-        `Access for the later commands of the conversation, which the sandbox kept this shell command from: ${keptFrom(facts)}\nThe command:\n${facts.command}`,
+        `Access for the later commands of the conversation, which the sandbox kept this shell command from: ${keptFrom(shown)}\nThe command:\n${facts.command}`,
       );
     }
     const principal: PrincipalRef = { kind: 'app', id: input.app };
@@ -476,7 +485,7 @@ ${input.argumentsText.slice(0, 1500)}`,
       kind: 'sandbox.violation',
       principal,
       chain: [principal],
-      facts: { tool: 'bash', ...facts },
+      facts: { tool: 'bash', ...shown },
       options,
       origin: input.origin,
       signal: input.signal,
