@@ -198,7 +198,7 @@ export class AppLogins {
     return words;
   }
 
-  /** Forgets every sign-in of an app that is no longer installed, each
+  /** Forgets every sign-in of an app that is not installed, each
    *  revoked at the revocation endpoint kept with it: with no manifest,
    *  that endpoint's host is the one host the request may reach. Naming
    *  the host lifts the relay's refusal of a private address, so only an
