@@ -18,6 +18,8 @@ export interface OpenedLog {
   lengths: number[];
   /** Total file bytes after any tail repair. */
   bytes: number;
+  /** The bytes of a torn tail the read cut off. */
+  cut: number;
 }
 
 export function sessionFilePath(dir: string): string {
@@ -97,8 +99,9 @@ export async function openLog(dir: string): Promise<OpenedLog> {
   // Anything past the last good line, a torn line or bytes with no
   // newline, is the tail a crash left; cut it.
   const torn = trailing || knownGood < (lines.at(-1)?.end ?? knownGood);
-  if (torn && raw.length > knownGood) await truncate(path, knownGood);
-  return { entries, offsets, lengths, bytes: knownGood };
+  const cut = torn ? raw.length - knownGood : 0;
+  if (cut > 0) await truncate(path, knownGood);
+  return { entries, offsets, lengths, bytes: knownGood, cut };
 }
 
 /** Appends one entry line, fsynced when asked; answers its byte length. */

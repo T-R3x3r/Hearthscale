@@ -184,6 +184,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       join(dataRoot, 'sessions'),
       join(dataRoot, 'index.db'),
       join(dataRoot, 'seq'),
+      log,
     );
     started.push({ name: 'the session store', stop: () => store.close() });
     await store.init();

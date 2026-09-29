@@ -17,6 +17,7 @@ import type {
   StopReason,
 } from '@hearthscale/contract';
 import { isTreeEntry } from '@hearthscale/contract';
+import type { LocalLog } from '../../boot/log.ts';
 import { shortId, uuidv7 } from './ids.ts';
 import { SessionIndex, type EntryRow, type ListOptions, type SessionRow } from './index.ts';
 import { appendLine, createLog, openLog, readEntryAt, sessionFilePath } from './jsonl.ts';
@@ -114,6 +115,7 @@ export class SessionStore {
     private readonly root: string,
     indexFile: string,
     seqFile: string,
+    private readonly log: LocalLog,
   ) {
     this.index = new SessionIndex(indexFile);
     this.seq = new Sequence(seqFile);
@@ -162,6 +164,9 @@ export class SessionStore {
   private async reindex(id: string): Promise<void> {
     const dir = this.dir(id);
     const opened = await openLog(dir);
+    if (opened.cut > 0) {
+      await this.log.write('sessions', 'warn', `${id}: a torn tail of ${opened.cut} bytes was cut`);
+    }
     const state = buildState(opened.entries, opened.bytes);
     this.loaded.set(id, state);
     this.index.replaceEntries(
