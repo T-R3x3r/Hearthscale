@@ -561,7 +561,6 @@ export function Shell() {
           case 'provider.changed':
             void refreshModels();
             void refreshSessions().catch(() => {});
-            void refreshLevels();
             break;
           case 'level.changed':
             void refreshLevels();
