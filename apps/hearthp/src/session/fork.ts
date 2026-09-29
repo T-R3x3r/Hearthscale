@@ -4,9 +4,10 @@
  * entry, with fresh entry ids. It shows the source's title until its own
  * first exchange names it, and carries the chosen card, the folders and
  * files attached to the source, the descriptions of the source's
- * pictures, the fold and clearing watermark when they point into the path,
- * and a reference to every asset the copied entries name. The copied
- * turns have no `turn.started` of their own. The source is never touched.
+ * pictures, the calls the copied agent messages propose, the fold and
+ * clearing watermark when they point into the path, and a reference to
+ * every asset the copied entries name. The copied turns have no
+ * `turn.started` of their own. The source is never touched.
  */
 import { readFile } from 'node:fs/promises';
 import type { Entry, PrincipalRef } from '@hearthscale/contract';
@@ -71,6 +72,8 @@ export async function forkSession(
       origin: described.origin,
     });
   }
+  const prepared = new Map<string, Entry>();
+  for (const e of state.entries) if (e.type === 'call.prepared') prepared.set(e.callId, e);
   const ids = new Map<string, string>();
   const named = new Map<string, string | undefined>();
   for (const entry of path) {
@@ -80,6 +83,13 @@ export async function forkSession(
     const fresh = await store.append(forked, draft, { by: entry.by, origin: entry.origin });
     ids.set(entry.id, fresh.id);
     for (const { asset, name } of assetsOf(entry)) if (!named.has(asset)) named.set(asset, name);
+    if (entry.type !== 'agent.message') continue;
+    // A call keeps its id, so its copy still names the proposal and result.
+    for (const { id: callId } of entry.toolCalls ?? []) {
+      const call = prepared.get(callId);
+      if (call)
+        await store.append(forked, strip(call) as Draft, { by: call.by, origin: call.origin });
+    }
   }
   if (state.fold && onPath.has(state.fold.tailStart)) {
     const draft = strip(state.fold) as Extract<Draft, { type: 'compaction.folded' }>;

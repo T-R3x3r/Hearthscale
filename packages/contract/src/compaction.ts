@@ -39,18 +39,19 @@ export function callFilePath(prepared: Prepared): string | null {
 
 /** The calls whose results tier 1 replaces in a view, under a watermark
  *  at `watermark` that keeps the newest `rounds` rounds. */
-function clearedIn(view: Entry[], watermark: number, rounds: number): Set<string> {
+function clearedIn(view: Entry[], log: Entry[], watermark: number, rounds: number): Set<string> {
   const prepared = new Map<string, Prepared>();
-  for (const e of view) if (e.type === 'call.prepared') prepared.set(e.callId, e);
+  for (const e of log) if (e.type === 'call.prepared') prepared.set(e.callId, e);
   // The round of a result is the count of agent messages before it.
   const totalRounds = view.filter((e) => e.type === 'agent.message').length;
   const keepFrom = Math.max(0, totalRounds - rounds);
-  // The last touch of every file path decides which reads are obsolete.
+  // The last touch of every file path by a call in the view decides which
+  // reads are obsolete.
   const lastTouch = new Map<string, number>();
   for (const e of view) {
-    if (e.type !== 'call.prepared') continue;
-    const file = callFilePath(e);
-    if (file) lastTouch.set(file, e.seq);
+    const call = e.type === 'tool.result' ? prepared.get(e.callId) : undefined;
+    const file = call ? callFilePath(call) : null;
+    if (call && file) lastTouch.set(file, Math.max(lastTouch.get(file) ?? 0, call.seq));
   }
   const out = new Set<string>();
   let round = 0;
@@ -69,10 +70,12 @@ function clearedIn(view: Entry[], watermark: number, rounds: number): Set<string
 
 /** The model's view of a branch under the newest fold and clearing
  *  watermark: the entries it sees, before tier 1's placeholders; whether
- *  the fold applies; and the calls whose results tier 1 replaces. A fold
- *  or a watermark written on another branch leaves this one as it is. */
+ *  the fold applies; and the calls whose results tier 1 replaces. `log` is
+ *  the whole session, which holds the calls outside the tree. A fold or a
+ *  watermark written on another branch leaves this one as it is. */
 export function compactedView(
   path: Entry[],
+  log: Entry[],
   fold: { tailStart: string; kept: string[] } | null,
   cleared: { watermark: string; rounds: number } | null,
 ): { entries: Entry[]; folded: boolean; cleared: Set<string> } {
@@ -86,6 +89,7 @@ export function compactedView(
   return {
     entries,
     folded: tailAt !== -1,
-    cleared: cleared && watermark ? clearedIn(entries, watermark.seq, cleared.rounds) : new Set(),
+    cleared:
+      cleared && watermark ? clearedIn(entries, log, watermark.seq, cleared.rounds) : new Set(),
   };
 }

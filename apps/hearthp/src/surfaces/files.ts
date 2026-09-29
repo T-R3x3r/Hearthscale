@@ -17,7 +17,7 @@ import { projectRoot, type Roots } from '../session/roots.ts';
 import type { SessionStore } from '../session/store/store.ts';
 import { rankMatches, walkRoot } from '../tools/walk.ts';
 import { rangedBody } from './media.ts';
-import { panelPath } from './panel-path.ts';
+import { NOT_A_FILE, panelPath, reading } from './panel-path.ts';
 import { targetOf } from './target.ts';
 
 const execFileAsync = promisify(execFile);
@@ -35,38 +35,6 @@ export interface FileRoutesOptions {
 }
 
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' });
-
-/** The refusal of a folder where a file was asked for. */
-const NOT_A_FILE = 'This is a folder, not a file.';
-
-/** A failed read of a folder or a file, in the panel's words; a failure
- *  the system names no code for keeps its own message. */
-function readWords(e: unknown, what: 'folder' | 'file'): string {
-  switch ((e as NodeJS.ErrnoException).code) {
-    case 'ENOENT':
-      return `This ${what} does not exist.`;
-    case 'ENOTDIR':
-      return 'This is a file, not a folder.';
-    case 'EISDIR':
-      return NOT_A_FILE;
-    case 'EACCES':
-    case 'EPERM':
-      return `You do not have permission to open this ${what}.`;
-    case 'EBUSY':
-      return `Another program is using this ${what}.`;
-    default:
-      return e instanceof Error ? e.message : String(e);
-  }
-}
-
-/** One read of the file system; its failure is refused in words. */
-async function reading<T>(what: 'folder' | 'file', step: () => Promise<T>): Promise<T> {
-  try {
-    return await step();
-  } catch (e) {
-    throw new Refusal('invalid', readWords(e, what));
-  }
-}
 
 /** The hidden entries of a folder on Windows, where the fact lives in a
  *  file attribute Node does not surface; the system's own tool answers,

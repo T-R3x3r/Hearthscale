@@ -158,7 +158,7 @@ function clearedCalls(path: Entry[], all: Entry[]): Set<string> {
     if (entry.type === 'compaction.folded') fold = entry;
     if (entry.type === 'compaction.cleared') cleared = entry;
   }
-  return compactedView(path, fold, cleared).cleared;
+  return compactedView(path, all, fold, cleared).cleared;
 }
 
 function parsed(text: string): Record<string, unknown> {

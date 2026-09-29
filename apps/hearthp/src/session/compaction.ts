@@ -26,7 +26,7 @@ import type { LocalLog } from '../boot/log.ts';
 import { ModelError } from '../models/openai.ts';
 import type { ModelRegistry, ResolvedCard } from '../models/registry.ts';
 import { tokensOf } from './estimate.ts';
-import type { Cleared, Loaded, SessionStore } from './store/store.ts';
+import type { Loaded, SessionStore } from './store/store.ts';
 import { completeText } from './utility.ts';
 import { replyText } from './view.ts';
 
@@ -241,13 +241,13 @@ export class Compaction {
 
   constructor(private readonly options: CompactionOptions) {}
 
-  /** The projection of a branch: the fold's verbatim set and tail, then
-   *  tier 1's placeholders, then the clipping of a tail round that is over
-   *  the tail budget. */
-  project(fold: Fold | null, cleared: Cleared | null, path: Entry[], usable: number): Projection {
-    const view = compactedView(path, fold, cleared);
+  /** The projection of a branch of a session under a fold: the fold's
+   *  verbatim set and tail, then tier 1's placeholders, then the clipping
+   *  of a tail round that is over the tail budget. */
+  project(state: Loaded, fold: Fold | null, path: Entry[], usable: number): Projection {
+    const view = compactedView(path, state.entries, fold, state.cleared);
     const prepared = new Map<string, Prepared>();
-    for (const e of view.entries) if (e.type === 'call.prepared') prepared.set(e.callId, e);
+    for (const e of state.entries) if (e.type === 'call.prepared') prepared.set(e.callId, e);
     const shown = view.entries.map((entry): Entry => {
       if (entry.type !== 'tool.result' || !view.cleared.has(entry.callId)) return entry;
       const text = `[tool output cleared: ${callWords(prepared.get(entry.callId))}, ${toolResultText(entry).length} chars; run it again to see it]`;
@@ -328,8 +328,9 @@ export class Compaction {
   private wouldClearMore(state: Loaded, path: Entry[], rounds: number): boolean {
     const leaf = path.at(-1);
     if (!leaf) return false;
-    const before = compactedView(path, null, state.cleared).cleared.size;
-    return compactedView(path, null, { watermark: leaf.id, rounds }).cleared.size > before;
+    const before = compactedView(path, state.entries, null, state.cleared).cleared.size;
+    const after = compactedView(path, state.entries, null, { watermark: leaf.id, rounds });
+    return after.cleared.size > before;
   }
 
   /** Appends a clearing watermark at the leaf. */
@@ -373,12 +374,7 @@ export class Compaction {
     options: { minimum?: boolean; focus?: string; history: number },
   ): Promise<CompactResult> {
     const { store, models, log } = this.options;
-    const projection = this.project(
-      state.fold,
-      state.cleared,
-      await store.leafPath(sessionId),
-      t.usable,
-    );
+    const projection = this.project(state, state.fold, await store.leafPath(sessionId), t.usable);
     const view = projection.path;
     const described = new Map<string, string>();
     for (const [asset, d] of state.descriptions) if (d.text) described.set(asset, d.text);
@@ -517,8 +513,8 @@ export class Compaction {
         .join('\n\n');
       const tailStartId = view[tailStart]!.id;
       const nextView = this.project(
+        state,
         { tailStart: tailStartId, kept: [...kept], summary },
-        state.cleared,
         await store.leafPath(sessionId),
         t.usable,
       );

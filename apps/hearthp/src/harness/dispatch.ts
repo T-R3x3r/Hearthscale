@@ -24,7 +24,6 @@ import {
   type Ask,
   type AssetOwner,
   type CallContext,
-  type CallLabel,
   type CapabilityEntry,
   type Content,
   type Origin,
@@ -323,26 +322,20 @@ export class Dispatcher {
   private toolOf(entry: CapabilityEntry): CoreTool | string {
     const { catalogue, hosts, connectors } = this.options;
     const right = entry.id.startsWith('connector:') ? 'connector' : 'capability';
-    const label: CallLabel = {
-      title: entry.title,
-      ...(entry.icon && { icon: entry.icon }),
-      source: {
-        kind: right === 'connector' ? 'connector' : 'app',
-        id: entry.source,
-        name: entry.sourceName,
-      },
-    };
     const common = {
       title: entry.title,
       source: entry.source,
       sourceName: entry.sourceName,
-      label,
       ...(entry.pin && { capability: { right, subject: entry.id, pin: entry.pin } as const }),
     };
     if (right === 'connector') {
       const [connector, tool] = entry.id.slice('connector:'.length).split('/') as [string, string];
       return {
         ...common,
+        label: {
+          title: entry.title,
+          source: { kind: 'connector', id: entry.source, name: entry.sourceName },
+        },
         definition: {
           name: entry.name,
           description: entry.description,
