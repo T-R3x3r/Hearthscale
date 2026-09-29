@@ -103,14 +103,22 @@ export class Realms {
       },
     );
     ipcMain.handle('hs:realm:open', async (event, target: { url?: string; session?: string }) => {
-      if (!this.appOf(event.sender)) throw new Error('no realm');
+      const appId = this.appOf(event.sender);
+      if (!appId) throw new Error('no realm');
       if (typeof target?.url === 'string' && /^https:\/\//i.test(target.url)) {
         await shell.openExternal(target.url);
         return;
       }
-      if (typeof target?.session === 'string' && /^[0-9a-f-]{36}$/i.test(target.session)) {
-        this.win.webContents.send('hs:open-session', target.session);
+      const session = target?.session;
+      if (typeof session !== 'string' || !/^[0-9a-f-]{36}$/i.test(session)) {
+        throw new Error('"open" takes an https address or a conversation id');
       }
+      const client = this.daemon.windowClient(this.win.webContents);
+      if (!client) throw new Error('the platform is not running');
+      if ((await client.sessions.get(session)).app !== appId) {
+        throw new Error('a page opens only a conversation of its own app');
+      }
+      this.win.webContents.send('hs:open-session', session);
     });
     ipcMain.handle('hs:realm:panel', (event, action: unknown, raw: unknown) => {
       const appId = this.appOf(event.sender);

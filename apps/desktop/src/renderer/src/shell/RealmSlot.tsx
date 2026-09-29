@@ -3,12 +3,12 @@
  * the app's partition, and above it the views the page's chat hosts, each
  * in a view-host guest the shell draws over the box the chat keeps for it,
  * cut to the slot. The shell sends the page the appearance to wear, the
- * slot to draw, the app's level and what the views ask of its chat, and
- * hears the page's session and its boxes. It keeps the records of the
- * page's chat, draws the level menu at the page's mark and the request
- * that waits on the page's composer, over the guest in the design
- * system's look. Each guest stays mounted in one place: a `<webview>`
- * moved to another parent loads again.
+ * slot to draw, the app's level, a refused change of it and what the
+ * views ask of its chat, and hears the page's session and its boxes. It
+ * keeps the records of the page's chat, draws the level menu at the
+ * page's mark and the request that waits on the page's composer, over the
+ * guest in the design system's look. Each guest stays mounted in one
+ * place: a `<webview>` moved to another parent loads again.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { PermissionLevel, RealmAppearance, RealmSlot as Slot } from '@hearthscale/contract';
@@ -119,8 +119,9 @@ export function RealmSlot({
   /** A web address the page's chat links to. */
   onOpenLink: (url: string) => void;
   records: RealmRecords;
-  /** The app's level in force, and why Auto cannot be chosen. */
-  level: { inForce: PermissionLevel; autoUnavailable?: string } | null;
+  /** The app's level in force, why Auto cannot be chosen, and the words
+   *  of a change the platform refused. */
+  level: { inForce: PermissionLevel; autoUnavailable?: string; refused?: string } | null;
   onLevel: (level: Exclude<PermissionLevel, 'bypass'>) => void;
   /** The request that waits in the conversation the page shows, drawn
    *  from when its place last moved; null when none waits. */
@@ -163,14 +164,19 @@ export function RealmSlot({
       const { channel, args } = event as GuestMessage;
       switch (channel) {
         case 'hs:realm:hello':
+          // Each load of the page starts with no composer and no mark placed.
           stage.current = 'hello';
           setBoxes(new Map());
+          setAnchor(null);
+          setLevelAt(null);
+          latest.current.onAnchor?.(false);
           void guest.send('hs:realm:appearance', latest.current.appearance);
           break;
         case 'hs:realm:ready':
           stage.current = 'ready';
           void guest.send('hs:realm:slot', latest.current.slot);
           if (latest.current.level) void guest.send('hs:realm:level', latest.current.level.inForce);
+          void guest.send('hs:realm:level-refused', latest.current.level?.refused ?? null);
           void guest.send('hs:realm:asks-docked', latest.current.docked);
           break;
         case 'hs:realm:record-read':
@@ -242,6 +248,11 @@ export function RealmSlot({
   useEffect(() => {
     if (stage.current === 'ready' && level) void ref.current?.send('hs:realm:level', level.inForce);
   }, [level?.inForce]);
+
+  useEffect(() => {
+    if (stage.current === 'ready')
+      void ref.current?.send('hs:realm:level-refused', level?.refused ?? null);
+  }, [level?.refused]);
 
   useEffect(() => {
     if (stage.current !== 'loading') void ref.current?.send('hs:realm:asks-docked', docked);

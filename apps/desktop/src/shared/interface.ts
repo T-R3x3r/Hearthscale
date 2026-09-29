@@ -131,25 +131,44 @@ export function readIconSet(
   return { folder, name, icons: svgsIn(base), chat: svgsIn(join(base, 'chat')) };
 }
 
+interface FontManifest {
+  name: string;
+  app: string;
+  mono?: unknown;
+  faces?: { family?: unknown; file?: unknown; weight?: unknown; style?: unknown }[];
+}
+
+/** A font folder's manifest, or null where it names no font: `name` and
+ *  `app` are required. */
+function fontManifest(dir: string): FontManifest | null {
+  let manifest: { name?: unknown; app?: unknown };
+  try {
+    manifest = JSON.parse(readUtf8(join(dir, 'manifest.json')));
+  } catch {
+    return null;
+  }
+  return typeof manifest.name === 'string' && manifest.name && typeof manifest.app === 'string'
+    ? (manifest as FontManifest)
+    : null;
+}
+
+/** Whether a theme folder brings an icon set and a font of its own, read
+ *  no further than their manifests. */
+export function themeSets(base: string): { icons: boolean; font: boolean } {
+  return {
+    icons: manifestName(join(base, 'icons')) !== null,
+    font: fontManifest(join(base, 'fonts')) !== null,
+  };
+}
+
 export function readFontSet(
   fontDirs: string[],
   themeDirs: string[],
   folder: string,
 ): FontSetData | null {
   const base = setDir(fontDirs, themeDirs, folder, 'fonts');
-  if (!base) return null;
-  let manifest: {
-    name?: unknown;
-    app?: unknown;
-    mono?: unknown;
-    faces?: { family?: unknown; file?: unknown; weight?: unknown; style?: unknown }[];
-  };
-  try {
-    manifest = JSON.parse(readUtf8(join(base, 'manifest.json')));
-  } catch {
-    return null;
-  }
-  if (typeof manifest.name !== 'string' || typeof manifest.app !== 'string') return null;
+  const manifest = base && fontManifest(base);
+  if (!base || !manifest) return null;
   const faces: FontFace[] = [];
   for (const face of Array.isArray(manifest.faces) ? manifest.faces : []) {
     if (typeof face.family !== 'string' || typeof face.file !== 'string') continue;
