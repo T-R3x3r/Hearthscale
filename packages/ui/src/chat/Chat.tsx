@@ -160,6 +160,7 @@ export function Chat(props: ChatProps) {
   const contentRef = useRef<HTMLDivElement | null>(null);
   const spacerRef = useRef<HTMLDivElement | null>(null);
   const composeRef = useRef<HTMLDivElement | null>(null);
+  const composeBoxRef = useRef<HTMLDivElement | null>(null);
   const composer = useRef<ChatComposerHandle | null>(null);
   const mode = useRef<ScrollMode>('follow');
   const restore = useRef<number | null>(null);
@@ -637,6 +638,21 @@ export function Chat(props: ChatProps) {
       if (mode.current !== 'free') place();
     });
     observer.observe(content);
+    return () => observer.disconnect();
+  }, [place, restored]);
+
+  // The room under the last row is the composer's height, which grows with
+  // its drawers, a docked card and a longer draft.
+  useEffect(() => {
+    const vp = viewportRef.current;
+    const box = composeBoxRef.current;
+    if (!vp || !box) return;
+    const observer = new ResizeObserver(() => {
+      vp.style.setProperty('--compose-height', `${box.offsetHeight}px`);
+      if (restored()) return;
+      if (mode.current !== 'free') place();
+    });
+    observer.observe(box);
     return () => observer.disconnect();
   }, [place, restored]);
 
@@ -1136,7 +1152,7 @@ export function Chat(props: ChatProps) {
                       </button>
                     </div>
                   )}
-                  <div className="hs-compose-box">
+                  <div ref={composeBoxRef} className="hs-compose-box">
                     <ChatComposer
                       ref={composer}
                       key={sessionId ?? `new:${props.app}`}

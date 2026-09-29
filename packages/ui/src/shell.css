@@ -1147,7 +1147,7 @@
   inset: 0;
   overflow: hidden auto;
   scrollbar-gutter: stable both-edges;
-  padding: 40px 0 224px;
+  padding: 40px 0 calc(var(--compose-height) + 93px);
   display: flex;
   flex-direction: column;
 }
