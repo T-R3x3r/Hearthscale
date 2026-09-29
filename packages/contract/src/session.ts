@@ -199,8 +199,6 @@ export interface AskFacts {
   arguments?: string;
   /** The absolute path a file call would touch. */
   path?: string;
-  /** The root handle the path was given against. */
-  root?: string;
   command?: string;
   /** No fence holds the command. */
   unfenced?: true;
@@ -216,15 +214,13 @@ export interface AskFacts {
   /** An app's own question: the app's words. */
   text?: string;
   /** A connector card: the connector, and the tools waiting on a bulk
-   *  card, or the sign-in's issuer and loopback port, or the device
-   *  code the person types at the verification address. An app's
-   *  sign-in card carries the issuer, the scopes, and the code or the
-   *  sign-in a window starts with the authorization endpoint its browser
-   *  opens. */
+   *  card, or the sign-in's issuer, or the device code the person types
+   *  at the verification address. An app's sign-in card carries the
+   *  issuer, the scopes, and the code or the sign-in a window starts
+   *  with the authorization endpoint its browser opens. */
   connector?: string;
   tools?: { name: string; description: string }[];
   issuer?: string;
-  port?: number;
   userCode?: string;
   verificationUri?: string;
   scopes?: string[];

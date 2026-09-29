@@ -302,7 +302,6 @@ export class Ladder {
             ...(input.via.length > 0 && { via: input.via }),
             arguments: input.argumentsText.slice(0, 1500),
             ...(path && { path }),
-            ...(target && { root: target.root.handle }),
             ...(command !== null && { command, unfenced: true as const }),
           },
           options,
