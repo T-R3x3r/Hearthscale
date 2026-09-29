@@ -198,6 +198,26 @@ export class AppLogins {
     return words;
   }
 
+  /** Forgets every sign-in of an app that is no longer installed, each
+   *  revoked at the revocation endpoint kept with it: with no manifest,
+   *  that endpoint's host is the one host the request may reach. The
+   *  answer is the words, as a sign-out's, for each service that may
+   *  still hold the access. */
+  async forgetAll(app: string): Promise<string | null> {
+    const prefix = account(app, '');
+    const words: string[] = [];
+    for (const name of this.options.secrets.accounts(prefix)) {
+      const said = await this.grants.logout(
+        name,
+        async (url, init) => this.via({ app, hosts: [secure(url).host] })(url, init),
+        new URL(name.slice(prefix.length)).host,
+      );
+      if (said) words.push(said);
+    }
+    for (const said of words) await this.note(app, said);
+    return words.length > 0 ? words.join(' ') : null;
+  }
+
   /** The services the app is signed in to. */
   list(app: string): AppSignIn[] {
     const prefix = account(app, '');
