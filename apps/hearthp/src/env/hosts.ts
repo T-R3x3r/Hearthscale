@@ -45,15 +45,26 @@ function isPrivateAddress(address: string): boolean {
   return family !== 0 && PRIVATE.check(address, family === 6 ? 'ipv6' : 'ipv4');
 }
 
+/** An entry's host and port: an IPv6 address stands alone or in brackets
+ *  before its port. */
+function split(entry: string): { host: string; port: number | null } {
+  if (isIP(entry) === 6) return { host: entry.toLowerCase(), port: null };
+  const bracketed = /^\[([^\]]+)\](?::(\d+))?$/.exec(entry);
+  if (bracketed) {
+    return { host: bracketed[1]!.toLowerCase(), port: bracketed[2] ? Number(bracketed[2]) : null };
+  }
+  const at = entry.lastIndexOf(':');
+  return at === -1
+    ? { host: entry.toLowerCase(), port: null }
+    : { host: entry.slice(0, at).toLowerCase(), port: Number(entry.slice(at + 1)) };
+}
+
 /** Whether one allowlist entry covers a host and port. */
 function covers(entry: string, host: string, port: number): boolean {
   if (entry === ANY_HOST) return true;
-  const at = entry.lastIndexOf(':');
-  const entryHost = at === -1 ? entry : entry.slice(0, at);
-  const entryPort = at === -1 ? null : Number(entry.slice(at + 1));
+  const { host: e, port: entryPort } = split(entry);
   if (entryPort !== null && entryPort !== port) return false;
   const h = host.toLowerCase();
-  const e = entryHost.toLowerCase();
   if (e.startsWith('*.')) return h.endsWith(e.slice(1)) && h.length > e.length - 1;
   return h === e;
 }
@@ -66,7 +77,7 @@ export function allows(allow: string[], host: string, port: number): boolean {
 /** Whether the allowlist names the host literally, port aside. */
 function named(host: string, allow: string[]): boolean {
   const h = host.toLowerCase();
-  return allow.some((entry) => entry.replace(/:\d+$/, '').toLowerCase() === h);
+  return allow.some((entry) => split(entry).host === h);
 }
 
 /** Whether a host given as an address is one the allowlist may not reach:
