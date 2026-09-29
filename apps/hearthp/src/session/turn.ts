@@ -565,6 +565,7 @@ export class TurnRunner {
       estimate: {
         prompt: t.prompt,
         history,
+        usable: t.usable,
         reserve: t.reserve,
         tier1: t.tier1,
         fold: t.fold,

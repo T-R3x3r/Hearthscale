@@ -1403,6 +1403,7 @@ export interface HarnessView {
   estimate: {
     prompt: number;
     history: number;
+    usable: number;
     reserve: number;
     tier1: number;
     fold: number;
