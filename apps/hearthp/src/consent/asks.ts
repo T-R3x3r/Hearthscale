@@ -171,11 +171,10 @@ export class Asks {
   private wait(ask: Ask, origin: Origin, signal: AbortSignal): Promise<AskResolution> {
     return new Promise<AskResolution>((resolve) => {
       this.open.set(ask.id, { ask, origin, timer: this.expiry(ask), signal, resolve });
-      signal.addEventListener(
-        'abort',
-        () => void this.close(ask.id, { ask: ask.id, allow: false, outcome: 'closed' }),
-        { once: true },
-      );
+      const closed = () =>
+        void this.close(ask.id, { ask: ask.id, allow: false, outcome: 'closed' });
+      if (signal.aborted) closed();
+      else signal.addEventListener('abort', closed, { once: true });
     });
   }
 
