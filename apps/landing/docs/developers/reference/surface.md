@@ -25,13 +25,13 @@ return [{ kind: 'text', text: String(text.result) }];
 
 ## The commands
 
-| Command      | Arguments         | Answer                                                                                                                                                                                                                                 |
-| ------------ | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `navigate`   | `{ url }`         | Loads the address in the session's tab. When the agent has no tab yet, it opens one that stays hidden until `show`, also while the person has a browser tab open; a tab already shown comes to the front of the window's panel.        |
-| `evaluate`   | `{ js, settle? }` | Runs the script in the page and answers its value as `result`, capped. With `settle`, the command waits after the script for the page to settle, for a script that may navigate; `result` still comes from the page the script ran in. |
-| `screenshot` | none              | A picture of the tab, as the asset id in `asset`.                                                                                                                                                                                      |
-| `show`       | none              | Brings the tab into the window's right panel for the person, with the page as it is: nothing loads again.                                                                                                                              |
-| `close`      | none              | Closes the session's tab, and answers an empty object.                                                                                                                                                                                 |
+| Command      | Arguments         | Answer                                                                                                                                                                                                                                    |
+| ------------ | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `navigate`   | `{ url }`         | Loads the address in the session's tab. When the agent has no tab yet, it opens one that stays hidden and muted until `show`, also while the person has a browser tab open; a tab already shown comes to the front of the window's panel. |
+| `evaluate`   | `{ js, settle? }` | Runs the script in the page and answers its value as `result`, capped. With `settle`, the command waits after the script for the page to settle, for a script that may navigate; `result` still comes from the page the script ran in.    |
+| `screenshot` | none              | A picture of the tab, as the asset id in `asset`.                                                                                                                                                                                         |
+| `show`       | none              | Brings the tab into the window's right panel for the person, with the page as it is: nothing loads again, and the page's sound is turned on.                                                                                              |
+| `close`      | none              | Closes the session's tab, and answers an empty object.                                                                                                                                                                                    |
 
 Every other answer carries `url` and `title`, the page's address and title after the command, and `shown`: `true` while the tab is in the conversation's panel, where the person sees it with the conversation, and `false` while it stays hidden until `show`.
 

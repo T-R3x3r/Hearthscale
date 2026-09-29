@@ -4,7 +4,8 @@
  * browser tab has one live page in the window's page layer, so a command
  * drives the page the person sees, whether its conversation is on screen
  * or not, and what the person does in the page is what the agent reads.
- * A tab the agent opens stays out of the panel until `show` lists it.
+ * A tab the agent opens stays out of the panel, muted, until `show` lists
+ * it.
  * Only what needs the page is a command; every piece of page logic is a
  * script the app sends.
  */
@@ -181,6 +182,9 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): string[] {
           publish();
         }
         const shown = !hidden.has(tab);
+        // A page no panel lists stays silent: the person could not find
+        // where its sound comes from.
+        page.setAudioMuted(!shown);
         if (shown && (op === 'show' || op === 'navigate')) {
           b().patchPanel(sessionId, { open: true, active: tab });
         }

@@ -45,6 +45,7 @@ export interface BrowserPage extends HTMLElement {
   findInPage(text: string, options?: { forward?: boolean; findNext?: boolean }): number;
   stopFindInPage(action: 'clearSelection' | 'keepSelection' | 'activateSelection'): void;
   print(): void;
+  setAudioMuted(muted: boolean): void;
 }
 
 /** The window's browser pages, one per tab, as the panel's tabs and the
