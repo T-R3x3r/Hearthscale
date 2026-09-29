@@ -72,7 +72,7 @@ Each agent block:
 `models` declares the kinds of model the app itself uses outside its agent's conversations: `chat` for the completions its backend asks for, and `image`, `music`, `speech`, `transcription` or `embedding` for jobs:
 
 ```json
-"models": { "image": { "required": true, "recommend": ["stable-diffusion-3.5-medium"] } }
+"models": { "image": { "required": true } }
 ```
 
 `required: true` says the app does not work without a model of that kind; the enable card and the Marketplace say it needs one. Each declared kind gets a model picker in the window's header and a row on the app's settings page. See [Run models](/docs/developers/apps/models).

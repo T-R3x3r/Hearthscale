@@ -13,11 +13,11 @@ An app never names a model the person must have. An agent's `model` block states
 "models": {
   "chat": { "required": false },
   "embedding": { "required": true },
-  "image": { "required": false, "recommend": ["stable-diffusion-3.5-medium"] }
+  "image": { "required": false }
 }
 ```
 
-The kinds are `chat`, for the completions the backend asks for, and `embedding`, `image`, `music`, `speech` and `transcription`, for jobs. `required: true` says the app does not work without a model of that kind: its enable card and its Marketplace listing say it needs one. `recommend` names models the app is known to work well with, as a catalogue spells them.
+The kinds are `chat`, for the completions the backend asks for, and `embedding`, `image`, `music`, `speech` and `transcription`, for jobs. `required: true` says the app does not work without a model of that kind: its enable card and its Marketplace listing say it needs one.
 
 Each declared kind, and the kind of the app's agent, gets a model picker in the window's header while the app is on screen, and a row on the app's settings page. The person chooses the model each kind runs on for the app there.
 
@@ -45,16 +45,19 @@ The answer is `{ card, source }`, where `source` is `session`, `app`, `role` for
 
 ## Complete on the chat model
 
-`ctx.models.complete(request)` streams one completion on the model the app runs `chat` on, as `models.effective('chat')` answers it:
+`ctx.models.complete(request)` streams one completion on the chat model the person chose for the app; with none chosen, on the default chat model under **Settings → Providers**, and else on the first chat model on the computer. It does not use the model picked for a conversation, nor what the agent's `model` block needs, so for an app whose agent runs on `chat` it can run on another model than `models.effective('chat')` names.
 
 ```javascript
 let text = '';
 for await (const delta of ctx.models.complete({
   messages: [{ role: 'user', content: 'One sentence about the sea.' }],
 })) {
-  if (delta.text) text += delta.text;
+  if (delta.text && !delta.reasoning) text += delta.text;
+  if (delta.stop === 'error') throw new Error(delta.error);
 }
 ```
+
+A delta with `reasoning: true` carries the model's thinking. The stream ends with one last delta, `{ done: true, stop, usage?, toolCalls?, error? }`, where `stop` is `end_turn`, `tool_calls`, `length`, `cancelled` or `error`. The call never rejects: when no model can run the request, or the model fails, the last delta has `stop: 'error'` and the reason in `error`.
 
 A request takes `messages`, `tools`, `sampling`, `reasoning` and `format`, which asks for JSON against a schema. A call from inside a tool body counts against that conversation's budget.
 
@@ -64,16 +67,20 @@ A request takes `messages`, `tools`, `sampling`, `reasoning` and `format`, which
 
 ```javascript
 const job = await ctx.jobs.submit('embedding', { texts: ['Hello, Hearthscale'] });
+const ended = (j) => j.status !== 'queued' && j.status !== 'running';
+let stop;
 const done = await new Promise((resolve) => {
-  const stop = ctx.jobs.on('progress', (update) => {
-    if (update.id === job.id && update.status !== 'running' && update.status !== 'queued') {
-      stop();
-      resolve(update);
-    }
+  stop = ctx.jobs.on('progress', (update) => {
+    if (update.id === job.id && ended(update)) resolve(update);
   });
+  ctx.jobs.get(job.id).then((now) => ended(now) && resolve(now));
 });
+stop();
+if (done.status !== 'completed') throw new Error(done.error ?? done.status);
 const [vectors] = done.result;
 ```
+
+A job can end before `submit` answers, so the listener alone may never hear its end: read the job with `ctx.jobs.get` once the listener is in place.
 
 | Kind            | Input                            | Result                     |
 | --------------- | -------------------------------- | -------------------------- |
@@ -89,7 +96,7 @@ An agent makes pictures, music, speech and transcriptions itself with the core `
 
 ## Models for a conversation
 
-`ctx.models.for()` lists the chat models this app's conversations may run on, each `{ id, name, provider }`, for an app with an agent. With `sessions.create`, `ctx.models.for(app)` and `ctx.models.effective(kind, app)` answer the same for another app, for a conversation this app starts there. See [Start conversations](/docs/developers/apps/sessions).
+`ctx.models.for()` lists the chat models Hearthscale can run now, each `{ id, name, provider }`, for an app with an agent. The list does not check them against the agent's `model` block: a conversation on a model that lacks what the agent needs fails with the reason. With `sessions.create`, `ctx.models.for(app)` and `ctx.models.effective(kind, app)` answer the same for another app, for a conversation this app starts there. See [Start conversations](/docs/developers/apps/sessions).
 
 ## The other apps
 
