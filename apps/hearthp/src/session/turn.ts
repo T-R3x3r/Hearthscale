@@ -40,6 +40,7 @@ import type {
   UserPart,
   Usage,
 } from '@hearthscale/contract';
+import { isPlugin } from '@hearthscale/contract';
 import type { LocalLog } from '../boot/log.ts';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { HostSupervisor } from '../apps/hosts.ts';
@@ -739,9 +740,12 @@ export class TurnRunner {
   }
 
   /** The skills an app's agent carries: the app's folders first, then the
-   *  person's own where the name is still free. */
+   *  person's own, then those other enabled apps offer to it, each where
+   *  the name is still free. A plugin offers to the apps it is attached
+   *  to. */
   async skillsOf(app: string, agent: AgentDefinition): Promise<SkillRow[]> {
-    const dir = this.options.apps.dir(app);
+    const { apps } = this.options;
+    const dir = apps.dir(app);
     const on = (rows: SkillRow[]) =>
       rows.map((row) => this.options.skillSwitches.mark(row)).filter((row) => row.enabled);
     const lists: SkillRow[][] = [];
@@ -749,6 +753,15 @@ export class TurnRunner {
       if (dir) lists.push(on(await scanSkills(join(dir, folder), { source: 'app', app })));
     }
     lists.push(on(await scanSkills(this.options.personSkillsDir, { source: 'user' })));
+    for (const record of apps.records()) {
+      if (record.id === app || record.state !== 'enabled') continue;
+      if (isPlugin(record.manifest) && !apps.attached(record.id, app)) continue;
+      const offerer = apps.dir(record.id);
+      if (!offerer) continue;
+      for (const folder of record.manifest.capabilities?.skills ?? []) {
+        lists.push(on(await scanSkills(join(offerer, folder), { source: 'app', app: record.id })));
+      }
+    }
     return mergeSkills(lists).skills;
   }
 

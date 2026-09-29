@@ -26,7 +26,7 @@ An offered tool costs the person a consent fact at enable time, `capability:tool
 
 ## Offer views and skills
 
-`capabilities.views` declares pages that render a tool's result inline in another app's conversation; see [Views](/docs/developers/apps/views). `capabilities.skills` names folders of skills other apps' agents may read as text.
+`capabilities.views` declares pages that render a tool's result inline in another app's conversation; see [Views](/docs/developers/apps/views). `capabilities.skills` names folders of skills that other apps' agents carry next to their own and read as text; see [Skills](/docs/developers/extensions/skills).
 
 ## Reach what other apps offer
 

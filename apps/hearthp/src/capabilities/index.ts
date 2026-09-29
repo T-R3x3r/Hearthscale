@@ -169,7 +169,7 @@ export class Capabilities {
           mutating: false,
           outbound: false,
           state: enabled ? 'available' : 'unenabled',
-          attached: true,
+          attached: !isPlugin(manifest) || catalogue.attached(record.id, caller),
         });
       }
     }
