@@ -98,7 +98,7 @@ Outside a project, the `memory` root is the person's own notes, read only, and o
 
 ## Skills
 
-`agent.skills` names folders of skills, each `<name>/SKILL.md`. Hearthscale lists their names and first sentences in the prompt, and the agent reads a skill's folder when it needs it.
+`agent.skills` names folders of skills, each `<name>/SKILL.md`. Hearthscale lists their names and first sentences in the prompt, and the agent reads a skill's `SKILL.md` with the `read` tool when it needs it, so an agent with skills names `read` in its `tools`.
 
 People pick a skill themselves with `/` in the composer. The menu lists the composer's own commands first, **compact** to fold the conversation now and **fork** to continue from the last answer in a new conversation, then the skills this agent carries. A picked skill reaches the agent at the end of the message, as an instruction to read that skill's `SKILL.md` first. A skill the person switched off under **Settings → Skills** is neither in the prompt nor in the menu. See [Build a skill](/docs/developers/extensions/skills).
 
