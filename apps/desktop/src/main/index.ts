@@ -494,11 +494,11 @@ async function start(): Promise<void> {
   // The surface's half of a connector's or an app's sign-in: this process
   // owns the loopback listeners the browser comes back to, one per
   // sign-in, by its redirect address; the daemon owns discovery, the
-  // verifier and the redemption.
-  const loopbacks = new Map<
-    string,
-    Promise<{ code?: string; state?: string; iss?: string; error?: string } | null>
-  >();
+  // verifier and the redemption. A listener takes only its `/callback`
+  // and closes once the browser came back, after ten minutes, or when
+  // the sign-in needs no browser after all.
+  type Landing = { code?: string; state?: string; iss?: string; error?: string } | null;
+  const loopbacks = new Map<string, { landed: Promise<Landing>; close: () => void }>();
   ipcMain.handle('hs:oauth-loopback', async () => {
     const { createServer } = await import('node:http');
     const server = createServer();
@@ -508,38 +508,40 @@ async function start(): Promise<void> {
       });
     });
     const redirectUri = `http://127.0.0.1:${port}/callback`;
-    const landed = new Promise<{
-      code?: string;
-      state?: string;
-      iss?: string;
-      error?: string;
-    } | null>((resolveLanding) => {
-      const deadline = setTimeout(() => {
-        server.close();
-        loopbacks.delete(redirectUri);
-        resolveLanding(null);
-      }, OAUTH_WAIT_MS);
-      server.on('request', (req, res) => {
-        const url = new URL(req.url ?? '/', redirectUri);
-        res.end(
-          url.searchParams.has('error')
-            ? 'The sign-in did not finish. You can return to Hearthscale.'
-            : 'Signed in. You can return to Hearthscale.',
-        );
-        clearTimeout(deadline);
-        server.close();
-        const field = (name: string) =>
-          url.searchParams.has(name) ? { [name]: url.searchParams.get(name)! } : {};
-        resolveLanding({ ...field('code'), ...field('state'), ...field('iss'), ...field('error') });
-      });
+    let land!: (landing: Landing) => void;
+    const landed = new Promise<Landing>((resolveLanding) => (land = resolveLanding));
+    const end = (landing: Landing) => {
+      clearTimeout(deadline);
+      server.close();
+      loopbacks.delete(redirectUri);
+      land(landing);
+    };
+    const deadline = setTimeout(() => end(null), OAUTH_WAIT_MS);
+    server.on('request', (req, res) => {
+      const url = new URL(req.url ?? '/', redirectUri);
+      if (url.pathname !== '/callback') {
+        res.statusCode = 404;
+        res.end();
+        return;
+      }
+      res.end(
+        url.searchParams.has('error')
+          ? 'The sign-in did not finish. You can return to Hearthscale.'
+          : 'Signed in. You can return to Hearthscale.',
+      );
+      const field = (name: string) =>
+        url.searchParams.has(name) ? { [name]: url.searchParams.get(name)! } : {};
+      end({ ...field('code'), ...field('state'), ...field('iss'), ...field('error') });
     });
-    loopbacks.set(redirectUri, landed);
+    loopbacks.set(redirectUri, { landed, close: () => end(null) });
     return redirectUri;
   });
-  ipcMain.handle('hs:oauth-callback', (_event, redirectUri: string) => {
-    const landed = loopbacks.get(redirectUri) ?? null;
-    loopbacks.delete(redirectUri);
-    return landed;
+  ipcMain.handle(
+    'hs:oauth-callback',
+    (_event, redirectUri: string) => loopbacks.get(redirectUri)?.landed ?? null,
+  );
+  ipcMain.handle('hs:oauth-close', (_event, redirectUri: string) => {
+    loopbacks.get(redirectUri)?.close();
   });
 
   // A driven tab's screenshot, captured by the process that owns the

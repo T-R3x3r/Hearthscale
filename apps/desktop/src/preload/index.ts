@@ -226,6 +226,9 @@ const bridge = {
     iss?: string;
     error?: string;
   } | null> => ipcRenderer.invoke('hs:oauth-callback', redirectUri),
+  /** Closes the loopback listener at this redirect address. */
+  oauthClose: (redirectUri: string): Promise<void> =>
+    ipcRenderer.invoke('hs:oauth-close', redirectUri),
   /** A driven tab's screenshot as base64 PNG, captured in the main
    *  process so occlusion cannot blank it. */
   browserCapture: (webContentsId: number): Promise<string | null> =>

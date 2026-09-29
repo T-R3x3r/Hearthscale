@@ -6,10 +6,11 @@
  */
 
 /** What the browser brought back to the loopback listener. */
-export type OAuthCallback = { code?: string; state?: string; iss?: string; error?: string };
+type OAuthCallback = { code?: string; state?: string; iss?: string; error?: string };
 
 /** `start` hands the daemon the redirect address; it answers the address
- *  to open and how to finish, or null when the sign-in needs no browser. */
+ *  to open and how to finish, or null when the sign-in needs no browser.
+ *  The listener closes with the sign-in, however it ends. */
 export async function browserSignIn(
   start: (redirectUri: string) => Promise<{
     address: string;
@@ -17,10 +18,14 @@ export async function browserSignIn(
   } | null>,
 ): Promise<void> {
   const redirectUri = await window.hearthscale.oauthLoopback();
-  const started = await start(redirectUri);
-  if (!started) return;
-  await window.hearthscale.openExternal(started.address);
-  const callback = await window.hearthscale.oauthCallback(redirectUri);
-  if (!callback) throw new Error('the browser never came back');
-  await started.finish(callback);
+  try {
+    const started = await start(redirectUri);
+    if (!started) return;
+    await window.hearthscale.openExternal(started.address);
+    const callback = await window.hearthscale.oauthCallback(redirectUri);
+    if (!callback) throw new Error('the browser never came back');
+    await started.finish(callback);
+  } finally {
+    void window.hearthscale.oauthClose(redirectUri);
+  }
 }
