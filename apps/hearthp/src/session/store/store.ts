@@ -26,7 +26,7 @@ type Created = Extract<Entry, { type: 'session.created' }>;
 type Definition = Extract<Entry, { type: 'session.definition' }>;
 export type Described = Extract<Entry, { type: 'asset.described' }>;
 type Folded = Extract<Entry, { type: 'compaction.folded' }>;
-export type Cleared = Extract<Entry, { type: 'compaction.cleared' }>;
+type Cleared = Extract<Entry, { type: 'compaction.cleared' }>;
 
 /** One session as the store holds it in memory. */
 export interface Loaded {
