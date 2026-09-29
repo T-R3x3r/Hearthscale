@@ -16,7 +16,7 @@
 import { randomUUID } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
-import { Agent } from 'undici';
+import { Agent, fetch, type RequestInit, type Response } from 'undici';
 import {
   isLoopbackUrl,
   type ConnectorConfig,
@@ -413,7 +413,7 @@ function parseChallenge(header: string | null): Challenge {
 
 /** The card line a `403 insufficient_scope` earns: the scope the server
  *  asked for is named to the person and never added to a request. */
-export function insufficientScope(response: Response): string | null {
+export function insufficientScope(response: globalThis.Response): string | null {
   if (response.status !== 403) return null;
   const challenge = parseChallenge(response.headers.get('www-authenticate'));
   if (challenge.error !== 'insufficient_scope') return null;
@@ -514,7 +514,7 @@ export async function safeFetch(
       ...request,
       redirect: 'manual',
       ...(address && { dispatcher: pinnedDispatcher(address) }),
-    } as unknown as RequestInit);
+    });
     if (res.status >= 300 && res.status < 400) {
       const location = res.headers.get('location');
       if (!location) return res;
@@ -535,7 +535,9 @@ export async function safeFetch(
 }
 
 /** An undici dispatcher that connects to the address the check saw, so
- *  a name cannot resolve one way for the check and another for the dial. */
+ *  a name cannot resolve one way for the check and another for the dial.
+ *  Only undici's own fetch drives it: the fetch Node ships runs an older
+ *  undici, whose requests this dispatcher refuses. */
 function pinnedDispatcher(address: string): Agent {
   return new Agent({
     connect: {
