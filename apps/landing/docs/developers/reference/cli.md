@@ -3,7 +3,7 @@ title: The hearthscale command
 description: Every command of the CLI, and what each one prints.
 ---
 
-`hearthscale` is the daemon and its command line in one program. `serve` runs the daemon; every other command is a client of the running daemon, except the ones marked **alone**, which read the data root themselves. Run it from your checkout, as [set up](/docs/developers/start/setup#add-the-hearthscale-command); the commands that build an app need the checkout.
+`hearthscale` is the daemon and its command line in one program. `serve` runs the daemon; every other command is a client of the running daemon, except the ones marked **alone**, which need none: `logs` and `fsck` read the data root themselves, and `pack` and `publish` work on your folder. Run it from your checkout, as [set up](/docs/developers/start/setup#add-the-hearthscale-command); the commands that build an app need the checkout.
 
 | Command                                                      | What it does                                                                                                                                          |
 | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -17,7 +17,7 @@ description: Every command of the CLI, and what each one prints.
 | `hearthscale connector login <id>`                           | Signs a connector in from a computer with no desktop window. See [connector login](#connector-login).                                                 |
 | `hearthscale chat <text>`                                    | One completion on the chat model this computer runs, streamed to the terminal.                                                                        |
 | `hearthscale dev [folder]`                                   | Links an app folder into the daemon and relinks it on every save.                                                                                     |
-| `hearthscale logs [app]`                                     | Follows the daemon's log, or only one app's lines. **Alone.**                                                                                         |
+| `hearthscale logs [app]`                                     | Follows the daemon's log, or only the lines of one app or connector, by its id. **Alone.**                                                            |
 | `hearthscale pack [folder]`                                  | Writes the release zips of an app, a plugin, a connector, a theme, or of every package in a folder. **Alone.**                                        |
 | `hearthscale publish [folder]`                               | Packs, tags the commit and creates the GitHub release. **Alone.**                                                                                     |
 | `hearthscale sandbox status\|setup`                          | Shows what the sandbox enforces, from the running daemon, or by its own checks when none runs. `setup` runs the one elevated Windows step, **alone**. |
@@ -60,7 +60,7 @@ facts the listing publishes:
   tool:greet
 ```
 
-It builds the package as `dev` does and writes `<id>-<version>.zip` beside the folder. `imports` lists what the backend requires from outside the zip; `facts` are the consent facts the listing will show. A folder with no manifest of its own is packed package by package. See [Package an extension](/docs/developers/publish/packaging).
+It builds the package as `dev` does and writes `<id>-<version>.zip` beside the package's folder; a folder of packages gets each package's zip inside it. `imports` lists what the backend requires from outside the zip; `facts` are the consent facts the listing will show. A folder with no manifest of its own is packed package by package. See [Package an extension](/docs/developers/publish/packaging).
 
 ## publish
 
@@ -77,7 +77,7 @@ published https://github.com/you/greeting-tools/releases/tag/0.1.0
 the Marketplace reads it within five minutes
 ```
 
-A zip written inside the repository is an uncommitted change for the next run: add `*.zip` to `.gitignore`.
+The Marketplace reads the releases of the repositories submitted to it, every five minutes, so the last line holds once you have [submitted the repository](/docs/developers/publish). A zip written inside the repository is an uncommitted change for the next run: add `*.zip` to `.gitignore`.
 
 ## logs
 
