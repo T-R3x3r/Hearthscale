@@ -347,7 +347,9 @@ contextBridge.exposeInMainWorld('hearthscale', {
     ): Promise<Mount | null> =>
       navigator.userActivation.isActive
         ? toMain<Mount | null>('hs:realm:pick-root', purpose, shape, mode)
-        : Promise.reject(new Error('the picker opens only from the person’s own click')),
+        : Promise.reject(
+            new Error('the picker opens only right after the person’s own click or key press'),
+          ),
   },
 
   storage: {
@@ -369,7 +371,9 @@ contextBridge.exposeInMainWorld('hearthscale', {
    *  the person's own input is fresh, which the activation check proves. */
   open: (target: { session: string } | { url: string }): Promise<void> => {
     if ('url' in target && !navigator.userActivation.isActive) {
-      return Promise.reject(new Error('a page opens only from the person’s own click'));
+      return Promise.reject(
+        new Error('a page opens only right after the person’s own click or key press'),
+      );
     }
     return toMain<void>('hs:realm:open', target);
   },

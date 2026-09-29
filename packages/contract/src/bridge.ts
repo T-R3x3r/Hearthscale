@@ -117,9 +117,10 @@ export interface RealmClient<E = object> {
   };
   roots: {
     list(): Promise<Mount[]>;
-    /** Opens the system's picker from the person's own click, with the
-     *  access named on its button; the pick is the person's act, and
-     *  becomes a grant and a mount. Needs `roots` in `uses`. */
+    /** Opens the system's picker right after the person's own click or
+     *  key press, with the access named on its button; the pick is the
+     *  person's act, and becomes a grant and a mount. Needs `roots` in
+     *  `uses`. */
     request(
       purpose: string,
       shape: 'folder' | 'file',

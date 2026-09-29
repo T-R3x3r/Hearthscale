@@ -48,10 +48,10 @@ A renderer is `(element, slot) => cleanup`. `slot` is `{ kind: 'main' | 'panel',
 
 ## Leaving the page
 
-| Member                     | What it does                                                    |
-| -------------------------- | --------------------------------------------------------------- |
-| `client.open({ url })`     | Opens an `https` address in the person's browser, from a click. |
-| `client.open({ session })` | Opens a conversation of any app in the desktop, by its id.      |
+| Member                     | What it does                                                                                       |
+| -------------------------- | -------------------------------------------------------------------------------------------------- |
+| `client.open({ url })`     | Opens an `https` address in the person's browser, right after the person's own click or key press. |
+| `client.open({ session })` | Opens a conversation of any app in the desktop, by its id.                                         |
 
 The page cannot navigate away or open windows of its own. See [what a page may load](/docs/developers/apps/ui#what-a-page-may-load).
 
