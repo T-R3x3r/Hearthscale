@@ -1,10 +1,11 @@
 /**
  * One request that waits for the person, on an opaque card: a head with
  * the shield, the question in plain words and the app quiet at the right,
- * one sentence with the command or the path as data, and the answers: Not
- * now, the first option, and the durable options behind More. Enter and
- * Escape answer while no field has the focus; a question's options take
- * their number keys. Docked on a composer or anchored on an app's page,
+ * one sentence with the command or the path as data, the command or a
+ * tool call's arguments below it, and the answers: Not now, the first
+ * option, and the durable options behind More. Enter and Escape answer
+ * while no field has the focus; a question's options take their number
+ * keys. Docked on a composer or anchored on an app's page,
  * the panel ignores presses for a moment after it appears or moves, so a
  * click meant for something else cannot land on an answer.
  */
@@ -49,6 +50,20 @@ const TOOL_TITLES: Record<string, string> = {
 
 function Data({ children }: { children: ReactNode }) {
   return <code className="hs-ask-data">{children}</code>;
+}
+
+/** A tool call's arguments as the card shows them: indented where they
+ *  parse as JSON, as the core sent them otherwise, and none for a call
+ *  that takes none. */
+function argumentsShown(text: string | undefined): string | undefined {
+  if (text === undefined) return undefined;
+  try {
+    const value: unknown = JSON.parse(text);
+    if (value && typeof value === 'object' && Object.keys(value).length === 0) return undefined;
+    return JSON.stringify(value, null, 2);
+  } catch {
+    return text;
+  }
 }
 
 /** The host of a sign-in's address, as the person knows the service. */
@@ -290,7 +305,10 @@ export function AskPanel({
     return () => document.removeEventListener('keydown', onKey);
   }, [ask, first, question, keys]);
 
-  const data = ask.kind === 'sandbox.violation' ? facts.stderr : facts.command;
+  const data =
+    ask.kind === 'sandbox.violation'
+      ? facts.stderr
+      : (facts.command ?? (ask.kind === 'tool' ? argumentsShown(facts.arguments) : undefined));
   return (
     <div className="hs-ask" data-placement={placement}>
       <Card variant="gate" tone={question ? 'info' : 'warn'}>
