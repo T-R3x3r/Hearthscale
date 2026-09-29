@@ -902,7 +902,6 @@ export interface CompletionRequest {
 export interface Usage {
   input: number;
   output: number;
-  cached?: number;
   estimated?: true;
 }
 

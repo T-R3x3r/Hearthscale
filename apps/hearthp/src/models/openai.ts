@@ -163,13 +163,7 @@ export async function* streamChat(
       arm();
       const wire = frame as WireChunk;
       if (wire.usage) {
-        usage = {
-          input: wire.usage.prompt_tokens,
-          output: wire.usage.completion_tokens,
-          ...(wire.usage.prompt_tokens_details?.cached_tokens !== undefined && {
-            cached: wire.usage.prompt_tokens_details.cached_tokens,
-          }),
-        };
+        usage = { input: wire.usage.prompt_tokens, output: wire.usage.completion_tokens };
       }
       const choice = wire.choices?.[0];
       for (const f of choice?.delta?.tool_calls ?? []) {
@@ -270,7 +264,6 @@ interface WireChunk {
   usage?: {
     prompt_tokens: number;
     completion_tokens: number;
-    prompt_tokens_details?: { cached_tokens?: number };
   };
   choices?: {
     delta?: {
