@@ -40,7 +40,9 @@ if (!signedIn) return 'You did not sign in to Google, so I cannot read your cale
 
 When a token for the issuer is already held and covers the scopes, `login` answers `true` at once, with no card. Otherwise the person sees a card, **Sign in to accounts.google.com for your app?**, that names the site their browser opens and the scopes you ask for. **Sign in** opens their browser there; when the browser comes back, Hearthscale redeems the code and `login` answers `true`. The card shows at every permission level, in the conversation when a turn called the tool, and over the window otherwise. While it waits, the call's time limit stands still.
 
-`login` answers `false` when the person or the service says no: the person turns the card down, the service refuses the sign-in, or the browser has not come back ten minutes after **Sign in**. It rejects with the reason when the sign-in cannot start: the request breaks a rule below, a host is not in your `network`, or the service does not answer a request within 30 seconds or does not publish what the sign-in needs.
+`login` answers `false` when the person or the service says no: the person turns the card down or leaves it for ten minutes, the service refuses the sign-in, or the browser has not come back ten minutes after **Sign in**. A card raised in a conversation while no window is open has no such limit: it waits until the person opens a window and answers it. `login` rejects with the reason when the sign-in cannot start: the request breaks a rule below, a host is not in your `network`, or the service does not answer a request within 30 seconds or does not publish what the sign-in needs.
+
+When you leave out `clientId`, Hearthscale registers a client as the sign-in starts. With the loopback grant, that happens after the person presses **Sign in**: when the registration fails, the person sees the reason, the card stays open for another try, and `login` waits on it.
 
 Only one sign-in to an issuer runs at a time: a second `login` for the same issuer waits for the first, then answers `true` at once when the first one's token covers it, or shows its own card.
 
@@ -75,7 +77,7 @@ A service can also revoke a token before it expires, for example when the person
 | `grant`        | `"loopback"`, which is the default, opens the person's browser and comes back to their computer. `"device"` shows a code they enter at the service's address on any device, and suits a client the service registered for devices.                  |
 | `params`       | More fields for the authorization address, such as Google's `access_type: "offline"`, which gets a refresh token. The fields of the protocol itself cannot be set.                                                                                  |
 
-The issuer and every endpoint must be https, or http on the person's own computer while you develop against a local server, and every endpoint must be at a host your `network` lists. A request that breaks these rules rejects with the reason.
+The issuer and every endpoint must be https, or http on the person's own computer while you develop against a local server, and every endpoint must be at a host your `network` lists. The address where the person enters a device code must be https, or on their own computer, too. A request that breaks these rules rejects with the reason.
 
 A new sign-in replaces the scopes held for the issuer, so name every scope your app needs in each `login`, not only the one the current tool uses. A service may grant fewer scopes than you asked for, or name a scope another way in its answer; a later `login` for the same scopes still answers `true` at once, because a second card would not change the service's answer.
 
