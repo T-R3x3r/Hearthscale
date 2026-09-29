@@ -1412,8 +1412,9 @@ export interface HarnessView {
    *  running requests of its tree have reserved. */
   spent: { tokens: number; rounds: number; reserved: number };
   roots: SessionRoot[];
-  /** The deferred tools the session's searches found, by name. */
-  deferred: { found: string[] };
+  /** The deferred tools: the listing's cost, how many tools are eager
+   *  and deferred, and the names the session's searches found. */
+  deferred: { tokens: number; eager: number; deferred: number; found: string[] };
 }
 
 /** Whether an entry is a node of the branch tree. */

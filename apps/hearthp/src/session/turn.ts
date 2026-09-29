@@ -209,6 +209,8 @@ interface HeldPrefix {
   memoryKey: string;
   /** A hash of the deferred listing the prefix carries. */
   listingKey: string;
+  /** How many deferred tools the listing counts. */
+  deferredCount: number;
   /** The bridge tools the app could call when the prefix was built. */
   bridge: Callable[];
   prefix: Prefix;
@@ -559,7 +561,12 @@ export class TurnRunner {
       contextTokens: card.contextTokens,
       layers: held.prefix.layers,
       tools: held.prefix.toolCosts,
-      deferred: { found: foundTools(state.entries) },
+      deferred: {
+        tokens: held.prefix.layers.find((l) => l.name === 'deferred')?.tokens ?? 0,
+        eager: held.prefix.toolCosts.length,
+        deferred: held.deferredCount,
+        found: foundTools(state.entries),
+      },
       turnBlock: block,
       prefixHash: held.prefix.hash,
       estimate: {
@@ -820,9 +827,9 @@ export class TurnRunner {
     const bridged = names.includes('tool_search');
     const listing = bridged
       ? this.options.capabilities.listing(state.created.app, card.contextTokens)
-      : '';
+      : { text: '', count: 0 };
     const bridge = bridged ? this.options.capabilities.callable(state.created.app) : [];
-    const listingKey = createHash('sha256').update(listing).digest('hex');
+    const listingKey = createHash('sha256').update(listing.text).digest('hex');
     const manifest = this.options.apps.manifest(state.created.app);
     const carried = [
       ...(memoryRoot?.mode === 'read-write' ? [memoryTool] : []),
@@ -892,7 +899,7 @@ export class TurnRunner {
       tools: tools.map((t) => t.definition),
       roots: rootWords(roots),
       skills: skillsIndex(skills, Math.floor(card.contextTokens * 0.05)),
-      deferred: listing,
+      deferred: listing.text,
       project,
       memory,
     });
@@ -903,6 +910,7 @@ export class TurnRunner {
       rootsKey,
       memoryKey,
       listingKey,
+      deferredCount: listing.count,
       bridge,
       prefix,
       tools,
