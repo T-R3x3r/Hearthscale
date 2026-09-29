@@ -41,6 +41,6 @@ A job submitted from a tool body belongs to that call. While it runs, the transc
 
 ## Where the results go
 
-A job submitted from a tool body belongs to that conversation: its assets show in the transcript and the agent can refer to them. A job submitted elsewhere belongs to the app; read its assets with `ctx.assets.get(id)`, or export one into a mount the person granted with `ctx.fs.export`.
+A job submitted from a tool body belongs to the call's conversation. Its assets reach the transcript and the model only when the body returns them in its answer. The app reads them with `ctx.assets.get(id)` when the conversation is its own; a body that runs in another app's conversation, as a plugin's tool or a tool the app offers does, submits the job for that conversation, and `ctx.assets.get` refuses its assets. A job submitted elsewhere belongs to the app; read its assets with `ctx.assets.get(id)`, or export one into a mount the person granted with `ctx.fs.export`.
 
 A page hears the same jobs through `client.jobs.watch(fn)` and submits its own with `client.jobs.submit(kind, input)`.

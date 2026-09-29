@@ -81,7 +81,7 @@ const [asset] = done.result;
 const vectors = JSON.parse(new TextDecoder().decode((await ctx.assets.get(asset)).bytes));
 ```
 
-A job can end before `submit` answers, so the listener alone may never hear its end: read the job with `ctx.jobs.get` once the listener is in place.
+A job can end before `submit` answers, so the listener alone may never hear its end: read the job with `ctx.jobs.get` once the listener is in place. A job that a tool body submits in another app's conversation, as a plugin's tool does, belongs to that conversation, and `ctx.assets.get` refuses its assets.
 
 | Kind            | Input                            | Result                     |
 | --------------- | -------------------------------- | -------------------------- |
