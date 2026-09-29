@@ -106,8 +106,9 @@ the TypeScript source through tsx.
 
 - The data root is per OS (`%LOCALAPPDATA%\Hearthscale\platform` on
   Windows); `HEARTHSCALE_DATA_ROOT` or `--data-root` points a scratch daemon
-  elsewhere. A folder with files and no `format.json` of this api is refused:
-  nothing is migrated.
+  elsewhere. A folder with files and no `format.json` of this format is
+  refused: nothing is migrated. The format is its own number, apart from the
+  session API's major, and stays under the key `api` in that file.
 - The lock is an exclusive SQLite handle, so a second `serve` on the same
   root is refused with the holder's pid and port, and a dead holder leaves
   no stale lock.
