@@ -103,11 +103,7 @@ export async function connectorLogin(dataRoot: string, id: string): Promise<void
           }
           const param = (name: string) =>
             url.searchParams.has(name) ? { [name]: url.searchParams.get(name)! } : {};
-          res.end(
-            url.searchParams.has('error')
-              ? 'The sign-in did not finish. You can return to Hearthscale.'
-              : 'Signed in. You can return to Hearthscale.',
-          );
+          res.end('You can return to Hearthscale.');
           clearTimeout(deadline);
           resolveCallback({
             ...param('code'),
