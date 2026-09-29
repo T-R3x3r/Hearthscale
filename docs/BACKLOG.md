@@ -1,7 +1,8 @@
 # Backlog
 
 What is not built yet. One line each: the thing, and what it waits on or why
-it is missing. Nothing here is scheduled.
+it is missing. Nothing here is scheduled; only **Fix first** comes before
+the rest.
 
 ## Blocked on something outside the repository
 
@@ -39,6 +40,9 @@ it is missing. Nothing here is scheduled.
 - **A second machine.** The remote engine over iroh is verified only by
   dialling this machine's own Server; pairing, proxying and remote plan
   approval between two real machines are untested.
+- **The integration tests on a computer without the fence.** They never
+  run on the development computer, where the fence is always enforced, so
+  those branches are unverified.
 
 ## Not built
 
@@ -183,7 +187,7 @@ it is missing. Nothing here is scheduled.
 - **One process-level handler for errors nothing awaits.** A turn that
   fails after its loop, for example on a full disk, rejects a promise
   nothing awaits, and the daemon has no `unhandledRejection` handler, so the
-  daemon stops; other crash paths of this kind were fixed one by one.
+  daemon stops.
 - **Turn and call ids with a collision check.** They are 32-bit random ids
   with no check, so a repeated call id pairs a new call with an old result;
   entry ids are checked.
@@ -199,9 +203,10 @@ it is missing. Nothing here is scheduled.
   `forget` at boot of the owners that are no longer live would take them
   back.
 - **The Windows sandbox after an uninstall.** The client's uninstaller
-  removes only its `PATH` entry; the `hs-sandbox` account and its group,
-  the firewall filters, the write-denies on system folders, the helper's
-  registry key and folder, and the grants on the person's folders stay.
+  removes only its `PATH` entry and its start at sign-in; the `hs-sandbox`
+  account and its group, the firewall filters, the write-denies on system
+  folders, the helper's registry key and folder, and the grants on the
+  person's folders stay.
   `srt-win uninstall` does this and has no caller; it needs elevation.
 - **The sandbox helper's unused parts.** Nothing uses `srt-win wfp verify`,
   the `--proxy-port-range` and `--force` options, the `wfp` and `ambient`
@@ -237,10 +242,10 @@ it is missing. Nothing here is scheduled.
   copy; a Node-only module both import would hold them once.
 - **Duplicate integration tests.** Six tests, about 280 lines, repeat
   another test's checks: `04-consent-restart` repeats a `15-restart` test,
-  `04-consent-levels` repeats the level test of `16-cli`, and four more.
-- **The integration tests of a computer without the fence.** They never
-  run on the development computer, where the fence is always enforced, so
-  those branches are unverified.
+  `04-consent-levels` the level test of `16-cli`, `10-projects` the
+  project refusal of `02-sessions`, `23-fence` a Supervised command of
+  `04-consent-supervised`, `04-consent-floor` the skill-root read of
+  `11-memory-skills`, and `05-apps` the revoke test of `04-consent-levels`.
 
 ### Client
 
@@ -271,9 +276,9 @@ it is missing. Nothing here is scheduled.
   insets, some small labels are monospace, scrims, blurs and durations are
   one-offs, the Marketplace's colours are outside the tokens, and the theme
   root carries defaults only the linter wants.
-- **The Files preview's cut note for a file that is not UTF-8.** "Only its
-  first part shows" can be missing for such a file; the daemon needs a
-  contract field that says the preview was cut.
+- **The Files preview's cut note for a file that is not UTF-8.** "This file
+  is long, and only its first part shows here." can be missing for such a
+  file; the daemon needs a contract field that says the preview was cut.
 - **One state table for the enable card and the App page.** `EnableCard`
   copies the App settings page's state words and facts, and draws them with
   its own `hs-app-state` class in place of `StatusWord`.
