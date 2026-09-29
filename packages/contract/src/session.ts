@@ -1386,7 +1386,6 @@ export type Entry = EntryBase &
     | { type: 'compaction.failed'; reason: string; model: string }
     | { type: 'budget.reached'; parent: string | null; turn: string; what: 'tokens' | 'rounds' }
     | { type: 'repair.interrupted'; parent: string | null; turn: string; calls: string[] }
-    | { type: 'repair.tail'; cut: number; skipped: number }
   );
 
 /** What a fold did: it folded, or why not: `nothing-to-fold` while the

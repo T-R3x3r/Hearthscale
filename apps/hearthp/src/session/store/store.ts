@@ -156,8 +156,7 @@ export class SessionStore {
     for (const id of known.keys()) this.index.delete(id);
   }
 
-  /** Re-reads one session file into the index and the cache. A cut tail
-   *  becomes a `repair.tail` entry naming the loss. */
+  /** Re-reads one session file into the index and the cache. */
   private async reindex(id: string): Promise<void> {
     const dir = this.dir(id);
     const opened = await openLog(dir);
@@ -173,13 +172,6 @@ export class SessionStore {
       })),
     );
     this.index.upsertSession(this.row(id, state));
-    if (opened.truncatedBytes > 0 || opened.skippedLines > 0) {
-      await this.append(
-        id,
-        { type: 'repair.tail', cut: opened.truncatedBytes, skipped: opened.skippedLines },
-        { by: { kind: 'core' }, origin: 'user' },
-      );
-    }
   }
 
   private dir(id: string): string {

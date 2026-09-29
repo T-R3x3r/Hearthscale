@@ -18,10 +18,6 @@ export interface OpenedLog {
   lengths: number[];
   /** Total file bytes after any tail repair. */
   bytes: number;
-  /** Bytes a torn tail cost, 0 when the file was whole. */
-  truncatedBytes: number;
-  /** Interior lines that did not parse and were skipped. */
-  skippedLines: number;
 }
 
 export function sessionFilePath(dir: string): string {
@@ -51,7 +47,7 @@ export async function createLog(dir: string, first: Entry): Promise<number> {
  * Reads a session file with the tail scan: a crash can leave NUL bytes on
  * NTFS, so the reader walks back to the last byte offset where a complete
  * line parses and carries `id` and `seq`, and truncates there. Interior
- * unparseable lines are skipped and counted.
+ * unparseable lines are skipped.
  */
 export async function openLog(dir: string): Promise<OpenedLog> {
   const path = sessionFilePath(dir);
@@ -71,7 +67,6 @@ export async function openLog(dir: string): Promise<OpenedLog> {
   const entries: Entry[] = [];
   const offsets: number[] = [];
   const lengths: number[] = [];
-  let skippedLines = 0;
   /** End of the last line that parsed as a complete entry. */
   let knownGood = 0;
   for (const line of lines) {
@@ -87,8 +82,6 @@ export async function openLog(dir: string): Promise<OpenedLog> {
       offsets.push(line.start);
       lengths.push(line.end - line.start);
       knownGood = line.end;
-    } else {
-      skippedLines++;
     }
   }
   if (entries[0]?.type !== 'session.created') {
@@ -97,14 +90,9 @@ export async function openLog(dir: string): Promise<OpenedLog> {
 
   // Anything past the last good line, a torn line or bytes with no
   // newline, is the tail a crash left; cut it.
-  const tail = raw.length - knownGood;
   const torn = trailing || knownGood < (lines.at(-1)?.end ?? knownGood);
-  let truncatedBytes = 0;
-  if (torn && tail > 0) {
-    await truncate(path, knownGood);
-    truncatedBytes = tail;
-  }
-  return { entries, offsets, lengths, bytes: knownGood, truncatedBytes, skippedLines };
+  if (torn && raw.length > knownGood) await truncate(path, knownGood);
+  return { entries, offsets, lengths, bytes: knownGood };
 }
 
 /** Appends one entry line, fsynced when asked; answers its byte length. */
