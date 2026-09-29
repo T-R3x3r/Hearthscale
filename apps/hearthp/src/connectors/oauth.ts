@@ -475,6 +475,9 @@ async function discover(serverUrl: string, local: boolean): Promise<Discovery> {
   if (!m?.authorization_endpoint || !m.token_endpoint) {
     throw new Error(`no authorization-server metadata was found for ${issuer}`);
   }
+  if (m.issuer && m.issuer !== issuer) {
+    throw new Error(`the metadata at ${issuer} names the issuer ${m.issuer}`);
+  }
   if (!m.code_challenge_methods_supported?.length) {
     throw new Error(
       `${issuer} advertises no code_challenge_methods_supported, and every request Hearthscale sends carries PKCE`,
@@ -492,7 +495,7 @@ async function discover(serverUrl: string, local: boolean): Promise<Discovery> {
   }
   return {
     resource: prm.resource,
-    issuer: m.issuer ?? issuer,
+    issuer,
     authorizationEndpoint: m.authorization_endpoint,
     tokenEndpoint: m.token_endpoint,
     ...(m.registration_endpoint && { registrationEndpoint: m.registration_endpoint }),
