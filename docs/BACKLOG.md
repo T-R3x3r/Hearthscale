@@ -282,6 +282,14 @@ the rest.
   fence, a recursive search of the working folder, such as `grep -r`, reads
   a repository's `.git/config`, which may hold a remote's token, with no
   review; a read of a `.git` path itself goes to the review.
+- **The browser sign-in's listener, from the card to the end.** The
+  window opens its loopback listener before the sign-in card and gives it
+  ten minutes from then, so the time the card waits counts against the
+  browser; the listener stays open when the daemon ends the sign-in; and
+  the Connectors page stays busy with no cancel while it waits.
+- **Secrets for connectors.** A connector installed from the Marketplace
+  gets no `env` secret, so one that needs a secret cannot start, and the
+  install form for a folder takes only one secret.
 - **Updates for installed connectors.** Nothing checks the Marketplace for
   a newer version of an installed connector, and the Marketplace shows no
   Update for one.
