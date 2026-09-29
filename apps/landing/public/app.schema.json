@@ -452,13 +452,6 @@
         "properties": {
           "required": {
             "type": "boolean"
-          },
-          "recommend": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            }
           }
         },
         "required": [

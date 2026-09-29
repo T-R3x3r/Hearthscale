@@ -316,13 +316,7 @@ export const manifestSchema = z.strictObject({
   agent: agentSchema.optional(),
   agents: z.record(z.string().regex(AGENT_NAME_PATTERN), agentSchema).optional(),
   models: z
-    .partialRecord(
-      z.enum(MODEL_KINDS),
-      z.strictObject({
-        required: z.boolean(),
-        recommend: z.array(z.string().min(1)).optional(),
-      }),
-    )
+    .partialRecord(z.enum(MODEL_KINDS), z.strictObject({ required: z.boolean() }))
     .optional(),
   tools: z.array(toolSchema).optional(),
   capabilities: z
