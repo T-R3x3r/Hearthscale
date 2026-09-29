@@ -338,8 +338,8 @@ contextBridge.exposeInMainWorld('hearthscale', {
 
   roots: {
     list: async (): Promise<Mount[]> => (await client.apps.environment(appId)).mounts,
-    /** The picker opens only from a click, which the activation check
-     *  proves. */
+    /** The picker opens only while the person's own input is fresh,
+     *  which the activation check proves. */
     request: (
       purpose: string,
       shape: 'folder' | 'file',
@@ -365,8 +365,8 @@ contextBridge.exposeInMainWorld('hearthscale', {
     },
   },
 
-  /** A session opens in the shell; a page opens in the browser only from
-   *  a click, which the activation check proves. */
+  /** A session opens in the shell; a page opens in the browser only while
+   *  the person's own input is fresh, which the activation check proves. */
   open: (target: { session: string } | { url: string }): Promise<void> => {
     if ('url' in target && !navigator.userActivation.isActive) {
       return Promise.reject(new Error('a page opens only from the person’s own click'));

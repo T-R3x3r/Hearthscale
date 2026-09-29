@@ -141,7 +141,18 @@ export function RealmSlot({
   /** The page's level mark, while the level menu is open on it. */
   const [levelAt, setLevelAt] = useState<Rect | null>(null);
   const [levelMark, setLevelMark] = useState<HTMLDivElement | null>(null);
-  const now = { slot, appearance, onSession, onOpenLink, records, level, onAnchor, answerText };
+  const docked = !!dock && anchor !== null ? (answerText ? 'question' : 'request') : null;
+  const now = {
+    slot,
+    appearance,
+    onSession,
+    onOpenLink,
+    records,
+    level,
+    docked,
+    onAnchor,
+    answerText,
+  };
   const latest = useRef(now);
   latest.current = now;
 
@@ -160,6 +171,7 @@ export function RealmSlot({
           stage.current = 'ready';
           void guest.send('hs:realm:slot', latest.current.slot);
           if (latest.current.level) void guest.send('hs:realm:level', latest.current.level.inForce);
+          void guest.send('hs:realm:asks-docked', latest.current.docked);
           break;
         case 'hs:realm:record-read':
           if (typeof args[0] === 'number' && typeof args[1] === 'string') {
@@ -231,7 +243,6 @@ export function RealmSlot({
     if (stage.current === 'ready' && level) void ref.current?.send('hs:realm:level', level.inForce);
   }, [level?.inForce]);
 
-  const docked = !!dock && anchor !== null ? (answerText ? 'question' : 'request') : null;
   useEffect(() => {
     if (stage.current !== 'loading') void ref.current?.send('hs:realm:asks-docked', docked);
   }, [docked]);

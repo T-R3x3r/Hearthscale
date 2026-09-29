@@ -82,8 +82,10 @@ export class Realms {
           throw new Error('the app does not name "roots" in "uses"');
         }
         const name = this.catalogue.get(appId)?.name ?? appId;
+        // macOS shows `message` in its panel and never `title`.
         const picked = await dialog.showOpenDialog(this.win, {
           title: purpose,
+          message: purpose,
           buttonLabel: mode === 'read-write' ? `Let ${name} read and change` : `Let ${name} read`,
           properties: [shape === 'file' ? 'openFile' : 'openDirectory'],
         });
