@@ -15,7 +15,7 @@ export default function activate(client: RealmClient) {
 }
 ```
 
-The realm builds the client from `window.hearthscale`, which the desktop puts into the page's document. That object also carries the calls of the [standard chat](/docs/developers/apps/ui#mount-the-standard-chat), which runs in the same document, and your page's code can reach all of it: the chat's calls post to your app's conversations, attach pictures and sounds, and open the file picker and a web link without the person's click. What they send the daemon goes on the realm's token, which reaches only your app, and the chat's event stream also carries a few notices about the whole platform, such as a Marketplace install. Build on the client: the rest of `window.hearthscale` belongs to the standard chat and is not an API.
+The realm builds the client from `window.hearthscale`, which the desktop puts into the page's document. That object also carries the calls of the [standard chat](/docs/developers/apps/ui#mount-the-standard-chat), which runs in the same document, and your page's code can reach all of it: the chat's calls post to your app's conversations, attach pictures and sounds, and open the file picker without the person's click. A web link opens only right after the person's own click or key press, as with `client.open({ url })`. What they send the daemon goes on the realm's token, which reaches only your app, and the chat's event stream also carries a few notices about the whole platform, such as a Marketplace install. Build on the client: the rest of `window.hearthscale` belongs to the standard chat and is not an API.
 
 ## Surfaces
 

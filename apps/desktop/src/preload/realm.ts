@@ -281,7 +281,12 @@ contextBridge.exposeInMainWorld('hearthscale', {
       describe: (session: string, asset: string) => client.assets.describe(asset, session),
       children: (session: string) => client.sessions.list({ spawnedBy: session }),
       appName: (app: string) => (app === appId ? info.app.name : null),
+      /** A link opens only while the person's own input is fresh, as the
+       *  page's `open` of an address does. */
       openLink: (url: string): void => {
+        if (!navigator.userActivation.isActive) {
+          throw new Error('a link opens only right after the person’s own click or key press');
+        }
         ipcRenderer.sendToHost('hs:realm:open-link', url);
       },
       fileIcon: (path: string): Promise<string | null> => ipcRenderer.invoke('hs:file-icon', path),
