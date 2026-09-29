@@ -139,6 +139,17 @@ export function themeFolders(dir: string): string[] {
     .map((entry) => entry.name);
 }
 
+/** The theme folders in one directory that the Marketplace put in place,
+ *  each with the version its manifest names. */
+export function marketThemes(dir: string): { folder: string; version: string }[] {
+  return themeFolders(dir).flatMap((folder) => {
+    const manifest = existsSync(join(dir, folder, MARKET_MARK))
+      ? readManifest(join(dir, folder, 'manifest.json'))
+      : null;
+    return manifest ? [{ folder, version: manifest.version }] : [];
+  });
+}
+
 /** Every theme folder across the directories, the first directory winning a
  *  name that appears in several. */
 export function listThemes(dirs: string[]): ThemeData[] {

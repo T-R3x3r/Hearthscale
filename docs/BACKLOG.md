@@ -280,9 +280,9 @@ it is missing. Nothing here is scheduled.
 - **`SettingsButton` on the settings pages.** It is "a glass action button
   on a settings page", but no settings page uses it; the Marketplace,
   onboarding, the enable card and the Server dashboard do.
-- **The desktop README's `platform/` rule.** It says that only `platform/`
-  branches on the operating system, but seven other files do; either the
-  rule goes, or those branches move behind `Platform`.
+- **The desktop client's OS branches behind `Platform`.** Seven files
+  outside `src/main/platform/` branch on `process.platform`, as the desktop
+  README lists them; they move behind the `Platform` interface.
 - **Adding a Server by its endpoint id.** Settings → Providers → Add a
   computer lists only the computers on the signed-in account and has no
   field for an endpoint id, yet the Server window's endpoint id help ("What

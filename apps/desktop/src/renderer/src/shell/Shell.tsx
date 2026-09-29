@@ -760,7 +760,7 @@ export function Shell() {
   // installed, so the check reads it afresh.
   useEffect(() => {
     const check = () => {
-      const installed = window.hearthscale.listThemes().filter((t) => t.market);
+      const installed = window.hearthscale.marketThemes();
       if (installed.length === 0) return;
       void client.market
         .refresh()
@@ -768,7 +768,7 @@ export function Shell() {
         .then(async (listing) => {
           for (const held of installed) {
             const entry = listing.entries.find((e) => e.kind === 'theme' && e.id === held.folder);
-            if (entry?.kind !== 'theme' || held.manifest.version === entry.version) continue;
+            if (entry?.kind !== 'theme' || held.version === entry.version) continue;
             await window.hearthscale.installTheme({
               id: entry.id,
               version: entry.version,

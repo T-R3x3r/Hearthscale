@@ -146,7 +146,8 @@ export function MarketControls({
     if (hrefOf) location.assign(hrefOf(entry));
     else onOpen(entry.id);
   };
-  // Escape clears the field and goes no further: in the client it would
+  // While the search offer is open, the first Escape closes the offer;
+  // the next clears the field and goes no further: in the client it would
   // otherwise close the store.
   const onKey = (e: ReactKeyboardEvent) => {
     if (e.key === 'Escape') {

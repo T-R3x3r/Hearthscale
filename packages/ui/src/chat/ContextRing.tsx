@@ -13,6 +13,7 @@ import { Meter } from '../Meter.js';
 import { ChevronRightGlyph } from '../shell-icons.js';
 import { MenuSurface, useFloatingTips, type MenuAnchor } from '../ShellMenu.js';
 import { TextInput } from '../TextInput.js';
+import { percentWords } from './tool-words.js';
 
 export interface ContextRingHandle {
   /** Opens the ring and compacts now. */
@@ -80,7 +81,6 @@ export const ContextRing = forwardRef<ContextRingHandle, ContextRingProps>(funct
 
   const used = view ? view.estimate.prompt + view.estimate.history : 0;
   const share = view && view.contextTokens > 0 ? Math.min(1, used / view.contextTokens) : 0;
-  const percent = Math.round(share * 100);
   const full = share > 0.9;
   const ringTip = tips('ring', anchor ? undefined : 'Context');
   return (
@@ -89,7 +89,7 @@ export const ContextRing = forwardRef<ContextRingHandle, ContextRingProps>(funct
         ref={button}
         type="button"
         className="hs-ring hs-hovbox"
-        aria-label={view ? `Context, ${percent} % used` : 'Context'}
+        aria-label={view ? `Context, ${percentWords(share)} used` : 'Context'}
         onClick={(e) => {
           if (!anchor) read();
           setAnchor(anchor ? null : { key: 'ring', element: e.currentTarget, closing: false });
@@ -116,7 +116,9 @@ export const ContextRing = forwardRef<ContextRingHandle, ContextRingProps>(funct
         >
           <div className="hs-ring-panel">
             <span className="hs-ring-title">Context</span>
-            <span className="hs-ring-share">{view ? `${percent} % used` : 'Reading…'}</span>
+            <span className="hs-ring-share">
+              {view ? `${percentWords(share)} used` : 'Reading…'}
+            </span>
             <Meter value={share} label="Context used" {...(full && { tone: 'bad' as const })} />
             <span className="hs-ring-note">
               Older messages are compacted automatically when this fills up.

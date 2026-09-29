@@ -50,6 +50,10 @@ export const platform: Platform = {
       ].join('\n'),
     );
   },
+  // An update puts the AppImage under a new name, and a person may move it.
+  async renewLoginEntry() {
+    if (existsSync(autostartFile())) await platform.setOpensAtLogin(true);
+  },
   startedAtLogin() {
     return process.argv.includes(LOGIN_ARG);
   },

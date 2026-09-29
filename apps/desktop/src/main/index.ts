@@ -556,9 +556,10 @@ async function start(): Promise<void> {
   // a session not on screen. A hidden `BrowserWindow` loads and runs
   // script reliably where an offscreen `<webview>` guest does not, and
   // shares the default session's cookies with the visible tabs. Only a
-  // navigation creates one; five idle minutes destroy it, and a command
-  // on a destroyed one fails by name rather than answering from a blank
-  // page.
+  // navigation creates one, and it loads nothing when the live window
+  // already shows the address; five idle minutes destroy it, and a
+  // command on a destroyed one fails by name rather than answering from a
+  // blank page. A page there opens no window.
   const HEADLESS_IDLE_MS = 300_000;
   const headlessWindows = new Map<string, BrowserWindow>();
   const headlessTimers = new Map<string, NodeJS.Timeout>();
@@ -610,16 +611,19 @@ async function start(): Promise<void> {
         height: 800,
         webPreferences: { session: session.defaultSession },
       });
+      hidden.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
       headlessWindows.set(id, hidden);
     }
     touchHeadless(id);
     const target = hidden;
-    await unthrottled(target, () =>
-      target.loadURL(String(url)).catch(() => {
-        // A redirect chain aborts the first load; the info below reports
-        // wherever the page settled.
-      }),
-    );
+    if (target.webContents.getURL() !== String(url)) {
+      await unthrottled(target, () =>
+        target.loadURL(String(url)).catch(() => {
+          // A redirect chain aborts the first load; the info below reports
+          // wherever the page settled.
+        }),
+      );
+    }
     return headlessInfo(target);
   });
   ipcMain.handle('hs:hb:exec', async (_event, sessionId: string, code: string) => {
@@ -871,6 +875,13 @@ async function start(): Promise<void> {
     win.focus();
     const url = linkIn(argv);
     if (url) openLink(url);
+  });
+  // macOS opens a running app again, or answers its Dock icon, with
+  // `activate` in place of a second instance.
+  app.on('activate', () => {
+    if (quitting) return;
+    win.show();
+    win.focus();
   });
   app.on('open-url', (event, url) => {
     event.preventDefault();

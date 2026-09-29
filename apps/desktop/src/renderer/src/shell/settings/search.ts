@@ -351,25 +351,20 @@ export function useSettingsIndex(
           [
             [t.css !== null, 'theme', 'Theme'],
             [t.light !== null && t.dark !== null, 'colourway', 'Colourway'],
-            [t.icons !== null && !iconSets.includes(t.folder), 'icons', 'Icon set'],
-            [t.font !== null && !fontSets.includes(t.folder), 'font', 'Font'],
+            [t.icons !== null && !iconSets.some((s) => s.folder === t.folder), 'icons', 'Icon set'],
+            [t.font !== null && !fontSets.some((s) => s.folder === t.folder), 'font', 'Font'],
           ] as const
         )
           .filter(([holds]) => holds)
           .map(([, id, sub]) => ({ id, page: 'appearance', title: t.name, sub })),
       ),
-      ...iconSets.map((folder) => ({
+      ...iconSets.map((set) => ({
         id: 'icons',
         page: 'appearance',
-        title: window.hearthscale.loadIconSet(folder)?.name ?? folder,
+        title: set.name,
         sub: 'Icon set',
       })),
-      ...fontSets.map((folder) => ({
-        id: 'font',
-        page: 'appearance',
-        title: window.hearthscale.loadFontSet(folder)?.name ?? folder,
-        sub: 'Font',
-      })),
+      ...fontSets.map((set) => ({ id: 'font', page: 'appearance', title: set.name, sub: 'Font' })),
       ...apps.filter(remembers).map((a) => ({
         id: `memory-user-${a.id}`,
         page: 'memory',

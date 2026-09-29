@@ -250,17 +250,17 @@ export function AppearancePage() {
       mine: new Set(window.hearthscale.userThemes()),
       themes,
       iconOptions: [
-        ...iconSets.map((f) => ({ value: f, label: window.hearthscale.loadIconSet(f)?.name ?? f })),
+        ...iconSets.map((s) => ({ value: s.folder, label: s.name })),
         ...themes.flatMap((t) =>
-          t.icons && t.problems.length === 0 && !iconSets.includes(t.folder)
+          t.icons && t.problems.length === 0 && !iconSets.some((s) => s.folder === t.folder)
             ? [{ value: t.folder, label: t.icons.name }]
             : [],
         ),
       ],
       fontOptions: [
-        ...fontSets.map((f) => ({ value: f, label: window.hearthscale.loadFontSet(f)?.name ?? f })),
+        ...fontSets.map((s) => ({ value: s.folder, label: s.name })),
         ...themes.flatMap((t) =>
-          t.font && t.problems.length === 0 && !fontSets.includes(t.folder)
+          t.font && t.problems.length === 0 && !fontSets.some((s) => s.folder === t.folder)
             ? [{ value: t.folder, label: t.font.name }]
             : [],
         ),

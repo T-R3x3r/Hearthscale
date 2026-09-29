@@ -15,8 +15,11 @@ export const platform: Platform = {
     return settings.openAtLogin && settings.executableWillLaunchAtLogin;
   },
   async setOpensAtLogin(on) {
-    app.setLoginItemSettings({ openAtLogin: on, enabled: on, args: [LOGIN_ARG] });
+    app.setLoginItemSettings({ openAtLogin: on, args: [LOGIN_ARG] });
   },
+  // The Run entry names the installed executable, whose path an update
+  // keeps.
+  async renewLoginEntry() {},
   startedAtLogin() {
     return process.argv.includes(LOGIN_ARG);
   },

@@ -58,10 +58,10 @@ function manifestName(dir: string): string | null {
   }
 }
 
-/** The folders across `dirs` that carry a named manifest, the first
- *  directory winning a name that appears in several. */
-export function listSets(dirs: string[]): string[] {
-  const seen = new Set<string>();
+/** The folders across `dirs` that carry a named manifest, with that name,
+ *  the first directory winning a folder that appears in several. */
+export function listSets(dirs: string[]): { folder: string; name: string }[] {
+  const seen = new Map<string, string>();
   for (const dir of dirs) {
     let entries;
     try {
@@ -70,12 +70,12 @@ export function listSets(dirs: string[]): string[] {
       continue;
     }
     for (const entry of entries) {
-      if (entry.isDirectory() && !seen.has(entry.name) && manifestName(join(dir, entry.name))) {
-        seen.add(entry.name);
-      }
+      if (!entry.isDirectory() || seen.has(entry.name)) continue;
+      const name = manifestName(join(dir, entry.name));
+      if (name) seen.set(entry.name, name);
     }
   }
-  return [...seen];
+  return [...seen].map(([folder, name]) => ({ folder, name }));
 }
 
 /** The directory a named set sits in: a drop-in folder of its own first,

@@ -15,6 +15,8 @@ export const platform: Platform = {
   async setOpensAtLogin(on) {
     app.setLoginItemSettings({ openAtLogin: on });
   },
+  // The login item is the app itself, wherever it lies.
+  async renewLoginEntry() {},
   startedAtLogin() {
     return app.getLoginItemSettings().wasOpenedAtLogin;
   },
