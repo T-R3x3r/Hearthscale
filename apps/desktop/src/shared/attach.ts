@@ -2,7 +2,8 @@
  * How a file becomes part of a conversation, by one rule for every way in
  * (the picker, a drop, a paste): a picture or a sound is uploaded as an
  * asset, because a model sees a picture only as pixels and a transcription
- * takes an asset; any other file goes as a path to the real file, granted
+ * takes an asset, and a BMP picture goes as a PNG, because vision services
+ * read no BMP; any other file goes as a path to the real file, granted
  * to the conversation when it lies outside its folders. A file that is
  * neither and has no path on this computer is refused in words. Before the
  * conversation exists, what was chosen is held, and the first send
@@ -22,6 +23,9 @@ export interface AttachHost {
   uploadFile(session: string, path: string): Promise<{ status: number; body: unknown }>;
   /** A picture or a sound with no path, uploaded from its bytes. */
   uploadBytes(session: string, file: File): Promise<Asset>;
+  /** A BMP picture's bytes, read by the main process, which has no decoder
+   *  to turn it into a PNG. */
+  bmpOf(path: string): Promise<Uint8Array<ArrayBuffer>>;
   stat(path: string): Promise<{ size: number; dir: boolean } | null>;
   /** A small picture of a picture file, for its tile. */
   pictureOf(path: string): Promise<string | null>;
@@ -48,6 +52,21 @@ export interface Attacher {
 const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 const uploads = (mediaType: string) =>
   mediaType.startsWith('image/') || mediaType.startsWith('audio/');
+const BMP = 'image/bmp';
+
+/** A BMP picture as a PNG, decoded by Chromium. */
+async function asPng(bmp: File): Promise<File> {
+  const bitmap = await createImageBitmap(bmp).catch(() => {
+    throw new Error(`${bmp.name} could not be read as a picture`);
+  });
+  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error(`${bmp.name} could not be drawn as a PNG`);
+  context.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const png = await canvas.convertToBlob({ type: 'image/png' });
+  return new File([png], `${bmp.name.replace(/\.bmp$/i, '')}.png`, { type: 'image/png' });
+}
 
 function sorted(results: (ShelfItem | string)[]): { items: ShelfItem[]; refused: string[] } {
   return {
@@ -67,9 +86,18 @@ export function attacher(host: AttachHost): Attacher {
     mediaType: asset.mediaType,
   });
 
+  const attachBytes = async (session: string, file: File): Promise<AttachedPart> => {
+    const sent = file.type === BMP ? await asPng(file) : file;
+    return assetPart(await host.uploadBytes(session, sent), sent.name);
+  };
+
   const attachPath = async (session: string, path: string): Promise<AttachedPart> => {
     const name = baseName(path);
-    if (!uploads(mediaTypeOf(name))) return host.attachFile(session, path);
+    const mediaType = mediaTypeOf(name);
+    if (mediaType === BMP) {
+      return attachBytes(session, new File([await host.bmpOf(path)], name, { type: BMP }));
+    }
+    if (!uploads(mediaType)) return host.attachFile(session, path);
     const answer = await host.uploadFile(session, path);
     if (answer.status >= 300) {
       const body = answer.body as { message?: string } | null;
@@ -77,9 +105,6 @@ export function attacher(host: AttachHost): Attacher {
     }
     return assetPart(answer.body as Asset, name);
   };
-
-  const attachBytes = async (session: string, file: File): Promise<AttachedPart> =>
-    assetPart(await host.uploadBytes(session, file), file.name);
 
   const fromPath = async (session: string | null, path: string): Promise<ShelfItem | string> => {
     const name = baseName(path);

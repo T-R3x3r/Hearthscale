@@ -163,6 +163,9 @@ const bridge = {
       ipcRenderer.invoke('hs:file-stat', path),
     /** A small picture of a picture file, for its tile on the shelf. */
     picture: (path: string): Promise<string | null> => ipcRenderer.invoke('hs:file-picture', path),
+    /** A BMP picture's bytes, for its conversion to a PNG. */
+    bmp: (path: string): Promise<Uint8Array<ArrayBuffer>> =>
+      ipcRenderer.invoke('hs:file-bmp', path),
     /** A dropped or pasted file's path on this computer; empty for one that
      *  came as bytes alone. */
     pathOf: (file: File): string | null => webUtils.getPathForFile(file) || null,
