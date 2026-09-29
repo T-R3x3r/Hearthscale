@@ -31,7 +31,7 @@ An Auto review refusal includes a reason. Address that reason before changing pe
 
 ## A file cannot be read
 
-Check the attachment and the folder access shown in Permissions. A file outside the folders you gave the app asks for your approval at **Supervised**, and **Auto** reviews the read before it runs. Folders that hold credentials or a browser profile stay closed at every level except **Bypass all permissions**. If the file format cannot be read, try exporting to a supported format and attach that copy.
+Check the attachment and the folder access shown in Permissions. A file outside the folders you gave the app asks for your approval at **Supervised**, **Auto** reviews the read before it runs, and **Full access** reads it without a question. Folders that hold credentials or a browser profile stay closed at every level except **Bypass all permissions**. If the file format cannot be read, try exporting to a supported format and attach that copy.
 
 ## A task an app ran on its own did not finish
 
