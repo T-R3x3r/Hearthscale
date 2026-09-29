@@ -1197,7 +1197,7 @@ export type Entry = EntryBase &
         authoritySession: string;
         project?: string;
         forkedFrom?: { session: string; leaf: string };
-        spawnedBy?: { session: string; callId: string; parentLeaf: string | null };
+        spawnedBy?: { session: string; callId: string };
         startedBy?: PrincipalRef;
       }
     | { type: 'session.title'; title: string }
@@ -1291,7 +1291,6 @@ export type Entry = EntryBase &
         review?: ReviewRecord;
         ask?: string;
         grant?: Grant;
-        usage?: Usage;
         reason?: string;
       }
     | {

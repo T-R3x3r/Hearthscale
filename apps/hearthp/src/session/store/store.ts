@@ -89,8 +89,8 @@ export interface CreateOptions {
   project?: string;
   startedBy?: PrincipalRef;
   forkedFrom?: { session: string; leaf: string };
-  /** A helper: the `spawn_agent` call that started it and the root of its tree. */
-  spawnedBy?: { session: string; callId: string; parentLeaf: string | null };
+  /** A helper: the session and the `spawn_agent` call that started it. */
+  spawnedBy?: { session: string; callId: string };
   authoritySession?: string;
   by: PrincipalRef;
   origin: Origin;
@@ -508,9 +508,6 @@ function applyEntry(state: Loaded, entry: Entry): void {
     case 'agent.message':
       // A refused turn writes its reply before any request.
       if (entry.stop !== 'refused') state.spent.rounds += 1;
-      if (entry.usage) state.spent.tokens += entry.usage.input + entry.usage.output;
-      break;
-    case 'consent.decision':
       if (entry.usage) state.spent.tokens += entry.usage.input + entry.usage.output;
       break;
     case 'ask.opened':
