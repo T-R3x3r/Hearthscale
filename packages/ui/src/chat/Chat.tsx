@@ -146,7 +146,10 @@ export function Chat(props: ChatProps) {
   const [streamReasoning, setStreamReasoning] = useState('');
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [confirm, setConfirm] = useState<{ id: string; text: string; hidden: number } | null>(null);
+  /** The notice of a refused message or a refused Stop. */
   const [failure, setFailure] = useState<string | null>(null);
+  const refusedMessage = (e: unknown) =>
+    setFailure(`The message was refused: ${e instanceof Error ? e.message : String(e)}`);
   const [outputs, setOutputs] = useState<ReadonlyMap<string, string>>(new Map());
   const [progress, setProgress] = useState<ReadonlyMap<string, number>>(new Map());
   const [children, setChildren] = useState<Session[]>([]);
@@ -745,7 +748,7 @@ export function Chat(props: ChatProps) {
     } catch (e) {
       if (wasRunning) setQueued((q) => q.filter((t) => t !== shown));
       else resetTurn();
-      setFailure(e instanceof Error ? e.message : String(e));
+      refusedMessage(e);
       return false;
     }
   };
@@ -755,7 +758,13 @@ export function Chat(props: ChatProps) {
   /** Stops the running turn; the steers it had not read go back to the
    *  person. */
   const interrupt = () => {
-    if (sessionId) void source.post(sessionId, { type: 'user.interrupt' }).catch(() => {});
+    if (sessionId) {
+      void source
+        .post(sessionId, { type: 'user.interrupt' })
+        .catch((e: unknown) =>
+          setFailure(`Stop was refused: ${e instanceof Error ? e.message : String(e)}`),
+        );
+    }
     const left = queuedRef.current;
     setQueued([]);
     return left;
@@ -829,7 +838,7 @@ export function Chat(props: ChatProps) {
     try {
       await source.leaf(sessionId, target.parent, leaf);
     } catch (e) {
-      setFailure(e instanceof Error ? e.message : String(e));
+      refusedMessage(e);
       return;
     }
     setPath((current) =>
@@ -852,7 +861,7 @@ export function Chat(props: ChatProps) {
       });
     } catch (e) {
       resetTurn();
-      setFailure(e instanceof Error ? e.message : String(e));
+      refusedMessage(e);
     }
   };
 
@@ -863,7 +872,7 @@ export function Chat(props: ChatProps) {
       await source.leaf(sessionId, newestLeafUnder(tree, siblingId), leaf);
       await load(sessionId);
     } catch (e) {
-      setFailure(e instanceof Error ? e.message : String(e));
+      refusedMessage(e);
     }
   };
 
@@ -1083,7 +1092,7 @@ export function Chat(props: ChatProps) {
                       kind: 'notice',
                       id: 'refused',
                       tone: 'bad',
-                      text: `The message was refused: ${failure}`,
+                      text: failure,
                     }}
                   />
                 )}
