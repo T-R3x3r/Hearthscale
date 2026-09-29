@@ -82,6 +82,8 @@ interface HeldLogin extends KeptGrant {
   since: number;
   /** The scopes the token covers. */
   scopes: string[];
+  /** The scopes the sign-in asked for. */
+  asked: string[];
 }
 
 interface Endpoints {
@@ -287,12 +289,15 @@ export class AppLogins {
   }
 
   /** Whether a held token already covers the request: the same client,
-   *  every scope asked for, and a token that is still good. */
+   *  each scope asked for at the held sign-in or granted, and a token that
+   *  is still good. A second card for the scopes of the held sign-in
+   *  cannot change the service's answer. */
   private async covered(caller: LoginCaller, request: OAuthLogin): Promise<boolean> {
     const held = this.grants.get(account(caller.app, request.issuer));
     if (!held) return false;
     if (request.clientId && request.clientId !== held.clientId) return false;
-    if (!(request.scopes ?? []).every((scope) => held.scopes.includes(scope))) return false;
+    const known = new Set([...held.asked, ...held.scopes]);
+    if (!(request.scopes ?? []).every((scope) => known.has(scope))) return false;
     return (await this.token(caller, request.issuer)) !== null;
   }
 
@@ -497,6 +502,7 @@ export class AppLogins {
       ...(request.clientSecret && { clientSecret: request.clientSecret }),
       ...(request.resource && { resource: request.resource }),
       scopes: grantedScopes(grant, request.scopes ?? []),
+      asked: request.scopes ?? [],
     });
     await this.options.authority.append(by, { type: 'app.login', app, issuer: request.issuer });
   }

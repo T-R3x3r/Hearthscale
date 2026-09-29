@@ -305,7 +305,7 @@ test('the app.login card opens at every permission level in the conversation, na
 
 // ---- The loopback grant --------------------------------------------------------
 
-test('outside a conversation the window starts the loopback grant, the callback signs the app in, and the scopes held are the ones the service granted', async () => {
+test('outside a conversation the window starts the loopback grant, the callback signs the app in, the scopes shown are the ones the service granted, and a login for a scope the sign-in asked for asks no more', async () => {
   service.grantedScope = 'read';
   const mark = await authorityMark(daemon);
   const signing = call('signer', 'signin', { issuer: service.issuer, scopes: ['read', 'write'] });
@@ -376,9 +376,20 @@ test('outside a conversation the window starts the loopback grant, the callback 
     ),
     'signed in',
   );
-  const asking = call('signer', 'signin', { issuer: service.issuer, scopes: ['read', 'write'] });
+  assert.equal(
+    await atOnce(
+      call('signer', 'signin', { issuer: service.issuer, scopes: ['read', 'write'] }),
+      'a login for the scopes the held sign-in asked for',
+    ),
+    'signed in',
+  );
+  const asking = call('signer', 'signin', { issuer: service.issuer, scopes: ['read', 'admin'] });
   const again = await loginCard('signer');
-  assert.deepEqual(again.facts.scopes, ['read', 'write'], 'a scope not granted asks again');
+  assert.deepEqual(
+    again.facts.scopes,
+    ['read', 'admin'],
+    'a scope the held sign-in never asked for asks again',
+  );
   await daemon.client.asks.answer(again.id, { allow: false });
   assert.equal(await asking, 'not signed in');
   assert.deepEqual(
