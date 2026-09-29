@@ -5,9 +5,9 @@
  * window. Only an installed client registers, because a development build
  * is no program the OS could start.
  */
-import { readFile, writeFile } from 'node:fs/promises';
 import { app } from 'electron';
 import type { Platform } from './platform/platform.ts';
+import { readSetting, writeSetting } from './setting-file.ts';
 
 export interface LoginState {
   /** The OS opens the client when the person signs in. */
@@ -36,19 +36,7 @@ export class LoginStart {
             `start at sign-in: the entry was not written again: ${e instanceof Error ? e.message : String(e)}`,
           ),
         );
-    try {
-      const value: unknown = JSON.parse(await readFile(this.file, 'utf8'));
-      if (
-        !value ||
-        typeof value !== 'object' ||
-        !('minimized' in value) ||
-        typeof value.minimized !== 'boolean'
-      )
-        throw new Error(`${this.file} holds no start setting.`);
-      this.minimized = value.minimized;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
-    }
+    this.minimized = (await readSetting(this.file, 'minimized')) ?? false;
   }
 
   /** Whether this start opens no window. */
@@ -70,7 +58,7 @@ export class LoginStart {
       throw new Error('minimized is a boolean');
     if (patch.launch !== undefined) await this.platform.setOpensAtLogin(patch.launch);
     if (patch.minimized !== undefined) {
-      await writeFile(this.file, `${JSON.stringify({ minimized: patch.minimized }, null, 2)}\n`);
+      await writeSetting(this.file, 'minimized', patch.minimized);
       this.minimized = patch.minimized;
     }
     return { launch: await this.platform.opensAtLogin(), minimized: this.minimized };
