@@ -13,7 +13,7 @@ import type { LookupAddress, LookupOptions, lookup } from 'node:dns';
 import { connect, createServer, type AddressInfo, type Server as NetServer } from 'node:net';
 import { RequestError, Server as HttpProxy } from 'proxy-chain';
 import { Socks5Server } from '@pondwader/socks5-server';
-import { allows, refusedAddress, resolveAllowed } from './hosts.ts';
+import { PrivateAddress, allows, refusedAddress, resolveAllowed } from './hosts.ts';
 
 interface Pass {
   password: string;
@@ -61,9 +61,11 @@ export class FenceProxy {
         if (!pass || pass.password !== password) {
           return { requestAuthentication: true, failMsg: 'This proxy serves fenced commands.' };
         }
-        // An address given as one is never looked up, so its check is here.
-        if (!allows(pass.hosts, hostname, port) || refusedAddress(hostname, pass.hosts)) {
-          pass.refused.add(hostname);
+        // A URL writes an IPv6 address in brackets. An address given as one
+        // is never looked up, so its check is here.
+        const host = hostname.startsWith('[') ? hostname.slice(1, -1) : hostname;
+        if (!allows(pass.hosts, host, port) || refusedAddress(host, pass.hosts)) {
+          pass.refused.add(host);
           throw new RequestError(`${hostname}:${port} is not a host this command may reach`, 403);
         }
         return { dnsLookup: pinned(pass) as unknown as typeof lookup };
@@ -91,8 +93,8 @@ export class FenceProxy {
       try {
         connection.metadata = await resolveAllowed(host, pass.hosts);
         return true;
-      } catch {
-        pass.refused.add(host);
+      } catch (e) {
+        if (e instanceof PrivateAddress) pass.refused.add(host);
         return false;
       }
     });
@@ -148,15 +150,15 @@ export class FenceProxy {
   }
 }
 
-/** The lookup a request dials with: the checked address, or a refusal
- *  recorded for the process. */
+/** The lookup a request dials with: the checked address, or the error,
+ *  where a private address is a refusal recorded for the process. */
 function pinned(pass: Pass) {
   return (hostname: string, options: LookupOptions, callback: LookupCallback) => {
     resolveAllowed(hostname, pass.hosts).then(
       ({ address, family }) =>
         options.all ? callback(null, [{ address, family }]) : callback(null, address, family),
       (e: unknown) => {
-        pass.refused.add(hostname);
+        if (e instanceof PrivateAddress) pass.refused.add(hostname);
         callback(e instanceof Error ? e : new Error(String(e)), '');
       },
     );

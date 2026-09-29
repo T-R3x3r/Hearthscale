@@ -7,37 +7,42 @@
  * consent fact; `*` names none.
  */
 import { lookup } from 'node:dns/promises';
-import { isIP } from 'node:net';
+import { BlockList, isIP } from 'node:net';
 
 /** The allowlist entry that covers every host. */
 export const ANY_HOST = '*';
 
-/** Whether an address is loopback, link-local or private. */
+/** The refusal of a host that is, or resolves to, a private address the
+ *  allowlist does not name. */
+export class PrivateAddress extends Error {}
+
+/** The unspecified, loopback, link-local, private and shared ranges. An
+ *  IPv4 address written as IPv6 matches its IPv4 range. */
+const PRIVATE = new BlockList();
+for (const [address, prefix] of [
+  ['0.0.0.0', 8],
+  ['10.0.0.0', 8],
+  ['100.64.0.0', 10],
+  ['127.0.0.0', 8],
+  ['169.254.0.0', 16],
+  ['172.16.0.0', 12],
+  ['192.168.0.0', 16],
+] as const) {
+  PRIVATE.addSubnet(address, prefix, 'ipv4');
+}
+for (const [address, prefix] of [
+  ['::', 128],
+  ['::1', 128],
+  ['fc00::', 7],
+  ['fe80::', 10],
+] as const) {
+  PRIVATE.addSubnet(address, prefix, 'ipv6');
+}
+
+/** Whether an address is unspecified, loopback, link-local or private. */
 function isPrivateAddress(address: string): boolean {
-  if (address.includes(':')) {
-    const lower = address.toLowerCase();
-    return (
-      lower === '::1' ||
-      lower === '::' ||
-      lower.startsWith('fe80:') ||
-      lower.startsWith('fc') ||
-      lower.startsWith('fd') ||
-      lower.startsWith('::ffff:127.') ||
-      lower.startsWith('::ffff:10.') ||
-      lower.startsWith('::ffff:192.168.') ||
-      lower.startsWith('::ffff:169.254.')
-    );
-  }
-  const [a, b] = address.split('.').map(Number);
-  return (
-    a === 127 ||
-    a === 10 ||
-    a === 0 ||
-    (a === 172 && b! >= 16 && b! <= 31) ||
-    (a === 192 && b === 168) ||
-    (a === 169 && b === 254) ||
-    (a === 100 && b! >= 64 && b! <= 127)
-  );
+  const family = isIP(address);
+  return family !== 0 && PRIVATE.check(address, family === 6 ? 'ipv6' : 'ipv4');
 }
 
 /** Whether one allowlist entry covers a host and port. */
@@ -68,12 +73,12 @@ function named(host: string, allow: string[]): boolean {
  *  a loopback, link-local or private address it does not name. A name is
  *  checked where it resolves. */
 export function refusedAddress(host: string, allow: string[]): boolean {
-  return isIP(host) !== 0 && isPrivateAddress(host) && !named(host, allow);
+  return isPrivateAddress(host) && !named(host, allow);
 }
 
 /** The address a host is dialled at, or the refusal in words: a name that
- *  does not resolve, or one that lands on a private address the
- *  allowlist does not name. */
+ *  does not resolve, or a `PrivateAddress` for one that lands on a
+ *  private address the allowlist does not name. */
 export async function resolveAllowed(
   host: string,
   allow: string[],
@@ -82,7 +87,7 @@ export async function resolveAllowed(
     throw new Error(`${host} does not resolve: ${e instanceof Error ? e.message : String(e)}`);
   });
   if (isPrivateAddress(found.address) && !named(host, allow)) {
-    throw new Error(`${host} resolves to a private address, which may not be reached`);
+    throw new PrivateAddress(`${host} resolves to a private address, which may not be reached`);
   }
   return { address: found.address, family: found.family as 4 | 6 };
 }
