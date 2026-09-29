@@ -189,7 +189,6 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     started.push({ name: 'the session store', stop: () => store.close() });
     await store.init();
     const budgets = new Budgets(store);
-    store.reservedOf = (id) => budgets.reservedOf(id);
     const assets = new AssetStore(dataRoot);
     started.push({ name: 'the asset store', stop: () => assets.close() });
     await assets.init();

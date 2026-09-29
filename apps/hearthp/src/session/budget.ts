@@ -100,11 +100,6 @@ export class Budgets {
     return reserved;
   }
 
-  /** What one session's tree has reserved right now. */
-  reservedOf(sessionId: string): number {
-    return this.reservedIn(sessionId).tokens;
-  }
-
   /**
    * Reserves room for a request under the turn of the session and of
    * each ancestor, waiting while other reservations hold the room, and

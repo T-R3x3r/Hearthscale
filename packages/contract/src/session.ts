@@ -1076,9 +1076,8 @@ export interface Session {
   /** On a helper: the parent's `spawn_agent` call that started it. */
   spawnedByCall?: string;
   authoritySession: string;
-  /** What the conversation's requests have spent, by the log, and what
-   *  running requests of its tree have reserved. */
-  spent: { tokens: number; rounds: number; reserved: number };
+  /** What the conversation's requests have spent, by the log. */
+  spent: { tokens: number; rounds: number };
   roots: SessionRoot[];
   lastTurn?: { id: string; stopReason: StopReason };
   /** The programs running now, each with the `exec` call that started
@@ -1402,23 +1401,14 @@ export interface HarnessView {
   /** The block the next turn will fence on its newest message. */
   turnBlock: string;
   prefixHash: string;
-  /** The estimator's count of what the next request sends, and where
-   *  the two compaction tiers start. */
-  estimate: {
-    prompt: number;
-    history: number;
-    usable: number;
-    reserve: number;
-    tier1: number;
-    fold: number;
-  };
-  /** What the conversation's requests have spent, by the log, and what
-   *  running requests of its tree have reserved. */
-  spent: { tokens: number; rounds: number; reserved: number };
+  /** The estimator's count of what the next request sends, the reply it
+   *  reserves, and where the fold starts. */
+  estimate: { prompt: number; history: number; reserve: number; fold: number };
+  /** What the conversation's requests have spent, by the log. */
+  spent: { tokens: number; rounds: number };
   roots: SessionRoot[];
-  /** The deferred tools: the listing's cost, how many tools are eager
-   *  and deferred, and the names the session's searches found. */
-  deferred: { tokens: number; eager: number; deferred: number; found: string[] };
+  /** The deferred tools the session's searches found. */
+  deferred: { found: string[] };
 }
 
 /** Whether an entry is a node of the branch tree. */

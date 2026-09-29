@@ -100,8 +100,6 @@ export class SessionStore {
   private readonly index: SessionIndex;
   private readonly seq: Sequence;
   private readonly loaded = new Map<string, Loaded>();
-  /** What a session's tree has reserved right now, from the budgets. */
-  reservedOf: (id: string) => number = () => 0;
   /** The sessions whose appends are refused for the process's life: one
    *  failed and the file could not be truncated back to its last
    *  known-good offset, so a torn line may end it until a restart cuts
@@ -265,7 +263,7 @@ export class SessionStore {
   }
 
   private toSession(row: SessionRow): SessionRecord {
-    return toSession(row, this.reservedOf(row.id), this.heldCalls.has(row.id));
+    return toSession(row, this.heldCalls.has(row.id));
   }
 
   /** The calls of open turns that wait for a window to run their surface
@@ -583,7 +581,7 @@ export type SessionRecord = Omit<Session, 'agentName' | 'effective'>;
 
 /** `held` says a call of the open turn waits for a window to run its
  *  surface command. */
-function toSession(row: SessionRow, reserved: number, held: boolean): SessionRecord {
+function toSession(row: SessionRow, held: boolean): SessionRecord {
   return {
     id: row.id,
     app: row.app,
@@ -608,7 +606,7 @@ function toSession(row: SessionRow, reserved: number, held: boolean): SessionRec
     ...(row.spawnedBy && { spawnedBy: row.spawnedBy }),
     ...(row.spawnedByCall && { spawnedByCall: row.spawnedByCall }),
     authoritySession: row.authoritySession,
-    spent: { ...row.spent, reserved },
+    spent: row.spent,
     roots: row.roots,
     ...(row.lastTurn && { lastTurn: row.lastTurn }),
     cells: row.cells,

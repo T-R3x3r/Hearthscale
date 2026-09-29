@@ -401,11 +401,7 @@ test('every core tool runs through the model with its exact result and its effec
   assert.equal(only(entries, 'turn.finished').stopReason, 'end_turn');
   assert.equal(await readFile(hello, 'utf8'), 'line one\nline 2\nline three\n');
   assert.equal(await readFile(join(ws, 'made.txt'), 'utf8'), 'made');
-  assert.deepEqual((await client().sessions.get(s.id)).spent, {
-    tokens: 770,
-    rounds: 7,
-    reserved: 0,
-  });
+  assert.deepEqual((await client().sessions.get(s.id)).spent, { tokens: 770, rounds: 7 });
 });
 
 test('bad calls are answered with their refusal and the turn goes on', async () => {
@@ -717,17 +713,20 @@ test('a round budget and a token budget end the turn with budget.reached before 
   assert.equal(reached.turn, only(rounds, 'turn.started').turn);
   assert.equal(only(rounds, 'turn.finished').stopReason, 'budget');
   assert.equal(requestsWith(model, 'Spend one round.').length, 1);
-  assert.deepEqual((await client().sessions.get(r.id)).spent, {
-    tokens: 110,
-    rounds: 1,
-    reserved: 0,
-  });
+  assert.deepEqual((await client().sessions.get(r.id)).spent, { tokens: 110, rounds: 1 });
   model.queue({ text: 'A new turn with the full budget.' });
   const second = await turn(r.id, 'Another turn after the limit.');
   const tail = newestTurn(second);
   assert.deepEqual(ofType(tail, 'budget.reached'), [], 'each turn starts with the full budget');
   assert.equal(only(tail, 'turn.finished').stopReason, 'end_turn');
   assert.equal(requestsWith(model, 'Another turn after the limit.').length, 1);
+
+  const w = await capped('rounds-two', { rounds: 2 });
+  model.queue({ toolCalls: [readA] }, { text: 'Two rounds fit.' });
+  const two = await turn(w.id, 'Spend two rounds.');
+  assert.deepEqual(ofType(two, 'budget.reached'), [], 'a settled request frees its reservation');
+  assert.equal(only(two, 'turn.finished').stopReason, 'end_turn');
+  assert.equal(requestsWith(model, 'Spend two rounds.').length, 2);
 
   const probe = await session('tools');
   const view = await client().sessions.harness(probe.id);
@@ -738,11 +737,7 @@ test('a round budget and a token budget end the turn with budget.reached before 
   assert.equal(only(tokens, 'budget.reached').what, 'tokens');
   assert.equal(only(tokens, 'turn.finished').stopReason, 'budget');
   assert.equal(requestsWith(model, 'Spend the tokens.').length, 1);
-  assert.deepEqual((await client().sessions.get(k.id)).spent, {
-    tokens: 3_010,
-    rounds: 1,
-    reserved: 0,
-  });
+  assert.deepEqual((await client().sessions.get(k.id)).spent, { tokens: 3_010, rounds: 1 });
 
   const z = await capped('tokens-none', { tokens: 100 });
   model.queue({ toolCalls: [readA] });
@@ -1045,7 +1040,11 @@ test('the context estimate crossing the fold threshold folds the history before 
   assert.ok(!JSON.stringify(request).includes('lorem ipsum'), 'the folded answer is not sent');
   assert.equal(textOf(only(tail, 'agent.message')), 'Answer after the fold.');
   const after = await client().sessions.harness(s.id);
-  assert.ok(after.estimate.history < after.estimate.tier1, 'the fold brought the history down');
+  const usable = after.contextTokens - after.estimate.reserve - after.estimate.prompt;
+  assert.ok(
+    after.estimate.history < Math.floor(usable * 0.6),
+    'the fold brought the history below the first tier',
+  );
 });
 
 test("the manifest's compaction focus tells the summariser what to keep", async () => {

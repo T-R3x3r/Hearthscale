@@ -142,7 +142,7 @@ test('a session created without a message holds its creation entry and runs noth
     archived: false,
     rank: Date.parse(s.createdAt),
     authoritySession: s.id,
-    spent: { tokens: 0, rounds: 0, reserved: 0 },
+    spent: { tokens: 0, rounds: 0 },
     roots: [],
     cells: [],
     processes: [],
@@ -205,7 +205,7 @@ test('a first message in the create body is logged and starts a turn at once', a
   assert.equal(summary.status, 'idle');
   assert.equal(summary.stopReason, 'end_turn');
   assert.deepEqual(summary.lastTurn, { id: started.turn, stopReason: 'end_turn' });
-  assert.deepEqual(summary.spent, { tokens: 110, rounds: 1, reserved: 0 });
+  assert.deepEqual(summary.spent, { tokens: 110, rounds: 1 });
   const requests = requestsWith(model, 'Hello from the create body.');
   assert.equal(requests.length, 1);
   assert.ok(contentOf(requests[0]!.messages.at(-1)!).startsWith('Hello from the create body.'));
@@ -1016,9 +1016,7 @@ test('the harness view is the prompt the next turn sends, layer by layer', async
     assert.deepEqual(h.estimate, {
       prompt,
       history: 0,
-      usable,
       reserve: 4_915,
-      tier1: Math.floor(usable * 0.6),
       fold: Math.floor(usable * 0.8),
     });
     const today = new Date().toISOString().slice(0, 10);
@@ -1027,8 +1025,8 @@ test('the harness view is the prompt the next turn sends, layer by layer', async
       /^\n\n<turn nonce="[0-9a-f]{12}">\nToday is \d{4}-\d{2}-\d{2} \(\w+\)\.\n<\/turn>$/,
     );
     assert.ok(h.turnBlock.includes(`Today is ${today} (`));
-    assert.deepEqual(h.spent, { tokens: 0, rounds: 0, reserved: 0 });
-    assert.deepEqual(h.deferred, { tokens: 0, eager: 3, deferred: 0, found: [] });
+    assert.deepEqual(h.spent, { tokens: 0, rounds: 0 });
+    assert.deepEqual(h.deferred, { found: [] });
 
     model.queue({ text: 'The harness is honest.' });
     await exchange(daemon, s.id, 'Check the harness.');
@@ -1075,7 +1073,7 @@ test('the harness view is the prompt the next turn sends, layer by layer', async
         .update(JSON.stringify(definitions))
         .digest('hex'),
     );
-    assert.deepEqual(next.spent, { tokens: 110, rounds: 1, reserved: 0 });
+    assert.deepEqual(next.spent, { tokens: 110, rounds: 1 });
     const started = only(await client().sessions.entries(s.id), 'turn.started');
     if (started.at.slice(0, 10) === new Date().toISOString().slice(0, 10)) {
       assert.equal(next.turnBlock, '', 'the date is not repeated on the same day');
