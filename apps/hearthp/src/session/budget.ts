@@ -3,7 +3,8 @@
  * under them. A turn runs under the budget its agent declares, read from
  * the manifest when the turn starts, and everything its session's tree
  * spends from that start on counts against it: the turn's requests, the
- * calls' bodies, the reviews, and its helpers' work. A request charged
+ * calls' bodies, the descriptions of its pictures, its compaction, and its
+ * helpers' work; an Auto review is not charged. A request charged
  * to a helper counts against the helper's own turn and against the
  * newest turn of the session that started it. A request reserves its
  * input estimate plus its longest reply before it starts and one round
