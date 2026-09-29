@@ -651,7 +651,7 @@ test('delete-all removes every session of one app, archived ones too, and nothin
   assert.deepEqual(noApp.body, { error: 'invalid', message: 'app is required' });
 });
 
-test('entries narrow to the leaf path and to what follows a sequence number', async () => {
+test('entries narrow to the leaf path', async () => {
   const s = await withExchanges('notes', ['first leaf question', 'second leaf question']);
   const all = await client().sessions.entries(s.id);
   const [u1, u2] = ofType(all, 'user.message');
