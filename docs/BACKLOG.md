@@ -372,8 +372,7 @@ the rest.
   design pass over the store** in both hosts.
 - **A public documentation repository; documentation versioning; a second
   language; an offline copy of the documentation; a help popover.**
-- **Ratings, download counts, a review queue, a remote kill switch.**
-  Decided against or waiting on a person to staff them.
+- **Ratings and download counts on Marketplace listings.**
 - **The DesignSync upload.** Some mapped components still have no preview
   (the docs parts, a few glyphs and marks, the model details) and the remote
   design project is behind the tree; the upload needs an interactive

@@ -34,7 +34,7 @@ Hearthscale may remove a listing for malicious behavior, repeated policy violati
 
 A removed listing cannot be installed from the Marketplace. Installed copies keep working, and an app's or plugin's settings page says it is no longer listed. Removal does not remotely disable those copies.
 
-To withdraw your own listing, choose **Archive** on its dashboard. **Put it back** restores it.
+To withdraw your own listing, choose **Archive** on its dashboard. **Put it back** restores it; a listing built for an earlier app API major is withheld instead, until you publish a release for the current one.
 
 ## What the checks establish {#asserts}
 
