@@ -84,6 +84,9 @@ interface ChatComposerProps {
   /** Requests and proposals the host docks on the composer. */
   dock?: ReactNode;
   leading?: ReactNode;
+  /** A level change the footer's control asked for and the platform
+   *  refused, in words. */
+  levelRefused?: string;
   /** Posts a message: the words shown at once, and the parts built once
    *  the conversation exists; false when it was refused. */
   send(shown: string, build: (session: string) => Promise<UserPart[]>): Promise<boolean>;
@@ -466,7 +469,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
           <Shelf
             items={p.shelf}
             folders={shelfRoots}
-            refused={refused}
+            refused={p.levelRefused ? [...refused, p.levelRefused] : refused}
             onRemove={(item) =>
               p.onShelfChange(p.shelf.filter((i) => shelfKey(i) !== shelfKey(item)))
             }

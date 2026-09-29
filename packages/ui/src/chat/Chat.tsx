@@ -89,6 +89,9 @@ export interface ChatProps {
   onShelfChange: (items: ShelfItem[]) => void;
   /** What leads the composer's footer: the level control. */
   composerLeading?: ReactNode;
+  /** A level change the control asked for and the platform refused, in
+   *  the platform's words; the composer shows it. */
+  levelRefused?: string;
   /** Requests and proposals the host docks on the composer. */
   dock?: ReactNode;
   /** A request waits in the dock: the editor rests until it is answered. */
@@ -1147,6 +1150,7 @@ export function Chat(props: ChatProps) {
                       version={version}
                       dock={props.dock}
                       leading={props.composerLeading}
+                      {...(props.levelRefused && { levelRefused: props.levelRefused })}
                       send={send}
                       interrupt={interrupt}
                       viewWork={viewWork}

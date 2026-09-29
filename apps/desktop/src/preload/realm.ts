@@ -213,6 +213,14 @@ ipcRenderer.on('hs:realm:level', (_event, next: PermissionLevel) => {
   level = next;
   for (const fn of levelHooks) fn(next);
 });
+/** The words of a level change the platform refused, as the shell last
+ *  sent them. */
+let levelRefused: string | null = null;
+const refusedHooks = new Set<(words: string | null) => void>();
+ipcRenderer.on('hs:realm:level-refused', (_event, words: string | null) => {
+  levelRefused = words;
+  for (const fn of refusedHooks) fn(words);
+});
 const levels = {
   watch: (fn: (level: PermissionLevel) => void): (() => void) => {
     levelHooks.add(fn);
@@ -221,6 +229,11 @@ const levels = {
   },
   menu: (at: PageRect): void => {
     ipcRenderer.sendToHost('hs:realm:level-menu', measured(at));
+  },
+  refused: (fn: (words: string | null) => void): (() => void) => {
+    refusedHooks.add(fn);
+    fn(levelRefused);
+    return () => refusedHooks.delete(fn);
   },
 };
 

@@ -285,6 +285,15 @@ export function Shell() {
   const loadsRef = useRef(loads);
   loadsRef.current = loads;
   const [levels, setLevels] = useState<LevelState | null>(null);
+  /** The words of a level change a composer asked for and the platform
+   *  refused, for the app it named, until the next pick. */
+  const [levelRefused, setLevelRefused] = useState<{ app: string; words: string } | null>(null);
+  const setAppLevel = (app: string, next: PermissionLevel | null) => {
+    setLevelRefused(null);
+    void client.levels
+      .set(app, next)
+      .catch((e: unknown) => setLevelRefused({ app, words: problemWords(e) }));
+  };
   const [asks, setAsks] = useState<Ask[]>([]);
   /** The app sign-ins whose browser half this window runs. */
   const signingIn = useRef(new Set<string>());
@@ -1030,9 +1039,9 @@ export function Shell() {
       level: levels && {
         inForce: levels.apps[app] ?? levels.global,
         ...(levels.autoUnavailable && { autoUnavailable: levels.autoUnavailable }),
+        ...(levelRefused?.app === app && { refused: levelRefused.words }),
       },
-      onLevel: (next: Exclude<PermissionLevel, 'bypass'>) =>
-        void client.levels.set(app, next).catch(() => {}),
+      onLevel: (next: Exclude<PermissionLevel, 'bypass'>) => setAppLevel(app, next),
     };
   };
 
@@ -1142,6 +1151,7 @@ export function Shell() {
     [
       selAppId,
       levels,
+      levelRefused,
       prefs.scheme,
       prefs.light,
       prefs.dark,
@@ -2219,11 +2229,12 @@ export function Shell() {
                                   {...(levels.autoUnavailable && {
                                     autoUnavailable: levels.autoUnavailable,
                                   })}
-                                  onChange={(next) =>
-                                    void client.levels.set(selApp.id, next).catch(() => {})
-                                  }
+                                  onChange={(next) => setAppLevel(selApp.id, next)}
                                 />
                               ),
+                              ...(levelRefused?.app === selApp.id && {
+                                levelRefused: levelRefused.words,
+                              }),
                             })}
                         />
                       ) : showEnable && selApp ? (

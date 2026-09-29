@@ -49,11 +49,13 @@ interface RealmChatHost {
     read(key: string): Promise<RealmChatRecord | null>;
     write(key: string, record: RealmChatRecord): void;
   };
-  /** The app's level as the shell sends it, and the shell's menu, which
-   *  alone changes it. */
+  /** The app's level as the shell sends it, the shell's menu, which alone
+   *  changes it, and the words of a change the platform refused, null
+   *  while none stands. */
   levels: {
     watch(fn: (level: PermissionLevel) => void): () => void;
     menu(at: PageRect): void;
+    refused(fn: (words: string | null) => void): () => void;
   };
   /** Where the chat's composer is, so the shell docks this app's requests
    *  on it; what waits there now; and the words that answer the agent's
@@ -107,6 +109,7 @@ function RealmChatApp({
   const [draft, setDraft] = useState<ChatDraft | null>(null);
   const [shelf, setShelf] = useState<ShelfItem[]>([]);
   const [answering, setAnswering] = useState<'request' | 'question' | null>(null);
+  const [levelRefused, setLevelRefused] = useState<string | null>(null);
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
 
   // A conversation's record is read once before its chat draws.
@@ -177,6 +180,7 @@ function RealmChatApp({
     [host, save],
   );
   useEffect(() => host.asks.docked(setAnswering), [host]);
+  useEffect(() => host.levels.refused(setLevelRefused), [host]);
 
   // The shell docks requests on the composer where the page shows it.
   useEffect(() => {
@@ -231,6 +235,7 @@ function RealmChatApp({
       answering={answering !== null}
       {...(answering === 'question' && { answerText: (text: string) => host.asks.answer(text) })}
       composerLeading={<RealmLevel host={host} />}
+      {...(levelRefused && { levelRefused })}
       greeting={greeting}
       onOpenSession={onSession}
       records={records}
