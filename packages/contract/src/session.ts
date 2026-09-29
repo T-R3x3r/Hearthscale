@@ -1398,7 +1398,6 @@ export type CompactResult = { folded: true } | { folded: false; reason: string }
 export interface HarnessView {
   model: string;
   contextTokens: number;
-  slots?: number;
   layers: { name: string; text: string; tokens: number; cut: boolean }[];
   tools: { name: string; tokens: number }[];
   /** The block the next turn will fence on its newest message. */
@@ -1409,7 +1408,6 @@ export interface HarnessView {
   estimate: {
     prompt: number;
     history: number;
-    usable: number;
     reserve: number;
     tier1: number;
     fold: number;
@@ -1418,9 +1416,8 @@ export interface HarnessView {
    *  of the session's tree have reserved. */
   spent: { tokens: number; rounds: number; reserved: number };
   roots: SessionRoot[];
-  /** The deferred tools: the listing's cost, how many tools are eager
-   *  and deferred, and the names the session's searches found. */
-  deferred: { tokens: number; eager: number; deferred: number; found: string[] };
+  /** The deferred tools the session's searches found, by name. */
+  deferred: { found: string[] };
 }
 
 /** Whether an entry is a node of the branch tree. */
