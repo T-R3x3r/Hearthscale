@@ -9,7 +9,7 @@ A surface command lets a tool drive a browser tab in the desktop window the conv
 
 - `surface` in the manifest's `uses`.
 - The tool that sends the command is declared `outbound`. `show` is the exception: showing the tab reaches no network, so any tool may send it.
-- The conversation runs in a desktop window that offers commands. A conversation started while every window is closed waits until one opens.
+- A desktop window that offers commands runs them: the window whose chat or app page last posted to the conversation, or else the first that read it. A command in a conversation no window has read, such as one your backend starts or one started while every window is closed, waits until the person opens the conversation or your app's page reads it.
 
 ## Send one
 
@@ -18,20 +18,20 @@ const page = await ctx.surface.command('navigate', { url: 'https://example.com/d
 const text = await ctx.surface.command('evaluate', {
   js: 'document.body.innerText.slice(0, 2000)',
 });
-return [{ kind: 'text', text: String(text.result) }];
+return [{ kind: 'text', text: JSON.parse(String(text.result)) }];
 ```
 
 `ctx.surface.command(op, args)` resolves with the window's answer, or rejects with the error the window met.
 
 ## The commands
 
-| Command      | Arguments         | Answer                                                                                                                                                                                                                                    |
-| ------------ | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `navigate`   | `{ url }`         | Loads the address in the session's tab. When the agent has no tab yet, it opens one that stays hidden and muted until `show`, also while the person has a browser tab open; a tab already shown comes to the front of the window's panel. |
-| `evaluate`   | `{ js, settle? }` | Runs the script in the page and answers its value as `result`, capped. With `settle`, the command waits after the script for the page to settle, for a script that may navigate; `result` still comes from the page the script ran in.    |
-| `screenshot` | none              | A picture of the tab, as the asset id in `asset`.                                                                                                                                                                                         |
-| `show`       | none              | Brings the tab into the window's right panel for the person, with the page as it is: nothing loads again, and the page's sound is turned on.                                                                                              |
-| `close`      | none              | Closes the session's tab, and answers an empty object.                                                                                                                                                                                    |
+| Command      | Arguments         | Answer                                                                                                                                                                                                                                                                                                                       |
+| ------------ | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `navigate`   | `{ url }`         | Loads an `http://` or `https://` address in the session's tab, and fails for any other. When the agent has no tab yet, it opens one that stays hidden and muted until `show`, also while the person has a browser tab open; a tab already shown comes to the front of the window's panel.                                    |
+| `evaluate`   | `{ js, settle? }` | Runs the script in the page and answers its value in `result` as JSON text, which your tool parses, cut at 20,000 characters with a note of the full length. With `settle`, the command waits after the script for the page to settle, for a script that may navigate; `result` still comes from the page the script ran in. |
+| `screenshot` | none              | A picture of the tab, as the asset id in `asset`.                                                                                                                                                                                                                                                                            |
+| `show`       | none              | Brings the tab into the window's right panel for the person, with the page as it is: nothing loads again, and the page's sound is turned on.                                                                                                                                                                                 |
+| `close`      | none              | Closes the session's tab, and answers an empty object.                                                                                                                                                                                                                                                                       |
 
 Every other answer carries `url` and `title`, the page's address and title after the command, and `shown`: `true` while the tab is in the conversation's panel, where the person sees it with the conversation, and `false` while it stays hidden until `show`.
 
