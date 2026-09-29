@@ -16,7 +16,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import type {
   VcsDiff,
   VcsDiffQuery,
@@ -25,6 +25,7 @@ import type {
   VcsRefs,
   VcsRepo,
 } from '@hearthscale/contract';
+import { isInside } from '../tools/paths.ts';
 import { killTree } from './runs.ts';
 
 /** The most patch or file text one read answers with. */
@@ -159,17 +160,41 @@ export async function refsOf(root: string, signal: AbortSignal): Promise<VcsRefs
   return { current: answered(head, 'read the current branch').trim(), branches };
 }
 
-/** One scope's patch. `truncated` says the cap cut it, and what comes back
- *  is then whole files up to the cut. */
-export async function diffOf(query: VcsDiffQuery, signal: AbortSignal): Promise<VcsDiff> {
+/** The pathspecs that leave each hidden path inside the repository at
+ *  `root` out, named from its top, since a patch covers the whole
+ *  repository wherever inside it `root` lies. */
+async function exclusionsOf(
+  root: string,
+  hidden: string[],
+  signal: AbortSignal,
+): Promise<string[]> {
+  if (hidden.length === 0) return [];
+  const outcome = await spawnGit(['rev-parse', '--show-toplevel'], root, signal);
+  const top = resolve(answered(outcome, 'read this repository’s changes').trim());
+  return hidden
+    .filter((path) => isInside(path, top))
+    .map((path) => `:(top,exclude,literal)${relative(top, path).split(sep).join('/')}`);
+}
+
+/** One scope's patch, without anything inside `hidden`; `paths` are
+ *  literal, so no glob or pathspec magic reaches past that. `truncated`
+ *  says the cap cut the patch, and what comes back is then whole files up
+ *  to the cut. */
+export async function diffOf(
+  query: VcsDiffQuery,
+  hidden: string[],
+  signal: AbortSignal,
+): Promise<VcsDiff> {
   const scope =
     query.scope === 'staged'
       ? ['--cached']
       : query.scope === 'branch'
         ? [`${query.base}...HEAD`]
         : [];
+  const paths = (query.paths ?? []).map((path) => `:(literal)${path}`);
+  const exclusions = await exclusionsOf(query.root, hidden, signal);
   const outcome = await spawnGit(
-    ['--no-pager', 'diff', '--no-color', '--no-ext-diff', ...scope, '--', ...(query.paths ?? [])],
+    ['--no-pager', 'diff', '--no-color', '--no-ext-diff', ...scope, '--', ...paths, ...exclusions],
     query.root,
     signal,
   );

@@ -16,17 +16,15 @@ const DENY_READ_WORDS =
 /** The refusal of a folder where a file was asked for. */
 export const NOT_A_FILE = 'This is a folder, not a file.';
 
-/** Refuses a path in the deny-read set, unless the window's app is at
+/** The deny-read set a panel of the window's app reads under: none at
  *  Bypass all permissions. */
-export function refuseDenied(
-  path: string,
-  app: string,
-  levels: LevelStore,
-  denyRead: string[],
-): void {
-  if (isInsideAny(path, denyRead) && levels.levelFor(app) !== 'bypass') {
-    throw new Refusal('refused', DENY_READ_WORDS);
-  }
+export function deniedFor(app: string, levels: LevelStore, denyRead: string[]): string[] {
+  return levels.levelFor(app) === 'bypass' ? [] : denyRead;
+}
+
+/** Refuses a path inside the deny-read set a panel reads under. */
+export function refuseDenied(path: string, denied: string[]): void {
+  if (isInsideAny(path, denied)) throw new Refusal('refused', DENY_READ_WORDS);
 }
 
 /** The path a panel read names in the query `name`, resolved; refused
@@ -44,7 +42,7 @@ export function panelPath(
   // Resolved, because a client that walks up from `C:\Users` arrives at
   // `C:`, which names the drive's working directory, not its root.
   const path = resolve(raw);
-  refuseDenied(path, app, levels, denyRead);
+  refuseDenied(path, deniedFor(app, levels, denyRead));
   return path;
 }
 
