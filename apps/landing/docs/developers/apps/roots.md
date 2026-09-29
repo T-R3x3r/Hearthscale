@@ -68,7 +68,7 @@ button.onclick = async () => {
 };
 ```
 
-The system's picker opens with your purpose as its title and the access on its button, such as **Let Photo Sorter read and change**. It opens only right after the person's own click or key press in your page: any other call is refused. The pick becomes a grant and a mount, with the `mode` you asked for, `read` or `read-write`. The app needs `roots` in `uses`. As with a backend's request, the backend restarts with the new mount once its calls in flight have ended, and `null` means the person closed the picker.
+The system's picker opens with your purpose as its title and the access on its button, such as **Let Photo Sorter read and change**. It opens only right after the person's own click or key press in your page: any other call is refused. The pick becomes a grant and a mount, with the `mode` you asked for, `read` or `read-write`. The app needs `roots` in `uses`. As with a backend's request, the backend restarts with the new mount once its calls and folder requests in flight have ended, and `null` means the person closed the picker.
 
 ## What the person sees
 
