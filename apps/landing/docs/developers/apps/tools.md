@@ -42,7 +42,7 @@ A tool that declares it answers one object that matches it, and an answer that d
 
 ## Declare effects honestly
 
-`mutating` says whether the tool changes anything. `outbound` says whether it sends data off this computer. Both live in the manifest, and the person agrees to them when the app is enabled; the body cannot lower them. A body that reaches out through `ctx.net` or the browser must belong to a tool declared `outbound`, and a body that calls `ctx.fs.write`, `edit` or `export`, `ctx.exec.run`, or `ctx.sessions.create` or `send` must belong to a tool declared `mutating`.
+`mutating` says whether the tool changes anything. `outbound` says whether it sends data off this computer. Both live in the manifest, and the person agrees to them when the app is enabled; the body cannot lower them. A body that reaches out through `ctx.net`, `ctx.oauth.login` or the browser must belong to a tool declared `outbound`, and a body that calls `ctx.fs.write`, `edit` or `export`, `ctx.exec.run`, or `ctx.sessions.create` or `send` must belong to a tool declared `mutating`.
 
 They decide when a person is asked. Under the **Supervised** permission level, a tool that neither changes anything nor sends anything runs without a card, and any other tool asks first. **Auto** never asks: it sends a tool that changes something to a review, which runs it or refuses it with a reason the model reads, and runs a tool that only sends data out. **Full access** runs every tool. A tool that sends a message must not call itself a read-only lookup. See [the permission levels](/docs/developers/apps/permissions#levels).
 
@@ -71,12 +71,12 @@ module.exports = {
 
 `ctx` is what `activate(ctx)` received; keep it in a module variable. A body that needs no context, like the first app's, can leave `activate` out.
 
-| Property             | What it is                                                                     |
-| -------------------- | ------------------------------------------------------------------------------ |
-| `run.callId`         | This call's id.                                                                |
-| `run.context`        | Who is calling and from where: the principal, its chain, the session and turn. |
-| `run.signal`         | Aborts when the person stops the turn or the call times out.                   |
-| `run.progress(text)` | Shows a line of progress on the tool call in the transcript.                   |
+| Property             | What it is                                                                                                                         |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `run.callId`         | This call's id.                                                                                                                    |
+| `run.context`        | Who is calling and from where: the principal, its chain, the session and turn.                                                     |
+| `run.signal`         | Aborts when the person stops the turn. A call that times out fails for the model, and the signal does not abort: the body runs on. |
+| `run.progress(text)` | Shows a line of progress on the tool call in the transcript.                                                                       |
 
 Check the signal before slow work and pass it to APIs that take one. Report real stages, not simulated progress. A [job](/docs/developers/apps/jobs) the body submits shows how far it got on the same call. A call may run for 120 seconds unless the manifest sets `timeoutMs`; the time a card it raised waits for the person does not count.
 

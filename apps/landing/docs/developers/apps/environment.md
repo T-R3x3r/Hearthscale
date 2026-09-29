@@ -33,18 +33,18 @@ On Windows the fence runs every process as Hearthscale's sandbox account, with f
 
 ## Network
 
-`environment.network` lists the hosts the backend may reach. `ctx.net.fetch` and `ctx.net.connect` go through the platform's relay, which refuses any other host; a program the backend runs in the sandbox reaches the same hosts, unless it runs from a tool body that is not declared `outbound`, which reaches none. A backend with no `network` reaches nothing, and `ctx.net` is absent. Declare a host as `api.example.com`, `*.example.com` for a domain and its subdomains, or `example.com:8443` for one port.
+`environment.network` lists the hosts the backend may reach. `ctx.net.fetch` and `ctx.net.connect` go through the platform's relay, which refuses any other host. A program the backend runs reaches the hosts in `environment.network`, except from a tool body that is not declared `outbound`. It also reaches a host already allowed for the commands of its conversation. A backend with no `network` reaches nothing, and `ctx.net` is absent. Declare a host as `api.example.com`, `*.example.com` for its subdomains, or `example.com:8443` for one port; list `example.com` as well as `*.example.com` to reach the domain itself.
 
 ## Services
 
-`lifetime: "service"` keeps the backend running with no window open and no call in flight: for a watcher, a scheduler, or anything that acts on its own clock. A service starts when the app is enabled and stops only when it is disabled, quarantined for crashing, or the daemon shuts down. Without it, a backend stops after a minute idle and starts again on the next need.
+`lifetime: "service"` keeps the backend running with no window open and no call in flight: for a watcher, a scheduler, or anything that acts on its own clock. A service starts when the app is enabled and each time the daemon starts. It stops when the app is disabled or quarantined for crashing and when the daemon shuts down. It also stops when a changed grant changes its mounts, and when its process exits; it then starts again on the next need, or at the next change of an app's state. Without it, a backend stops after a minute idle and starts again on the next need.
 
 ## Running programs
 
-With `exec` in `uses`, `ctx.exec.run(argv, cwd)` runs a program inside a mount, in the sandbox, and answers a run with `wait()`, `cancel()` and its output. The program sees the mounts the backend sees, and its hosts when the tool body is declared `outbound`, as `ctx.net` needs.
+With `exec` in `uses`, `ctx.exec.run(argv, cwd)` runs a program inside a mount, in the sandbox, and answers a run with `wait()`, `cancel()` and its output. The program sees the mounts the backend sees. It reaches the hosts in `environment.network`, except from a tool body that is not declared `outbound`. It also reaches a host already allowed for the commands of its conversation.
 
 ## What an app cannot be
 
 - **A server.** No release enforces `listen`, so a backend cannot open a port other programs connect to.
 - **A native binary.** A backend is JavaScript on the platform's own Node; a manifest cannot name a program to install.
-- **A way around the person.** A backend never receives a token, a credential or a path outside its mounts; it asks through `ctx.roots.request` and `ctx.ask`, and the platform decides.
+- **A way around the person.** A backend never receives the platform's tokens or a path outside its mounts; it asks through `ctx.roots.request` and `ctx.ask`, and the platform decides.

@@ -81,8 +81,8 @@ const AGENT_ROOTS = ['home', 'workspace', 'memory'] as const;
 
 export type AgentRoot = (typeof AGENT_ROOTS)[number];
 
-/** The backend namespaces `uses` may name. Naming a core tool implies its
- *  namespace, so this list holds only what a backend calls directly. */
+/** The backend namespaces `uses` may name. An agent's core tools need no
+ *  namespace here. */
 const USES = [
   'sessions',
   'sessions.create',

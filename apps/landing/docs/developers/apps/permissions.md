@@ -18,7 +18,7 @@ List a namespace in `uses` before you call its part of `ctx`; a namespace you do
 | `notifications`   | `ctx.notify`.                                                                                                                                 |
 | `sessions`        | `ctx.sessions`: the app's own conversations and the ones it started elsewhere.                                                                |
 | `sessions.create` | Conversations in other apps with an agent, under a grant the person can narrow per app; `ctx.projects` and `ctx.models.for(app)` for it.      |
-| `catalogue`       | `ctx.capabilities`: search and call what other apps offer; naming `tool_call` implies it.                                                     |
+| `catalogue`       | `ctx.capabilities`: search and call what other apps offer. An agent's `tool_search` and `tool_call` need no entry.                            |
 | `readers`         | `ctx.readers`: read file formats for every app's `read` tool.                                                                                 |
 | `surface`         | `ctx.surface`: drive a browser tab in the conversation's window from a tool body; see [Surface commands](/docs/developers/reference/surface). |
 
@@ -26,7 +26,7 @@ List a namespace in `uses` before you call its part of `ctx`; a namespace you do
 
 ## Declare hosts
 
-`environment.network` lists the hosts the backend talks to. The backend reaches them through `ctx.net`, the platform relays the requests, the Marketplace scan checks your code against the list, and a program the backend runs in the sandbox reaches only them, from a tool body declared `outbound`. A backend with no `network` reaches nothing.
+`environment.network` lists the hosts the backend talks to. The backend reaches them through `ctx.net`, the platform relays the requests, and the Marketplace scan checks your code against the list. A program the backend runs reaches the hosts in `environment.network`, except from a tool body that is not declared `outbound`. It also reaches a host already allowed for the commands of its conversation. A backend with no `network` reaches nothing.
 
 ## Ask for a folder
 
@@ -35,10 +35,17 @@ An agent works in its [roots](/docs/developers/apps/roots). A backend that needs
 ```javascript
 const mount = await ctx.roots.request('The documents to answer questions from', 'folder');
 if (mount === null) return;
-const listing = await ctx.fs.list({ root: mount.handle, path: '' });
+await ctx.store.set('documents', mount.handle);
 ```
 
-This needs `roots` in `uses`. The person sees a card asking for a folder and picks one; the pick becomes a grant, the grant a mount, and the call answers the mount; the backend restarts with it once its calls in flight have ended. The mount is read-write when you ask from inside a tool body declared `mutating`, and read-only otherwise. Handle `null` as a refusal: the person said no, closed the card, or no window was open to ask. Do not substitute another folder.
+This needs `roots` in `uses`. The person sees a card asking for a folder and picks one; the pick becomes a grant, the grant a mount, and the call answers the mount. The backend restarts with it once its calls in flight have ended, so the call that asked cannot use it yet. Use it from the next call on:
+
+```javascript
+const root = await ctx.store.get('documents');
+const listing = await ctx.fs.list({ root, path: '' });
+```
+
+The mount is read-write when you ask from inside a tool body declared `mutating`, and read-only otherwise. Handle `null` as a refusal: the person said no or closed the card, or the card went unanswered for 10 minutes. A card raised inside a call while no window is open waits, with no limit, until a window opens and the person answers. Do not substitute another folder.
 
 ## The permission levels {#levels}
 
@@ -53,7 +60,7 @@ A call runs at the level of the conversation's app. In a turn, that is the app w
 
 Below Bypass all permissions, a write into Hearthscale's own data folder, and a read of a folder that holds credentials or a browser profile, are refused at every level, in words and with no card.
 
-An app with no agent has no level. Its backend and its pages run what the facts of its enable card and the person's grants cover, and anything else is refused in words.
+An app with no agent has no level of its own. Its backend and its pages run what the facts of its enable card and the person's grants cover, and anything else is refused in words. One case follows the global level: when the sandbox stops a program its backend runs outside another app's call, Supervised asks with a card, and the other levels refuse the program.
 
 :::figure{caption="A tool call under Supervised. The card names the app, the tool and the app that offers it; More holds the lasting answer."}
 ![A permission card in an Ash conversation: Let Ash use Send mail?, Ash wants to use Send mail from Scratch Post, with More, Not now and Allow once.](/docs/images/dev-connector-card.jpg)

@@ -1,9 +1,10 @@
 # @hearthscale/contract — the shared contracts
 
-The shapes every program implements against and nothing else: the inference
-contract between `hearthd` (Rust) and its requesters, the session API's wire
-vocabulary between the platform and every surface, the app manifest, the app
-channel, the realm bridge and the Marketplace's entries.
+The shapes every program implements against, and the rules both sides of a
+shape must apply alike: the inference contract between `hearthd` (Rust) and
+its requesters, the session API's wire vocabulary between the platform and
+every surface, the app manifest, the app channel, the realm bridge and the
+Marketplace's entries.
 
 - **Generation** (`src/generation.ts`) — the OpenAI-compatible half of the
   inference contract: the `/v1/audio/speech` body, whose fields go beyond the
@@ -42,6 +43,14 @@ channel, the realm bridge and the Marketplace's entries.
   with.
 - **Market** (`src/market.ts`) — the Marketplace's entries, the archive caps
   and the theme lint.
+- **File kinds** (`src/file-kinds.ts`) — the kinds of file named by
+  extension, one table for the client and the daemon: the media type a file
+  is served and uploaded under, and whether a copy may open in the system's
+  own app. It is also the package's second entry,
+  `@hearthscale/contract/file-kinds`.
+- **Compaction** (`src/compaction.ts`) — the model's view of a branch under
+  compaction, one rule for the daemon that builds it and the transcript
+  that marks it.
 
 One protocol, two transports: loopback HTTP on one machine, the identical
 protocol over an iroh stream between paired devices. Requesters must not know
@@ -61,3 +70,9 @@ Rules:
   spec and the render jobs are mirrored where the Server uses them, in
   `load.rs`, `model_settings.rs`, `music.rs`, `plans.rs`, `state.rs` and
   `render.rs`. Change both sides in the same commit.
+- Code the desktop's realm or view-host preload bundles imports values only
+  from `@hearthscale/contract/file-kinds`, never from the package root.
+  Those preloads run under the Chromium sandbox and load nothing but
+  `electron`; a value from the root pulls Ajv into a shared chunk they
+  cannot load, and every app page loses its bridge. Types from the root
+  are erased and cost nothing.

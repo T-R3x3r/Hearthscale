@@ -1,15 +1,15 @@
 /**
  * The file routes, version control and assets. `/fs/list`, `/fs/read` and
  * `/fs/raw` for an app's window, with the deny-read refusal and Bypass all
- * permissions; `/fs/find` for a composer target, best match first, under
- * a limit; `/vcs/repo`, `/vcs/refs` and `/vcs/diff` against real git
+ * permissions; `/fs/find` for a composer target, best match first, under a
+ * limit; `/vcs/repo`, `/vcs/refs` and `/vcs/diff` against real git
  * repositories made here, read with no card wherever they are and the
  * deny-read set only at Bypass all permissions, one file whole as each
- * scope's new side holds it, and a folder that is no repository; and assets: an upload into a
- * session kept by its hash, its bytes and ranges, a picture reaching a
- * model with and without vision, a text attachment read by the agent, a
- * describe, the refusals for another session's asset, a realm's reach,
- * and assets going with their sessions.
+ * scope's new side holds it, and a folder that is no repository; and
+ * assets: an upload into a session kept by its hash, its bytes and ranges,
+ * a picture reaching a model with and without vision, a text attachment
+ * read by the agent, a describe, the refusals for another session's asset,
+ * a realm's reach, and assets going with their sessions.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';

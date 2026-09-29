@@ -27,13 +27,15 @@ return [{ kind: 'text', text: String(text.result) }];
 
 | Command      | Arguments         | Answer                                                                                                                                                                                                                                 |
 | ------------ | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `navigate`   | `{ url }`         | Loads the address in the session's tab. A session with no tab gets one that stays hidden until `show`; a tab already shown comes to the front of the window's panel.                                                                   |
+| `navigate`   | `{ url }`         | Loads the address in the session's tab. When the agent has no tab yet, it opens one that stays hidden until `show`, also while the person has a browser tab open; a tab already shown comes to the front of the window's panel.        |
 | `evaluate`   | `{ js, settle? }` | Runs the script in the page and answers its value as `result`, capped. With `settle`, the command waits after the script for the page to settle, for a script that may navigate; `result` still comes from the page the script ran in. |
 | `screenshot` | none              | A picture of the tab, as the asset id in `asset`.                                                                                                                                                                                      |
 | `show`       | none              | Brings the tab into the window's right panel for the person.                                                                                                                                                                           |
 | `close`      | none              | Closes the session's tab, and answers an empty object.                                                                                                                                                                                 |
 
 Every other answer carries `url` and `title`: the page's address and title after the command.
+
+Before the agent's first `navigate`, `evaluate`, `screenshot` and `show` take the browser tab the person has open in the conversation's panel, which becomes the agent's tab; with none open, they fail.
 
 ## Consent
 

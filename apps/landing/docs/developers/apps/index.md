@@ -35,7 +35,7 @@ An update that asks for more puts the app in **needs review** and stops it until
 - what each agent needs of a model, the roots it names and the core tools it names
 - each model kind the app runs itself, and whether it is required
 - each tool's name, with its `mutating` and `outbound`
-- each tool, view and skill folder offered to other apps
+- each tool, view and skill folder offered to other apps, and the files of the offered skills, so an edit to an offered skill needs review
 - each `recommends` entry, each format extension and each ask kind
 
 An app whose environment cannot enforce what the manifest relies on is **unavailable** with the reason. An app that crashes three times in five minutes is **quarantined** until the person restarts it.

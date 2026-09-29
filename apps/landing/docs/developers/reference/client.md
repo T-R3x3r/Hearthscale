@@ -20,7 +20,7 @@ const registered = await register(url, bootstrapToken, { commands: false });
 const client = connect({ url, token: registered.token });
 ```
 
-`register` proves the daemon holds the same bootstrap token before it sends anything, and answers the attachment's token. `commands: true` offers the attachment as an executor for surface commands, which a window with a browser does and a script does not. `client.detach(registered.surface.id)` ends the attachment; an attachment with no open event stream is dropped after a while.
+`register` proves the daemon holds the same bootstrap token before it sends anything, and answers the attachment's token. `commands: true` offers the attachment as an executor for surface commands, which a window with a browser does and a script does not. `client.detach(registered.surface.id)` ends the attachment; an attachment with no open event stream is dropped 10 seconds after it registers or after its last stream closes, and its token then answers `unauthorized`.
 
 `apps/landing/scripts/seed-demo.ts` in the checkout is a complete example: it attaches, archives the sessions of an app, and runs new conversations to their end.
 
@@ -45,7 +45,7 @@ Every method answers the route's JSON or throws a `ClientError` with the daemon'
 
 ## Start a conversation, call a tool
 
-`client.sessions.create({ app, agent, project, title, message })` starts a conversation of an app, on one of its [named agents](/docs/developers/apps/agent#named-agents) when `agent` names one, and runs the first turn when `message` is given. The agent's budget from the manifest applies.
+`client.sessions.create({ app, agent, project, title, message })` starts a conversation of an app, on one of its [named agents](/docs/developers/apps/agent#named-agents) when `agent` names one, and runs the first turn when `message` is given, as `{ parts: [{ kind: 'text', text }] }`. The agent's budget from the manifest applies.
 
 `client.capabilities.call(app, name, input)` runs a tool from the bus outside any conversation, with `app` as the caller and at that app's permission level: `name` is the tool as that app's agent finds it, such as `lookup_find_word`, and the answer is the tool's content and structured result.
 

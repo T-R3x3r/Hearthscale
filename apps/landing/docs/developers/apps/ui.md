@@ -71,7 +71,7 @@ A page that draws a composer of its own tells the shell where it is with `client
 
 While a card waits on your composer, `client.asks.docked(listener)` tells you what it is, at once and on every change: `question` when the agent asked the person something, `request` for any other card, such as a permission request, and `null` when nothing waits. A request is answered only with the buttons on its card, so hide or disable your composer while one waits. A question also takes the person's own words: send what they type with `client.asks.answer(text)` in place of a new message, as the standard chat does.
 
-The chat and the sidebar show the same conversation. A conversation the person picks in the sidebar opens in every chat your page has mounted, and the conversation your chat opens, by `open` or by its first message, is selected in the sidebar and named in the window's header. `onSession` hears each change either way. A conversation of another app is never selected from your page.
+The chat and the sidebar show the same conversation. A conversation the person picks in the sidebar opens in every chat your page has mounted, and the conversation your chat opens, by `open` or by its first message, is selected in the sidebar and named in the window's header. `onSession` hears each change either way. The chat never selects a conversation of another app; `client.open({ session })` opens any conversation by its id, and the window turns to that conversation's app.
 
 The chat stays usable down to 360 pixels wide. When the panel beside it narrows your page, switch your own layout with a width media query in `ui.css`, for example by moving a side column under the chat.
 
@@ -120,9 +120,9 @@ module.exports = {
 
 The realm is locked down:
 
-- Scripts come only from your `ui.js`. There is no `eval` and no remote script.
+- Scripts load only from the daemon, such as your `ui.js`. There is no `eval`, no inline script and no remote script.
 - The page connects to nothing but the daemon; a request to a service goes through the backend and its `environment.network`.
-- Images and fonts come from the daemon, `data:` or `blob:` addresses.
+- Images come from the daemon, `data:` or `blob:` addresses, and fonts from the daemon or `data:` addresses.
 - Hearthscale serves only `ui.js`, `ui.css`, `icon.svg`, `icon.png` and files under `assets/`, at `/apps/<id>/ui/<file>`. Bundle everything else into `ui.js`. Another app's icon loads from the same address, with the file name `ctx.apps.list()` answers.
 - Links open in the person's browser through `client.open({ url })`, from a click, and a conversation through `client.open({ session })`.
 

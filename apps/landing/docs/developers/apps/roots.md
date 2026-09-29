@@ -49,7 +49,7 @@ A backend that needs a folder of the person's asks for one:
 const mount = await ctx.roots.request('The photos to sort', 'folder');
 ```
 
-The person sees a card with **Choose a folder**, or **Choose a file** when you pass `'file'`, picks one, and the pick becomes a grant, the grant a mount. Asked from a tool body, the card docks on the conversation the call runs in, and the call's time stands still until the person answers. You get a read-write mount when you ask from inside a tool body declared `mutating`, and a read-only mount otherwise. A file's mount holds that one file: name it with `path: ''` or its file name. The call answers the new mount. Your backend restarts with it once its calls in flight have ended, so use the mount from the next call on. `null` means the person refused or no window was open.
+The person sees a card with **Choose a folder**, or **Choose a file** when you pass `'file'`, picks one, and the pick becomes a grant, the grant a mount. Asked from a tool body, the card docks on the conversation the call runs in, and the call's time stands still until the person answers. You get a read-write mount when you ask from inside a tool body declared `mutating`, and a read-only mount otherwise. A file's mount holds that one file: name it with `path: ''` or its file name. The call answers the new mount. Your backend restarts with it once its calls in flight have ended, so use the mount from the next call on. `null` means the person refused or closed the card, or the card went unanswered for 10 minutes; a card raised inside a call while no window is open waits until a window opens and the person answers.
 
 ## Ask from the page {#page}
 
@@ -61,7 +61,7 @@ button.onclick = async () => {
 };
 ```
 
-The system's picker opens with your purpose as its title and the access on its button, such as **Let Photo Sorter read and change**. It opens only from the person's own click: a call outside one is refused. The pick becomes a grant and a mount, with the `mode` you asked for, `read` or `read-write`. The app needs `roots` in `uses`. As with a backend's request, the backend restarts with the new mount once its calls in flight have ended, and `null` means the person closed the picker.
+The system's picker opens with your purpose as its title and the access on its button, such as **Let Photo Sorter read and change**. It opens only right after the person's own click or key press in your page: any other call is refused. The pick becomes a grant and a mount, with the `mode` you asked for, `read` or `read-write`. The app needs `roots` in `uses`. As with a backend's request, the backend restarts with the new mount once its calls in flight have ended, and `null` means the person closed the picker.
 
 ## What the person sees
 

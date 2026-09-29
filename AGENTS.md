@@ -208,6 +208,9 @@ CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-srtwin-target" cargo build --release
 On Windows the fence needs the sandbox helper: build it before
 `pnpm --filter hearthp build`, which copies it beside the bundle.
 
+The integration tests run from their own folder, against those builds: see
+`integration-tests/README.md`.
+
 The daemon runs inside the Server shell, so a daemon change needs a release
 build of `hearthscale-server` copied into `apps/desktop/resources/inference`
 before the dev desktop shows it (`tools/release/stage-resources.mjs`).
