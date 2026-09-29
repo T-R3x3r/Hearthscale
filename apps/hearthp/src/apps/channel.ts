@@ -497,9 +497,6 @@ export function channelHandlers(deps: ChannelDeps) {
         const wallMs = Math.min(RUN_WALL_MAX_MS, Math.max(1_000, p.wall ?? RUN_WALL_MS));
         const id = `r${nextRun++}`;
         const controller = new AbortController();
-        // A stop of the call that started the program stops the program.
-        const stop = () => controller.abort();
-        call?.signal.addEventListener('abort', stop, { once: true });
         const onOutput = (output: string) =>
           emit({ name: 'exec.output', data: { run: id, output } });
         const scope = call?.context.authoritySession
@@ -511,7 +508,8 @@ export function channelHandlers(deps: ChannelDeps) {
             argv: p.argv,
             cwd,
             wallMs,
-            signal: controller.signal,
+            // A stop of the call that started the program stops the program.
+            signal: call ? AbortSignal.any([controller.signal, call.signal]) : controller.signal,
             onOutput,
             allowed: {
               ...approved,
@@ -542,7 +540,7 @@ export function channelHandlers(deps: ChannelDeps) {
           return { exitCode: outcome.code ?? -1, output: `${outcome.output}\n\n${note}`.trim() };
         })();
         runs.set(id, { done, controller });
-        void done.catch(() => {}).finally(() => call?.signal.removeEventListener('abort', stop));
+        void done.catch(() => {});
         return { run: id };
       },
 
