@@ -104,7 +104,8 @@ function str(value: unknown, name: string): string {
   return value;
 }
 
-/** Whether an app, or one of its own sessions, holds an asset. */
+/** Whether an app, or one of its own sessions, holds an asset: a helper's
+ *  and an archived one's count. */
 export function appHolds(
   assets: AssetStore,
   store: SessionStore,
@@ -112,8 +113,11 @@ export function appHolds(
   id: string,
 ): boolean {
   return (
-    assets.held(id, { kind: 'app', id: app }) ||
-    store.list({ app }).some((s) => assets.held(id, { kind: 'session', id: s.id }))
+    assets
+      .get(id)
+      ?.references.some((r) =>
+        r.owner.kind === 'app' ? r.owner.id === app : store.summary(r.owner.id)?.app === app,
+      ) ?? false
   );
 }
 
