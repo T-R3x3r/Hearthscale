@@ -176,10 +176,14 @@ export interface AppContext {
   oauth?: {
     /** True once a token for the issuer covers the scopes: at once when
      *  one is held, else after the person's sign-in card and the grant;
-     *  false when the person turned it down or it failed. */
+     *  false when the person or the service said no. Rejects with the
+     *  reason when the request, the manifest's `network` or the service
+     *  does not allow a sign-in. A sign-in replaces the scopes held, so
+     *  each call names every scope the app needs. */
     login(request: OAuthLogin): Promise<boolean>;
     /** The access token, refreshed when it is past half its lifetime;
-     *  null when the app must sign in again. */
+     *  null when the app must sign in again. A token the service revoked
+     *  early still comes back: after a 401, `logout` and `login` again. */
     token(issuer: string): Promise<string | null>;
     logout(issuer: string): Promise<void>;
   };

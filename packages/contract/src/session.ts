@@ -220,7 +220,8 @@ export interface AskFacts {
    *  card, or the sign-in's issuer and loopback port, or the device
    *  code the person types at the verification address. An app's
    *  sign-in card carries the issuer, the scopes, and the code or the
-   *  sign-in a window starts. */
+   *  sign-in a window starts with the authorization endpoint its browser
+   *  opens. */
   connector?: string;
   tools?: { name: string; description: string }[];
   issuer?: string;
@@ -229,6 +230,7 @@ export interface AskFacts {
   verificationUri?: string;
   scopes?: string[];
   login?: string;
+  authorizationEndpoint?: string;
 }
 
 export interface Ask {

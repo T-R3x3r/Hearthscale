@@ -3,9 +3,10 @@
  * the review of facts an update added, the quarantine and its Enable, the
  * facts the person agreed to, the model of each kind it runs, its
  * permission level and grants, the services it signed in to, the
- * connectors and plugins attached to it, its file readers, the conversations it may start in other apps, the
- * environment it runs in, what it offers to other apps, its archived and
- * stored conversations, and the removal.
+ * connectors and plugins attached to it, its file readers, the
+ * conversations it may start in other apps, the environment it runs in,
+ * what it offers to other apps, its archived and stored conversations,
+ * and the removal.
  */
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type {
@@ -54,6 +55,7 @@ import {
   MODEL_KIND_WORDS,
   factLines,
   percentWords,
+  serviceOf,
   sizeWords,
   type ModelPickerKind,
   type StatusTone,
@@ -778,7 +780,7 @@ function SignInSection({
           <ListRow
             key={signIn.issuer}
             mark={<PersonGlyph size={14} />}
-            title={URL.parse(signIn.issuer)?.host ?? signIn.issuer}
+            title={serviceOf(signIn.issuer)}
             sub={`Since ${shortDate(signIn.since)}${signIn.scopes.length > 0 ? `, for ${listed(signIn.scopes)}` : ''}`}
             actions={
               <Button

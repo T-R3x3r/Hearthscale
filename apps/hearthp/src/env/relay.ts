@@ -13,7 +13,12 @@ import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { connect as netConnect, type Socket } from 'node:net';
 import { connect as tlsConnect, type TLSSocket } from 'node:tls';
-import type { ChannelEvent, FetchAnswer, FetchParams } from '@hearthscale/contract';
+import {
+  isLoopbackUrl,
+  type ChannelEvent,
+  type FetchAnswer,
+  type FetchParams,
+} from '@hearthscale/contract';
 import type { LocalLog } from '../boot/log.ts';
 import { allows, resolveAllowed } from './hosts.ts';
 
@@ -48,8 +53,15 @@ export class Relay {
   }
 
   /** One HTTP request, executed here with the resolved address pinned,
-   *  redirects followed with the same checks, the body whole. */
-  async fetch(app: string, allow: string[], params: FetchParams): Promise<FetchAnswer> {
+   *  redirects followed with the same checks, the body whole. With
+   *  `secure`, a redirect goes only to https or to http on this computer;
+   *  the signal ends the request. */
+  async fetch(
+    app: string,
+    allow: string[],
+    params: FetchParams,
+    rules: { secure?: boolean; signal?: AbortSignal } = {},
+  ): Promise<FetchAnswer> {
     let url: URL;
     try {
       url = new URL(params.url);
@@ -81,6 +93,7 @@ export class Relay {
             method,
             headers,
             servername: url.hostname,
+            ...(rules.signal && { signal: rules.signal }),
             lookup: (_host, options, callback) => {
               const opts = options as { all?: boolean };
               if (opts.all)
@@ -119,6 +132,9 @@ export class Relay {
       const location = answer.headers.location;
       if (location && [301, 302, 303, 307, 308].includes(answer.status) && hop < REDIRECTS_MAX) {
         url = new URL(location, url);
+        if (rules.secure && url.protocol !== 'https:' && !isLoopbackUrl(url.href)) {
+          throw new Error(`the redirect to ${url.href} is not https`);
+        }
         if (
           answer.status === 303 ||
           ((answer.status === 301 || answer.status === 302) && method === 'POST')

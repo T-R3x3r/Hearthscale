@@ -203,6 +203,7 @@ export function connectorRoutes(options: ConnectorRoutesOptions): Hono<{ Variabl
       code?: string;
       state?: string;
       iss?: string;
+      error?: string;
     };
     const connector = await refusing('invalid', () =>
       connectors.oauth.finishLogin(c.req.param('loginId'), body),

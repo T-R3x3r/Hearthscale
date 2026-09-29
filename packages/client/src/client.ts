@@ -200,7 +200,7 @@ export interface Client {
      *  fields; the daemon redeems them. */
     finishLogin(
       loginId: string,
-      callback: { code?: string; state?: string; iss?: string },
+      callback: { code?: string; state?: string; iss?: string; error?: string },
     ): Promise<void>;
   };
   capabilities: {

@@ -35,7 +35,7 @@ export { Modal, type ModalProps } from './Modal.js';
 export { SelectionDialog } from './SelectionDialog.js';
 
 /* The agent surface: the requests it puts in the person's way. */
-export { AskPanel, askTitle, type AskPanelProps } from './AskPanel.js';
+export { AskPanel, askTitle, serviceOf, type AskPanelProps } from './AskPanel.js';
 export { ThreadMark } from './ThreadMark.js';
 export {
   LevelMark,

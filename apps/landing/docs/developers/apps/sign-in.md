@@ -9,7 +9,7 @@ Your app can sign the person in to an online service of its own, such as their c
 
 Register your app with the service as a desktop, native or public client. Where the service asks for a redirect address, give `http://127.0.0.1/callback`: the browser comes back there, on a free port of the person's computer that changes each time, and services allow any port on a loopback address. Keep the client id; some services, such as Google, also give desktop clients a client secret that the token exchange needs.
 
-Then declare `oauth` in `uses`, and name every host the sign-in talks to in `environment.network`: the issuer, for its metadata, and the hosts of its authorization, token and device endpoints, next to the API you call afterwards.
+Then declare `oauth` in `uses`, and name every host the sign-in talks to in `environment.network`: the issuer, for its metadata, the hosts of its authorization, token and device endpoints, and its registration endpoint when you leave `clientId` out, next to the API you call afterwards.
 
 ```json
 {
@@ -38,9 +38,11 @@ const signedIn = await ctx.oauth.login({
 if (!signedIn) return 'You did not sign in to Google, so I cannot read your calendar.';
 ```
 
-When a token for the issuer is already held and covers the scopes, `login` answers `true` at once, with no card. Otherwise the person sees a card, **Sign in to accounts.google.com for your app?**, with the scopes you ask for. **Sign in** opens their browser at the service; when the browser comes back, Hearthscale redeems the code and `login` answers `true`. It answers `false` when the person turns the card down, when the service refuses, or when the browser has not come back ten minutes after **Sign in**. The card shows at every permission level, in the conversation when a turn called the tool, and over the window otherwise. While it waits, the call's time limit stands still.
+When a token for the issuer is already held and covers the scopes, `login` answers `true` at once, with no card. Otherwise the person sees a card, **Sign in to accounts.google.com for your app?**, that names the site their browser opens and the scopes you ask for. **Sign in** opens their browser there; when the browser comes back, Hearthscale redeems the code and `login` answers `true`. The card shows at every permission level, in the conversation when a turn called the tool, and over the window otherwise. While it waits, the call's time limit stands still.
 
-Only one sign-in to an issuer runs at a time: a second `login` for the same issuer waits for the first, then answers from the token it left.
+`login` answers `false` when the person or the service says no: the person turns the card down, the service refuses the sign-in, or the browser has not come back ten minutes after **Sign in**. It rejects with the reason when the sign-in cannot start: the request breaks a rule below, a host is not in your `network`, or the service does not answer or does not publish what the sign-in needs.
+
+Only one sign-in to an issuer runs at a time: a second `login` for the same issuer waits for the first, then answers `true` at once when the first one's token covers it, or shows its own card.
 
 ## Call the service
 
@@ -58,6 +60,8 @@ const events = JSON.parse(Buffer.from(answer.body, 'base64').toString('utf8'));
 
 `token(issuer)` answers the access token. Past half its lifetime, Hearthscale refreshes it first with the refresh token the service gave. It answers `null` when no token is held, or when the token expired and could not be refreshed; call `login` again then.
 
+A service can also revoke a token before it expires, for example when the person ends the grant on the service's own account page. Hearthscale cannot know this, so `token` still answers that token and `login` still answers `true` at once. When the service answers `401` to a token, call `ctx.oauth.logout(issuer)`, then `login` again.
+
 ## The fields
 
 | Field          | What it is                                                                                                                                                                                                                         |
@@ -65,13 +69,15 @@ const events = JSON.parse(Buffer.from(answer.body, 'base64').toString('utf8'));
 | `issuer`       | The service's authorization server: an https address with no query or fragment, exactly as its metadata names it. Hearthscale reads the endpoints from its RFC 8414 or OpenID metadata. The token is kept under this address.      |
 | `clientId`     | Your client's id at the service. Leave it out only when the service registers clients itself (RFC 7591); Hearthscale then registers one under your app's name.                                                                     |
 | `clientSecret` | For a service that wants one even from a desktop client. It ships inside your app, so it is not a secret from the person; services that give desktop clients a secret know this.                                                   |
-| `scopes`       | The scopes to ask for. A later `login` that asks for a scope the token was not asked with shows the card again.                                                                                                                    |
+| `scopes`       | The scopes to ask for. Hearthscale keeps the scopes the service says it granted, and a later `login` that asks for a scope the token does not have shows the card again.                                                           |
 | `resource`     | The resource the token is for (RFC 8707), when the service wants one.                                                                                                                                                              |
 | `endpoints`    | `{ authorization?, token, device? }` for a service that publishes no metadata.                                                                                                                                                     |
 | `grant`        | `"loopback"`, which is the default, opens the person's browser and comes back to their computer. `"device"` shows a code they enter at the service's address on any device, and suits a client the service registered for devices. |
 | `params`       | More fields for the authorization address, such as Google's `access_type: "offline"`, which gets a refresh token. The fields of the protocol itself cannot be set.                                                                 |
 
-Every endpoint must be https, or http on the person's own computer while you develop against a local server, and at a host your `network` lists.
+The issuer and every endpoint must be https, or http on the person's own computer while you develop against a local server, and every endpoint must be at a host your `network` lists. A request that breaks these rules rejects with the reason.
+
+A new sign-in replaces the scopes held for the issuer, so name every scope your app needs in each `login`, not only the one the current tool uses. Name each scope the way the service names it in its answer: when the service answers with another name for a scope you asked for, the next `login` shows the card again.
 
 ## A service without metadata
 
