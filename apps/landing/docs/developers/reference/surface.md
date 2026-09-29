@@ -49,4 +49,4 @@ While a turn runs, the pages it drives run at full speed, also out of sight. Bet
 
 A surface command runs inside the tool that sends it, so the tool's own consent covers it, at the level of the conversation's app: under **Supervised** the tool's card asks, **Auto** reviews a tool that changes something, and **Full access** runs it. Browsing a site is allowed at Auto and Full access. No card asks about the page's site: when a page needs the person, such as a sign-in, the tool hands the tab over with `show` and asks with `ctx.ask`.
 
-The tab belongs to the session: it closes with the conversation, and the person can take it over at any time by showing it. See [Browse with Ash](/docs/app/use/browser) for what the person sees.
+The tab belongs to the session, and its page ends when the conversation is archived or deleted. The person sees a hidden tab only after `show`, and once it is shown, they can take it over at any time. See [Browse with an agent](/docs/app/use/browser) for what the person sees.
