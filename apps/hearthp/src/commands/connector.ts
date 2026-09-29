@@ -1,12 +1,15 @@
 /**
  * `hearthscale connector login <id>`: the surface's half of a connector
  * sign-in on a computer with no window. This process owns the loopback
- * listener and opens the browser; the daemon owns discovery, the
+ * listener, answers the sign-in card in the terminal unless a window
+ * answers it first, and opens the browser; the daemon owns discovery, the
  * verifier and the redemption. A server that offers the device grant
  * prints the code to type instead, and the daemon finishes on its own.
  */
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
+import { createInterface } from 'node:readline/promises';
+import type { Client } from '@hearthscale/client';
 import { withDaemon } from './daemon.ts';
 
 const CALLBACK_WAIT_MS = 10 * 60_000;
@@ -26,6 +29,40 @@ function openInBrowser(url: string): void {
   child.unref();
 }
 
+/** Answers the connector's loopback sign-in card in the terminal, from
+ *  the events after `seq`; the signal ends the wait and a question still
+ *  open, once a window answered the card or the sign-in ended. */
+async function answerInTerminal(
+  client: Client,
+  id: string,
+  seq: number,
+  signal: AbortSignal,
+): Promise<void> {
+  try {
+    for await (const event of client.events(seq, signal)) {
+      if (event.type !== 'ask.changed') continue;
+      const ask = (await client.asks.list()).find(
+        (a) => a.kind === 'connector.login' && a.facts.connector === id && !a.facts.userCode,
+      );
+      if (!ask) continue;
+      const lines = createInterface({ input: process.stdin, output: process.stdout });
+      try {
+        const answer = await lines.question(`Sign in to ${id} at ${ask.facts.issuer}? [y/N] `, {
+          signal,
+        });
+        const allow = /^y(es)?$/i.test(answer.trim());
+        await client.asks.answer(ask.id, { allow, ...(allow && { option: 'yes' }) });
+      } finally {
+        lines.close();
+      }
+      return;
+    }
+  } catch {
+    // A window answered first, or the sign-in ended; the daemon's answer
+    // to the login says which.
+  }
+}
+
 export async function connectorLogin(dataRoot: string, id: string): Promise<void> {
   await withDaemon(dataRoot, async ({ client }) => {
     const listener = createServer();
@@ -35,7 +72,14 @@ export async function connectorLogin(dataRoot: string, id: string): Promise<void
       });
     });
     try {
-      const started = await client.connectors.login(id, `http://127.0.0.1:${port}/callback`);
+      const card = new AbortController();
+      const answering = answerInTerminal(client, id, (await client.hello()).seq, card.signal);
+      const started = await client.connectors
+        .login(id, `http://127.0.0.1:${port}/callback`)
+        .finally(() => {
+          card.abort();
+          return answering;
+        });
       if (started.kind === 'device') {
         console.log(`open ${started.verificationUri} and enter the code ${started.userCode}`);
         console.log('the daemon finishes the sign-in when the server confirms the code');

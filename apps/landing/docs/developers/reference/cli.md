@@ -14,7 +14,7 @@ description: Every command of the CLI, and what each one prints.
 | `hearthscale model role <kind> [card]`                       | Shows what a kind runs on and the cards of that kind, or sets its role.                                                                               |
 | `hearthscale level [app] [level] [--confirm]`                | Shows the permission levels, or one app's, or sets one. See [level](#level).                                                                          |
 | `hearthscale account [link\|unlink\|cancel]`                 | Shows, links or unlinks the Hearthscale account of this computer; `cancel` stops a link that waits for approval.                                      |
-| `hearthscale connector login <id>`                           | Signs a connector in from a computer with no desktop window.                                                                                          |
+| `hearthscale connector login <id>`                           | Signs a connector in from a computer with no desktop window. See [connector login](#connector-login).                                                 |
 | `hearthscale chat <text>`                                    | One completion on the chat model this computer runs, streamed to the terminal.                                                                        |
 | `hearthscale dev [folder]`                                   | Links an app folder into the daemon and relinks it on every save.                                                                                     |
 | `hearthscale logs [app]`                                     | Follows the daemon's log, or only one app's lines. **Alone.**                                                                                         |
@@ -37,6 +37,16 @@ hello-hearthscale: enabled
 ```
 
 It builds the folder into your temp directory, asks once, and links the build. The first link of a path raises a card in the desktop window as well; whichever answers first counts. It needs a daemon started with `--dev`, which the development desktop starts. See [Develop and debug](/docs/developers/start/workflow).
+
+## connector login
+
+```text
+Sign in to scratch-vault at https://auth.example.com? [y/N] y
+sign in at https://auth.example.com/authorize?response_type=code&client_id=…
+scratch-vault is signed in
+```
+
+It asks in the terminal what the sign-in card asks; an open desktop window shows the card as well, and whichever answers first counts. It then opens your browser at the sign-in page and waits ten minutes for the browser to come back to this computer. A server that gives a code instead prints the address and the code, and the daemon finishes the sign-in once you have entered the code there.
 
 ## pack
 
