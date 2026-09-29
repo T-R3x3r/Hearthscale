@@ -43,8 +43,8 @@ Keep `backend.js` as it was. The offered tool reaches other apps as `greeting-to
 
 In the plugin folder, run `hearthscale dev .` and answer the card. The plugin is enabled at once. It does not appear in the sidebar: find it under **Settings → Plugins**, where its page lists what it offers and the apps it is attached to.
 
-:::figure{caption="A plugin's settings page: what it offers to other apps."}
-![Settings, Apps, Greeting tools: enabled, offering the tool greet to other apps.](/docs/images/dev-plugin-connector.jpg)
+:::figure{caption="A plugin's settings page: what it offers to other apps, and the apps it is attached to."}
+![Settings, Plugins, Greeting tools: enabled, linked from a development build, agreed to offer its tool Greet to other apps, and attached to Ash and Hello Hearthscale.](/docs/images/dev-plugin-connector.jpg)
 :::
 
 ## Call it from an app

@@ -24,7 +24,7 @@ Saving any file in the folder, also one under `node_modules` or `.git`, rebuilds
 A linked app is enabled at once and never quarantined for crashing. The link outlives a restart of a daemon started with `--dev`, which links it again at boot.
 
 :::figure{caption="Settings → Apps lists a linked app like any other, with its state and what it was agreed to."}
-![The settings page of Hello Hearthscale: its model requirement, Information with State Enabled, and the environment it runs in.](/docs/images/dev-app-settings.jpg)
+![The settings page of Hello Hearthscale: its chat model, Information with State Enabled, the build it is linked from and what it was agreed to, and its permission level.](/docs/images/dev-app-settings.jpg)
 :::
 
 ## Where problems show

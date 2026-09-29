@@ -25,7 +25,7 @@ The file names are fixed; no manifest field points at an entry file. Both halves
 A new folder in the platform's `apps` folder is **found**: it is listed but nothing runs. Its settings page shows everything the app would be allowed to do, and enabling it records those facts. An app installed from the Marketplace is enabled at install, because the store showed the same list first.
 
 :::figure{caption="The enable card lists what the manifest asks for, in plain words, before any code runs."}
-![The settings page of an app that is not enabled, with the facts it would be allowed and an Enable button.](/docs/images/dev-enable-card.jpg)
+![The settings page of Weather desk, not enabled: what it would be allowed, such as talking to api.open-meteo.com, an Enable Weather desk button, and the environment it would run in.](/docs/images/dev-enable-card.jpg)
 :::
 
 An update that asks for more puts the app in **needs review** and stops it until the person accepts the additions. An update that asks for the same or less applies at once. Titles and descriptions are not part of the consent; these are the **consent facts**:

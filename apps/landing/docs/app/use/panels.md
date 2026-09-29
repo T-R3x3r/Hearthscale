@@ -50,7 +50,7 @@ Press **Ctrl+P** or choose **Files** in the launcher. A new Files tab starts in 
 A preview only shows the file: nothing in it runs, and nothing leaves your computer. Unless the app is at Bypass all permissions, Hearthscale does not open a file inside a folder that holds credentials or a browser profile; the preview says why.
 
 :::figure{caption="The Files panel: the folder's contents on the right, a formatted Markdown preview on the left, and Add to chat and Open in at the top."}
-![The Files panel beside a conversation, with a folder's files on the right, a Markdown file shown formatted on the left, the path at the top, and the Add to chat and Open in buttons.](/docs/images/files-preview.jpg)
+![The Files panel beside a conversation about a garden plan, with the folder's files on the right, garden-plan.md shown formatted on the left, and the path at the top with the Add to chat and Open in buttons.](/docs/images/files-preview.jpg)
 :::
 
 ## Browser {#browser}
