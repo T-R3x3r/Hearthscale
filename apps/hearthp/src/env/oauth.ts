@@ -1,13 +1,17 @@
 /**
  * The OAuth steps the connector relay and the apps' sign-ins share: PKCE,
- * the authorization address, an issuer's RFC 8414 or OIDC metadata, RFC
- * 7591 registration of a public client, and the token endpoint's grants.
- * Every request goes through the caller's own fetch, which holds that
- * caller's address rules.
+ * the authorization address, the loopback redirect and the callback's
+ * checks, an issuer's RFC 8414 or OIDC metadata, RFC 7591 registration of
+ * a public client, the token endpoint's grants, and the kept grants with
+ * their refresh. Every request goes through the caller's own fetch, which
+ * holds that caller's address rules.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
+import type { KeychainStore } from '../boot/secrets.ts';
 
+/** How long a loopback sign-in waits for the browser to come back. */
+export const LOGIN_TTL_MS = 10 * 60_000;
 /** How often the device grant is polled when the server names no interval. */
 const DEVICE_POLL_MS = 5_000;
 const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
@@ -28,7 +32,7 @@ export interface Grant {
 }
 
 /** An issuer's metadata document, as published. */
-export interface IssuerMetadata {
+interface IssuerMetadata {
   issuer?: string;
   authorization_endpoint?: string;
   token_endpoint?: string;
@@ -87,6 +91,35 @@ export function authorizationUrl(
   if (request.resource) url.searchParams.set('resource', request.resource);
   if (request.scope) url.searchParams.set('scope', request.scope);
   return url.toString();
+}
+
+/** The redirect address of a loopback grant: plain http on this
+ *  computer's own address. */
+export function loopbackRedirect(redirectUri: string): URL {
+  const redirect = URL.parse(redirectUri);
+  if (
+    !redirect ||
+    redirect.protocol !== 'http:' ||
+    (redirect.hostname !== '127.0.0.1' && redirect.hostname !== 'localhost')
+  ) {
+    throw new Error('the redirect must be http://127.0.0.1:<port> or http://localhost:<port>');
+  }
+  return redirect;
+}
+
+/** The code of what the browser brought back, once the service's error,
+ *  the state and the RFC 9207 issuer are checked. */
+export function callbackCode(
+  callback: { code?: string; state?: string; iss?: string; error?: string },
+  login: { state: string; issuer: string },
+): string {
+  if (callback.error) throw new Error(`${login.issuer} answered ${callback.error}`);
+  if (!callback.code) throw new Error('the sign-in page came back without a code');
+  if (callback.state !== login.state) throw new Error('the callback state did not match');
+  if (callback.iss && URL.parse(callback.iss)?.origin !== new URL(login.issuer).origin) {
+    throw new Error('the callback issuer did not match');
+  }
+  return callback.code;
 }
 
 /** A JSON document; a status outside 2xx is an error. */
@@ -170,15 +203,28 @@ export async function tokenRequest(
   if (!ok(res.status) || typeof answer.access_token !== 'string') {
     return { status: res.status, ...(error && { error }) };
   }
+  // Some servers send the lifetime as a string of digits.
+  const seconds =
+    typeof answer.expires_in === 'string' ? Number(answer.expires_in) : answer.expires_in;
   return {
     status: res.status,
     grant: {
       accessToken: answer.access_token,
       ...(typeof answer.refresh_token === 'string' && { refreshToken: answer.refresh_token }),
-      ...(typeof answer.expires_in === 'number' && { expiresInMs: answer.expires_in * 1000 }),
+      ...(typeof seconds === 'number' &&
+        Number.isFinite(seconds) &&
+        seconds > 0 && { expiresInMs: seconds * 1000 }),
       ...(typeof answer.scope === 'string' && { scope: answer.scope }),
     },
   };
+}
+
+/** The token endpoint's refusal in words. */
+export function refusedWords(answer: { status: number; error?: string }): string {
+  if (answer.error) return `the token endpoint answered ${answer.error}`;
+  return ok(answer.status)
+    ? 'the token endpoint returned no access token'
+    : `the token endpoint answered ${answer.status}`;
 }
 
 /** The device authorization grant's first step: a code for the person to
@@ -242,4 +288,124 @@ export async function pollDevice(
     }
   }
   return { ended: 'the device grant expired before the person approved it' };
+}
+
+/** A grant kept under one keychain account, with what its refresh needs. */
+export interface KeptGrant {
+  accessToken: string;
+  refreshToken?: string;
+  /** Epoch ms of the grant; `expiresInMs` absent when the server named no
+   *  lifetime. */
+  issuedAt: number;
+  expiresInMs?: number;
+  tokenEndpoint: string;
+  clientId: string;
+  clientSecret?: string;
+  resource?: string;
+}
+
+/** The token fields a fresh grant gives a kept one. */
+export function freshTokens(
+  grant: Grant,
+): Pick<KeptGrant, 'accessToken' | 'refreshToken' | 'issuedAt' | 'expiresInMs'> {
+  return {
+    accessToken: grant.accessToken,
+    ...(grant.refreshToken && { refreshToken: grant.refreshToken }),
+    issuedAt: Date.now(),
+    ...(grant.expiresInMs !== undefined && { expiresInMs: grant.expiresInMs }),
+  };
+}
+
+/**
+ * Grants kept in a keychain, one per account. A token past half its
+ * lifetime is refreshed by one request that every caller waits on, so a
+ * rotating refresh token is spent once. The answer is written only while
+ * the account still holds the refresh token the request spent, so a
+ * sign-out or a new sign-in during the request stands.
+ */
+export class KeptGrants<T extends KeptGrant> {
+  private readonly refreshing = new Map<string, Promise<T | null>>();
+
+  /** `renewed` sets what a refresh's grant changes beyond the tokens. */
+  constructor(
+    private readonly secrets: KeychainStore,
+    private readonly renewed: (next: T, grant: Grant) => T = (next) => next,
+  ) {}
+
+  get(account: string): T | null {
+    const raw = this.secrets.get(account);
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as T;
+    } catch {
+      return null;
+    }
+  }
+
+  keep(account: string, grant: T): void {
+    this.secrets.set(account, JSON.stringify(grant));
+  }
+
+  forget(account: string): void {
+    this.secrets.delete(account);
+  }
+
+  /** The access token, refreshed past half its lifetime; null when none
+   *  is held or it expired beyond a refresh. `note` takes the words of a
+   *  refresh that failed. */
+  async token(
+    account: string,
+    fetch: OAuthFetch,
+    note: (message: string) => Promise<void>,
+  ): Promise<string | null> {
+    let held = this.get(account);
+    if (
+      held?.refreshToken &&
+      held.expiresInMs !== undefined &&
+      Date.now() > held.issuedAt + held.expiresInMs / 2
+    ) {
+      held = await this.refresh(account, held, fetch, note);
+    }
+    if (!held) return null;
+    return held.expiresInMs !== undefined && Date.now() > held.issuedAt + held.expiresInMs
+      ? null
+      : held.accessToken;
+  }
+
+  /** What the account holds once the refresh settled. */
+  private refresh(
+    account: string,
+    held: T,
+    fetch: OAuthFetch,
+    note: (message: string) => Promise<void>,
+  ): Promise<T | null> {
+    const running = this.refreshing.get(account);
+    if (running) return running;
+    const refreshing = (async () => {
+      let words: string;
+      try {
+        const answer = await tokenRequest(fetch, held.tokenEndpoint, {
+          grant_type: 'refresh_token',
+          refresh_token: held.refreshToken,
+          client_id: held.clientId,
+          client_secret: held.clientSecret,
+          resource: held.resource,
+        });
+        if (answer.grant) {
+          const current = this.get(account);
+          if (!current || current.refreshToken !== held.refreshToken) return current;
+          const next = this.renewed({ ...current, ...freshTokens(answer.grant) }, answer.grant);
+          this.keep(account, next);
+          return next;
+        }
+        words = refusedWords(answer);
+      } catch (e) {
+        words = e instanceof Error ? e.message : String(e);
+      }
+      await note(`the refresh at ${held.tokenEndpoint} failed: ${words}`);
+      return this.get(account);
+    })().finally(() => this.refreshing.delete(account));
+    this.refreshing.set(account, refreshing);
+    return refreshing;
+  }
 }

@@ -55,7 +55,7 @@ import { reviewRuns } from '../consent/ladder.ts';
 import { connectorOwner, type Fence } from '../env/fence.ts';
 import type { Environment, EnvironmentProvider } from '../env/provider.ts';
 import { atomicWrite } from '../tools/write.ts';
-import { insufficientScope, OAuthRelay, tokenAccount } from './oauth.ts';
+import { insufficientScope, OAuthRelay } from './oauth.ts';
 
 const BACKOFF_MIN_MS = 1_000;
 const BACKOFF_MAX_MS = 60_000;
@@ -484,7 +484,7 @@ export class ConnectorSupervisor {
     await this.saveGrants();
     await this.saveRegistry();
     for (const ref of Object.values(r.config.envSecrets ?? {})) this.options.secrets.delete(ref);
-    this.options.secrets.delete(tokenAccount(id));
+    this.oauth.forget(id);
     await rm(this.folderOf(id), { recursive: true, force: true });
     this.options.fence.forget(connectorOwner(id));
     await this.options.removed(id);

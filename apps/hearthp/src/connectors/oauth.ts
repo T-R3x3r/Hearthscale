@@ -6,9 +6,10 @@
  * the initiating principal together; a card names the connector, the
  * issuer and the port before any address is issued. A server that
  * offers the device authorization grant takes it instead: the card shows
- * the code and the address, and the daemon polls for the token. Tokens
- * live in the platform keychain under `connector:<id>/oauth` and are
- * refreshed at half their lifetime whenever the daemon runs.
+ * the code and the address, and the daemon polls for the token until the
+ * connector signs out or is removed. Tokens live in the platform keychain
+ * under `connector:<id>/oauth` and are refreshed at half their lifetime
+ * whenever the daemon runs.
  */
 import { randomUUID } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
@@ -25,34 +26,31 @@ import type { LocalLog } from '../boot/log.ts';
 import type { Asks } from '../consent/asks.ts';
 import {
   authorizationUrl,
+  callbackCode,
   deviceCode,
+  freshTokens,
   getJson,
   issuerMetadata,
+  KeptGrants,
+  LOGIN_TTL_MS,
+  loopbackRedirect,
   pkce,
   pollDevice,
+  refusedWords,
   registerClient,
   tokenRequest,
   type DeviceCode,
   type Grant,
+  type KeptGrant,
   type OAuthFetch,
 } from '../env/oauth.ts';
 
-const LOGIN_TTL_MS = 10 * 60_000;
 const REFRESH_SWEEP_MS = 5 * 60_000;
 
-export function tokenAccount(connectorId: string): string {
-  return `connector:${connectorId}/oauth`;
-}
+const tokenAccount = (connectorId: string) => `connector:${connectorId}/oauth`;
 
-interface StoredTokens {
-  accessToken: string;
-  refreshToken?: string;
-  /** Epoch ms; `expiresInMs` absent when the server named no lifetime. */
-  issuedAt: number;
-  expiresInMs?: number;
+interface StoredTokens extends KeptGrant {
   issuer: string;
-  tokenEndpoint: string;
-  clientId: string;
   /** The RFC 8707 resource the token was minted for. */
   resource: string;
   /** The scope the authorization request carried; absent when it carried
@@ -89,34 +87,21 @@ interface OAuthRelayOptions {
 
 export class OAuthRelay {
   private readonly logins = new Map<string, OpenLogin>();
+  private readonly grants: KeptGrants<StoredTokens>;
+  /** The device grant each connector polls for, stopped by its sign-out
+   *  or its removal. */
+  private readonly polls = new Map<string, AbortController>();
 
-  constructor(private readonly options: OAuthRelayOptions) {}
+  constructor(private readonly options: OAuthRelayOptions) {
+    this.grants = new KeptGrants<StoredTokens>(options.secrets);
+  }
 
   /** The current access token, refreshed past half-life. `null` means no
    *  login has landed, or the refresh needs the person again. */
-  async accessToken(connectorId: string): Promise<string | null> {
-    const tokens = this.stored(connectorId);
-    if (!tokens) return null;
-    if (
-      tokens.refreshToken &&
-      tokens.expiresInMs !== undefined &&
-      Date.now() > tokens.issuedAt + tokens.expiresInMs / 2
-    ) {
-      const refreshed = await this.refresh(connectorId, tokens).catch(() => null);
-      if (refreshed) return refreshed.accessToken;
-      if (Date.now() > tokens.issuedAt + tokens.expiresInMs) return null;
-    }
-    return tokens.accessToken;
-  }
-
-  private stored(connectorId: string): StoredTokens | null {
-    const raw = this.options.secrets.get(tokenAccount(connectorId));
-    if (!raw) return null;
-    try {
-      return JSON.parse(raw) as StoredTokens;
-    } catch {
-      return null;
-    }
+  accessToken(connectorId: string): Promise<string | null> {
+    return this.grants.token(tokenAccount(connectorId), atTokenEndpoint, (message) =>
+      this.note(connectorId, message),
+    );
   }
 
   /** Drops a stored token that was issued for a scope other than the one
@@ -125,17 +110,20 @@ export class OAuthRelay {
    *  holds. */
   async dropTokenForOtherScope(connectorId: string, scope: string | undefined): Promise<void> {
     if (scope === undefined) return;
-    const tokens = this.stored(connectorId);
+    const tokens = this.grants.get(tokenAccount(connectorId));
     if (!tokens || tokens.scope === scope) return;
-    this.options.secrets.delete(tokenAccount(connectorId));
+    this.grants.forget(tokenAccount(connectorId));
     await this.note(
       connectorId,
       `the stored token was issued for the scope ${tokens.scope ?? '(none)'} and the connector carries ${scope}; the token was dropped`,
     );
   }
 
+  /** Stops the connector's device grant and forgets its tokens. */
   forget(connectorId: string): void {
-    this.options.secrets.delete(tokenAccount(connectorId));
+    this.polls.get(connectorId)?.abort();
+    this.polls.delete(connectorId);
+    this.grants.forget(tokenAccount(connectorId));
   }
 
   /** One sweep over the given connectors on an interval, so refreshes
@@ -145,31 +133,6 @@ export class OAuthRelay {
       for (const id of ids()) void this.accessToken(id);
     }, REFRESH_SWEEP_MS);
     timer.unref();
-  }
-
-  private async refresh(connectorId: string, tokens: StoredTokens): Promise<StoredTokens | null> {
-    const { grant } = await tokenRequest(
-      via(isLoopbackUrl(tokens.tokenEndpoint)),
-      tokens.tokenEndpoint,
-      {
-        grant_type: 'refresh_token',
-        refresh_token: tokens.refreshToken,
-        client_id: tokens.clientId,
-        resource: tokens.resource,
-      },
-    );
-    if (!grant) return null;
-    const refreshToken = grant.refreshToken ?? tokens.refreshToken;
-    const expiresInMs = grant.expiresInMs ?? tokens.expiresInMs;
-    const next: StoredTokens = {
-      ...tokens,
-      accessToken: grant.accessToken,
-      issuedAt: Date.now(),
-      ...(refreshToken !== undefined && { refreshToken }),
-      ...(expiresInMs !== undefined && { expiresInMs }),
-    };
-    this.options.secrets.set(tokenAccount(connectorId), JSON.stringify(next));
-    return next;
   }
 
   private note(connectorId: string, message: string): Promise<void> {
@@ -237,13 +200,7 @@ export class OAuthRelay {
       return this.startDevice(config, meta, clientId, scope, principal, allowLoopback);
     }
     if (!redirectUri) throw new Error('the loopback grant needs a redirect address');
-    const redirect = new URL(redirectUri);
-    if (
-      redirect.protocol !== 'http:' ||
-      (redirect.hostname !== '127.0.0.1' && redirect.hostname !== 'localhost')
-    ) {
-      throw new Error('the redirect must be http://127.0.0.1:<port> or http://localhost:<port>');
-    }
+    const redirect = loopbackRedirect(redirectUri);
     const answer = await this.options.asks.askOutside({
       kind: 'connector.login',
       principal,
@@ -298,6 +255,9 @@ export class OAuthRelay {
       resource: meta.resource,
       scope,
     });
+    this.polls.get(config.id)?.abort();
+    const poll = new AbortController();
+    this.polls.set(config.id, poll);
     // The card carries the code; the person approves it in a browser of
     // their own, and the poll below lands the token.
     void this.options.asks
@@ -312,9 +272,10 @@ export class OAuthRelay {
           verificationUri: code.verificationUri,
         },
         options: [{ id: 'yes', label: 'Done' }],
+        signal: poll.signal,
       })
       .catch(() => {});
-    void this.landDevice(config.id, meta, clientId, code, scope, principal);
+    void this.landDevice(config.id, meta, clientId, code, scope, principal, poll);
     return { kind: 'device', userCode: code.userCode, verificationUri: code.verificationUri };
   }
 
@@ -325,18 +286,22 @@ export class OAuthRelay {
     code: DeviceCode,
     scope: string | undefined,
     principal: PrincipalRef,
+    poll: AbortController,
   ): Promise<void> {
     const polled = await pollDevice(
-      via(isLoopbackUrl(meta.tokenEndpoint)),
+      atTokenEndpoint,
       meta.tokenEndpoint,
       code,
       { client_id: clientId, resource: meta.resource },
-      new AbortController().signal,
+      poll.signal,
     );
+    if (this.polls.get(connectorId) === poll) this.polls.delete(connectorId);
     if ('ended' in polled) {
       await this.note(connectorId, polled.ended);
       return;
     }
+    // A sign-out or a removal during the last request keeps no token.
+    if (poll.signal.aborted) return;
     this.keep(connectorId, polled.grant, {
       issuer: meta.issuer,
       tokenEndpoint: meta.tokenEndpoint,
@@ -354,51 +319,29 @@ export class OAuthRelay {
     grant: Grant,
     origin: Omit<StoredTokens, 'accessToken' | 'refreshToken' | 'issuedAt' | 'expiresInMs'>,
   ): void {
-    const tokens: StoredTokens = {
-      accessToken: grant.accessToken,
-      ...(grant.refreshToken && { refreshToken: grant.refreshToken }),
-      issuedAt: Date.now(),
-      ...(grant.expiresInMs !== undefined && { expiresInMs: grant.expiresInMs }),
-      ...origin,
-    };
-    this.options.secrets.set(tokenAccount(connectorId), JSON.stringify(tokens));
+    this.grants.keep(tokenAccount(connectorId), { ...freshTokens(grant), ...origin });
   }
 
   /** The surface posts back what the browser delivered; the daemon
    *  validates and redeems with the verifier that never left it. */
   async finishLogin(
     loginId: string,
-    callback: { code?: string; state?: string; iss?: string },
+    callback: { code?: string; state?: string; iss?: string; error?: string },
   ): Promise<string> {
     const login = this.logins.get(loginId);
     this.logins.delete(loginId);
     if (!login) throw new Error('no such login');
     clearTimeout(login.timer);
-    if (!callback.code || callback.state !== login.state) {
-      throw new Error('the callback state did not match');
-    }
-    if (callback.iss && new URL(callback.iss).origin !== new URL(login.issuer).origin) {
-      throw new Error('the callback issuer did not match');
-    }
-    const answer = await tokenRequest(
-      via(isLoopbackUrl(login.tokenEndpoint)),
-      login.tokenEndpoint,
-      {
-        grant_type: 'authorization_code',
-        code: callback.code,
-        redirect_uri: login.redirectUri,
-        client_id: login.clientId,
-        code_verifier: login.verifier,
-        resource: login.resource,
-      },
-    );
-    if (!answer.grant) {
-      throw new Error(
-        answer.status >= 200 && answer.status < 300
-          ? 'the token endpoint returned no access token'
-          : `the token endpoint answered ${answer.status}`,
-      );
-    }
+    const code = callbackCode(callback, login);
+    const answer = await tokenRequest(atTokenEndpoint, login.tokenEndpoint, {
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: login.redirectUri,
+      client_id: login.clientId,
+      code_verifier: login.verifier,
+      resource: login.resource,
+    });
+    if (!answer.grant) throw new Error(refusedWords(answer));
     this.keep(login.connector, answer.grant, {
       issuer: login.issuer,
       tokenEndpoint: login.tokenEndpoint,
@@ -516,6 +459,10 @@ function via(allowLoopback: boolean): OAuthFetch {
     return { status: res.status, body: await res.text() };
   };
 }
+
+/** The fetch for a token endpoint: the loopback reachable only when the
+ *  endpoint itself is there. */
+const atTokenEndpoint: OAuthFetch = (url, init) => via(isLoopbackUrl(url))(url, init);
 
 /** A fetch that resolves the host itself, refuses private and link-local
  *  ranges at every hop, dials the address it checked, and follows only
