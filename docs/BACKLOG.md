@@ -258,6 +258,12 @@ the rest.
   conversation or its app, in memory until a restart, and stays allowed when
   the level drops; an approval Full access made on its own could end with
   the level.
+- **A development build in a temp folder outside the user's profile.** With
+  `TEMP` at `C:\Temp`, `hearthscale dev` links its build there and the app's
+  host fails at activation with Node's "Access to this API has been
+  restricted" error; the same build under the user's own temp folder starts,
+  and plain Node under `--permission` loads the file from `C:\Temp`, so the
+  host's start or the fence refuses a path outside the profile.
 - **The Windows sandbox after an uninstall.** The client's uninstaller
   removes only its `PATH` entry and its start at sign-in; the `hs-sandbox`
   account and its group, the firewall filters, the write-denies on system
