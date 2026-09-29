@@ -59,7 +59,7 @@ Press **Ctrl+T** or choose **Browser** in the launcher for a new browser tab. Ty
 
 The address rests as the site's name. Point at it to edit the address, to see whether the connection is encrypted, or to open the page in your own browser. The buttons before it go back, forward and reload. The **⋮** menu holds **Find in page**, **Print…**, the zoom, **Open in your browser** and **New tab**.
 
-A browser tab keeps its page while you are elsewhere: switch to another conversation, open Settings or the Marketplace, and when you come back the page is where you left it, with what you typed and how far you scrolled. The page stays loaded until you close the tab, delete the conversation or quit Hearthscale; after a restart, the tab opens its address again. When an agent works in a browser tab, you see its page as it works.
+A browser tab keeps its page while you are elsewhere: switch to another conversation, open Settings or the Marketplace, and when you come back the page is where you left it, with what you typed and how far you scrolled. The page stays loaded until you close the tab, archive or delete the conversation, or quit Hearthscale; after a restart, or when you restore the conversation from the archive, the tab opens its address again. When an agent works in a browser tab, you see its page as it works.
 
 The browser tab shares its sign-ins with an agent's browsing, so a site you sign in to here is open to the agent too. See [Browse with an agent](/docs/app/use/browser).
 

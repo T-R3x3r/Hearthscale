@@ -109,7 +109,7 @@ window's first child, which stays mounted while the window lives. It holds
 a page for each browser tab of every conversation the window has shown or
 an agent has touched, and for each tab an agent opened hidden, which stays
 muted until `show` lists it; a page ends when its tab closes, its
-conversation is deleted, or the renderer goes.
+conversation is archived or deleted, or the renderer goes.
 The tab on screen lays its page over the slot it keeps in the panel
 (`PageHost.place`); every other page keeps its last box, unseen, as a
 background page. The layer lies above the panel and under the window's

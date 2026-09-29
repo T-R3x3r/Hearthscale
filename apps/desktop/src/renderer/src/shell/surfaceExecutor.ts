@@ -9,7 +9,7 @@
  * Only what needs the page is a command; every piece of page logic is a
  * script the app sends.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PlatformEvent, SurfaceCommand, SurfaceResult } from '@hearthscale/contract';
 import {
   newTabId,
@@ -60,11 +60,18 @@ interface ExecutorBridge {
 }
 
 /** Mounts the command loop for the window's lifetime. Answers the tabs
- *  the agent opened that no panel lists, whose pages the layer holds. */
-export function useSurfaceExecutor(bridge: ExecutorBridge): string[] {
+ *  the agent opened that no panel lists, whose pages the layer holds, and
+ *  the way to let a session's tab go when its conversation leaves the
+ *  window. */
+export function useSurfaceExecutor(bridge: ExecutorBridge): {
+  hiddenTabs: string[];
+  forget: (sessionId: string) => void;
+} {
   const [hiddenTabs, setHiddenTabs] = useState<string[]>([]);
   const bridgeRef = useRef(bridge);
   bridgeRef.current = bridge;
+  const forgetRef = useRef<(sessionId: string) => void>(() => {});
+  const forgetSession = useCallback((sessionId: string) => forgetRef.current(sessionId), []);
 
   useEffect(() => {
     const b = () => bridgeRef.current;
@@ -102,6 +109,7 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): string[] {
       awake.delete(sessionId);
       if (tab !== undefined && hidden.delete(tab)) publish();
     };
+    forgetRef.current = forget;
 
     const perform = async (cmd: SurfaceCommand): Promise<Omit<SurfaceResult, 'id'>> => {
       const { session: sessionId, op, args } = cmd;
@@ -243,5 +251,5 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): string[] {
     });
   }, []);
 
-  return hiddenTabs;
+  return { hiddenTabs, forget: forgetSession };
 }

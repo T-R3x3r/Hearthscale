@@ -39,9 +39,9 @@ Before the agent's first `navigate`, `evaluate`, `screenshot` and `show` take th
 
 ## One page per tab
 
-Each tab is one live page in the window. What the person types, clicks or scrolls in a shown tab is what your next command reads, and what your commands do in the page is what the person sees when they look, also while the conversation is not on screen. The page stays loaded until its tab closes, its conversation is deleted, or Hearthscale quits.
+Each tab is one live page in the window. What the person types, clicks or scrolls in a shown tab is what your next command reads, and what your commands do in the page is what the person sees when they look, also while the conversation is not on screen. The page stays loaded until its tab closes, its conversation is archived or deleted, or Hearthscale quits. A conversation restored from the archive opens the tabs of its panel at their addresses again.
 
-When the person closes the agent's tab, its page is gone. The next `navigate` opens a new hidden tab, and `evaluate`, `screenshot` and `show` take the person's open browser tab, as before the agent's first command.
+When the person closes the agent's tab or archives the conversation, the agent's page is gone. The next `navigate` opens a new hidden tab, and `evaluate`, `screenshot` and `show` take the person's open browser tab, as before the agent's first command.
 
 While a turn runs, the pages it drives run at full speed, also out of sight. Between turns, a page out of sight runs as a background page, with its timers slowed.
 
