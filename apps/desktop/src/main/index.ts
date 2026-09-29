@@ -544,13 +544,29 @@ async function start(): Promise<void> {
     loopbacks.get(redirectUri)?.close();
   });
 
+  /** A browser tab's page by its id: a guest of this window on the default
+   *  session, which only a browser tab is. */
+  const browserPage = (id: unknown): WebContents | null => {
+    const contents = webContents.fromId(Number(id));
+    return contents?.getType() === 'webview' &&
+      contents.hostWebContents === win.webContents &&
+      contents.session === session.defaultSession
+      ? contents
+      : null;
+  };
   // A driven tab's screenshot, captured by the process that owns the
   // guest; an unfocused or occluded webview still paints here.
-  ipcMain.handle('hs:browser-capture', async (_event, webContentsId: number) => {
-    const contents = webContents.fromId(Number(webContentsId));
+  ipcMain.handle('hs:browser-capture', async (event, id: unknown) => {
+    const contents = event.sender === win.webContents ? browserPage(id) : null;
     if (!contents) return null;
     const image = await contents.capturePage();
     return image.toPNG().toString('base64');
+  });
+  // A page an agent's turn drives runs at full speed and draws while out
+  // of sight, until the turn ends and it rests as a background page again.
+  ipcMain.handle('hs:browser-awake', (event, id: unknown, awake: unknown) => {
+    if (event.sender !== win.webContents) return;
+    browserPage(id)?.setBackgroundThrottling(awake !== true);
   });
 
   // The headless half of a driven tab: a hidden window per session on the

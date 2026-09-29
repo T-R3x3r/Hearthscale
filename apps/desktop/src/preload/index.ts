@@ -246,6 +246,10 @@ const bridge = {
    *  process so occlusion cannot blank it. */
   browserCapture: (webContentsId: number): Promise<string | null> =>
     ipcRenderer.invoke('hs:browser-capture', webContentsId),
+  /** Keeps a browser tab's page running at full speed and drawing while
+   *  out of sight, or lets it rest as a background page again. */
+  browserAwake: (webContentsId: number, awake: boolean): Promise<void> =>
+    ipcRenderer.invoke('hs:browser-awake', webContentsId, awake),
   /** The headless browser: navigate and run script in a hidden window on
    *  the persistent profile, for a tab the person has not asked to see.
    *  Answers the landed url, title and webContents id. */
