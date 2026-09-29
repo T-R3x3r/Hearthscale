@@ -243,7 +243,7 @@ const RULES: Rule[] = [
   },
   {
     cmd: 'yq',
-    denied: '-i --inplace --from-file',
+    denied: '-i --inplace --from-file -s --split-exp --split-exp-file',
     deniedText: /\b(?:env|strenv|envsubst|load\w*)\b|\beval\s*\(/,
     free: 1,
     yes: ['yq .services docker-compose.yml', "yq eval '.services' docker-compose.yml"],
@@ -256,6 +256,8 @@ const RULES: Rule[] = [
       `yq -n '"\${HOME}" | envsubst'`,
       `yq -n 'eval("e" + "nv(HOME)")'`,
       'yq --from-file filter.yq config.yml',
+      "yq -s '.name' docs.yml",
+      "yq --split-exp '.name' docs.yml",
     ],
   },
   // Searching under the working directory.
