@@ -170,10 +170,7 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
       return facts.userCode ? (
         <DeviceCode facts={facts} />
       ) : (
-        <>
-          Your browser opens {facts.issuer ?? 'the sign-in page'}; this card closes when you are
-          back.
-        </>
+        <>Your browser opens {serviceOf(facts.authorizationEndpoint)}.</>
       );
     case 'app.login':
       return (

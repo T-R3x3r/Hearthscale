@@ -4,7 +4,7 @@
  * identity, PKCE and the redemption, so the verifier never leaves it.
  * One single-use login binds the redirect, the state, the verifier and
  * the initiating principal together; a card names the connector, the
- * issuer and the port before any address is issued. A server that
+ * issuer and the sign-in page before any address is issued. A server that
  * offers the device authorization grant takes it instead: the card shows
  * the code and the address, and the daemon polls for the token until it
  * lands, the code expires, the person turns the card down, or the
@@ -211,7 +211,11 @@ export class OAuthRelay {
       kind: 'connector.login',
       principal,
       chain: [principal],
-      facts: { connector: config.id, issuer: meta.issuer },
+      facts: {
+        connector: config.id,
+        issuer: meta.issuer,
+        authorizationEndpoint: meta.authorizationEndpoint,
+      },
       options: [{ id: 'yes', label: 'Sign in' }],
     });
     if (!answer.allow) throw new Error('consent.refused');
