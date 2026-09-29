@@ -184,11 +184,11 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       join(dataRoot, 'sessions'),
       join(dataRoot, 'index.db'),
       join(dataRoot, 'seq'),
+      log,
     );
     started.push({ name: 'the session store', stop: () => store.close() });
     await store.init();
     const budgets = new Budgets(store);
-    store.reservedOf = (id) => budgets.reservedOf(id);
     const assets = new AssetStore(dataRoot);
     started.push({ name: 'the asset store', stop: () => assets.close() });
     await assets.init();
@@ -321,6 +321,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       grants,
       authority,
       bus,
+      log,
       windows: () => attachments.list().filter((a) => a.commands).length,
     });
     const logins = new AppLogins({ secrets: appSecrets, relay, asks, authority, log });

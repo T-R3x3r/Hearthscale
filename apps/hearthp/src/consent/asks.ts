@@ -28,6 +28,7 @@ import type {
 import type { AuthorityLog } from '../authority/log.ts';
 import type { GrantStore } from '../authority/grants.ts';
 import { Refusal } from '../authority/principals.ts';
+import type { LocalLog } from '../boot/log.ts';
 import type { EventBus } from '../session/bus.ts';
 import type { SessionStore } from '../session/store/store.ts';
 
@@ -61,6 +62,7 @@ export interface AsksOptions {
   grants: GrantStore;
   authority: AuthorityLog;
   bus: EventBus;
+  log: LocalLog;
   /** How many attachments can draw a card now. */
   windows(): number;
 }
@@ -243,40 +245,37 @@ export class Asks {
     // grant is written finds nothing.
     this.open.delete(id);
     if (held.timer) clearTimeout(held.timer);
-    let grant: Grant | undefined;
-    if (option?.grant) {
-      grant = {
-        principal: option.grant.principal,
-        right: option.grant.right,
-        subject: option.grant.subject,
-        label: option.label,
-        createdAt: new Date().toISOString(),
-        ...(option.grant.pin && { pin: option.grant.pin }),
-        // A session grant belongs to the tree: a child's card grants the
-        // root, so the siblings and the root itself are covered.
-        ...(option.grant.scope === 'session' &&
-          held.ask.authoritySession && { session: held.ask.authoritySession }),
-      };
-      try {
-        await this.mint(grant, by);
-      } catch (e) {
-        // A grant the store refuses leaves the ask open for another
-        // answer, unless its call stopped meanwhile.
-        this.open.set(id, held);
-        held.timer = this.expiry(held.ask);
-        this.options.bus.emit({ type: 'ask.changed' });
-        if (held.signal.aborted) void this.close(id, { ask: id, allow: false, outcome: 'closed' });
-        throw e;
+    const grant: Grant | undefined = option?.grant && {
+      principal: option.grant.principal,
+      right: option.grant.right,
+      subject: option.grant.subject,
+      label: option.label,
+      createdAt: new Date().toISOString(),
+      ...(option.grant.pin && { pin: option.grant.pin }),
+      // A session grant belongs to the tree: a child's card grants the
+      // root, so the siblings and the root itself are covered.
+      ...(option.grant.scope === 'session' &&
+        held.ask.authoritySession && { session: held.ask.authoritySession }),
+    };
+    try {
+      if (grant) await this.mint(grant, by);
+      if (!question) {
+        await this.options.authority.append(by, {
+          type: 'ask.answered',
+          ask: id,
+          kind: held.ask.kind,
+          option: option?.id ?? 'no',
+          allow: answer.allow,
+        });
       }
-    }
-    if (!question) {
-      await this.options.authority.append(by, {
-        type: 'ask.answered',
-        ask: id,
-        kind: held.ask.kind,
-        option: option?.id ?? 'no',
-        allow: answer.allow,
-      });
+    } catch (e) {
+      // A grant or an answer record the store refuses leaves the ask open
+      // for another answer, unless its call stopped meanwhile.
+      this.open.set(id, held);
+      held.timer = this.expiry(held.ask);
+      this.options.bus.emit({ type: 'ask.changed' });
+      if (held.signal.aborted) void this.close(id, { ask: id, allow: false, outcome: 'closed' });
+      throw e;
     }
     await this.finish(held, {
       ask: id,
@@ -314,12 +313,23 @@ export class Asks {
     }
   }
 
+  /** Closes an ask on its abort or its deadline. The caller resumes also
+   *  when the close cannot be recorded, and the local log keeps the
+   *  failure. */
   private async close(id: string, resolution: AskResolution): Promise<void> {
     const held = this.open.get(id);
     if (!held) return;
     this.open.delete(id);
     if (held.timer) clearTimeout(held.timer);
-    await this.finish(held, resolution);
+    try {
+      await this.finish(held, resolution);
+    } catch (e) {
+      await this.options.log.write(
+        'ask',
+        'error',
+        `${held.ask.session}: the close of a card was not recorded: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
   }
 
   private async finish(held: OpenAsk, resolution: AskResolution): Promise<void> {

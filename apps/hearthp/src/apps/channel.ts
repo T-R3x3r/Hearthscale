@@ -1004,19 +1004,21 @@ export function channelHandlers(deps: ChannelDeps) {
         }
         const summary = deps.store.summary(call.context.session);
         if (!summary) throw new Error(`no such session ${call.context.session}`);
-        const resolution = await deps.asks.ask({
-          session: summary.id,
-          authoritySession: summary.authoritySession,
-          turn: call.context.turn,
-          callId: call.callId,
-          kind: `app:${app}/${kind}`,
-          principal,
-          chain: [principal],
-          facts: { title: declared.title, text: str(p.text, 'text').slice(0, 1500) },
-          options: [{ id: 'done', label: 'Done' }],
-          origin: call.context.origin,
-          signal: call.signal,
-        });
+        const resolution = await call.deadline.hold(
+          deps.asks.ask({
+            session: summary.id,
+            authoritySession: summary.authoritySession,
+            turn: call.context.turn,
+            callId: call.callId,
+            kind: `app:${app}/${kind}`,
+            principal,
+            chain: [principal],
+            facts: { title: declared.title, text: str(p.text, 'text').slice(0, 1500) },
+            options: [{ id: 'done', label: 'Done' }],
+            origin: call.context.origin,
+            signal: call.signal,
+          }),
+        );
         return { allow: resolution.allow, ...(resolution.option && { option: resolution.option }) };
       },
 

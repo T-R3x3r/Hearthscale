@@ -2,7 +2,8 @@
  * The session store over the append-only log: every durable fact is one
  * numbered entry in `sessions/<id>/session.jsonl`, the disposable index
  * answers lists, cursors and open turns, and nothing rewrites history.
- * One writer per data root; the caller serialises appends per session.
+ * One writer per data root; the appends of one session run one after
+ * another.
  */
 import { existsSync } from 'node:fs';
 import { readdir, rename, rm, stat, truncate } from 'node:fs/promises';
@@ -16,10 +17,12 @@ import type {
   StopReason,
 } from '@hearthscale/contract';
 import { isTreeEntry } from '@hearthscale/contract';
+import type { LocalLog } from '../../boot/log.ts';
 import { shortId, uuidv7 } from './ids.ts';
 import { SessionIndex, type EntryRow, type ListOptions, type SessionRow } from './index.ts';
 import { appendLine, createLog, openLog, readEntryAt, sessionFilePath } from './jsonl.ts';
 import { Sequence } from './seq.ts';
+import { serialQueue } from '../../tools/write.ts';
 
 type Created = Extract<Entry, { type: 'session.created' }>;
 export type Described = Extract<Entry, { type: 'asset.described' }>;
@@ -97,19 +100,20 @@ export class SessionStore {
   private readonly index: SessionIndex;
   private readonly seq: Sequence;
   private readonly loaded = new Map<string, Loaded>();
-  /** What a session's tree has reserved right now, from the budgets. */
-  reservedOf: (id: string) => number = () => 0;
   /** The sessions whose appends are refused for the process's life: one
    *  failed and the file could not be truncated back to its last
    *  known-good offset, so a torn line may end it until a restart cuts
    *  it. */
   private readonly frozen = new Set<string>();
   private readonly lastOpened = new Map<string, number>();
+  /** The queue of each session's appends. */
+  private readonly appends = new Map<string, ReturnType<typeof serialQueue>>();
 
   constructor(
     private readonly root: string,
     indexFile: string,
     seqFile: string,
+    private readonly log: LocalLog,
   ) {
     this.index = new SessionIndex(indexFile);
     this.seq = new Sequence(seqFile);
@@ -158,6 +162,9 @@ export class SessionStore {
   private async reindex(id: string): Promise<void> {
     const dir = this.dir(id);
     const opened = await openLog(dir);
+    if (opened.cut > 0) {
+      await this.log.write('sessions', 'warn', `${id}: a torn tail of ${opened.cut} bytes was cut`);
+    }
     const state = buildState(opened.entries, opened.bytes);
     this.loaded.set(id, state);
     this.index.replaceEntries(
@@ -256,7 +263,7 @@ export class SessionStore {
   }
 
   private toSession(row: SessionRow): SessionRecord {
-    return toSession(row, this.reservedOf(row.id), this.heldCalls.has(row.id));
+    return toSession(row, this.heldCalls.has(row.id));
   }
 
   /** The calls of open turns that wait for a window to run their surface
@@ -320,13 +327,26 @@ export class SessionStore {
   }
 
   /**
-   * Appends one entry, assigning the envelope. Tree entries carry the
-   * parent the caller chose. A failed append truncates the file back to
-   * its last known-good offset, so a full disk is a state, not a crash,
-   * and a later append tries again; a truncate that fails too freezes the
-   * session.
+   * Appends one entry, assigning the envelope, after the session's appends
+   * before it. Tree entries carry the parent the caller chose. A failed
+   * append truncates the file back to its last known-good offset, so a
+   * full disk is a state, not a crash, and a later append tries again; a
+   * truncate that fails too freezes the session.
    */
-  async append<D extends Draft>(
+  append<D extends Draft>(
+    id: string,
+    draft: D,
+    options: AppendOptions,
+  ): Promise<Extract<Entry, { type: D['type'] }>> {
+    let queue = this.appends.get(id);
+    if (!queue) {
+      queue = serialQueue();
+      this.appends.set(id, queue);
+    }
+    return queue(() => this.appendNow(id, draft, options));
+  }
+
+  private async appendNow<D extends Draft>(
     id: string,
     draft: D,
     options: AppendOptions,
@@ -387,6 +407,7 @@ export class SessionStore {
     this.loaded.delete(id);
     this.frozen.delete(id);
     this.lastOpened.delete(id);
+    this.appends.delete(id);
     const dir = this.dir(id);
     if (!existsSync(dir)) return;
     const doomed = `${dir}.deleting`;
@@ -560,7 +581,7 @@ export type SessionRecord = Omit<Session, 'agentName' | 'effective'>;
 
 /** `held` says a call of the open turn waits for a window to run its
  *  surface command. */
-function toSession(row: SessionRow, reserved: number, held: boolean): SessionRecord {
+function toSession(row: SessionRow, held: boolean): SessionRecord {
   return {
     id: row.id,
     app: row.app,
@@ -585,7 +606,7 @@ function toSession(row: SessionRow, reserved: number, held: boolean): SessionRec
     ...(row.spawnedBy && { spawnedBy: row.spawnedBy }),
     ...(row.spawnedByCall && { spawnedByCall: row.spawnedByCall }),
     authoritySession: row.authoritySession,
-    spent: { ...row.spent, reserved },
+    spent: row.spent,
     roots: row.roots,
     ...(row.lastTurn && { lastTurn: row.lastTurn }),
     cells: row.cells,

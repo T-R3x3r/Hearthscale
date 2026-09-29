@@ -10,7 +10,10 @@
  * input estimate plus its longest reply before it starts and one round
  * when it is a loop request; concurrent requests wait on each other's
  * reservations rather than overspend; a settled request replaces its
- * reservation with what the runtime reported.
+ * reservation with what the runtime reported. A turn's own limits hold
+ * none of its requests until its session records one, also when the
+ * first is sent again after the model's window overflowed; the limits of
+ * the turns above it always hold.
  *
  * The turns and the reservations live in memory. After a restart a
  * resumed turn counts from the resume, a helper whose parent has run no
@@ -32,11 +35,12 @@ interface Spent {
   rounds: number;
 }
 
-/** A session's newest turn: its limits, and what its tree had spent when
- *  it started. */
+/** A session's newest turn: its limits, what its tree had spent when it
+ *  started, and the requests the session itself had recorded then. */
 interface Turn {
   budget: Budget;
   start: Spent;
+  recorded: number;
 }
 
 export class Budgets {
@@ -78,7 +82,16 @@ export class Budgets {
   /** Starts a session's turn under its agent's budget: what the session's
    *  tree spends from here on counts against it. */
   begin(sessionId: string, budget: Budget): void {
-    this.turns.set(sessionId, { budget, start: this.spentOf(sessionId) });
+    this.turns.set(sessionId, {
+      budget,
+      start: this.spentOf(sessionId),
+      recorded: this.recordedOf(sessionId),
+    });
+  }
+
+  /** The requests one session has recorded, by the log. */
+  private recordedOf(sessionId: string): number {
+    return this.store.summary(sessionId)?.spent.rounds ?? 0;
   }
 
   /** Drops the turn held for a deleted session. */
@@ -97,17 +110,13 @@ export class Budgets {
     return reserved;
   }
 
-  /** What one session's tree has reserved right now. */
-  reservedOf(sessionId: string): number {
-    return this.reservedIn(sessionId).tokens;
-  }
-
   /**
    * Reserves room for a request under the turn of the session and of
    * each ancestor, waiting while other reservations hold the room, and
    * answers the reservation; or answers what ran out, `tokens` or
    * `rounds`, when a turn's limit cannot hold the request even with every
-   * reservation released. The signal ends the wait.
+   * reservation released. The session's own turn holds its requests once
+   * the session has recorded one. The signal ends the wait.
    */
   async reserve(
     sessionId: string,
@@ -120,6 +129,7 @@ export class Budgets {
       for (const id of this.lineage(sessionId)) {
         const turn = this.turns.get(id);
         if (!turn) continue;
+        if (id === sessionId && this.recordedOf(id) === turn.recorded) continue;
         const now = this.spentOf(id);
         const spentTokens = now.tokens - turn.start.tokens;
         const spentRounds = now.rounds - turn.start.rounds;

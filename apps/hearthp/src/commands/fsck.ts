@@ -13,6 +13,7 @@ import { readdir, readFile, rm, truncate } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Entry } from '@hearthscale/contract';
 import { describeHolder } from '../boot/discovery.ts';
+import { LocalLog } from '../boot/log.ts';
 import { DataRootBusyError, acquireDataRootLock } from '../boot/lock.ts';
 import { AssetStore } from '../session/assets.ts';
 import { SessionStore } from '../session/store/store.ts';
@@ -116,7 +117,12 @@ export async function fsck(dataRoot: string): Promise<void> {
     for (const suffix of ['', '-wal', '-shm']) {
       await rm(join(dataRoot, `index.db${suffix}`), { force: true });
     }
-    const store = new SessionStore(sessionsDir, join(dataRoot, 'index.db'), join(dataRoot, 'seq'));
+    const store = new SessionStore(
+      sessionsDir,
+      join(dataRoot, 'index.db'),
+      join(dataRoot, 'seq'),
+      new LocalLog(join(dataRoot, 'logs')),
+    );
     await store.init();
     store.close();
     repairs.push(`index.db rebuilt for ${sessions.size} sessions`);

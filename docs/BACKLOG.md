@@ -205,6 +205,30 @@ the rest.
   entry ids are checked.
 - **Messages queued behind a card, through a shutdown.** Messages queued to
   a turn that waits on a card are lost when the daemon stops.
+- **A turn whose end the disk does not take.** When a turn fails because
+  its log takes no append, its end waits in memory, and the conversation
+  shows as running until a restart writes the end, or a Stop or the next
+  message does once the disk has room; the daemon already holds the
+  failure.
+- **Messages queued behind a turn that failed on a full disk.** They are
+  dropped with a line in the local log, although their sender was told
+  they were queued.
+- **The reply of a turn that ended with none.** `wait` and `wait_agents`
+  answer a turn that ended before its first reply, such as a failed or a
+  cancelled one, with the text of an earlier turn's reply.
+- **A frozen conversation's refusal in words.** A conversation whose log
+  could not be cut back after a failed append refuses every later append
+  with the code `storage.full` as its message, which the routes send as the
+  words.
+- **Who decided a call, in a fork.** A fork copies no `consent.decision`,
+  so the fork's rows of the copied calls do not show who decided them.
+- **A turn's budget on screen.** No surface shows how much of its budget
+  the running turn has left; the context ring shows what the whole
+  conversation spent.
+- **Closing the pinned connections of a connector sign-in.** Each request
+  of a connector sign-in to a checked address makes its own undici
+  `Agent`, which is never closed, so its idle connection stays open until
+  undici's keep-alive timeout.
 - **An origin for the core's own words.** The core's "Call finish now"
   reminder is written with origin `steer`, so the reviewer counts it as the
   person's words; the contract has no origin for the core.
@@ -296,6 +320,12 @@ the rest.
   field for an endpoint id, yet the Server window's endpoint id help ("What
   this device serves") tells a person to enter the id in an app on another
   device.
+- **A picture on the tile of a held BMP.** A BMP held in the composer
+  before the first message shows no picture on its tile, because the tile
+  reads it with Electron's `nativeImage`, which does not decode BMP.
+- **The theme update over a broken Marketplace theme.** The update at start
+  and every six hours lists only the Marketplace theme folders with a whole
+  manifest, so it never repairs a broken one; Install on its page does.
 
 ### Site, documentation and marketplace
 
