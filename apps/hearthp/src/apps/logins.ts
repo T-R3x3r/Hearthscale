@@ -28,7 +28,7 @@ import { Refusal, refusing } from '../authority/principals.ts';
 import type { LocalLog } from '../boot/log.ts';
 import type { KeychainStore } from '../boot/secrets.ts';
 import type { AskResolution, Asks } from '../consent/asks.ts';
-import { allows } from '../env/hosts.ts';
+import { allows, bare } from '../env/hosts.ts';
 import {
   authorizationUrl,
   callbackCode,
@@ -590,7 +590,7 @@ function secure(address: string): URL {
 /** Whether the app may reach the host of an address. */
 function mayReach(caller: Pick<LoginCaller, 'hosts'>, url: URL): boolean {
   const port = url.port ? Number(url.port) : url.protocol === 'https:' ? 443 : 80;
-  return allows(caller.hosts, url.hostname, port);
+  return allows(caller.hosts, bare(url.hostname), port);
 }
 
 /** An endpoint the sign-in may use: a secure address at a host the app
