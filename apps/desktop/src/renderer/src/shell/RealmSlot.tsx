@@ -164,8 +164,12 @@ export function RealmSlot({
       const { channel, args } = event as GuestMessage;
       switch (channel) {
         case 'hs:realm:hello':
+          // Each load of the page starts with no composer and no mark placed.
           stage.current = 'hello';
           setBoxes(new Map());
+          setAnchor(null);
+          setLevelAt(null);
+          latest.current.onAnchor?.(false);
           void guest.send('hs:realm:appearance', latest.current.appearance);
           break;
         case 'hs:realm:ready':
