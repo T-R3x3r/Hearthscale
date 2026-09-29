@@ -11,7 +11,7 @@ Give the agent a question and the kind of evidence you need.
 
 > Find the official documentation for this library's timeout option. Explain what it controls and include the source link.
 
-The agent searches with Google unless you ask for another search engine, and reads pages in the background, with their sound off. Its steps show in the transcript in plain words, such as "Search the web", "Go to a page" and "Click on the page". Ask it to show you the page when you want to see it: the page opens in a browser tab of the [right panel](/docs/app/use/panels#browser), marked "An agent is driving this tab" while the agent works in it.
+The agent searches with Google unless you ask for another search engine, and reads pages in the background, with their sound off. Its steps show in the transcript in plain words, such as "Search the web", "Go to a page" and "Click on the page". Ask it to show you the page when you want to see it: the page opens in a browser tab of the [right panel](/docs/app/use/panels#browser), marked "An agent is driving this tab" for as long as the tab stays open.
 
 The page you see is the page the agent works in, with what it typed and where it scrolled, and nothing loads again. What you do in that tab, such as filling in a field, is what the agent reads next. Your browser tabs keep their pages while you switch conversations or open Settings, until you close the tab, archive or delete the conversation, or quit Hearthscale. When you close the agent's tab, its page is gone, and the agent opens a new one when it browses again.
 
