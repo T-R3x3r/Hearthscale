@@ -482,7 +482,10 @@ export class KeptGrants<T extends KeptGrant> {
       : held.accessToken;
   }
 
-  /** What the account holds once the refresh settled. */
+  /** What the account holds once the refresh settled. A refresh token the
+   *  server refuses as `invalid_grant` is dropped, so it is not sent
+   *  again: the access token serves until it expires, and then the
+   *  account needs a new sign-in. */
   private refresh(
     account: string,
     held: T,
@@ -501,14 +504,22 @@ export class KeptGrants<T extends KeptGrant> {
           client_secret: held.clientSecret,
           resource: held.resource,
         });
+        const current = this.get(account);
         if (answer.grant) {
-          const current = this.get(account);
           if (!current || current.refreshToken !== held.refreshToken) return current;
           const next = this.renewed({ ...current, ...freshTokens(answer.grant) }, answer.grant);
           this.keep(account, next);
           return next;
         }
         words = refusedWords(answer);
+        if (
+          answer.error === 'invalid_grant' &&
+          current &&
+          current.refreshToken === held.refreshToken
+        ) {
+          const { refreshToken: _spent, ...kept } = current;
+          this.keep(account, kept as T);
+        }
       } catch (e) {
         words = e instanceof Error ? e.message : String(e);
       }
