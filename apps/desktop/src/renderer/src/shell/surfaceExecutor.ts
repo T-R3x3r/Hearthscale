@@ -4,10 +4,10 @@
  * on screen with its tab in the panel drives the panel's own webview; a
  * tab the person has not asked to see drives a hidden window in the main
  * process on the same profile, so nothing steals focus. A shown tab whose
- * session is off screen is driven through a new hidden window, which opens
- * at the tab's address before a command that reads the page. Only what
- * needs the page is a command; every piece of page logic is a script the
- * app sends.
+ * session is off screen is driven through a hidden window, which is
+ * brought to the tab's address before each command that reads the page.
+ * Only what needs the page is a command; every piece of page logic is a
+ * script the app sends.
  */
 import { useEffect, useRef } from 'react';
 import type { PlatformEvent, SurfaceCommand, SurfaceResult } from '@hearthscale/contract';
@@ -20,8 +20,8 @@ const NAVIGATE_TIMEOUT_MS = 20_000;
 /** How long a script that may trigger a navigation waits for it. */
 const ACTION_SETTLE_MS = 8_000;
 
-/** The hidden window of one session, made to look like a webview to the
- *  command logic; url and title are cached from each op. */
+/** The hidden window of one session, driven over IPC; url and title are
+ *  cached from each op. */
 class HeadlessProxy {
   private cachedUrl = 'about:blank';
   private cachedTitle = '';
@@ -32,6 +32,8 @@ class HeadlessProxy {
     this.cachedTitle = info.title;
     this.cachedWcId = info.wcId;
   }
+  /** The main process loads the address unless its live window already
+   *  shows it, and makes a window when none is live. */
   async loadURL(url: string): Promise<void> {
     this.absorb(await window.hearthscale.hbNavigate(this.sessionId, url));
   }
@@ -157,9 +159,9 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): void {
 
     /** What holds this session's driven page: the panel's visible webview
      *  when the session is on screen and the tab is shown, else the
-     *  hidden window in the main process on the same profile. A shown tab
-     *  that moves into a new hidden window opens there at its address
-     *  when the command reads the page. */
+     *  hidden window in the main process on the same profile. For a shown
+     *  tab, a command that reads the page first brings the hidden window
+     *  to the tab's address, which the person may have moved. */
     const target = async (
       sessionId: string,
       binding: { tabId: string; headless: boolean },
@@ -178,12 +180,12 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): void {
       if (!proxy) {
         proxy = new HeadlessProxy(sessionId);
         proxies.current.set(sessionId, proxy);
-        const shown = binding.headless
-          ? undefined
-          : b()
-              .getPanel(sessionId)
-              .tabs.find((t) => t.id === binding.tabId)?.url;
-        if (shown && readsPage) await proxy.loadURL(shown);
+      }
+      if (readsPage && !binding.headless) {
+        const shown = b()
+          .getPanel(sessionId)
+          .tabs.find((t) => t.id === binding.tabId)?.url;
+        if (shown) await proxy.loadURL(shown);
       }
       return proxy;
     };
@@ -230,30 +232,44 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): void {
         driven.current.set(sessionId, binding);
       }
 
+      const tabId = binding.tabId;
+      // A shown tab the person closed leaves the session browsing hidden,
+      // until `show` lists its tab again.
+      const listed = b()
+        .getPanel(sessionId)
+        .tabs.some((t) => t.id === tabId);
+      if (!listed) binding.headless = true;
+
       // Asking to see the page lists a hidden tab as the session's driven
       // tab. From then on it is a visible tab: the session's panel opens
       // with it in front, through the navigations that follow.
       if (binding.headless && op === 'show') {
         binding.headless = false;
         const panel = b().getPanel(sessionId);
-        const url = proxies.current.get(sessionId)?.getURL() ?? 'about:blank';
+        const hidden = proxies.current.get(sessionId);
         b().patchPanel(sessionId, {
           tabs: [
             ...panel.tabs,
-            { id: binding.tabId, kind: 'browser', title: 'Agent tab', url, driven: true },
+            {
+              id: tabId,
+              kind: 'browser',
+              title: hidden?.getTitle() || 'Agent tab',
+              url: hidden?.getURL() ?? 'about:blank',
+              driven: true,
+            },
           ],
         });
       }
       if ((op === 'show' || op === 'navigate') && !binding.headless) {
-        b().patchPanel(sessionId, { open: true, active: binding.tabId });
+        b().patchPanel(sessionId, { open: true, active: tabId });
       }
 
-      const el = await target(sessionId, binding, op !== 'navigate');
+      const el = await target(sessionId, binding, op === 'evaluate' || op === 'screenshot');
 
       if (op === 'navigate') {
         const url = String(args.url ?? '');
         if (!/^https?:\/\//i.test(url)) throw new Error(`"${url}" is not an http(s) address`);
-        if (el.getURL() !== url) {
+        if (el instanceof HeadlessProxy || el.getURL() !== url) {
           await el.loadURL(url).catch(() => {
             // Redirect chains abort the original load; the settle below
             // reads wherever the page landed.
@@ -261,6 +277,14 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): void {
         }
         await settle(el);
       } else if (op === 'show') {
+        if (el instanceof HeadlessProxy) {
+          // Off screen, the panel's tab is the page the person comes
+          // back to.
+          const tab = b()
+            .getPanel(sessionId)
+            .tabs.find((t) => t.id === tabId);
+          return { url: tab?.url ?? '', title: tab?.title ?? '' };
+        }
         // A tab just moved from the hidden window into the panel loads
         // its page there first.
         await settle(el);
@@ -287,7 +311,7 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): void {
       }
 
       const info = pageInfo(el);
-      patchTab(sessionId, binding.tabId, {
+      patchTab(sessionId, tabId, {
         ...(info.url && info.url !== 'about:blank' && { url: info.url }),
         ...(info.title && { title: info.title }),
       });
