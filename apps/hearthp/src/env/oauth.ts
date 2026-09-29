@@ -9,7 +9,6 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { isLoopbackUrl } from '@hearthscale/contract';
 import type { KeychainStore } from '../boot/secrets.ts';
 
 /** How long a loopback sign-in waits for the browser to come back. */
@@ -264,7 +263,8 @@ export function refusedWords(answer: { status: number; error?: string }): string
 }
 
 /** The device authorization grant's first step: a code for the person to
- *  enter at the verification address. */
+ *  enter at the verification address, which the caller checks against
+ *  its own address rules. */
 export async function deviceCode(
   fetch: OAuthFetch,
   endpoint: string,
@@ -291,16 +291,10 @@ export async function deviceCode(
   if (lifetime === undefined) {
     throw new Error('the device authorization endpoint answered without the lifetime of the code');
   }
-  const verificationUri = device.verification_uri_complete ?? device.verification_uri;
-  if (!verificationUri.startsWith('https://') && !isLoopbackUrl(verificationUri)) {
-    throw new Error(
-      `the device authorization endpoint named ${verificationUri}, which is not https`,
-    );
-  }
   return {
     deviceCode: device.device_code,
     userCode: device.user_code,
-    verificationUri,
+    verificationUri: device.verification_uri_complete ?? device.verification_uri,
     intervalMs: device.interval !== undefined ? device.interval * 1000 : DEVICE_POLL_MS,
     deadline: Date.now() + lifetime * 1000,
   };
@@ -482,7 +476,10 @@ export class KeptGrants<T extends KeptGrant> {
       : held.accessToken;
   }
 
-  /** What the account holds once the refresh settled. */
+  /** What the account holds once the refresh settled. A refresh token the
+   *  server refuses as `invalid_grant` is dropped, so it is not sent
+   *  again: the access token serves until it expires, and then the
+   *  account needs a new sign-in. */
   private refresh(
     account: string,
     held: T,
@@ -501,14 +498,22 @@ export class KeptGrants<T extends KeptGrant> {
           client_secret: held.clientSecret,
           resource: held.resource,
         });
+        const current = this.get(account);
         if (answer.grant) {
-          const current = this.get(account);
           if (!current || current.refreshToken !== held.refreshToken) return current;
           const next = this.renewed({ ...current, ...freshTokens(answer.grant) }, answer.grant);
           this.keep(account, next);
           return next;
         }
         words = refusedWords(answer);
+        if (
+          answer.error === 'invalid_grant' &&
+          current &&
+          current.refreshToken === held.refreshToken
+        ) {
+          const { refreshToken: _spent, ...kept } = current;
+          this.keep(account, kept as T);
+        }
       } catch (e) {
         words = e instanceof Error ? e.message : String(e);
       }

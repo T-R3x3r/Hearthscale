@@ -4,7 +4,7 @@
  * identity, PKCE and the redemption, so the verifier never leaves it.
  * One single-use login binds the redirect, the state, the verifier and
  * the initiating principal together; a card names the connector, the
- * issuer and the port before any address is issued. A server that
+ * issuer and the sign-in page before any address is issued. A server that
  * offers the device authorization grant takes it instead: the card shows
  * the code and the address, and the daemon polls for the token until it
  * lands, the code expires, the person turns the card down, or the
@@ -91,9 +91,10 @@ interface OAuthRelayOptions {
 export class OAuthRelay {
   private readonly logins = new Map<string, OpenLogin>();
   private readonly grants: KeptGrants<StoredTokens>;
-  /** The device grant each connector polls for, stopped by its sign-out
-   *  or its removal. */
-  private readonly polls = new Map<string, AbortController>();
+  /** The sign-in each connector waits on, from its discovery to its
+   *  loopback card or to the end of its device poll; a new sign-in, a
+   *  sign-out or a removal stops it. */
+  private readonly waits = new Map<string, AbortController>();
 
   constructor(private readonly options: OAuthRelayOptions) {
     this.grants = new KeptGrants<StoredTokens>(options.secrets);
@@ -122,17 +123,32 @@ export class OAuthRelay {
     );
   }
 
-  /** Stops the connector's device grant and forgets its tokens, revoked
-   *  at the server where its issuer names a revocation endpoint; the
-   *  answer is the words when the server may still hold the access. */
+  /** Stops the connector's sign-ins, the ones that wait for the browser
+   *  included, and forgets its tokens, revoked at the server where its
+   *  issuer names a revocation endpoint; the answer is the words when the
+   *  server may still hold the access. */
   logout(config: ConnectorConfig): Promise<string | null> {
-    this.stopPoll(config.id);
+    this.waits.get(config.id)?.abort();
+    this.waits.delete(config.id);
+    for (const [id, login] of this.logins) {
+      if (login.connector !== config.id) continue;
+      clearTimeout(login.timer);
+      this.logins.delete(id);
+    }
     return this.grants.logout(tokenAccount(config.id), viaConnector(config), config.name);
   }
 
-  private stopPoll(connectorId: string): void {
-    this.polls.get(connectorId)?.abort();
-    this.polls.delete(connectorId);
+  /** The wait of a new sign-in of the connector, which stops the one
+   *  before it. */
+  private nextWait(connectorId: string): AbortController {
+    this.waits.get(connectorId)?.abort();
+    const wait = new AbortController();
+    this.waits.set(connectorId, wait);
+    return wait;
+  }
+
+  private release(connectorId: string, wait: AbortController): void {
+    if (this.waits.get(connectorId) === wait) this.waits.delete(connectorId);
   }
 
   /** One sweep over the given connectors on an interval, so refreshes
@@ -174,7 +190,8 @@ export class OAuthRelay {
    * Starts one login: discovery, the grant choice, a client identity,
    * the card, and the address or the code. Throws
    * `needs_client_registration` when a server that offers registration
-   * issues no client, and `consent.refused` when the card is refused.
+   * issues no client, and `consent.refused` when the card is refused or
+   * a sign-out, a removal or a new sign-in closes it.
    */
   async startLogin(
     config: ConnectorConfig,
@@ -182,91 +199,105 @@ export class OAuthRelay {
     principal: PrincipalRef,
   ): Promise<ConnectorLogin> {
     if (config.transport.kind !== 'http') throw new Error('only an http connector signs in');
-    const local = await isLocal(config);
-    const fetch = via(local);
-    const meta = await discover(config.transport.url, local);
-    await this.note(
-      config.id,
-      `discovery for ${config.transport.url}: resource ${meta.resource}, authorization server ${meta.issuer}`,
-    );
-    const grant = await this.chooseGrant(config.id, meta);
-    const scope = config.scope ?? meta.scope;
-    let clientId = config.clientId ?? null;
-    if (!clientId) {
-      if (!meta.registrationEndpoint) {
-        throw new Error(`${meta.issuer} issues no client identity and none is configured`);
+    const wait = this.nextWait(config.id);
+    try {
+      const local = await isLocal(config);
+      const fetch = via(local);
+      const meta = await discover(config.transport.url, local);
+      await this.note(
+        config.id,
+        `discovery for ${config.transport.url}: resource ${meta.resource}, authorization server ${meta.issuer}`,
+      );
+      const grant = await this.chooseGrant(config.id, meta);
+      const scope = config.scope ?? meta.scope;
+      let clientId = config.clientId ?? null;
+      if (!clientId) {
+        if (!meta.registrationEndpoint) {
+          throw new Error(`${meta.issuer} issues no client identity and none is configured`);
+        }
+        clientId = await registerClient(fetch, meta.registrationEndpoint, {
+          name: 'Hearthscale',
+          redirectUri,
+          grant,
+        });
+        if (!clientId) throw new Error('needs_client_registration');
       }
-      clientId = await registerClient(fetch, meta.registrationEndpoint, {
-        name: 'Hearthscale',
-        redirectUri,
-        grant,
+      if (grant === 'device') {
+        return await this.startDevice(config, meta, clientId, scope, principal, local, wait);
+      }
+      if (!redirectUri) throw new Error('the loopback grant needs a redirect address');
+      loopbackRedirect(redirectUri);
+      const answer = await this.options.asks.askOutside({
+        kind: 'connector.login',
+        principal,
+        chain: [principal],
+        facts: {
+          connector: config.id,
+          issuer: meta.issuer,
+          authorizationEndpoint: meta.authorizationEndpoint,
+        },
+        options: [{ id: 'yes', label: 'Sign in' }],
+        signal: wait.signal,
       });
-      if (!clientId) throw new Error('needs_client_registration');
-    }
-    if (grant === 'device') {
-      return this.startDevice(config, meta, clientId, scope, principal, fetch);
-    }
-    if (!redirectUri) throw new Error('the loopback grant needs a redirect address');
-    loopbackRedirect(redirectUri);
-    const answer = await this.options.asks.askOutside({
-      kind: 'connector.login',
-      principal,
-      chain: [principal],
-      facts: { connector: config.id, issuer: meta.issuer },
-      options: [{ id: 'yes', label: 'Sign in' }],
-    });
-    if (!answer.allow) throw new Error('consent.refused');
+      this.release(config.id, wait);
+      if (!answer.allow) throw new Error('consent.refused');
 
-    const { verifier, challenge, state } = pkce();
-    const loginId = randomUUID();
-    const url = authorizationUrl(meta.authorizationEndpoint, {
-      clientId,
-      redirectUri,
-      challenge,
-      state,
-      resource: meta.resource,
-      ...(scope && { scope }),
-    });
-    const timer = setTimeout(() => this.logins.delete(loginId), LOGIN_TTL_MS);
-    timer.unref();
-    this.logins.set(loginId, {
-      id: loginId,
-      connector: config.id,
-      issuer: meta.issuer,
-      tokenEndpoint: meta.tokenEndpoint,
-      ...(meta.revocationEndpoint && { revocationEndpoint: meta.revocationEndpoint }),
-      clientId,
-      verifier,
-      state,
-      redirectUri,
-      resource: meta.resource,
-      ...(scope && { scope }),
-      principal,
-      local,
-      timer,
-    });
-    return { kind: 'loopback', loginId, authorizationUrl: url };
+      const { verifier, challenge, state } = pkce();
+      const loginId = randomUUID();
+      const url = authorizationUrl(meta.authorizationEndpoint, {
+        clientId,
+        redirectUri,
+        challenge,
+        state,
+        resource: meta.resource,
+        ...(scope && { scope }),
+      });
+      const timer = setTimeout(() => this.logins.delete(loginId), LOGIN_TTL_MS);
+      timer.unref();
+      this.logins.set(loginId, {
+        id: loginId,
+        connector: config.id,
+        issuer: meta.issuer,
+        tokenEndpoint: meta.tokenEndpoint,
+        ...(meta.revocationEndpoint && { revocationEndpoint: meta.revocationEndpoint }),
+        clientId,
+        verifier,
+        state,
+        redirectUri,
+        resource: meta.resource,
+        ...(scope && { scope }),
+        principal,
+        local,
+        timer,
+      });
+      return { kind: 'loopback', loginId, authorizationUrl: url };
+    } catch (e) {
+      this.release(config.id, wait);
+      throw e;
+    }
   }
 
   /** The device authorization grant: the server hands out a code, the
    *  card shows it with the address, and the daemon polls the token
-   *  endpoint until the person has approved it there. */
+   *  endpoint until the person has approved it there. The address the
+   *  person opens follows the connector's reach, as every sign-in address
+   *  does. */
   private async startDevice(
     config: ConnectorConfig,
     meta: Discovery,
     clientId: string,
     scope: string | undefined,
     principal: PrincipalRef,
-    fetch: OAuthFetch,
+    local: boolean,
+    poll: AbortController,
   ): Promise<ConnectorLogin> {
+    const fetch = via(local);
     const code = await deviceCode(fetch, meta.deviceAuthorizationEndpoint!, {
       client_id: clientId,
       resource: meta.resource,
       scope,
     });
-    this.polls.get(config.id)?.abort();
-    const poll = new AbortController();
-    this.polls.set(config.id, poll);
+    await checkedAddress(new URL(code.verificationUri), local);
     void this.landDevice(config.id, meta, clientId, code, scope, principal, fetch, poll);
     return { kind: 'device', userCode: code.userCode, verificationUri: code.verificationUri };
   }
@@ -306,7 +337,7 @@ export class OAuthRelay {
         }),
       poll.signal,
     );
-    if (this.polls.get(connectorId) === poll) this.polls.delete(connectorId);
+    this.release(connectorId, poll);
     if ('ended' in polled) {
       await this.note(connectorId, polled.ended);
       return;
@@ -445,6 +476,9 @@ async function discover(serverUrl: string, local: boolean): Promise<Discovery> {
   if (!m?.authorization_endpoint || !m.token_endpoint) {
     throw new Error(`no authorization-server metadata was found for ${issuer}`);
   }
+  if (m.issuer && m.issuer !== issuer) {
+    throw new Error(`the metadata at ${issuer} names the issuer ${m.issuer}`);
+  }
   if (!m.code_challenge_methods_supported?.length) {
     throw new Error(
       `${issuer} advertises no code_challenge_methods_supported, and every request Hearthscale sends carries PKCE`,
@@ -462,7 +496,7 @@ async function discover(serverUrl: string, local: boolean): Promise<Discovery> {
   }
   return {
     resource: prm.resource,
-    issuer: m.issuer ?? issuer,
+    issuer,
     authorizationEndpoint: m.authorization_endpoint,
     tokenEndpoint: m.token_endpoint,
     ...(m.registration_endpoint && { registrationEndpoint: m.registration_endpoint }),

@@ -10,7 +10,9 @@ type OAuthCallback = { code?: string; state?: string; iss?: string; error?: stri
 
 /** `start` hands the daemon the redirect address; it answers the address
  *  to open and how to finish, or null when the sign-in needs no browser.
- *  The listener closes with the sign-in, however it ends. */
+ *  The wait for the browser starts before the browser opens, so a quick
+ *  return is not missed. The listener closes with the sign-in, however it
+ *  ends. */
 export async function browserSignIn(
   start: (redirectUri: string) => Promise<{
     address: string;
@@ -21,8 +23,9 @@ export async function browserSignIn(
   try {
     const started = await start(redirectUri);
     if (!started) return;
+    const landing = window.hearthscale.oauthCallback(redirectUri);
     await window.hearthscale.openExternal(started.address);
-    const callback = await window.hearthscale.oauthCallback(redirectUri);
+    const callback = await landing;
     if (!callback) throw new Error('the browser never came back');
     await started.finish(callback);
   } finally {

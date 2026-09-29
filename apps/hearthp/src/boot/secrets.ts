@@ -15,6 +15,11 @@ const CONTINUATION = /^part(\d+):/;
 
 const partAccount = (account: string, n: number) => `part${n}:${account}`;
 
+/** Whether a part is full, so a next part may follow it: a cut before
+ *  the second half of a surrogate pair leaves a full part one unit
+ *  short. */
+const full = (part: string) => part.length >= PART - 1;
+
 /** A value cut into parts, never between the two halves of a surrogate
  *  pair. */
 function parts(value: string): string[] {
@@ -41,12 +46,11 @@ export class KeychainStore {
   }
 
   get(account: string): string | null {
-    const first = new Entry(this.service, account).getPassword();
+    const first = this.head(account);
     if (first === null) return null;
     let value = first;
     let part = first;
-    // Only a full part can have a next one.
-    for (let n = 1; part.length >= PART - 1; n++) {
+    for (let n = 1; full(part); n++) {
       const next = new Entry(this.service, partAccount(account, n)).getPassword();
       if (next === null) break;
       value += next;
@@ -56,26 +60,35 @@ export class KeychainStore {
   }
 
   set(account: string, value: string): void {
+    const before = this.head(account);
     const cut = parts(value);
     new Entry(this.service, account).setPassword(cut[0]!);
     for (let n = 1; n < cut.length; n++) {
       new Entry(this.service, partAccount(account, n)).setPassword(cut[n]!);
     }
-    this.dropParts(account, cut.length);
+    if (before !== null && full(before)) this.dropParts(account, cut.length);
   }
 
   delete(account: string): void {
+    const before = this.head(account);
     try {
       new Entry(this.service, account).deletePassword();
     } catch {
       // A secret that never existed deletes to the same end state.
     }
-    this.dropParts(account, 1);
+    if (before !== null && full(before)) this.dropParts(account, 1);
+  }
+
+  /** The first part of an account's value, or null. */
+  private head(account: string): string | null {
+    return new Entry(this.service, account).getPassword();
   }
 
   /** Deletes the parts of an account from the `from`th on, which a
    *  longer value before this one left, found by listing the service so
-   *  a gap in the numbers hides none. */
+   *  a gap in the numbers hides none. The listing reads every secret of
+   *  the service, so it runs only when the value before held a full
+   *  first part, which alone can have more. */
   private dropParts(account: string, from: number): void {
     for (const { account: name } of findCredentials(this.service)) {
       const part = CONTINUATION.exec(name);

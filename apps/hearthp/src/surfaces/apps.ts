@@ -80,11 +80,14 @@ export function appRoutes(options: AppRoutesOptions): Hono<{ Variables: Variable
     return c.json({ signedIn: true });
   });
 
+  /** An absent app's sign-ins end at their services before the rest of
+   *  what it left goes; an installed app keeps them, and the catalogue
+   *  refuses its removal here. */
   app.delete('/leftover/:id', scoped('surface'), async (c) => {
-    await refusing('refused', () =>
-      apps.removeLeftover(c.req.param('id'), c.get('caller').principal),
-    );
-    return c.json({ removed: true });
+    const id = c.req.param('id');
+    const unrevoked = apps.record(id) ? null : await options.logins.forgetAll(id);
+    await refusing('refused', () => apps.removeLeftover(id, c.get('caller').principal));
+    return c.json({ removed: true, ...(unrevoked && { unrevoked }) });
   });
 
   // A dev-link is a person's act from the CLI: the first link of a path

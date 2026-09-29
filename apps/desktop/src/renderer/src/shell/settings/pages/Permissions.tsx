@@ -256,7 +256,9 @@ function heldWords(row: AppLeftover): string[] {
 function LeftBehind() {
   const [rows, setRows] = useState<AppLeftover[]>([]);
   const [doomed, setDoomed] = useState<AppLeftover | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  /** A failed delete, or the words of a service that did not confirm
+   *  that it ended a removed app's sign-in. */
+  const [notice, setNotice] = useState<string | null>(null);
   const refresh = useCallback(
     () =>
       void client.apps
@@ -267,7 +269,7 @@ function LeftBehind() {
   );
   useEffect(refresh, [refresh]);
   usePlatformEvent(['app.changed', 'grant.changed'], refresh);
-  if (rows.length === 0) return null;
+  if (rows.length === 0 && !notice) return null;
   return (
     <>
       <SettingsSection>
@@ -287,7 +289,7 @@ function LeftBehind() {
           }
         />
       ))}
-      {error && <SettingsNote tone="bad">{error}</SettingsNote>}
+      {notice && <SettingsNote tone="bad">{notice}</SettingsNote>}
       {doomed && (
         <ShellConfirm
           title={`Delete what ${doomed.id} left behind?`}
@@ -296,11 +298,14 @@ function LeftBehind() {
           onConfirm={() => {
             const id = doomed.id;
             setDoomed(null);
-            setError(null);
+            setNotice(null);
             void client.apps
               .removeLeftover(id)
-              .then(refresh)
-              .catch((e: unknown) => setError(problemWords(e)));
+              .then((unrevoked) => {
+                setNotice(unrevoked);
+                refresh();
+              })
+              .catch((e: unknown) => setNotice(problemWords(e)));
           }}
           onCancel={() => setDoomed(null)}
         />

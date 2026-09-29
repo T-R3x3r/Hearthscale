@@ -82,6 +82,8 @@ interface HeldLogin extends KeptGrant {
   since: number;
   /** The scopes the token covers. */
   scopes: string[];
+  /** The scopes the sign-in asked for. */
+  asked: string[];
 }
 
 interface Endpoints {
@@ -196,6 +198,33 @@ export class AppLogins {
     return words;
   }
 
+  /** Forgets every sign-in of an app that is not installed, each
+   *  revoked at the revocation endpoint kept with it: with no manifest,
+   *  that endpoint's host is the one host the request may reach. Naming
+   *  the host lifts the relay's refusal of a private address, so only an
+   *  https endpoint is sent to, where a host on this computer or the local
+   *  network would need a certificate for its name. The answer is the
+   *  words, as a sign-out's, for each service that may still hold the
+   *  access. */
+  async forgetAll(app: string): Promise<string | null> {
+    const prefix = account(app, '');
+    const words: string[] = [];
+    for (const name of this.options.secrets.accounts(prefix)) {
+      const said = await this.grants.logout(
+        name,
+        async (url, init) => {
+          const target = new URL(url);
+          if (target.protocol !== 'https:') throw new Error(`${url} is not an https address`);
+          return this.via({ app, hosts: [target.host] })(url, init);
+        },
+        new URL(name.slice(prefix.length)).host,
+      );
+      if (said) words.push(said);
+    }
+    for (const said of words) await this.note(app, said);
+    return words.length > 0 ? words.join(' ') : null;
+  }
+
   /** The services the app is signed in to. */
   list(app: string): AppSignIn[] {
     const prefix = account(app, '');
@@ -287,12 +316,15 @@ export class AppLogins {
   }
 
   /** Whether a held token already covers the request: the same client,
-   *  every scope asked for, and a token that is still good. */
+   *  each scope asked for at the held sign-in or granted, and a token that
+   *  is still good. A second card for the scopes of the held sign-in
+   *  cannot change the service's answer. */
   private async covered(caller: LoginCaller, request: OAuthLogin): Promise<boolean> {
     const held = this.grants.get(account(caller.app, request.issuer));
     if (!held) return false;
     if (request.clientId && request.clientId !== held.clientId) return false;
-    if (!(request.scopes ?? []).every((scope) => held.scopes.includes(scope))) return false;
+    const known = new Set([...held.asked, ...held.scopes]);
+    if (!(request.scopes ?? []).every((scope) => known.has(scope))) return false;
     return (await this.token(caller, request.issuer)) !== null;
   }
 
@@ -437,6 +469,7 @@ export class AppLogins {
       scope: request.scopes?.length ? request.scopes.join(' ') : undefined,
       resource: request.resource,
     });
+    secure(code.verificationUri);
     let answeredBy: PrincipalRef | undefined;
     const polled = await deviceGrant(
       fetch,
@@ -497,6 +530,7 @@ export class AppLogins {
       ...(request.clientSecret && { clientSecret: request.clientSecret }),
       ...(request.resource && { resource: request.resource }),
       scopes: grantedScopes(grant, request.scopes ?? []),
+      asked: request.scopes ?? [],
     });
     await this.options.authority.append(by, { type: 'app.login', app, issuer: request.issuer });
   }

@@ -1335,7 +1335,11 @@ test('an http connector behind OAuth signs in over the loopback grant with PKCE,
     allow: true,
     option: 'yes',
   });
-  assert.deepEqual(card.facts, { connector: 'vault', issuer: oauth.issuer });
+  assert.deepEqual(card.facts, {
+    connector: 'vault',
+    issuer: oauth.issuer,
+    authorizationEndpoint: `${oauth.issuer}/authorize`,
+  });
   assert.deepEqual(card.principal, { kind: 'surface', id: daemon.surfaceId });
   assert.deepEqual(card.options, [{ id: 'yes', label: 'Sign in' }]);
   const started = await starting;

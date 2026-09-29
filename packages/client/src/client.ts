@@ -335,7 +335,10 @@ export interface Client {
     revoke(id: string): Promise<void>;
     remove(id: string): Promise<void>;
     leftovers(): Promise<AppLeftover[]>;
-    removeLeftover(id: string): Promise<void>;
+    /** Deletes what an absent app left, its sign-ins revoked first as
+     *  `logout` does; the answer is the words for each service that did
+     *  not confirm it, or null. */
+    removeLeftover(id: string): Promise<string | null>;
     /** Dev-links a built folder; the first link of a path raises a card. */
     dev(path: string): Promise<AppRecord>;
     environment(id: string): Promise<AppEnvironment>;
@@ -702,9 +705,8 @@ export function connect(
         await call('DELETE', `/apps/${id}`);
       },
       leftovers: () => call('GET', '/apps/leftover'),
-      removeLeftover: async (id) => {
-        await call('DELETE', `/apps/leftover/${id}`);
-      },
+      removeLeftover: async (id) =>
+        (await call<{ unrevoked?: string }>('DELETE', `/apps/leftover/${id}`)).unrevoked ?? null,
       dev: (path) => call('POST', '/apps/dev', { path }),
       environment: (id) => call('GET', `/apps/${id}/environment`),
       logins: (id) => call('GET', `/apps/${id}/logins`),

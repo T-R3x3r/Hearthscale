@@ -524,11 +524,7 @@ async function start(): Promise<void> {
         res.end();
         return;
       }
-      res.end(
-        url.searchParams.has('error')
-          ? 'The sign-in did not finish. You can return to Hearthscale.'
-          : 'Signed in. You can return to Hearthscale.',
-      );
+      res.end('You can return to Hearthscale.');
       const field = (name: string) =>
         url.searchParams.has(name) ? { [name]: url.searchParams.get(name)! } : {};
       end({ ...field('code'), ...field('state'), ...field('iss'), ...field('error') });
