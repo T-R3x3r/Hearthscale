@@ -384,7 +384,7 @@ test("the design system's build is served to every realm, and nothing else of th
 
 test('a realm token is minted for a runnable app and ends with its attachment or its app', async () => {
   const mark = await authorityMark(daemon);
-  const token = await daemon.client.tokens.realm('pages', 'guest-1');
+  const token = await daemon.client.tokens.realm('pages');
   assert.match(token, /^[0-9a-f]{64}$/);
   assert.notEqual(token, daemon.token);
   assert.deepEqual(await actsSince(mark), [
@@ -403,24 +403,19 @@ test('a realm token is minted for a runnable app and ends with its attachment or
     'a realm is not an attached window',
   );
 
-  const missingApp = await daemon.raw('POST', '/tokens', { instance: 'guest-1' });
+  const missingApp = await daemon.raw('POST', '/tokens', {});
   assert.deepEqual(
     [missingApp.status, missingApp.body],
     [400, { error: 'invalid', message: 'app is required' }],
   );
-  const missingInstance = await daemon.raw('POST', '/tokens', { app: 'pages' });
-  assert.deepEqual(
-    [missingInstance.status, missingInstance.body],
-    [400, { error: 'invalid', message: 'instance is required' }],
-  );
-  const unknown = await refusal(daemon.client.tokens.realm('nobody-here', 'guest-1'));
+  const unknown = await refusal(daemon.client.tokens.realm('nobody-here'));
   assert.equal(unknown.status, 403);
   assert.equal(unknown.message, 'no app "nobody-here"');
-  const byRealm = await daemon.raw('POST', '/tokens', { app: 'pages', instance: 'x' }, token);
+  const byRealm = await daemon.raw('POST', '/tokens', { app: 'pages' }, token);
   assert.deepEqual([byRealm.status, byRealm.body], [403, SCOPE]);
 
   const second = await attach(daemon.url, daemon.dataRoot, false);
-  const theirs = await second.client.tokens.realm('pages', 'guest-2');
+  const theirs = await second.client.tokens.realm('pages');
   assert.equal((await daemon.raw('GET', '/apps/pages', undefined, theirs)).status, 200);
   await second.client.detach(second.id);
   const ended = await daemon.raw('GET', '/apps/pages', undefined, theirs);
@@ -434,11 +429,11 @@ test('a realm token is minted for a runnable app and ends with its attachment or
     "another attachment's detach leaves this one's realm alone",
   );
 
-  const shyToken = await daemon.client.tokens.realm('shy', 'guest-3');
+  const shyToken = await daemon.client.tokens.realm('shy');
   await daemon.client.apps.disable('shy');
   const disabled = await daemon.raw('GET', '/apps/shy', undefined, shyToken);
   assert.equal(disabled.status, 401, "a disabled app's realm tokens end");
-  const refused = await refusal(daemon.client.tokens.realm('shy', 'guest-3'));
+  const refused = await refusal(daemon.client.tokens.realm('shy'));
   assert.equal(refused.status, 403);
   assert.equal(refused.message, 'Shy is switched off');
   await daemon.client.apps.enable('shy');
@@ -450,7 +445,7 @@ test('a realm token is minted for a runnable app and ends with its attachment or
 });
 
 test('a realm token reaches its own app and the realm routes, and every surface route refuses it', async () => {
-  const token = await daemon.client.tokens.realm('pages', 'guest-scope');
+  const token = await daemon.client.tokens.realm('pages');
   const own = await daemon.raw('GET', '/apps', undefined, token);
   assert.equal(own.status, 200);
   assert.deepEqual(
@@ -500,7 +495,7 @@ test('a realm token reaches its own app and the realm routes, and every surface 
     ['DELETE', '/apps/pages'],
     ['DELETE', '/apps/leftover/pages'],
     ['POST', '/apps/dev', { path: pagesDir }],
-    ['POST', '/tokens', { app: 'pages', instance: 'x' }],
+    ['POST', '/tokens', { app: 'pages' }],
     ['GET', '/readers'],
     ['POST', '/readers/promote', { app: 'pages', extension: '.txt' }],
     ['GET', '/authority'],
@@ -542,7 +537,7 @@ test('a realm token reaches its own app and the realm routes, and every surface 
 // ---- The realm's private routes --------------------------------------------------
 
 test("the realm calls its own backend's invoke handlers, which run with the app's context", async () => {
-  const token = await daemon.client.tokens.realm('pages', 'guest-invoke');
+  const token = await daemon.client.tokens.realm('pages');
   const echoed = await daemon.raw(
     'POST',
     '/apps/pages/invoke',
@@ -585,7 +580,7 @@ test("the realm calls its own backend's invoke handlers, which run with the app'
 });
 
 test("the realm's store is the backend's store, kept in the app's data folder", async () => {
-  const token = await daemon.client.tokens.realm('pages', 'guest-store');
+  const token = await daemon.client.tokens.realm('pages');
   const store = (key: string) => `/apps/pages/store/${key}`;
   assert.deepEqual((await daemon.raw('GET', store('never.set'), undefined, token)).body, {
     value: null,
@@ -644,7 +639,7 @@ test("the realm's store is the backend's store, kept in the app's data folder", 
 });
 
 test('a page with no backend keeps values in the store too', async () => {
-  const token = await daemon.client.tokens.realm('shy', 'guest-shy');
+  const token = await daemon.client.tokens.realm('shy');
   const put = await daemon.raw('PUT', '/apps/shy/store/scroll', { value: 120 }, token);
   assert.deepEqual([put.status, put.body], [200, { stored: true }]);
   assert.deepEqual((await daemon.raw('GET', '/apps/shy/store/scroll', undefined, token)).body, {
@@ -653,7 +648,7 @@ test('a page with no backend keeps values in the store too', async () => {
 });
 
 test("a realm uploads, reads and releases its app's own assets", async () => {
-  const token = await daemon.client.tokens.realm('pages', 'guest-assets');
+  const token = await daemon.client.tokens.realm('pages');
   const bytes = Buffer.from('a note the page kept');
   const uploaded = await sendBytes('POST', '/assets?name=note.txt', token, bytes, 'text/plain');
   assert.equal(uploaded.status, 201);
@@ -685,7 +680,7 @@ test("a realm uploads, reads and releases its app's own assets", async () => {
     { value: { mediaType: 'text/plain', text: 'a note the page kept' } },
     'the backend reads what its page uploaded',
   );
-  const other = await daemon.client.tokens.realm('shy', 'guest-other');
+  const other = await daemon.client.tokens.realm('shy');
   const foreign = await daemon.raw('GET', `/assets/${asset.id}`, undefined, other);
   assert.deepEqual(
     [foreign.status, foreign.body],
@@ -709,7 +704,7 @@ test("a realm uploads, reads and releases its app's own assets", async () => {
 });
 
 test("a realm's event stream carries its own app's events and nothing of other apps", async () => {
-  const token = await daemon.client.tokens.realm('pages', 'guest-events');
+  const token = await daemon.client.tokens.realm('pages');
   const realm = await openStream(daemon.url, token, 0);
   const heard = realm.events;
   const chatter = await daemon.client.sessions.create({ app: 'chatter' });
@@ -869,7 +864,7 @@ module.exports = {
 });
 
 test('the backend is fenced: its files, its programs, its network and its environment', async () => {
-  const token = await daemon.client.tokens.realm('pages', 'guest-fence');
+  const token = await daemon.client.tokens.realm('pages');
   const env = await daemon.client.apps.environment('pages');
   const probed = await daemon.raw(
     'POST',
@@ -1729,7 +1724,7 @@ module.exports = {
 
 test('a live realm keeps its host up past the idle minute, and a host with none stops', async () => {
   const held = 'pages';
-  const token = await daemon.client.tokens.realm(held, 'guest-held');
+  const token = await daemon.client.tokens.realm(held);
   await daemon.raw('POST', `/apps/${held}/invoke`, { method: 'nothing' }, token);
   const heldHost = (await daemon.client.apps.environment(held)).host;
   assert.ok(heldHost);

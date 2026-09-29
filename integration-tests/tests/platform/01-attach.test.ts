@@ -377,7 +377,7 @@ test('a missing, unknown or bootstrap token is refused on every route', async ()
     ['GET', '/sessions'],
     ['GET', '/apps'],
     ['GET', '/asks'],
-    ['POST', '/tokens', { app: 'alpha', instance: 'x' }],
+    ['POST', '/tokens', { app: 'alpha' }],
     ['POST', '/shutdown'],
     ['DELETE', `/surfaces/${daemon.surfaceId}`],
     ['POST', '/surfaces/commands/any', { result: 1 }],
@@ -473,7 +473,7 @@ test("an ended attachment's open stream carries nothing more", async () => {
 
 test("a realm's open stream carries nothing more once its app is disabled", async () => {
   const window = await register(true);
-  const realm = await window.client.tokens.realm('beta', 'guest-beta');
+  const realm = await window.client.tokens.realm('beta');
   const stream = await openStream(daemon.url, realm);
   try {
     await daemon.client.apps.disable('beta');
@@ -766,18 +766,9 @@ test("a realm token's stream carries its own app's events and nothing else", asy
   const window = await register(true);
   const windowStream = await openStream(daemon.url, window.token);
   const before = await authorityMark(daemon);
-  const refusedMint = await daemon.raw(
-    'POST',
-    '/tokens',
-    { app: 'no-such-app', instance: 'g' },
-    window.token,
-  );
+  const refusedMint = await daemon.raw('POST', '/tokens', { app: 'no-such-app' }, window.token);
   assert.deepEqual(refusedMint.body, { error: 'refused', message: 'no app "no-such-app"' });
-  assert.deepEqual((await daemon.raw('POST', '/tokens', { app: 'alpha' }, window.token)).body, {
-    error: 'invalid',
-    message: 'instance is required',
-  });
-  const realm = await window.client.tokens.realm('alpha', 'guest-alpha');
+  const realm = await window.client.tokens.realm('alpha');
   assert.match(realm, /^[0-9a-f]{64}$/);
   const minted = await authoritySince(daemon, before);
   assert.deepEqual(
@@ -795,7 +786,7 @@ test("a realm token's stream carries its own app's events and nothing else", asy
     ['GET', '/authority'],
     ['POST', '/shutdown'],
     ['DELETE', `/surfaces/${window.id}`],
-    ['POST', '/tokens', { app: 'alpha', instance: 'other' }],
+    ['POST', '/tokens', { app: 'alpha' }],
     ['POST', '/surfaces/commands/any', {}],
     ['GET', '/levels'],
   ] as [string, string, unknown?][]) {
@@ -892,7 +883,7 @@ test("a surface command goes to the session's executor, and only it answers", as
   const bystander = await register(true);
   const executorStream = await openStream(daemon.url, executor.token);
   const bystanderStream = await openStream(daemon.url, bystander.token);
-  const realm = await executor.client.tokens.realm('surfacer', 'guest-surfacer');
+  const realm = await executor.client.tokens.realm('surfacer');
   const realmStream = await openStream(daemon.url, realm);
   const session = await executor.client.sessions.create({ app: 'surfacer' });
   model.queue(

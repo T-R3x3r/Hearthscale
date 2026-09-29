@@ -1049,7 +1049,7 @@ describe('completions', () => {
     await collect(daemon.client, { messages: user('for an app with no card'), app: 'job-app' });
     assert.equal(requestWith(local, 'for an app with no card')?.model, 'model-a');
 
-    const token = await daemon.client.tokens.realm('pick-app', 'guest-complete');
+    const token = await daemon.client.tokens.realm('pick-app');
     const pageClient = connect({ url: daemon.url, token });
     await collect(pageClient, {
       messages: user('a page names a card'),
@@ -1269,8 +1269,8 @@ describe('jobs', () => {
     const asset = await daemon.raw('GET', `/assets/${result![0]}`);
     assert.equal(asset.status, 200);
     assert.equal(asset.text, '[[0.5,0.25],[1,0]]', 'the vectors in the order of the texts');
-    const own = await daemon.client.tokens.realm('job-app', 'guest-jobs');
-    const other = await daemon.client.tokens.realm('pick-app', 'guest-jobs');
+    const own = await daemon.client.tokens.realm('job-app');
+    const other = await daemon.client.tokens.realm('pick-app');
     assert.equal((await daemon.raw('GET', `/assets/${result![0]}`, undefined, own)).status, 200);
     const foreign = await daemon.raw('GET', `/assets/${result![0]}`, undefined, other);
     assert.equal(foreign.status, 404, 'the app owns the result');
@@ -1297,8 +1297,8 @@ describe('jobs', () => {
     assert.equal(done.status, 'completed');
     assert.equal(ollama.to('/v1/embeddings').at(-1)!.body?.model, 'embed-a:latest');
     assert.equal((await daemon.raw('GET', `/assets/${done.result![0]}`)).text, '[[0,17]]');
-    const own = await daemon.client.tokens.realm('job-app', 'guest-session-jobs');
-    const other = await daemon.client.tokens.realm('pick-app', 'guest-session-jobs');
+    const own = await daemon.client.tokens.realm('job-app');
+    const other = await daemon.client.tokens.realm('pick-app');
     assert.equal(
       (await daemon.raw('GET', `/assets/${done.result![0]}`, undefined, own)).status,
       200,
@@ -1443,7 +1443,7 @@ describe('jobs', () => {
       app: 'job-app',
     });
     await ended(daemon, theirs.id);
-    const token = await daemon.client.tokens.realm('pick-app', 'guest-page-jobs');
+    const token = await daemon.client.tokens.realm('pick-app');
     const pageClient = connect({ url: daemon.url, token });
     const mine = await pageClient.jobs.submit({
       kind: 'embedding',
@@ -1508,7 +1508,7 @@ describe('what a page reaches', () => {
   test('a page reads its own app’s choices and none of the person’s settings', async () => {
     await daemon.client.models.setAppCard('pick-app', 'chat', 'local-fake/model-b');
     await daemon.client.models.setAppCard('job-app', 'chat', 'local-fake/model-a');
-    const token = await daemon.client.tokens.realm('pick-app', 'guest-scope');
+    const token = await daemon.client.tokens.realm('pick-app');
     const models = (await daemon.raw('GET', '/models', undefined, token)).body as {
       apps: Record<string, unknown>;
       appEffective: Record<string, unknown>;

@@ -1526,7 +1526,7 @@ test('a sign-in is refused for a stdio connector, a bad redirect, a refused card
 });
 
 test('a realm token reaches no connector route', async () => {
-  const realm = await daemon.client.tokens.realm('alpha', 'realm-probe');
+  const realm = await daemon.client.tokens.realm('alpha');
   isRefusal(
     await daemon.raw('GET', '/connectors', undefined, realm),
     403,

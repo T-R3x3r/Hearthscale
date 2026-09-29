@@ -393,7 +393,7 @@ test('the catalogue as one app sees it: offered tools, views and skills, a plugi
   );
   assert.equal(other.find((e) => e.name === 'lookup_find_word')?.attached, true);
 
-  const realm = await daemon.client.tokens.realm('other', 'capabilities-probe');
+  const realm = await daemon.client.tokens.realm('other');
   const asRealm = await daemon.raw('GET', '/capabilities?app=reader', undefined, realm);
   assert.equal(asRealm.status, 200);
   const realmSeen = asRealm.body as CapabilityEntry[];
@@ -564,7 +564,7 @@ test('a tool whose body throws is refused with its words', async () => {
 });
 
 test('a realm calls as its own app only', async () => {
-  const realm = await daemon.client.tokens.realm('other', 'realm-caller');
+  const realm = await daemon.client.tokens.realm('other');
   const own = await daemon.raw(
     'POST',
     '/capabilities/other/lookup_find_word/call',

@@ -352,7 +352,7 @@ export interface Client {
   };
   tokens: {
     /** A realm token for an app's guest, bound to this attachment. */
-    realm(app: string, instance: string): Promise<string>;
+    realm(app: string): Promise<string>;
   };
   views: {
     /** The view's document, for the host that frames it. */
@@ -732,8 +732,7 @@ export function connect(
       asset: (instance, id) => call('GET', `/views/assets/${instance}/${encodeURIComponent(id)}`),
     },
     tokens: {
-      realm: async (app, instance) =>
-        (await call<{ token: string }>('POST', '/tokens', { app, instance })).token,
+      realm: async (app) => (await call<{ token: string }>('POST', '/tokens', { app })).token,
     },
     events: (after, signal) => follow(transport, after, signal),
   };

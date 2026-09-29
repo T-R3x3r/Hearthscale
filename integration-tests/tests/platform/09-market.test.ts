@@ -771,7 +771,7 @@ test('removing an installed app forgets it in the listing and takes its connecto
 });
 
 test('a realm token reaches no Marketplace route', async () => {
-  const realm = await daemon.client.tokens.realm('helper', 'market-probe');
+  const realm = await daemon.client.tokens.realm('helper');
   for (const [method, path] of [
     ['GET', '/market'],
     ['POST', '/market/refresh'],

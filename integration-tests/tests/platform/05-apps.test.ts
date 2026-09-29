@@ -478,7 +478,7 @@ test('a folder that appears in the apps folder is found, and enabling it accepts
   const early = await refusal(daemon.client.sessions.create({ app: 'found-app' }));
   assert.equal(early.status, 403);
   assert.equal(early.message, 'Found app is not enabled yet');
-  const token = await refusal(daemon.client.tokens.realm('found-app', 'guest-found'));
+  const token = await refusal(daemon.client.tokens.realm('found-app'));
   assert.equal(token.status, 403);
   assert.equal(token.message, 'Found app is not enabled yet');
 
@@ -601,7 +601,7 @@ test('disabling an app ends its running turn, refuses new ones, and enabling bri
   assert.equal(post.message, 'Test switch is switched off');
   const create = await refusal(daemon.client.sessions.create({ app: 'switch' }));
   assert.equal(create.message, 'Test switch is switched off');
-  const token = await refusal(daemon.client.tokens.realm('switch', 'guest-switch'));
+  const token = await refusal(daemon.client.tokens.realm('switch'));
   assert.equal(token.message, 'Test switch is switched off');
   assert.equal(
     ofType(await daemon.client.sessions.entries(session.id), 'user.message').length,
@@ -987,7 +987,7 @@ test('removing an installed app deletes its folder, drops its grants, detaches i
   });
   await daemon.client.connectors.attach('relay', 'doomed');
   await daemon.client.connectors.attach('relay', 'survivor');
-  const token = await daemon.client.tokens.realm('doomed', 'guest-doomed');
+  const token = await daemon.client.tokens.realm('doomed');
   assert.equal((await daemon.raw('GET', '/apps/doomed', undefined, token)).status, 200);
 
   const mark = await authorityMark(daemon);

@@ -198,7 +198,7 @@ test('the level route refuses what is not a level, the global Bypass, and apps w
 });
 
 test('a realm token reaches neither the levels nor the asks', async () => {
-  const realm = await daemon.client.tokens.realm('alpha', 'it-consent-levels');
+  const realm = await daemon.client.tokens.realm('alpha');
   const refusal = { error: 'scope', message: 'this route is not open to the realm scope' };
   for (const [method, path, body] of [
     ['GET', '/levels', undefined],
@@ -422,7 +422,7 @@ test('a realm lists only its own app’s grants and cannot add or revoke one', a
     subject: b.folder,
   });
   try {
-    const realm = await daemon.client.tokens.realm('alpha', 'it-consent-grants');
+    const realm = await daemon.client.tokens.realm('alpha');
     const listed = await daemon.raw('GET', '/grants', undefined, realm);
     assert.equal(listed.status, 200);
     assert.deepEqual(listed.body, [alphaGrant]);

@@ -60,11 +60,10 @@ export function principalWords(principal: PrincipalRef): string {
  *  window's own act outside any conversation. */
 export type Origin = 'user' | 'steer' | 'app' | 'realm' | 'agent' | 'view' | 'surface';
 
-/** `POST /tokens`: a realm token bound to the calling attachment and to
- *  the guest's `webContents` id. */
+/** `POST /tokens`: a realm token for one app, bound to the calling
+ *  attachment. */
 export interface RealmTokenRequest {
   app: string;
-  instance: string;
 }
 
 /** What every tool call, session write and job carries: who acts, where
@@ -340,8 +339,6 @@ export interface ErrorBody {
  *  cards and execute surface commands. */
 export interface SurfaceAttachment {
   id: string;
-  /** The paired peer a remote attachment registered through. */
-  peer?: string;
   commands: boolean;
 }
 

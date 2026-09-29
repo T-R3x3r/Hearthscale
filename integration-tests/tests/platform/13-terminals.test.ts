@@ -163,8 +163,8 @@ async function shellPid(client: Client, id: string, folder: string, name: string
 }
 
 /** A client on a realm token of an app's page inside the daemon's window. */
-async function page(daemon: Daemon, app: string, instance = `guest-${app}`) {
-  const token = await daemon.client.tokens.realm(app, instance);
+async function page(daemon: Daemon, app: string) {
+  const token = await daemon.client.tokens.realm(app);
   return { token, client: connect({ url: daemon.url, token }) };
 }
 
@@ -601,7 +601,7 @@ describe('an app page opens a shell at its app level', () => {
     const cwd = await folder(daemon, 'cross');
     const { tail } = await openShell(daemon.client, { id: 'win-y', app: 'window-app', cwd });
     tails.push(tail);
-    const { token } = await page(daemon, 'page-app', 'guest-cross');
+    const { token } = await page(daemon, 'page-app');
     const answers: Record<string, [number, string]> = {};
     const code = (body: unknown) => (body as { error?: string } | null)?.error ?? 'none';
     const opened = await daemon.raw(
@@ -657,7 +657,7 @@ describe('an app page opens a shell at its app level', () => {
     try {
       const cwd = await folder(daemon, 'held');
       await other.client.terminals.open({ id: 'p-held', app: 'page-app', cwd, cols: 80, rows: 24 });
-      const { client } = await page(daemon, 'page-app', 'guest-held');
+      const { client } = await page(daemon, 'page-app');
       await refused(
         client.terminals.open({ id: 'p-held', app: 'page-app', cwd, cols: 80, rows: 24 }),
         409,
@@ -681,7 +681,7 @@ describe('an app page opens a shell at its app level', () => {
     try {
       const left = connect({
         url: daemon.url,
-        token: await other.client.tokens.realm('page-app', 'guest-left'),
+        token: await other.client.tokens.realm('page-app'),
       });
       await left.terminals.open({ id: 'p-again', app: 'page-app', cwd, cols: 80, rows: 24 });
       await left.terminals.write('p-again', 'Set-Content -Path left.txt -Value ');
@@ -689,7 +689,7 @@ describe('an app page opens a shell at its app level', () => {
     } finally {
       await holding.close();
     }
-    const { client } = await page(daemon, 'page-app', 'guest-again');
+    const { client } = await page(daemon, 'page-app');
     await client.terminals.open({ id: 'p-again', app: 'page-app', cwd, cols: 80, rows: 24 });
     const tail = await Tail.open(daemon.client, 'p-again');
     tails.push(tail);
