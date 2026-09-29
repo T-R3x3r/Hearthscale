@@ -20,7 +20,7 @@ import {
   type FetchParams,
 } from '@hearthscale/contract';
 import type { LocalLog } from '../boot/log.ts';
-import { allows, resolveAllowed } from './hosts.ts';
+import { allows, bare, resolveAllowed } from './hosts.ts';
 
 /** The most a fetched body may hold. */
 const FETCH_BODY_MAX = 32 * 1024 * 1024;
@@ -76,9 +76,10 @@ export class Relay {
         throw new Error(`${url.href} is not an http(s) URL`);
       }
       const port = url.port ? Number(url.port) : url.protocol === 'https:' ? 443 : 80;
-      const refused = this.refusal(url.hostname, port, allow);
+      const host = bare(url.hostname);
+      const refused = this.refusal(host, port, allow);
       if (refused) throw new Error(refused);
-      const { address, family } = await resolveAllowed(url.hostname, allow);
+      const { address, family } = await resolveAllowed(host, allow);
       const answer = await new Promise<{
         status: number;
         headers: Record<string, string>;
@@ -161,9 +162,10 @@ export class Relay {
     target: { host: string; port: number; tls: boolean },
     emit: (event: ChannelEvent) => void,
   ): Promise<{ conn: string; state: 'plain' | 'tls' }> {
-    const refused = this.refusal(target.host, target.port, allow);
+    const host = bare(target.host);
+    const refused = this.refusal(host, target.port, allow);
     if (refused) throw new Error(refused);
-    const { address, family } = await resolveAllowed(target.host, allow);
+    const { address, family } = await resolveAllowed(host, allow);
     const id = `c${this.next++}`;
     const failed = (e: Error) => new Error(`${target.host}:${target.port}: ${e.message}`);
     // The plain socket dials the pinned address; a TLS stream wraps it

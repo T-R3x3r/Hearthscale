@@ -16,6 +16,11 @@ THIS_COMPUTER.addSubnet('127.0.0.0', 8, 'ipv4');
 THIS_COMPUTER.addAddress('::', 'ipv6');
 THIS_COMPUTER.addAddress('::1', 'ipv6');
 
+/** A URL's host without the brackets of an IPv6 address. */
+export function bare(hostname: string): string {
+  return hostname.startsWith('[') && hostname.endsWith(']') ? hostname.slice(1, -1) : hostname;
+}
+
 /** Whether an address reaches this computer itself. An IPv4 address
  *  written as IPv6 counts as its IPv4 form. */
 export function onThisComputer(address: string): boolean {

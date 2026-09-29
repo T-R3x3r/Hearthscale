@@ -42,6 +42,7 @@ import {
   type KeptGrant,
   type OAuthFetch,
 } from '../env/oauth.ts';
+import { bare } from '../env/hosts.ts';
 
 const REFRESH_SWEEP_MS = 5 * 60_000;
 
@@ -545,11 +546,6 @@ function pinnedDispatcher(address: string): Agent {
 
 function isLoopbackHost(host: string): boolean {
   return host === 'localhost' || host === '127.0.0.1' || host === '::1';
-}
-
-/** A URL's hostname without the brackets of an IPv6 address. */
-function bare(hostname: string): string {
-  return hostname.startsWith('[') && hostname.endsWith(']') ? hostname.slice(1, -1) : hostname;
 }
 
 /** The address a request to `url` is dialled at, or the refusal: a

@@ -16,7 +16,14 @@ import type { LookupAddress, LookupOptions, lookup } from 'node:dns';
 import { connect, createServer, type AddressInfo, type Server as NetServer } from 'node:net';
 import { RequestError, Server as HttpProxy } from 'proxy-chain';
 import { Socks5Server } from '@pondwader/socks5-server';
-import { allows, lookupHost, onThisComputer, privateRefusal, type Resolved } from './hosts.ts';
+import {
+  allows,
+  bare,
+  lookupHost,
+  onThisComputer,
+  privateRefusal,
+  type Resolved,
+} from './hosts.ts';
 
 interface Pass {
   password: string;
@@ -77,11 +84,9 @@ export class FenceProxy {
         if (!pass || pass.password !== password) {
           return { requestAuthentication: true, failMsg: 'This proxy serves fenced commands.' };
         }
-        // A URL writes an IPv6 address in brackets.
-        const host = hostname.startsWith('[') ? hostname.slice(1, -1) : hostname;
         let found: Resolved[];
         try {
-          found = await this.dial(pass, host, port);
+          found = await this.dial(pass, bare(hostname), port);
         } catch (e) {
           throw new RequestError(
             e instanceof Error ? e.message : String(e),
