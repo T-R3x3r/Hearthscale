@@ -35,10 +35,17 @@ An agent works in its [roots](/docs/developers/apps/roots). A backend that needs
 ```javascript
 const mount = await ctx.roots.request('The documents to answer questions from', 'folder');
 if (mount === null) return;
-const listing = await ctx.fs.list({ root: mount.handle, path: '' });
+await ctx.store.set('documents', mount.handle);
 ```
 
-This needs `roots` in `uses`. The person sees a card asking for a folder and picks one; the pick becomes a grant, the grant a mount, and the call answers the mount; the backend restarts with it once its calls in flight have ended. The mount is read-write when you ask from inside a tool body declared `mutating`, and read-only otherwise. Handle `null` as a refusal: the person said no, closed the card, or no window was open to ask. Do not substitute another folder.
+This needs `roots` in `uses`. The person sees a card asking for a folder and picks one; the pick becomes a grant, the grant a mount, and the call answers the mount. The backend restarts with it once its calls in flight have ended, so the call that asked cannot use it yet. Use it from the next call on:
+
+```javascript
+const root = await ctx.store.get('documents');
+const listing = await ctx.fs.list({ root, path: '' });
+```
+
+The mount is read-write when you ask from inside a tool body declared `mutating`, and read-only otherwise. Handle `null` as a refusal: the person said no or closed the card, or the card went unanswered for 10 minutes. A card raised inside a call while no window is open waits, with no limit, until a window opens and the person answers. Do not substitute another folder.
 
 ## The permission levels {#levels}
 
