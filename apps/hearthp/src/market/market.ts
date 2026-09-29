@@ -47,8 +47,7 @@ import { atomicWrite, serialQueue } from '../tools/write.ts';
 const REGISTRY_URL = process.env.HEARTHSCALE_MARKET_URL ?? 'https://hearthscale.com/api/market';
 /** A catalogue served from this machine, whose artifacts may be too. */
 const LOCAL_REGISTRY = isLoopbackUrl(REGISTRY_URL);
-/** How long a fetched catalogue stands before it reads as stale, and how
- *  often the repeat fetches. */
+/** How often the catalogue is fetched again. */
 const REFRESH_MS = 6 * 60 * 60 * 1000;
 /** How long a swap waits before its one retry: on Windows a just-stopped
  *  host's handles are released a moment after the process is gone. */
@@ -113,7 +112,6 @@ export class Market {
     return {
       entries: this.cache.entries,
       fetchedAt: this.cache.fetchedAt,
-      stale: this.stale(),
       installed: this.cache.installed,
     };
   }
@@ -519,11 +517,6 @@ export class Market {
     if (this.timer) return;
     this.timer = setInterval(() => void this.refreshLogged(), REFRESH_MS);
     this.timer.unref();
-  }
-
-  private stale(): boolean {
-    const at = this.cache.fetchedAt;
-    return at === null || Date.now() - Date.parse(at) > REFRESH_MS;
   }
 
   /** An unreachable registry is a log line, never a start-up failure. */

@@ -7,7 +7,7 @@
  * on the enable card, the `market.install` events, the installed app
  * running a turn, every refusal of an artifact that does not match its
  * listing, an update the next fetch installs, one that asks for more
- * access, and a stale catalogue after a restart.
+ * access, and the listing in hand after a restart with the catalogue down.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -298,8 +298,8 @@ after(async () => {
   await web?.close();
 });
 
-test('a daemon that never fetched holds no entries and reads as stale', async () => {
-  assert.deepEqual(await listing(), { entries: [], fetchedAt: null, stale: true, installed: [] });
+test('a daemon that never fetched holds no entries', async () => {
+  assert.deepEqual(await listing(), { entries: [], fetchedAt: null, installed: [] });
   assert.equal(existsSync(join(daemon.dataRoot, 'market.json')), false);
   assert.deepEqual(
     catalogue.requests,
@@ -331,7 +331,6 @@ test('refresh fetches the catalogue into market.json, and the next one sends the
   const listed = await listing();
   assert.deepEqual(listed.entries, catalogue.listed);
   assert.equal(listed.fetchedAt, first.fetchedAt);
-  assert.equal(listed.stale, false);
   assert.deepEqual(listed.installed, []);
   assert.deepEqual(await dataFile(daemon, 'market.json'), {
     entries: catalogue.listed,
@@ -786,7 +785,7 @@ test('a realm token reaches no Marketplace route', async () => {
   }
 });
 
-test('after a restart with the catalogue down, the listing in hand stays and reads as stale until a fetch', async () => {
+test('after a restart with the catalogue down, the listing in hand stays until a fetch', async () => {
   const held = await listing();
   const port = new URL(catalogue.url).port;
   await daemon.stop({ keep: true });
@@ -803,14 +802,13 @@ test('after a restart with the catalogue down, the listing in hand stays and rea
     env: { HEARTHSCALE_MARKET_URL: catalogue.url },
   });
   const stale = await listing();
-  assert.equal(stale.stale, true);
   assert.equal(stale.fetchedAt, old);
   assert.deepEqual(stale.entries, held.entries);
   assert.deepEqual(stale.installed, held.installed);
   await until('the boot fetch fails and is logged', async () =>
     (await localLog(daemon)).includes('[market] the catalogue could not be fetched: fetch failed'),
   );
-  assert.equal((await listing()).stale, true);
+  assert.equal((await listing()).fetchedAt, old);
 
   await catalogue.start(Number(port));
   const fresh = await daemon.client.market.refresh();
@@ -818,6 +816,5 @@ test('after a restart with the catalogue down, the listing in hand stays and rea
   assert.equal(catalogue.requests.length, requestsBefore + 1);
   assert.equal(catalogue.requests.at(-1)?.ifNoneMatch, catalogue.etag);
   const now = await listing();
-  assert.equal(now.stale, false);
   assert.equal(now.fetchedAt, fresh.fetchedAt);
 });
