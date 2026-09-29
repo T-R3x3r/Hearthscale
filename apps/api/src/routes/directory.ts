@@ -52,7 +52,6 @@ directoryRouter.get('/directory/devices', async (req, res) => {
       endpointId: row.endpointId,
       kind: row.kind,
       name: row.name,
-      self: row.id === self.id,
     })),
   });
 });
