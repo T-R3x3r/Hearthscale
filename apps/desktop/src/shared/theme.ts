@@ -5,7 +5,8 @@
  * the folder. Folders are looked up in each directory given, in order.
  * A sheet that fails the lint leaves its reasons in `problems`; the
  * folder is still listed and never worn. A folder the Marketplace put in
- * place holds `MARKET_MARK`, which no theme archive may carry.
+ * place holds `MARKET_MARK`, which no theme archive may carry; when its
+ * manifest does not make it a theme, it is listed apart as broken.
  */
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -65,14 +66,22 @@ function frameProblems(file: string, css: string): string[] {
   return problems;
 }
 
+/** The folder's manifest, or the words for why it has none that parses. */
+function manifestOf(path: string): ThemeManifest | string {
+  if (!existsSync(path)) return 'manifest.json is missing';
+  try {
+    return parseThemeManifest(JSON.parse(readUtf8(path)));
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    return message.startsWith('manifest.json') ? message : `manifest.json: ${message}`;
+  }
+}
+
 /** The folder's manifest, or null where there is none or it does not
  *  parse. */
 function readManifest(path: string): ThemeManifest | null {
-  try {
-    return parseThemeManifest(JSON.parse(readUtf8(path)));
-  } catch {
-    return null;
-  }
+  const manifest = manifestOf(path);
+  return typeof manifest === 'string' ? null : manifest;
 }
 
 function readText(dir: string, file: string): string | null {
@@ -121,22 +130,32 @@ export function readTheme(dirs: string[], folder: string): ThemeData | null {
   return null;
 }
 
-/** The names of the theme folders in one directory, read no further than
- *  their manifests. */
-export function themeFolders(dir: string): string[] {
-  let entries;
+/** The names of the folders in one directory. */
+function foldersIn(dir: string): string[] {
   try {
-    entries = readdirSync(dir, { withFileTypes: true });
+    return readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
   } catch {
     return [];
   }
-  return entries
-    .filter(
-      (entry) =>
-        entry.isDirectory() &&
-        readManifest(join(dir, entry.name, 'manifest.json'))?.id === entry.name,
-    )
-    .map((entry) => entry.name);
+}
+
+/** The names of the theme folders in one directory, read no further than
+ *  their manifests. */
+export function themeFolders(dir: string): string[] {
+  return foldersIn(dir).filter(
+    (folder) => readManifest(join(dir, folder, 'manifest.json'))?.id === folder,
+  );
+}
+
+/** Whether a folder in one directory is a theme the Marketplace put in
+ *  place, its manifest whole. */
+export function isMarketTheme(dir: string, folder: string): boolean {
+  return (
+    existsSync(join(dir, folder, MARKET_MARK)) &&
+    readManifest(join(dir, folder, 'manifest.json'))?.id === folder
+  );
 }
 
 /** The theme folders in one directory that the Marketplace put in place,
@@ -147,6 +166,19 @@ export function marketThemes(dir: string): { folder: string; version: string }[]
       ? readManifest(join(dir, folder, 'manifest.json'))
       : null;
     return manifest ? [{ folder, version: manifest.version }] : [];
+  });
+}
+
+/** The folders in one directory that the Marketplace put in place and
+ *  whose manifest does not make a theme of them, each with why. */
+export function brokenMarketThemes(dir: string): { folder: string; problem: string }[] {
+  return foldersIn(dir).flatMap((folder) => {
+    if (!existsSync(join(dir, folder, MARKET_MARK))) return [];
+    const manifest = manifestOf(join(dir, folder, 'manifest.json'));
+    if (typeof manifest === 'string') return [{ folder, problem: manifest }];
+    return manifest.id === folder
+      ? []
+      : [{ folder, problem: `manifest.json names "${manifest.id}", not the folder's name` }];
   });
 }
 

@@ -23,7 +23,15 @@ import type { Appearance } from '../shared/palette.ts';
 import { readAppearance } from '../shared/preference.ts';
 import type { ThemeInstall } from '../main/theme-install.ts';
 import type { Notice } from '../shared/notice.ts';
-import { MARKET_MARK, listThemes, marketThemes, readTheme, themeFolders } from '../shared/theme.ts';
+import {
+  MARKET_MARK,
+  brokenMarketThemes,
+  isMarketTheme,
+  listThemes,
+  marketThemes,
+  readTheme,
+  themeFolders,
+} from '../shared/theme.ts';
 import { readWornAppearance, type WornAppearance } from '../shared/worn-appearance.ts';
 
 /** A folder or an address the main process names in the environment. */
@@ -65,10 +73,6 @@ const colourwayTaken = (name: string): boolean => {
   const folder = colourwayFolder(name);
   return folder !== '' && themeDirs.some((dir) => existsSync(join(dir, folder)));
 };
-
-/** Whether the Marketplace put the user's theme folder of this name in
- *  place. */
-const marketTheme = (folder: string): boolean => existsSync(join(themesDir, folder, MARKET_MARK));
 
 interface OverlayGeometry {
   getTitlebarAreaRect: () => DOMRect;
@@ -354,13 +358,18 @@ const bridge = {
   listThemes: () => listThemes(themeDirs),
   /** Only the folders in the user's themes folder, which may be removed. */
   userThemes: () => themeFolders(themesDir),
-  marketTheme,
+  /** Whether the user's theme folder of this name is a theme the
+   *  Marketplace put in place, its manifest whole. */
+  marketTheme: (folder: string): boolean => isMarketTheme(themesDir, folder),
   /** The user's themes the Marketplace put in place, with their versions. */
   marketThemes: () => marketThemes(themesDir),
+  /** The user's folders the Marketplace put in place whose manifest does
+   *  not make a theme of them, each with why. */
+  brokenThemes: () => brokenMarketThemes(themesDir),
   /** Whether a folder of the person's own holds this name in the user's
    *  themes folder, theme or not; a Marketplace install never replaces it. */
   themeFolderTaken: (folder: string): boolean =>
-    existsSync(join(themesDir, folder)) && !marketTheme(folder),
+    existsSync(join(themesDir, folder)) && !existsSync(join(themesDir, folder, MARKET_MARK)),
   /** A theme from the catalogue, checked and put under the themes folder. */
   installTheme: (entry: ThemeInstall): Promise<void> =>
     ipcRenderer.invoke('hs:theme-install', entry),

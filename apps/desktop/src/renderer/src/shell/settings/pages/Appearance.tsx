@@ -242,13 +242,15 @@ export function AppearancePage() {
   // theme whose sheets failed the lint is offered on no axis, and a
   // drop-in folder wins a name a theme also uses, which is the order the
   // loader resolves them in.
-  const { mine, themes, iconOptions, fontOptions } = useMemo(() => {
+  const { mine, themes, broken, iconOptions, fontOptions } = useMemo(() => {
     const themes = window.hearthscale.listThemes();
+    const broken = window.hearthscale.brokenThemes();
     const iconSets = window.hearthscale.listIconSets();
     const fontSets = window.hearthscale.listFontSets();
     return {
-      mine: new Set(window.hearthscale.userThemes()),
+      mine: new Set([...window.hearthscale.userThemes(), ...broken.map((b) => b.folder)]),
       themes,
+      broken,
       iconOptions: [
         ...iconSets.map((s) => ({ value: s.folder, label: s.name })),
         ...themes.flatMap((t) =>
@@ -325,18 +327,18 @@ export function AppearancePage() {
     setMade((n) => n + 1);
   };
   /** The remove control a folder under the user's themes folder carries. */
-  const removeCorner = (t: ThemeData) =>
-    mine.has(t.folder) ? (
+  const removeCorner = (folder: string, name: string) =>
+    mine.has(folder) ? (
       <span
         className="hs-hovink hs-inkbad hs-theme-remove hs-tipwrap"
-        aria-label={`Remove ${t.name}`}
+        aria-label={`Remove ${name}`}
         onClick={(e) => {
           e.stopPropagation();
-          removeTheme(t.folder);
+          removeTheme(folder);
         }}
       >
         <TrashGlyph size={12} />
-        <Tip style={{ top: 22, right: 0 }} title={`Remove ${t.name}`} />
+        <Tip style={{ top: 22, right: 0 }} title={`Remove ${name}`} />
       </span>
     ) : undefined;
 
@@ -444,7 +446,7 @@ export function AppearancePage() {
               onPreview={
                 failed ? undefined : (on) => (on ? previewAppearance(themeDraft(t)) : restore())
               }
-              corner={removeCorner(t)}
+              corner={removeCorner(t.folder, t.name)}
             >
               {failed ? (
                 <span className="hs-theme-problem-overlay">{t.problems[0]}</span>
@@ -465,6 +467,17 @@ export function AppearancePage() {
             </Tile>
           );
         })}
+        {broken.map((b) => (
+          <Tile
+            key={b.folder}
+            label={b.folder}
+            sub="From the Marketplace"
+            selected={prefs.theme === b.folder}
+            corner={removeCorner(b.folder, b.folder)}
+          >
+            <span className="hs-theme-problem-overlay">{b.problem}</span>
+          </Tile>
+        ))}
       </div>
 
       <SettingsSection>
@@ -490,7 +503,7 @@ export function AppearancePage() {
             key={c.folder}
             label={c.name}
             {...(c.market && { sub: 'From the Marketplace' })}
-            corner={removeCorner(c)}
+            corner={removeCorner(c.folder, c.name)}
           >
             {c.problems.length > 0 ? (
               <span className="hs-theme-problem">{c.problems[0]}</span>
