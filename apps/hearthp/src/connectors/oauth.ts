@@ -455,6 +455,16 @@ async function discover(serverUrl: string, local: boolean): Promise<Discovery> {
       `${issuer} advertises no code_challenge_methods_supported, and every request Hearthscale sends carries PKCE`,
     );
   }
+  // Every endpoint passes the checks its requests will, before any card.
+  for (const endpoint of [
+    m.authorization_endpoint,
+    m.token_endpoint,
+    m.registration_endpoint,
+    m.device_authorization_endpoint,
+    m.revocation_endpoint,
+  ]) {
+    if (endpoint) await checkedAddress(new URL(endpoint), local);
+  }
   return {
     resource: prm.resource,
     issuer: m.issuer ?? issuer,
@@ -497,17 +507,15 @@ async function isLocal(config: ConnectorConfig): Promise<boolean> {
   return addresses.every(isPrivateAddress);
 }
 
-/** A fetch that resolves the host itself, refuses private and link-local
- *  ranges at every hop unless `local` allows them, dials the address it
- *  checked, and follows only https redirects: a 303 turns into a GET
- *  without a body as the standard says, every other redirect keeps the
- *  method and the body. */
+/** A fetch that resolves the host itself and checks every hop, the
+ *  redirects included, as `checkedAddress` does, then dials the address
+ *  it checked: a 303 turns into a GET without a body as the standard
+ *  says, every other redirect keeps the method and the body. */
 export async function safeFetch(url: string, local: boolean, init: RequestInit): Promise<Response> {
   let current = url;
   let request = init;
   for (let hop = 0; hop < 5; hop++) {
-    const target = new URL(current);
-    const address = await checkedAddress(target.hostname, local);
+    const address = await checkedAddress(new URL(current), local);
     const res = await fetch(current, {
       ...request,
       redirect: 'manual',
@@ -516,11 +524,7 @@ export async function safeFetch(url: string, local: boolean, init: RequestInit):
     if (res.status >= 300 && res.status < 400) {
       const location = res.headers.get('location');
       if (!location) return res;
-      const next = new URL(location, current);
-      if (next.protocol !== 'https:' && !(local && isLoopbackHost(bare(next.hostname)))) {
-        throw new Error(`refused: ${current} redirects to ${next.protocol} ${next.hostname}`);
-      }
-      current = next.toString();
+      current = new URL(location, current).toString();
       if (res.status === 303) {
         const { body: _dropped, ...rest } = init;
         request = { ...rest, method: 'GET' };
@@ -554,10 +558,13 @@ function bare(hostname: string): string {
   return hostname.startsWith('[') && hostname.endsWith(']') ? hostname.slice(1, -1) : hostname;
 }
 
-/** The address a host is dialled at: a loopback name where `local`
- *  allows it, else one resolved and checked address. */
-async function checkedAddress(hostname: string, local: boolean): Promise<string | null> {
-  const host = bare(hostname);
+/** The address a request to `url` is dialled at, or the refusal: a
+ *  loopback name as it is where `local` allows it, else one resolved and
+ *  checked address. An address on this computer or the local network is
+ *  reached only where `local` allows it, and it alone may take plain
+ *  http; every other request goes over https. */
+async function checkedAddress(url: URL, local: boolean): Promise<string | null> {
+  const host = bare(url.hostname);
   if (local && isLoopbackHost(host)) return null;
   const addresses = await resolveAll(host);
   if (!local) {
@@ -566,6 +573,10 @@ async function checkedAddress(hostname: string, local: boolean): Promise<string 
         throw new Error(`refused: ${host} resolves into a private address range (${address})`);
       }
     }
+  }
+  const inside = addresses.every(isPrivateAddress);
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && inside)) {
+    throw new Error(`refused: ${url.href} is not an https address`);
   }
   return addresses[0] ?? null;
 }
