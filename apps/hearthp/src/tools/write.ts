@@ -9,6 +9,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { mediaTypeOf } from '@hearthscale/contract';
+import { Refusal } from '../authority/principals.ts';
 import { resolveForBody, resolveIn, writeRefusal } from '../session/roots.ts';
 import { detectLineEnding, restoreLineEndings, stripBom } from './edit-match.ts';
 import { stringArg, text, type CoreTool } from './types.ts';
@@ -35,18 +36,19 @@ export function serialQueue(): <T>(task: () => Promise<T>) => Promise<T> {
   };
 }
 
-/** A failed save of one of the platform's own files, in words; a failure
- *  the system names no known code for keeps its own message. */
+/** A failed save of one of the platform's own files in the data folder,
+ *  in words; a failure the system names no known code for keeps its own
+ *  message. */
 export function saveFailure(e: unknown, file: string): Error {
   switch ((e as NodeJS.ErrnoException).code) {
     case 'EPERM':
     case 'EACCES':
     case 'EBUSY':
       return new Error(
-        `The change was not saved: ${basename(file)} is read-only, or another program is using it.`,
+        `The change was not saved: the data folder ${dirname(file)} or ${basename(file)} is read-only, or another program is using it.`,
       );
     case 'ENOSPC':
-      return new Error('The change was not saved: the disk is full.');
+      return new Refusal('storage.full', 'The change was not saved: the disk is full.');
     default:
       return e instanceof Error ? e : new Error(String(e));
   }
