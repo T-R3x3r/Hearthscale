@@ -71,6 +71,8 @@ interface OpenLogin {
   resource: string;
   scope?: string;
   principal: PrincipalRef;
+  /** The connector is on this computer, so its sign-in may reach it. */
+  allowLoopback: boolean;
   timer: NodeJS.Timeout;
 }
 
@@ -99,9 +101,9 @@ export class OAuthRelay {
 
   /** The current access token, refreshed past half-life. `null` means no
    *  login has landed, or the refresh needs the person again. */
-  accessToken(connectorId: string): Promise<string | null> {
-    return this.grants.token(tokenAccount(connectorId), atTokenEndpoint, (message) =>
-      this.note(connectorId, message),
+  accessToken(config: ConnectorConfig): Promise<string | null> {
+    return this.grants.token(tokenAccount(config.id), via(onThisComputer(config)), (message) =>
+      this.note(config.id, message),
     );
   }
 
@@ -129,9 +131,9 @@ export class OAuthRelay {
 
   /** One sweep over the given connectors on an interval, so refreshes
    *  happen while the daemon is up. */
-  startSweep(ids: () => string[]): void {
+  startSweep(configs: () => ConnectorConfig[]): void {
     const timer = setInterval(() => {
-      for (const id of ids()) void this.accessToken(id);
+      for (const config of configs()) void this.accessToken(config);
     }, REFRESH_SWEEP_MS);
     timer.unref();
   }
@@ -174,10 +176,8 @@ export class OAuthRelay {
     principal: PrincipalRef,
   ): Promise<ConnectorLogin> {
     if (config.transport.kind !== 'http') throw new Error('only an http connector signs in');
-    // A connector the person pointed at their own machine may keep its
-    // issuer there too; a remote connector's metadata must not steer the
-    // daemon into a private range.
-    const allowLoopback = isLoopbackUrl(config.transport.url);
+    const allowLoopback = onThisComputer(config);
+    const fetch = via(allowLoopback);
     const meta = await discover(config.transport.url, allowLoopback);
     await this.note(
       config.id,
@@ -190,7 +190,7 @@ export class OAuthRelay {
       if (!meta.registrationEndpoint) {
         throw new Error(`${meta.issuer} issues no client identity and none is configured`);
       }
-      clientId = await registerClient(via(allowLoopback), meta.registrationEndpoint, {
+      clientId = await registerClient(fetch, meta.registrationEndpoint, {
         name: 'Hearthscale',
         redirectUri,
         grant,
@@ -198,7 +198,7 @@ export class OAuthRelay {
       if (!clientId) throw new Error('needs_client_registration');
     }
     if (grant === 'device') {
-      return this.startDevice(config, meta, clientId, scope, principal, allowLoopback);
+      return this.startDevice(config, meta, clientId, scope, principal, fetch);
     }
     if (!redirectUri) throw new Error('the loopback grant needs a redirect address');
     const redirect = loopbackRedirect(redirectUri);
@@ -235,6 +235,7 @@ export class OAuthRelay {
       resource: meta.resource,
       ...(scope && { scope }),
       principal,
+      allowLoopback,
       timer,
     });
     return { kind: 'loopback', loginId, authorizationUrl: url };
@@ -249,9 +250,9 @@ export class OAuthRelay {
     clientId: string,
     scope: string | undefined,
     principal: PrincipalRef,
-    allowLoopback: boolean,
+    fetch: OAuthFetch,
   ): Promise<ConnectorLogin> {
-    const code = await deviceCode(via(allowLoopback), meta.deviceAuthorizationEndpoint!, {
+    const code = await deviceCode(fetch, meta.deviceAuthorizationEndpoint!, {
       client_id: clientId,
       resource: meta.resource,
       scope,
@@ -259,7 +260,7 @@ export class OAuthRelay {
     this.polls.get(config.id)?.abort();
     const poll = new AbortController();
     this.polls.set(config.id, poll);
-    void this.landDevice(config.id, meta, clientId, code, scope, principal, poll);
+    void this.landDevice(config.id, meta, clientId, code, scope, principal, fetch, poll);
     return { kind: 'device', userCode: code.userCode, verificationUri: code.verificationUri };
   }
 
@@ -273,10 +274,11 @@ export class OAuthRelay {
     code: DeviceCode,
     scope: string | undefined,
     principal: PrincipalRef,
+    fetch: OAuthFetch,
     poll: AbortController,
   ): Promise<void> {
     const polled = await deviceGrant(
-      atTokenEndpoint,
+      fetch,
       meta.tokenEndpoint,
       code,
       { client_id: clientId, resource: meta.resource },
@@ -333,7 +335,7 @@ export class OAuthRelay {
     if (!login) throw new Error('no such login');
     clearTimeout(login.timer);
     const code = callbackCode(callback, login);
-    const answer = await tokenRequest(atTokenEndpoint, login.tokenEndpoint, {
+    const answer = await tokenRequest(via(login.allowLoopback), login.tokenEndpoint, {
       grant_type: 'authorization_code',
       code,
       redirect_uri: login.redirectUri,
@@ -460,9 +462,13 @@ function via(allowLoopback: boolean): OAuthFetch {
   };
 }
 
-/** The fetch for a token endpoint: the loopback reachable only when the
- *  endpoint itself is there. */
-const atTokenEndpoint: OAuthFetch = (url, init) => via(isLoopbackUrl(url))(url, init);
+/** Whether the connector's server is on this computer. Only then may its
+ *  sign-in reach this computer: a remote connector's metadata cannot steer
+ *  a request, the token request included, to this computer or into a
+ *  private range. */
+function onThisComputer(config: ConnectorConfig): boolean {
+  return config.transport.kind === 'http' && isLoopbackUrl(config.transport.url);
+}
 
 /** A fetch that resolves the host itself, refuses private and link-local
  *  ranges at every hop, dials the address it checked, and follows only

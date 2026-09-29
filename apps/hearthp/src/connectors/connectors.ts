@@ -322,7 +322,7 @@ export class ConnectorSupervisor {
     this.oauth.startSweep(() =>
       [...this.runtimes.values()]
         .filter((r) => r.config.transport.kind === 'http')
-        .map((r) => r.config.id),
+        .map((r) => r.config),
     );
   }
 
@@ -634,7 +634,7 @@ export class ConnectorSupervisor {
     return new StreamableHTTPClientTransport(url, {
       requestInit: { headers },
       fetch: async (input, init) => {
-        const token = await relay.accessToken(id);
+        const token = await relay.accessToken(config);
         const sent = new Headers(init?.headers);
         if (token) sent.set('authorization', `Bearer ${token}`);
         const res = await fetch(input, { ...init, headers: sent });
