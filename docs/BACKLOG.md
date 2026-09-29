@@ -160,8 +160,10 @@ the rest.
   for each chat, and hear the platform-wide notices of the chat's event
   stream. The chat's calls belong where the page's code cannot reach them;
   the change goes with the work on the realm's routes.
-- **Discarding idle browser tabs.** Every tab keeps its page loaded while
-  it stays open.
+- **Closing browser pages that stay idle.** Every browser tab keeps its page
+  loaded until the tab closes, its conversation is deleted or Hearthscale
+  quits, also while nobody looks at it; a page idle for a long time could
+  close and load its address again when the person comes back to its tab.
 - **A per-entry character count cached by entry id for the composer's
   context ring.** The ring measures the transcript tail since the last
   reported usage.

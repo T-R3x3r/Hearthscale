@@ -3,8 +3,8 @@
  * the main process's relay, the daemon's and the Server's states, the
  * appearance, theme, keybinding and onboarding files, and what only the
  * main process can do: the pickers, file icons and saves, notifications,
- * a connector sign-in's loopback, the headless browser, the updates, the
- * quit, and the window's caption and zoom.
+ * a connector sign-in's loopback, a browser page's capture and waking,
+ * the updates, the quit, and the window's caption and zoom.
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -246,27 +246,10 @@ const bridge = {
    *  process so occlusion cannot blank it. */
   browserCapture: (webContentsId: number): Promise<string | null> =>
     ipcRenderer.invoke('hs:browser-capture', webContentsId),
-  /** The headless browser: navigate and run script in a hidden window on
-   *  the persistent profile, for a tab the person has not asked to see.
-   *  Answers the landed url, title and webContents id. */
-  hbNavigate: (
-    sessionId: string,
-    url: string,
-  ): Promise<{ url: string; title: string; wcId: number }> =>
-    ipcRenderer.invoke('hs:hb:navigate', sessionId, url),
-  hbExec: (
-    sessionId: string,
-    code: string,
-  ): Promise<{ result: unknown; url: string; title: string; wcId: number }> =>
-    ipcRenderer.invoke('hs:hb:exec', sessionId, code),
-  /** Waits until the hidden window's page stops loading, bounded;
-   *  answers where it landed. */
-  hbSettle: (
-    sessionId: string,
-    timeoutMs: number,
-  ): Promise<{ url: string; title: string; wcId: number }> =>
-    ipcRenderer.invoke('hs:hb:settle', sessionId, timeoutMs),
-  hbClose: (sessionId: string): Promise<void> => ipcRenderer.invoke('hs:hb:close', sessionId),
+  /** Keeps a browser tab's page running at full speed and drawing while
+   *  out of sight, or lets it rest as a background page again. */
+  browserAwake: (webContentsId: number, awake: boolean): Promise<void> =>
+    ipcRenderer.invoke('hs:browser-awake', webContentsId, awake),
   /** The Server app as supervision sees it: the standing state, then
    *  every change. Subscribing returns the way to stop listening. */
   server: {

@@ -1,10 +1,11 @@
 /**
- * One browser tab: Electron's Chromium in a <webview>, with the glass
- * nav row above it. The webview stays mounted per tab so navigation
- * history survives tab switches, and the element is registered with the
- * host under the tab's id so an agent's commands can drive the page.
+ * One browser tab: the glass nav row over the slot its page lies on. The
+ * page itself lives in the window's page layer (`BrowserPages`), which
+ * lays it over the slot while the tab is on screen; the tab drives it
+ * through the host. Every popover of the tab is drawn in the popup root,
+ * because the page lies over the panel.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   BackGlyph,
   ChevronDownGlyph,
@@ -18,29 +19,26 @@ import {
   ReloadGlyph,
   TuneGlyph,
 } from '../shell-icons.js';
-import { MDivider, MItem, Tip } from '../ShellMenu.js';
+import {
+  anchorFrom,
+  MDivider,
+  MenuSurface,
+  MItem,
+  useFloatingTips,
+  type MenuAnchor,
+} from '../ShellMenu.js';
 import { usePanelHistory } from './history.js';
 import { StripButton } from './Panel.js';
-import type { DrivableWebview, PanelSource, PanelTab } from './types.js';
-
-/** The webview element's own methods the tab drives. */
-interface WebviewElement extends DrivableWebview {
-  goBack(): void;
-  goForward(): void;
-  canGoBack(): boolean;
-  canGoForward(): boolean;
-  reload(): void;
-  setZoomFactor(factor: number): void;
-  findInPage(text: string, options?: { forward?: boolean; findNext?: boolean }): number;
-  stopFindInPage(action: 'clearSelection' | 'keepSelection' | 'activateSelection'): void;
-  print(): void;
-}
+import type { BrowserPage, PanelSource, PanelTab } from './types.js';
 
 /** The zoom ladder a browser offers, so the steps land on round numbers
  *  rather than on powers of the zoom level. */
 const ZOOM_STEPS = [
   0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5,
 ];
+
+/** How long a typed address waits for the tab's page to come up. */
+const PAGE_WAIT_MS = 20_000;
 
 /** The address as a page is known by: the host alone, which is what a
  *  person reads an address bar for. */
@@ -79,97 +77,94 @@ function ZoomStep({ label, onClick }: { label: string; onClick: () => void }) {
 
 export function BrowserTab({
   tab,
+  shown,
   source,
   onPatch,
   onNewTab,
 }: {
   tab: PanelTab;
+  /** The tab is in front in the open panel, where its page lies. */
+  shown: boolean;
   source: PanelSource;
   onPatch: (patch: Partial<PanelTab>) => void;
   onNewTab: () => void;
 }) {
-  const webviewRef = useRef<WebviewElement | null>(null);
-  // The src attribute is written exactly once; every later navigation is
-  // imperative, because a changed src prop restarts navigation and aborts
-  // the in-flight load.
-  const srcRef = useRef<string | undefined>(tab.url);
+  const pages = source.pages;
+  const slot = useRef<HTMLDivElement | null>(null);
+  const [page, setPage] = useState<BrowserPage | null>(null);
   const [input, setInput] = useState(tab.url ?? '');
   const [canBack, setCanBack] = useState(false);
   const [canForward, setCanForward] = useState(false);
   const [reaching, setReaching] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [siteInfo, setSiteInfo] = useState(false);
-  const [menu, setMenu] = useState(false);
+  const [site, setSite] = useState<MenuAnchor | null>(null);
+  const [menu, setMenu] = useState<MenuAnchor | null>(null);
   const [zoom, setZoom] = useState(1);
   const [finding, setFinding] = useState(false);
   const [findText, setFindText] = useState('');
   const [found, setFound] = useState({ active: 0, total: 0 });
+  const findOpen = useRef(finding);
+  findOpen.current = finding;
   const newTabKeys = source.shortcut('tab.new');
+  const openTip = useFloatingTips()('open', 'Open in your browser');
+
+  const loaded = !!tab.url;
+  const bare = loaded && !reaching && !editing && !site;
+  const secure = (tab.url ?? '').startsWith('https://');
 
   usePanelHistory({
     back: () => {
-      if (canBack) webviewRef.current?.goBack();
+      if (canBack) page?.goBack();
     },
     forward: () => {
-      if (canForward) webviewRef.current?.goForward();
+      if (canForward) page?.goForward();
     },
   });
 
+  useEffect(() => pages.watch(tab.id, setPage), [pages, tab.id]);
+
+  useLayoutEffect(() => {
+    if (!shown || !loaded) return;
+    pages.place(tab.id, slot.current);
+    return () => pages.place(tab.id, null);
+  }, [pages, tab.id, shown, loaded]);
+
+  // The popovers float in the popup root, so a tab out of sight closes its
+  // own.
   useEffect(() => {
-    const el = webviewRef.current;
-    if (!el) return;
-    const onTitle = (e: Event) => {
-      const title = (e as unknown as { title: string }).title;
-      if (title) onPatch({ title });
-    };
-    const onFavicon = (e: Event) => {
-      const icon = (e as unknown as { favicons?: string[] }).favicons?.[0];
-      if (icon) onPatch({ icon });
-    };
-    const onNavigate = () => {
-      setCanBack(el.canGoBack());
-      setCanForward(el.canGoForward());
-      const url = el.getURL();
-      if (url && url !== 'about:blank') {
-        setInput(url);
-        onPatch({ url });
-      }
-    };
-    // A page announces its title as it parses, which can be before this
-    // listener exists; the settled load is asked directly.
-    const onSettled = () => {
-      const title = el.getTitle();
-      if (title) onPatch({ title });
+    if (shown) return;
+    setMenu(null);
+    setSite(null);
+  }, [shown]);
+
+  useEffect(() => {
+    if (!page) return;
+    const steps = () => {
+      setCanBack(page.canGoBack());
+      setCanForward(page.canGoForward());
     };
     const onFound = (e: Event) => {
       const result = (e as unknown as { result: { activeMatchOrdinal: number; matches: number } })
         .result;
       setFound({ active: result.activeMatchOrdinal, total: result.matches });
     };
-    el.addEventListener('page-title-updated', onTitle);
-    el.addEventListener('page-favicon-updated', onFavicon);
-    el.addEventListener('did-stop-loading', onSettled);
-    el.addEventListener('found-in-page', onFound);
-    el.addEventListener('did-navigate', onNavigate);
-    el.addEventListener('did-navigate-in-page', onNavigate);
-    source.registerWebview(tab.id, el);
+    steps();
+    setZoom(page.getZoomFactor());
+    page.addEventListener('did-navigate', steps);
+    page.addEventListener('did-navigate-in-page', steps);
+    page.addEventListener('found-in-page', onFound);
     return () => {
-      source.registerWebview(tab.id, null);
-      el.removeEventListener('page-title-updated', onTitle);
-      el.removeEventListener('page-favicon-updated', onFavicon);
-      el.removeEventListener('did-stop-loading', onSettled);
-      el.removeEventListener('found-in-page', onFound);
-      el.removeEventListener('did-navigate', onNavigate);
-      el.removeEventListener('did-navigate-in-page', onNavigate);
+      page.removeEventListener('did-navigate', steps);
+      page.removeEventListener('did-navigate-in-page', steps);
+      page.removeEventListener('found-in-page', onFound);
+      // The page outlives these controls; a find they leave open clears
+      // its marks.
+      if (findOpen.current && page.isConnected) page.stopFindInPage('clearSelection');
     };
-  }, [tab.url === undefined]);
-
-  const loaded = !!tab.url;
-  const bare = loaded && !reaching && !editing && !siteInfo;
-  const secure = (tab.url ?? '').startsWith('https://');
+  }, [page]);
 
   const applyZoom = (factor: number) => {
-    webviewRef.current?.setZoomFactor(factor);
+    page?.setZoomFactor(factor);
     setZoom(factor);
   };
   const stepZoom = (dir: 1 | -1) => {
@@ -180,44 +175,44 @@ export function BrowserTab({
   // A search with no text is a stop: the page keeps a highlight otherwise.
   const find = (text: string) => {
     setFindText(text);
-    if (text) webviewRef.current?.findInPage(text);
+    if (text) page?.findInPage(text);
     else {
-      webviewRef.current?.stopFindInPage('clearSelection');
+      page?.stopFindInPage('clearSelection');
       setFound({ active: 0, total: 0 });
     }
   };
   const step = (forward: boolean) => {
-    if (findText) webviewRef.current?.findInPage(findText, { forward, findNext: true });
+    if (findText) page?.findInPage(findText, { forward, findNext: true });
   };
   const closeFind = () => {
-    webviewRef.current?.stopFindInPage('clearSelection');
+    page?.stopFindInPage('clearSelection');
     setFinding(false);
     setFindText('');
     setFound({ active: 0, total: 0 });
   };
 
+  // A blank tab's first address opens its page; a later one waits for the
+  // page to be up.
   const go = () => {
     const raw = input.trim();
     if (!raw) return;
     const url = addressOf(raw);
-    if (webviewRef.current) {
-      void webviewRef.current.loadURL(url).catch(() => {});
-    } else {
-      srcRef.current = url;
-      onPatch({ url });
+    if (!loaded) onPatch({ url });
+    else {
+      void pages.ready(tab.id, PAGE_WAIT_MS).then((up) => up?.loadURL(url).catch(() => {}));
     }
   };
 
   return (
     <>
       <div className="hs-browser-toolbar">
-        <StripButton onClick={() => webviewRef.current?.goBack()}>
+        <StripButton onClick={() => page?.goBack()}>
           <BackGlyph size={17} className={canBack ? undefined : 'hs-browser-step-off'} />
         </StripButton>
-        <StripButton onClick={() => webviewRef.current?.goForward()}>
+        <StripButton onClick={() => page?.goForward()}>
           <ForwardGlyph size={17} className={canForward ? undefined : 'hs-browser-step-off'} />
         </StripButton>
-        <StripButton onClick={() => webviewRef.current?.reload()}>
+        <StripButton onClick={() => page?.reload()}>
           <ReloadGlyph size={16} />
         </StripButton>
         {/* A page's address is furniture until it is reached for: it rests
@@ -231,23 +226,28 @@ export function BrowserTab({
           data-loaded={loaded}
         >
           {loaded && !bare && (
-            <span className="hs-browser-site-anchor" onMouseLeave={() => setSiteInfo(false)}>
+            <span className="hs-browser-site-anchor" onMouseLeave={() => setSite(null)}>
               <span
-                className={`hs-hovbox-ink hs-inkmut hs-site-button${siteInfo ? ' hs-boxsel' : ''}`}
-                onClick={() => setSiteInfo((open) => !open)}
+                className={`hs-hovbox-ink hs-inkmut hs-site-button${site ? ' hs-boxsel' : ''}`}
+                onClick={(e) => setSite(site ? null : anchorFrom('site', e))}
               >
                 <TuneGlyph size={15} />
               </span>
-              {siteInfo && (
-                <div className="hs-browser-site-popover" onClick={(e) => e.stopPropagation()}>
-                  <div className="hs-menu hs-panel-menu hs-browser-site-menu">
+              {site && (
+                <MenuSurface
+                  anchor={site}
+                  align="left"
+                  minWidth={224}
+                  onDismiss={() => setSite(null)}
+                >
+                  <div className="hs-browser-site-menu">
                     <span className="hs-browser-site-title">{hostOf(tab.url ?? '')}</span>
                     <span className="hs-browser-site-detail">
                       {secure ? <LockClosedGlyph size={13} /> : <LockOpenGlyph size={13} />}
                       {secure ? 'The connection is encrypted' : 'The connection is not encrypted'}
                     </span>
                   </div>
-                </div>
+                </MenuSurface>
               )}
             </span>
           )}
@@ -271,7 +271,13 @@ export function BrowserTab({
               }}
             />
           ) : (
-            <span className="hs-browser-page-title" onClick={() => setEditing(true)}>
+            <span
+              className="hs-browser-page-title"
+              onClick={() => {
+                setInput(tab.url ?? '');
+                setEditing(true);
+              }}
+            >
               {hostOf(tab.url ?? '')}
             </span>
           )}
@@ -283,68 +289,65 @@ export function BrowserTab({
           )}
           {loaded && !bare && (
             <span
-              className="hs-hovbox-ink hs-tipwrap hs-browser-menu-button"
+              className="hs-hovbox-ink hs-browser-menu-button"
               onClick={() => source.openExternal(tab.url ?? '')}
+              {...openTip.hover}
             >
               <GoGlyph size={13} />
-              <Tip style={{ top: 30, right: 0 }} title="Open in your browser" />
+              {openTip.tip}
             </span>
           )}
         </span>
-        <span className="hs-browser-menu-anchor">
-          <StripButton onClick={() => setMenu((open) => !open)} boxed={menu}>
-            <KebabGlyph size={14} />
-          </StripButton>
-          {menu && (
-            <div className="hs-browser-menu-popover" onMouseLeave={() => setMenu(false)}>
-              <div className="hs-menu hs-panel-menu hs-panel-action-menu">
-                <MItem
-                  label="Find in page"
-                  onClick={() => {
-                    setMenu(false);
-                    setFinding(true);
-                  }}
-                />
-                <MItem
-                  label="Print…"
-                  onClick={() => {
-                    setMenu(false);
-                    webviewRef.current?.print();
-                  }}
-                />
-                <MDivider />
-                <div className="hs-browser-zoom-row">
-                  <span className="hs-flex-spacer">Zoom</span>
-                  <ZoomStep label="−" onClick={() => stepZoom(-1)} />
-                  <span className="hs-browser-zoom-value">{Math.round(zoom * 100)}%</span>
-                  <ZoomStep label="+" onClick={() => stepZoom(1)} />
-                  <span
-                    className="hs-hovbox-ink hs-browser-zoom-reset"
-                    onClick={() => applyZoom(1)}
-                  >
-                    <ReloadGlyph size={12} />
-                  </span>
-                </div>
-                <MDivider />
-                <MItem
-                  label="Open in your browser"
-                  onClick={() => {
-                    setMenu(false);
-                    if (tab.url) source.openExternal(tab.url);
-                  }}
-                />
-                <MItem
-                  label="New tab"
-                  {...(newTabKeys && { chip: newTabKeys })}
-                  onClick={() => {
-                    setMenu(false);
-                    onNewTab();
-                  }}
-                />
-              </div>
+        <StripButton
+          onClick={(e) => setMenu(menu ? null : anchorFrom('browser', e))}
+          boxed={menu !== null}
+        >
+          <KebabGlyph size={14} />
+        </StripButton>
+        {menu && (
+          <MenuSurface anchor={menu} align="right" minWidth={224} onDismiss={() => setMenu(null)}>
+            <MItem
+              label="Find in page"
+              onClick={() => {
+                setMenu(null);
+                setFinding(true);
+              }}
+            />
+            <MItem
+              label="Print…"
+              onClick={() => {
+                setMenu(null);
+                page?.print();
+              }}
+            />
+            <MDivider />
+            <div className="hs-browser-zoom-row">
+              <span className="hs-flex-spacer">Zoom</span>
+              <ZoomStep label="−" onClick={() => stepZoom(-1)} />
+              <span className="hs-browser-zoom-value">{Math.round(zoom * 100)}%</span>
+              <ZoomStep label="+" onClick={() => stepZoom(1)} />
+              <span className="hs-hovbox-ink hs-browser-zoom-reset" onClick={() => applyZoom(1)}>
+                <ReloadGlyph size={12} />
+              </span>
             </div>
-          )}
-        </span>
+            <MDivider />
+            <MItem
+              label="Open in your browser"
+              onClick={() => {
+                setMenu(null);
+                if (tab.url) source.openExternal(tab.url);
+              }}
+            />
+            <MItem
+              label="New tab"
+              {...(newTabKeys && { chip: newTabKeys })}
+              onClick={() => {
+                setMenu(null);
+                onNewTab();
+              }}
+            />
+          </MenuSurface>
+        )}
       </div>
       {finding && (
         <div className="hs-find-bar">
@@ -371,8 +374,8 @@ export function BrowserTab({
           </StripButton>
         </div>
       )}
-      {srcRef.current ? (
-        <webview className="hs-browser-webview" ref={webviewRef as never} src={srcRef.current} />
+      {loaded ? (
+        <div ref={slot} className="hs-browser-page-slot" />
       ) : (
         <div className="hs-rview hs-panel-empty-view">
           <div className="hs-panel-empty-content">

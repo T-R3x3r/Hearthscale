@@ -245,6 +245,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       ...(typeof body.title === 'string' && { title: body.title }),
       ...(body.result !== undefined && { result: body.result }),
       ...(typeof body.asset === 'string' && { asset: body.asset }),
+      ...(typeof body.shown === 'boolean' && { shown: body.shown }),
       ...(typeof body.error === 'string' && { error: body.error }),
     };
     const taken = await refusing('scope', () =>

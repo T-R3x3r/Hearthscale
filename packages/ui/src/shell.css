@@ -3305,6 +3305,18 @@ span.hs-chip[data-tone]:hover {
   overflow: hidden;
 }
 
+/* A box of the panel's own width over the browser pages, which lets the
+   pointer through everywhere but at the grip on its left edge. */
+.hs-panel-edge {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 17;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 .hs-panel-resize {
   position: absolute;
   left: 0;
@@ -3312,7 +3324,7 @@ span.hs-chip[data-tone]:hover {
   bottom: 0;
   width: 7px;
   cursor: ew-resize;
-  z-index: 5;
+  pointer-events: auto;
 }
 
 .hs-panel-toolbar {
@@ -5192,16 +5204,10 @@ span.hs-chip[data-tone]:hover {
   display: grid;
 }
 
-.hs-browser-site-popover {
-  position: absolute;
-  left: -4px;
-  top: 24px;
-  z-index: 40;
-  padding-top: 10px;
-}
-
 .hs-browser-site-menu {
-  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  padding: 5px 7px;
   gap: 8px;
 }
 
@@ -5236,15 +5242,6 @@ span.hs-chip[data-tone]:hover {
   flex: none;
 }
 
-.hs-browser-menu-popover {
-  position: absolute;
-  right: 0;
-  top: 32px;
-  z-index: 40;
-  padding: 10px;
-  margin: -10px;
-}
-
 .hs-panel-action-menu {
   padding: 6px;
   gap: 2px;
@@ -5276,10 +5273,37 @@ span.hs-chip[data-tone]:hover {
   color: var(--dim);
 }
 
-.hs-browser-webview {
+/* Where a browser tab's page lies in the panel. */
+.hs-browser-page-slot {
   flex: 1;
   min-height: 0;
+}
+
+/* The pages of the window's browser tabs, over the inner window and
+   under its toolbar. Only the page laid on its tab's slot is seen and
+   takes the pointer; a page never laid anywhere keeps a desktop size. */
+.hs-browser-pages {
+  position: absolute;
+  inset: 0;
+  z-index: 16;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.hs-browser-page {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1280px;
+  height: 800px;
+  border: 0;
   background: #fff;
+  visibility: hidden;
+}
+
+.hs-browser-page[data-placed='true'] {
+  visibility: visible;
+  pointer-events: auto;
 }
 
 .hs-panel-empty-view {

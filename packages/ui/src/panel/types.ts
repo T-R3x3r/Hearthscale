@@ -26,15 +26,39 @@ export type PanelKind = 'browser' | 'files' | 'diff' | 'terminal' | 'app' | 'vie
 /** The panels the platform draws itself, which an app declares to have. */
 export type CorePanel = 'browser' | 'files' | 'diff' | 'terminal';
 
-/** What a browser tab's element offers the host: the page an agent's
- *  commands run against. */
-export interface DrivableWebview extends HTMLElement {
+/** A browser tab's page: the webview element that holds it, with the
+ *  methods the tab's controls and an agent's commands drive it by. */
+export interface BrowserPage extends HTMLElement {
   loadURL(url: string): Promise<void>;
   getURL(): string;
   getTitle(): string;
-  executeJavaScript(code: string): Promise<unknown>;
+  executeJavaScript(code: string, userGesture?: boolean): Promise<unknown>;
   getWebContentsId(): number;
   isLoading(): boolean;
+  goBack(): void;
+  goForward(): void;
+  canGoBack(): boolean;
+  canGoForward(): boolean;
+  reload(): void;
+  getZoomFactor(): number;
+  setZoomFactor(factor: number): void;
+  findInPage(text: string, options?: { forward?: boolean; findNext?: boolean }): number;
+  stopFindInPage(action: 'clearSelection' | 'keepSelection' | 'activateSelection'): void;
+  print(): void;
+}
+
+/** The window's browser pages, one per tab, as the panel's tabs and the
+ *  host reach them. A page comes up once its first document is ready and
+ *  goes with its tab. */
+export interface PageHost {
+  /** Lays a tab's page over the slot, or keeps it out of sight with null. */
+  place(tab: string, slot: HTMLElement | null): void;
+  /** Hears a tab's page now and each time it comes up or goes; answers the
+   *  way to stop listening. */
+  watch(tab: string, listener: (page: BrowserPage | null) => void): () => void;
+  /** A tab's page once it is up, waiting at most `ms`; null when it did
+   *  not come up in time. */
+  ready(tab: string, ms: number): Promise<BrowserPage | null>;
 }
 
 /** One panel an app declares, as the launcher offers it. */
@@ -187,9 +211,9 @@ export interface PanelSource {
   /** Opens a path with the OS. */
   openPath(path: string): void;
   openExternal(url: string): void;
-  /** A browser tab's element came up or went, under the tab's id; the
-   *  host's executor runs an agent's commands against it. */
-  registerWebview(tab: string, element: DrivableWebview | null): void;
+  /** The window's browser pages, which the host lays out in its page
+   *  layer and drives an agent's commands against. */
+  pages: PageHost;
   /** The key combination a command is bound to, as the person reads it;
    *  undefined when nothing is bound. */
   shortcut(command: string): string | undefined;

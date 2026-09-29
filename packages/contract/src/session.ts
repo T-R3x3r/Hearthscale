@@ -368,6 +368,10 @@ export interface SurfaceResult {
   title?: string;
   result?: unknown;
   asset?: string;
+  /** Whether the tab is in the conversation's panel, where the person
+   *  sees it with the conversation; false while it is hidden until
+   *  `show`. Every answer but `close`'s carries it. */
+  shown?: boolean;
   error?: string;
 }
 
