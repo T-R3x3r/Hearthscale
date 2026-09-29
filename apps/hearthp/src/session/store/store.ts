@@ -2,7 +2,8 @@
  * The session store over the append-only log: every durable fact is one
  * numbered entry in `sessions/<id>/session.jsonl`, the disposable index
  * answers lists, cursors and open turns, and nothing rewrites history.
- * One writer per data root; the caller serialises appends per session.
+ * One writer per data root; the appends of one session run one after
+ * another.
  */
 import { existsSync } from 'node:fs';
 import { readdir, rename, rm, stat, truncate } from 'node:fs/promises';
@@ -20,6 +21,7 @@ import { shortId, uuidv7 } from './ids.ts';
 import { SessionIndex, type EntryRow, type ListOptions, type SessionRow } from './index.ts';
 import { appendLine, createLog, openLog, readEntryAt, sessionFilePath } from './jsonl.ts';
 import { Sequence } from './seq.ts';
+import { serialQueue } from '../../tools/write.ts';
 
 type Created = Extract<Entry, { type: 'session.created' }>;
 export type Described = Extract<Entry, { type: 'asset.described' }>;
@@ -105,6 +107,8 @@ export class SessionStore {
    *  it. */
   private readonly frozen = new Set<string>();
   private readonly lastOpened = new Map<string, number>();
+  /** The queue of each session's appends. */
+  private readonly appends = new Map<string, ReturnType<typeof serialQueue>>();
 
   constructor(
     private readonly root: string,
@@ -320,13 +324,26 @@ export class SessionStore {
   }
 
   /**
-   * Appends one entry, assigning the envelope. Tree entries carry the
-   * parent the caller chose. A failed append truncates the file back to
-   * its last known-good offset, so a full disk is a state, not a crash,
-   * and a later append tries again; a truncate that fails too freezes the
-   * session.
+   * Appends one entry, assigning the envelope, after the session's appends
+   * before it. Tree entries carry the parent the caller chose. A failed
+   * append truncates the file back to its last known-good offset, so a
+   * full disk is a state, not a crash, and a later append tries again; a
+   * truncate that fails too freezes the session.
    */
-  async append<D extends Draft>(
+  append<D extends Draft>(
+    id: string,
+    draft: D,
+    options: AppendOptions,
+  ): Promise<Extract<Entry, { type: D['type'] }>> {
+    let queue = this.appends.get(id);
+    if (!queue) {
+      queue = serialQueue();
+      this.appends.set(id, queue);
+    }
+    return queue(() => this.appendNow(id, draft, options));
+  }
+
+  private async appendNow<D extends Draft>(
     id: string,
     draft: D,
     options: AppendOptions,
@@ -387,6 +404,7 @@ export class SessionStore {
     this.loaded.delete(id);
     this.frozen.delete(id);
     this.lastOpened.delete(id);
+    this.appends.delete(id);
     const dir = this.dir(id);
     if (!existsSync(dir)) return;
     const doomed = `${dir}.deleting`;
