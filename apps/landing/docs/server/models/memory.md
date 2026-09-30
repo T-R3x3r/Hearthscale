@@ -19,6 +19,14 @@ A model that is not kept loaded unloads after **Unload idle models after**. When
 
 The limit counts models, not memory: two large models can still not fit.
 
+## Graphics and system memory {#split}
+
+Before a model loads, the Server asks the runtime how much memory it needs. The part that does not fit on the graphics card goes to system memory and stays there while the model is loaded, so a reply never waits for the disk. A model that fits on the graphics card takes almost no system memory.
+
+A model that would need more than three quarters of your computer's memory besides the graphics card does not load. Choose a smaller file of the same model.
+
+When a mixture-of-experts model does not fit on the graphics card, the Server gives it larger batches, so it reads a long prompt several times faster.
+
 ## Media and chat together {#media}
 
 **Run media and language models** in [Model defaults](/docs/server/runtime/defaults) chooses how image and music jobs share the computer:

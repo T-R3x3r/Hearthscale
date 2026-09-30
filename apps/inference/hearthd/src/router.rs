@@ -169,19 +169,33 @@ pub struct Router {
     output: Arc<Mutex<Output>>,
 }
 
-/// A family's preset: the host's fitting and cache settings in the `[*]`
-/// section every model inherits, then one section per present model of
-/// the family, carrying the file paths and the load config resolved for
-/// it. A model's section wins over `[*]`; an argument on the router's own
+/// One model's section of a preset: its load config and prompt config,
+/// and the RAM its prompt caches may take once a load has planned it.
+pub struct Section {
+    pub model: ModelRecord,
+    pub config: LoadConfig,
+    pub prompt: crate::model_settings::PromptConfig,
+    pub cache_ram_mib: Option<u32>,
+}
+
+/// A family's preset: the host's fitting settings in the `[*]` section
+/// every model inherits, then one section per present model of the
+/// family, carrying the file paths and the load config resolved for it.
+/// A model's section wins over `[*]`; an argument on the router's own
 /// command line would win over every section, so none of these go there.
 /// `library` is every row, where a section's draft model is looked up.
+///
+/// Weights load into memory the engine owns (`load-mode = none`) rather
+/// than a mapped file: the system can drop mapped pages that a model
+/// split between a device and system memory reads on every prompt, and
+/// would then read them from the disk again.
 pub fn preset_text(
     kind: &str,
-    models: &[(ModelRecord, LoadConfig, crate::model_settings::PromptConfig)],
+    models: &[Section],
     library: &[ModelRecord],
     settings: &crate::settings::Settings,
 ) -> Result<String> {
-    let mut ini = String::from("[*]\nfit = on\n");
+    let mut ini = String::from("[*]\nfit = on\nload-mode = none\n");
     ini.push_str(&crate::load::preset_line(
         "fit-target",
         &settings.fit_target_mib.to_string(),
@@ -190,12 +204,14 @@ pub fn preset_text(
         "fit-ctx",
         &settings.fit_min_context.to_string(),
     )?);
-    ini.push_str(&crate::load::preset_line(
-        "cache-ram",
-        &settings.cache_ram_mib.to_string(),
-    )?);
     ini.push('\n');
-    for (m, config, prompt) in models {
+    for Section {
+        model: m,
+        config,
+        prompt,
+        cache_ram_mib,
+    } in models
+    {
         if m.engine != kind || library::is_draft(m) || !library::present(m) {
             continue;
         }
@@ -221,6 +237,12 @@ pub fn preset_text(
         }
         ini.push_str(&crate::load::preset_lines(config, m, library)?);
         ini.push_str(&prompt.preset_lines(&m.id)?);
+        if let Some(cache_ram_mib) = cache_ram_mib {
+            ini.push_str(&crate::load::preset_line(
+                "cache-ram",
+                &cache_ram_mib.to_string(),
+            )?);
+        }
         ini.push('\n');
     }
     Ok(ini)
@@ -228,7 +250,7 @@ pub fn preset_text(
 
 /// Whether the preset on disk — the one the router read — says something
 /// other than this.
-pub fn preset_differs(kind: &str, text: &str) -> bool {
+fn preset_differs(kind: &str, text: &str) -> bool {
     std::fs::read_to_string(paths::preset_file(kind))
         .map(|old| old != text)
         .unwrap_or(true)

@@ -24,6 +24,8 @@ pub struct GgufInfo {
     pub reasoning: bool,
     /// The model's transformer blocks, which `--n-gpu-layers` counts.
     pub block_count: Option<u32>,
+    /// The experts of a mixture-of-experts model; none for a dense one.
+    pub expert_count: Option<u32>,
     pub pooling_type: Option<u32>,
     pub draft_type: Option<&'static str>,
     pub draft_max_tokens: Option<u32>,
@@ -74,6 +76,7 @@ pub fn inspect_files(paths: &[PathBuf]) -> Result<GgufInfo> {
             "context length",
         )?;
         check_shard_value(&combined.block_count, &shard.block_count, "block count")?;
+        check_shard_value(&combined.expert_count, &shard.expert_count, "expert count")?;
         check_shard_value(&combined.pooling_type, &shard.pooling_type, "pooling type")?;
         check_shard_value(
             &combined.causal_attention,
@@ -190,6 +193,7 @@ fn inspect_reader(r: &mut impl Read, mut tensor: impl FnMut(&str, &[u64])) -> Re
     let mut tools = false;
     let mut reasoning = false;
     let mut block_count = None;
+    let mut expert_count = None;
     let mut pooling_type = None;
     let mut draft_block_size = None;
     let mut sample_from_anchor = None;
@@ -248,6 +252,11 @@ fn inspect_reader(r: &mut impl Read, mut tensor: impl FnMut(&str, &[u64])) -> Re
         } else if key.ends_with(".block_count") {
             block_count = match value {
                 Value::Int(n) => Some(u32::try_from(n).context("invalid GGUF block count")?),
+                _ => None,
+            };
+        } else if key.ends_with(".expert_count") {
+            expert_count = match value {
+                Value::Int(n) => Some(u32::try_from(n).context("invalid GGUF expert count")?),
                 _ => None,
             };
         } else if key == "dflash.block_size" {
@@ -322,6 +331,7 @@ fn inspect_reader(r: &mut impl Read, mut tensor: impl FnMut(&str, &[u64])) -> Re
         tools,
         reasoning,
         block_count,
+        expert_count,
         pooling_type,
         draft_type: None,
         draft_max_tokens: None,

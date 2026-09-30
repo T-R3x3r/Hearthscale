@@ -22,7 +22,7 @@ use crate::fail::fail;
 use crate::library::{self, ModelRecord};
 use crate::load::{self, LoadConfig};
 use crate::model_settings::{self, ModelSettings, ModelSettingsDocument, PromptConfig};
-use crate::router::{Router, RouterModel, RouterStatus};
+use crate::router::{Router, RouterModel, RouterStatus, Section};
 use crate::settings::Settings;
 
 /// What the daemon tracks about a model beyond its record and the
@@ -34,10 +34,16 @@ pub struct Runtime {
     pub last_used: Option<Instant>,
     /// Unix seconds the model became resident, while it is.
     pub loaded_at: Option<u64>,
-    /// The load config the resident instance was asked for, which is what
-    /// its preset section restates while it stays resident.
+    /// The load config the resolution order asked for; a load that asks
+    /// for the same finds the resident instance as it is.
+    pub requested_config: Option<LoadConfig>,
+    /// The load config the resident instance runs with, the settings the
+    /// Server derived from its memory estimate included, which is what its
+    /// preset section restates while it stays resident.
     pub loaded_config: Option<LoadConfig>,
     pub loaded_prompt: Option<PromptConfig>,
+    /// The RAM the resident instance may keep prompt caches in, in MiB.
+    pub cache_ram_mib: Option<u32>,
     /// The context the engine allocated for the resident instance.
     pub context_length: Option<u32>,
     /// Kept resident past the keep-alive and the resident count, until it
@@ -60,8 +66,10 @@ pub struct Runtime {
 impl Runtime {
     fn unloaded(&mut self) {
         self.loaded_at = None;
+        self.requested_config = None;
         self.loaded_config = None;
         self.loaded_prompt = None;
+        self.cache_ram_mib = None;
         self.context_length = None;
         self.pinned = false;
     }
@@ -396,38 +404,38 @@ impl AppState {
     /// The preset the library and these settings state. A model the
     /// router holds keeps the settings it was loaded with, so a preset
     /// written for another model does not restate it; `over` carries the
-    /// config of the one model a load is about to ask for.
-    fn preset_text(
-        &self,
-        kind: &str,
-        over: Option<(&str, &LoadConfig, &PromptConfig)>,
-    ) -> Result<String> {
+    /// section of the one model a load is about to ask for.
+    fn preset_text(&self, kind: &str, over: Option<&Section>) -> Result<String> {
         let runtime = self.runtime.lock().unwrap();
         let library = self.models();
-        let rows: Vec<(ModelRecord, LoadConfig, PromptConfig)> = library
+        let sections: Vec<Section> = library
             .iter()
             .cloned()
-            .map(|m| {
-                let config = match over {
-                    Some((id, config, _)) if id == m.id => config.clone(),
-                    _ => runtime
-                        .get(&m.id)
-                        .and_then(|r| r.loaded_config.clone())
-                        .unwrap_or_else(|| self.resolved_config(&m, &LoadConfig::default())),
-                };
-                let prompt = match over {
-                    Some((id, _, prompt)) if id == m.id => prompt.clone(),
-                    _ => runtime
-                        .get(&m.id)
-                        .and_then(|r| r.loaded_prompt.clone())
-                        .unwrap_or_else(|| self.resolved_settings(&m).prompt),
-                };
-                (m, config, prompt)
+            .map(|m| match over {
+                Some(section) if section.model.id == m.id => Section {
+                    model: m,
+                    config: section.config.clone(),
+                    prompt: section.prompt.clone(),
+                    cache_ram_mib: section.cache_ram_mib,
+                },
+                _ => {
+                    let resident = runtime.get(&m.id);
+                    Section {
+                        config: resident
+                            .and_then(|r| r.loaded_config.clone())
+                            .unwrap_or_else(|| self.resolved_config(&m, &LoadConfig::default())),
+                        prompt: resident
+                            .and_then(|r| r.loaded_prompt.clone())
+                            .unwrap_or_else(|| self.resolved_settings(&m).prompt),
+                        cache_ram_mib: resident.and_then(|r| r.cache_ram_mib),
+                        model: m,
+                    }
+                }
             })
             .collect();
         drop(runtime);
         let settings = self.settings.read().unwrap().clone();
-        crate::router::preset_text(kind, &rows, &library, &settings)
+        crate::router::preset_text(kind, &sections, &library, &settings)
     }
 
     /// Requests streaming through a model right now.
@@ -1109,7 +1117,9 @@ impl AppState {
     /// is a running turn to every eviction, sweep, runtime change and
     /// render. A model already resident under other settings is reloaded
     /// under these. Evicts the least recently used idle, unpinned model
-    /// while the resident count is at the setting; on a failed load
+    /// while the resident count is at the setting, then takes the batch
+    /// size and the prompt cache from the fit tool's estimate, or refuses a
+    /// model this computer cannot hold; on a failed load
     /// unloads every idle model and tries once more, then fails with the
     /// cause the runtime printed. A load that names a draft the engine did
     /// not take is undone and refused rather than served without
@@ -1152,11 +1162,30 @@ impl AppState {
             )?;
         }
         self.router_start(&kind).await?;
-        let preset = self.preset_text(&kind, Some((id, &config, &prompt)))?;
-        if crate::router::preset_differs(&kind, &preset) {
-            // A model the router holds keeps in the preset the settings it
-            // was loaded with, so the re-read below drops this model and no
-            // other; a request streaming through it would die with it.
+        let router = self
+            .routers
+            .lock()
+            .await
+            .get(&kind)
+            .cloned()
+            .expect("router started above");
+        if router.status(id).map(|m| m.status) == Some(RouterStatus::Loaded) {
+            let loaded = self
+                .runtime
+                .lock()
+                .unwrap()
+                .get(id)
+                .filter(|r| {
+                    r.requested_config.as_ref() == Some(&config)
+                        && r.loaded_prompt.as_ref() == Some(&prompt)
+                })
+                .and_then(|r| r.loaded_config.clone());
+            if let Some(loaded) = loaded {
+                let lease = self.lease(id);
+                return Ok((self.resident_under(id, &router, loaded, prompt), lease));
+            }
+            // A request streaming through the resident instance would die
+            // with it.
             let active = self.active(id);
             if active > 0 {
                 return Err(fail(
@@ -1167,19 +1196,9 @@ impl AppState {
                     ),
                 ));
             }
-            tracing::info!("{id} loads under settings the router has not read");
-        }
-        self.preset_apply(&kind, &preset).await?;
-        let router = self
-            .routers
-            .lock()
-            .await
-            .get(&kind)
-            .cloned()
-            .expect("router started above");
-        if router.status(id).map(|m| m.status) == Some(RouterStatus::Loaded) {
-            let lease = self.lease(id);
-            return Ok((self.resident_under(id, &router, config, prompt), lease));
+            tracing::info!("{id} loads again under other settings");
+            router.unload(id).await?;
+            self.touch(id, Runtime::unloaded);
         }
         {
             let routers = self.routers.lock().await;
@@ -1209,11 +1228,25 @@ impl AppState {
                 self.touch(&victim, Runtime::unloaded);
             }
         }
+        // The estimate runs once the models that made room have left, so it
+        // counts the memory they freed.
+        let planned = self.plan_load(&model, &config).await?;
+        let loaded = planned.apply(config.clone());
+        let section = Section {
+            model: model.clone(),
+            config: loaded.clone(),
+            prompt: prompt.clone(),
+            cache_ram_mib: Some(planned.cache_ram_mib),
+        };
+        self.preset_apply(&kind, &self.preset_text(&kind, Some(&section))?)
+            .await?;
         let lease = self.lease(id);
         self.touch(id, |r| {
             r.unloaded();
-            r.loaded_config = Some(config.clone());
+            r.requested_config = Some(config.clone());
+            r.loaded_config = Some(loaded.clone());
             r.loaded_prompt = Some(prompt.clone());
+            r.cache_ram_mib = Some(planned.cache_ram_mib);
         });
         drop(plan);
         let outcome = self.load_with_retry(&router, id).await?;
@@ -1240,7 +1273,68 @@ impl AppState {
                 return Err(fail("invalid_config", reason));
             }
         }
-        Ok((self.resident_under(id, &router, config, prompt), lease))
+        Ok((self.resident_under(id, &router, loaded, prompt), lease))
+    }
+
+    /// The fit tool's estimate of a load of this model under this config,
+    /// and what the Server sets from it.
+    async fn plan_load(
+        &self,
+        model: &ModelRecord,
+        config: &LoadConfig,
+    ) -> Result<crate::fit::Plan> {
+        let server = self
+            .engines
+            .lock()
+            .unwrap()
+            .selected_binary(&model.engine)?;
+        let weights = library::weights_path(model).ok_or_else(|| {
+            fail(
+                "model_unavailable",
+                format!("{} has no weights file", model.id),
+            )
+        })?;
+        let args = load::estimate_args(config, model, &self.models())?;
+        let estimate = crate::fit::estimate(&server, &weights, &args).await?;
+        let mib = |part: &str| {
+            model
+                .files
+                .iter()
+                .filter(|file| file.part == part)
+                .map(|file| file.size_bytes)
+                .sum::<u64>()
+                / (1024 * 1024)
+        };
+        let settings = self.settings.read().unwrap().clone();
+        let planned = crate::fit::plan(
+            &estimate,
+            &crate::fit::Load {
+                name: &model.name,
+                weights_mib: mib("weights") + mib("shard"),
+                // A projector's weights and buffers take about a third more
+                // than its file.
+                projector_mib: mib("projector") * 4 / 3,
+                projector_on_device: config.offload_projector != Some(false),
+                fit_target_mib: settings.fit_target_mib.into(),
+                mixture: library::gguf_info(model)?
+                    .expert_count
+                    .is_some_and(|experts| experts > 0),
+                batch_set: config.eval_batch_size.is_some() || config.micro_batch_size.is_some(),
+                memory: crate::engines::memory(),
+                cache_ram_mib: settings.cache_ram_mib,
+            },
+        )?;
+        tracing::info!(
+            "{}: about {} MiB in system memory, batch {}, prompt cache {} MiB",
+            model.id,
+            planned.host_mib,
+            planned.batch.map_or_else(
+                || "as the engine sets it".to_owned(),
+                |batch| batch.to_string()
+            ),
+            planned.cache_ram_mib
+        );
+        Ok(planned)
     }
 
     /// Asks a router for a model with no residency lock held; a failed load

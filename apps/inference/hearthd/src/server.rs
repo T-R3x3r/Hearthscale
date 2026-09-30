@@ -1056,7 +1056,7 @@ async fn host(State(state): State<SharedState>) -> Response {
         catalog_version: state.catalog_version.clone(),
         engines,
         devices,
-        memory_mib: crate::engines::memory_mib(),
+        memory_mib: crate::engines::memory().total_mib,
         models_dir: crate::paths::models_dir(),
         platform_discovery_file: crate::paths::platform_discovery_file(),
     })
@@ -1549,7 +1549,7 @@ async fn local_models_estimate(
         );
     };
     let exe = match state.engines.lock().unwrap().selected_binary(&model.engine) {
-        Ok(exe) => exe.with_file_name(format!("llama-fit-params{}", std::env::consts::EXE_SUFFIX)),
+        Ok(exe) => crate::fit::tool(&exe),
         Err(e) => return error(StatusCode::CONFLICT, e),
     };
     let config = state.resolved_config(&model, &req.config);

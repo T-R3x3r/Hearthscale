@@ -168,38 +168,77 @@ pub fn usable_device_mib(devices: &[Device]) -> u64 {
 /// memory a tier is measured against is the machine's own total, in MiB.
 #[cfg(target_os = "macos")]
 pub fn usable_device_mib(_devices: &[Device]) -> u64 {
-    memory_mib()
+    memory().total_mib
 }
 
-/// The machine's physical memory, in MiB.
+/// The machine's physical memory, and the part of it a program can have
+/// now without the system paging, in MiB. A figure the system does not
+/// report is zero.
+pub struct Memory {
+    pub total_mib: u64,
+    pub available_mib: u64,
+}
+
 #[cfg(target_os = "macos")]
-pub fn memory_mib() -> u64 {
-    std::process::Command::new("sysctl")
-        .args(["-n", "hw.memsize"])
-        .output()
-        .ok()
-        .and_then(|out| String::from_utf8(out.stdout).ok())
+pub fn memory() -> Memory {
+    let output = |program: &str, args: &[&str]| {
+        std::process::Command::new(program)
+            .args(args)
+            .output()
+            .ok()
+            .and_then(|out| String::from_utf8(out.stdout).ok())
+    };
+    let total = output("sysctl", &["-n", "hw.memsize"])
         .and_then(|text| text.trim().parse::<u64>().ok())
-        .unwrap_or(0)
-        / (1024 * 1024)
+        .unwrap_or(0);
+    // `vm_stat` states its page size in its heading and one page count per
+    // line; free, inactive and speculative pages are the ones a program
+    // can take.
+    let available = output("vm_stat", &[])
+        .and_then(|text| {
+            let page = text
+                .split("page size of ")
+                .nth(1)?
+                .split_whitespace()
+                .next()?
+                .parse::<u64>()
+                .ok()?;
+            let pages = |label: &str| {
+                text.lines()
+                    .find_map(|line| line.strip_prefix(label))
+                    .and_then(|rest| rest.trim().trim_end_matches('.').parse::<u64>().ok())
+                    .unwrap_or(0)
+            };
+            Some(
+                (pages("Pages free:") + pages("Pages inactive:") + pages("Pages speculative:"))
+                    * page,
+            )
+        })
+        .unwrap_or(0);
+    Memory {
+        total_mib: total / (1024 * 1024),
+        available_mib: available / (1024 * 1024),
+    }
 }
 
 #[cfg(target_os = "linux")]
-pub fn memory_mib() -> u64 {
-    std::fs::read_to_string("/proc/meminfo")
-        .ok()
-        .and_then(|text| {
-            text.lines()
-                .find_map(|line| line.strip_prefix("MemTotal:"))
-                .and_then(|rest| rest.split_whitespace().next())
-                .and_then(|kib| kib.parse::<u64>().ok())
-        })
-        .unwrap_or(0)
-        / 1024
+pub fn memory() -> Memory {
+    let text = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
+    let kib = |label: &str| {
+        text.lines()
+            .find_map(|line| line.strip_prefix(label))
+            .and_then(|rest| rest.split_whitespace().next())
+            .and_then(|kib| kib.parse::<u64>().ok())
+            .unwrap_or(0)
+    };
+    Memory {
+        total_mib: kib("MemTotal:") / 1024,
+        available_mib: kib("MemAvailable:") / 1024,
+    }
 }
 
 #[cfg(windows)]
-pub fn memory_mib() -> u64 {
+pub fn memory() -> Memory {
     use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
     let mut status = MEMORYSTATUSEX {
         dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
@@ -213,9 +252,15 @@ pub fn memory_mib() -> u64 {
         ullAvailExtendedVirtual: 0,
     };
     if unsafe { GlobalMemoryStatusEx(&mut status) } == 0 {
-        return 0;
+        return Memory {
+            total_mib: 0,
+            available_mib: 0,
+        };
     }
-    status.ullTotalPhys / (1024 * 1024)
+    Memory {
+        total_mib: status.ullTotalPhys / (1024 * 1024),
+        available_mib: status.ullAvailPhys / (1024 * 1024),
+    }
 }
 
 /// The tier that much device memory earns: `small` under 8 GiB, `mid` from
@@ -995,6 +1040,7 @@ pub async fn survey(spec: &EngineSpec) -> Survey {
         "--no-webui",
         "--fit",
         "--cache-ram",
+        "--load-mode",
     ];
     let missing: Vec<_> = required
         .into_iter()
@@ -1007,6 +1053,12 @@ pub async fn survey(spec: &EngineSpec) -> Survey {
                 "This runtime lacks required options: {}",
                 missing.join(", ")
             ),
+        );
+    }
+    if !crate::fit::tool(&exe).exists() {
+        return unusable(
+            Compat::MissingLibraries,
+            "This runtime lacks its llama-fit-params tool".to_owned(),
         );
     }
     let listing = match run(vec!["--list-devices".to_owned()]).await {
@@ -1194,6 +1246,26 @@ fn valid_spec(spec: &EngineSpec) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// The devices a build lists now, with what each has free.
+pub async fn list_devices(server: &Path) -> Result<Vec<Device>> {
+    let mut command = tokio::process::Command::new(server);
+    command
+        .arg("--list-devices")
+        .current_dir(server.parent().unwrap_or(Path::new(".")))
+        .kill_on_drop(true);
+    crate::supervise::hidden(&mut command);
+    let output = tokio::time::timeout(Duration::from_secs(30), command.output())
+        .await
+        .map_err(|_| anyhow::anyhow!("{} did not list its devices within 30 s", server.display()))?
+        .with_context(|| format!("{} could not start", server.display()))?;
+    anyhow::ensure!(
+        output.status.success(),
+        "{} could not list its devices",
+        server.display()
+    );
+    Ok(parse_devices(&String::from_utf8_lossy(&output.stdout)))
 }
 
 /// `  Vulkan0: NVIDIA GeForce RTX 3080 (10267 MiB, 6087 MiB free)` lines.

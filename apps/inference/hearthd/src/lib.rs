@@ -13,6 +13,7 @@ pub mod download_intents;
 pub mod engines;
 pub mod events;
 pub mod fail;
+pub mod fit;
 pub mod gguf;
 pub mod grants;
 pub mod huggingface;

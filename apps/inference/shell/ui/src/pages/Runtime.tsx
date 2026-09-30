@@ -390,7 +390,7 @@ export function RuntimePage({
               [
                 'cacheRamMib',
                 'Prompt cache (MiB)',
-                'Memory reserved for reusing previously processed prompts.',
+                'The most memory a model may use to keep processed prompts. A model gets at most half of the memory that stays free once it is loaded.',
                 0,
               ],
             ] as const
