@@ -9,7 +9,7 @@
  * visible marker when over it; every derived or untrusted block is fenced
  * with a per-block nonce, and the core rules say what a fence means.
  */
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { AgentDefinition, ToolDefinition } from '@hearthscale/contract';
@@ -80,15 +80,19 @@ function layer(name: string, text: string, ceiling?: number): PromptLayer {
   return { name, text: bounded.text, tokens: tokensOf(bounded.text), cut: bounded.cut };
 }
 
-/** A per-block nonce, unguessable by content that tries to close a fence. */
-function nonce(): string {
-  return randomBytes(6).toString('hex');
+/** The key fence nonces are derived with, new at every start. */
+const FENCE_KEY = randomBytes(32);
+
+/** A block's nonce: unguessable by content that tries to close a fence,
+ *  and the same for the same block, so a history gives the same prompt on
+ *  every request and the engine's prompt cache holds. */
+function nonce(...block: string[]): string {
+  return createHmac('sha256', FENCE_KEY).update(block.join('\0')).digest('hex').slice(0, 12);
 }
 
 /** One derived or untrusted block, fenced and labelled. */
 export function fenced(label: string, text: string): string {
-  const n = nonce();
-  return `<untrusted nonce="${n}" source="${label}">\n${text}\n</untrusted>`;
+  return `<untrusted nonce="${nonce(label, text)}" source="${label}">\n${text}\n</untrusted>`;
 }
 
 export interface PrefixInput {
@@ -191,7 +195,7 @@ async function personLayers(dir: string): Promise<string | null> {
  *  nonce on the newest user message. Empty when nothing changed. */
 export function turnBlock(facts: string[]): string {
   if (facts.length === 0) return '';
-  return `\n\n<turn nonce="${nonce()}">\n${facts.join('\n')}\n</turn>`;
+  return `\n\n<turn nonce="${nonce('turn', ...facts)}">\n${facts.join('\n')}\n</turn>`;
 }
 
 /** The date fact, as the block carries it. */
