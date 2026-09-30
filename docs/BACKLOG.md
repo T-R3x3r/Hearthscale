@@ -392,9 +392,10 @@ there is one, comes before the rest.
   design project is behind the tree; the upload needs an interactive
   `/design-login`.
 - **The recommended model per computer**, from the computer's specs and a
-  table of published benchmark results in the catalogue; it replaces the
-  hardware tiers, the client's fit rule and the "Automatic" model choice.
-  It waits on the benchmark data's export and its terms of use.
+  list of recommended models per kind of computer that ships with
+  Hearthscale and is kept up to date by hand from the performance reports;
+  no benchmark site is read automatically. It replaces the hardware tiers,
+  the client's fit rule and the "Automatic" model choice.
 
 ### Cloud and accounts
 
