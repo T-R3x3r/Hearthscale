@@ -1,31 +1,32 @@
 //! What a load needs in memory, from the fit tool beside the selected
-//! llama.cpp build, and what the Server sets from it before the engine
-//! loads: the batch size of a mixture-of-experts model whose experts stay
-//! in system memory, the RAM the engine may keep prompt caches in, and a
-//! refusal for a model this computer cannot hold. The engine still places
-//! the layers itself with `--fit`, which counts the projector exactly.
+//! llama.cpp build, and what the Server sets from it once the broker has
+//! given the load its budget: the memory `--fit` leaves free on each
+//! device, so the engine places its layers inside the budget; the batch
+//! size of a mixture-of-experts model whose experts stay in system memory;
+//! and the RAM the engine may keep prompt caches in.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
 
-use crate::engines::{Device, Memory};
+use crate::engines::Device;
 use crate::fail::fail;
 use crate::load::LoadConfig;
+use crate::memory::Need;
 
 /// The fit tool of the build whose `llama-server` this is.
 pub fn tool(server: &Path) -> PathBuf {
     server.with_file_name(format!("llama-fit-params{}", std::env::consts::EXE_SUFFIX))
 }
 
-/// What one device would hold with every layer on it, and what it has.
+/// What one device would hold with every layer on it.
 struct DeviceNeed {
+    id: String,
     /// The model, its context and its compute buffers, in MiB.
     need_mib: u64,
     compute_mib: u64,
-    free_mib: u64,
-    total_mib: u64,
 }
 
 /// The fit tool's estimate for one set of engine arguments.
@@ -38,6 +39,9 @@ pub struct Estimate {
     host_buffers_mib: u64,
     /// The physical batch the compute buffers were measured at.
     ubatch: u32,
+    /// The build's devices as it sees them at the estimate, its own free
+    /// figure included.
+    pub listed: Vec<Device>,
 }
 
 /// Asks the build's fit tool what the model takes under these engine
@@ -70,12 +74,12 @@ pub async fn estimate(server: &Path, weights: &Path, args: &[String]) -> Result<
             ),
         ));
     }
-    parse(&String::from_utf8_lossy(&output.stdout), &stderr, &devices?)
+    parse(&String::from_utf8_lossy(&output.stdout), &stderr, devices?)
 }
 
 /// Reads the tool's `<device> <model> <context> <compute>` lines, in MiB,
 /// and the physical batch its verbose log states.
-fn parse(stdout: &str, stderr: &str, listed: &[Device]) -> Result<Estimate> {
+fn parse(stdout: &str, stderr: &str, listed: Vec<Device>) -> Result<Estimate> {
     let ubatch = stderr
         .lines()
         .find_map(|line| {
@@ -107,15 +111,14 @@ fn parse(stdout: &str, stderr: &str, listed: &[Device]) -> Result<Estimate> {
             host_buffers_mib = context + compute;
             continue;
         }
-        let device = listed
-            .iter()
-            .find(|device| device.id == name)
-            .with_context(|| format!("The runtime lists no device {name}"))?;
+        anyhow::ensure!(
+            listed.iter().any(|device| device.id == name),
+            "The runtime lists no device {name}"
+        );
         devices.push(DeviceNeed {
+            id: name.to_owned(),
             need_mib: model + context + compute,
             compute_mib: compute,
-            free_mib: device.free_mib,
-            total_mib: device.total_mib,
         });
     }
     Ok(Estimate {
@@ -123,29 +126,57 @@ fn parse(stdout: &str, stderr: &str, listed: &[Device]) -> Result<Estimate> {
         host_weights_mib,
         host_buffers_mib,
         ubatch,
+        listed,
     })
 }
 
 /// What the plan weighs beside the estimate.
-pub struct Load<'a> {
-    pub name: &'a str,
+pub struct Load {
     /// The weights files, in MiB.
     pub weights_mib: u64,
     /// The projector's memory, in MiB, and whether it goes to a device.
     pub projector_mib: u64,
     pub projector_on_device: bool,
-    /// The memory `--fit` leaves free on each device, in MiB.
-    pub fit_target_mib: u64,
     /// Whether the model is a mixture of experts.
     pub mixture: bool,
     /// Whether the load config states a batch size of its own.
     pub batch_set: bool,
-    pub memory: Memory,
-    /// The most RAM the settings give a model's prompt caches, in MiB.
-    pub cache_ram_mib: u32,
 }
 
-/// What a load takes from the estimate.
+impl Estimate {
+    /// What the load needs: every layer on the devices the estimate names,
+    /// the projector on the first of them, and in system memory what stays
+    /// there wherever the layers go.
+    pub fn need(&self, load: &Load) -> Need {
+        let mut devices: BTreeMap<String, u64> = self
+            .devices
+            .iter()
+            .map(|d| (d.id.clone(), d.need_mib))
+            .collect();
+        // With no device the tool counts only part of the weights it keeps
+        // in system memory; there, all of them stay.
+        let mut host_mib = if self.devices.is_empty() {
+            self.host_weights_mib.max(load.weights_mib)
+        } else {
+            self.host_weights_mib
+        } + self.host_buffers_mib;
+        match self.devices.first() {
+            Some(first) if load.projector_on_device => {
+                *devices
+                    .get_mut(&first.id)
+                    .expect("the first device is listed") += load.projector_mib;
+            }
+            _ => host_mib += load.projector_mib,
+        }
+        Need {
+            devices,
+            host_mib,
+            weights_mib: load.weights_mib,
+        }
+    }
+}
+
+/// What a load takes from the estimate and its budget.
 pub struct Plan {
     /// Weights and buffers that stay in system memory, in MiB.
     pub host_mib: u64,
@@ -153,40 +184,36 @@ pub struct Plan {
     pub batch: Option<u32>,
     /// The RAM the engine may keep prompt caches in, in MiB.
     pub cache_ram_mib: u32,
+    /// What `--fit` leaves free on each device the build lists, in its
+    /// order, in the build's own view of free memory.
+    pub fit_target: Vec<u64>,
 }
 
 /// The batch sizes a mixture-of-experts model may take, largest first.
 const BATCHES: [u32; 3] = [4096, 2048, 1024];
 
-pub fn plan(estimate: &Estimate, load: &Load) -> Result<Plan> {
-    anyhow::ensure!(
-        load.memory.total_mib > 0,
-        "The system reports no physical memory"
-    );
-    let room: u64 = estimate
+/// `listed` is the build's devices as it sees them just before the load,
+/// which the memory `--fit` leaves free is stated against.
+pub fn plan(
+    estimate: &Estimate,
+    load: &Load,
+    budget: &BTreeMap<String, u64>,
+    listed: &[Device],
+    system_available_mib: u64,
+    cache_ram_limit_mib: Option<u32>,
+) -> Plan {
+    let need = estimate.need(load);
+    let given = |id: &str| budget.get(id).copied().unwrap_or(0);
+    let spill: u64 = need
         .devices
         .iter()
-        .map(|d| d.free_mib.saturating_sub(load.fit_target_mib))
+        .map(|(id, mib)| mib.saturating_sub(given(id)))
         .sum();
-    let mut need: u64 = estimate.devices.iter().map(|d| d.need_mib).sum();
-    // With no device the tool counts only part of the weights it keeps in
-    // system memory; there, all of them stay.
-    let host_weights = if estimate.devices.is_empty() {
-        estimate.host_weights_mib.max(load.weights_mib)
-    } else {
-        estimate.host_weights_mib
-    };
-    let mut host = host_weights + estimate.host_buffers_mib;
-    if load.projector_on_device && !estimate.devices.is_empty() {
-        need += load.projector_mib;
-    } else {
-        host += load.projector_mib;
-    }
-    let spill = need.saturating_sub(room);
     // Experts left in system memory cross to the device once per physical
     // batch while a prompt is read, so a larger batch reads a prompt
     // several times faster. Its compute buffers take at most a quarter of
-    // each device, and push that much more of the experts off it.
+    // the budget on each device, and push that much more of the experts
+    // off it.
     let ubatch = u64::from(estimate.ubatch);
     let batch = if load.mixture && !load.batch_set && spill > 0 {
         BATCHES.into_iter().find(|&batch| {
@@ -194,7 +221,7 @@ pub fn plan(estimate: &Estimate, load: &Load) -> Result<Plan> {
                 && estimate
                     .devices
                     .iter()
-                    .all(|d| d.compute_mib * u64::from(batch) / ubatch <= d.total_mib / 4)
+                    .all(|d| d.compute_mib * u64::from(batch) / ubatch <= given(&d.id) / 4)
         })
     } else {
         None
@@ -206,34 +233,22 @@ pub fn plan(estimate: &Estimate, load: &Load) -> Result<Plan> {
             .map(|d| d.compute_mib * (u64::from(batch) - ubatch) / ubatch)
             .sum()
     });
-    let host_mib = host + spill + growth;
-    // Past three quarters of the machine's memory, the system and the
-    // person's programs would page.
-    if host_mib > load.memory.total_mib * 3 / 4 {
-        return Err(fail(
-            "model_unavailable",
-            format!(
-                "{} needs about {} of system memory besides the graphics card, \
-                 more than this computer can spare from its {}. Choose a smaller model.",
-                load.name,
-                gigabytes(host_mib),
-                gigabytes(load.memory.total_mib)
-            ),
-        ));
-    }
+    let host_mib = need.host_mib + spill + growth;
     // The prompt cache takes at most half of what stays available once the
     // model is in memory; the person's programs keep the other half.
-    let cache_ram_mib = (load.memory.available_mib.saturating_sub(host_mib) / 2)
-        .min(u64::from(load.cache_ram_mib)) as u32;
-    Ok(Plan {
+    let half = system_available_mib.saturating_sub(host_mib) / 2;
+    let cache_ram_mib = cache_ram_limit_mib.map_or(half, |limit| half.min(u64::from(limit)));
+    let fit_target = listed
+        .iter()
+        .filter(|device| !device.id.starts_with("CPU"))
+        .map(|device| device.free_mib.saturating_sub(given(&device.id)))
+        .collect();
+    Plan {
         host_mib,
         batch,
-        cache_ram_mib,
-    })
-}
-
-fn gigabytes(mib: u64) -> String {
-    format!("{:.1} GB", mib as f64 / 1024.0)
+        cache_ram_mib: cache_ram_mib.min(i32::MAX as u64) as u32,
+        fit_target,
+    }
 }
 
 impl Plan {

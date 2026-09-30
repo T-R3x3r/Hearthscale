@@ -21,8 +21,9 @@ use crate::events::Events;
 use crate::fail::fail;
 use crate::library::{self, ModelRecord};
 use crate::load::{self, LoadConfig};
+use crate::memory::{Claim, Decision, Holder};
 use crate::model_settings::{self, ModelSettings, ModelSettingsDocument, PromptConfig};
-use crate::router::{Router, RouterModel, RouterStatus, Section};
+use crate::router::{Router, RouterStatus, Section};
 use crate::settings::Settings;
 
 /// What the daemon tracks about a model beyond its record and the
@@ -44,6 +45,16 @@ pub struct Runtime {
     pub loaded_prompt: Option<PromptConfig>,
     /// The RAM the resident instance may keep prompt caches in, in MiB.
     pub cache_ram_mib: Option<u32>,
+    /// What `--fit` left free on each device when the instance loaded, in
+    /// the build's order and its view of free memory.
+    pub fit_target: Option<Vec<u64>>,
+    /// What the instance holds, planned while it loads and measured once
+    /// it has.
+    pub claim: Option<Claim>,
+    /// The graphics memory the instance's process held on the device
+    /// once it had loaded, in MiB; what it loses of it later, the driver
+    /// has moved off the device.
+    pub resident_at_load: Option<u64>,
     /// The context the engine allocated for the resident instance.
     pub context_length: Option<u32>,
     /// Kept resident past the keep-alive and the resident count, until it
@@ -70,6 +81,9 @@ impl Runtime {
         self.loaded_config = None;
         self.loaded_prompt = None;
         self.cache_ram_mib = None;
+        self.fit_target = None;
+        self.claim = None;
+        self.resident_at_load = None;
         self.context_length = None;
         self.pinned = false;
     }
@@ -113,6 +127,14 @@ pub struct AppState {
     /// device memory the load before it left, and a second request for a
     /// model waits for the load under way and finds the model resident.
     loads: tokio::sync::Mutex<()>,
+    /// Woken when a model's last request ends or a model unloads: a load
+    /// that waits for memory busy models hold tries again.
+    freed: tokio::sync::Notify,
+    /// The memory decisions the Memory view lists.
+    pub journal: crate::memory::Journal,
+    /// The graphics memory a runtime's process has taken of its own on
+    /// each device, beside its buffers, at most, as loads measured it.
+    contexts: std::sync::Mutex<std::collections::BTreeMap<String, u64>>,
     pub events: Events,
     /// The install's bearer token, which every loopback caller presents.
     pub token: String,
@@ -145,6 +167,22 @@ pub struct PeerLink {
     /// Unix seconds the peer connected.
     pub since: u64,
     pub conn: iroh::endpoint::Connection,
+}
+
+/// How long a load waits for busy models to free memory before it gives
+/// up, as long as a load itself may take.
+const WAIT_LIMIT: Duration = Duration::from_secs(600);
+
+/// Graphics memory a model's process has lost from the device since it
+/// loaded, past which the driver has moved part of the model off it, in
+/// MiB; less is the driver's own movement of small buffers.
+pub const SPILL_MIB: u64 = 256;
+
+/// How one try at a load ended.
+enum Attempt {
+    Loaded(Box<(LoadConfig, Lease)>),
+    /// Busy models hold the memory, for this reason.
+    Wait(String),
 }
 
 /// One request counted on a model; dropping it balances the count, when
@@ -239,6 +277,9 @@ impl AppState {
             router_errors: std::sync::Mutex::new(HashMap::new()),
             residency: tokio::sync::Mutex::new(()),
             loads: tokio::sync::Mutex::new(()),
+            freed: tokio::sync::Notify::new(),
+            journal: crate::memory::Journal::default(),
+            contexts: std::sync::Mutex::new(Default::default()),
             events: Events::default(),
             token,
             http: reqwest::Client::new(),
@@ -417,6 +458,7 @@ impl AppState {
                     config: section.config.clone(),
                     prompt: section.prompt.clone(),
                     cache_ram_mib: section.cache_ram_mib,
+                    fit_target: section.fit_target.clone(),
                 },
                 _ => {
                     let resident = runtime.get(&m.id);
@@ -428,6 +470,7 @@ impl AppState {
                             .and_then(|r| r.loaded_prompt.clone())
                             .unwrap_or_else(|| self.resolved_settings(&m).prompt),
                         cache_ram_mib: resident.and_then(|r| r.cache_ram_mib),
+                        fit_target: resident.and_then(|r| r.fit_target.clone()),
                         model: m,
                     }
                 }
@@ -1076,25 +1119,6 @@ impl AppState {
         }
     }
 
-    /// Every resident model on every router, with the family that holds
-    /// it, so admission counts the host's processes rather than one
-    /// family's.
-    fn resident_all(
-        &self,
-        routers: &HashMap<String, Arc<Router>>,
-    ) -> Vec<(String, String, u32, Option<Instant>, bool)> {
-        routers
-            .iter()
-            .flat_map(|(kind, router)| {
-                self.resident(router)
-                    .into_iter()
-                    .map(|(id, active, last_used, pinned)| {
-                        (id, kind.clone(), active, last_used, pinned)
-                    })
-            })
-            .collect()
-    }
-
     /// The models resident on one router with what the plan knows about
     /// each: `(id, active, last_used, pinned)`.
     fn resident(&self, router: &Router) -> Vec<(String, u32, Option<Instant>, bool)> {
@@ -1116,14 +1140,12 @@ impl AppState {
     /// it. The count starts when the load is decided, so a load under way
     /// is a running turn to every eviction, sweep, runtime change and
     /// render. A model already resident under other settings is reloaded
-    /// under these. Evicts the least recently used idle, unpinned model
-    /// while the resident count is at the setting, then takes the batch
-    /// size and the prompt cache from the fit tool's estimate, or refuses a
-    /// model this computer cannot hold; on a failed load
-    /// unloads every idle model and tries once more, then fails with the
-    /// cause the runtime printed. A load that names a draft the engine did
-    /// not take is undone and refused rather than served without
-    /// speculation.
+    /// under these. The memory broker decides each load: it loads, unloads
+    /// idle models first, gives it less of the graphics card, refuses it,
+    /// or has it wait for busy models, and the wait shows on the model's
+    /// residency frames until memory comes free. A load that names a draft
+    /// the engine did not take is undone and refused rather than served
+    /// without speculation.
     pub async fn ensure_loaded(
         self: &Arc<Self>,
         id: &str,
@@ -1135,8 +1157,7 @@ impl AppState {
         if library::is_draft(&model) {
             return Err(fail("invalid_request", "Auxiliary draft weights are selected through a target model's speculative decoding settings"));
         }
-        let kind = model.engine.clone();
-        if self.engines.lock().unwrap().shape_of(&kind) != Some(Shape::Server) {
+        if self.engines.lock().unwrap().shape_of(&model.engine) != Some(Shape::Server) {
             return Err(fail(
                 "model_unavailable",
                 format!("{id} does not use a language runtime"),
@@ -1145,17 +1166,61 @@ impl AppState {
         if !library::present(&model) {
             return Err(fail("model_unavailable", format!("{id} is not downloaded")));
         }
+        let since = Instant::now();
+        let mut noted = None;
+        loop {
+            let freed = self.freed.notified();
+            match self.try_load(&model, request).await? {
+                Attempt::Loaded(loaded) => return Ok(*loaded),
+                Attempt::Wait(reason) => {
+                    if since.elapsed() > WAIT_LIMIT {
+                        self.events.control(ControlEvent::ModelResidency {
+                            model_id: id.to_owned(),
+                            state: CatalogModelState::Present,
+                            progress: None,
+                            load: None,
+                            waiting: None,
+                        });
+                        return Err(fail("no_capacity", format!("{}: {reason}", model.name)));
+                    }
+                    if noted.as_ref() != Some(&reason) {
+                        self.journal.note(format!("{}: {reason}.", model.name));
+                        noted = Some(reason.clone());
+                    }
+                    self.events.control(ControlEvent::ModelResidency {
+                        model_id: id.to_owned(),
+                        state: CatalogModelState::Loading,
+                        progress: None,
+                        load: None,
+                        waiting: Some(reason),
+                    });
+                    let _ = tokio::time::timeout(Duration::from_secs(5), freed).await;
+                }
+            }
+        }
+    }
+
+    /// One try at a load under the load and residency locks: the model is
+    /// served as it is, or loaded as the broker decides, or the broker
+    /// has it wait.
+    async fn try_load(
+        self: &Arc<Self>,
+        model: &ModelRecord,
+        request: &LoadConfig,
+    ) -> Result<Attempt> {
+        let id = model.id.as_str();
+        let kind = model.engine.clone();
         let _load = self.loads.lock().await;
         let plan = self.residency.lock().await;
         self.admit()?;
-        let settings = self.resolved_settings(&model);
+        let settings = self.resolved_settings(model);
         let config = settings.load.with(request);
         let prompt = settings.prompt;
         {
             let engines = self.engines.lock().unwrap();
             load::validate_supported(
                 &config,
-                &model,
+                model,
                 &self.models(),
                 &engines.selected_options(&kind),
                 &engines.selected_values(&kind),
@@ -1182,74 +1247,157 @@ impl AppState {
                 .and_then(|r| r.loaded_config.clone());
             if let Some(loaded) = loaded {
                 let lease = self.lease(id);
-                return Ok((self.resident_under(id, &router, loaded, prompt), lease));
+                return Ok(Attempt::Loaded(Box::new((
+                    self.resident_under(id, &router, loaded, prompt),
+                    lease,
+                ))));
             }
             // A request streaming through the resident instance would die
             // with it.
-            let active = self.active(id);
-            if active > 0 {
-                return Err(fail(
-                    "no_capacity",
-                    format!(
-                        "{id} is answering {active} request(s) under other settings; \
-                         it takes these when they end"
-                    ),
-                ));
+            if self.active(id) > 0 {
+                return Ok(Attempt::Wait(format!(
+                    "Waiting for {} to finish under its other settings",
+                    model.name
+                )));
             }
             tracing::info!("{id} loads again under other settings");
             router.unload(id).await?;
             self.touch(id, Runtime::unloaded);
         }
-        {
-            let routers = self.routers.lock().await;
-            let max_loaded = self.settings.read().unwrap().max_loaded as usize;
-            loop {
-                let resident = self.resident_all(&routers);
-                if resident.len() < max_loaded {
-                    break;
-                }
-                let victim = resident
-                    .iter()
-                    .filter(|(_, _, active, _, pinned)| *active == 0 && !pinned)
-                    .min_by_key(|(_, _, _, last_used, _)| *last_used)
-                    .map(|(id, kind, ..)| (id.clone(), kind.clone()));
-                let Some((victim, victim_kind)) = victim else {
-                    return Err(fail(
-                        "no_capacity",
-                        "every loaded model is busy or pinned".to_string(),
-                    ));
-                };
-                tracing::info!("unloading {victim} to make room for {id}");
-                routers
-                    .get(&victim_kind)
-                    .expect("a resident model's router is running")
-                    .unload(&victim)
-                    .await?;
-                self.touch(&victim, Runtime::unloaded);
-            }
+        let server = self.engines.lock().unwrap().selected_binary(&kind)?;
+        let weights = library::weights_path(model).ok_or_else(|| {
+            fail(
+                "model_unavailable",
+                format!("{} has no weights file", model.id),
+            )
+        })?;
+        let args = load::estimate_args(&config, model, &self.models())?;
+        let estimate = crate::fit::estimate(&server, &weights, &args).await?;
+        let mib = |part: &str| {
+            model
+                .files
+                .iter()
+                .filter(|file| file.part == part)
+                .map(|file| file.size_bytes)
+                .sum::<u64>()
+                / (1024 * 1024)
+        };
+        let shape = crate::fit::Load {
+            weights_mib: mib("weights") + mib("shard"),
+            // A projector's weights and buffers take about a third more than
+            // its file.
+            projector_mib: mib("projector") * 4 / 3,
+            projector_on_device: config.offload_projector != Some(false),
+            mixture: library::gguf_info(model)?
+                .expert_count
+                .is_some_and(|experts| experts > 0),
+            batch_set: config.eval_batch_size.is_some() || config.micro_batch_size.is_some(),
+        };
+        // A runtime's process takes graphics memory of its own on each
+        // device it uses, beside the buffers the fit tool counts; the
+        // broker weighs the whole, and the engine's budget is the rest.
+        let contexts = self.contexts.lock().unwrap().clone();
+        let context = |device: &str| contexts.get(device).copied().unwrap_or(0);
+        let mut need = estimate.need(&shape);
+        for (device, mib) in need.devices.iter_mut() {
+            *mib += context(device);
         }
-        // The estimate runs once the models that made room have left, so it
-        // counts the memory they freed.
-        let planned = self.plan_load(&model, &config).await?;
+        let snapshot = crate::memory::probe::snapshot(&estimate.listed);
+        let settings_now = self.settings.read().unwrap().clone();
+        let limits = crate::memory::limits(&settings_now, &snapshot.system);
+        let holders = self.memory_holders().await;
+        let (budget, evict, shrunk, short_mib) =
+            match crate::memory::decide(&snapshot, &limits, &holders, &need, &model.name) {
+                Decision::Load {
+                    budget,
+                    evict,
+                    shrunk,
+                    short_mib,
+                } => (budget, evict, shrunk, short_mib),
+                Decision::Wait { reason } => return Ok(Attempt::Wait(reason)),
+                Decision::Refuse { reason } => {
+                    self.journal
+                        .note(format!("Refused {}: {reason}", model.name));
+                    return Err(fail("model_unavailable", reason));
+                }
+            };
+        let mut listed = estimate.listed.clone();
+        if !evict.is_empty() {
+            let evicted: Vec<&Holder> = holders.iter().filter(|h| evict.contains(&h.id)).collect();
+            self.evict(&evicted, &model.name).await?;
+            listed = self.settled(&server, &evicted).await?;
+        }
+        if let Some(cause) = shrunk {
+            let given: u64 = budget.values().sum();
+            let whole: u64 = need.devices.values().sum();
+            self.journal.note(format!(
+                "Loaded {} with {} of its {} on the graphics card: {cause}.",
+                model.name,
+                crate::memory::gigabytes(given),
+                crate::memory::gigabytes(whole)
+            ));
+        }
+        if short_mib > 0 {
+            self.journal.note(format!(
+                "{} needs {} more system memory than is free now. The system moves memory of \
+                 other programs to disk, and the computer can be slow until some of them close.",
+                model.name,
+                crate::memory::gigabytes(short_mib)
+            ));
+        }
+        let buffers: std::collections::BTreeMap<String, u64> = budget
+            .iter()
+            .map(|(device, mib)| (device.clone(), mib.saturating_sub(context(device))))
+            .collect();
+        let planned = crate::fit::plan(
+            &estimate,
+            &shape,
+            &buffers,
+            &listed,
+            crate::memory::probe::system().available_mib,
+            settings_now.cache_ram_mib,
+        );
+        tracing::info!(
+            "{id}: budget {budget:?} MiB, about {} MiB in system memory, batch {}, prompt cache {} MiB",
+            planned.host_mib,
+            planned.batch.map_or_else(
+                || "as the engine sets it".to_owned(),
+                |batch| batch.to_string()
+            ),
+            planned.cache_ram_mib
+        );
         let loaded = planned.apply(config.clone());
         let section = Section {
             model: model.clone(),
             config: loaded.clone(),
             prompt: prompt.clone(),
             cache_ram_mib: Some(planned.cache_ram_mib),
+            fit_target: Some(planned.fit_target.clone()),
         };
         self.preset_apply(&kind, &self.preset_text(&kind, Some(&section))?)
             .await?;
         let lease = self.lease(id);
+        let claim = Claim {
+            devices: budget
+                .iter()
+                .map(|(device, mib)| (device.clone(), (*mib).min(need.devices[device])))
+                .collect(),
+            host_mib: planned.host_mib,
+            measured: false,
+        };
         self.touch(id, |r| {
             r.unloaded();
             r.requested_config = Some(config.clone());
             r.loaded_config = Some(loaded.clone());
             r.loaded_prompt = Some(prompt.clone());
             r.cache_ram_mib = Some(planned.cache_ram_mib);
+            r.fit_target = Some(planned.fit_target.clone());
+            r.claim = Some(claim.clone());
         });
         drop(plan);
-        let outcome = self.load_with_retry(&router, id).await?;
+        let before = self.devices_now();
+        tracing::info!("loading {id}");
+        let outcome = router.load(id).await?;
         let _plan = self.residency.lock().await;
         if outcome.status == RouterStatus::Failed {
             let reason = router.failure(id, outcome.exit_code);
@@ -1257,6 +1405,7 @@ impl AppState {
                 r.unloaded();
                 r.failed = Some(reason.clone());
             });
+            self.freed.notify_waiters();
             return Err(fail("model_unavailable", reason));
         }
         if let Some(draft) = &config.draft_model {
@@ -1270,92 +1419,177 @@ impl AppState {
                     r.unloaded();
                     r.failed = Some(reason.clone());
                 });
+                self.freed.notify_waiters();
                 return Err(fail("invalid_config", reason));
             }
         }
-        Ok((self.resident_under(id, &router, loaded, prompt), lease))
+        self.measure(id, &router, &claim, &before);
+        Ok(Attempt::Loaded(Box::new((
+            self.resident_under(id, &router, loaded, prompt),
+            lease,
+        ))))
     }
 
-    /// The fit tool's estimate of a load of this model under this config,
-    /// and what the Server sets from it.
-    async fn plan_load(
-        &self,
-        model: &ModelRecord,
-        config: &LoadConfig,
-    ) -> Result<crate::fit::Plan> {
-        let server = self
-            .engines
-            .lock()
-            .unwrap()
-            .selected_binary(&model.engine)?;
-        let weights = library::weights_path(model).ok_or_else(|| {
-            fail(
-                "model_unavailable",
-                format!("{} has no weights file", model.id),
-            )
-        })?;
-        let args = load::estimate_args(config, model, &self.models())?;
-        let estimate = crate::fit::estimate(&server, &weights, &args).await?;
-        let mib = |part: &str| {
-            model
-                .files
-                .iter()
-                .filter(|file| file.part == part)
-                .map(|file| file.size_bytes)
-                .sum::<u64>()
-                / (1024 * 1024)
-        };
-        let settings = self.settings.read().unwrap().clone();
-        let planned = crate::fit::plan(
-            &estimate,
-            &crate::fit::Load {
-                name: &model.name,
-                weights_mib: mib("weights") + mib("shard"),
-                // A projector's weights and buffers take about a third more
-                // than its file.
-                projector_mib: mib("projector") * 4 / 3,
-                projector_on_device: config.offload_projector != Some(false),
-                fit_target_mib: settings.fit_target_mib.into(),
-                mixture: library::gguf_info(model)?
-                    .expert_count
-                    .is_some_and(|experts| experts > 0),
-                batch_set: config.eval_batch_size.is_some() || config.micro_batch_size.is_some(),
-                memory: crate::engines::memory(),
-                cache_ram_mib: settings.cache_ram_mib,
-            },
-        )?;
-        tracing::info!(
-            "{}: about {} MiB in system memory, batch {}, prompt cache {} MiB",
-            model.id,
-            planned.host_mib,
-            planned.batch.map_or_else(
-                || "as the engine sets it".to_owned(),
-                |batch| batch.to_string()
-            ),
-            planned.cache_ram_mib
-        );
-        Ok(planned)
+    /// Every resident text model, as the broker weighs it.
+    pub async fn memory_holders(&self) -> Vec<Holder> {
+        let routers = self.routers.lock().await;
+        let loaded: Vec<String> = routers
+            .values()
+            .flat_map(|router| router.loaded_ids())
+            .collect();
+        drop(routers);
+        let runtime = self.runtime.lock().unwrap();
+        loaded
+            .into_iter()
+            .filter_map(|id| {
+                let model = self.model(&id)?;
+                let r = runtime.get(&id);
+                let weights_mib = model
+                    .files
+                    .iter()
+                    .filter(|file| matches!(file.part.as_str(), "weights" | "shard"))
+                    .map(|file| file.size_bytes)
+                    .sum::<u64>()
+                    / (1024 * 1024);
+                Some(Holder {
+                    name: model.name.clone(),
+                    claim: r.and_then(|r| r.claim.clone()).unwrap_or_default(),
+                    busy: r.is_some_and(|r| r.active > 0),
+                    pinned: r.is_some_and(|r| r.pinned),
+                    idle_seconds: r
+                        .and_then(|r| r.last_used)
+                        .map_or(0, |t| t.elapsed().as_secs()),
+                    resident_seconds: r
+                        .and_then(|r| r.loaded_at)
+                        .map_or(0, |at| unix_now().saturating_sub(at)),
+                    weights_mib,
+                    id,
+                })
+            })
+            .collect()
     }
 
-    /// Asks a router for a model with no residency lock held; a failed load
-    /// unloads every idle model on that router and is tried once more.
-    async fn load_with_retry(&self, router: &Router, id: &str) -> Result<RouterModel> {
-        tracing::info!("loading {id}");
-        let outcome = router.load(id).await?;
-        if outcome.status != RouterStatus::Failed {
-            return Ok(outcome);
+    /// Unloads idle models the broker chose to make room, and notes why.
+    async fn evict(&self, evicted: &[&Holder], for_name: &str) -> Result<()> {
+        let routers = self.routers.lock().await;
+        for holder in evicted {
+            let Some(model) = self.model(&holder.id) else {
+                continue;
+            };
+            if let Some(router) = routers.get(&model.engine) {
+                router.unload(&holder.id).await?;
+            }
+            self.touch(&holder.id, Runtime::unloaded);
+            self.journal.note(format!(
+                "Unloaded {} to make room for {for_name}. It was idle for {}.",
+                holder.name,
+                crate::clock::duration_words(holder.idle_seconds)
+            ));
         }
-        tracing::warn!("{id} failed to load; unloading idle models and trying once more");
-        {
-            let _plan = self.residency.lock().await;
-            for (other, active, _, pinned) in self.resident(router) {
-                if active == 0 && !pinned {
-                    router.unload(&other).await?;
-                    self.touch(&other, Runtime::unloaded);
+        self.freed.notify_waiters();
+        Ok(())
+    }
+
+    /// Waits until the system shows most of what the evicted models held as
+    /// free, for at most five seconds, as a device driver hands memory back
+    /// a moment after a process ends; then answers the build's devices as
+    /// it sees them now.
+    async fn settled(
+        &self,
+        server: &std::path::Path,
+        evicted: &[&Holder],
+    ) -> Result<Vec<crate::engines::Device>> {
+        let released: std::collections::BTreeMap<String, u64> =
+            evicted.iter().fold(Default::default(), |mut sum, holder| {
+                for (device, mib) in &holder.claim.devices {
+                    *sum.entry(device.clone()).or_insert(0) += mib;
                 }
+                sum
+            });
+        let listed = self.engines.lock().unwrap().devices.clone();
+        let start = crate::memory::probe::snapshot(&listed);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            let now = crate::memory::probe::snapshot(&listed);
+            let back = released.iter().all(|(device, mib)| {
+                let before = start.device(device).map_or(0, |d| d.free_mib);
+                let after = now.device(device).map_or(0, |d| d.free_mib);
+                after.saturating_sub(before) * 4 >= mib * 3
+            });
+            if back {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+        crate::engines::list_devices(server).await
+    }
+
+    /// Free graphics memory by device now, in MiB.
+    fn devices_now(&self) -> std::collections::BTreeMap<String, u64> {
+        let listed = self.engines.lock().unwrap().devices.clone();
+        crate::memory::probe::snapshot(&listed)
+            .devices
+            .into_iter()
+            .map(|device| (device.id, device.free_mib))
+            .collect()
+    }
+
+    /// Replaces a loaded model's planned claim with what it holds: the
+    /// buffers its engine reports, and on each device whatever more the
+    /// device lost while it loaded, which is the runtime's own context, up
+    /// to what such a context takes at most.
+    fn measure(
+        &self,
+        id: &str,
+        router: &Router,
+        planned: &Claim,
+        before: &std::collections::BTreeMap<String, u64>,
+    ) {
+        const CONTEXT_MAX_MIB: u64 = 1024;
+        let after = self.devices_now();
+        let mut claim = Claim {
+            measured: true,
+            ..Claim::default()
+        };
+        for (kind, mib) in router.buffers(id) {
+            if before.contains_key(&kind) {
+                *claim.devices.entry(kind).or_insert(0) += mib;
+            } else {
+                claim.host_mib += mib;
             }
         }
-        router.load(id).await
+        if claim.devices.is_empty() && claim.host_mib == 0 {
+            return;
+        }
+        for (device, held) in claim.devices.iter_mut() {
+            let free = before[device];
+            let lost = free.saturating_sub(after.get(device).copied().unwrap_or(free));
+            let context = lost.saturating_sub(*held).min(CONTEXT_MAX_MIB);
+            *held += context;
+            let mut learned = self.contexts.lock().unwrap();
+            let known = learned.entry(device.clone()).or_insert(0);
+            *known = (*known).max(context);
+        }
+        let resident = router
+            .ports()
+            .into_iter()
+            .find(|(model, _)| model == id)
+            .and_then(|(_, port)| {
+                crate::memory::probe::resident_by_listener(&[port])
+                    .get(&port)
+                    .copied()
+            });
+        tracing::info!(
+            "{id}: holds {:?} MiB of graphics memory and {} MiB of system memory; planned {:?} and {}",
+            claim.devices,
+            claim.host_mib,
+            planned.devices,
+            planned.host_mib
+        );
+        self.touch(id, |r| {
+            r.claim = Some(claim);
+            r.resident_at_load = resident;
+        });
     }
 
     /// Records a model its router holds as resident under a config, and
@@ -1456,12 +1690,18 @@ impl AppState {
         }
     }
 
-    /// Balances the count a lease took.
+    /// Balances the count a lease took; a model's last request ending may
+    /// let a waiting load make room.
     fn release(&self, id: &str) {
+        let mut idle = false;
         self.touch(id, |r| {
             r.active = r.active.saturating_sub(1);
             r.last_used = Some(Instant::now());
+            idle = r.active == 0;
         });
+        if idle {
+            self.freed.notify_waiters();
+        }
     }
 
     /// Explicitly unloads a model, pinned or not; refused while a request
@@ -1490,6 +1730,7 @@ impl AppState {
         self.touch(id, |r| {
             r.unloaded();
         });
+        self.freed.notify_waiters();
         Ok(())
     }
 
@@ -1506,6 +1747,7 @@ impl AppState {
                 });
             }
         }
+        self.freed.notify_waiters();
         Ok(())
     }
 
@@ -1544,6 +1786,7 @@ impl AppState {
         self.rescan_library();
         let _plan = self.residency.lock().await;
         let keep_alive = Duration::from_secs(self.settings.read().unwrap().keep_alive_seconds);
+        let spills = self.spills().await;
         let routers = self.routers.lock().await;
         for router in routers.values() {
             let expired: Vec<String> = self
@@ -1561,7 +1804,53 @@ impl AppState {
                     Err(e) => tracing::warn!("sweeper could not unload {id}: {e:#}"),
                 }
             }
+            // An idle model some of whose graphics memory went to system
+            // memory reloads with what is free, rather than run slowly.
+            let spilled: Vec<String> = self
+                .resident(router)
+                .into_iter()
+                .filter(|(id, active, _, pinned)| {
+                    *active == 0 && !pinned && spills.get(id).is_some_and(|mib| *mib > SPILL_MIB)
+                })
+                .map(|(id, ..)| id)
+                .collect();
+            for id in spilled {
+                let name = self.model(&id).map_or_else(|| id.clone(), |m| m.name);
+                match router.unload(&id).await {
+                    Ok(()) => {
+                        self.touch(&id, Runtime::unloaded);
+                        self.journal.note(format!(
+                            "Unloaded {name}: other programs took graphics memory, and the \
+                             system moved part of {name} off the graphics card, where it runs \
+                             slowly. It loads again with what is free when it is next used."
+                        ));
+                    }
+                    Err(e) => tracing::warn!("sweeper could not unload {id}: {e:#}"),
+                }
+            }
         }
+        self.freed.notify_waiters();
+    }
+
+    /// How much of the graphics memory each resident model's process held
+    /// on the device once loaded the driver has moved off it since, in MiB,
+    /// by model id. A system whose driver fails an allocation instead
+    /// reports none.
+    pub async fn spills(&self) -> BTreeMap<String, u64> {
+        let routers: Vec<Arc<Router>> = self.routers.lock().await.values().cloned().collect();
+        let ports: Vec<(String, u16)> = routers.iter().flat_map(|r| r.ports()).collect();
+        let resident = crate::memory::probe::resident_by_listener(
+            &ports.iter().map(|(_, port)| *port).collect::<Vec<_>>(),
+        );
+        let runtime = self.runtime.lock().unwrap();
+        ports
+            .into_iter()
+            .filter_map(|(id, port)| {
+                let at_load = runtime.get(&id)?.resident_at_load?;
+                let now = resident.get(&port).copied()?;
+                Some((id, at_load.saturating_sub(now)))
+            })
+            .collect()
     }
 
     /// Starts a model's download unless it is on disk or under way, once
@@ -1776,6 +2065,7 @@ impl AppState {
                 total_bytes: total,
             }),
             load: None,
+            waiting: None,
         });
         Ok(Some(cancel))
     }
@@ -1900,6 +2190,7 @@ impl AppState {
             state,
             progress: None,
             load: None,
+            waiting: None,
         });
         self.events.control(ControlEvent::CatalogChanged);
     }
@@ -2001,6 +2292,7 @@ impl AppState {
                     total_bytes: total,
                 }),
                 load: None,
+                waiting: None,
             });
         }
     }
@@ -2140,6 +2432,7 @@ impl AppState {
             state: CatalogModelState::Absent,
             progress: None,
             load: None,
+            waiting: None,
         });
         self.events.control(ControlEvent::CatalogChanged);
         Ok(())

@@ -9256,6 +9256,13 @@ a.hs-docs-card:hover {
   width: 280px;
 }
 
+/* A share as a row's value: one width, and thick enough to read at a
+   glance. */
+.hs-info-row > .hs-setting-value > .hs-meter[data-variant='bar'] {
+  width: 160px;
+  height: 6px;
+}
+
 /* The words on a connector's row while no app has it attached. */
 .hs-connector-unattached {
   color: var(--warn);

@@ -141,6 +141,7 @@ pub fn local_router(state: SharedState) -> Router {
             get(local_hf_token_stored).post(local_hf_token),
         )
         .route("/local/surfaces", get(local_surfaces))
+        .route("/local/memory", get(local_memory))
         .route(
             "/local/settings",
             get(local_settings).patch(local_settings_patch),
@@ -1073,9 +1074,21 @@ pub struct Host {
     pub platform_discovery_file: std::path::PathBuf,
 }
 
+/// The host, with each device's free memory as the system reads it now.
 async fn host(State(state): State<SharedState>) -> Response {
     let engines = state.engine_states().await;
-    let devices = state.engines.lock().unwrap().devices.clone();
+    let listed = state.engines.lock().unwrap().devices.clone();
+    let snapshot = crate::memory::probe::snapshot(&listed);
+    let devices = snapshot
+        .devices
+        .into_iter()
+        .map(|d| crate::engines::Device {
+            id: d.id,
+            name: d.name,
+            total_mib: d.total_mib,
+            free_mib: d.free_mib,
+        })
+        .collect();
     Json(Host {
         endpoint_id: state.endpoint_id.to_string(),
         version: env!("CARGO_PKG_VERSION").to_owned(),
@@ -1083,7 +1096,7 @@ async fn host(State(state): State<SharedState>) -> Response {
         catalog_version: state.catalog_version.clone(),
         engines,
         devices,
-        memory_mib: crate::engines::memory().total_mib,
+        memory_mib: snapshot.system.total_mib,
         models_dir: crate::paths::models_dir(),
         platform_discovery_file: crate::paths::platform_discovery_file(),
     })
@@ -1552,10 +1565,11 @@ async fn local_plans_discard(
     }
 }
 
-/// Runs the engine's own fit estimator for a model under the settings the
-/// resolution order gives it and answers what it projects: whether the
-/// whole model fits on the device that way, the device bytes it would
-/// take, the free bytes it saw, and the arguments it settled on.
+/// What a model takes under the settings the resolution order gives it,
+/// from the build's fit tool, against what the memory broker could give a
+/// new load now without unloading anything: whether the whole model fits
+/// on its devices that way, the graphics memory it would take, and the
+/// graphics memory there is for it.
 async fn local_models_estimate(
     State(state): State<SharedState>,
     Json(req): Json<LoadRequest>,
@@ -1575,8 +1589,8 @@ async fn local_models_estimate(
             ),
         );
     };
-    let exe = match state.engines.lock().unwrap().selected_binary(&model.engine) {
-        Ok(exe) => crate::fit::tool(&exe),
+    let server = match state.engines.lock().unwrap().selected_binary(&model.engine) {
+        Ok(exe) => exe,
         Err(e) => return error(StatusCode::CONFLICT, e),
     };
     let config = state.resolved_config(&model, &req.config);
@@ -1603,64 +1617,87 @@ async fn local_models_estimate(
             ),
         );
     }
-    let settings = match crate::load::estimate_args(&config, &model, &library) {
+    let args = match crate::load::estimate_args(&config, &model, &library) {
         Ok(args) => args,
         Err(e) => return error(StatusCode::CONFLICT, e),
     };
-    let mut command = tokio::process::Command::new(&exe);
-    let reserve = state.settings.read().unwrap().fit_target_mib;
-    command
-        .kill_on_drop(true)
-        .current_dir(exe.parent().unwrap_or(std::path::Path::new(".")))
-        .args(["-m", weights.to_str().unwrap_or("")])
-        .args(settings)
-        .args(["--fit-target", &reserve.to_string(), "--verbose"]);
-    crate::supervise::hidden(&mut command);
-    let output =
-        match tokio::time::timeout(std::time::Duration::from_secs(30), command.output()).await {
-            Ok(result) => result,
-            Err(_) => {
-                return error(
-                    StatusCode::GATEWAY_TIMEOUT,
-                    fail("engine_failed", "The memory estimate exceeded 30 seconds"),
-                )
-            }
-        };
-    let output = match output {
-        Ok(output) => output,
-        Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, e.into()),
+    let estimate = match crate::fit::estimate(&server, &weights, &args).await {
+        Ok(estimate) => estimate,
+        Err(e) => return refuse(e),
     };
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    if !output.status.success() {
-        return error(
-            StatusCode::BAD_GATEWAY,
-            fail(
-                "engine_failed",
-                format!(
-                    "The memory estimate failed: {}",
-                    crate::diagnostics::reason(&stderr)
-                ),
-            ),
-        );
-    }
-    let args: Vec<&str> = stdout.split_whitespace().collect();
-    let mib_after = |marker: &str| -> Option<u64> {
-        stderr
-            .lines()
-            .find(|l| l.contains(marker))
-            .and_then(|l| l.split(marker).nth(1))
-            .and_then(|rest| rest.split_whitespace().next())
-            .and_then(|n| n.parse().ok())
+    let mib = |part: &str| {
+        model
+            .files
+            .iter()
+            .filter(|file| file.part == part)
+            .map(|file| file.size_bytes)
+            .sum::<u64>()
+            / (1024 * 1024)
     };
-    let projected = mib_after("projected to use ");
-    let free = mib_after("MiB of device memory vs. ");
-    let fits = output.status.success() && stderr.contains("no changes needed");
+    let need = estimate.need(&crate::fit::Load {
+        weights_mib: mib("weights") + mib("shard"),
+        projector_mib: mib("projector") * 4 / 3,
+        projector_on_device: config.offload_projector != Some(false),
+        mixture: false,
+        batch_set: true,
+    });
+    let snapshot = crate::memory::probe::snapshot(&estimate.listed);
+    let settings = state.settings.read().unwrap().clone();
+    let limits = crate::memory::limits(&settings, &snapshot.system);
+    let holders: Vec<crate::memory::Holder> = state
+        .memory_holders()
+        .await
+        .into_iter()
+        .filter(|holder| holder.id != model.id)
+        .collect();
+    let headroom = crate::memory::headroom(&snapshot, &limits, &holders);
+    let gpu: u64 = need.devices.values().sum();
+    let free: u64 = need
+        .devices
+        .keys()
+        .map(|device| headroom.devices.get(device).copied().unwrap_or(0))
+        .sum();
     Json(json!({
-        "fits": fits,
-        "gpuBytes": projected.map(|m| m * 1024 * 1024),
-        "freeBytes": free.map(|m| m * 1024 * 1024),
-        "args": args,
+        "fits": headroom.holds(&need, &snapshot),
+        "gpuBytes": gpu * 1024 * 1024,
+        "freeBytes": free * 1024 * 1024,
+    }))
+    .into_response()
+}
+
+/// The memory view: every device and system memory as the system reads
+/// them now, what the Server keeps free, what each loaded model holds,
+/// what a new load could take, and the broker's recent decisions.
+async fn local_memory(State(state): State<SharedState>) -> Response {
+    let listed = state.engines.lock().unwrap().devices.clone();
+    let snapshot = crate::memory::probe::snapshot(&listed);
+    let settings = state.settings.read().unwrap().clone();
+    let limits = crate::memory::limits(&settings, &snapshot.system);
+    let holders = state.memory_holders().await;
+    let headroom = crate::memory::headroom(&snapshot, &limits, &holders);
+    let spills = state.spills().await;
+    let models: Vec<serde_json::Value> = holders
+        .iter()
+        .map(|holder| {
+            let spilled = spills.get(&holder.id).copied().unwrap_or(0);
+            json!({
+                "id": holder.id,
+                "name": holder.name,
+                "claim": holder.claim,
+                "busy": holder.busy,
+                "pinned": holder.pinned,
+                "spilledMib": if spilled > crate::state::SPILL_MIB { spilled } else { 0 },
+            })
+        })
+        .collect();
+    Json(json!({
+        "devices": snapshot.devices,
+        "system": snapshot.system,
+        "reserveMib": limits.reserve_mib,
+        "systemReserveMib": limits.system_reserve_mib,
+        "headroom": headroom,
+        "models": models,
+        "decisions": state.journal.entries(),
     }))
     .into_response()
 }
@@ -1719,9 +1756,9 @@ async fn local_settings_patch(
             );
         }
     }
+    // The count is on the router's command line and the minimum context in
+    // the preset every model inherits; the memory limits apply per load.
     let restart = previous.max_loaded != merged.max_loaded
-        || previous.cache_ram_mib != merged.cache_ram_mib
-        || previous.fit_target_mib != merged.fit_target_mib
         || previous.fit_min_context != merged.fit_min_context;
     if restart {
         for kind in state.engines.lock().unwrap().server_kinds() {

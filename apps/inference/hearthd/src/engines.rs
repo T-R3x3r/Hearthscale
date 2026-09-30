@@ -168,99 +168,7 @@ pub fn usable_device_mib(devices: &[Device]) -> u64 {
 /// memory a tier is measured against is the machine's own total, in MiB.
 #[cfg(target_os = "macos")]
 pub fn usable_device_mib(_devices: &[Device]) -> u64 {
-    memory().total_mib
-}
-
-/// The machine's physical memory, and the part of it a program can have
-/// now without the system paging, in MiB. A figure the system does not
-/// report is zero.
-pub struct Memory {
-    pub total_mib: u64,
-    pub available_mib: u64,
-}
-
-#[cfg(target_os = "macos")]
-pub fn memory() -> Memory {
-    let output = |program: &str, args: &[&str]| {
-        std::process::Command::new(program)
-            .args(args)
-            .output()
-            .ok()
-            .and_then(|out| String::from_utf8(out.stdout).ok())
-    };
-    let total = output("sysctl", &["-n", "hw.memsize"])
-        .and_then(|text| text.trim().parse::<u64>().ok())
-        .unwrap_or(0);
-    // `vm_stat` states its page size in its heading and one page count per
-    // line; free, inactive and speculative pages are the ones a program
-    // can take.
-    let available = output("vm_stat", &[])
-        .and_then(|text| {
-            let page = text
-                .split("page size of ")
-                .nth(1)?
-                .split_whitespace()
-                .next()?
-                .parse::<u64>()
-                .ok()?;
-            let pages = |label: &str| {
-                text.lines()
-                    .find_map(|line| line.strip_prefix(label))
-                    .and_then(|rest| rest.trim().trim_end_matches('.').parse::<u64>().ok())
-                    .unwrap_or(0)
-            };
-            Some(
-                (pages("Pages free:") + pages("Pages inactive:") + pages("Pages speculative:"))
-                    * page,
-            )
-        })
-        .unwrap_or(0);
-    Memory {
-        total_mib: total / (1024 * 1024),
-        available_mib: available / (1024 * 1024),
-    }
-}
-
-#[cfg(target_os = "linux")]
-pub fn memory() -> Memory {
-    let text = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
-    let kib = |label: &str| {
-        text.lines()
-            .find_map(|line| line.strip_prefix(label))
-            .and_then(|rest| rest.split_whitespace().next())
-            .and_then(|kib| kib.parse::<u64>().ok())
-            .unwrap_or(0)
-    };
-    Memory {
-        total_mib: kib("MemTotal:") / 1024,
-        available_mib: kib("MemAvailable:") / 1024,
-    }
-}
-
-#[cfg(windows)]
-pub fn memory() -> Memory {
-    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
-    let mut status = MEMORYSTATUSEX {
-        dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
-        dwMemoryLoad: 0,
-        ullTotalPhys: 0,
-        ullAvailPhys: 0,
-        ullTotalPageFile: 0,
-        ullAvailPageFile: 0,
-        ullTotalVirtual: 0,
-        ullAvailVirtual: 0,
-        ullAvailExtendedVirtual: 0,
-    };
-    if unsafe { GlobalMemoryStatusEx(&mut status) } == 0 {
-        return Memory {
-            total_mib: 0,
-            available_mib: 0,
-        };
-    }
-    Memory {
-        total_mib: status.ullTotalPhys / (1024 * 1024),
-        available_mib: status.ullAvailPhys / (1024 * 1024),
-    }
+    crate::memory::probe::system().total_mib
 }
 
 /// The tier that much device memory earns: `small` under 8 GiB, `mid` from
@@ -1039,8 +947,10 @@ pub async fn survey(spec: &EngineSpec) -> Survey {
         "--api-key",
         "--no-webui",
         "--fit",
+        "--fit-target",
         "--cache-ram",
         "--load-mode",
+        "--log-verbosity",
     ];
     let missing: Vec<_> = required
         .into_iter()

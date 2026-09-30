@@ -1,5 +1,6 @@
 //! The daemon's settings, one JSON file under the data root. A missing file
-//! is the defaults; a PATCH writes the merged set back.
+//! is the defaults; a PATCH writes the merged set back. A memory setting
+//! left empty is sized by the Server.
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -11,14 +12,20 @@ use crate::paths;
 pub struct Settings {
     /// How long a model a turn loaded stays resident after its last request.
     pub keep_alive_seconds: u64,
-    /// How many models may be resident at once; the router's `--models-max`.
-    pub max_loaded: u32,
-    /// The RAM the engine keeps evicted prompt caches in, in MiB.
-    pub cache_ram_mib: u32,
+    /// The most models resident at once; empty lets memory decide.
+    pub max_loaded: Option<u32>,
+    /// The most RAM one model may keep processed prompts in, in MiB; empty
+    /// gives it half of the system memory left once it is loaded.
+    pub cache_ram_mib: Option<u32>,
     /// How long a render waits for running turns before it yields its place.
     pub render_gate_seconds: u64,
     pub render_mode: RenderMode,
-    pub fit_target_mib: u32,
+    /// Graphics memory kept free on each device for other programs, in MiB.
+    pub reserve_mib: Option<u32>,
+    /// The most graphics memory models may take on one device, in MiB.
+    pub device_limit_mib: Option<u32>,
+    /// The most system memory models may take, in MiB.
+    pub system_limit_mib: Option<u32>,
     pub fit_min_context: u32,
     /// The model with vision support that describes images for a text-only
     /// chat model, or null.
@@ -42,11 +49,13 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             keep_alive_seconds: 600,
-            max_loaded: 2,
-            cache_ram_mib: 8192,
+            max_loaded: None,
+            cache_ram_mib: None,
             render_gate_seconds: 120,
             render_mode: RenderMode::Parallel,
-            fit_target_mib: 1536,
+            reserve_mib: None,
+            device_limit_mib: None,
+            system_limit_mib: None,
             fit_min_context: 4096,
             vision_model: None,
             jit: true,
@@ -60,8 +69,12 @@ impl Settings {
     pub fn validate(&self) -> Result<()> {
         for (wrong, message) in [
             (
-                !(1..=128).contains(&self.max_loaded),
+                self.max_loaded.is_some_and(|n| !(1..=128).contains(&n)),
                 "Models loaded at once must be 1 to 128",
+            ),
+            (
+                self.device_limit_mib == Some(0) || self.system_limit_mib == Some(0),
+                "A memory limit must be greater than zero",
             ),
             (
                 self.fit_min_context == 0,
@@ -78,10 +91,13 @@ impl Settings {
         }
         if [
             self.cache_ram_mib,
-            self.fit_min_context,
-            self.fit_target_mib,
+            Some(self.fit_min_context),
+            self.reserve_mib,
+            self.device_limit_mib,
+            self.system_limit_mib,
         ]
         .iter()
+        .flatten()
         .any(|value| *value > i32::MAX as u32)
         {
             return Err(crate::fail::fail(
@@ -106,10 +122,16 @@ pub fn load() -> Result<Settings> {
     }
 }
 
+/// Writes the settings; an empty setting is left out, as a missing key
+/// reads as its default.
 pub fn save(settings: &Settings) -> Result<()> {
     let path = paths::settings_file();
     let temporary = path.with_extension("json.tmp");
-    std::fs::write(&temporary, serde_json::to_vec_pretty(settings)?)?;
+    let mut value = serde_json::to_value(settings)?;
+    if let Some(object) = value.as_object_mut() {
+        object.retain(|_, v| !v.is_null());
+    }
+    std::fs::write(&temporary, serde_json::to_vec_pretty(&value)?)?;
     std::fs::rename(temporary, path)?;
     Ok(())
 }

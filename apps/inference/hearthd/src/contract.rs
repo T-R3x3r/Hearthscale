@@ -262,6 +262,10 @@ pub enum ControlEvent {
         /// runtime reports it.
         #[serde(skip_serializing_if = "Option::is_none")]
         load: Option<f64>,
+        /// Why the load has not started, on a `loading` frame whose load
+        /// waits for memory that busy models hold.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        waiting: Option<String>,
     },
     #[serde(rename = "render/progress", rename_all = "camelCase")]
     RenderProgress {

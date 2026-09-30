@@ -5,7 +5,7 @@
 //! autoload off, a request naming a model that is not loaded is refused
 //! by the router, so every load goes through the residency plan.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -60,6 +60,19 @@ struct Printed {
     last: String,
     /// A line named a tensor type the build cannot read.
     unknown_type: bool,
+    /// The buffers the child allocated, in MiB, by buffer type: a device's
+    /// own name for memory on it, any other name for system memory.
+    buffers: BTreeMap<String, u64>,
+}
+
+/// A `<stage>: <buffer type> <kind> buffer size = <n> MiB` line's type and
+/// size, rounded up.
+fn buffer(text: &str) -> Option<(String, u64)> {
+    let (head, tail) = text.split_once(" buffer size = ")?;
+    let mib: f64 = tail.split_whitespace().next()?.parse().ok()?;
+    let mut words = head.split_whitespace().rev();
+    words.next()?;
+    Some((words.next()?.to_owned(), mib.ceil() as u64))
 }
 
 impl Output {
@@ -73,6 +86,7 @@ impl Output {
         let Ok(port) = port.parse() else {
             return;
         };
+        self.ports.retain(|_, served| served != id);
         self.ports.insert(port, id.to_owned());
         self.printed.insert(id.to_owned(), Printed::default());
     }
@@ -94,6 +108,9 @@ impl Output {
         }
         let printed = self.printed.entry(id.clone()).or_default();
         printed.unknown_type |= text.contains("invalid ggml type");
+        if let Some((kind, mib)) = buffer(text) {
+            *printed.buffers.entry(kind).or_insert(0) += mib;
+        }
         printed.last = words(text).to_owned();
     }
 }
@@ -170,12 +187,14 @@ pub struct Router {
 }
 
 /// One model's section of a preset: its load config and prompt config,
-/// and the RAM its prompt caches may take once a load has planned it.
+/// and, once a load has planned it, the RAM its prompt caches may take and
+/// the memory `--fit` leaves free on each device.
 pub struct Section {
     pub model: ModelRecord,
     pub config: LoadConfig,
     pub prompt: crate::model_settings::PromptConfig,
     pub cache_ram_mib: Option<u32>,
+    pub fit_target: Option<Vec<u64>>,
 }
 
 /// A family's preset: the host's fitting settings in the `[*]` section
@@ -188,18 +207,16 @@ pub struct Section {
 /// Weights load into memory the engine owns (`load-mode = none`) rather
 /// than a mapped file: the system can drop mapped pages that a model
 /// split between a device and system memory reads on every prompt, and
-/// would then read them from the disk again.
+/// would then read them from the disk again. The engine states the size
+/// of each buffer it allocates only at verbosity 4, and the Server reads
+/// those lines to learn what a loaded model holds.
 pub fn preset_text(
     kind: &str,
     models: &[Section],
     library: &[ModelRecord],
     settings: &crate::settings::Settings,
 ) -> Result<String> {
-    let mut ini = String::from("[*]\nfit = on\nload-mode = none\n");
-    ini.push_str(&crate::load::preset_line(
-        "fit-target",
-        &settings.fit_target_mib.to_string(),
-    )?);
+    let mut ini = String::from("[*]\nfit = on\nload-mode = none\nlog-verbosity = 4\n");
     ini.push_str(&crate::load::preset_line(
         "fit-ctx",
         &settings.fit_min_context.to_string(),
@@ -210,6 +227,7 @@ pub fn preset_text(
         config,
         prompt,
         cache_ram_mib,
+        fit_target,
     } in models
     {
         if m.engine != kind || library::is_draft(m) || !library::present(m) {
@@ -243,6 +261,10 @@ pub fn preset_text(
                 &cache_ram_mib.to_string(),
             )?);
         }
+        if let Some(fit_target) = fit_target.as_ref().filter(|values| !values.is_empty()) {
+            let values: Vec<String> = fit_target.iter().map(u64::to_string).collect();
+            ini.push_str(&crate::load::preset_line("fit-target", &values.join(","))?);
+        }
         ini.push('\n');
     }
     Ok(ini)
@@ -271,11 +293,13 @@ impl Router {
     /// Spawns the router and waits until it lists its models. Only the
     /// router's own arguments go on its command line; what a model child
     /// runs with comes from the preset.
+    /// `max_loaded` is the person's limit on resident models; with none,
+    /// memory decides and the router counts nothing.
     pub async fn start(
         kind: &str,
         exe: &Path,
         preset: &Path,
-        max_loaded: u32,
+        max_loaded: Option<u32>,
         http: reqwest::Client,
         events: tokio::sync::broadcast::Sender<ControlEvent>,
     ) -> Result<Router> {
@@ -291,7 +315,7 @@ impl Router {
                 "--models-preset",
                 preset.to_str().context("preset path")?,
                 "--models-max",
-                &max_loaded.to_string(),
+                &max_loaded.unwrap_or(0).to_string(),
                 "--no-models-autoload",
                 "--host",
                 "127.0.0.1",
@@ -425,6 +449,7 @@ impl Router {
                 state: catalog_state(status),
                 progress: None,
                 load: None,
+                waiting: None,
             });
         }
         self.changed.notify_waiters();
@@ -498,6 +523,31 @@ impl Router {
                     .unwrap_or_default()
             ),
         }
+    }
+
+    /// The buffers a model's child has allocated since it was spawned, in
+    /// MiB by buffer type.
+    pub fn buffers(&self, id: &str) -> BTreeMap<String, u64> {
+        self.output
+            .lock()
+            .unwrap()
+            .printed
+            .get(id)
+            .map(|printed| printed.buffers.clone())
+            .unwrap_or_default()
+    }
+
+    /// The loopback port each loaded model's child serves on.
+    pub fn ports(&self) -> Vec<(String, u16)> {
+        let loaded = self.loaded_ids();
+        self.output
+            .lock()
+            .unwrap()
+            .ports
+            .iter()
+            .filter(|(_, id)| loaded.contains(id))
+            .map(|(port, id)| (id.clone(), *port))
+            .collect()
     }
 
     /// Whether a loaded model's slots decode speculatively: the engine
@@ -620,6 +670,7 @@ impl Router {
                                 state: catalog_state(after),
                                 progress: None,
                                 load,
+                                waiting: None,
                             });
                         }
                         changed.notify_waiters();

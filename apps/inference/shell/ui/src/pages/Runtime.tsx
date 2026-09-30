@@ -367,30 +367,57 @@ export function RuntimePage({
               />
             }
           />
+          <InfoRow
+            title="Minimum automatic context"
+            help="The minimum context per request when the runtime fits a model into memory."
+            value={
+              <SettingsInput
+                aria-label="Minimum automatic context"
+                type="number"
+                required
+                min={1}
+                step={1}
+                value={defaults.fitMinContext ?? settings.fitMinContext}
+                onChange={(event) =>
+                  setDefaults((current) => ({
+                    ...current,
+                    fitMinContext:
+                      event.target.value === '' ? undefined : Number(event.target.value),
+                  }))
+                }
+              />
+            }
+          />
           {(
             [
               [
                 'maxLoaded',
                 'Models loaded at once',
-                'Idle models that are not kept loaded make room when this limit is reached.',
+                'Empty: as many as memory holds. With a number, idle models that are not kept loaded make room when it is reached.',
                 1,
               ],
               [
-                'fitMinContext',
-                'Minimum automatic context',
-                'The minimum context per request when the runtime fits a model into memory.',
-                1,
-              ],
-              [
-                'fitTargetMib',
-                'Reserved GPU memory (MiB)',
-                'Keep this much GPU memory free when fitting a model.',
+                'reserveMib',
+                'Graphics memory kept free (MiB)',
+                'For other programs on each graphics card. Empty: 1,536 MiB on Windows and 1,024 MiB elsewhere; a Mac keeps system memory free instead.',
                 0,
+              ],
+              [
+                'deviceLimitMib',
+                'Graphics memory for models (MiB)',
+                'The most models may use on each graphics card. Empty: all but what is kept free.',
+                1,
+              ],
+              [
+                'systemLimitMib',
+                'System memory for models (MiB)',
+                'The most models may use of system memory. Empty: all but a tenth of it, and at least 2 GB, kept free.',
+                1,
               ],
               [
                 'cacheRamMib',
                 'Prompt cache (MiB)',
-                'The most memory a model may use to keep processed prompts. A model gets at most half of the memory that stays free once it is loaded.',
+                'The most memory a model may use to keep processed prompts. Empty: half of the system memory left once it is loaded.',
                 0,
               ],
             ] as const
@@ -403,14 +430,14 @@ export function RuntimePage({
                 <SettingsInput
                   aria-label={label}
                   type="number"
-                  required
                   min={min}
                   step={1}
-                  value={defaults[key] ?? settings[key]}
+                  placeholder="Automatic"
+                  value={(key in defaults ? defaults[key] : settings[key]) ?? ''}
                   onChange={(event) =>
                     setDefaults((current) => ({
                       ...current,
-                      [key]: event.target.value === '' ? undefined : Number(event.target.value),
+                      [key]: event.target.value === '' ? null : Number(event.target.value),
                     }))
                   }
                 />
@@ -433,7 +460,8 @@ export function RuntimePage({
             }
           />
           <p className="hs-settings-note">
-            Saving restarts the language runtime and unloads every language model.
+            A new Models loaded at once or Minimum automatic context restarts the language runtime
+            and unloads every language model.
           </p>
           <div className="hs-settings-actions hs-model-runtime-actions">
             <SettingsButton

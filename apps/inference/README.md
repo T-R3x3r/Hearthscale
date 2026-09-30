@@ -18,11 +18,29 @@ one runs at a time. Installs verify the digest, unpack into staging and
 survey the executable before it can be selected.
 
 Two shapes (`Shape` in `engines.rs`): a **server** family (llama.cpp) runs
-one router child (`router.rs`) on a loopback port with a per-start key, and
-the load cap counts every router; a **job** family (stable-diffusion.cpp,
-whisper.cpp, sherpa-onnx, the managed-Python Diffusers worker under
-`hearthd/runtimes/`) runs one process per request through `job.rs`. A family
-keeps only what it puts on the command line and reads from the output.
+one router child (`router.rs`) on a loopback port with a per-start key; a
+**job** family (stable-diffusion.cpp, whisper.cpp, sherpa-onnx, the
+managed-Python Diffusers worker under `hearthd/runtimes/`) runs one process
+per request through `job.rs`. A family keeps only what it puts on the
+command line and reads from the output.
+
+## Memory
+
+`memory/` keeps one budget for the whole computer. `probe.rs` reads free
+memory from the system, never from a runtime: on Windows, DXGI names each
+adapter and its PDH counters give the used memory (CUDA's own free figure
+is 1.6 to 2.7 GB too high on an RTX 3080, a Vulkan budget about 2 GB); NVML
+and the amdgpu counters on Linux; one pool on a Mac. Each loaded model
+holds a claim, planned from `llama-fit-params` (`fit.rs`) and replaced by
+the buffer sizes its child prints at `log-verbosity = 4` plus the context
+its process took. `decide` in `memory/mod.rs` gives a load its budget, or
+unloads idle models first, or has it wait for busy ones, or refuses it; the
+budget reaches the engine as that model's own `fit-target`, stated in the
+build's view of free memory. A smaller model does not push out a larger one
+used within two minutes. The sweeper unloads an idle model whose process
+lost graphics memory to the driver since it loaded: Windows moves memory
+off a full card without an error, and the model then runs several times
+slower. `GET /local/memory` is the dashboard's Memory view.
 
 ## Plans
 

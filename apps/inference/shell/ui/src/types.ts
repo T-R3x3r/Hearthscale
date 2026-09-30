@@ -78,19 +78,63 @@ export type RenderRow = {
   prompt: string;
 } & RenderState;
 
-/** The daemon's settings, as `GET /local/settings` answers them. */
+/** The daemon's settings, as `GET /local/settings` answers them. A memory
+ *  setting that is null is sized by the Server. */
 export interface DaemonSettings {
   keepAliveSeconds: number;
-  maxLoaded: number;
-  cacheRamMib: number;
+  maxLoaded: number | null;
+  cacheRamMib: number | null;
   renderGateSeconds: number;
   visionModel: string | null;
   jit: boolean;
   verboseLogs: boolean;
   redactLogs: boolean;
   renderMode: 'parallel' | 'exclusive';
-  fitTargetMib: number;
+  reserveMib: number | null;
+  deviceLimitMib: number | null;
+  systemLimitMib: number | null;
   fitMinContext: number;
+}
+
+/** What a loaded model holds, in MiB: graphics memory by device, and
+ *  system memory. */
+export interface MemoryClaim {
+  devices: Record<string, number>;
+  hostMib: number;
+  /** The runtime reported the sizes once the model loaded. */
+  measured: boolean;
+}
+
+/** `GET /local/memory`: the memory view. */
+export interface MemoryView {
+  devices: {
+    id: string;
+    name: string;
+    totalMib: number;
+    freeMib: number;
+    unified: boolean;
+    /** `runtime` where only the runtime's own view of free memory was there. */
+    source: 'system' | 'runtime';
+  }[];
+  system: { totalMib: number; availableMib: number; commitMib?: number };
+  /** Graphics memory kept free on each device for other programs. */
+  reserveMib: number;
+  /** System memory kept free for the system and other programs. */
+  systemReserveMib: number;
+  /** What a new load could take now without unloading anything. */
+  headroom: { devices: Record<string, number>; systemMib: number };
+  models: {
+    id: string;
+    name: string;
+    claim: MemoryClaim;
+    busy: boolean;
+    pinned: boolean;
+    /** Graphics memory the driver moved off the device since the model
+     *  loaded, where it runs much slower, in MiB; 0 when none did. */
+    spilledMib: number;
+  }[];
+  /** The broker's recent decisions, newest last; `at` in unix seconds. */
+  decisions: { at: number; text: string }[];
 }
 
 /** One consumer of this engine, as `GET /local/surfaces` lists it. */

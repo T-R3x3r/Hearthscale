@@ -15,9 +15,9 @@ there is one, comes before the rest.
   electron-builder `mac` block, the entitlements and the signing hook in
   `apps/desktop/scripts/after-pack.mjs` exist, but no runner builds, signs,
   notarises or enumerates a Mac artefact, and nothing has run on a Mac:
-  the daemon, the engines, the sandbox fence (`sandbox-exec`), the client,
-  the launchd agent of `hearthd service`. `install-hearthd.sh` names a
-  macOS archive no leg builds.
+  the daemon, the engines, the memory probe, the sandbox fence
+  (`sandbox-exec`), the client, the launchd agent of `hearthd service`.
+  `install-hearthd.sh` names a macOS archive no leg builds.
 - **A macOS transcription engine.** whisper.cpp publishes no macOS binary
   in its releases (only an xcframework), so `engine-set.json` has no
   `darwin-arm64` whisper.cpp row; a Mac has speech but no transcription.
@@ -28,8 +28,8 @@ there is one, comes before the rest.
 - **Linux verification by hand.** Built from Windows and checked under WSL2,
   which has no Vulkan device and no AppArmor: the Vulkan engine verdict, the
   AppArmor unprivileged-userns trap on Ubuntu 24.04, the Linux hardware
-  tier and the systemd user unit of `hearthd service` have not been seen on
-  a real Linux desktop.
+  tier, the memory probe's NVML and amdgpu readings and the systemd user
+  unit of `hearthd service` have not been seen on a real Linux desktop.
 - **The live deploy.** `deploy.yml` is dispatched by hand. The rebuilt site,
   the documentation, the marketplace's migrations and the store's live
   pages have not been deployed since the site was rebuilt.
@@ -86,20 +86,20 @@ there is one, comes before the rest.
   render job runs leaves the job on the Server, which finishes it for
   nobody and holds the GPU until then; the daemon that comes back marks
   the call interrupted and does not cancel the job.
-- **The music worker beside a loaded chat model.** A MiniMax Music3 job
-  once ended with the Python process's access violation (`0xc0000005`)
-  at 5 % while a 35B chat model was resident; the retry ran.
-- **A second model beside a large one.** A model that loads beside one
-  that fills the graphics card, such as the image description model of a
-  text-only chat model, pushes both into slow shared memory: Qwen3.5 35B
-  A3B fell to 56 tokens in 84 s beside Qwen2.5-VL 3B. The Server should
-  evict or refuse a load that does not fit; the memory estimate it takes
-  before each load (`fit.rs`) has the numbers.
-- **Free graphics memory on Windows.** CUDA reports about 1 GB more free
-  memory than the card has once other programs use some (9,097 MiB free
-  against about 8,000 MiB on this RTX 3080), so `--fit` with its 1,536 MiB
-  target leaves 0.3 to 0.7 GB, and a program that then takes graphics
-  memory pushes the model into shared memory.
+- **Media jobs in the memory ledger.** The memory broker weighs text
+  models only: one worker runs every image, music, speech and
+  transcription job, and in parallel mode an image or music job starts
+  beside the loaded chat models with no memory check. A MiniMax Music3 job
+  once ended with the Python process's access violation (`0xc0000005`) at
+  5 % beside a 35B chat model.
+- **A local record of loads and speeds.** The Server keeps only the last
+  decode speed of each model, in memory; no load time, prompt speed or job
+  speed survives a restart, so the broker's eviction order weighs the
+  weights' size rather than a measured reload time.
+- **Opt-in performance reports.** An onboarding page with one switch, a
+  weekly report without an ID that the person can read before it goes, an
+  api route that keeps no IP address, and the privacy policy and FAQ that
+  change with it.
 - **A llama.cpp router that dies stays dead until the next load.** hearthd
   replaces the router process only when a model is loaded; a completion on
   a model it still lists as resident answers 502 until then, so the
@@ -393,10 +393,10 @@ there is one, comes before the rest.
   (the docs parts, a few glyphs and marks, the model details) and the remote
   design project is behind the tree; the upload needs an interactive
   `/design-login`.
-- **Matching the person's hardware to the best model automatically**, from
-  a maintained dataset of hardware and model measurements pulled from the
-  site at install time. It needs nothing from the app contract: the Server
-  picks per hardware tier today, and a dataset only changes how it picks.
+- **The recommended model per computer**, from the computer's specs and a
+  table of published benchmark results in the catalogue; it replaces the
+  hardware tiers, the client's fit rule and the "Automatic" model choice.
+  It waits on the benchmark data's export and its terms of use.
 
 ### Cloud and accounts
 

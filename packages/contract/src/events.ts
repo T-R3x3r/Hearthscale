@@ -65,6 +65,9 @@ export type PlatformEvent =
       /** How much of the load is done, 0 to 1, while `loading` and the
        *  Server reports it. */
       load?: number;
+      /** Why the load has not started, while it waits for memory that busy
+       *  models hold. */
+      waiting?: string;
     }
   /** The stream is behind the writer or overflowed: the client re-reads
    *  state and opens the stream again from its last `seq`. */

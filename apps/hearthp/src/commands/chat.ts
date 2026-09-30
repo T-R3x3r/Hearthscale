@@ -25,7 +25,7 @@ export async function chat(dataRoot: string, text: string): Promise<void> {
         if (event.type !== 'model.residency' || event.model !== card) continue;
         if (event.state === 'loading') {
           loading = true;
-          process.stdout.write(`\r${loadingWords(label, event.load ?? null)}`);
+          process.stdout.write(`\r${event.waiting ?? loadingWords(label, event.load ?? null)}`);
         } else if (loading) {
           loading = false;
           process.stdout.write('\n');

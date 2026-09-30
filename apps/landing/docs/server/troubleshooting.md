@@ -25,7 +25,7 @@ A model needs more memory than its file size.
 :::
 
 :::accordion{title="A model keeps unloading"}
-An idle model that is not kept loaded unloads after **Unload idle models after**, or to make room under **Models loaded at once**. Turn on its switch in **Loaded** to keep it. See [Loaded models and memory](/docs/server/models/memory).
+An idle model that is not kept loaded unloads after **Unload idle models after**, or to make room for another model. **Memory decisions**, in **Loaded**, says which model made room and why. Turn on its switch in **Loaded** to keep it. See [Loaded models and memory](/docs/server/models/memory).
 :::
 
 :::accordion{title="A model will not unload"}

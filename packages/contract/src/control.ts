@@ -209,6 +209,9 @@ export type ControlEvent =
       /** How much of the load is done, 0 to 1, on a `loading` frame whose
        *  runtime reports it; sent again as it moves while the model loads. */
       load?: number;
+      /** Why the load has not started, on a `loading` frame whose load waits
+       *  for memory that busy models hold. */
+      waiting?: string;
     }
   | ({ type: 'render/progress'; jobId: string } & RenderState)
   | { type: 'engine/state'; engines: EngineState[] }

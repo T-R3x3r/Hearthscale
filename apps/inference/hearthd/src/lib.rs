@@ -26,6 +26,7 @@ pub mod load;
 pub mod local_import;
 pub mod log;
 pub mod managed_python;
+pub mod memory;
 pub mod model_identity;
 pub mod model_packs;
 pub mod model_settings;

@@ -897,6 +897,7 @@ export class ModelRegistry {
           state: frame.state,
           ...(frame.progress && { progress: frame.progress }),
           ...(frame.load !== undefined && { load: frame.load }),
+          ...(frame.waiting !== undefined && { waiting: frame.waiting }),
         });
       },
     });

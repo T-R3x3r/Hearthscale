@@ -3,6 +3,8 @@ import {
   SettingsButton,
   GearGlyph,
   IconButton,
+  InfoRow,
+  Meter,
   ModelAvatar,
   ModelLibraryRow,
   ModelCapabilities,
@@ -12,15 +14,73 @@ import {
   Tip,
 } from '@hearthscale/ui';
 import { catalogLabels, type CatalogModel } from '@hearthscale/contract';
-import { post } from '../daemon.ts';
+import { get, post } from '../daemon.ts';
 import {
   countdown,
+  gb,
   RENDER_KIND_LABELS,
   renderLabel,
   tokens,
   type DaemonSettings,
+  type MemoryView,
   type RenderRow,
 } from '../types.ts';
+
+const MIB = 1024 * 1024;
+
+/** How often the memory view reads the Server again, in milliseconds. */
+const MEMORY_EVERY_MS = 3000;
+
+/** One graphics device or system memory: what models hold, what other
+ *  programs use, what the Server keeps free, and what a new model could
+ *  take now. */
+function PoolRow({
+  title,
+  totalMib,
+  freeMib,
+  modelsMib,
+  keptMib,
+  headroomMib,
+  runtimeView,
+}: {
+  title: string;
+  totalMib: number;
+  freeMib: number;
+  modelsMib: number;
+  keptMib: number;
+  headroomMib: number;
+  runtimeView?: boolean;
+}) {
+  const used = Math.max(0, totalMib - freeMib);
+  const others = Math.max(0, used - modelsMib);
+  return (
+    <InfoRow
+      title={title}
+      sub={`${gb(modelsMib * MIB)} for models, ${gb(others * MIB)} other programs, ${gb(keptMib * MIB)} kept free, ${gb(headroomMib * MIB)} for a new model${runtimeView ? ', as the runtime reports it' : ''}`}
+      value={
+        <Meter
+          value={totalMib > 0 ? used / totalMib : 0}
+          label={`${title} in use`}
+          {...(freeMib < keptMib && { tone: 'bad' as const })}
+        />
+      }
+    />
+  );
+}
+
+/** What a loaded model holds, in words. */
+function holds(view: MemoryView | null, id: string): string | null {
+  const model = view?.models.find((row) => row.id === id);
+  if (!model) return null;
+  const { claim } = model;
+  const graphics = Object.values(claim.devices).reduce((sum, mib) => sum + mib, 0);
+  const parts = [
+    ...(graphics > 0 ? [`${gb(graphics * MIB)} graphics memory`] : []),
+    `${gb(claim.hostMib * MIB)} system memory`,
+    ...(model.spilledMib > 0 ? [`${gb(model.spilledMib * MIB)} moved off the graphics card`] : []),
+  ];
+  return `${parts.join(', ')}${claim.measured ? '' : ', estimated'}`;
+}
 
 export function LoadedPage({
   models,
@@ -46,6 +106,20 @@ export function LoadedPage({
   useEffect(() => {
     const timer = setInterval(() => setTick((n) => n + 1), 1000);
     return () => clearInterval(timer);
+  }, []);
+  const [memory, setMemory] = useState<MemoryView | null>(null);
+  useEffect(() => {
+    let live = true;
+    const read = () =>
+      void get<MemoryView>('/local/memory')
+        .then((view) => live && setMemory(view))
+        .catch(() => {});
+    read();
+    const timer = setInterval(read, MEMORY_EVERY_MS);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
   }, []);
 
   const loaded = models.filter((model) => model.state === 'resident' || model.state === 'loading');
@@ -92,6 +166,7 @@ export function LoadedPage({
                 {!!model.instance?.tokensPerSecond && (
                   <span>{model.instance.tokensPerSecond.toFixed(1)} tokens/s</span>
                 )}
+                {holds(memory, model.id) && <span>{holds(memory, model.id)}</span>}
               </>
             }
             {...(refused?.id === model.id ? { error: refused.message } : {})}
@@ -159,6 +234,52 @@ export function LoadedPage({
                 />
               );
             })}
+          </SettingsCard>
+        </>
+      )}
+      {memory && (
+        <>
+          <SettingsSection>Memory</SettingsSection>
+          <SettingsCard>
+            {memory.devices.map((device) => (
+              <PoolRow
+                key={device.id}
+                title={device.name}
+                totalMib={device.totalMib}
+                freeMib={device.freeMib}
+                modelsMib={memory.models.reduce(
+                  (sum, model) => sum + (model.claim.devices[device.id] ?? 0),
+                  0,
+                )}
+                keptMib={device.unified ? 0 : memory.reserveMib}
+                headroomMib={memory.headroom.devices[device.id] ?? 0}
+                runtimeView={device.source === 'runtime'}
+              />
+            ))}
+            <PoolRow
+              title="System memory"
+              totalMib={memory.system.totalMib}
+              freeMib={memory.system.availableMib}
+              modelsMib={memory.models.reduce((sum, model) => sum + model.claim.hostMib, 0)}
+              keptMib={memory.systemReserveMib}
+              headroomMib={memory.headroom.systemMib}
+            />
+          </SettingsCard>
+          <SettingsSection>Memory decisions</SettingsSection>
+          <SettingsCard>
+            {memory.decisions.length === 0 && (
+              <p className="hs-settings-note">Nothing had to make room since the Server started.</p>
+            )}
+            {[...memory.decisions].reverse().map((decision) => (
+              <InfoRow
+                key={`${decision.at}:${decision.text}`}
+                title={decision.text}
+                value={new Date(decision.at * 1000).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              />
+            ))}
           </SettingsCard>
         </>
       )}

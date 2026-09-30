@@ -291,7 +291,8 @@ export function Shell() {
   const [models, setModels] = useState<ModelsAnswer | null>(null);
   // The cards the Server reports loading, with the share done where it
   // says; a frame that only moves the share changes nothing else.
-  const [loads, setLoads] = useState<Record<string, number | null>>({});
+  // A model loading, with how much of it is done, or why it waits.
+  const [loads, setLoads] = useState<Record<string, { load: number | null; waiting?: string }>>({});
   const loadsRef = useRef(loads);
   loadsRef.current = loads;
   const [levels, setLevels] = useState<LevelState | null>(null);
@@ -578,7 +579,13 @@ export function Shell() {
             const moved = loading !== event.model in loadsRef.current;
             setLoads((m) =>
               loading
-                ? { ...m, [event.model]: event.load ?? m[event.model] ?? null }
+                ? {
+                    ...m,
+                    [event.model]: {
+                      load: event.load ?? m[event.model]?.load ?? null,
+                      ...(event.waiting !== undefined && { waiting: event.waiting }),
+                    },
+                  }
                 : dropKey(m, event.model),
             );
             if (moved) {
@@ -1344,7 +1351,10 @@ export function Shell() {
   const modelId = effective?.card ?? undefined;
   const modelRow = models?.cards.find((m) => m.id === modelId);
   const load = modelId ? loads[modelId] : undefined;
-  const waiting = modelRow && load !== undefined ? loadingWords(modelRow.label, load) : undefined;
+  const waiting =
+    modelRow && load !== undefined
+      ? (load.waiting ?? loadingWords(modelRow.label, load.load))
+      : undefined;
 
   const appName = shellApps.find((p) => p.id === selAppId)?.name ?? selAppId;
   const showChat =
