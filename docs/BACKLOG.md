@@ -1,8 +1,8 @@
 # Backlog
 
 What is not built yet. One line each: the thing, and what it waits on or why
-it is missing. Nothing here is scheduled; only **Fix first** comes before
-the rest.
+it is missing. Nothing here is scheduled; a **Fix first** section, when
+there is one, comes before the rest.
 
 ## Blocked on something outside the repository
 
@@ -45,17 +45,6 @@ the rest.
   those branches are unverified.
 
 ## Not built
-
-### Fix first
-
-- **The first model request after a load times out.** The platform gives up
-  on a request after 60 s with no data (`IDLE_DEADLINE_MS` in
-  `apps/hearthp/src/models/openai.ts`), and the engine sends nothing while
-  it reads a long prompt, so the first turn after a model loads often ends
-  with "the inference machine stopped responding". The abandoned request
-  keeps the engine busy, so the requests after it time out too. The
-  deadline must not run before the first token, or the engine must report
-  its progress through the prompt.
 
 ### Next platform layers, in this order
 
@@ -100,11 +89,17 @@ the rest.
 - **The music worker beside a loaded chat model.** A MiniMax Music3 job
   once ended with the Python process's access violation (`0xc0000005`)
   at 5 % while a 35B chat model was resident; the retry ran.
-- **A vision model beside a large chat model.** Loading Qwen2.5-VL 3B to
-  read a picture while Qwen3.5 35B A3B was resident left the chat model
-  at 56 tokens in 84 s, so the turn ended with "the inference machine
-  stopped responding"; unloading the vision model brought it back to
-  2.5 s. The Server should evict or refuse a load that does not fit.
+- **A second model beside a large one.** A model that loads beside one
+  that fills the graphics card, such as the image description model of a
+  text-only chat model, pushes both into slow shared memory: Qwen3.5 35B
+  A3B fell to 56 tokens in 84 s beside Qwen2.5-VL 3B. The Server should
+  evict or refuse a load that does not fit; the memory estimate it takes
+  before each load (`fit.rs`) has the numbers.
+- **Free graphics memory on Windows.** CUDA reports about 1 GB more free
+  memory than the card has once other programs use some (9,097 MiB free
+  against about 8,000 MiB on this RTX 3080), so `--fit` with its 1,536 MiB
+  target leaves 0.3 to 0.7 GB, and a program that then takes graphics
+  memory pushes the model into shared memory.
 - **A llama.cpp router that dies stays dead until the next load.** hearthd
   replaces the router process only when a model is loaded; a completion on
   a model it still lists as resident answers 502 until then, so the
