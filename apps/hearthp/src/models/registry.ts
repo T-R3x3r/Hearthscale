@@ -49,7 +49,8 @@ import {
   send,
   streamChat,
   type Endpoint,
-  type LoadHold,
+  type EngineHold,
+  type PromptProgress,
   type WireMessage,
 } from './openai.ts';
 
@@ -106,17 +107,21 @@ interface ProviderState {
   /** The rows the Server reports loading, and who waits on the set. */
   loads: Set<string>;
   loadWatchers: Set<() => void>;
+  /** When a stream last received a frame, per model, in epoch ms. */
+  beats: Map<string, number>;
 }
 
 /** The hold a provider's requests wait under: held while its Server
- *  reports a load. */
-function holdOf(state: ProviderState): LoadHold {
+ *  reports a load, and kept by the frames its streams receive. */
+function holdOf(state: ProviderState): EngineHold {
   return {
     held: () => state.loads.size > 0,
     watch: (change) => {
       state.loadWatchers.add(change);
       return () => state.loadWatchers.delete(change);
     },
+    beat: (model) => state.beats.set(model, Date.now()),
+    lastBeat: (model) => state.beats.get(model) ?? 0,
   };
 }
 
@@ -138,7 +143,7 @@ export interface VisionTarget {
   /** The name the model shows under. */
   label: string;
   endpoint: Endpoint;
-  hold: LoadHold;
+  hold: EngineHold;
 }
 
 interface RegistryOptions {
@@ -642,11 +647,13 @@ export class ModelRegistry {
   /** One streaming completion on a card. An image part becomes its data
    *  URL here, because the runtime holds no asset. A failure the provider
    *  raised moves the record's status, so the Providers page and what
-   *  just happened agree. */
+   *  just happened agree. `onProgress` hears how far a Server's engine
+   *  has read the prompt. */
   complete(
     card: ResolvedCard,
     request: CompletionRequest,
     signal: AbortSignal,
+    onProgress?: (progress: PromptProgress) => void,
   ): AsyncGenerator<CompletionDelta> {
     const state = this.states.get(card.provider);
     if (!state?.endpoint)
@@ -660,7 +667,7 @@ export class ModelRegistry {
     return (async function* () {
       try {
         const messages = await wireMessages(request.messages);
-        yield* streamChat(endpoint, { ...request, messages, model }, signal, hold);
+        yield* streamChat(endpoint, { ...request, messages, model }, signal, hold, onProgress);
       } catch (e) {
         notice(e);
         throw e;
@@ -737,6 +744,7 @@ export class ModelRegistry {
       ...(record.remote && { endpointId: record.remote.endpointId }),
       loads: new Set(),
       loadWatchers: new Set(),
+      beats: new Map(),
     };
     if (record.remote)
       state.message = `Waiting for ${record.remote.name} to approve this computer.`;
@@ -766,6 +774,7 @@ export class ModelRegistry {
       provider: record.id,
       base,
       openai,
+      progress: record.kind === 'hearthd',
       headers: async () => {
         if (token === undefined) token = await key();
         return token ? { authorization: `Bearer ${token}` } : {};

@@ -101,6 +101,12 @@ export function loadingWords(label: string, load: number | null): string {
   return `Loading ${label} into memory${load === null ? '' : `, ${Math.round(load * 100)} %`}`;
 }
 
+/** A model reading a turn's prompt before its first words, in the chat's
+ *  words. */
+export function readingWords(processed: number, total: number): string {
+  return `Reading the conversation, ${Math.floor((processed / total) * 100)} %`;
+}
+
 /** The warning a person reads before an app goes to Bypass all
  *  permissions, in the window's dialog and in the CLI. */
 export function bypassWarning(app: string): { title: string; body: string } {

@@ -58,7 +58,7 @@ import {
 import type { Jobs } from '../models/jobs.ts';
 import type { Budgets } from './budget.ts';
 import type { ModelRegistry, ResolvedCard } from '../models/registry.ts';
-import { ModelError } from '../models/openai.ts';
+import { ModelError, type PromptProgress } from '../models/openai.ts';
 import {
   DESCRIPTION_MIN_TOKENS,
   DESCRIPTION_SHARE,
@@ -92,6 +92,11 @@ import { commandLabel, commandPolicy } from '../tools/bash.ts';
  *  `agent.part` snapshot is written. */
 const PART_SNAPSHOT_MS = 2000;
 const PART_SNAPSHOT_CHARS = 512;
+
+/** The tokens a prompt must leave the engine to read, past what it found
+ *  in its cache, before the person is shown the read: a shorter one ends
+ *  before its words could be read. */
+const READ_SHOWN_FROM = 2048;
 
 /** The backoff before a retried request, with jitter added. */
 const BACKOFF_MS = [1000, 2000, 4000];
@@ -1697,8 +1702,18 @@ export class TurnRunner {
       let usage: Usage | undefined;
       let toolCalls: ToolCall[] = [];
       let stop: 'end_turn' | 'length' | 'tool_calls' = 'end_turn';
+      const reading = ({ processed, total, cache }: PromptProgress) => {
+        if (total - cache < READ_SHOWN_FROM) return;
+        bus.emit({
+          type: 'prompt.progress',
+          session: sessionId,
+          turn: turnId,
+          processed: processed - cache,
+          total: total - cache,
+        });
+      };
       try {
-        for await (const delta of models.complete(card, request, signal)) {
+        for await (const delta of models.complete(card, request, signal, reading)) {
           if ('done' in delta) {
             usage = delta.usage;
             toolCalls = delta.toolCalls ?? [];

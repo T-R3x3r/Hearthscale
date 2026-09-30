@@ -22,7 +22,13 @@ import {
   type ReactNode,
 } from 'react';
 import type { JSONContent } from '@tiptap/core';
-import { isTreeEntry, type Entry, type Session, type UserPart } from '@hearthscale/contract';
+import {
+  isTreeEntry,
+  readingWords,
+  type Entry,
+  type Session,
+  type UserPart,
+} from '@hearthscale/contract';
 import { Lightbox, type LightboxItem } from '../Lightbox.js';
 import { AttachGlyph, ChevronDownGlyph, FolderGlyph } from '../shell-icons.js';
 import { ShellConfirm } from '../ShellConfirm.js';
@@ -152,6 +158,7 @@ export function Chat(props: ChatProps) {
     setFailure(`The message was refused: ${e instanceof Error ? e.message : String(e)}`);
   const [outputs, setOutputs] = useState<ReadonlyMap<string, string>>(new Map());
   const [progress, setProgress] = useState<ReadonlyMap<string, number>>(new Map());
+  const [reading, setReading] = useState<{ processed: number; total: number } | null>(null);
   const [children, setChildren] = useState<Session[]>([]);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [lightbox, setLightbox] = useState<{ items: LightboxItem[]; start: number } | null>(null);
@@ -201,6 +208,7 @@ export function Chat(props: ChatProps) {
     setStreamReasoning('');
     setOutputs(new Map());
     setProgress(new Map());
+    setReading(null);
   }, []);
 
   const loadChildren = useCallback(
@@ -300,8 +308,13 @@ export function Chat(props: ChatProps) {
             void loadChildren(session).catch(() => {});
           }
           return;
+        case 'prompt.progress':
+          if (event.session === session)
+            setReading({ processed: event.processed, total: event.total });
+          return;
         case 'text.delta': {
           if (event.session !== session) return;
+          setReading(null);
           setLive((l) => l ?? { turn: null, since: Date.now() });
           const held = buffers.current;
           if (event.reasoning) held.reasoning += event.delta;
@@ -338,6 +351,7 @@ export function Chat(props: ChatProps) {
             cancelAnimationFrame(buffers.current.frame);
             buffers.current = { text: '', reasoning: '', frame: null };
           }
+          setReading(null);
           setStreamText('');
           setStreamReasoning('');
           setPath(add);
@@ -1047,10 +1061,11 @@ export function Chat(props: ChatProps) {
         return <ChangedFilesCard key={row.id} row={row} />;
       case 'turn-fold':
         return <TurnFoldRow key={row.id} row={row} />;
-      case 'working':
-        return (
-          <WorkingRow key={row.id} row={row} {...(props.waiting && { waiting: props.waiting })} />
-        );
+      case 'working': {
+        const waiting =
+          props.waiting ?? (reading && readingWords(reading.processed, reading.total));
+        return <WorkingRow key={row.id} row={row} {...(waiting && { waiting })} />;
+      }
       case 'thinking':
         return <ThinkingRow key={row.id} row={row} />;
       case 'compaction':

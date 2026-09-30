@@ -298,6 +298,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
         case 'entry':
           return store.summary(event.entry.session)?.app === realmApp;
         case 'text.delta':
+        case 'prompt.progress':
         case 'run.output':
         case 'session.changed':
         case 'suggestion':
@@ -341,6 +342,14 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
           last.reasoning === event.reasoning
         ) {
           queue[queue.length - 1] = { ...last, delta: last.delta + event.delta };
+          return;
+        }
+        if (
+          event.type === 'prompt.progress' &&
+          last?.type === 'prompt.progress' &&
+          last.turn === event.turn
+        ) {
+          queue[queue.length - 1] = event;
           return;
         }
         if (queue.length >= STREAM_QUEUE_MAX) {

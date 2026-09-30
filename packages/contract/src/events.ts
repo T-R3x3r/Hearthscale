@@ -18,6 +18,9 @@ export type PlatformEvent =
       delta: string;
       reasoning?: true;
     }
+  /** How far the model has read a turn's prompt before its first words,
+   *  in tokens of the part the engine did not find in its cache. */
+  | { type: 'prompt.progress'; session: string; turn: string; processed: number; total: number }
   | { type: 'session.changed'; session: string }
   | { type: 'session.deleted'; id: string }
   | { type: 'app.changed'; id: string; state: AppState; available: boolean; reason?: string }
