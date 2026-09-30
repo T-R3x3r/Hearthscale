@@ -32,6 +32,20 @@ import type { Described } from './store/store.ts';
 /** How many of the newest user turns a vision card gets pixels for. */
 const PIXEL_TURNS = 2;
 
+/** The entries of a branch whose pictures a vision card gets as pixels:
+ *  those of its newest `PIXEL_TURNS` user turns. Every other picture goes
+ *  as its description. */
+export function pixelEntries(path: Entry[]): Set<string> {
+  const userTurns = path.filter((e) => e.type === 'user.message').length;
+  const pixelled = new Set<string>();
+  let userSeen = 0;
+  for (const entry of path) {
+    if (entry.type === 'user.message') userSeen += 1;
+    if (userSeen > userTurns - PIXEL_TURNS) pixelled.add(entry.id);
+  }
+  return pixelled;
+}
+
 type ToolResult = Extract<Entry, { type: 'tool.result' }>;
 
 /** A result as the model reads it: its text, with its structured object
@@ -138,8 +152,7 @@ export function messagesOf(path: Entry[], turnBlock: string, options: ViewOption
   let newestUser = -1;
   const results = new Map<string, ToolResult>();
   for (const entry of path) if (entry.type === 'tool.result') results.set(entry.callId, entry);
-  const userTurns = path.filter((e) => e.type === 'user.message').length;
-  let userSeen = 0;
+  const pixelled = options.vision ? pixelEntries(path) : new Set<string>();
   if (options.summary) {
     messages.push({
       role: 'user',
@@ -150,8 +163,7 @@ ${fenced('summary of earlier messages', options.summary)}`,
   for (const entry of path) {
     switch (entry.type) {
       case 'user.message': {
-        userSeen += 1;
-        const pixels = options.vision && userSeen > userTurns - PIXEL_TURNS;
+        const pixels = pixelled.has(entry.id);
         const parts: ChatContentPart[] = [];
         for (const p of entry.parts) {
           if (p.kind === 'file' || p.kind === 'skill') continue;
@@ -190,7 +202,7 @@ ${fenced('summary of earlier messages', options.summary)}`,
           content: text,
           ...(entry.toolCalls?.length && { toolCalls: entry.toolCalls }),
         });
-        const pixels = options.vision && userSeen > userTurns - PIXEL_TURNS;
+        const pixels = pixelled.has(entry.id);
         const pictures: ChatContentPart[] = [];
         for (const call of entry.toolCalls ?? []) {
           const result = results.get(call.id);

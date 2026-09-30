@@ -85,7 +85,7 @@ import type { Capabilities } from '../capabilities/index.ts';
 import type { Callable } from '../capabilities/index.ts';
 import { shortId } from './store/ids.ts';
 import { filedProject, pathKey, type Loaded, type SessionStore } from './store/store.ts';
-import { messagesOf, replyText, type ViewOptions } from './view.ts';
+import { messagesOf, pixelEntries, replyText, type ViewOptions } from './view.ts';
 import { commandLabel, commandPolicy } from '../tools/bash.ts';
 
 /** How often and how much streamed text accrues before a durable
@@ -649,7 +649,11 @@ export class TurnRunner {
     const path = await store.leafPath(sessionId);
     const usable = thresholdsOf(card.contextTokens, prefixTokens(held)).usable;
     const by: PrincipalRef = { kind: 'core' };
+    // A card that sees gets these pictures' pixels; each is described once
+    // it leaves that window, which is when its words are first read.
+    const pixelled = card.vision === true ? pixelEntries(path) : new Set<string>();
     for (const entry of path) {
+      if (again === null && pixelled.has(entry.id)) continue;
       const images = picturesOf(entry);
       const wanted = images.filter((p) =>
         again === null ? !state.descriptions.has(p.asset) : p.asset === again,
