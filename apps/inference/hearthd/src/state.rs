@@ -135,6 +135,9 @@ pub struct AppState {
     /// The graphics memory a runtime's process has taken of its own on
     /// each device, beside its buffers, at most, as loads measured it.
     contexts: std::sync::Mutex<std::collections::BTreeMap<String, u64>>,
+    /// What each running media job holds, by job id, beside the loaded
+    /// models.
+    jobs: std::sync::Mutex<HashMap<String, Holder>>,
     pub events: Events,
     /// The install's bearer token, which every loopback caller presents.
     pub token: String,
@@ -177,6 +180,14 @@ const WAIT_LIMIT: Duration = Duration::from_secs(600);
 /// loaded, past which the driver has moved part of the model off it, in
 /// MiB; less is the driver's own movement of small buffers.
 pub const SPILL_MIB: u64 = 256;
+
+/// What the broker answers a media job.
+pub enum Reservation {
+    /// What the job may take on each device, in MiB.
+    Granted(BTreeMap<String, u64>),
+    /// Busy models hold the memory, for this reason.
+    Wait(String),
+}
 
 /// How one try at a load ended.
 enum Attempt {
@@ -280,6 +291,7 @@ impl AppState {
             freed: tokio::sync::Notify::new(),
             journal: crate::memory::Journal::default(),
             contexts: std::sync::Mutex::new(Default::default()),
+            jobs: std::sync::Mutex::new(HashMap::new()),
             events: Events::default(),
             token,
             http: reqwest::Client::new(),
@@ -1325,7 +1337,8 @@ impl AppState {
         if !evict.is_empty() {
             let evicted: Vec<&Holder> = holders.iter().filter(|h| evict.contains(&h.id)).collect();
             self.evict(&evicted, &model.name).await?;
-            listed = self.settled(&server, &evicted).await?;
+            self.settle(&snapshot, &evicted).await;
+            listed = crate::engines::list_devices(&server).await?;
         }
         if let Some(cause) = shrunk {
             let given: u64 = budget.values().sum();
@@ -1430,7 +1443,8 @@ impl AppState {
         ))))
     }
 
-    /// Every resident text model, as the broker weighs it.
+    /// Every resident text model and every running media job, as the broker
+    /// weighs them.
     pub async fn memory_holders(&self) -> Vec<Holder> {
         let routers = self.routers.lock().await;
         let loaded: Vec<String> = routers
@@ -1438,6 +1452,7 @@ impl AppState {
             .flat_map(|router| router.loaded_ids())
             .collect();
         drop(routers);
+        let jobs: Vec<Holder> = self.jobs.lock().unwrap().values().cloned().collect();
         let runtime = self.runtime.lock().unwrap();
         loaded
             .into_iter()
@@ -1466,7 +1481,108 @@ impl AppState {
                     id,
                 })
             })
+            .chain(jobs)
             .collect()
+    }
+
+    /// Asks the broker for a media job's memory under the load lock, as a
+    /// model's load does. A granted job holds its claim in the ledger, as a
+    /// busy holder, until `release_job`; the budget it answers is what the
+    /// job may take on each device.
+    pub async fn reserve_job(
+        &self,
+        job: &str,
+        name: &str,
+        need: &crate::memory::Need,
+    ) -> Result<Reservation> {
+        let _load = self.loads.lock().await;
+        let _plan = self.residency.lock().await;
+        let listed = self.engines.lock().unwrap().devices.clone();
+        let snapshot = crate::memory::probe::snapshot(&listed);
+        let settings = self.settings.read().unwrap().clone();
+        let limits = crate::memory::limits(&settings, &snapshot.system);
+        let holders = self.memory_holders().await;
+        let (budget, evict, shrunk, short_mib) =
+            match crate::memory::decide(&snapshot, &limits, &holders, need, name) {
+                Decision::Load {
+                    budget,
+                    evict,
+                    shrunk,
+                    short_mib,
+                } => (budget, evict, shrunk, short_mib),
+                Decision::Wait { reason } => return Ok(Reservation::Wait(reason)),
+                Decision::Refuse { reason } => {
+                    self.journal.note(format!("Refused {name}: {reason}"));
+                    return Err(fail("model_unavailable", reason));
+                }
+            };
+        if !evict.is_empty() {
+            let evicted: Vec<&Holder> = holders.iter().filter(|h| evict.contains(&h.id)).collect();
+            self.evict(&evicted, name).await?;
+            self.settle(&snapshot, &evicted).await;
+        }
+        if let Some(cause) = shrunk {
+            self.journal.note(format!(
+                "Started {name} with {} of its {} on the graphics card: {cause}.",
+                crate::memory::gigabytes(budget.values().sum()),
+                crate::memory::gigabytes(need.devices.values().sum())
+            ));
+        }
+        if short_mib > 0 {
+            self.journal.note(format!(
+                "{name} needs {} more system memory than is free now. The system moves memory \
+                 of other programs to disk, and the computer can be slow until some of them close.",
+                crate::memory::gigabytes(short_mib)
+            ));
+        }
+        let spill: u64 = need
+            .devices
+            .iter()
+            .map(|(device, mib)| mib.saturating_sub(budget.get(device).copied().unwrap_or(0)))
+            .sum();
+        self.jobs.lock().unwrap().insert(
+            job.to_owned(),
+            Holder {
+                id: job.to_owned(),
+                name: name.to_owned(),
+                claim: Claim {
+                    devices: budget.clone(),
+                    host_mib: need.host_mib + spill,
+                    measured: false,
+                },
+                busy: true,
+                pinned: false,
+                idle_seconds: 0,
+                resident_seconds: 0,
+                weights_mib: need.weights_mib,
+            },
+        );
+        Ok(Reservation::Granted(budget))
+    }
+
+    /// Takes a finished media job's claim off the ledger; a load that waits
+    /// for it tries again.
+    pub fn release_job(&self, job: &str) {
+        if self.jobs.lock().unwrap().remove(job).is_some() {
+            self.freed.notify_waiters();
+        }
+    }
+
+    /// Resolves when a model's last request ends, a model unloads or a media
+    /// job ends.
+    pub fn memory_freed(&self) -> tokio::sync::futures::Notified<'_> {
+        self.freed.notified()
+    }
+
+    /// The graphics memory a runtime's process takes of its own on a device,
+    /// beside its buffers, as loads measured it.
+    pub fn context_mib(&self, device: &str) -> u64 {
+        self.contexts
+            .lock()
+            .unwrap()
+            .get(device)
+            .copied()
+            .unwrap_or(0)
     }
 
     /// Unloads idle models the broker chose to make room, and notes why.
@@ -1491,15 +1607,11 @@ impl AppState {
     }
 
     /// Waits until the system shows most of what the evicted models held as
-    /// free, for at most five seconds, as a device driver hands memory back
-    /// a moment after a process ends; then answers the build's devices as
-    /// it sees them now.
-    async fn settled(
-        &self,
-        server: &std::path::Path,
-        evicted: &[&Holder],
-    ) -> Result<Vec<crate::engines::Device>> {
-        let released: std::collections::BTreeMap<String, u64> =
+    /// free again against `before`, read before they unloaded, for at most
+    /// five seconds: a device driver hands memory back a moment after a
+    /// process ends.
+    async fn settle(&self, before: &crate::memory::probe::Snapshot, evicted: &[&Holder]) {
+        let released: BTreeMap<String, u64> =
             evicted.iter().fold(Default::default(), |mut sum, holder| {
                 for (device, mib) in &holder.claim.devices {
                     *sum.entry(device.clone()).or_insert(0) += mib;
@@ -1507,21 +1619,19 @@ impl AppState {
                 sum
             });
         let listed = self.engines.lock().unwrap().devices.clone();
-        let start = crate::memory::probe::snapshot(&listed);
         let deadline = Instant::now() + Duration::from_secs(5);
         while Instant::now() < deadline {
             let now = crate::memory::probe::snapshot(&listed);
             let back = released.iter().all(|(device, mib)| {
-                let before = start.device(device).map_or(0, |d| d.free_mib);
+                let then = before.device(device).map_or(0, |d| d.free_mib);
                 let after = now.device(device).map_or(0, |d| d.free_mib);
-                after.saturating_sub(before) * 4 >= mib * 3
+                after.saturating_sub(then) * 4 >= mib * 3
             });
             if back {
-                break;
+                return;
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
-        crate::engines::list_devices(server).await
     }
 
     /// Free graphics memory by device now, in MiB.

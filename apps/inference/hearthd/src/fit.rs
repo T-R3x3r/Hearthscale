@@ -172,6 +172,7 @@ impl Estimate {
             devices,
             host_mib,
             weights_mib: load.weights_mib,
+            floor: BTreeMap::new(),
         }
     }
 }

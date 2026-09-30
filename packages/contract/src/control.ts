@@ -238,14 +238,15 @@ export interface RenderAccepted {
 }
 
 /** A media job as `GET /control/renders/:jobId` and the progress frame
- *  state it: `waiting` is a job at the head that stepped back because
- *  turns were still running; `progress` is the share done, 0 to 1. A done
+ *  state it: `waiting` is a job at the head of its lane held back for the
+ *  `reason` it states, such as busy models holding the memory it needs;
+ *  `progress` is the share done, 0 to 1. A done
  *  job's output is read once from `GET /control/renders/:jobId/output`: a
  *  PNG for an image, a WAV for music and speech, and the transcript as
  *  UTF-8 text. */
 export type RenderState =
   | { state: 'queued' }
-  | { state: 'waiting'; running: number }
+  | { state: 'waiting'; reason: string }
   | { state: 'running'; progress: number }
   | { state: 'done' }
   | { state: 'cancelled' }

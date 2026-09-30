@@ -89,7 +89,7 @@ export interface DaemonSettings {
   jit: boolean;
   verboseLogs: boolean;
   redactLogs: boolean;
-  renderMode: 'parallel' | 'exclusive';
+  renderMode: 'automatic' | 'exclusive';
   reserveMib: number | null;
   deviceLimitMib: number | null;
   systemLimitMib: number | null;
@@ -360,7 +360,7 @@ export function renderLabel(r: RenderState): string {
     case 'queued':
       return 'queued';
     case 'waiting':
-      return `waiting for ${r.running} running turn${r.running === 1 ? '' : 's'}`;
+      return r.reason;
     case 'running':
       return `${Math.round(r.progress * 100)}% done`;
     default:

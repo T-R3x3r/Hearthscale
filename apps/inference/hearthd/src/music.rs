@@ -129,13 +129,41 @@ pub async fn submit(
     }
 }
 
+/// Graphics memory the music worker takes beside the components it keeps
+/// on the device: PyTorch's context and one component's activations.
+const WORKING_MIB: u64 = 1536;
+
+/// How the worker keeps components on the device within a budget, in MiB:
+/// all of them where they fit, one whole component at a time where the
+/// largest fits, else leaf by leaf.
+fn offload_for(record: &crate::library::ModelRecord, budget_mib: u64) -> &'static str {
+    let mut components: std::collections::BTreeMap<&str, u64> = Default::default();
+    for file in &record.files {
+        let component = file.path.split('/').next().unwrap_or(&file.path);
+        *components.entry(component).or_insert(0) += file.size_bytes / (1024 * 1024);
+    }
+    let total: u64 = components.values().sum();
+    let largest = components.values().copied().max().unwrap_or(0);
+    if total + WORKING_MIB <= budget_mib {
+        "none"
+    } else if largest + WORKING_MIB <= budget_mib {
+        "model"
+    } else {
+        "group"
+    }
+}
+
+/// Runs a music job. `budget_mib` is the graphics memory the memory broker
+/// gave it: the worker holds PyTorch to it, and where the person chose no
+/// memory mode the Server chooses one that fits it.
 pub async fn generate(
     state: &SharedState,
     id: &str,
     model: &str,
     prompt: String,
     lyrics: String,
-    config: MusicConfig,
+    mut config: MusicConfig,
+    budget_mib: Option<u64>,
 ) -> Result<Vec<u8>> {
     let record = state.model(model).context("Music model is missing")?;
     let spec = state
@@ -146,7 +174,17 @@ pub async fn generate(
         .context("Music runtime is missing")?
         .spec
         .clone();
-    let request = serde_json::json!({"task": "music", "model": crate::library::dir(model), "prompt": prompt, "lyrics": lyrics, "config": config});
+    if let Some(budget) = budget_mib {
+        if config.offload.is_none() {
+            config.offload = Some(offload_for(&record, budget).to_owned());
+        }
+        tracing::info!(
+            job_id = id,
+            "music worker within {budget} MiB of graphics memory, memory mode {}",
+            config.offload.as_deref().unwrap_or("group")
+        );
+    }
+    let request = serde_json::json!({"task": "music", "model": crate::library::dir(model), "prompt": prompt, "lyrics": lyrics, "config": config, "budgetMib": budget_mib});
     let state = state.clone();
     let id = id.to_owned();
     let model = model.to_owned();

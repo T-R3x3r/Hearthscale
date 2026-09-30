@@ -68,8 +68,22 @@ def main():
     config = request["config"]
     offload = config.get("offload", "group")
     manager = ComponentsManager()
+    # With a budget from the Server's memory broker, PyTorch's allocator
+    # fails past it instead of the driver moving memory to much slower
+    # system memory, and the offload keeps components off the device past
+    # it: its margin is stated against the free figure CUDA reports now,
+    # so the two hold as memory changes.
+    budget = request.get("budgetMib")
+    margin = None
+    if budget is not None:
+        total = torch.cuda.get_device_properties(0).total_memory
+        torch.cuda.set_per_process_memory_fraction(min(1.0, budget * 2**20 / total))
+        margin = max(0, torch.cuda.mem_get_info()[0] - budget * 2**20)
     if offload != "none":
-        manager.enable_auto_cpu_offload(device="cuda")
+        if margin is None:
+            manager.enable_auto_cpu_offload(device="cuda")
+        else:
+            manager.enable_auto_cpu_offload(device="cuda", memory_reserve_margin=margin)
     phase("Loading pipeline and component configuration")
     # The index names the pipeline's class; the class the installed library
     # exports under that name is what runs. Nothing the repository ships is

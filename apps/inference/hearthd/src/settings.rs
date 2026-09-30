@@ -38,10 +38,13 @@ pub struct Settings {
     pub redact_logs: bool,
 }
 
+/// How image and music jobs share the computer with language models.
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RenderMode {
-    Parallel,
+    /// The memory broker gives each job a budget beside the loaded models.
+    Automatic,
+    /// A job waits for running turns and unloads every language model.
     Exclusive,
 }
 
@@ -52,7 +55,7 @@ impl Default for Settings {
             max_loaded: None,
             cache_ram_mib: None,
             render_gate_seconds: 120,
-            render_mode: RenderMode::Parallel,
+            render_mode: RenderMode::Automatic,
             reserve_mib: None,
             device_limit_mib: None,
             system_limit_mib: None,
@@ -122,14 +125,15 @@ pub fn load() -> Result<Settings> {
     }
 }
 
-/// Writes the settings; an empty setting is left out, as a missing key
-/// reads as its default.
+/// Writes the settings a person changed from the defaults; a missing key
+/// reads as its default, so a default a later release changes applies.
 pub fn save(settings: &Settings) -> Result<()> {
     let path = paths::settings_file();
     let temporary = path.with_extension("json.tmp");
+    let defaults = serde_json::to_value(Settings::default())?;
     let mut value = serde_json::to_value(settings)?;
     if let Some(object) = value.as_object_mut() {
-        object.retain(|_, v| !v.is_null());
+        object.retain(|key, v| defaults.get(key) != Some(v));
     }
     std::fs::write(&temporary, serde_json::to_vec_pretty(&value)?)?;
     std::fs::rename(temporary, path)?;

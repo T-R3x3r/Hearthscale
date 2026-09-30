@@ -158,6 +158,7 @@ export function Chat(props: ChatProps) {
     setFailure(`The message was refused: ${e instanceof Error ? e.message : String(e)}`);
   const [outputs, setOutputs] = useState<ReadonlyMap<string, string>>(new Map());
   const [progress, setProgress] = useState<ReadonlyMap<string, number>>(new Map());
+  const [waits, setWaits] = useState<ReadonlyMap<string, string>>(new Map());
   const [reading, setReading] = useState<{ processed: number; total: number } | null>(null);
   const [children, setChildren] = useState<Session[]>([]);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
@@ -208,6 +209,7 @@ export function Chat(props: ChatProps) {
     setStreamReasoning('');
     setOutputs(new Map());
     setProgress(new Map());
+    setWaits(new Map());
     setReading(null);
   }, []);
 
@@ -297,6 +299,12 @@ export function Chat(props: ChatProps) {
           setProgress((m) => {
             const next = new Map(m);
             if (job.status === 'running') next.set(call, job.progress?.fraction ?? 0);
+            else next.delete(call);
+            return next;
+          });
+          setWaits((m) => {
+            const next = new Map(m);
+            if (job.status === 'running' && job.waiting) next.set(call, job.waiting);
             else next.delete(call);
             return next;
           });
@@ -390,9 +398,10 @@ export function Chat(props: ChatProps) {
       workEntriesOf(path, tree, {
         outputs,
         progress,
+        waits,
         children: new Map(children.flatMap((c) => (c.spawnedByCall ? [[c.spawnedByCall, c]] : []))),
       }),
-    [path, tree, outputs, progress, children],
+    [path, tree, outputs, progress, waits, children],
   );
 
   const liveTurn: LiveTurn | null = useMemo(() => {

@@ -446,13 +446,13 @@ export function RuntimePage({
           ))}
           <InfoRow
             title="Run media and language models"
-            help="Parallel keeps language models available during image generation. One at a time frees their memory for the render."
+            help="Automatic gives each image or music job the memory it needs beside the language models, and makes room when there is not enough. One at a time unloads every language model before each job."
             value={
               <SettingsSelect
                 label="Runtime concurrency"
                 value={defaults.renderMode ?? settings.renderMode}
                 options={[
-                  { value: 'parallel', label: 'In parallel' },
+                  { value: 'automatic', label: 'Automatic' },
                   { value: 'exclusive', label: 'One at a time' },
                 ]}
                 onPick={(value) => setDefaults((current) => ({ ...current, renderMode: value }))}

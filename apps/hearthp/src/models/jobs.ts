@@ -245,7 +245,12 @@ export class Jobs {
             false,
           );
         }
+        if (state.state === 'waiting' && state.reason !== held.job.waiting) {
+          held.job.waiting = state.reason;
+          this.moved(held);
+        }
         if (state.state === 'running' && state.progress !== held.job.progress?.fraction) {
+          delete held.job.waiting;
           held.job.progress = { fraction: state.progress };
           this.moved(held);
         }

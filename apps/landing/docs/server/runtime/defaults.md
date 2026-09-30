@@ -16,6 +16,6 @@ Leave a memory setting empty and the Server sizes it for your computer.
 | **Graphics memory for models (MiB)** | The most models may use on each graphics card. Empty: everything but what is kept free.                                          |
 | **System memory for models (MiB)**   | The most system memory models may use. Empty: everything but a tenth of it, and at least 2 GB, which stays free.                 |
 | **Prompt cache (MiB)**               | The most memory a model keeps to reuse prompts processed before. Empty: half of the system memory left once the model is loaded. |
-| **Run media and language models**    | **In parallel** or **One at a time**. See [media and chat together](/docs/server/models/memory#media).                           |
+| **Run media and language models**    | **Automatic** or **One at a time**. See [media and chat together](/docs/server/models/memory#media).                             |
 
 To keep one model loaded whatever these settings say, use its switch in [Loaded](/docs/server/models/memory#keep).

@@ -67,7 +67,8 @@ pub fn limits(settings: &Settings, system: &SystemMemory) -> Limits {
     }
 }
 
-/// A loaded model, as the broker weighs it.
+/// A loaded model or a running media job, as the broker weighs it.
+#[derive(Clone)]
 pub struct Holder {
     pub id: String,
     pub name: String,
@@ -91,6 +92,11 @@ pub struct Need {
     /// The weights a load reads from disk, in MiB, which weighs it against
     /// the models it could push out.
     pub weights_mib: u64,
+    /// The least a device must give for the runtime to use it at all, by
+    /// device id: a media runtime computes on the device whatever part of
+    /// its weights stays in system memory. None for a runtime that can run
+    /// on system memory alone.
+    pub floor: BTreeMap<String, u64>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -174,6 +180,7 @@ pub fn decide(
     if pools.fits(need, &best, &required) {
         return pools.load(need, best, required, None);
     }
+    let short = pools.short(need, &best);
     // Idle models unload in the order that frees the most for the least
     // reload, those loaded a moment ago last.
     let protected =
@@ -181,13 +188,13 @@ pub fn decide(
     let mut order: Vec<&Holder> = evictable
         .iter()
         .copied()
-        .filter(|h| !required.contains(h.id.as_str()) && pools.frees(h, need))
+        .filter(|h| !required.contains(h.id.as_str()) && pools.frees(h, &short))
         .collect();
     order.sort_by(|a, b| {
         let settled = |h: &Holder| h.resident_seconds >= SETTLE_SECONDS;
         settled(b)
             .cmp(&settled(a))
-            .then_with(|| pools.score(b, need).total_cmp(&pools.score(a, need)))
+            .then_with(|| pools.score(b, &short).total_cmp(&pools.score(a, &short)))
     });
     let (open, kept_back): (Vec<&Holder>, Vec<&Holder>) =
         order.iter().copied().partition(|h| !protected(h));
@@ -212,13 +219,16 @@ pub fn decide(
     let full: u64 = best.values().sum();
     let busy: Vec<&Holder> = holders
         .iter()
-        .filter(|h| h.busy && pools.frees(h, need))
+        .filter(|h| h.busy && pools.frees(h, &short))
         .collect();
     let enough = kept * SHRINK_FLOOR.1 >= full * SHRINK_FLOOR.0 || busy.is_empty();
-    if enough && pools.fits(need, &smaller, &chosen) {
+    let usable = smaller
+        .iter()
+        .all(|(device, mib)| *mib >= need.floor.get(device).copied().unwrap_or(0));
+    if enough && usable && pools.fits(need, &smaller, &chosen) {
         let held = holders
             .iter()
-            .any(|h| (h.busy || h.pinned || protected(h)) && pools.frees(h, need));
+            .any(|h| (h.busy || h.pinned || protected(h)) && pools.frees(h, &short));
         let cause = if held {
             "other models in use hold the rest"
         } else {
@@ -232,7 +242,7 @@ pub fn decide(
     if let Some(chosen) = pools.enough(need, &best, &required, &all) {
         return pools.load(need, best, chosen, None);
     }
-    let refusal = if holders.iter().any(|h| h.pinned && pools.frees(h, need)) {
+    let refusal = if holders.iter().any(|h| h.pinned && pools.frees(h, &short)) {
         "Models kept loaded hold the memory it needs. Let one of them unload, then try again."
             .to_owned()
     } else {
@@ -299,6 +309,13 @@ fn wait_or_refuse<'a>(busy: impl Iterator<Item = &'a Holder>, refusal: &str) -> 
     Decision::Wait {
         reason: format!("Waiting for {} to finish", names.join(" and ")),
     }
+}
+
+/// The pools a load is short of: graphics devices by id, and system
+/// memory.
+struct Short {
+    devices: BTreeSet<String>,
+    system: bool,
 }
 
 /// The memory pools as the ledger and the probe see them.
@@ -451,24 +468,43 @@ impl Pools<'_> {
             && self.system_need(need, budget) <= self.system_available(gone)
     }
 
-    /// Whether unloading a holder frees memory the load is short of.
-    fn frees(&self, holder: &Holder, need: &Need) -> bool {
-        self.freed(holder, need) > 0
+    /// The pools a load's full budget does not fit as memory stands.
+    fn short(&self, need: &Need, budget: &BTreeMap<String, u64>) -> Short {
+        let none = BTreeSet::new();
+        Short {
+            devices: budget
+                .iter()
+                .filter(|(device, mib)| **mib > self.device_available(device, &none))
+                .map(|(device, _)| device.clone())
+                .collect(),
+            system: self.system_need(need, budget) > self.system_available(&none),
+        }
     }
 
-    /// What unloading a holder frees on the pools the load uses.
-    fn freed(&self, holder: &Holder, need: &Need) -> u64 {
-        let devices: u64 = need
+    /// Whether unloading a holder frees memory on a pool the load is short
+    /// of.
+    fn frees(&self, holder: &Holder, short: &Short) -> bool {
+        self.freed(holder, short) > 0
+    }
+
+    /// What unloading a holder frees on the pools the load is short of.
+    fn freed(&self, holder: &Holder, short: &Short) -> u64 {
+        let devices: u64 = short
             .devices
-            .keys()
+            .iter()
             .filter_map(|device| holder.claim.devices.get(device))
             .sum();
-        devices + self.system_share(&holder.claim)
+        let system = if short.system {
+            self.system_share(&holder.claim)
+        } else {
+            0
+        };
+        devices + system
     }
 
     /// Longer idle, more freed and a cheaper reload unload first.
-    fn score(&self, holder: &Holder, need: &Need) -> f64 {
-        (holder.idle_seconds.max(1) as f64) * self.freed(holder, need) as f64
+    fn score(&self, holder: &Holder, short: &Short) -> f64 {
+        (holder.idle_seconds.max(1) as f64) * self.freed(holder, short) as f64
             / holder.weights_mib.max(1) as f64
     }
 

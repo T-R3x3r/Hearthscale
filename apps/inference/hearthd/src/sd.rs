@@ -12,6 +12,8 @@ pub struct RenderArgs {
     pub files: Vec<(String, PathBuf)>,
     pub prompt: String,
     pub input: crate::render::ImageInput,
+    /// The graphics memory the memory broker gave the render, in MiB.
+    pub budget_mib: Option<u64>,
 }
 
 /// Renders one image and answers PNG bytes. `on_progress` receives the
@@ -67,6 +69,18 @@ pub fn generate(
         .collect();
     if !placements.is_empty() {
         command.arg("--backend").arg(placements.join(","));
+    }
+    // With no placement of the person's own, the engine places each part
+    // inside the budget itself; its automatic placement overrides the
+    // person's, so it runs only without one.
+    if let Some(budget) = args
+        .budget_mib
+        .filter(|_| placements.is_empty() && !input.offload_to_cpu)
+    {
+        command
+            .arg("--auto-fit")
+            .arg("--max-vram")
+            .arg(format!("{:.2}", budget as f64 / 1024.0));
     }
     command
         .current_dir(args.exe.parent().unwrap_or(Path::new(".")))

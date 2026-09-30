@@ -830,6 +830,9 @@ export interface Job {
   callId?: string;
   card: string;
   status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
+  /** Why the job has not started on the machine that runs it, such as
+   *  busy models holding the memory it needs. */
+  waiting?: string;
   progress?: { fraction?: number };
   result?: string[];
   error?: string;

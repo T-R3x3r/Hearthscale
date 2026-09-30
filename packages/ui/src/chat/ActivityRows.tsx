@@ -319,7 +319,8 @@ export function LiveRow({ row }: { row: Extract<TimelineRow, { kind: 'work-live'
       >
         <WorkMarkIcon mark={mark} />
         <WorkLabel on={row.active}>
-          {entry.progress !== undefined ? progressLabel(entry, label, entry.progress) : label}
+          {entry.held ??
+            (entry.progress !== undefined ? progressLabel(entry, label, entry.progress) : label)}
         </WorkLabel>
         {status && <StatusWord tone={status.tone}>{status.words}</StatusWord>}
         <span className="hs-work-chevron" data-open={row.expanded ? 'true' : 'false'}>
@@ -417,9 +418,10 @@ export function ActivityGroupRow({
     : undefined;
   const live = running ? workLabel(running, running.status, words) : null;
   const label = live
-    ? running!.progress !== undefined
-      ? progressLabel(running!, live.label, running!.progress)
-      : live.label
+    ? (running!.held ??
+      (running!.progress !== undefined
+        ? progressLabel(running!, live.label, running!.progress)
+        : live.label))
     : row.active
       ? 'Thinking'
       : calls.length > 0

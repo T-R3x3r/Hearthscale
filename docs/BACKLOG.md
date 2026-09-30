@@ -86,12 +86,12 @@ there is one, comes before the rest.
   render job runs leaves the job on the Server, which finishes it for
   nobody and holds the GPU until then; the daemon that comes back marks
   the call interrupted and does not cancel the job.
-- **Media jobs in the memory ledger.** The memory broker weighs text
-  models only: one worker runs every image, music, speech and
-  transcription job, and in parallel mode an image or music job starts
-  beside the loaded chat models with no memory check. A MiniMax Music3 job
-  once ended with the Python process's access violation (`0xc0000005`) at
-  5 % beside a 35B chat model.
+- **A music job run to its end under a memory budget.** The broker's
+  decision and the memory mode it chooses were checked, but no MiniMax
+  Music3 job has finished under a budget yet: the computer it was tried on
+  had too little free system memory for its 27 GB. A job once ended with
+  the Python process's access violation (`0xc0000005`) at 5 % beside a 35B
+  chat model, before the broker.
 - **A local record of loads and speeds.** The Server keeps only the last
   decode speed of each model, in memory; no load time, prompt speed or job
   speed survives a restart, so the broker's eviction order weighs the

@@ -41,10 +41,10 @@ When a mixture-of-experts model does not fit on the graphics card, the Server gi
 
 **Run media and language models** in [Model defaults](/docs/server/runtime/defaults) chooses how image and music jobs share the computer:
 
-- **In parallel**: jobs run beside the loaded chat models. Choose this when there is memory for both.
-- **One at a time**: a job waits for chat requests to finish, then unloads the chat models before it starts.
+- **Automatic**: a job gets the memory it needs beside the loaded chat models. When there is not enough, the Server unloads idle models first, or the job waits for busy ones, and **Media jobs** in **Loaded** shows what it waits for. The image and music runtimes keep within the memory they get, putting what does not fit in system memory.
+- **One at a time**: a job waits for chat requests to finish, then unloads every chat model before it starts.
 
-Speech and transcription run on the CPU, in the same queue as image and music jobs. They never unload a chat model.
+Speech and transcription run on the CPU, in a queue of their own, so they never wait for an image or a music job.
 
 ## Stop a model
 

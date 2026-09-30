@@ -54,6 +54,8 @@ export interface WorkEntry {
   decision?: { decision: 'run' | 'refused'; by: DecisionBy; reason?: string };
   /** The share done of the job the call runs, while it runs. */
   progress?: number;
+  /** Why the job the call runs has not started, while it waits. */
+  held?: string;
   /** The helper a `spawn_agent` call started. */
   child?: Session;
   /** The cell of a program, or the process of a command, that ran on past
@@ -74,6 +76,9 @@ interface WorkLive {
   outputs: ReadonlyMap<string, string>;
   /** The share done of each running job, by the call that submitted it. */
   progress: ReadonlyMap<string, number>;
+  /** Why each job that has not started waits, by the call that submitted
+   *  it. */
+  waits: ReadonlyMap<string, string>;
   /** The session's helpers, by the call that started each. */
   children: ReadonlyMap<string, Session>;
 }
@@ -238,6 +243,7 @@ export function workEntriesOf(path: Entry[], all: Entry[], live: WorkLive): Map<
     const content = result?.content ?? [];
     const child = live.children.get(call.id);
     const progress = live.progress.get(call.id);
+    const held = live.waits.get(call.id);
     const label = labels.get(call.id);
     return {
       id: call.id,
@@ -279,6 +285,7 @@ export function workEntriesOf(path: Entry[], all: Entry[], live: WorkLive): Map<
         },
       }),
       ...(status === 'running' && progress !== undefined && { progress }),
+      ...(status === 'running' && held !== undefined && { held }),
       ...(child && { child }),
       ...(runsOn && { [runsOn.kind]: runsOn.number }),
       cleared: cleared.has(call.id),

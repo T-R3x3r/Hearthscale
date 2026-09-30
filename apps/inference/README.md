@@ -42,6 +42,16 @@ lost graphics memory to the driver since it loaded: Windows moves memory
 off a full card without an error, and the model then runs several times
 slower. `GET /local/memory` is the dashboard's Memory view.
 
+Media jobs run on two lanes (`render.rs`): images and music on the first
+graphics device, speech and transcription on the CPU. A job asks the same
+broker for a budget (`reserve_job`) and holds a busy claim while it runs;
+an image or music job has a floor below which it cannot compute, so it
+waits or makes room rather than shrink past it. stable-diffusion.cpp takes
+the budget as `--auto-fit --max-vram` where the person set no placement of
+their own; the music worker holds PyTorch to it and, where the person chose
+no memory mode, gets `none`, `model` or `group` by what fits. One-at-a-time
+mode keeps the old gate: it waits for turns and unloads every text model.
+
 ## Plans
 
 A Hub download is an installation plan (`plans.rs`): one record under

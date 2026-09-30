@@ -80,7 +80,14 @@ pub async fn start() -> Result<Daemon> {
             st.sweep().await;
         }
     });
-    tokio::spawn(crate::render::worker(state.clone()));
+    tokio::spawn(crate::render::worker(
+        state.clone(),
+        crate::render::Lane::Device,
+    ));
+    tokio::spawn(crate::render::worker(
+        state.clone(),
+        crate::render::Lane::Cpu,
+    ));
     tokio::spawn(crate::model_identity::refresh_models(state.clone()));
 
     let router = server::router(state.clone());
