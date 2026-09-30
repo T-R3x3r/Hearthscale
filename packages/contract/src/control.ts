@@ -133,7 +133,10 @@ export interface DownloadProgressBytes {
   totalBytes: number;
 }
 
-/** `GET /control/models`: the library and what is loaded, in one document. */
+/** `GET /control/models`: the library and what is loaded, in one document.
+ *  `POST /control/models/:publisher/:model/warm` loads one of them as a
+ *  chat request would, with no body either way: it answers 202 at once,
+ *  and the load shows in `model/residency` frames. */
 export interface ModelCatalog {
   catalogVersion: string;
   /** The tier this host's device memory earns: `small`, `mid` or `large`. */

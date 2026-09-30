@@ -130,6 +130,26 @@ export function modelRoutes(options: ModelRoutesOptions): Hono<{ Variables: Vari
     return relayed(started);
   });
 
+  // The person writes a message: the model the conversation's next turn
+  // runs on starts to load, and nothing waits for it. The body names the
+  // composer's target, a session or, before a conversation's first
+  // message, its app.
+  app.post('/warm', scoped('surface', 'realm'), async (c) => {
+    const caller = c.get('caller');
+    const body = (await c.req.json().catch(() => ({}))) as { session?: unknown; app?: unknown };
+    const summary = typeof body.session === 'string' ? store.summary(body.session) : null;
+    if (typeof body.session === 'string' && !summary)
+      throw new Refusal('not-found', 'no such session');
+    const forApp = summary?.app ?? (typeof body.app === 'string' ? body.app : null);
+    if (!forApp) throw new Refusal('invalid', 'session, or app, is required');
+    ownApp(caller, forApp);
+    const agent = options.apps.agentOf(forApp, summary?.agent);
+    if (typeof agent === 'string') throw new Refusal('refused', agent);
+    const card = models.resolve(forApp, agent.agent, summary?.model ?? null);
+    if (typeof card !== 'string') models.warm(card);
+    return c.body(null, 202);
+  });
+
   // One completion on the app's chosen chat card or the chat role; a
   // surface may name the card outright.
   app.post('/complete', scoped('surface', 'realm'), async (c) => {

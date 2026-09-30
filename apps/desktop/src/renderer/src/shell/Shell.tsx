@@ -1872,6 +1872,7 @@ export function Shell() {
       describe: (session, asset) => client.assets.describe(asset, session),
       skills: (target) => client.skills.of(target),
       findFiles: (target, query) => client.fs.find(target, query, FIND_LIMIT),
+      warm: (target) => void client.models.warm(target).catch(() => {}),
       harness: (session) => client.sessions.harness(session),
       compact: (session, focus) =>
         client.sessions.compact(session, focus || undefined).then(

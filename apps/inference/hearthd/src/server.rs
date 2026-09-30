@@ -43,6 +43,10 @@ pub fn router(state: SharedState) -> Router {
     Router::new()
         .route("/hello", post(hello))
         .route("/control/models", get(control_models))
+        .route(
+            "/control/models/{publisher}/{model}/warm",
+            post(control_model_warm),
+        )
         .route("/control/events", get(control_events))
         .route("/control/health", get(health))
         .route("/control/endpoint", get(endpoint_info))
@@ -173,6 +177,29 @@ async fn hello(Json(req): Json<HelloRequest>) -> Json<HelloResponse> {
 
 async fn control_models(State(state): State<SharedState>) -> Response {
     Json(state.catalog_document().await).into_response()
+}
+
+/// Loads a model as a chat request would, and keeps it no longer than one:
+/// a requester asks while the person writes, so the load runs before the
+/// message is sent. Answers at once; the load shows on `/control/events`,
+/// and a load that fails records why in the catalogue.
+async fn control_model_warm(
+    State(state): State<SharedState>,
+    axum::extract::Path((publisher, model)): axum::extract::Path<(String, String)>,
+) -> Response {
+    let id = format!("{publisher}/{model}");
+    if state.model(&id).is_none() {
+        return error(
+            StatusCode::NOT_FOUND,
+            fail("model_unknown", format!("no model named {id}")),
+        );
+    }
+    tokio::spawn(async move {
+        if let Err(e) = state.serve(&id).await {
+            tracing::warn!("warming {id}: {e:#}");
+        }
+    });
+    StatusCode::ACCEPTED.into_response()
 }
 
 /// One SSE frame per broadcast event the reader admits; a subscriber that

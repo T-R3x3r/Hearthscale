@@ -297,6 +297,9 @@ export interface Client {
     /** Starts a download on this device's Server; progress arrives on
      *  `model.residency` frames. */
     pull(card: string): Promise<void>;
+    /** Starts loading the model a composer target's next turn runs on;
+     *  the load arrives on `model.residency` frames. */
+    warm(target: ComposerTarget): Promise<void>;
     /** One completion: on the card named, else on the app's chat card,
      *  else on the chat role. */
     complete(
@@ -661,6 +664,9 @@ export function connect(
       setAppCard: (app, kind, card) => call('PUT', `/models/apps/${app}/${kind}`, { card }),
       pull: async (card) => {
         await call('POST', '/models/pull', { card });
+      },
+      warm: async (target) => {
+        await call('POST', '/models/warm', target);
       },
       complete: async function* (request, signal) {
         const body = await transport.stream('POST', '/models/complete', request, signal);

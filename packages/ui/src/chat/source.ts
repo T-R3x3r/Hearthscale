@@ -86,6 +86,10 @@ export interface ChatSource {
   skills(target: ComposerTarget): Promise<SkillRow[]>;
   /** The files and folders `@` finds. */
   findFiles(target: ComposerTarget, query: string): Promise<FoundFiles>;
+  /** Starts loading the model the target's next turn runs on, while the
+   *  person writes the message. A load that cannot start is not shown
+   *  here: the turn loads the model and reports why it cannot. */
+  warm(target: ComposerTarget): void;
   /** The prompt as the next turn sends it, for the context ring. */
   harness?(session: string): Promise<HarnessView>;
   /** Folds the history now, keeping what the person names; answers what

@@ -17,6 +17,8 @@ The switch beside a model keeps it loaded when it is idle. A model you load with
 
 A model that is not kept loaded unloads after **Unload idle models after**. When **Models loaded at once** is reached, an idle model makes room for the next one. Both are in [Model defaults](/docs/server/runtime/defaults).
 
+When you start to write a message in Hearthscale, the conversation's model starts to load, so it is often ready by the time you send.
+
 The limit counts models, not memory: two large models can still not fit.
 
 ## Graphics and system memory {#split}

@@ -296,6 +296,7 @@ contextBridge.exposeInMainWorld('hearthscale', {
       skills: (target: ComposerTarget) => client.skills.of(target),
       findFiles: (target: ComposerTarget, query: string) =>
         client.fs.find(target, query, FIND_LIMIT),
+      warm: (target: ComposerTarget) => void client.models.warm(target).catch(() => {}),
       roots: async (session: string) => (await client.sessions.get(session)).roots,
       pickFiles: files.pickFiles,
       takeFiles: files.takeFiles,

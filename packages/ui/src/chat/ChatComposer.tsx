@@ -100,6 +100,9 @@ interface ChatComposerProps {
 
 const FIND_LIMIT = 50;
 const FIND_DELAY_MS = 120;
+/** A draft asks for its model to load at most this often: the load one
+ *  asked for runs on, or has ended. */
+const WARM_EVERY_MS = 60_000;
 
 const PLACEHOLDER = 'Ask anything, @ to add a file, / for a command or a skill';
 const ANSWERING = 'Answer the request above to continue';
@@ -134,6 +137,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
     const [roots, setRoots] = useState<SessionRoot[]>([]);
     const skills = useRef<{ key: string; rows: Promise<SkillRow[]> } | null>(null);
     const recalled = useRef<number | null>(null);
+    const warmedAt = useRef(0);
     const latest = useRef(p);
     latest.current = p;
 
@@ -433,6 +437,10 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
         draft={p.draft}
         onDraftChange={(draft, isEmpty) => {
           setEmpty(isEmpty);
+          if (!isEmpty && Date.now() - warmedAt.current > WARM_EVERY_MS) {
+            warmedAt.current = Date.now();
+            source.warm(p.target);
+          }
           p.onDraftChange(draft);
         }}
         placeholder={p.answerText ? QUESTION : p.answering ? ANSWERING : PLACEHOLDER}

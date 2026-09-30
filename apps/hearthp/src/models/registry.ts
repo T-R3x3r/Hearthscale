@@ -453,6 +453,17 @@ export class ModelRegistry {
       : { card, source: 'role' };
   }
 
+  /** Starts loading a card's model on the Server that holds it, before a
+   *  request needs it; a card of any other provider loads nothing. Nothing
+   *  waits for the answer: the load shows in the residency frames, and a
+   *  load that fails is the next request's to report. */
+  warm(card: ResolvedCard): void {
+    const state = this.states.get(card.provider);
+    if (state?.record.kind !== 'hearthd' || !state.endpoint) return;
+    const model = card.id.slice(card.provider.length + 1);
+    void send(state.endpoint, `/control/models/${model}/warm`, { method: 'POST' }).catch(() => {});
+  }
+
   /** The chat card a session's turn runs on, by the rule of `choose`. */
   resolve(app: string, agent: AgentDefinition, sessionModel: string | null): ResolvedCard | string {
     const choice = this.choose('chat', { app, agent, session: sessionModel });
