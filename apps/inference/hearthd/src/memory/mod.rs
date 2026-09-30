@@ -9,13 +9,13 @@ pub mod probe;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::settings::Settings;
 use probe::{Snapshot, SystemMemory};
 
 /// What a loaded model holds, in MiB.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Claim {
     /// Graphics memory, by device id.
@@ -81,6 +81,10 @@ pub struct Holder {
     pub resident_seconds: u64,
     /// The weights a reload reads from disk, in MiB.
     pub weights_mib: u64,
+    /// What loading it again costs: the seconds its last load took, else
+    /// its weights over the read speed this computer's loads have shown,
+    /// else, before any load was measured, its weights in MiB.
+    pub reload_cost: f64,
 }
 
 /// What a load needs: on each device, all the runtime would put there
@@ -505,7 +509,7 @@ impl Pools<'_> {
     /// Longer idle, more freed and a cheaper reload unload first.
     fn score(&self, holder: &Holder, short: &Short) -> f64 {
         (holder.idle_seconds.max(1) as f64) * self.freed(holder, short) as f64
-            / holder.weights_mib.max(1) as f64
+            / holder.reload_cost.max(f64::MIN_POSITIVE)
     }
 
     /// The fewest of the candidates, taken in their order, whose unloading

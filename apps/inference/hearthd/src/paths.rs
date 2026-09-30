@@ -67,6 +67,12 @@ pub fn download_intents_file() -> PathBuf {
     data_dir().join("download-intents.json")
 }
 
+/// What loads and requests took on this computer, one JSON line each; the
+/// file before it rotated sits beside it with `.1` in its name.
+pub fn measurements_file() -> PathBuf {
+    data_dir().join("measurements.jsonl")
+}
+
 /// A server family's router preset, written from the library before its
 /// router starts.
 pub fn preset_file(kind: &str) -> PathBuf {

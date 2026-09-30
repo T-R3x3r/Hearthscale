@@ -132,12 +132,15 @@ pub struct AppState {
     freed: tokio::sync::Notify,
     /// The memory decisions the Memory view lists.
     pub journal: crate::memory::Journal,
-    /// The graphics memory a runtime's process has taken of its own on
-    /// each device, beside its buffers, at most, as loads measured it.
+    /// The graphics memory a llama.cpp process has taken of its own on each
+    /// device, beside its buffers, at most, as loads measured it.
     contexts: std::sync::Mutex<std::collections::BTreeMap<String, u64>>,
     /// What each running media job holds, by job id, beside the loaded
     /// models.
     jobs: std::sync::Mutex<HashMap<String, Holder>>,
+    /// Each model's last load, as seconds taken and the weights it read in
+    /// MiB, from the measurement record and every load since.
+    reloads: std::sync::Mutex<HashMap<String, (f64, u64)>>,
     pub events: Events,
     /// The install's bearer token, which every loopback caller presents.
     pub token: String,
@@ -194,6 +197,34 @@ enum Attempt {
     Loaded(Box<(LoadConfig, Lease)>),
     /// Busy models hold the memory, for this reason.
     Wait(String),
+}
+
+/// Each library model's last successful load in the measurement record,
+/// as seconds and the weights it read in MiB.
+fn last_loads(models: &[ModelRecord]) -> HashMap<String, (f64, u64)> {
+    let mut loads = HashMap::new();
+    for record in crate::measurements::since(0) {
+        if let crate::measurements::Record::Load {
+            model,
+            seconds,
+            ok: true,
+            ..
+        } = record
+        {
+            let Some(found) = models.iter().find(|m| m.id == model) else {
+                continue;
+            };
+            let weights = found
+                .files
+                .iter()
+                .filter(|file| matches!(file.part.as_str(), "weights" | "shard"))
+                .map(|file| file.size_bytes)
+                .sum::<u64>()
+                / (1024 * 1024);
+            loads.insert(model, (seconds, weights));
+        }
+    }
+    loads
 }
 
 /// One request counted on a model; dropping it balances the count, when
@@ -273,6 +304,7 @@ impl AppState {
                 model.defaults.with(overrides).validate()?;
             }
         }
+        let reloads = last_loads(&models);
         Ok(Arc::new(AppState {
             catalog_version: catalog.catalog_version.clone(),
             tiers: catalog.tiers.clone(),
@@ -292,6 +324,7 @@ impl AppState {
             journal: crate::memory::Journal::default(),
             contexts: std::sync::Mutex::new(Default::default()),
             jobs: std::sync::Mutex::new(HashMap::new()),
+            reloads: std::sync::Mutex::new(reloads),
             events: Events::default(),
             token,
             http: reqwest::Client::new(),
@@ -1410,9 +1443,32 @@ impl AppState {
         drop(plan);
         let before = self.devices_now();
         tracing::info!("loading {id}");
+        let started = Instant::now();
         let outcome = router.load(id).await?;
+        let seconds = started.elapsed().as_secs_f64();
+        let build = self
+            .engines
+            .lock()
+            .unwrap()
+            .selected
+            .get(&kind)
+            .cloned()
+            .unwrap_or_default();
+        let record = |ok: bool, context: Option<u32>, measured: Option<Claim>| {
+            crate::measurements::append(&crate::measurements::Record::Load {
+                at: unix_now(),
+                model: id.to_owned(),
+                build: build.clone(),
+                context,
+                seconds,
+                ok,
+                planned: claim.clone(),
+                measured,
+            })
+        };
         let _plan = self.residency.lock().await;
         if outcome.status == RouterStatus::Failed {
+            record(false, None, None);
             let reason = router.failure(id, outcome.exit_code);
             self.touch(id, |r| {
                 r.unloaded();
@@ -1436,7 +1492,12 @@ impl AppState {
                 return Err(fail("invalid_config", reason));
             }
         }
-        self.measure(id, &router, &claim, &before);
+        let measured = self.measure(id, &router, &claim, &before);
+        record(true, router.status(id).and_then(|m| m.n_ctx), measured);
+        self.reloads
+            .lock()
+            .unwrap()
+            .insert(id.to_owned(), (seconds, shape.weights_mib));
         Ok(Attempt::Loaded(Box::new((
             self.resident_under(id, &router, loaded, prompt),
             lease,
@@ -1453,6 +1514,16 @@ impl AppState {
             .collect();
         drop(routers);
         let jobs: Vec<Holder> = self.jobs.lock().unwrap().values().cloned().collect();
+        let reloads = self.reloads.lock().unwrap().clone();
+        // The disk's read speed as loads have shown it, in MiB a second:
+        // the median of each measured load's weights over its seconds.
+        let mut speeds: Vec<f64> = reloads
+            .values()
+            .filter(|(seconds, _)| *seconds > 0.0)
+            .map(|(seconds, weights)| *weights as f64 / seconds)
+            .collect();
+        speeds.sort_by(f64::total_cmp);
+        let read_speed = speeds.get(speeds.len() / 2).copied();
         let runtime = self.runtime.lock().unwrap();
         loaded
             .into_iter()
@@ -1478,6 +1549,11 @@ impl AppState {
                         .and_then(|r| r.loaded_at)
                         .map_or(0, |at| unix_now().saturating_sub(at)),
                     weights_mib,
+                    reload_cost: match (reloads.get(&id), read_speed) {
+                        (Some((seconds, _)), _) => *seconds,
+                        (None, Some(speed)) => weights_mib as f64 / speed,
+                        (None, None) => weights_mib as f64,
+                    },
                     id,
                 })
             })
@@ -1555,6 +1631,7 @@ impl AppState {
                 idle_seconds: 0,
                 resident_seconds: 0,
                 weights_mib: need.weights_mib,
+                reload_cost: need.weights_mib as f64,
             },
         );
         Ok(Reservation::Granted(budget))
@@ -1572,17 +1649,6 @@ impl AppState {
     /// job ends.
     pub fn memory_freed(&self) -> tokio::sync::futures::Notified<'_> {
         self.freed.notified()
-    }
-
-    /// The graphics memory a runtime's process takes of its own on a device,
-    /// beside its buffers, as loads measured it.
-    pub fn context_mib(&self, device: &str) -> u64 {
-        self.contexts
-            .lock()
-            .unwrap()
-            .get(device)
-            .copied()
-            .unwrap_or(0)
     }
 
     /// Unloads idle models the broker chose to make room, and notes why.
@@ -1644,17 +1710,18 @@ impl AppState {
             .collect()
     }
 
-    /// Replaces a loaded model's planned claim with what it holds: the
-    /// buffers its engine reports, and on each device whatever more the
-    /// device lost while it loaded, which is the runtime's own context, up
-    /// to what such a context takes at most.
+    /// Replaces a loaded model's planned claim with what it holds, and
+    /// answers it: the buffers its engine reports, and on each device
+    /// whatever more the device lost while it loaded, which is the
+    /// runtime's own context, up to what such a context takes at most. None
+    /// where the engine reported no buffer.
     fn measure(
         &self,
         id: &str,
         router: &Router,
         planned: &Claim,
         before: &std::collections::BTreeMap<String, u64>,
-    ) {
+    ) -> Option<Claim> {
         const CONTEXT_MAX_MIB: u64 = 1024;
         let after = self.devices_now();
         let mut claim = Claim {
@@ -1669,7 +1736,7 @@ impl AppState {
             }
         }
         if claim.devices.is_empty() && claim.host_mib == 0 {
-            return;
+            return None;
         }
         for (device, held) in claim.devices.iter_mut() {
             let free = before[device];
@@ -1697,9 +1764,10 @@ impl AppState {
             planned.host_mib
         );
         self.touch(id, |r| {
-            r.claim = Some(claim);
+            r.claim = Some(claim.clone());
             r.resident_at_load = resident;
         });
+        Some(claim)
     }
 
     /// Records a model its router holds as resident under a config, and

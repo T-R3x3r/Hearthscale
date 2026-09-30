@@ -52,6 +52,12 @@ their own; the music worker holds PyTorch to it and, where the person chose
 no memory mode, gets `none`, `model` or `group` by what fits. One-at-a-time
 mode keeps the old gate: it waits for turns and unloads every text model.
 
+`measurements.rs` appends one JSON line per load, completion and media job
+to `<data>/measurements.jsonl` (rotated at 8 MiB): load seconds with the
+planned and measured claims, prompt and answer speed from the engine's own
+`timings`, job seconds with the budget. No prompt, answer, file name or
+path. The broker weighs an eviction by the model's last measured load time.
+
 ## Plans
 
 A Hub download is an installation plan (`plans.rs`): one record under

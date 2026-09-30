@@ -38,6 +38,16 @@ impl Kind {
         }
     }
 
+    /// The kind as the contract names it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::Image => "image",
+            Kind::Music => "music",
+            Kind::Speech => "speech",
+            Kind::Transcription => "transcription",
+        }
+    }
+
     fn lane(self) -> Lane {
         match self {
             Kind::Image | Kind::Music => Lane::Device,
@@ -460,7 +470,10 @@ pub async fn worker(state: SharedState, lane: Lane) {
         }
 
         tracing::info!(job_id = id, "Media worker started; loading model weights");
+        let budget_mib = budget.values().next().copied();
+        let started = Instant::now();
         let outcome = run(&state, &id, budget).await;
+        let seconds = started.elapsed().as_secs_f64();
         state.release_job(&id);
         let final_state = match outcome {
             _ if state.renders.cancelled(&id) => JobState::Cancelled,
@@ -474,6 +487,24 @@ pub async fn worker(state: SharedState, lane: Lane) {
                 error: crate::fail::message(&e),
             },
         };
+        if !matches!(final_state, JobState::Cancelled) {
+            let (kind, model) = {
+                let jobs = state.renders.jobs.lock().unwrap();
+                let job = jobs.get(&id);
+                (
+                    job.map_or("", |j| j.kind.name()),
+                    job.map(|j| j.model.clone()).unwrap_or_default(),
+                )
+            };
+            crate::measurements::append(&crate::measurements::Record::Job {
+                at: crate::clock::unix_now(),
+                job: kind.to_owned(),
+                model,
+                seconds,
+                ok: matches!(final_state, JobState::Done),
+                budget_mib,
+            });
+        }
         match &final_state {
             JobState::Done => tracing::info!(job_id = id, "Media worker finished"),
             JobState::Cancelled => tracing::info!(job_id = id, "Media worker cancelled"),
@@ -624,13 +655,10 @@ fn need(state: &SharedState, id: &str) -> anyhow::Result<(crate::memory::Need, S
         .map(|device| device.id.clone());
     let on_device = |compute: u64, floor: u64| {
         let (devices, floors) = match &device {
-            Some(device) => {
-                let context = state.context_mib(device);
-                (
-                    BTreeMap::from([(device.clone(), weights_mib + compute + context)]),
-                    BTreeMap::from([(device.clone(), floor + context)]),
-                )
-            }
+            Some(device) => (
+                BTreeMap::from([(device.clone(), weights_mib + compute)]),
+                BTreeMap::from([(device.clone(), floor)]),
+            ),
             None => (BTreeMap::new(), BTreeMap::new()),
         };
         crate::memory::Need {
@@ -671,13 +699,8 @@ async fn run(
             .ok_or_else(|| anyhow::anyhow!("job {id} has already run"))?;
         (job.model.clone(), job.prompt.clone(), input)
     };
-    // One-at-a-time mode gives a job the whole device, and no budget. The
-    // runtime's own context comes out of the budget before the engine's
-    // allocations are held to it.
-    let budget_mib = budget
-        .iter()
-        .next()
-        .map(|(device, mib)| mib.saturating_sub(state.context_mib(device)));
+    // One-at-a-time mode gives a job the whole device, and no budget.
+    let budget_mib = budget.values().next().copied();
     match input {
         Input::Image(input) => image(state, id, &model, prompt, input, budget_mib).await,
         Input::Music { lyrics, config } => {

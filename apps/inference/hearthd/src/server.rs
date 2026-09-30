@@ -756,8 +756,20 @@ async fn chat(
         |(mut resp, lease, state, model)| async move {
             match resp.chunk().await {
                 Ok(Some(chunk)) => {
-                    if let Some(tps) = predicted_per_second(&chunk) {
-                        state.touch(&model, |r| r.tokens_per_second = Some(tps));
+                    if let Some(timings) = timings(&chunk) {
+                        state.touch(&model, |r| {
+                            r.tokens_per_second = Some(timings.predicted_per_second)
+                        });
+                        crate::measurements::append(&crate::measurements::Record::Completion {
+                            at: crate::clock::unix_now(),
+                            model: model.clone(),
+                            prompt_tokens: timings.prompt_n,
+                            cached_tokens: timings.cache_n,
+                            prompt_per_second: timings.prompt_per_second,
+                            answer_tokens: timings.predicted_n,
+                            answer_per_second: timings.predicted_per_second,
+                            first_token_ms: timings.prompt_ms,
+                        });
                     }
                     Some((Ok::<_, std::io::Error>(chunk), (resp, lease, state, model)))
                 }
@@ -773,14 +785,26 @@ async fn chat(
         .unwrap()
 }
 
-/// The engine's own `predicted_per_second`, where a chunk carries the
-/// final timings.
-fn predicted_per_second(chunk: &[u8]) -> Option<f64> {
+/// The engine's own timings of a completion, as its final chunk states
+/// them.
+#[derive(serde::Deserialize)]
+struct Timings {
+    #[serde(default)]
+    cache_n: u32,
+    prompt_n: u32,
+    prompt_ms: f64,
+    prompt_per_second: f64,
+    predicted_n: u32,
+    predicted_per_second: f64,
+}
+
+/// The timings where a chunk carries them: a flat object, the last in the
+/// chunk.
+fn timings(chunk: &[u8]) -> Option<Timings> {
     let text = std::str::from_utf8(chunk).ok()?;
-    let rest =
-        &text[text.rfind("\"predicted_per_second\":")? + "\"predicted_per_second\":".len()..];
-    let end = rest.find(|c: char| !(c.is_ascii_digit() || c == '.' || c == 'e' || c == '-'))?;
-    rest[..end].parse().ok()
+    let rest = &text[text.rfind("\"timings\":")? + "\"timings\":".len()..];
+    let end = rest.find('}')?;
+    serde_json::from_str(&rest[..=end]).ok()
 }
 
 #[derive(serde::Deserialize)]

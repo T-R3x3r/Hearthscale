@@ -92,10 +92,12 @@ there is one, comes before the rest.
   had too little free system memory for its 27 GB. A job once ended with
   the Python process's access violation (`0xc0000005`) at 5 % beside a 35B
   chat model, before the broker.
-- **A local record of loads and speeds.** The Server keeps only the last
-  decode speed of each model, in memory; no load time, prompt speed or job
-  speed survives a restart, so the broker's eviction order weighs the
-  weights' size rather than a measured reload time.
+- **Where an image model gets slow.** stable-diffusion.cpp keeps its main
+  model on the graphics card only above a budget of its own, and below it a
+  picture takes many times longer (Stable Diffusion 1.5: 9 s at 5.4 GB, 173 s
+  at 4.9 GB). The broker lets an image job start down to its compute floor;
+  the measurement record has the job times and budgets to learn each
+  model's edge from.
 - **Opt-in performance reports.** An onboarding page with one switch, a
   weekly report without an ID that the person can read before it goes, an
   api route that keeps no IP address, and the privacy policy and FAQ that

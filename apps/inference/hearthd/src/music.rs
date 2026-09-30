@@ -133,6 +133,10 @@ pub async fn submit(
 /// on the device: PyTorch's context and one component's activations.
 const WORKING_MIB: u64 = 1536;
 
+/// PyTorch's CUDA context, which its allocator does not count: the cap the
+/// worker holds PyTorch to is the budget less this.
+const CONTEXT_MIB: u64 = 512;
+
 /// How the worker keeps components on the device within a budget, in MiB:
 /// all of them where they fit, one whole component at a time where the
 /// largest fits, else leaf by leaf.
@@ -184,7 +188,8 @@ pub async fn generate(
             config.offload.as_deref().unwrap_or("group")
         );
     }
-    let request = serde_json::json!({"task": "music", "model": crate::library::dir(model), "prompt": prompt, "lyrics": lyrics, "config": config, "budgetMib": budget_mib});
+    let allocator_mib = budget_mib.map(|budget| budget.saturating_sub(CONTEXT_MIB));
+    let request = serde_json::json!({"task": "music", "model": crate::library::dir(model), "prompt": prompt, "lyrics": lyrics, "config": config, "budgetMib": allocator_mib});
     let state = state.clone();
     let id = id.to_owned();
     let model = model.to_owned();
