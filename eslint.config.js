@@ -86,11 +86,13 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/dist/**',
       '**/target/**',
-      // electron-vite's build output and the client's resources tree (the
+      // electron-vite's build output, the client's resources tree (the
       // daemon's bundle linked by tools/release/link-resources.mjs, the
-      // inference programs copied by tools/release/stage-resources.mjs).
+      // inference programs copied by tools/release/stage-resources.mjs) and
+      // the Windows package tools/release/package.mjs writes.
       'apps/desktop/out/**',
       'apps/desktop/resources/**',
+      'build-output/**',
       '**/*.timestamp-*.mjs',
       'apps/desktop/electron.vite.config.*.mjs',
       '.ds-sync/**',
