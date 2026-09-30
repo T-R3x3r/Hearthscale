@@ -97,6 +97,28 @@ export function modelRoutes(options: ModelRoutesOptions): Hono<{ Variables: Vari
     return relayed(res as Response);
   });
 
+  // The performance reports of this device's Server: whether it shares
+  // them, the one it sends next and every one it sent.
+  app.get('/reports', scoped('surface'), async (c) => {
+    const res = await fromServer(
+      send(models.local(), '/local/reports', { signal: c.req.raw.signal }),
+    );
+    return relayed(res as Response);
+  });
+
+  app.put('/reports/sharing', scoped('surface'), async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { on?: unknown };
+    if (typeof body.on !== 'boolean') throw new Refusal('invalid', 'on is true or false');
+    const res = await fromServer(
+      send(models.local(), '/local/reports/sharing', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ on: body.on }),
+      }),
+    );
+    return relayed(res as Response);
+  });
+
   app.put('/roles/:kind', scoped('surface'), async (c) => {
     const kind = c.req.param('kind');
     if (!ROLES.has(kind)) throw new Refusal('invalid', `no role "${kind}"`);

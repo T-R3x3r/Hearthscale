@@ -190,6 +190,12 @@ pub fn resident_by_listener(ports: &[u16]) -> std::collections::HashMap<u16, u64
     platform::resident_by_listener(ports)
 }
 
+/// The driver version of each graphics device the system describes, by
+/// the device's name.
+pub fn drivers() -> std::collections::HashMap<String, String> {
+    platform::drivers()
+}
+
 #[cfg(windows)]
 mod platform {
     use std::collections::HashMap;
@@ -206,6 +212,15 @@ mod platform {
         dedicated_mib: u64,
         /// The adapter's name in the performance counters.
         instance: String,
+        /// The user-mode driver's version, as `32.0.15.6094`.
+        driver: Option<String>,
+    }
+
+    pub fn drivers() -> HashMap<String, String> {
+        adapters()
+            .into_iter()
+            .filter_map(|adapter| Some((adapter.name, adapter.driver?)))
+            .collect()
     }
 
     pub fn devices(listed: &[&Device], system: &SystemMemory) -> Vec<DeviceMemory> {
@@ -243,8 +258,9 @@ mod platform {
     /// The hardware adapters DXGI lists, with their dedicated memory and
     /// the instance name their counters carry, which is their LUID.
     fn adapters() -> Vec<Adapter> {
+        use windows::core::Interface;
         use windows::Win32::Graphics::Dxgi::{
-            CreateDXGIFactory1, IDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE,
+            CreateDXGIFactory1, IDXGIDevice, IDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE,
         };
         let Ok(factory) = (unsafe { CreateDXGIFactory1::<IDXGIFactory1>() }) else {
             return Vec::new();
@@ -273,6 +289,12 @@ mod platform {
                     "luid_0x{:08x}_0x{:08x}_phys_0",
                     desc.AdapterLuid.HighPart as u32, desc.AdapterLuid.LowPart
                 ),
+                driver: unsafe { adapter.CheckInterfaceSupport(&IDXGIDevice::IID) }
+                    .ok()
+                    .map(|version| {
+                        let part = |shift: u32| (version >> shift) & 0xffff;
+                        format!("{}.{}.{}.{}", part(48), part(32), part(16), part(0))
+                    }),
             });
         }
         adapters
@@ -481,6 +503,21 @@ mod platform {
             .collect()
     }
 
+    /// NVML states one driver for every NVIDIA device; the kernel states
+    /// none for an AMD card.
+    pub fn drivers() -> HashMap<String, String> {
+        let Ok(nvml) = nvml_wrapper::Nvml::init() else {
+            return HashMap::new();
+        };
+        let Ok(version) = nvml.sys_driver_version() else {
+            return HashMap::new();
+        };
+        nvidia()
+            .into_iter()
+            .map(|(name, _, _)| (name, version.clone()))
+            .collect()
+    }
+
     /// Every AMD device's total and used memory in MiB.
     fn amd() -> Vec<(u64, u64)> {
         let Ok(cards) = std::fs::read_dir("/sys/class/drm") else {
@@ -529,6 +566,12 @@ mod platform {
     }
 
     pub fn resident_by_listener(_ports: &[u16]) -> HashMap<u16, u64> {
+        HashMap::new()
+    }
+
+    /// The graphics driver ships inside macOS, whose version the report
+    /// already carries.
+    pub fn drivers() -> HashMap<String, String> {
         HashMap::new()
     }
 }

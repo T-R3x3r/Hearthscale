@@ -98,10 +98,6 @@ there is one, comes before the rest.
   at 4.9 GB). The broker lets an image job start down to its compute floor;
   the measurement record has the job times and budgets to learn each
   model's edge from.
-- **Opt-in performance reports.** An onboarding page with one switch, a
-  weekly report without an ID that the person can read before it goes, an
-  api route that keeps no IP address, and the privacy policy and FAQ that
-  change with it.
 - **A llama.cpp router that dies stays dead until the next load.** hearthd
   replaces the router process only when a model is loaded; a completion on
   a model it still lists as resident answers 502 until then, so the

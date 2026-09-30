@@ -2,7 +2,7 @@
  * The shared contracts: the inference contract between the Server
  * (`hearthd`) and every requester, the session API between the platform
  * daemon and every surface, the app manifest, the app channel, the realm
- * bridge and the Marketplace's entries.
+ * bridge, the Marketplace's entries and the performance reports.
  *
  * Versioned, and versioned loudly: a peer speaking another major version is
  * told so in the handshake response; it must never fail as if it had never
@@ -31,3 +31,4 @@ export * from './market.ts';
 export * from './file-kinds.ts';
 export * from './compaction.ts';
 export * from './schemas.ts';
+export * from './reports.ts';

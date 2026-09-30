@@ -48,6 +48,7 @@ import type {
   PlatformEvent,
   PrincipalRef,
   ProviderPatch,
+  ReportsState,
   ProviderSummary,
   ProjectRecord,
   MemoryState,
@@ -288,6 +289,10 @@ export interface Client {
     list(): Promise<ModelsAnswer>;
     /** This device's library as its Server holds it, every row in every state. */
     device(): Promise<ModelCatalog>;
+    /** Whether this device's Server shares performance reports, the one it
+     *  sends next and every one it sent. */
+    reports(): Promise<ReportsState>;
+    shareReports(on: boolean): Promise<ReportsState>;
     setRole(kind: ModelKind | 'utility', card: string | null): Promise<Roles>;
     setAppCard(
       app: string,
@@ -660,6 +665,8 @@ export function connect(
     models: {
       list: () => call('GET', '/models'),
       device: () => call('GET', '/models/device'),
+      reports: () => call('GET', '/models/reports'),
+      shareReports: (on) => call('PUT', '/models/reports/sharing', { on }),
       setRole: (kind, card) => call('PUT', `/models/roles/${kind}`, { card }),
       setAppCard: (app, kind, card) => call('PUT', `/models/apps/${app}/${kind}`, { card }),
       pull: async (card) => {

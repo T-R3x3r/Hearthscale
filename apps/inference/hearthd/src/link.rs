@@ -12,7 +12,7 @@ use crate::paths;
 /// The account service, unless `HEARTHSCALE_API` names a local one.
 const API: &str = "https://hearthscale.com";
 
-fn api_base() -> String {
+pub fn api_base() -> String {
     std::env::var("HEARTHSCALE_API").unwrap_or_else(|_| API.to_string())
 }
 

@@ -1,8 +1,12 @@
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
   check,
+  date,
+  doublePrecision,
   index,
+  integer,
   jsonb,
   pgSchema,
   text,
@@ -127,8 +131,8 @@ export type LinkedDeviceKind = 'platform' | 'inference';
 /**
  * The directory service: one row per iroh device linked to an account.
  * Discovery only — a listing here grants nothing; the device-side grant
- * check and consent card still gate every connection. No `last_seen_at`: a
- * timestamp that leaves the machine is telemetry.
+ * check and consent card still gate every connection. No `last_seen_at`: the
+ * directory records nothing about when a device is used.
  */
 export const linkedDevice = hs.table(
   'linked_device',
@@ -265,4 +269,85 @@ export const marketScan = hs.table(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index('market_scan_entry_idx').on(table.entryId, table.createdAt)],
+);
+
+// ---------- Performance reports ----------
+
+/** The parts of `PerformanceReport` in `@hearthscale/contract`, in the same shape. */
+interface ReportDevice {
+  name: string;
+  memoryGb: number;
+  unified: boolean;
+  driver?: string;
+}
+
+interface ReportLoads {
+  ok: number;
+  failed: number;
+  seconds?: number;
+  context?: number;
+  deviceMib?: number;
+  hostMib?: number;
+}
+
+interface ReportAnswers {
+  promptPerSecond?: number;
+  answerPerSecond?: number;
+}
+
+interface ReportJobs {
+  kind: 'image' | 'music' | 'speech' | 'transcription';
+  ok: number;
+  failed: number;
+  seconds?: number;
+}
+
+/**
+ * The nonce of each performance report taken, kept only so that a report
+ * sent twice is stored once, and deleted 30 days after it came. No other
+ * table names a nonce.
+ */
+export const reportNonce = hs.table(
+  'report_nonce',
+  {
+    nonce: text('nonce').primaryKey(),
+    receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('report_nonce_received_idx').on(table.receivedAt)],
+);
+
+/**
+ * How one model ran on one computer in one week, from a performance report,
+ * with that computer's system copied onto the row. A row names no report,
+ * no nonce, no address and no time of arrival.
+ */
+export const modelPerformance = hs.table(
+  'model_performance',
+  {
+    id: text('id').primaryKey(),
+    /** The Monday, in UTC, of the week the report covers. */
+    week: date('week', { mode: 'string' }).notNull(),
+    /** The Server's version. */
+    server: text('server').notNull(),
+    os: text('os').notNull(),
+    osVersion: text('os_version'),
+    arch: text('arch').notNull(),
+    cpu: text('cpu'),
+    threads: integer('threads').notNull(),
+    memoryGb: integer('memory_gb').notNull(),
+    devices: jsonb('devices').notNull().$type<ReportDevice[]>(),
+    model: text('model').notNull(),
+    build: text('build').notNull(),
+    format: text('format').notNull(),
+    quantization: text('quantization'),
+    sizeGb: doublePrecision('size_gb').notNull(),
+    params: bigint('params', { mode: 'number' }),
+    loads: jsonb('loads').$type<ReportLoads>(),
+    answers: jsonb('answers').$type<ReportAnswers>(),
+    jobs: jsonb('jobs').$type<ReportJobs[]>(),
+  },
+  (table) => [
+    index('model_performance_model_idx').on(table.model),
+    index('model_performance_week_idx').on(table.week),
+  ],
 );

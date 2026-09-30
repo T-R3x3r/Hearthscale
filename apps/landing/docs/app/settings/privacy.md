@@ -42,4 +42,20 @@ Opening Marketplace fetches its catalogue from hearthscale.com. While you have e
 
 Listing images and READMEs load from GitHub. Installing an app, plugin or theme downloads the publisher's GitHub release. GitHub receives those requests separately from Hearthscale.
 
+## Performance reports {#share-reports}
+
+Performance reports are off until you turn them on. You find the switch in the first-run steps, under **Settings → Privacy**, and on the **Privacy** page of the Server window. On a computer with no screen, run `hearthd reports on`. Each switch belongs to the Server on its own computer.
+
+While sharing is on, the Server sends one report to hearthscale.com for each week, Monday to Monday in UTC, in which a model ran. Hearthscale uses the reports to learn which models run well on which hardware, so it can recommend better models for each computer.
+
+A report holds:
+
+- Your graphics devices with their memory and driver version, your processor's model and thread count, your memory in whole gigabytes, and your operating system and its version.
+- The Server's version, and the runtime build each model ran with.
+- For each model that ran that week: which model it is, its format, quantization and size; how many loads succeeded and failed, with the median load time, context and memory; the median reading and writing speed; and for image, music, speech and transcription jobs, how many ran and the median time they took.
+
+A model from the catalogue, from Hugging Face or from a GitHub release is named by that public source. A model you imported from your disk is named only `custom`, because a file name can be personal. A report never holds your conversations, prompts, answers, files or file names, your account, a device ID or your computer's name.
+
+**Read** beside **Next report** shows the report exactly as it will be sent. **Read** beside **Sent reports** shows each report this computer sent in the last six months. `hearthd reports` and `hearthd reports sent` print the same. Turning sharing off stops the next report; turning it on again starts from that moment.
+
 See the [privacy policy](/legal/privacy) for the website and service's policy. This guide describes product behavior.

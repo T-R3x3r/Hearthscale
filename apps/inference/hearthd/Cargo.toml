@@ -52,6 +52,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 unicode-width = "0.2"
 zip = "2"
+sysinfo = { version = "0.39.6", default-features = false, features = ["system"] }
 
 # The keychain the token and the Hugging Face secret live in. Linux keeps
 # both in owner-only files instead, so no Secret Service is linked.

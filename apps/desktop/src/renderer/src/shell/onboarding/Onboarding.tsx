@@ -1,6 +1,7 @@
 /**
  * The sequences the client draws in the walkthrough: its own first run,
- * the account, the sandbox, this device's models and the apps, and an
+ * the account, the sandbox, the performance reports, this device's models
+ * and the apps, and an
  * app's introduction, whose cards its manifest declares. Every card draws
  * the control its own surface draws and asks the daemon whether it is
  * already done, so a sequence holds no step of its own and can be left at
@@ -13,11 +14,14 @@ import type {
   AppRecord,
   CatalogModel,
   ModelCatalog,
+  ReportsState,
   SandboxReport,
 } from '@hearthscale/contract';
 import {
+  ChartGlyph,
   ChatIcon,
   CheckGlyph,
+  EyeGlyph,
   InfoRow,
   IntegrationsGlyph,
   LockClosedGlyph,
@@ -28,6 +32,7 @@ import {
   PlugGlyph,
   SettingsButton,
   ShieldGlyph,
+  Toggle,
   TuneGlyph,
   Walkthrough,
   percentWords,
@@ -79,6 +84,31 @@ function GlassRow({
           {settledLabel}
         </span>
       )}
+    </span>
+  );
+}
+
+/** One full-width glass row that flips a switch at its end. */
+function SwitchRow({
+  icon,
+  label,
+  on,
+  onFlip,
+}: {
+  icon: ReactNode;
+  label: string;
+  on: boolean;
+  onFlip: () => void;
+}) {
+  return (
+    <span
+      className="hs-glassbtn hs-inktext hs-onboarding-row hs-hovink"
+      data-press="true"
+      onClick={onFlip}
+    >
+      <span className="hs-onboarding-row-mark">{icon}</span>
+      <span className="hs-onboarding-row-label">{label}</span>
+      <Toggle checked={on} aria-label={label} />
     </span>
   );
 }
@@ -298,6 +328,9 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
   const [sandboxNote, setSandboxNote] = useState<string | null>(null);
   const [at, setAt] = useState<number | null>(null);
   const [showModels, setShowModels] = useState(false);
+  // Undefined until this computer's Server has answered.
+  const [reports, setReports] = useState<ReportsState | undefined>(undefined);
+  const [reportsProblem, setReportsProblem] = useState<string | null>(null);
 
   const readSandbox = useCallback(() => {
     void client
@@ -323,10 +356,27 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
       .catch(() => setAccount((held) => held ?? null));
   }, []);
 
+  const readReports = useCallback(() => {
+    setReportsProblem(null);
+    void client.models
+      .reports()
+      .then(setReports)
+      .catch((e: unknown) => setReportsProblem(engineWords(e)));
+  }, []);
+  const share = async (on: boolean) => {
+    try {
+      setReports(await client.models.shareReports(on));
+      setReportsProblem(null);
+    } catch (e) {
+      setReportsProblem(engineWords(e));
+    }
+  };
+
   useEffect(() => {
     readSandbox();
     readAccount();
-  }, [readSandbox, readAccount]);
+    readReports();
+  }, [readSandbox, readAccount, readReports]);
 
   const linked = account?.linked === true;
   useEffect(() => {
@@ -538,6 +588,42 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
     ) : (
       <Retry message="The command sandbox status is unavailable." onRetry={readSandbox} />
     ),
+  });
+
+  steps.push({
+    title: 'Better model picks.',
+    text: 'Hearthscale picks models by how they run on computers like yours. Sharing how they run here makes those picks better for everyone.',
+    rowLayout: 'open',
+    rows: [
+      {
+        icon: <ChartGlyph size={24} />,
+        title: 'What is sent',
+        text: "Once a week: this computer's hardware, and how fast each model loaded and answered.",
+      },
+      {
+        icon: <LockClosedGlyph size={24} />,
+        title: 'What is never sent',
+        text: 'Your conversations, your files, or anything that names you or this computer.',
+      },
+      {
+        icon: <EyeGlyph size={24} />,
+        title: 'Read it first',
+        text: 'Settings › Privacy shows each report before it leaves. Turn sharing off there at any time.',
+      },
+    ],
+    body: reports ? (
+      <div className="hs-onboarding-body">
+        <SwitchRow
+          icon={<ChartGlyph size={20} />}
+          label="Share performance reports"
+          on={reports.sharing}
+          onFlip={() => void share(!reports.sharing)}
+        />
+        {reportsProblem !== null && <Problem>{reportsProblem}</Problem>}
+      </div>
+    ) : reportsProblem !== null ? (
+      <Retry message={reportsProblem} onRetry={readReports} />
+    ) : undefined,
   });
 
   const rows = (library?.models ?? []).filter((m) => library?.tierModels.includes(m.id));

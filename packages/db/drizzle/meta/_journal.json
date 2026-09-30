@@ -127,6 +127,13 @@
       "when": 1789786271393,
       "tag": "0017_email_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1790784760268,
+      "tag": "0018_performance_reports",
+      "breakpoints": true
     }
   ]
 }

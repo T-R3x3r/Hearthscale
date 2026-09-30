@@ -6,6 +6,8 @@ export {
   linkedDevice,
   marketEntry,
   marketScan,
+  modelPerformance,
+  reportNonce,
   session,
   signInMail,
   signInRequest,

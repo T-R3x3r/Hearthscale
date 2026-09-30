@@ -530,7 +530,7 @@ export const FAQ: { question: string; answer: string }[] = [
   {
     question: 'Do you store, access or process my data?',
     answer:
-      'No. Hearthscale runs on your computer and your data stays there: no account, no telemetry, and nothing leaves unless you send it. Supporting Hearthscale or buying a licence does need an account, and we keep no more about you than our payment processor and the law require. That changes nothing about where models run or what we can see. Your sessions stay private.',
+      'No. Hearthscale runs on your computer and your data stays there: no account, and nothing leaves unless you send it. If you turn on performance reports, your Server sends a weekly summary of your hardware and how fast models ran on it, never your conversations or files. Supporting Hearthscale or buying a licence does need an account, and we keep no more about you than our payment processor and the law require. That changes nothing about where models run or what we can see. Your sessions stay private.',
   },
 ];
 

@@ -154,6 +154,13 @@ const FIXED: SettingsHit[] = [
     keywords: 'remember notes facts forget off',
   },
   {
+    id: 'share-reports',
+    page: 'privacy',
+    title: 'Share performance reports',
+    sub: "This computer's hardware and how fast models ran, once a week",
+    keywords: 'telemetry data statistics usage share send report benchmark speed',
+  },
+  {
     id: 'skills-list',
     page: 'skills',
     title: 'Skills',

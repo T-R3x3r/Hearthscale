@@ -93,6 +93,7 @@ async function expectedCards(): Promise<{ titles: string[]; libraryProblem: stri
       'Encrypted, anywhere.',
       'Link your computers.',
       'Privacy and security.',
+      'Better model picks.',
       ...(needsModels ? ['Getting your models ready.'] : []),
       'Make it yours.',
     ],

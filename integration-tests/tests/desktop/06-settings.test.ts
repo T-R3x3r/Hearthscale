@@ -87,6 +87,7 @@ test('the nav lists the fixed pages, then the apps and the plugins', async () =>
     'Connectors',
     'Memory',
     'Skills',
+    'Privacy',
     ...named(false),
     ...named(true),
   ]);

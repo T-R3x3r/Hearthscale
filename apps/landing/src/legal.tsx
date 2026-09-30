@@ -4,7 +4,7 @@
  * of paragraphs and lists, closed by the contact section the page draws
  * with its link.
  */
-export const LEGAL_UPDATED = '19 September 2026';
+export const LEGAL_UPDATED = '30 September 2026';
 
 export const OPERATOR = 'Simon Ole Wagenfuehrer';
 export const CONTACT_URL = 'https://x.com/HearthscaleAI';
@@ -31,11 +31,11 @@ export const PRIVACY: LegalText = {
       body: [
         'Local-first privacy. All AI inference happens on your machine, or on a machine you own running Hearthscale Server. No conversation data is ever transmitted to us.',
         'No account required. An account is optional. It lets your computers find each other and holds a Supporter plan or a licence.',
-        'No telemetry. No usage statistics, crash reports or error logs. No analytics and no advertising on the website.',
+        'No telemetry unless you turn it on. The app sends no usage statistics, crash reports or error logs. Only if you turn on performance reports does it send a weekly summary of how fast models run on your hardware (section 3). No analytics and no advertising on the website.',
       ],
     },
     {
-      heading: '2. The Application — No Data Collected',
+      heading: '2. The Application',
       body: [
         'We do not collect, log, store or transmit:',
         [
@@ -43,26 +43,42 @@ export const PRIVACY: LegalText = {
           'Files you open or create',
           'Your name, email address or any contact information',
           'Device identifiers or IP addresses from within the app',
-          'Usage analytics, telemetry, crash reports or error logs',
+          'Usage analytics, crash reports or error logs',
         ],
         'The application works offline after models are downloaded. It checks for updates against the release feed on GitHub; GitHub may log the request according to its own privacy policy.',
+        'The one thing the app can send us is a performance report, and only after you turn it on (section 3).',
       ],
     },
     {
-      heading: '3. Model Downloads',
+      heading: '3. Performance Reports',
+      body: [
+        'Performance reports are off until you turn them on: in the app’s first-run steps, in Settings › Privacy, on the Privacy page of Hearthscale Server, or with the command hearthd reports on. We send reports only with this consent, and you withdraw it by turning the switch off. While it is on, your Server sends us one report for each week in which a model ran. We use the reports to learn which models run well on which hardware, so we can recommend better models for each computer.',
+        'A report holds:',
+        [
+          'Your hardware: each graphics device with its memory and driver version, your processor model and number of threads, your system memory in whole gigabytes, and your operating system and its version',
+          'The Hearthscale Server version and the runtime build each model ran with',
+          'For each model that ran that week: which model it is, its format and size, how many loads succeeded and failed, the median load time and memory used, the median reading and writing speed, and for image, music and speech jobs how many ran and the median time they took',
+        ],
+        'A model is named by its public source: our catalogue, Hugging Face or a GitHub release. A model you imported from your own disk is named only “custom”, because a file name can be personal. A report never holds your conversations, prompts, AI outputs, files or file names, your name, your account, a device identifier or your computer’s name.',
+        'You can read each report exactly as it will be sent before it leaves, and every report your computer sent stays readable on it for six months.',
+        'A report travels encrypted with TLS. Our server uses your IP address only to limit repeated requests and does not store it. We store each model of a report as its own record, with the week and the hardware, not linked to an account or an address. A random number that lets us store a report sent twice only once is kept for 30 days. Because a report holds nothing that identifies you, we cannot find the reports of one person, and they stay with us to improve our recommendations.',
+      ],
+    },
+    {
+      heading: '4. Model Downloads',
       body: [
         'Model downloads go directly from your device to the model host, such as Hugging Face, which may log the request according to its own privacy policy. We do not see these requests.',
         'If you connect a cloud model provider with your own API key, the prompts you send to it are subject to that provider’s privacy policy.',
       ],
     },
     {
-      heading: '4. Website Visits',
+      heading: '5. Website Visits',
       body: [
         'Our servers may log your IP address, browser and OS information, and the pages visited, for troubleshooting and abuse prevention. The website is served through Cloudflare, which processes the same information. The website sets no cookies unless you sign in.',
       ],
     },
     {
-      heading: '5. Accounts',
+      heading: '6. Accounts',
       body: [
         'If you create an account, we store:',
         [
@@ -77,61 +93,61 @@ export const PRIVACY: LegalText = {
       ],
     },
     {
-      heading: '6. Email',
+      heading: '7. Email',
       body: [
         'When you request an email sign-in, Resend processes your email address and delivers a one-time code and sign-in link. Pending messages are encrypted in our delivery queue and removed after delivery or expiry. We retain keyed hashes of email addresses and IP addresses, request times and delivery reservations for up to 32 days to enforce abuse limits and email allowances. These records are separate from your account and expire even after account deletion. No newsletters or marketing.',
       ],
     },
     {
-      heading: '7. Purchases',
+      heading: '8. Purchases',
       body: [
         'Payments for a Supporter plan or a licence are processed by a payment provider. We never see your card details. We keep a record of what was purchased, when, and for which account.',
       ],
     },
     {
-      heading: '8. Marketplace Apps',
+      heading: '9. Marketplace Apps',
       body: [
         'Marketplace apps are created by third-party developers. Each runs in a sandbox and asks for permission before it acts. Any data an app sends over the network is governed by that app and its developer, not by this policy.',
       ],
     },
     {
-      heading: '9. No Tracking or Advertising',
+      heading: '10. No Tracking or Advertising',
       body: [
         'Hearthscale is ad-free. We do not share data with third parties for advertising or tracking, and we do not build user profiles.',
       ],
     },
     {
-      heading: '10. Data Protection',
+      heading: '11. Data Protection',
       body: [
         'For the limited data we process, we use TLS encryption in transit, keyed hashes of one-time sign-in codes, secure storage and strict access controls. Access is restricted to the people who operate the service.',
       ],
     },
     {
-      heading: '11. Legal Requests',
+      heading: '12. Legal Requests',
       body: [
         'If judicial authorities request information, we review the validity of the request and comply only if legally obligated. We do not cooperate with voluntary surveillance programs of any kind, and we do not disclose user data to private third parties without a valid court order.',
       ],
     },
     {
-      heading: '12. Your Rights',
+      heading: '13. Your Rights',
       body: [
         'You may access, correct, export or delete the personal data we hold about you. Deletion is available from the account page; for anything else, contact us. We respond within one month.',
       ],
     },
     {
-      heading: "13. Children's Privacy",
+      heading: "14. Children's Privacy",
       body: [
         'Hearthscale is not directed at children under 16. We do not knowingly collect personal information from children.',
       ],
     },
     {
-      heading: '14. Changes to This Policy',
+      heading: '15. Changes to This Policy',
       body: [
         'We may update this policy. Changes are posted on this page with an updated "Last updated" date. Continued use after updates constitutes acceptance of the revised policy.',
       ],
     },
   ],
-  contactHeading: '15. Contact',
+  contactHeading: '16. Contact',
 };
 
 export const TERMS: LegalText = {

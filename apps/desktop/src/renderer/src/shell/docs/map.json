@@ -31,6 +31,10 @@
     "memory": {
       "path": "app/settings/memory",
       "rows": ["memory-switch"]
+    },
+    "privacy": {
+      "path": "app/settings/privacy",
+      "rows": ["share-reports"]
     }
   },
   "concepts": {

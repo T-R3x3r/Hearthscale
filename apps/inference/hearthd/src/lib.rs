@@ -36,6 +36,7 @@ pub mod music;
 pub mod paths;
 pub mod plans;
 pub mod render;
+pub mod reports;
 pub mod router;
 pub mod runtime_catalog;
 pub mod sd;

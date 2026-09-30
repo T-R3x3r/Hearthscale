@@ -15,6 +15,7 @@ import { linkRouter } from './routes/link.js';
 import { directoryRouter } from './routes/directory.js';
 import { signInRouter } from './routes/sign-in.js';
 import { docsFeedbackRouter } from './routes/docs-feedback.js';
+import { reportsRouter } from './routes/reports.js';
 import { enterpriseRouter } from './routes/enterprise.js';
 import { marketRouter } from './routes/market.js';
 import { marketSiteRouter } from './routes/market-site.js';
@@ -64,6 +65,7 @@ export function createApp(): Express {
   app.use('/api', signInRouter);
   app.use('/api', enterpriseRouter);
   app.use('/api', docsFeedbackRouter);
+  app.use('/api', reportsRouter);
   app.use('/api', marketRouter);
   // …more routers mount here as the API grows…
 

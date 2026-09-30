@@ -11,7 +11,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use serde_json::json;
 
@@ -142,6 +142,8 @@ pub fn local_router(state: SharedState) -> Router {
         )
         .route("/local/surfaces", get(local_surfaces))
         .route("/local/memory", get(local_memory))
+        .route("/local/reports", get(local_reports))
+        .route("/local/reports/sharing", put(local_reports_sharing))
         .route(
             "/local/settings",
             get(local_settings).patch(local_settings_patch),
@@ -1724,6 +1726,25 @@ async fn local_memory(State(state): State<SharedState>) -> Response {
         "decisions": state.journal.entries(),
     }))
     .into_response()
+}
+
+async fn local_reports(State(state): State<SharedState>) -> Response {
+    Json(crate::reports::state(&state)).into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct Sharing {
+    on: bool,
+}
+
+async fn local_reports_sharing(
+    State(state): State<SharedState>,
+    Json(sharing): Json<Sharing>,
+) -> Response {
+    match crate::reports::share(&state, sharing.on).await {
+        Ok(reports) => Json(reports).into_response(),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
 }
 
 async fn local_settings(State(state): State<SharedState>) -> Response {

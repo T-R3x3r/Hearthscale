@@ -1,6 +1,6 @@
 /**
  * The dashboard: the client's frame — glass, title bar, a nav column and
- * one inner window — around the seven pages this host is administered
+ * one inner window — around the eight pages this host is administered
  * from, in two groups: the models, and the server itself. Every page
  * reads the same document set, refetched whenever the daemon says
  * something changed. Explore fills the window with its own two columns;
@@ -19,6 +19,7 @@ import {
   PowerGlyph,
   SearchGlyph,
   ServerGlyph,
+  ShieldGlyph,
   SettingsBreadcrumbs,
   SidebarAction,
 } from '@hearthscale/ui';
@@ -56,6 +57,7 @@ import { ExplorePage } from './pages/Explore.tsx';
 import { LoadedPage } from './pages/Loaded.tsx';
 import { LocalApiPage } from './pages/LocalApi.tsx';
 import { ModelsPage } from './pages/Models.tsx';
+import { PrivacyPage } from './pages/Privacy.tsx';
 import { RuntimePage } from './pages/Runtime.tsx';
 
 const GROUPS: { name: string; pages: { id: string; name: string; icon: ReactNode }[] }[] = [
@@ -73,6 +75,7 @@ const GROUPS: { name: string; pages: { id: string; name: string; icon: ReactNode
       { id: 'runtime', name: 'Runtime', icon: <ServerGlyph size={14} /> },
       { id: 'api', name: 'API & access', icon: <PlugGlyph size={14} /> },
       { id: 'account', name: 'Account', icon: <PersonGlyph size={14} /> },
+      { id: 'privacy', name: 'Privacy', icon: <ShieldGlyph size={14} /> },
     ],
   },
 ];
@@ -321,6 +324,8 @@ export function App() {
             onChanged={() => void refresh()}
           />
         );
+      case 'privacy':
+        return <PrivacyPage />;
       default:
         return <AccountPage account={account} onChanged={() => void refresh()} />;
     }

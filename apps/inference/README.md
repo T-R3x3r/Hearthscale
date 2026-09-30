@@ -58,6 +58,18 @@ planned and measured claims, prompt and answer speed from the engine's own
 `timings`, job seconds with the budget. No prompt, answer, file name or
 path. The broker weighs an eviction by the model's last measured load time.
 
+`reports.rs` builds the weekly performance report from that record: the
+hardware (`sysinfo`, the probe, the driver versions), and per model its
+public identity (a catalogue id or its Hub or GitHub source, else
+`custom`), load counts and medians, prompt and answer speed, and job times.
+Nothing is sent until the person turns sharing on (`<data>/reports.json`
+holds when, the last week reported and a report the api has not taken
+yet); the Server then posts each finished week, Monday to Monday in UTC,
+to the api's `/api/reports`, tries again within the hour when it cannot,
+and keeps every sent report in `<data>/reports/`. `/local/reports` shows
+the next report and the sent ones, and `PUT /local/reports/sharing`
+switches sharing.
+
 ## Plans
 
 A Hub download is an installation plan (`plans.rs`): one record under
@@ -108,7 +120,7 @@ the local plane of the daemon already running, so the terminal and the
 Server's window do one thing in one way — a revoked grant drops the peer's
 connection, an approved plan is the plan the window would have approved.
 `status`, `models`, `runtime`, `requests` (the daemon's plans), `access`
-(its grants and knocks), `account`, `huggingface`, `logs` and `stop` cover a
+(its grants and knocks), `account`, `huggingface`, `reports`, `logs` and `stop` cover a
 machine with no screen, named with the Server window's words; each listing takes
 `--json`, and anything that downloads, deletes or replaces asks first
 unless `--yes` is given. A verb whose argument is left out offers what fits

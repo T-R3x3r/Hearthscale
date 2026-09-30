@@ -311,5 +311,6 @@ export { SidebarAction } from './SidebarAction.js';
 export { ModelFit } from './ModelFit.js';
 export { ModelAvatar } from './ModelAvatar.js';
 export { ServerLog, ModelExecution, type ServerLogEntry } from './ServerDiagnostics.js';
+export { PerformanceReports } from './PerformanceReports.js';
 export { SidebarToggle, ModeCrumbs, useEscape } from './mode.js';
 export { MODEL_KIND_WORDS, whereWords } from './ModelPicker.js';

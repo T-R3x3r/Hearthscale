@@ -15,6 +15,7 @@ Open Settings with the gear in the title bar, or press **Ctrl+,**. Use the searc
 | [Connectors](/docs/app/extend/connectors)     | Installed tool servers, their tools and the apps that use them.                            |
 | [Memory](/docs/app/settings/memory)           | The notes agents keep between conversations.                                               |
 | [Skills](/docs/app/extend/skills)             | The instructions available from your folders and apps.                                     |
+| [Privacy](/docs/app/settings/privacy)         | Whether this computer shares performance reports, and each report it sends.                |
 
 ## App and plugin pages
 

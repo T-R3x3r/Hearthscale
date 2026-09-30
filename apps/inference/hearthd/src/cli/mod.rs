@@ -24,6 +24,7 @@ mod dashboard;
 mod huggingface;
 mod models;
 mod out;
+mod reports;
 mod requests;
 mod runtime;
 mod service;
@@ -107,6 +108,12 @@ enum Command {
         #[command(subcommand)]
         command: Option<huggingface::Command>,
     },
+    /// The weekly report of how models ran here, which this computer
+    /// sends only while sharing is on.
+    Reports {
+        #[command(subcommand)]
+        command: Option<reports::Command>,
+    },
     /// Print this device's endpoint id (--client for the dialing identity).
     Id {
         #[arg(long)]
@@ -153,6 +160,7 @@ pub async fn run() -> Result<()> {
         Command::Access { json, command } => access::run(command, json).await,
         Command::Account { command } => account::run(command).await,
         Command::Huggingface { command } => huggingface::run(command).await,
+        Command::Reports { command } => reports::run(command).await,
         Command::Id { client } => {
             let key = if client {
                 iroh_srv::client_secret_key()?

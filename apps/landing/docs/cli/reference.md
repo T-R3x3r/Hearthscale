@@ -18,6 +18,7 @@ description: Every hearthd command, and how scripts use them.
 | `hearthd requests` `list`, `approve`, `deny`, `cancel`, `forget` | [Install requests](/docs/cli/use/access#requests).                 |
 | `hearthd account`, or with `link` or `unlink`                    | [Your Hearthscale account](/docs/cli/use/account).                 |
 | `hearthd huggingface`, or with `set` or `clear`                  | The [Hugging Face token](/docs/cli/use/account#token).             |
+| `hearthd reports`, or with `on`, `off` or `sent`                 | [Performance reports](/docs/app/settings/privacy#share-reports).   |
 | `hearthd id`                                                     | This Server's endpoint id.                                         |
 | `hearthd hello`, `hearthd chat`                                  | Check that the Server answers; send one chat prompt.               |
 
