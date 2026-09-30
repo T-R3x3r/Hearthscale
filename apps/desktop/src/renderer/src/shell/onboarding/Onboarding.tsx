@@ -591,24 +591,24 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
   });
 
   steps.push({
-    title: 'Better model picks.',
-    text: 'Hearthscale picks models by how they run on computers like yours. Sharing how they run here makes those picks better for everyone.',
+    title: 'Help us improve Hearthscale.',
+    text: 'Sharing performance data on how local models run on your device helps us better pick and suggest which model you and everyone else should run.',
     rowLayout: 'open',
     rows: [
       {
         icon: <ChartGlyph size={24} />,
-        title: 'What is sent',
-        text: "Once a week: this computer's hardware, and how fast each model loaded and answered.",
+        title: 'Data',
+        text: 'Weekly: your hardware, the models you used and their speed.',
       },
       {
         icon: <LockClosedGlyph size={24} />,
-        title: 'What is never sent',
-        text: 'Your conversations, your files, or anything that names you or this computer.',
+        title: 'Privacy',
+        text: 'Your conversations, files and anything you do are never sent.',
       },
       {
         icon: <EyeGlyph size={24} />,
-        title: 'Read it first',
-        text: 'Settings › Privacy shows each report before it leaves. Turn sharing off there at any time.',
+        title: 'Transparency',
+        text: 'Read each report in Settings › Privacy before it is sent.',
       },
     ],
     body: reports ? (
