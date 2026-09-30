@@ -658,7 +658,7 @@ export class TurnRunner {
       const maxTokens = Math.floor((usable * DESCRIPTION_SHARE) / images.length);
       for (const image of wanted) {
         if (signal.aborted) return;
-        const target = models.visionTarget();
+        const target = models.visionTarget(card);
         let draft: Omit<
           Extract<Entry, { type: 'asset.described' }>,
           'seq' | 'id' | 'at' | 'session' | 'by' | 'origin'

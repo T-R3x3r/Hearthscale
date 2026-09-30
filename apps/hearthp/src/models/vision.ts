@@ -41,6 +41,9 @@ export async function describeImage(
     {
       model: target.model,
       sampling: { maxTokens },
+      // A chat model that thinks would spend the description's tokens on
+      // its reasoning.
+      reasoning: 'none',
       messages: [
         { role: 'system', content: INSTRUCTIONS },
         {

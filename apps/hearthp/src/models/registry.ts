@@ -304,10 +304,23 @@ export class ModelRegistry {
     return endpoint;
   }
 
-  /** The model that describes an image: this device's Server's own
-   *  setting, because a picture is described where it already is. Null
-   *  when the engine names no row, or names one it cannot run. */
-  visionTarget(): VisionTarget | null {
+  /** The model that describes an image for a chat card: the card itself
+   *  when it reads images, so no second model loads beside it; otherwise
+   *  this device's Server's own setting, because a picture is described
+   *  where it already is. Null when the engine names no row, or names one
+   *  it cannot run. */
+  visionTarget(card: ResolvedCard): VisionTarget | null {
+    if (card.vision === true) {
+      const own = this.states.get(card.provider);
+      if (!own?.endpoint) return null;
+      return {
+        card: card.id,
+        model: card.id.slice(card.provider.length + 1),
+        label: card.label,
+        endpoint: own.endpoint,
+        hold: holdOf(own),
+      };
+    }
     const state = this.states.get(LOCAL_ENGINE_ID);
     if (!state?.endpoint || state.status !== 'ready' || !state.visionModel) return null;
     const label = state.visionRows.get(state.visionModel);
