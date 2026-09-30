@@ -21,7 +21,7 @@ import { homedir } from 'node:os';
 import { join, parse, resolve } from 'node:path';
 import type { Asset, Session } from '../../../packages/contract/src/index.ts';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
-import type { ScriptedModel } from '../../lib/model.ts';
+import type { ChatRequest, ScriptedModel } from '../../lib/model.ts';
 import { chatApp } from '../../lib/fixtures.ts';
 import {
   callResults,
@@ -885,7 +885,7 @@ test('a text attachment reaches the model as an asset to read, and the agent rea
   );
 });
 
-test('a model with vision gets the pixels on the newest two user turns, then the words', async () => {
+test('a model with vision gets the pixels on the newest two user turns, then its own description', async () => {
   const provider = await daemon.client.providers.create({
     kind: 'openai-compatible',
     label: 'Scripted vision',
@@ -917,20 +917,36 @@ test('a model with vision gets the pixels on the newest two user turns, then the
     { type: 'text', text: 'Look.' },
     { type: 'image_url', image_url: { url } },
   ]);
-  assert.equal(ofType(first.fresh, 'asset.described')[0]?.reason, 'vision_model_absent');
+  assert.equal(first.requests.length, 1, 'no description while the card sees the picture');
+  assert.equal(ofType(first.fresh, 'asset.described').length, 0);
 
   const second = await runTurn(daemon, model, s3.id, 'And now?');
+  assert.equal(second.requests.length, 1);
   const firstUser = second.requests[0]!.messages.find((m) => m.role === 'user')!;
   assert.ok(JSON.stringify(firstUser.content).includes(url), 'still among the newest two');
 
-  const third = await runTurn(daemon, model, s3.id, 'Once more.');
-  const oldest = third.requests[0]!.messages.find((m) => m.role === 'user')!;
+  // The picture leaves the newest two turns: the card itself describes it
+  // before the turn's own request.
+  const third = await runTurn(daemon, model, s3.id, 'Once more.', [
+    { text: 'A single dark dot.' },
+    { text: 'Done.' },
+  ]);
+  assert.equal(third.requests.length, 2);
+  const [describing, turn] = third.requests as [ChatRequest, ChatRequest];
+  assert.equal(describing.model, card.id.slice(provider.id.length + 1));
+  assert.ok(JSON.stringify(describing.messages).includes(url), 'the describer gets the pixels');
+  const described = ofType(third.fresh, 'asset.described');
+  assert.deepEqual(
+    described.map((d) => ({ asset: d.asset, model: d.model, text: d.text })),
+    [{ asset: PNG_ID, model: card.id, text: 'A single dark dot.' }],
+  );
+  const oldest = turn.messages.find((m) => m.role === 'user')!;
   assert.ok(!JSON.stringify(oldest.content).includes('image_url'));
-  assert.ok(
-    contentText(oldest.content).startsWith(
-      'Look.\n[picture "dot.png": no description, this computer has no vision model]',
-    ),
+  assert.match(
     contentText(oldest.content),
+    new RegExp(
+      `^Look\\.\\n\\[picture "dot\\.png", described by ${card.id.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}\\]\\n<untrusted nonce="[0-9a-f]{12}" source="picture dot\\.png">\\nA single dark dot\\.\\n</untrusted>`,
+    ),
   );
 });
 
