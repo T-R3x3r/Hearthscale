@@ -32,7 +32,7 @@ use crate::request::{js_number, query_value};
 use crate::{Platform, Shared, bearer};
 
 /// How many frames one stream may queue before it is told to resync.
-pub const STREAM_QUEUE_MAX: usize = 256;
+const STREAM_QUEUE_MAX: usize = 256;
 
 /// How often a quiet stream is pinged, which also notices an ended token.
 const PING: Duration = Duration::from_secs(15);

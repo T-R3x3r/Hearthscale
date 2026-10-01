@@ -14,7 +14,7 @@
 
 mod authority;
 pub mod events;
-pub mod request;
+mod request;
 mod surfaces;
 
 use std::collections::HashSet;
@@ -60,18 +60,18 @@ pub struct Platform {
     pub shutdown: mpsc::Sender<()>,
 }
 
-pub type Shared = Arc<Platform>;
+type Shared = Arc<Platform>;
 
 /// A route's refusal or fault. A refusal answers its code's status; a
 /// fault answers 500 in words and is logged with the request it failed.
 #[derive(Debug)]
-pub enum Failure {
+enum Failure {
     Refused(Refusal),
     Failed(String),
 }
 
 /// A refusal with its code and words.
-pub fn refused(code: ErrorCode, message: impl Into<String>) -> Failure {
+fn refused(code: ErrorCode, message: impl Into<String>) -> Failure {
     Failure::Refused(Refusal::new(code, message))
 }
 
@@ -169,7 +169,7 @@ impl Gate {
 }
 
 /// The bearer token of a request, or none.
-pub fn bearer(headers: &HeaderMap) -> Option<String> {
+fn bearer(headers: &HeaderMap) -> Option<String> {
     bearer_of(
         headers
             .get(header::AUTHORIZATION)
