@@ -29,7 +29,7 @@
   ],
   "scripts": {
     "icons": "node scripts/remix-icons.mjs && node scripts/brand-marks.mjs",
-    "build": "pnpm --filter @hearthscale/contract build && node scripts/remix-icons.mjs && node scripts/brand-marks.mjs && node ../../web/brand/generate-shader-mark.mjs && tsc -p tsconfig.build.json && tailwindcss -i src/theme.css -o dist/ui.css && node scripts/vendor-fonts.mjs && node scripts/bundles.mjs",
+    "build": "pnpm --filter @hearthscale/contract build && node scripts/remix-icons.mjs && node scripts/brand-marks.mjs && node ../../web/brand/generate-shader-mark.mjs && tsc -p tsconfig.build.json && tailwindcss -i src/theme.css -o dist/ui.css && node scripts/tokens.mjs && node scripts/vendor-fonts.mjs && node scripts/bundles.mjs",
     "typecheck": "tsc --noEmit"
   },
   "peerDependencies": {
