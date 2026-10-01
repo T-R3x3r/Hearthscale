@@ -186,7 +186,14 @@ them, and do not extend what they replace.
     role; circles and pills are shapes, and the switch keeps its own
     design. Themes and colourways act only through tokens and the public
     `hs-*` classes, so no component hardcodes a radius, colour, alpha,
-    blur, size or duration.
+    blur, size or duration. What carries over unchanged is most of the
+    design: the window's caption controls (on Windows the system's overlay
+    with the symbols the page draws, so their custom colours, hover plates
+    and Snap Layouts hit testing stay; on macOS the traffic lights), the
+    glass frame and its background colours, the fonts, the logo and the
+    brand identity, the icons, the themes and colourways, and every
+    component of `packages/ui`. Only the layout of the parts changes, and
+    nothing that works is rewritten.
 14. **No subtexts in new UI.** New UI has no subtexts, eyebrow texts or
     explanatory sentences under an action, a heading or a menu row: a label
     names the action, and a reason, where one is needed, goes in a tooltip.
