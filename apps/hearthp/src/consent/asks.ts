@@ -9,21 +9,24 @@
  * the ask. A pick option is answered with the path the person picked,
  * checked before the ask closes, and the caller receives the path. A
  * question is answered with a choice or the person's own words, grants
- * nothing, and stays out of the authority log.
+ * nothing, and stays out of the authority log. A form an MCP server asks
+ * for is answered with its values, which must fit the form's schema; it
+ * grants nothing either.
  */
 import { randomUUID } from 'node:crypto';
 import { stat } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';
-import type {
-  Ask,
-  AskAnswer,
-  AskFacts,
-  AskKind,
-  AskOption,
-  Entry,
-  Grant,
-  Origin,
-  PrincipalRef,
+import {
+  schemaProblem,
+  type Ask,
+  type AskAnswer,
+  type AskFacts,
+  type AskKind,
+  type AskOption,
+  type Entry,
+  type Grant,
+  type Origin,
+  type PrincipalRef,
 } from '@hearthscale/contract';
 import type { AuthorityLog } from '../authority/log.ts';
 import type { GrantStore } from '../authority/grants.ts';
@@ -46,6 +49,8 @@ export interface AskResolution {
   path?: string;
   /** The person's own words, answering a question. */
   text?: string;
+  /** The form's values, on an allowed answer to an `elicitation` card. */
+  content?: Record<string, unknown>;
 }
 
 interface OpenAsk {
@@ -138,7 +143,9 @@ export class Asks {
         title: question ? 'A question for you' : 'Waiting for your answer',
         body: question
           ? `${title} asks: ${input.facts.question ?? ''}`
-          : `${title} needs a permission before it can go on.`,
+          : input.kind === 'elicitation'
+            ? `${title} asks you to fill a form: ${input.facts.text ?? ''}`
+            : `${title} needs a permission before it can go on.`,
         session: input.session,
       });
     }
@@ -239,6 +246,14 @@ export class Asks {
     if (answer.path !== undefined && !option?.pick) {
       throw new Refusal('invalid', 'a path answers a pick option only');
     }
+    const form = held.ask.kind === 'elicitation';
+    if (answer.content !== undefined && !(form && answer.allow)) {
+      throw new Refusal('invalid', 'content answers a form only, when the person sends it');
+    }
+    const content = form && answer.allow ? (answer.content ?? {}) : undefined;
+    const schema = held.ask.facts.schema;
+    const wrong = content && schema && schemaProblem(schema, content, 'the form');
+    if (wrong) throw new Refusal('invalid', wrong);
     const path = option?.pick ? await this.picked(option.pick, answer.path) : undefined;
     if (this.open.get(id) !== held) return false;
     // The map entry goes first, so a second answer arriving while the
@@ -286,6 +301,7 @@ export class Asks {
       answeredBy: by,
       ...(path && { path }),
       ...(text && { text }),
+      ...(content && { content }),
     });
     return true;
   }

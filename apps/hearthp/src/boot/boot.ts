@@ -41,7 +41,9 @@ import { Roots } from '../session/roots.ts';
 import { Memory } from '../session/memory.ts';
 import { ProjectStore } from '../projects/projects.ts';
 import { Readers } from '../readers/readers.ts';
+import { AppServers } from '../connectors/apps.ts';
 import { ConnectorSupervisor } from '../connectors/connectors.ts';
+import { McpSources } from '../connectors/sources.ts';
 import { Capabilities } from '../capabilities/index.ts';
 import { Surface } from '../surface/surface.ts';
 import { Workspaces } from '../surfaces/workspace.ts';
@@ -300,6 +302,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
           }
         }
         await hosts.stop(id, change);
+        await appServers.stop(id);
         attachments.endRealmsOf(id);
         attachments.endViewsOf(id);
       },
@@ -348,6 +351,15 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       removed: (id) => market.dropInstalled(id),
     });
     started.push({ name: 'the connectors', stop: () => connectors.closeAll() });
+    const appServers = new AppServers({
+      catalogue: apps,
+      provider,
+      secrets: appSecrets,
+      hostPath: connectorHostPath(),
+      appDataDir: join(dataRoot, 'app-data'),
+      log,
+    });
+    started.push({ name: "the apps' MCP servers", stop: () => appServers.closeAll() });
     const market: Market = new Market({
       dataRoot,
       devLinked: (id) => apps.isDev(id),
@@ -366,6 +378,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     const capabilities = new Capabilities({
       catalogue: apps,
       connectors,
+      appServers,
       listed: () => market.list().entries,
     });
     const ladder: Ladder = new Ladder({
@@ -388,6 +401,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       capabilities,
       hosts,
       connectors,
+      appServers,
       assets,
       roots,
       memory,
@@ -483,6 +497,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
           hosts.event(event.job.app, 'job.progress', { job: event.job });
         if (event.type === 'app.changed') {
           void hosts.ensureServices();
+          void appServers.ensure();
           const now = enabledSet();
           if (now !== enabled) {
             enabled = now;
@@ -571,6 +586,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       personSkillsDir: join(dataRoot, 'skills'),
       skillSwitches,
       connectors,
+      mcp: new McpSources({ catalogue: apps, appServers, connectors }),
       capabilities,
       dispatcher,
       programs,
@@ -599,10 +615,12 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       turns.resume(session, app, turn, origin);
     }
     // The services run from boot, with no window and no call to wake them;
-    // the connectors connect once the fence is known, so a stdio server
-    // runs inside it or is unavailable for the reason.
+    // the connectors and the apps' MCP servers connect once the fence is
+    // known, so a stdio server runs inside it or is unavailable for the
+    // reason.
     void hosts.ensureServices();
     await connectors.init();
+    void appServers.init();
     return { dataRoot, port: server.port, close };
   } catch (error) {
     await teardown(Date.now() + SHUTDOWN_MS - EXIT_MS);

@@ -85,8 +85,20 @@ the difference.
 - `store`, `events`, `models` and `jobs` in `uses` gate the backend's
   namespaces and the view extensions alike: without the entry, neither
   reaches them.
-- An MCP server's form request is an `elicitation` card: `facts.schema`
-  is the form, and the answer's `content` its values.
+- An MCP server's form request (the standard `elicitation/create` or
+  OpenAI's `openai/elicitation/create`) is an `elicitation` card:
+  `facts.text` is the server's message, `facts.schema` the form, and the
+  answer `{ allow: true, option: 'yes', content }` sends the values, which
+  must fit the schema; `allow: false` declines, and a card nobody answers
+  cancels. It grants nothing and shows at every level.
+- An MCP tool's `_meta.ui.visibility` is the catalogue entry's
+  `visibility`, with the same rule: a tool without `model` reaches no
+  agent, and a tool without `app` reaches neither a view nor the host's
+  calls for the app's screens.
+- An MCP tool result whose tool names `_meta.ui.resourceUri` carries
+  `view: { app: <app or connector id>, id: <the ui:// address> }`, and the
+  result's `_meta` as `meta`. A view route's path carries a `ui://` id
+  percent-encoded.
 - `environment.network` covers the backend, the views and the web
   surfaces; `*` alone covers every host. Every host, every `permissions`
   entry and every remote `mcp` address is a consent fact.

@@ -52,19 +52,24 @@ src/
                bash_wait, exec and exec_wait, generate, ask, memory,
                workspace_open, and the bridge (tool_search, tool_call); the
                helper tools live in session/
-  capabilities/ the catalogue of what apps offer each other: app tools, views
-               and skills, connector tools, and what Marketplace listings
-               promise; the search, and the listing a turn's prefix carries
+  capabilities/ the catalogue of what apps offer each other: app tools, the
+               tools their MCP servers serve, views and skills, connector
+               tools, and what Marketplace listings promise; the search, and
+               the listing a turn's prefix carries
   harness/     the dispatcher: the one path of every tool call, from a turn,
                a tool body, a view, a window or a backend, with the call it
                runs under, the schemas, the consent, the records and the
                results; the programs `exec` runs, each a QuickJS cell on a
                worker thread whose tool calls take that path; the commands
                `bash` runs, which run on in the background past their yield
-  connectors/  MCP connectors: an http server by address, or a JavaScript
-               entry in <data>/connectors/<id>/ run by the connector host in
-               its own environment; the pinned tools, the attachments per app,
-               the bulk card over new tools, and the OAuth relay
+  connectors/  the MCP servers: one connection each (tools with their
+               annotations and visibility, `ui://` views, resources, form
+               elicitation), an app's own `mcp` servers held while it is
+               enabled, and the connectors: an http server by address, or a
+               JavaScript entry in <data>/connectors/<id>/ run by the
+               connector host in its own environment; the pinned tools, the
+               attachments per app, the bulk card over new tools, and the
+               OAuth relay
   market/      the catalogue this machine reads (the copy and the
                refresh), installs of packages and connectors with the
                recommended ids, and the updates of what it installed
@@ -98,8 +103,9 @@ machine runs Node in it. It gives a backend's `ctx` a gated namespace
 manifest's `uses` names it, and `apps/channel.ts` refuses a call to a
 namespace `uses` does not name.
 `host/connector-host.cjs` is the same host for a
-stdio connector: it runs the connector's entry on the standard streams and
-relays them over the app channel. `host/iroh-endpoint.cjs` is the iroh
+stdio connector and for an app's bundled MCP server: it runs the entry on
+the standard streams and relays them over the app channel. A bundled
+server's home folder is its app's data folder, the one folder it writes. `host/iroh-endpoint.cjs` is the iroh
 dialer's worker. `host/program-worker.mjs` runs one program cell: QuickJS
 compiled to WebAssembly, reaching nothing but the functions it is given.
 `build.mjs` copies the four to `dist/host/`, the design system's build and

@@ -16,8 +16,9 @@ import { APP_ID_PATTERN } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { Attachments } from '../authority/tokens.ts';
 import type { AuthorityLog } from '../authority/log.ts';
-import { Refusal, scoped, type Variables } from '../authority/principals.ts';
+import { Refusal, refusing, scoped, type Variables } from '../authority/principals.ts';
 import type { Capabilities } from '../capabilities/index.ts';
+import type { McpSources } from '../connectors/sources.ts';
 import type { Dispatcher, Invocation } from '../harness/dispatch.ts';
 import type { AssetStore } from '../session/assets.ts';
 import { shortId } from '../session/store/ids.ts';
@@ -32,6 +33,8 @@ export interface ViewRoutesOptions {
   assets: AssetStore;
   capabilities: Capabilities;
   dispatcher: Dispatcher;
+  /** The MCP servers whose `ui://` views a source serves. */
+  mcp: McpSources;
 }
 
 /** Where the host writes its look into a view's document before the first
@@ -83,7 +86,7 @@ ${APPEARANCE}
 }
 
 export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variables }> {
-  const { apps, attachments, store, assets, capabilities, dispatcher } = options;
+  const { apps, attachments, store, assets, capabilities, dispatcher, mcp } = options;
   const app = new Hono<{ Variables: Variables }>();
 
   /** The view an app declares under an id, or a refusal. */
@@ -94,8 +97,19 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     return { manifest, view };
   };
 
+  /** A `ui://` view a source's MCP server serves, or a refusal. */
+  const served = async (source: string, uri: string) => {
+    const view = await refusing('unavailable', () => mcp.view(source, uri));
+    if (!view) throw new Refusal('not-found', `${source} serves no view ${uri}`);
+    return view;
+  };
+
   app.get('/views/:app/:view', scoped('surface'), async (c) => {
     const appId = c.req.param('app');
+    if (c.req.param('view').startsWith('ui://')) {
+      const view = await served(appId, c.req.param('view'));
+      return c.body(view.html, 200, { 'content-type': 'text/html;profile=mcp-app' });
+    }
     const { manifest, view } = declared(appId, c.req.param('view'));
     const entry = await fileUnder(apps.dir(appId)!, view.entry);
     if (!entry) throw new Refusal('not-found', `${appId} has no file ${view.entry}`);
@@ -122,7 +136,9 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
       throw new Refusal('invalid', 'app and view name the view');
     if (typeof body.session !== 'string' || typeof body.call !== 'string')
       throw new Refusal('invalid', 'session and call name the tool result the view renders');
-    const { view } = declared(body.app, body.view);
+    const view = body.view.startsWith('ui://')
+      ? await served(body.app, body.view).then((v) => ({ title: v.title, sizes: v.modes }))
+      : declared(body.app, body.view).view;
     const summary = store.summary(body.session);
     if (!summary) throw new Refusal('not-found', 'no such session');
     const entries = await store.entries(body.session);

@@ -16,6 +16,7 @@ import type {
   ToolDefinition,
   Usage,
 } from '@hearthscale/contract';
+import type { ElicitAnswer, ElicitForm } from '../connectors/server.ts';
 import type { Outside } from '../session/roots.ts';
 
 /** What one call runs with. */
@@ -55,6 +56,10 @@ export interface ToolRun {
   /** Asks the person a question on a card and waits for the answer: the
    *  chosen choice, their own words, or why nobody answered. */
   question(input: { question: string; choices: string[] }): Promise<QuestionAnswer>;
+  /** Shows a form an MCP server asks the person to fill on an
+   *  `elicitation` card, and answers as MCP does: the values sent, a
+   *  decline, or a cancel when nobody answered. */
+  elicit(form: ElicitForm): Promise<ElicitAnswer>;
   /** Decides what a fenced command that ended was kept from: at
    *  Supervised a `sandbox.violation` card asks, at Auto the reviewer
    *  decides, at Full access it is allowed, and the floor refuses a path
@@ -115,10 +120,17 @@ export interface CoreTool {
   body(args: Record<string, unknown>, run: ToolRun): Promise<ToolOutput>;
 }
 
-/** What a body answers: content, or content with its structured object
- *  and the provider's view that renders it where the tool declares one. */
+/** What a body answers: content, or content with its structured object,
+ *  the values for the view that never reach a model, and the provider's
+ *  view that renders it where the tool declares one. */
 type ToolOutput =
-  Content[] | { content: Content[]; structured?: Structured; view?: { app: string; id: string } };
+  | Content[]
+  | {
+      content: Content[];
+      structured?: Structured;
+      meta?: Record<string, unknown>;
+      view?: { app: string; id: string };
+    };
 
 /** The bytes a text answer may carry: a tenth of the window, four
  *  characters to a token. */

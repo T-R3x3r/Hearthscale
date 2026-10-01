@@ -599,9 +599,11 @@ export type ConnectorLogin =
  *  another app offers, a connector's tool, a view or a skills folder,
  *  or a tool a Marketplace listing promises. */
 export interface CapabilityEntry {
-  /** `app:<id>/<name>` or `connector:<id>/<tool>`. */
+  /** `app:<id>/<name>`, also for a tool one of the app's MCP servers
+   *  serves, or `connector:<id>/<tool>`. */
   id: string;
-  /** The name the model uses: `<source>_<name>`. */
+  /** The name the model uses: `<source>_<name>`, with an MCP tool name
+   *  made one a model API takes. */
   name: string;
   kind: 'tool' | 'view' | 'skills';
   source: string;
@@ -622,6 +624,10 @@ export interface CapabilityEntry {
   /** Whether the calling app may call it: always for an app's tool, the
    *  person's attachment for a connector's. */
   attached: boolean;
+  /** Who may call an MCP tool, as its server's `_meta.ui.visibility`
+   *  names them: `model`, an agent; `app`, the source's own screens. Absent,
+   *  both. The catalogue an agent reads holds only tools with `model`. */
+  visibility?: ('model' | 'app')[];
 }
 
 // ---------- Projects, memory, skills, readers ----------
