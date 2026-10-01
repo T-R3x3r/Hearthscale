@@ -226,9 +226,6 @@
       #a97431 72%,
       #91601f 100%
     );
-    /* The accent run around a ring, for the gold mark of an update that
-       waits for a restart. */
-    --accent-conic: conic-gradient(from 30deg, #cf6404, #ef8409, #ffab38, #ffd77e, #fff3c4);
     --accent-ink: #241505;
     --accent-glow: 0 12px 32px rgba(240, 138, 18, 0.3);
     --accent-shadow:
@@ -720,7 +717,7 @@
   .hs-utilbtn[data-pressed='true'] {
     cursor: default;
   }
-  .hs-utilbtn[data-pressed='true'] :is(svg, .hs-mask, .hs-gold-glyph) {
+  .hs-utilbtn[data-pressed='true'] :is(svg, .hs-mask) {
     opacity: 0.55;
   }
   /* A hover lifts the control, a press moves and fades the mark inside it
@@ -739,7 +736,7 @@
     transform: var(--hov-lift);
   }
   .hs-shell .hs-glassbtn:active :is(svg, .hs-mask),
-  .hs-shell .hs-utilbtn:active :is(svg, .hs-mask, .hs-gold-glyph),
+  .hs-shell .hs-utilbtn:active :is(svg, .hs-mask),
   .hs-shell .hs-hovbox:active :is(svg, .hs-mask),
   .hs-shell .hs-hovbox-ink:active :is(svg, .hs-mask),
   .hs-shell .hs-hovmut:active :is(svg, .hs-mask),

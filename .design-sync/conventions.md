@@ -332,7 +332,7 @@ Two places do not read a token, and neither is an oversight:
   paths, hashes, keys; inline that is `<Mono>`. No `text-transform:
 uppercase` and no letter-spacing on labels; headers are in sentence case.
 - **Say what is wrong and offer one remedy.** Blocked states are a `<Notice>`
-  holding a sentence and one `<GoldActionButton>`. No toasts, no banners, no
+  holding a sentence and one `hs-link` button. No toasts, no banners, no
   modal errors. A destructive or irreversible action asks through
   `<ShellConfirm>`; a small text entry opens in `<ShellTextSheet>`; a list to
   pick from opens in `<SelectionDialog>`.

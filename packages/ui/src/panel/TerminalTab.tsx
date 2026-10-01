@@ -6,7 +6,7 @@
  * does not. The stream opens with the scrollback and continues live.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Notice, GoldActionButton } from '../Notice.js';
+import { Notice } from '../Notice.js';
 import { TerminalGlyph } from '../shell-icons.js';
 import { MDivider, MItem } from '../ShellMenu.js';
 import { Terminal, type TerminalHandle } from '../Terminal.js';
@@ -230,7 +230,9 @@ export function TerminalTab({
           <div className="hs-terminal-paste">
             <Notice>
               {exitedTerminal(exit.code)}
-              <GoldActionButton onClick={() => void restart()}>Restart</GoldActionButton>
+              <button type="button" className="hs-link" onClick={() => void restart()}>
+                Restart
+              </button>
             </Notice>
           </div>
         </div>

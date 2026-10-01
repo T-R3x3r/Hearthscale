@@ -65,7 +65,7 @@ const RUNTIME = /^--(gs|chat-size|hue|compose-height|sidebar-hold-(top|bottom)|b
  *  token that holds one. A gradient carries geometry, so it belongs to the
  *  theme, except the accent ramps, which a colourway recolours whole. */
 function colour(name, value) {
-  if (/^(--accent-grad|--accent-grad-off|--accent-conic)$/.test(name)) return true;
+  if (/^(--accent-grad|--accent-grad-off)$/.test(name)) return true;
   if (/^(#[0-9a-f]{3,8}|rgba?\(|hsla?\(|oklch\(|color-mix\()/i.test(value))
     return !/var\(--gs\)/.test(value);
   if (/^\d+ \d+ \d+$/.test(value)) return true;
