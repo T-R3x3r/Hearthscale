@@ -6,7 +6,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -18,8 +18,9 @@ const hearthpBundle = join(repo, 'apps', 'hearthp', 'dist', 'hearthp.mjs');
  *  `HEARTHSCALE_HEARTHP` names, such as the Rust build of `apps/platform`,
  *  or else the bundle on this Node. A missing build is refused. */
 export function hearthpLaunch(args: string[]): { command: string; args: string[] } {
-  const program = process.env.HEARTHSCALE_HEARTHP;
-  if (program) {
+  const named = process.env.HEARTHSCALE_HEARTHP;
+  if (named) {
+    const program = resolve(named);
     assertBuilt(program, 'cargo build --release in apps/platform');
     return { command: program, args };
   }
