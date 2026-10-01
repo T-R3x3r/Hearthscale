@@ -13,7 +13,8 @@ use authority::grants::GrantStore;
 use authority::log::AuthorityLog;
 use authority::paths::resolve;
 use contract::app::{
-    AppRecord, AppState, Enforcement, EnvironmentKind, MANIFEST_API, Manifest, Uses,
+    AgentDefinition, AppRecord, AppState, Enforcement, EnvironmentKind, MANIFEST_API, Manifest,
+    Uses,
 };
 use contract::authority::{AuthorityAct, Grant, Right};
 use contract::principal::PrincipalRef;
@@ -34,9 +35,9 @@ use crate::package::{
 
 /// Where a dev-link's folder is, and how many changes it went through.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct DevLink {
-    pub path: String,
-    pub changes: u64,
+struct DevLink {
+    path: String,
+    changes: u64,
 }
 
 /// One app's line of `<data>/apps.json`: its consent state, its dev-link,
@@ -84,6 +85,13 @@ impl Change {
 
 /// A step that runs after an app is enabled, given its id.
 pub type OnEnabled = dyn Fn(&str) -> Result<(), String> + Send + Sync;
+
+/// The agent a session runs under, with the definition it pins.
+pub struct PinnedAgent {
+    pub agent: AgentDefinition,
+    pub version: String,
+    pub revision: String,
+}
 
 pub struct CatalogueOptions {
     pub apps_dir: PathBuf,
@@ -273,6 +281,61 @@ impl Catalogue {
             ));
         }
         None
+    }
+
+    /// Why an app may not run, in words: it is not enabled, waits for a
+    /// review, is unusable, or this machine cannot run it.
+    fn runnable(&self, inner: &Inner, id: &str) -> Option<String> {
+        let Some(held) = inner.held.get(id) else {
+            return Some(format!("no app \"{id}\""));
+        };
+        let record = self.record_in(inner, id)?;
+        let name = &held.manifest.name;
+        let words = match record.state {
+            AppState::Enabled => None,
+            AppState::Found => Some("not enabled yet"),
+            AppState::NeedsReview => Some("waiting for a review of its new permissions"),
+            AppState::Disabled => Some("switched off"),
+            AppState::Quarantined => Some("quarantined after crashing"),
+            AppState::Error => Some("not usable"),
+        };
+        if let Some(words) = words {
+            return Some(format!("{name} is {words}"));
+        }
+        if !record.available {
+            let reason = record.reason.unwrap_or_default();
+            return Some(format!("{name} is unavailable: {reason}"));
+        }
+        None
+    }
+
+    /// The agent block a session runs under, the default `agent` or the
+    /// one `agents` names, with the version and revision it pins; the
+    /// reason in words when the app runs none.
+    pub fn agent_of(&self, id: &str, name: &str) -> Result<PinnedAgent, String> {
+        let inner = self.inner();
+        if let Some(refused) = self.runnable(&inner, id) {
+            return Err(refused);
+        }
+        let held = &inner.held[id];
+        let manifest = &held.manifest;
+        let agent = if name == "agent" {
+            manifest.agent.as_ref()
+        } else {
+            manifest.agents.as_ref().and_then(|agents| agents.get(name))
+        };
+        match agent {
+            Some(agent) => Ok(PinnedAgent {
+                agent: agent.clone(),
+                version: manifest.version.clone(),
+                revision: revision_of(held),
+            }),
+            None if name == "agent" => Err(format!("{} declares no agent", manifest.name)),
+            None => Err(format!(
+                "{} declares no agent named \"{name}\"",
+                manifest.name
+            )),
+        }
     }
 
     /// Why a folder cannot be dev-linked, or none when it can; checked

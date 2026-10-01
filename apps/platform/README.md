@@ -7,8 +7,9 @@ same session API for the parts it holds.
 ```
 contract/    the wire types (serde + schemars): the session log's Entry
              union, the authority log, grants, levels, the attachment,
-             /hello, the discovery file, the error shape, assets; `emit`
-             writes their JSON Schema documents
+             /hello, the discovery file, the error shape, assets, the app
+             manifest and its record; `emit` writes their JSON Schema
+             documents
 ports/       the traits the crates reach the daemon through: the local log
 store/       the JSONL session store and its SQLite index, the global
              sequence, the content-addressed assets, the data-root lock,
@@ -16,9 +17,16 @@ store/       the JSONL session store and its SQLite index, the global
 authority/   the authority log, attachments and their tokens, grants,
              levels, principals and refusals, path containment, the OS
              keychain
+consent/     the cards that ask the person outside a conversation, and
+             the routes that list and answer them
+apps/        the manifest read and checked against the generated schema
+             and the checks that are code, the consent facts, the
+             catalogue of installed folders and dev-links, and the routes
+             under /apps that read it and link a folder
 hearthp/     the binary: `serve` boots the data root and answers /hello,
              the attachments, the authority log, the grants, the event
-             stream and /shutdown
+             stream, the apps, the asks and /shutdown; `--dev` admits
+             dev-links
 scripts/     the contract pipeline's Node half (its own npm package)
 ```
 
@@ -57,3 +65,12 @@ HEARTHSCALE_HEARTHP=../apps/platform/target/release/hearthp.exe node --experimen
   `structured` keep their key order through a read and a write.
 - A replayed entry is sent as its file holds it, never parsed and written
   again.
+- A manifest is read as `JSON.parse` reads it before it is checked:
+  integer-like keys first, whole numbers without a fraction. A refusal
+  words each problem as the TypeScript parser does and in its order, so a
+  change to a manifest type is checked against `packages/contract` words
+  too, not only against the types `npm run contract` compares.
+- The consent facts are compared byte for byte by the installer: they sort
+  by UTF-16 code units, as JavaScript's default sort does.
+- A route of a crate has no fallback of its own: the daemon's not-found
+  answers for every path and method the crates do not hold.
