@@ -5,6 +5,7 @@
 pub mod asset;
 pub mod authority;
 pub mod manifest;
+pub mod models;
 pub mod principal;
 pub mod schema;
 pub mod session;

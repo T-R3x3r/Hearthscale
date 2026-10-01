@@ -12,6 +12,7 @@ use serde_json::Value;
 
 use crate::asset::Asset;
 use crate::authority::AuthorityEntry;
+use crate::models::{CompletionDelta, Job, ModelEvent, ModelsAnswer};
 use crate::session::{Entry, SessionCell, SessionProcess, SessionStatus};
 use crate::surface::{DiscoveryFile, ErrorBody, Hello, SurfaceAttachment};
 
@@ -206,5 +207,9 @@ pub fn documents() -> Vec<(&'static str, Schema)> {
         ("session-cell", written::<SessionCell>()),
         ("session-process", written::<SessionProcess>()),
         ("session-status", written::<SessionStatus>()),
+        ("models-answer", written::<ModelsAnswer>()),
+        ("job", written::<Job>()),
+        ("completion-delta", written::<CompletionDelta>()),
+        ("model-event", written::<ModelEvent>()),
     ]
 }
