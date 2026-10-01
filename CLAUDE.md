@@ -193,7 +193,9 @@ them, and do not extend what they replace.
     glass frame and its background colours, the fonts, the logo and the
     brand identity, the icons, the themes and colourways, and every
     component of `packages/ui`. Only the layout of the parts changes, and
-    nothing that works is rewritten.
+    nothing that works is rewritten. The code as it stands is the reference
+    for how anything looks and behaves; a sketch of the new layout says only
+    where parts go, and where the two differ the code is right.
 14. **No subtexts in new UI.** New UI has no subtexts, eyebrow texts or
     explanatory sentences under an action, a heading or a menu row: a label
     names the action, and a reason, where one is needed, goes in a tooltip.
