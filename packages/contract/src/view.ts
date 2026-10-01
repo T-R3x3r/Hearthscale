@@ -30,7 +30,7 @@
  * block reaches a model without a chip, whatever its
  * `annotations.audience` says.
  */
-import type { Placement, SettingValues, Uses } from './manifest.ts';
+import type { Placement, SettingValues, Uses, ViewPermission } from './manifest.ts';
 import type {
   CompletionDelta,
   CompletionRequest,
@@ -62,6 +62,27 @@ export const MCP_DISPLAY_MODES: Record<DisplayMode, 'inline' | 'fullscreen'> = {
   inline: 'inline',
   tab: 'fullscreen',
 };
+
+/** The address a view reads an asset of its conversation by, with
+ *  `resources/read`: this prefix and the asset's id. */
+export const VIEW_ASSET_SCHEME = 'hearthscale-asset://';
+
+// ---------- Network and device capabilities ----------
+
+/** What a view may reach beyond the daemon it loads from, as the content
+ *  security policy source expressions of its app's `environment.network`,
+ *  and the device capabilities its app declares. `GET
+ *  /views/policy/:app/:view` answers it, and the host puts it in the
+ *  view's `sandbox` capabilities. */
+export interface ViewPolicy {
+  /** `connect-src`: fetch, XHR and WebSocket. */
+  connectDomains: string[];
+  /** Scripts, styles, pictures, fonts and media. */
+  resourceDomains: string[];
+  /** `frame-src`: the documents the view may frame. */
+  frameDomains: string[];
+  permissions: ViewPermission[];
+}
 
 // ---------- Capabilities and host context ----------
 
@@ -135,6 +156,23 @@ export interface ContentBlockMeta {
  *  `ui/update-model-context`. Each update replaces the view's last. */
 export interface ModelContextAnswer {
   updateId: string;
+}
+
+/** One chip a window holds: one block of a view's last
+ *  `ui/update-model-context`, or its structured content, which rides the
+ *  window's next message as a `ContextPart` unless the person removes it
+ *  with `DELETE /views/context/:id`. `GET /views/context` answers the
+ *  window's chips, oldest first. */
+export interface ContextChip {
+  id: string;
+  /** The app whose view pushed it, and that view's instance. */
+  app: string;
+  instance: string;
+  /** The label: the block's `openai/title`, else none. */
+  title?: string;
+  /** The MCP content block as the view sent it, or the update's
+   *  structured content. */
+  block: { type: string; [key: string]: unknown };
 }
 
 /** `_meta['openai/message']` on a `ui/message` request. */

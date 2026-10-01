@@ -17,11 +17,9 @@ import type {
   VcsRefs,
   VcsRepo,
 } from '@hearthscale/contract';
-import type { ViewTarget } from '../view/ViewFrame.js';
 
-/** The four core panels, an app's own panel drawn in its realm, and a
- *  view a tool result renders through, placed in the sidebar. */
-export type PanelKind = 'browser' | 'files' | 'diff' | 'terminal' | 'app' | 'view';
+/** The four core panels, and an app's own panel drawn in its realm. */
+export type PanelKind = 'browser' | 'files' | 'diff' | 'terminal' | 'app';
 
 /** The panels the platform draws itself, which an app declares to have. */
 export type CorePanel = 'browser' | 'files' | 'diff' | 'terminal';
@@ -107,8 +105,6 @@ export interface PanelTab {
   /** The app and panel an app tab draws, with the instance key of a
    *  many-instance panel. */
   app?: { app: string; panel: string; key?: string };
-  /** The tool result a view tab renders. */
-  view?: ViewTarget;
 }
 
 export interface PanelState {
@@ -233,6 +229,4 @@ export interface PanelSource {
    *  the panel keeps one per app in one place and hands it the panel and
    *  key of the tab to draw, and whether that tab is on screen. */
   renderApp(target: NonNullable<PanelTab['app']>, shown: boolean): ReactNode;
-  /** Draws a view tab: the host frames the view in the panel. */
-  renderView(tab: PanelTab): ReactNode;
 }

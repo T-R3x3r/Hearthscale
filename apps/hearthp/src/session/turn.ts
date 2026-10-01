@@ -1857,10 +1857,15 @@ function prefixTokens(held: HeldPrefix): number {
   );
 }
 
-/** The pictures a person's message or a tool's result carries. */
+/** The pictures a person's message, the context a view attached to it, or
+ *  a tool's result carries. */
 function picturesOf(entry: Entry): { asset: string; mediaType: string; name: string }[] {
   const parts =
-    entry.type === 'user.message' ? entry.parts : entry.type === 'tool.result' ? entry.content : [];
+    entry.type === 'user.message'
+      ? entry.parts.map((p) => (p.kind === 'context' ? p.content : p))
+      : entry.type === 'tool.result'
+        ? entry.content
+        : [];
   return parts.flatMap((p) =>
     p.kind === 'asset' && isImage(p.mediaType)
       ? [{ asset: p.asset, mediaType: p.mediaType, name: p.name ?? p.asset }]

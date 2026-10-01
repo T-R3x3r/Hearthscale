@@ -17,7 +17,6 @@ import {
   survives,
   Tip,
   UiIcon,
-  ViewSheet,
 } from '@hearthscale/ui';
 import { AppMark } from './AppMark.tsx';
 import { useShell } from './context.ts';
@@ -53,7 +52,7 @@ export function InnerWindow() {
     setSettingsPage,
     setSettingsQuery,
   } = shell.modes;
-  const { pageHost, browserPages, patchPage, sheetView, views, closeSheet } = shell.panels;
+  const { pageHost, browserPages, patchPage } = shell.panels;
   const { floatingAsks, askPanel } = shell.asks;
   const { sidebarToggle } = shell.keys;
   const { openPrompt } = shell.commands;
@@ -84,14 +83,6 @@ export function InnerWindow() {
         )}
         {floatingAsks.length > 0 && (
           <div className="hs-ask-float">{askPanel(floatingAsks, 'floating')}</div>
-        )}
-        {sheetView && (
-          <ViewSheet
-            target={sheetView.target}
-            source={views}
-            title={sheetView.title}
-            onClose={closeSheet}
-          />
         )}
         {docs ? (
           <DocsView
@@ -179,7 +170,7 @@ function AppView() {
   const { keyChip, sidebarToggle } = keys;
   const { setAppLevel, shownRefused, waiting, pickerKinds, pickModel } = composer;
   const { realmHost, keptRealms, ownApps } = realms;
-  const { guestAppearance, chatLive, openViewStable, panelSource, hasPanel, togglePanel } = panels;
+  const { guestAppearance, chatLive, panelSource, hasPanel, togglePanel } = panels;
   const { source, greeting } = chat;
   const { setAnchored, dockedAsks, anchoredAsks, askPanel, wordsFor, chatWords, chatDock } = asks;
   const { openMenu } = menus;
@@ -307,7 +298,6 @@ function AppView() {
                     shown={onScreen}
                     appearance={guestAppearance}
                     onSession={(session) => realmSession(id, session)}
-                    onOpenView={openViewStable}
                     onOpenLink={(url) => chatLive.current.openLink(url)}
                     {...realmHost(id)}
                     dock={

@@ -3,17 +3,16 @@
  * page in a `<webview>` guest over a realm, under the Chromium sandbox:
  * the view it was bound to, the platform's view routes on the window's
  * attachment through the main process, and the shell that draws the
- * guest, which sends the appearance and hears the height the view takes,
- * the text it drafts and the placements it asks for.
+ * guest, which sends the appearance and what the view's chips hold, and
+ * hears the height the view takes and the text it drafts.
  */
 import { contextBridge, ipcRenderer } from 'electron';
-import type { Content, RealmAppearance } from '@hearthscale/contract';
-import type { ViewMode, ViewTarget } from '@hearthscale/ui';
+import type { Content, ModelContextState, RealmAppearance } from '@hearthscale/contract';
+import type { ViewDownload, ViewInstance, ViewMessage, ViewTarget } from '@hearthscale/ui';
 import { wearAppearance } from './appearance.ts';
 
 interface Setup {
   target: ViewTarget;
-  mode: ViewMode;
   origin: string;
   proxyUrl: string;
 }
@@ -38,7 +37,7 @@ contextBridge.exposeInMainWorld('hearthscale', {
   },
   resource: (app: string, view: string): Promise<string> =>
     ipcRenderer.invoke('hs:view:resource', app, view),
-  instance: (target: ViewTarget): Promise<{ instance: string; sizes: ViewMode[]; title: string }> =>
+  instance: (target: ViewTarget): Promise<ViewInstance> =>
     ipcRenderer.invoke('hs:view:instance', target),
   call: (
     instance: string,
@@ -47,11 +46,25 @@ contextBridge.exposeInMainWorld('hearthscale', {
     activation: { label?: string } | null,
   ): Promise<{ content: Content[]; isError: boolean }> =>
     ipcRenderer.invoke('hs:view:call', instance, name, input, activation),
-  asset: (instance: string, id: string): Promise<{ mediaType: string; blob: string }> =>
-    ipcRenderer.invoke('hs:view:asset', instance, id),
+  read: (instance: string, uri: string): Promise<unknown> =>
+    ipcRenderer.invoke('hs:view:read', instance, uri),
+  context: (instance: string, update: unknown): Promise<unknown> =>
+    ipcRenderer.invoke('hs:view:context', instance, update),
+  onContext: (instance: string, fn: (state: ModelContextState) => void): (() => void) => {
+    const listener = (_event: unknown, from: unknown, state: ModelContextState) => {
+      if (from === instance) fn(state);
+    };
+    ipcRenderer.on('hs:view:context', listener);
+    return () => {
+      ipcRenderer.off('hs:view:context', listener);
+    };
+  },
+  message: (instance: string, message: ViewMessage): Promise<unknown> =>
+    ipcRenderer.invoke('hs:view:message', instance, message),
+  draft: (text: string): void => ipcRenderer.sendToHost('hs:view:message', text),
+  show: (session: string): Promise<void> => ipcRenderer.invoke('hs:view:show', session),
+  download: (file: ViewDownload): Promise<boolean> => ipcRenderer.invoke('hs:view:download', file),
   openLink: (url: string): Promise<void> => ipcRenderer.invoke('hs:view:open-link', url),
-  message: (text: string): void => ipcRenderer.sendToHost('hs:view:message', text),
-  open: (mode: ViewMode): void => ipcRenderer.sendToHost('hs:view:open', mode),
   size: (height: number): void => ipcRenderer.sendToHost('hs:view:size', height),
 });
 

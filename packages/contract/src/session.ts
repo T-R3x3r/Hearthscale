@@ -1143,12 +1143,15 @@ export type UserPart =
    *  the path inside it; a one-file root names the file by its base name. */
   | { kind: 'file'; root: string; path: string }
   /** A skill the person named for the turn. */
-  | { kind: 'skill'; name: string };
+  | { kind: 'skill'; name: string }
+  | ContextPart;
 
 /** A part a message carries for one context chip the person kept: one
  *  block a view of `app` pushed with `ui/update-model-context`, labelled
  *  by its `openai/title`. The model reads it fenced as text from that
- *  app. */
+ *  app, and a picture as a picture. The daemon adds these parts to the
+ *  message a window sends, from the chips that window holds; a posted
+ *  message never carries one. */
 export interface ContextPart {
   kind: 'context';
   app: string;

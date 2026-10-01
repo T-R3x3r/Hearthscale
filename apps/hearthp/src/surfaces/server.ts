@@ -52,7 +52,7 @@ import type { EnvironmentProvider } from '../env/provider.ts';
 import { accountRoutes } from './account.ts';
 import { appRoutes, tokenRoutes } from './apps.ts';
 import { realmRoutes } from './realm.ts';
-import { viewRoutes } from './views.ts';
+import { viewRoutes, type ViewContexts } from './views.ts';
 import { assetRoutes } from './assets.ts';
 import { authorityRoutes } from './authority.ts';
 import { fileRoutes } from './files.ts';
@@ -125,6 +125,7 @@ export interface ServerOptions {
   market: Market;
   surface: Surface;
   workspaces: Workspaces;
+  contexts: ViewContexts;
   /** The MCP Apps SDK's browser build, for the view documents. */
   sdkPath: string;
   /** `<data>/skills`, the person's own skills. */
@@ -294,7 +295,11 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     const token = bearerOf(c)!;
     const live = () => attachments.resolve(token) !== null;
     const visible = (event: PlatformEvent): boolean => {
-      if (event.type === 'surface.command' || event.type === 'workspace.open') {
+      if (
+        event.type === 'surface.command' ||
+        event.type === 'workspace.open' ||
+        event.type === 'view.context'
+      ) {
         return realmApp === null && event.to === attachment.id;
       }
       if (realmApp === null) return true;
@@ -447,6 +452,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       programs: options.programs,
       processes: options.processes,
       fence: options.fence,
+      contexts: options.contexts,
     }),
   );
   app.route(
@@ -508,6 +514,10 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       assets: options.assets,
       capabilities: options.capabilities,
       dispatcher: options.dispatcher,
+      contexts: options.contexts,
+      turns: options.turns,
+      bus,
+      surface: options.surface,
     }),
   );
   app.route('/assets', assetRoutes({ assets: options.assets, store, turns: options.turns }));

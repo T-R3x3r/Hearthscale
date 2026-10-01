@@ -315,8 +315,6 @@ export function Panel({
       <TerminalGlyph size={13} />
     ) : tab.kind === 'app' && tab.app ? (
       source.panelMark({ app: tab.app.app, id: tab.app.panel }, 13)
-    ) : tab.kind === 'view' && tab.view ? (
-      source.appMark(tab.view.app, 13)
     ) : (
       <FilesTabIcon tab={tab} source={source} />
     );
@@ -487,8 +485,6 @@ export function Panel({
                       onQuote={onQuote}
                       onPatch={(patch) => patchTab(tab.id, patch)}
                     />
-                  ) : tab.kind === 'view' ? (
-                    <div className="hs-rview hs-panel-app">{source.renderView(tab)}</div>
                   ) : (
                     <div className="hs-rview hs-panel-unavailable">
                       This panel is no longer placed here.

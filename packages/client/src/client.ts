@@ -52,6 +52,7 @@ import type {
   ProviderSummary,
   ProjectRecord,
   MemoryState,
+  ModelContextState,
   ReaderClaim,
   SkillDetail,
   SkillIndex,
@@ -66,6 +67,7 @@ import type {
   TerminalFrame,
   TerminalSnapshot,
   UserPart,
+  ViewPolicy,
   ViewSize,
   VcsDiff,
   VcsDiffQuery,
@@ -384,7 +386,9 @@ export interface Client {
       view: string;
       session: string;
       call: string;
-    }): Promise<{ instance: string; sizes: ViewSize[]; title: string }>;
+    }): Promise<{ instance: string; sizes: ViewSize[]; title: string; policy: ViewPolicy }>;
+    /** What a view may reach, for the host that frames it. */
+    policy(app: string, view: string): Promise<ViewPolicy>;
     /** One of the view's app's offered tools, for a hosted instance;
      *  `activation` is set when a click inside the view started it, with
      *  the label of the control the view reported. */
@@ -394,9 +398,30 @@ export interface Client {
       input: Record<string, unknown>,
       activation: { label?: string } | null,
     ): Promise<{ content: Content[]; structured?: Structured; isError: boolean }>;
-    /** An asset the owning session references, for a hosted instance:
-     *  its media type and its bytes in base64. */
-    asset(instance: string, id: string): Promise<{ mediaType: string; blob: string }>;
+    /** A resource a hosted view reads: an asset the owning session
+     *  references, by `VIEW_ASSET_SCHEME`. */
+    read(
+      instance: string,
+      uri: string,
+    ): Promise<{ contents: { uri: string; mimeType: string; blob: string }[] }>;
+    /** A hosted view's `ui/update-model-context`: its blocks become chips
+     *  of this window, in place of the ones it pushed before. */
+    context(
+      instance: string,
+      update: { content: object[]; structuredContent?: Record<string, unknown> },
+    ): Promise<{ updateId: string; state: ModelContextState }>;
+    /** A hosted view's `ui/message`: sent, the conversation it went to;
+     *  not sent, the text for the composer. */
+    message(
+      instance: string,
+      message: {
+        content: object[];
+        target?: 'active' | 'new';
+        send?: boolean;
+        /** Whether a click inside the view started it. */
+        activation: boolean;
+      },
+    ): Promise<{ session: string } | { draft: string }>;
   };
   /**
    * The event stream from `after`, following the daemon across drops. A
@@ -748,9 +773,13 @@ export function connect(
         return answer.text;
       },
       instance: (body) => call('POST', '/views/instances', body),
+      policy: (app, view) =>
+        call('GET', `/views/policy/${encodeURIComponent(app)}/${encodeURIComponent(view)}`),
       call: (instance, name, input, activation) =>
         call('POST', '/views/calls', { instance, name, input, activation }),
-      asset: (instance, id) => call('GET', `/views/assets/${instance}/${encodeURIComponent(id)}`),
+      read: (instance, uri) => call('POST', '/views/resources/read', { instance, uri }),
+      context: (instance, update) => call('POST', '/views/context', { instance, ...update }),
+      message: (instance, message) => call('POST', '/views/messages', { instance, ...message }),
     },
     tokens: {
       realm: async (app) => (await call<{ token: string }>('POST', '/tokens', { app })).token,

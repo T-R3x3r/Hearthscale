@@ -44,6 +44,7 @@ import { Readers } from '../readers/readers.ts';
 import { ConnectorSupervisor } from '../connectors/connectors.ts';
 import { Capabilities } from '../capabilities/index.ts';
 import { Surface } from '../surface/surface.ts';
+import { ViewContexts } from '../surfaces/views.ts';
 import { Workspaces } from '../surfaces/workspace.ts';
 import { Market } from '../market/market.ts';
 import { Dispatcher } from '../harness/dispatch.ts';
@@ -159,6 +160,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
         terminals.closeFor(attachment.id);
         surface.ended(attachment.id);
         workspaces.ended(attachment.id);
+        contexts.ended(attachment.id);
         void authority.append(
           { kind: 'core' },
           { type: 'surface.detached', id: attachment.id, reason },
@@ -414,6 +416,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       attachments,
       emit: (event) => bus.emit(event),
     });
+    const contexts = new ViewContexts({ attachments, assets, emit: (event) => bus.emit(event) });
     const turns: TurnRunner = new TurnRunner({
       store,
       models,
@@ -578,6 +581,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       market,
       surface,
       workspaces,
+      contexts,
       denyRead,
       shutdown: () => void close().then(() => process.exit(0)),
     });

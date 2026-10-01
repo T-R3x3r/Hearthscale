@@ -51,10 +51,10 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-level`, `hs-level-control`, `hs-level-chevron`                                         | the permission level control; `data-level` names the level in force, `data-open` marks its open menu        |
 | `hs-app-bypass`                                                                            | the warning mark on the sidebar row of an app at Bypass all permissions                                     |
 | `hs-chat-body`                                                                             | the transcript's box under whatever sits above it                                                           |
-| `hs-view-frame`, `hs-view-iframe`, `hs-view-failure`                                       | a hosted view in a view row or in a panel; its sandboxed frame                                              |
+| `hs-view-frame`, `hs-view-iframe`, `hs-view-failure`                                       | a hosted view in a view row; its sandboxed frame; `data-mode` is `fullscreen` while it covers the window    |
 | `hs-view-slot`                                                                             | the box a realm's chat keeps for a view the shell draws over it                                             |
-| `hs-view-sheet`, `hs-view-sheet-bar`                                                       | a view over the inner window, and the bar naming it                                                         |
-| `hs-view-sheet-title`, `hs-view-sheet-body`                                                | the full-screen view's title and the box its frame fills                                                    |
+| `hs-view-sheet`, `hs-view-sheet-bar`                                                       | the plate a view’s frame sits on, which covers the inner window on the view’s ask, and the bar naming it    |
+| `hs-view-sheet-title`                                                                      | the covering view’s title                                                                                   |
 | `hs-ask-float`                                                                             | a request floating over the inner window, over the soft scrim                                               |
 | `hs-realm-dock`, `hs-realm-mark`                                                           | where a request docks on an app page's composer; the page's level mark, under the level menu                |
 | `hs-realm-chat`                                                                            | the element an app's page mounted the standard chat into                                                    |

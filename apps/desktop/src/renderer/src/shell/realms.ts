@@ -25,7 +25,7 @@ export function useRealms({
   sessions: SessionsState;
   composer: ComposerState;
 }) {
-  const { apps, levels } = platform;
+  const { apps, levels, subscribeTurn } = platform;
   const { selAppId, showOwn } = sessions;
   const { shownRefused, setAppLevel } = composer;
   // A realm guest keeps its chat's records in this window and shows its
@@ -45,6 +45,7 @@ export function useRealms({
         ...(shownRefused?.app === app && { refused: shownRefused.words }),
       },
       onLevel: (next: Exclude<PermissionLevel, 'bypass'>) => setAppLevel(app, next),
+      subscribe: subscribeTurn,
     };
   };
 

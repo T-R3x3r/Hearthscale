@@ -1,27 +1,44 @@
 /**
- * Views: the `ui://` resources an app declares, the instances a window
- * hosts, and the calls a hosted view makes. A resource is the view's
- * packaged entry wrapped in a document that reaches the design system
- * and the MCP Apps SDK from this daemon and nothing else. An instance is
- * one view a window hosts for one tool result of one session; the view
- * calls its app's offered tools through it, with the host app as the
- * caller and itself on the chain, and reads the assets the session
+ * Views: the `ui://` resources an app declares, what a view may reach,
+ * the instances a window hosts, the calls a hosted view makes, and the
+ * context it pushes. A resource is the view's packaged entry wrapped in a
+ * document that loads the design system and the MCP Apps SDK from this
+ * daemon; the host frames it under the policy `viewPolicy` answers. An
+ * instance is one view a window hosts for one tool result of one session;
+ * the view calls its app's offered tools through it, with the host app as
+ * the caller and itself on the chain, and reads the assets the session
  * references. The instance id stays with the window that minted it: a
  * view never holds a token. A view's call runs under the result the view
- * renders, in that result's session.
+ * renders, in that result's session. Each block a view pushes is a chip
+ * of the window that hosts it, until the person removes it or it rides
+ * the window's next message.
  */
 import { readFile } from 'node:fs/promises';
 import { Hono } from 'hono';
-import { APP_ID_PATTERN } from '@hearthscale/contract';
+import {
+  APP_ID_PATTERN,
+  type Content,
+  type ContextChip,
+  type ContextPart,
+  type Manifest,
+  type ModelContextState,
+  type PlatformEvent,
+  type UserPart,
+  type ViewPolicy,
+  VIEW_ASSET_SCHEME,
+} from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
-import type { Attachments } from '../authority/tokens.ts';
+import type { Attachments, ViewInstance } from '../authority/tokens.ts';
 import type { AuthorityLog } from '../authority/log.ts';
 import { Refusal, scoped, type Variables } from '../authority/principals.ts';
 import type { Capabilities } from '../capabilities/index.ts';
 import type { Dispatcher, Invocation } from '../harness/dispatch.ts';
 import type { AssetStore } from '../session/assets.ts';
+import type { EventBus } from '../session/bus.ts';
 import { shortId } from '../session/store/ids.ts';
 import type { SessionStore } from '../session/store/store.ts';
+import type { TurnRunner } from '../session/turn.ts';
+import type { Surface } from '../surface/surface.ts';
 import { fileUnder } from './realm.ts';
 
 export interface ViewRoutesOptions {
@@ -32,6 +49,239 @@ export interface ViewRoutesOptions {
   assets: AssetStore;
   capabilities: Capabilities;
   dispatcher: Dispatcher;
+  contexts: ViewContexts;
+  turns: TurnRunner;
+  bus: EventBus;
+  surface: Surface;
+}
+
+/** The most one update of a view's context may carry, in characters of
+ *  its JSON. */
+const CONTEXT_CHARS = 8 * 1024 * 1024;
+
+/** The longest chip label kept. */
+const TITLE_CHARS = 200;
+
+type Block = ContextChip['block'];
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** A content block of an update, checked: text, a picture or a sound in
+ *  base64, a resource link, or an embedded resource of text or base64. */
+function checkedBlock(value: unknown, at: number): Block {
+  const fault = (what: string) => new Refusal('invalid', `content block ${at + 1} ${what}`);
+  if (!isObject(value) || typeof value.type !== 'string') throw fault('has no type');
+  switch (value.type) {
+    case 'text':
+      if (typeof value.text !== 'string') throw fault('has no text');
+      break;
+    case 'image':
+    case 'audio':
+      if (typeof value.data !== 'string' || typeof value.mimeType !== 'string')
+        throw fault('needs data and mimeType');
+      break;
+    case 'resource_link':
+      if (typeof value.uri !== 'string') throw fault('has no uri');
+      break;
+    case 'resource': {
+      const resource = value.resource;
+      if (
+        !isObject(resource) ||
+        typeof resource.uri !== 'string' ||
+        (typeof resource.text !== 'string' && typeof resource.blob !== 'string')
+      ) {
+        throw fault('needs a resource with a uri and its text or blob');
+      }
+      break;
+    }
+    default:
+      throw fault(`is of a type the host does not take: ${value.type}`);
+  }
+  return value as Block;
+}
+
+/** The label a block names for its chip. */
+function titleOf(block: Block): string | undefined {
+  const meta = block._meta;
+  const title = isObject(meta) ? meta['openai/title'] : undefined;
+  return typeof title === 'string' && title.trim() ? title.trim().slice(0, TITLE_CHARS) : undefined;
+}
+
+/** The chips each window holds, in the order the views pushed them, and
+ *  the id of each view's last update. */
+export class ViewContexts {
+  private readonly chips = new Map<string, ContextChip[]>();
+  private readonly updates = new Map<string, string>();
+
+  constructor(
+    private readonly options: {
+      attachments: Attachments;
+      assets: AssetStore;
+      emit(event: PlatformEvent): void;
+    },
+  ) {}
+
+  /** A view's update: its blocks, and its structured content as one more
+   *  chip, replace the chips it pushed before. */
+  update(
+    view: ViewInstance,
+    blocks: Block[],
+    structured: Record<string, unknown> | undefined,
+  ): { updateId: string; state: ModelContextState } {
+    const updateId = shortId();
+    this.chips.set(
+      view.attachment,
+      (this.chips.get(view.attachment) ?? []).filter((c) => c.instance !== view.instance),
+    );
+    this.updates.set(view.instance, updateId);
+    this.add(view, [
+      ...blocks,
+      ...(structured ? [{ type: 'structured', structuredContent: structured }] : []),
+    ]);
+    return { updateId, state: this.state(view.attachment, view.instance) };
+  }
+
+  /** More chips of a view, after the ones it holds. */
+  add(view: ViewInstance, blocks: Block[]): void {
+    if (!this.updates.has(view.instance)) this.updates.set(view.instance, shortId());
+    const chip = (block: Block): ContextChip => {
+      const title = titleOf(block);
+      return {
+        id: shortId(),
+        app: view.app,
+        instance: view.instance,
+        ...(title && { title }),
+        block,
+      };
+    };
+    this.chips.set(view.attachment, [
+      ...(this.chips.get(view.attachment) ?? []),
+      ...blocks.map(chip),
+    ]);
+    this.tell(view.attachment, view.instance);
+  }
+
+  /** The chips a window holds, of views it still hosts. */
+  list(attachment: string): ContextChip[] {
+    const live = (this.chips.get(attachment) ?? []).filter(
+      (c) => this.options.attachments.viewOf(attachment, c.instance) !== null,
+    );
+    this.chips.set(attachment, live);
+    return live;
+  }
+
+  /** The person removes one chip; false when the window holds none by
+   *  that id. */
+  remove(attachment: string, id: string): boolean {
+    const held = this.list(attachment);
+    const gone = held.find((c) => c.id === id);
+    if (!gone) return false;
+    this.chips.set(
+      attachment,
+      held.filter((c) => c !== gone),
+    );
+    this.tell(attachment, gone.instance);
+    return true;
+  }
+
+  /** Every chip a window holds, as the parts of the message it sends to a
+   *  session; the chips are gone after. A picture, a sound or a file
+   *  becomes an asset of that session. */
+  async take(attachment: string, session: string): Promise<ContextPart[]> {
+    const held = this.list(attachment);
+    if (held.length === 0) return [];
+    const parts: ContextPart[] = [];
+    for (const chip of held) {
+      parts.push({
+        kind: 'context',
+        app: chip.app,
+        ...(chip.title && { title: chip.title }),
+        content: await this.contentOf(chip, session),
+      });
+    }
+    this.chips.delete(attachment);
+    for (const instance of new Set(held.map((c) => c.instance))) this.tell(attachment, instance);
+    return parts;
+  }
+
+  ended(attachment: string): void {
+    for (const chip of this.chips.get(attachment) ?? []) this.updates.delete(chip.instance);
+    this.chips.delete(attachment);
+  }
+
+  /** What a view's `openai/modelContext` holds: its last update's id and
+   *  the blocks of its chips that are left; null when none is left. */
+  private state(attachment: string, instance: string): ModelContextState {
+    const own = (this.chips.get(attachment) ?? []).filter((c) => c.instance === instance);
+    const updateId = this.updates.get(instance);
+    if (own.length === 0 || !updateId) return null;
+    const structured = own.find((c) => c.block.type === 'structured');
+    return {
+      updateId,
+      content: own.filter((c) => c !== structured).map((c) => c.block),
+      ...(structured && {
+        structuredContent: structured.block.structuredContent as Record<string, unknown>,
+      }),
+    };
+  }
+
+  private tell(attachment: string, instance: string): void {
+    this.options.emit({
+      type: 'view.context',
+      to: attachment,
+      instance,
+      state: this.state(attachment, instance),
+    });
+  }
+
+  /** A chip as the content of a message's part. */
+  private async contentOf(chip: ContextChip, session: string): Promise<Content> {
+    const { block } = chip;
+    const kept = async (base64: string, mediaType: string, name: string): Promise<Content> => {
+      const asset = await this.options.assets.publish(
+        Buffer.from(base64, 'base64'),
+        mediaType,
+        { kind: 'session', id: session },
+        name,
+      );
+      return { kind: 'asset', asset: asset.id, mediaType, name };
+    };
+    switch (block.type) {
+      case 'text':
+        return { kind: 'text', text: block.text as string };
+      case 'image':
+      case 'audio':
+        return kept(
+          block.data as string,
+          block.mimeType as string,
+          chip.title ?? (block.type === 'image' ? 'picture' : 'sound'),
+        );
+      case 'resource_link':
+        return {
+          kind: 'resource_link',
+          uri: block.uri as string,
+          ...(typeof block.name === 'string' && { name: block.name }),
+        };
+      case 'resource': {
+        const resource = block.resource as {
+          uri: string;
+          text?: string;
+          blob?: string;
+          mimeType?: string;
+        };
+        if (resource.text !== undefined) return { kind: 'text', text: resource.text };
+        return kept(
+          resource.blob!,
+          resource.mimeType ?? 'application/octet-stream',
+          chip.title ?? resource.uri,
+        );
+      }
+      default:
+        return { kind: 'text', text: JSON.stringify(block.structuredContent) };
+    }
+  }
 }
 
 /** Where the host writes its look into a view's document before the first
@@ -53,25 +303,14 @@ const APPEARANCE = `<!--hearthscale:appearance-->
 });</script>`;
 
 /** The document a view's entry runs in: the design system's sheet and
- *  the SDK from this daemon, the host's look, the entry inlined, and a
- *  policy that reaches this daemon for resources and nothing for
- *  connections. */
+ *  the SDK from this daemon, the host's look, and the entry inlined. The
+ *  host frames it under the policy `viewPolicy` answers. */
 function resourceDocument(origin: string, title: string, entry: string): string {
   const importMap = JSON.stringify({
     imports: { '@modelcontextprotocol/ext-apps': `${origin}/ui/mcp-apps.js` },
   });
-  const csp = [
-    "default-src 'none'",
-    `script-src 'unsafe-inline' ${origin}`,
-    `style-src 'unsafe-inline' ${origin}`,
-    `img-src ${origin} data: blob:`,
-    `font-src ${origin} data:`,
-    "connect-src 'none'",
-    "frame-src 'none'",
-  ].join('; ');
   return `<!doctype html>
 <html class="hs-shell hs-view"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="${csp}">
 <title>${title}</title>
 <link rel="stylesheet" href="${origin}/ui/ui.css">
 ${APPEARANCE}
@@ -80,6 +319,38 @@ ${APPEARANCE}
 </head><body>
 <script type="module">${entry.replace(/<\/script/gi, '<\\/script')}</script>
 </body></html>`;
+}
+
+/** The names that reach this machine itself, which a view may reach over
+ *  plain `http:` and `ws:` as well. */
+const LOOPBACK = new Set(['localhost', '127.0.0.1']);
+
+/** What a view of an app may reach: each host its manifest's
+ *  `environment.network` declares, over `https:` and `wss:`, a host of
+ *  this machine also over `http:` and `ws:`, and `*` any host over
+ *  `https:` and `wss:`; and the device capabilities the manifest names. */
+function viewPolicy(manifest: Manifest): ViewPolicy {
+  const connect: string[] = [];
+  const pages: string[] = [];
+  for (const entry of manifest.environment?.network ?? []) {
+    if (entry === '*') {
+      connect.push('https:', 'wss:');
+      pages.push('https:');
+      continue;
+    }
+    connect.push(`https://${entry}`, `wss://${entry}`);
+    pages.push(`https://${entry}`);
+    if (LOOPBACK.has(entry.replace(/:\d+$/, ''))) {
+      connect.push(`http://${entry}`, `ws://${entry}`);
+      pages.push(`http://${entry}`);
+    }
+  }
+  return {
+    connectDomains: connect,
+    resourceDomains: pages,
+    frameDomains: [...pages],
+    permissions: manifest.permissions ?? [],
+  };
 }
 
 export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variables }> {
@@ -108,9 +379,15 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     return c.body(html, 200, { 'content-type': 'text/html;profile=mcp-app' });
   });
 
+  /** What a view may reach, for the host that frames it. */
+  app.get('/views/policy/:app/:view', scoped('surface'), (c) => {
+    const { manifest } = declared(c.req.param('app'), c.req.param('view'));
+    return c.json(viewPolicy(manifest));
+  });
+
   /** A window hosts one view for one tool result: the instance the host
-   *  names on the view's behalf, the placements the view declares, and
-   *  its title. */
+   *  names on the view's behalf, the placements the view declares, its
+   *  title and what it may reach. */
   app.post('/views/instances', scoped('surface'), async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as {
       app?: unknown;
@@ -122,7 +399,7 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
       throw new Refusal('invalid', 'app and view name the view');
     if (typeof body.session !== 'string' || typeof body.call !== 'string')
       throw new Refusal('invalid', 'session and call name the tool result the view renders');
-    const { view } = declared(body.app, body.view);
+    const { manifest, view } = declared(body.app, body.view);
     const summary = store.summary(body.session);
     if (!summary) throw new Refusal('not-found', 'no such session');
     const entries = await store.entries(body.session);
@@ -148,7 +425,15 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
       kind: 'view',
       app: body.app,
     });
-    return c.json({ instance: minted.instance, sizes: view.sizes, title: view.title }, 201);
+    return c.json(
+      {
+        instance: minted.instance,
+        sizes: view.sizes,
+        title: view.title,
+        policy: viewPolicy(manifest),
+      },
+      201,
+    );
   });
 
   /** The instance a window names, or a refusal for one it does not host. */
@@ -229,16 +514,149 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     });
   });
 
-  /** An asset the owning session references, as a view's resource read
-   *  takes it: its media type and its bytes in base64. */
-  app.get('/views/assets/:instance/:id', scoped('surface'), async (c) => {
-    const view = instanceOf(c, c.req.param('instance'));
-    const id = c.req.param('id');
+  /** A hosted view's `resources/read`: an asset the owning session
+   *  references, by `VIEW_ASSET_SCHEME`, with its media type and its
+   *  bytes in base64. */
+  app.post('/views/resources/read', scoped('surface'), async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { instance?: unknown; uri?: unknown };
+    const view = instanceOf(c, body.instance);
+    if (typeof body.uri !== 'string') throw new Refusal('invalid', 'uri names the resource');
+    const uri = body.uri;
+    if (!uri.startsWith(VIEW_ASSET_SCHEME)) {
+      throw new Refusal('not-found', `${view.app} serves no resource ${uri}`);
+    }
+    const id = uri.slice(VIEW_ASSET_SCHEME.length);
     const held = assets.get(id);
     if (!held || !assets.held(id, { kind: 'session', id: view.session }))
       throw new Refusal('not-found', 'the session references no such asset');
     const bytes = await readFile(assets.path(id));
-    return c.json({ mediaType: held.mediaType, blob: bytes.toString('base64') });
+    return c.json({
+      contents: [{ uri, mimeType: held.mediaType, blob: bytes.toString('base64') }],
+    });
+  });
+
+  /** A hosted view's `ui/update-model-context`: its blocks become chips
+   *  of the window, in place of the chips it pushed before. */
+  app.post('/views/context', scoped('surface'), async (c) => {
+    const raw = await c.req.text();
+    if (raw.length > CONTEXT_CHARS) {
+      throw new Refusal('invalid', `a view's context is at most ${CONTEXT_CHARS} characters`);
+    }
+    let body: { instance?: unknown; content?: unknown; structuredContent?: unknown };
+    try {
+      body = JSON.parse(raw) as typeof body;
+    } catch {
+      throw new Refusal('invalid', 'the body is { instance, content?, structuredContent? }');
+    }
+    const view = instanceOf(c, body.instance);
+    if (body.content !== undefined && !Array.isArray(body.content))
+      throw new Refusal('invalid', 'content is a list of content blocks');
+    if (body.structuredContent !== undefined && !isObject(body.structuredContent))
+      throw new Refusal('invalid', 'structuredContent is an object');
+    const blocks = ((body.content as unknown[] | undefined) ?? []).map(checkedBlock);
+    const structured = body.structuredContent as Record<string, unknown> | undefined;
+    return c.json(options.contexts.update(view, blocks, structured));
+  });
+
+  /** A hosted view's `ui/message`. Its untitled words are the message's
+   *  text and its untitled pictures are attached to it; every other block
+   *  is a chip of the view. Sent, the message carries the window's chips
+   *  as well and goes, as the view's words, to the conversation that
+   *  shows the view, or with `target: 'new'` to a new conversation of the
+   *  same app and agent; it is sent only on a click inside the view. Not
+   *  sent, its text comes back as the composer's draft. */
+  app.post('/views/messages', scoped('surface'), async (c) => {
+    const raw = await c.req.text();
+    if (raw.length > CONTEXT_CHARS) {
+      throw new Refusal('invalid', `a view's message is at most ${CONTEXT_CHARS} characters`);
+    }
+    let body: {
+      instance?: unknown;
+      content?: unknown;
+      target?: unknown;
+      send?: unknown;
+      activation?: unknown;
+    };
+    try {
+      body = JSON.parse(raw) as typeof body;
+    } catch {
+      throw new Refusal(
+        'invalid',
+        'the body is { instance, content, target?, send?, activation? }',
+      );
+    }
+    const view = instanceOf(c, body.instance);
+    if (!Array.isArray(body.content))
+      throw new Refusal('invalid', 'content is a list of content blocks');
+    if (body.target !== undefined && body.target !== 'active' && body.target !== 'new')
+      throw new Refusal('invalid', 'target is "active" or "new"');
+    const blocks = (body.content as unknown[]).map(checkedBlock);
+    const untitled = (block: Block) => titleOf(block) === undefined;
+    const words = blocks
+      .filter((b) => b.type === 'text' && untitled(b))
+      .map((b) => b.text as string)
+      .join('\n\n')
+      .trim();
+    const pictures = blocks.filter((b) => b.type === 'image' && untitled(b));
+    const chips = blocks.filter((b) => !(untitled(b) && (b.type === 'text' || b.type === 'image')));
+    if (body.send === false) {
+      if (pictures.length + chips.length > 0) options.contexts.add(view, [...pictures, ...chips]);
+      return c.json({ draft: words });
+    }
+    if (body.activation !== true) {
+      throw new Refusal('refused', `${view.app} sends a message only on a click inside the view`);
+    }
+    const shown = store.summary(view.session);
+    if (!shown) throw new Refusal('not-found', 'the conversation this view belongs to is gone');
+    const agent = apps.agentOf(shown.app, shown.agent);
+    if (typeof agent === 'string') throw new Refusal('refused', agent);
+    const caller = c.get('caller');
+    const by = { kind: 'app' as const, id: view.app };
+    const session =
+      body.target === 'new'
+        ? await store.create({
+            app: shown.app,
+            appVersion: agent.version,
+            agent: shown.agent,
+            by,
+            origin: 'view',
+          })
+        : view.session;
+    if (chips.length > 0) options.contexts.add(view, chips);
+    const parts: UserPart[] = [
+      ...(words ? [{ kind: 'text' as const, text: words }] : []),
+      ...(await Promise.all(
+        pictures.map(async (picture, at) => {
+          const mediaType = picture.mimeType as string;
+          const name = `picture ${at + 1}`;
+          const asset = await assets.publish(
+            Buffer.from(picture.data as string, 'base64'),
+            mediaType,
+            { kind: 'session', id: session },
+            name,
+          );
+          return { kind: 'asset' as const, asset: asset.id, name, mediaType };
+        }),
+      )),
+      ...(await options.contexts.take(caller.attachment.id, session)),
+    ];
+    if (parts.length === 0) throw new Refusal('invalid', 'the message has nothing to send');
+    await options.turns.post(session, { parts, by, origin: 'view' });
+    options.surface.noteMessage(session, caller.attachment);
+    options.bus.emit({ type: 'session.changed', session });
+    return c.json({ session }, 202);
+  });
+
+  /** The chips the calling window holds. */
+  app.get('/views/context', scoped('surface'), (c) =>
+    c.json(options.contexts.list(c.get('caller').attachment.id)),
+  );
+
+  /** The person removes one chip of the calling window. */
+  app.delete('/views/context/:chip', scoped('surface'), (c) => {
+    if (!options.contexts.remove(c.get('caller').attachment.id, c.req.param('chip')))
+      throw new Refusal('not-found', 'this window holds no such chip');
+    return c.json({ removed: true });
   });
 
   return app;

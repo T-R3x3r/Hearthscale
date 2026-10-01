@@ -1,8 +1,8 @@
 /**
- * The right panel of the conversation on screen and what opens in it or
- * over the inner window: its tabs and the source its tabs read through,
- * the window's browser pages, the views of hosted results, the links a
- * reply follows, and the panels an app's page opens.
+ * The right panel of the conversation on screen and what opens in it: its
+ * tabs and the source its tabs read through, the window's browser pages,
+ * the source of the views of hosted results, the links a reply follows,
+ * and the panels an app's page opens.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { VcsRepo } from '@hearthscale/contract';
@@ -15,18 +15,16 @@ import {
   textDraft,
   UiIcon,
   useScheme,
-  ViewFrame,
   type AppPanel,
   type PanelSource,
   type PanelState,
   type PanelTab,
-  type ViewMode,
   type ViewSource,
-  type ViewTarget,
 } from '@hearthscale/ui';
 import { useAppearance, useGuestAppearance } from '../appearance.tsx';
 import { client } from '../platform.ts';
 import { PREVIEW_PARTITION } from '../../../shared/preview.ts';
+import { viewProxyUrl } from '../../../shared/view-host.ts';
 import { AppMark, PanelMark } from './AppMark.tsx';
 import type { KeyChips } from './commands.tsx';
 import type { ComposerState } from './composer.ts';
@@ -89,7 +87,9 @@ export function usePanels({
   realms: RealmsState;
 }) {
   const { apps, appsRef, models, levels, subscribeTurn, daemonUrl } = platform;
-  const { selAppId, selApp, showChat, showOwn } = sessions;
+  const { selAppId, selApp, showChat, showOwn, openSession } = sessions;
+  const openSessionRef = useRef(openSession);
+  openSessionRef.current = openSession;
   const { openSettings } = modes;
   const {
     memory,
@@ -111,24 +111,6 @@ export function usePanels({
   const archivePages = useRef<(key: string) => void>(() => {});
   const { prefs } = useAppearance();
   const guestAppearance = useGuestAppearance();
-  /** The view source, for the panel's tabs, once it is built below. */
-  const viewsRef = useRef<ViewSource | null>(null);
-  /** The view over the inner window, with its title. */
-  const [sheetView, setSheetView] = useState<{ target: ViewTarget; title: string } | null>(null);
-  /** Opens a copy of a view in the panel, one tab per hosted result, or
-   *  over the inner window; it is titled as its manifest declares it. */
-  const openView = (target: ViewTarget, mode: ViewMode) => {
-    const title = apps
-      .find((a) => a.id === target.app)
-      ?.manifest.capabilities?.views?.find((v) => v.id === target.view)?.title;
-    if (!title) return;
-    if (mode === 'fullscreen') {
-      setSheetView({ target, title });
-      return;
-    }
-    if (mode !== 'panel') return;
-    openTab({ id: `view:${target.call}`, kind: 'view', title, view: target });
-  };
   /** Opens a tab in the panel, or brings forward the one with its id. */
   const openTab = (tab: PanelTab) =>
     patchPanel((panel) => ({
@@ -161,13 +143,6 @@ export function usePanels({
   const chatState = { app: selAppId, apps, models, scheme, openLink, showChanges, openSettings };
   const chatLive = useRef(chatState);
   chatLive.current = chatState;
-  const openViewRef = useRef(openView);
-  openViewRef.current = openView;
-  const openViewStable = useCallback(
-    (target: ViewTarget, mode: ViewMode) => openViewRef.current(target, mode),
-    [],
-  );
-  const closeSheet = useCallback(() => setSheetView(null), []);
   // The panels of this window for the launcher: the app's own, then
   // those of the enabled plugins attached to it.
   const appPanels = useMemo<AppPanel[]>(
@@ -281,10 +256,6 @@ export function usePanels({
           <UiIcon name="app" size={size} />
         );
       },
-      renderView: (tab: PanelTab) =>
-        tab.view && viewsRef.current ? (
-          <ViewFrame target={tab.view} source={viewsRef.current} mode="panel" />
-        ) : null,
       renderApp: (target, shown) =>
         daemonUrl ? (
           <RealmSlot
@@ -294,7 +265,6 @@ export function usePanels({
             slot={{ kind: 'panel', id: target.panel, ...(target.key && { key: target.key }) }}
             shown={shown}
             appearance={guestAppearance}
-            onOpenView={openViewStable}
             onOpenLink={(url) => chatLive.current.openLink(url)}
             {...realmHost(target.app)}
           />
@@ -313,7 +283,6 @@ export function usePanels({
       keyOverrides,
       daemonUrl,
       guestAppearance,
-      openViewStable,
     ],
   );
 
@@ -424,16 +393,11 @@ export function usePanels({
 
   // A result's view is hosted on this window's attachment: the document
   // from the daemon, an instance per hosted result, its app's tools on a
-  // click inside, a draft in the composer, and a copy in the panel or
-  // over the inner window when it asks for one.
+  // click inside, its context as chips of this window, its messages, a
+  // draft in the composer, and the files it hands over to save.
   const views = useMemo<ViewSource>(
     () => ({
-      proxyUrl: 'hs-view://host/sandbox.html',
-      origin: async () => {
-        const state = await window.hearthscale.platform.daemon();
-        if (state.kind !== 'running') throw new Error('the daemon is not running');
-        return state.url;
-      },
+      proxyUrl: viewProxyUrl,
       resource: (app, view) => client.views.resource(app, view),
       instance: (target) =>
         client.views.instance({
@@ -444,15 +408,21 @@ export function usePanels({
         }),
       call: (instance, name, input, activation) =>
         client.views.call(instance, name, input, activation),
-      asset: (instance, id) => client.views.asset(instance, id),
-      message: (text) => draftRef.current(textDraft(text)),
+      read: (instance, uri) => client.views.read(instance, uri),
+      context: (instance, update) => client.views.context(instance, update),
+      onContext: (instance, fn) =>
+        subscribeTurn((event) => {
+          if (event.type === 'view.context' && event.instance === instance) fn(event.state);
+        }),
+      message: (instance, message) => client.views.message(instance, message),
+      draft: (text) => draftRef.current(textDraft(text)),
+      show: (session) => openSessionRef.current(session),
+      download: (file) => window.hearthscale.views.download(file),
       openLink: (url) => chatLive.current.openLink(url),
-      open: openViewStable,
       appearance: guestAppearance,
     }),
-    [guestAppearance, openViewStable],
+    [guestAppearance, subscribeTurn],
   );
-  viewsRef.current = views;
 
   // An app's window has the right panel when the app offers a panel, or
   // while a view of its conversation is open there.
@@ -464,11 +434,8 @@ export function usePanels({
     pageHost,
     archivePages,
     guestAppearance,
-    sheetView,
     openTab,
     chatLive,
-    openViewStable,
-    closeSheet,
     corePanels,
     showsDiff,
     panelSource,

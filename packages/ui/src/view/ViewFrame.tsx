@@ -1,11 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppBridge } from '@modelcontextprotocol/ext-apps/app-bridge';
 import { PostMessageTransport } from '@modelcontextprotocol/ext-apps';
-import type { Content, RealmAppearance, Structured } from '@hearthscale/contract';
-
-/** Where a view sits: inline in the transcript, in the sidebar's panel,
- *  or over the inner window. */
-export type ViewMode = 'inline' | 'panel' | 'fullscreen';
+import {
+  VIEW_ASSET_SCHEME,
+  type Content,
+  type ModelContextState,
+  type RealmAppearance,
+  type Structured,
+  type ViewPermission,
+  type ViewPolicy,
+  type ViewSize,
+} from '@hearthscale/contract';
+import { IconButton } from '../Button.js';
+import { CloseGlyph } from '../shell-icons.js';
 
 /** One tool result a view renders, and where it came from. */
 export interface ViewTarget {
@@ -24,48 +31,74 @@ interface ViewResult {
   isError: boolean;
 }
 
+/** A hosted view as the platform registered it: the instance the host
+ *  names it by, the placements its app declares for it, its title and
+ *  what it may reach. */
+export interface ViewInstance {
+  instance: string;
+  sizes: ViewSize[];
+  title: string;
+  policy: ViewPolicy;
+}
+
+/** A message a view asks the host to send: its content blocks, the
+ *  conversation it goes to, whether it is sent or left in the composer,
+ *  and whether a click inside the view started it. */
+export interface ViewMessage {
+  content: object[];
+  target?: 'active' | 'new';
+  send?: boolean;
+  activation: boolean;
+}
+
+/** A file a view hands over to be saved: its name, its media type, and
+ *  its bytes as text or in base64. */
+export type ViewDownload = { name: string; mediaType: string } & (
+  { text: string } | { blob: string }
+);
+
 /** How a host reaches the platform on a view's behalf. */
 export interface ViewSource {
-  /** The proxy document, on an origin of its own. */
-  proxyUrl: string;
-  /** The daemon's origin, which the view's document may load from. */
-  origin(): Promise<string>;
+  /** The proxy document of one view, on an origin of its app's own,
+   *  whose answer carries the view's policy. */
+  proxyUrl(app: string, view: string): string;
   resource(app: string, view: string): Promise<string>;
-  /** Registers the hosted view and answers its instance, the placements
-   *  its app declares for it and its title. */
-  instance(target: ViewTarget): Promise<{ instance: string; sizes: ViewMode[]; title: string }>;
+  /** Registers the hosted view. */
+  instance(target: ViewTarget): Promise<ViewInstance>;
   call(
     instance: string,
     name: string,
     input: Record<string, unknown>,
     activation: { label?: string } | null,
   ): Promise<ViewResult>;
-  asset(instance: string, id: string): Promise<{ mediaType: string; blob: string }>;
-  /** Text the view drafts into the composer for the person to submit. */
-  message(text: string): void;
+  /** A resource the view reads, through the platform. */
+  read(
+    instance: string,
+    uri: string,
+  ): Promise<{ contents: { uri: string; mimeType: string; blob: string }[] }>;
+  /** The view's context: its blocks become chips of the window. */
+  context(
+    instance: string,
+    update: { content: object[]; structuredContent?: Record<string, unknown> },
+  ): Promise<{ updateId: string; state: ModelContextState }>;
+  /** Hears what the view's chips hold each time the person removes one
+   *  or a message takes them. */
+  onContext(instance: string, fn: (state: ModelContextState) => void): () => void;
+  /** The view's message: the conversation it went to, or the text the
+   *  composer takes. */
+  message(instance: string, message: ViewMessage): Promise<{ session: string } | { draft: string }>;
+  /** Text for the composer of the chat that shows the view. */
+  draft(text: string): void;
+  /** Shows a conversation a view's message started. */
+  show(session: string): void;
+  /** Saves a file where the person picks; false when the person cancels. */
+  download(file: ViewDownload): Promise<boolean>;
   openLink(url: string): void;
-  /** Opens a copy of the view in another placement its app declares; the
-   *  frame that asked stays where it is. */
-  open(target: ViewTarget, mode: ViewMode): void;
   /** The look the host wears, which the view wears too. */
   appearance: RealmAppearance;
 }
 
 const HOST = { name: 'Hearthscale', version: '1' };
-
-/** The SDK's display modes for the host's placements: a view in the
- *  sidebar's panel is the SDK's picture-in-picture, docked. */
-const SDK_MODES: Record<ViewMode, 'inline' | 'pip' | 'fullscreen'> = {
-  inline: 'inline',
-  panel: 'pip',
-  fullscreen: 'fullscreen',
-};
-const HOST_MODES: Record<string, ViewMode> = {
-  inline: 'inline',
-  pip: 'panel',
-  fullscreen: 'fullscreen',
-};
-const ASSET_SCHEME = 'hearthscale-asset://';
 const TEARDOWN_MS = 2000;
 const MIN_HEIGHT = 48;
 const MAX_HEIGHT = 720;
@@ -82,6 +115,10 @@ export function viewHeight(asked: number): number {
 /** The place in a view document's head where the platform leaves room
  *  for the host's look. */
 const APPEARANCE_MARKER = '<!--hearthscale:appearance-->';
+
+/** The inner window a frame covers when its view asks for the whole of
+ *  it: the shell's window around the transcript. */
+const STAGE = '.hs-window';
 
 /** What the SDK carries to a view as its host context. */
 type HostContext = Parameters<AppBridge['setHostContext']>[0];
@@ -153,14 +190,16 @@ function dressed(html: string, a: RealmAppearance): string {
     .replace(APPEARANCE_MARKER, () => `<style id="hs-appearance">${appearanceSheet(a)}</style>`);
 }
 
-/** What the view starts with and follows: the scheme, its placement and
- *  the placements its app declares, the standard variables and faces,
- *  and the whole look for the document's own script. */
+/** What the view starts with and follows: the scheme, whether it covers
+ *  the inner window and whether it may, the standard variables and faces,
+ *  the whole look for the document's own script, and what its chips
+ *  hold. */
 function hostContext(
   a: RealmAppearance,
-  mode: ViewMode,
-  sizes: ViewMode[],
+  expanded: boolean,
+  expandable: boolean,
   element: Element,
+  modelContext: ModelContextState,
 ): HostContext {
   const computed = getComputedStyle(element);
   const variables: Record<string, string> = {};
@@ -170,10 +209,11 @@ function hostContext(
   }
   return {
     theme: a.scheme,
-    displayMode: SDK_MODES[mode],
-    availableDisplayModes: sizes.map((s) => SDK_MODES[s]),
+    displayMode: expanded ? 'fullscreen' : 'inline',
+    availableDisplayModes: expandable ? ['inline', 'fullscreen'] : ['inline'],
     styles: { variables, css: { fonts: a.fontFaces } },
     'hearthscale/appearance': appearanceSheet(a),
+    'openai/modelContext': modelContext,
   };
 }
 
@@ -186,7 +226,7 @@ function mcpContent(content: Content[]) {
       case 'asset':
         return {
           type: 'resource_link' as const,
-          uri: `${ASSET_SCHEME}${part.asset}`,
+          uri: `${VIEW_ASSET_SCHEME}${part.asset}`,
           name: part.name ?? part.asset,
           mimeType: part.mediaType,
         };
@@ -208,41 +248,86 @@ function mcpResult(result: ViewResult) {
 
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/** The SDK's names of the device capabilities a manifest declares. */
+const SDK_PERMISSIONS: Record<
+  ViewPermission,
+  'camera' | 'microphone' | 'geolocation' | 'clipboardWrite'
+> = {
+  camera: 'camera',
+  microphone: 'microphone',
+  geolocation: 'geolocation',
+  'clipboard-write': 'clipboardWrite',
+};
+
+/** A policy's device capabilities as the SDK names them. */
+function sdkPermissions(policy: ViewPolicy) {
+  return Object.fromEntries(policy.permissions.map((p) => [SDK_PERMISSIONS[p], {}]));
+}
+
+/** Whether the proxy reported that a click inside the view started a
+ *  request. */
+function clicked(meta: unknown): boolean {
+  return (
+    typeof meta === 'object' &&
+    meta !== null &&
+    (meta as Record<string, unknown>)['hearthscale/activation'] === true
+  );
+}
+
+/** The file one embedded resource of `ui/download-file` holds, named by
+ *  the last part of its address. */
+function downloadOf(content: unknown): ViewDownload {
+  const resource =
+    typeof content === 'object' &&
+    content !== null &&
+    (content as { type?: unknown }).type === 'resource'
+      ? (
+          content as {
+            resource?: { uri?: unknown; mimeType?: unknown; text?: unknown; blob?: unknown };
+          }
+        ).resource
+      : undefined;
+  if (!resource || typeof resource.uri !== 'string')
+    throw new Error('the host saves only the bytes a view hands it, as an embedded resource');
+  const name = decodeURIComponent(resource.uri.split(/[/\\]/).pop() ?? '') || 'download';
+  const mediaType =
+    typeof resource.mimeType === 'string' ? resource.mimeType : 'application/octet-stream';
+  if (typeof resource.text === 'string') return { name, mediaType, text: resource.text };
+  if (typeof resource.blob === 'string') return { name, mediaType, blob: resource.blob };
+  throw new Error('an embedded resource holds its text or its blob');
+}
+
 /**
  * The trusted host of one MCP Apps view: a sandboxed proxy iframe on its
- * own origin, the `AppBridge` speaking the SDK's protocol over
+ * app's own origin, the `AppBridge` speaking the SDK's protocol over
  * `postMessage`, and the host's answers to what the view asks, each one
  * through the source the shell fills. The view sees the tool's input and
- * result, its app's offered tools, the owning session's assets, a way to
- * draft a message in the composer, and a way to open an `https:` page;
- * nothing else. A mutating or outbound call runs only on a click inside
- * the view, which the proxy reports from its own user activation. The
- * view wears the host's look from its first paint and follows each change.
+ * result, its app's offered tools, the resources the platform lets it
+ * read, and what its chips hold; it pushes context, sends or drafts a
+ * message, saves a file, and opens an `https:` page. A call that changes
+ * something or reaches out, a message that is sent and a file that is
+ * saved need a click inside the view, which the proxy reports from its
+ * own user activation. Asked for the whole inner window, the same frame
+ * covers it, never a copy, and returns on Escape or its close control.
+ * The view wears the host's look from its first paint and follows each
+ * change.
  * @category Chat
  */
-export function ViewFrame({
-  target,
-  source,
-  mode,
-}: {
-  target: ViewTarget;
-  source: ViewSource;
-  mode: ViewMode;
-}) {
+export function ViewFrame({ target, source }: { target: ViewTarget; source: ViewSource }) {
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const bridgeRef = useRef<AppBridge | null>(null);
   const [height, setHeight] = useState(START_HEIGHT);
   const [failure, setFailure] = useState<string | null>(null);
-  const [minted, setMinted] = useState<{
-    instance: string;
-    sizes: ViewMode[];
-    title: string;
-  } | null>(null);
-  const latest = useRef({ source, mode });
-  latest.current = { source, mode };
+  const [minted, setMinted] = useState<ViewInstance | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [stage, setStage] = useState<DOMRect | null>(null);
+  const [modelContext, setModelContext] = useState<ModelContextState>(null);
+  const latest = useRef({ source, expanded });
+  latest.current = { source, expanded };
 
   // The view is registered before its frame loads: its title names the
-  // frame, and its declared placements are in the context it starts with.
+  // frame, and what it may reach is in the capabilities it starts with.
   useEffect(() => {
     let gone = false;
     setMinted(null);
@@ -260,26 +345,54 @@ export function ViewFrame({
     };
   }, [target.session, target.call, target.app, target.view]);
 
+  /** Whether the frame sits in an inner window it can cover. */
+  const expandable = (frame: Element) =>
+    minted?.sizes.includes('fullscreen') === true && frame.closest(STAGE) !== null;
+
   useEffect(() => {
     const frame = frameRef.current;
     if (!minted || !frame?.contentWindow) return;
     let disposed = false;
-    const { instance, sizes } = minted;
+    const { instance, policy } = minted;
+    const permissions = sdkPermissions(policy);
+    const blocks = {
+      text: {},
+      image: {},
+      audio: {},
+      resource: {},
+      resourceLink: {},
+    };
     const bridge = new AppBridge(
       null,
       HOST,
       {
         openLinks: {},
-        message: {},
+        downloadFile: {},
+        message: blocks,
+        updateModelContext: { ...blocks, structuredContent: {} },
         serverTools: { listChanged: false },
         serverResources: {},
+        sandbox: {
+          csp: {
+            connectDomains: policy.connectDomains,
+            resourceDomains: policy.resourceDomains,
+            frameDomains: policy.frameDomains,
+          },
+          permissions,
+        },
+        experimental: {
+          'openai/modelContext': {},
+          'openai/message': {},
+          'openai/resource': {},
+        },
       },
       {
         hostContext: hostContext(
           latest.current.source.appearance,
-          latest.current.mode,
-          sizes,
+          false,
+          expandable(frame),
           frame,
+          null,
         ),
       },
     );
@@ -287,16 +400,12 @@ export function ViewFrame({
     bridge.onsandboxready = () => {
       void (async () => {
         try {
-          const { source: live } = latest.current;
-          const [html, origin] = await Promise.all([
-            live.resource(target.app, target.view),
-            live.origin(),
-          ]);
+          const html = await latest.current.source.resource(target.app, target.view);
           if (disposed) return;
           await bridge.sendSandboxResourceReady({
             html: dressed(html, latest.current.source.appearance),
             sandbox: 'allow-scripts',
-            csp: { resourceDomains: [origin], connectDomains: [] },
+            permissions,
           });
         } catch (e) {
           setFailure(words(e));
@@ -311,7 +420,7 @@ export function ViewFrame({
       })();
     };
     bridge.onsizechange = (params) => {
-      if (latest.current.mode === 'inline' && typeof params.height === 'number') {
+      if (typeof params.height === 'number' && !latest.current.expanded) {
         setHeight(viewHeight(params.height));
       }
     };
@@ -320,12 +429,7 @@ export function ViewFrame({
       // the label is the view's own words for the control it drew.
       const meta = params._meta as Record<string, unknown> | undefined;
       const label = meta?.['hearthscale/label'];
-      const activation =
-        meta?.['hearthscale/activation'] === true
-          ? typeof label === 'string'
-            ? { label }
-            : {}
-          : null;
+      const activation = clicked(meta) ? (typeof label === 'string' ? { label } : {}) : null;
       const answer = await latest.current.source.call(
         instance,
         params.name,
@@ -334,21 +438,36 @@ export function ViewFrame({
       );
       return mcpResult(answer);
     };
-    bridge.onreadresource = async (params) => {
-      if (!params.uri.startsWith(ASSET_SCHEME))
-        throw new Error(`the view may not read ${params.uri}`);
-      const id = params.uri.slice(ASSET_SCHEME.length);
-      const asset = await latest.current.source.asset(instance, id);
-      return {
-        contents: [{ uri: params.uri, mimeType: asset.mediaType, blob: asset.blob }],
-      };
+    bridge.onreadresource = (params) => latest.current.source.read(instance, params.uri);
+    bridge.onupdatemodelcontext = async (params) => {
+      const answer = await latest.current.source.context(instance, {
+        content: (params.content ?? []) as object[],
+        ...(params.structuredContent && { structuredContent: params.structuredContent }),
+      });
+      if (!disposed) setModelContext(answer.state);
+      return { _meta: { 'openai/modelContext': { updateId: answer.updateId } } };
     };
     bridge.onmessage = async (params) => {
-      const text = (params.content as { type: string; text?: string }[])
-        .flatMap((c) => (c.type === 'text' && c.text ? [c.text] : []))
-        .join('\n');
-      if (!text) throw new Error('only text reaches the composer');
-      latest.current.source.message(text);
+      const meta = params._meta as Record<string, unknown> | undefined;
+      const options = (meta?.['openai/message'] ?? {}) as { target?: unknown; send?: unknown };
+      const newOne = options.target === 'new';
+      const answer = await latest.current.source.message(instance, {
+        content: params.content as object[],
+        ...(newOne && { target: 'new' as const }),
+        ...(options.send === false && { send: false }),
+        activation: clicked(meta),
+      });
+      if ('draft' in answer) {
+        if (answer.draft) latest.current.source.draft(answer.draft);
+      } else if (newOne) latest.current.source.show(answer.session);
+      return { isError: false };
+    };
+    bridge.ondownloadfile = async (params) => {
+      if (!clicked((params as { _meta?: unknown })._meta))
+        throw new Error('a file is saved on a click inside the view');
+      for (const content of params.contents) {
+        if (!(await latest.current.source.download(downloadOf(content)))) return { isError: true };
+      }
       return { isError: false };
     };
     bridge.onopenlink = async (params) => {
@@ -356,20 +475,24 @@ export function ViewFrame({
       latest.current.source.openLink(params.url);
       return { isError: false };
     };
-    // A placement the view's app declares opens a copy of the view there;
-    // each frame answers with its own placement.
+    // The same frame covers the inner window and comes back: a mode the
+    // frame cannot take answers the mode it is in.
     bridge.onrequestdisplaymode = async (params) => {
-      const asked = HOST_MODES[params.mode];
-      const own = latest.current.mode;
-      if (asked && asked !== own && sizes.includes(asked)) {
-        latest.current.source.open(target, asked);
+      const want = params.mode === 'fullscreen';
+      if (params.mode !== 'inline' && !(want && expandable(frame))) {
+        return { mode: latest.current.expanded ? 'fullscreen' : 'inline' };
       }
-      return { mode: SDK_MODES[own] };
+      setExpanded(want);
+      return { mode: want ? 'fullscreen' : 'inline' };
     };
+    const unhear = latest.current.source.onContext(instance, (state) => {
+      if (!disposed) setModelContext(state);
+    });
     const transport = new PostMessageTransport(frame.contentWindow, frame.contentWindow);
     void bridge.connect(transport).catch((e: unknown) => setFailure(words(e)));
     return () => {
       disposed = true;
+      unhear();
       bridgeRef.current = null;
       const done = bridge.teardownResource({}).catch(() => undefined);
       void Promise.race([done, new Promise((r) => setTimeout(r, TEARDOWN_MS))]).finally(() =>
@@ -378,31 +501,79 @@ export function ViewFrame({
     };
   }, [minted]);
 
-  // A change of look or placement reaches the running view.
+  // A change of look, of placement or of the chips reaches the running
+  // view.
   useEffect(() => {
     const frame = frameRef.current;
     if (!minted || !frame) return;
-    bridgeRef.current?.setHostContext(hostContext(source.appearance, mode, minted.sizes, frame));
-  }, [source.appearance, mode, minted]);
+    bridgeRef.current?.setHostContext(
+      hostContext(source.appearance, expanded, expandable(frame), frame, modelContext),
+    );
+  }, [source.appearance, expanded, modelContext, minted]);
 
+  // Covering the inner window, the frame follows its size, and Escape
+  // brings it back under its result.
+  useEffect(() => {
+    const box = expanded ? rootRef.current?.closest(STAGE) : null;
+    if (!box) {
+      setStage(null);
+      return;
+    }
+    const place = () => setStage(box.getBoundingClientRect());
+    place();
+    const sizes = new ResizeObserver(place);
+    sizes.observe(box);
+    window.addEventListener('resize', place);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setExpanded(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      sizes.disconnect();
+      window.removeEventListener('resize', place);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [expanded]);
+
+  const covering = expanded && stage;
   return (
     <div
+      ref={rootRef}
       className="hs-view-frame"
-      data-mode={mode}
-      style={mode === 'inline' ? { height } : undefined}
+      data-mode={covering ? 'fullscreen' : 'inline'}
+      style={{ height }}
     >
       {failure ? (
         <div className="hs-view-failure">{failure}</div>
       ) : (
         minted && (
-          <iframe
-            ref={frameRef}
-            className="hs-view-iframe"
-            src={source.proxyUrl}
-            sandbox="allow-scripts"
-            title={minted.title}
-            aria-label={minted.title}
-          />
+          <div
+            className="hs-view-sheet"
+            style={
+              covering
+                ? { left: stage.left, top: stage.top, width: stage.width, height: stage.height }
+                : undefined
+            }
+            {...(covering && { role: 'dialog', 'aria-label': minted.title })}
+          >
+            {covering && (
+              <div className="hs-view-sheet-bar">
+                <span className="hs-view-sheet-title">{minted.title}</span>
+                <IconButton aria-label="Close" size="sm" onClick={() => setExpanded(false)}>
+                  <CloseGlyph />
+                </IconButton>
+              </div>
+            )}
+            <iframe
+              ref={frameRef}
+              className="hs-view-iframe"
+              src={source.proxyUrl(target.app, target.view)}
+              sandbox="allow-scripts"
+              allow={minted.policy.permissions.join('; ') || undefined}
+              title={minted.title}
+              aria-label={minted.title}
+            />
+          </div>
         )
       )}
     </div>
