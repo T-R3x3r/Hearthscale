@@ -24,23 +24,27 @@ const USAGE: &str = "usage: hearthscale <serve [--data-root <dir>] [--port <n>] 
 /// The switches that take no value.
 const SWITCHES: [&str; 1] = ["dev"];
 
-/// The `--name value` pairs and the positional words of a command line;
-/// a `--switch` takes no value.
+/// The `--name value` pairs, the switches and the positional words of a
+/// command line; a `--switch` takes no value.
 struct Args {
     flags: HashMap<String, String>,
+    switches: Vec<String>,
     words: Vec<String>,
 }
 
 fn parse_args(argv: &[String]) -> Result<Args, String> {
     let mut args = Args {
         flags: HashMap::new(),
+        switches: Vec::new(),
         words: Vec::new(),
     };
     let mut i = 0;
     while i < argv.len() {
         let arg = &argv[i];
         if let Some(name) = arg.strip_prefix("--") {
-            if !SWITCHES.contains(&name) {
+            if SWITCHES.contains(&name) {
+                args.switches.push(name.to_string());
+            } else {
                 match argv.get(i + 1) {
                     Some(value) if !value.starts_with("--") => {
                         args.flags.insert(name.to_string(), value.clone());
@@ -72,9 +76,10 @@ fn serve(argv: &[String]) -> Result<ExitCode, String> {
         Some(dir) => resolve(Path::new(dir)),
         None => paths::platform_data_root()?,
     };
+    let dev = args.switches.iter().any(|s| s == "dev");
     let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     runtime.block_on(async move {
-        let mut daemon = match boot::start(&data_root, port).await {
+        let mut daemon = match boot::start(&data_root, port, dev).await {
             Ok(daemon) => daemon,
             Err(BootError::Busy(holder)) => {
                 eprintln!("refused: {holder}");

@@ -1,11 +1,11 @@
 //! The daemon's start sequence and its close. Start: the data root and its
 //! format, the lock, the local log, the keychain and the bootstrap token,
 //! the authority log, the grants and the levels, the session store and the
-//! assets, the listener, and last the discovery file. Close: the
-//! attachments end, the discovery file goes, everything is torn down in
-//! the reverse order of start, and the lock goes last; each step is logged
-//! and runs whatever the step before it did. A boot that fails tears down
-//! what already started.
+//! assets, the app catalogue and the asks, the listener, and last the
+//! discovery file. Close: the attachments end, the discovery file goes,
+//! everything is torn down in the reverse order of start, and the lock goes
+//! last; each step is logged and runs whatever the step before it did. A
+//! boot that fails tears down what already started.
 
 use std::collections::HashSet;
 use std::fs;
@@ -14,12 +14,15 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use apps::catalogue::{Catalogue, CatalogueOptions};
 use authority::grants::GrantStore;
 use authority::levels::LevelStore;
 use authority::log::AuthorityLog;
 use authority::secrets::{check_keychain, platform_secrets};
 use authority::tokens::Attachments;
+use consent::asks::Asks;
 use contract::PLATFORM_API;
+use contract::app::Enforcement;
 use contract::authority::{AuthorityAct, DetachReason, TokenKind};
 use contract::principal::PrincipalRef;
 use contract::surface::DiscoveryFile;
@@ -78,14 +81,14 @@ pub struct Daemon {
     pub shutdown: mpsc::Receiver<()>,
 }
 
-pub async fn start(data_root: &Path, port: u16) -> Result<Daemon, BootError> {
+pub async fn start(data_root: &Path, port: u16, dev: bool) -> Result<Daemon, BootError> {
     fs::create_dir_all(data_root)?;
     ensure_format(data_root).map_err(BootError::Failed)?;
     let lock = DataRootLock::acquire(&data_root.join("hearthp.lock"), describe_holder(data_root))
         .map_err(|busy| BootError::Busy(busy.holder))?;
     let log = Arc::new(LocalLog::new(&data_root.join("logs")));
     let mut started = Started::default();
-    match boot(data_root, port, &log, &mut started).await {
+    match boot(data_root, port, dev, &log, &mut started).await {
         Ok((port, attachments, shutdown)) => Ok(Daemon {
             data_root: data_root.to_path_buf(),
             port,
@@ -108,6 +111,7 @@ type Booted = (u16, Arc<Attachments>, mpsc::Receiver<()>);
 async fn boot(
     data_root: &Path,
     port: u16,
+    dev: bool,
     log: &Arc<LocalLog>,
     started: &mut Started,
 ) -> Result<Booted, BootError> {
@@ -149,8 +153,10 @@ async fn boot(
     });
 
     let deny_read = deny_read_roots(data_root);
-    let grants = GrantStore::load(&data_root.join("grants.json"), deny_read, data_root)
-        .map_err(BootError::Failed)?;
+    let grants = Arc::new(
+        GrantStore::load(&data_root.join("grants.json"), deny_read, data_root)
+            .map_err(BootError::Failed)?,
+    );
     // Reading the levels at boot refuses a levels.json that does not parse.
     LevelStore::load(&data_root.join("levels.json")).map_err(BootError::Failed)?;
 
@@ -178,6 +184,33 @@ async fn boot(
         }
     }));
 
+    let emit = bus.clone();
+    let workspace = data_root.join("workspace");
+    let catalogue = Arc::new(Catalogue::new(CatalogueOptions {
+        apps_dir: data_root.join("apps"),
+        app_data_dir: data_root.join("app-data"),
+        state_file: data_root.join("apps.json"),
+        dev,
+        log: log.clone(),
+        authority: authority.clone(),
+        grants: grants.clone(),
+        emit: Box::new(move |event| {
+            let _ = emit.send(Frame::from(event));
+        }),
+        enforces: Box::new(unfenced),
+        on_enabled: Box::new(move |id| {
+            fs::create_dir_all(workspace.join(id)).map_err(|e| e.to_string())
+        }),
+    }));
+    catalogue.init().map_err(BootError::Failed)?;
+    let changed = bus.clone();
+    let asks = Arc::new(Asks::new(authority.clone(), move || {
+        let _ = changed.send(Frame::AskChanged);
+    }));
+    let modules = axum::Router::new()
+        .nest("/apps", apps::routes(catalogue, asks.clone()))
+        .merge(consent::routes(asks, log.clone()));
+
     let listener = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], port))).await?;
     let port = listener.local_addr()?.port();
     let (closing, closed) = watch::channel(false);
@@ -197,7 +230,7 @@ async fn boot(
     });
     let mut until = closed;
     let serving = tokio::spawn(async move {
-        let _ = axum::serve(listener, router(platform))
+        let _ = axum::serve(listener, router(platform, modules))
             .with_graceful_shutdown(async move {
                 let _ = until.wait_for(|closing| *closing).await;
             })
@@ -220,6 +253,18 @@ async fn boot(
         &format!("listening on 127.0.0.1:{port} as {instance_id}"),
     );
     Ok((port, attachments, asked))
+}
+
+/// What this daemon's environment enforces: no fence runs here, so an app
+/// that needs the network cannot run as its manifest needs.
+fn unfenced() -> Enforcement {
+    Enforcement {
+        files: true,
+        network: false,
+        listen: false,
+        children: true,
+        reason: Some("no fence is enforced on this machine".into()),
+    }
 }
 
 /// Logs how one step of a close ended.

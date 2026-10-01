@@ -17,6 +17,8 @@ hmac.workspace = true
 tokio.workspace = true
 axum.workspace = true
 futures-util.workspace = true
+apps.workspace = true
+consent.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Threading"] }
