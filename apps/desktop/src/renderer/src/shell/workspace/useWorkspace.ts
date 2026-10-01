@@ -82,6 +82,8 @@ export function useWorkspace({ platform, modes }: { platform: PlatformState; mod
   /** The layout the workspace reported last, for the rules and the
    *  report. */
   const layoutRef = useRef<WorkspaceLayout | null>(null);
+  /** The tab whose title its lane edits in place. */
+  const [renaming, setRenaming] = useState<string | null>(null);
   /** The app tab the person met last: the one in front of the tile with
    *  focus, or the one that was there before the focus moved to a tab of
    *  another kind. */
@@ -297,6 +299,14 @@ export function useWorkspace({ platform, modes }: { platform: PlatformState; mod
         if (s.tabs[tab]?.kind !== 'launcher') return s;
         return activate(setTab(s, tabOf(tab, content)), tab);
       }),
+    /** Starts the edit in place of a tab's title, from a double press or
+     *  the tile menu. */
+    startRename: setRenaming,
+    /** Ends the edit in place: the new title, or null to keep the old. */
+    endRename: (tab: string, title: string | null) => {
+      setRenaming(null);
+      if (title !== null) actions.renameTab(tab, title);
+    },
     renameTab: (tab: string, title: string) => {
       const held = stateRef.current.tabs[tab];
       if (held?.kind === 'app' && held.session) {
@@ -467,6 +477,7 @@ export function useWorkspace({ platform, modes }: { platform: PlatformState; mod
   return {
     state,
     tree,
+    renaming,
     current,
     /** The app of the tab in front of the tile with focus; null for a tab
      *  of the shell's own. */

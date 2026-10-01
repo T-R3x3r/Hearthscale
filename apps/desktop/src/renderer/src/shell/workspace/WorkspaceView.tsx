@@ -11,7 +11,7 @@ import { shownTiles } from './model.ts';
 import { TabSurface, useDescriptor } from './surfaces.tsx';
 
 export function WorkspaceView() {
-  const { workspace, keys } = useShell();
+  const { workspace, keys, panels } = useShell();
   const describe = useDescriptor();
   const { state } = workspace;
 
@@ -87,7 +87,9 @@ export function WorkspaceView() {
       shortcut={shortcut}
       onActivate={(_tile, tab) => workspace.activate(tab)}
       onClose={(_tile, tab) => workspace.closeTab(tab)}
-      onRename={(_tile, tab, title) => workspace.renameTab(tab, title)}
+      renaming={workspace.renaming}
+      onRenameStart={(_tile, tab) => workspace.startRename(tab)}
+      onRename={(_tile, tab, title) => workspace.endRename(tab, title)}
       onPlus={workspace.plus}
       onSplit={workspace.split}
       onMaximize={workspace.maximize}
@@ -96,7 +98,10 @@ export function WorkspaceView() {
       onResize={workspace.resize}
       onDrop={workspace.drop}
       onFocus={workspace.focusTile}
-      onLayout={workspace.laidOut}
+      onLayout={(layout) => {
+        workspace.laidOut(layout);
+        panels.pageHost.lay();
+      }}
     />
   );
 }

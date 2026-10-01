@@ -1062,13 +1062,6 @@
     overflow-y: auto;
   }
 
-  .hs-rpanel {
-    transition: width var(--dur-slow) var(--ease);
-  }
-  .hs-shell-frame[data-rdrag='true'] .hs-rpanel,
-  .hs-shell-frame[data-vswitch='true'] .hs-rpanel {
-    transition: none;
-  }
   /* A shell drag — a sidebar row or the panel edge — keeps the pointer
      out of every guest page and framed view, which would otherwise
      swallow it. */

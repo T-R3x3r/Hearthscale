@@ -53,6 +53,9 @@ export interface BrowserPage extends HTMLElement {
 export interface PageHost {
   /** Lays a tab's page over the slot, or keeps it out of sight with null. */
   place(tab: string, slot: HTMLElement | null): void;
+  /** Lays every page over its slot again, after the slots moved without a
+   *  change of size. */
+  lay(): void;
   /** Hears a tab's page now and each time it comes up or goes; answers the
    *  way to stop listening. */
   watch(tab: string, listener: (page: BrowserPage | null) => void): () => void;
