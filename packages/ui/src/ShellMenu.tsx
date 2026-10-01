@@ -395,11 +395,14 @@ export function Tip({
 function FloatingTip({
   anchor,
   text,
+  chip,
   placement = 'bottom-start',
 }: {
   anchor: HTMLElement;
   text: string;
-  placement?: 'bottom-start' | 'right';
+  /** The keys bound to what the mark does. */
+  chip: string | undefined;
+  placement?: TipPlacement;
 }) {
   const floating = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<CSSProperties>({ visibility: 'hidden' });
@@ -421,26 +424,34 @@ function FloatingTip({
   }, [anchor, placement]);
   return createPortal(
     <div ref={floating} className="hs-menu-position hs-floating-tip" style={pos}>
-      <Tip title={text} />
+      <Tip title={text} {...(chip && { chip })} />
     </div>,
     popupRoot(anchor),
   );
 }
 
+/** Where a floating tip sits against its mark. */
+type TipPlacement = 'bottom-start' | 'bottom' | 'right';
+
 /** The hover wiring of a `FloatingTip` for the marks of one component,
- *  a list of them included. `tips(key, text)` names one mark: spread its
- *  `hover` on the mark and render its `tip` inside it, so the tip goes
+ *  a list of them included. `tips(key, text, chip)` names one mark: spread
+ *  its `hover` on the mark and render its `tip` inside it, so the tip goes
  *  with the mark. A mark with no text shows no tip. @category Overlays */
-export function useFloatingTips(placement?: 'bottom-start' | 'right') {
+export function useFloatingTips(placement?: TipPlacement) {
   const [shown, setShown] = useState<{ key: string; anchor: HTMLElement } | null>(null);
-  return (key: string, text: string | undefined) => ({
+  return (key: string, text: string | undefined, chip?: string) => ({
     hover: {
       onMouseEnter: (e: ReactMouseEvent<HTMLElement>) => setShown({ key, anchor: e.currentTarget }),
       onMouseLeave: () => setShown(null),
     },
     tip:
       text && shown?.key === key && shown.anchor.isConnected ? (
-        <FloatingTip anchor={shown.anchor} text={text} {...(placement && { placement })} />
+        <FloatingTip
+          anchor={shown.anchor}
+          text={text}
+          chip={chip}
+          {...(placement && { placement })}
+        />
       ) : null,
   });
 }

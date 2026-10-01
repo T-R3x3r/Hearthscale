@@ -235,6 +235,8 @@ export {
 } from './panel/types.js';
 /* The frame: the rail, and the workspace of tiles over one stable layer of
    surfaces. */
+export { Workspace } from './workspace/Workspace.js';
+export { Rail } from './rail/Rail.js';
 export type {
   Direction,
   LaneControl,

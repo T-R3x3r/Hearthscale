@@ -41,8 +41,9 @@ export type LayoutNode = TileNode | SplitNode;
 export interface TabDescriptor {
   /** The name of the tab's app, which leads the breadcrumb. */
   app: string;
-  /** The app's mark, or the page's icon, at the tab's mark size. */
-  mark: ReactNode;
+  /** The app's mark, or the page's icon, drawn `size` pixels square: the
+   *  breadcrumb draws it larger than a tab of the strip. */
+  mark: (size: number) => ReactNode;
   title: string;
   /** The surface the tab shows. */
   surface: string;
@@ -83,8 +84,9 @@ export interface WorkspaceLayout {
   readingOrder: () => string[];
 }
 
-/** Where a dragged tab was let go: into a tile's strip before `index`, or
- *  on a tile's edge, where the drop opens a new tile on that side. An edge
+/** Where a dragged tab was let go: into a tile's strip before the `index`th
+ *  of the strip's other tabs, or on a tile's edge, where the drop opens a
+ *  new tile on that side. An edge
  *  drop is reported only where the workspace showed a new tile: with fewer
  *  than four tiles and room to halve the tile, or with a tile maximized;
  *  anywhere else a drop on a tile joins its strip. */

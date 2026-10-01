@@ -26,7 +26,9 @@ export interface RailRung {
   active?: boolean;
   /** Held down while what it started runs. */
   pressed?: boolean;
-  onPress: () => void;
+  /** What a press does; a rung without it only shows a state, as the
+   *  update does while it downloads. */
+  onPress?: () => void;
 }
 
 export interface RailProps {
