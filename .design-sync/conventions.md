@@ -91,22 +91,19 @@ Beside the colour axis above, `.hs-shell` declares the properties that carry
 the product's _form_. These are the ones a theme rewrites. The value in each
 row is the built-in look's own.
 
-**Shape — 11.** A corner is picked by what the surface **is**, never scaled to
+**Shape — 8.** A corner is picked by what the surface **is**, never scaled to
 how big it is, and the name says which role it serves.
 
-| Token          | Value | The role it names                                |
-| -------------- | ----- | ------------------------------------------------ |
-| `--r-ctl`      | 6px   | buttons, chips, small controls                   |
-| `--r-row`      | 8px   | rows, list items, bubbles                        |
-| `--r-mark`     | 10px  | marks, openers, logo plates                      |
-| `--r-card`     | 12px  | cards, the inner window, popups, dialogs         |
-| `--r-round`    | 50%   | the send button, orbs, status dots               |
-| `--r-xs`       | 3px   | favicons, insertion pips, a prompt bubble's tail |
-| `--r-scroll`   | 9px   | the scrollbar thumb                              |
-| `--r-pill`     | 999px | pills: the jump pill, the drop pill              |
-| `--r-icon`     | 22%   | an app's icon, cut to its tile                   |
-| `--r-composer` | 16px  | the composer's box                               |
-| `--r-drawer`   | 14px  | a drawer on the composer's top edge              |
+| Token       | Value                    | The role it names                                                         |
+| ----------- | ------------------------ | ------------------------------------------------------------------------- |
+| `--r`       | 12px                     | the one corner the three roles below read                                 |
+| `--r-ctl`   | `var(--r)`               | buttons, inputs, rows, rail plates                                        |
+| `--r-card`  | `var(--r)`               | cards, menus, tips, blocks, pictures                                      |
+| `--r-tile`  | `var(--r)`               | the window's panels, dialogs, sheets, the composer and its drawers        |
+| `--r-sm`    | `calc(var(--r-ctl) / 2)` | a box under 26px tall: a key, inline code, a small icon button, a favicon |
+| `--r-round` | 50%                      | the send button, orbs, status dots                                        |
+| `--r-pill`  | 999px                    | pills: tags, badges, avatars, the scrollbar thumb, the jump and drop pill |
+| `--r-icon`  | 22%                      | an app's icon, cut to its tile                                            |
 
 There is no `--corner` token. `corner-shape` is not set anywhere in the
 built-in look, so a theme reaches it with an ordinary `hs-*` selector rather
@@ -207,9 +204,8 @@ control moves what they write as well as what the model replies.
 The documentation and the Marketplace are shared with the site, so they keep
 tokens of their own, and a theme that reshapes the shell leaves them as they
 are: `--fs-docs`, `--fs-docs-aside`, `--fs-docs-note`, `--fs-docs-tab`,
-`--fs-docs-code`, `--fs-docs-code-title`, `--r-docs-block`,
-`--r-docs-picture`, `--r-docs-control`, `--r-docs-code` and
-`--docs-callout-info` for a documentation page; `--fs-market-title`,
+`--fs-docs-code`, `--fs-docs-code-title` and `--docs-callout-info` for a
+documentation page, whose corners read the shape roles above; `--fs-market-title`,
 `--fs-market-lead`, `--fs-market-tile`, `--fs-market-tile-first`,
 `--fs-market-name`, `--fs-market-name-narrow`, `--fs-market-line`,
 `--fs-market-fact` and `--fw-market-name` for the store.
@@ -365,15 +361,16 @@ uppercase` and no letter-spacing on labels; headers are in sentence case.
   itself, in no theme and on its own timing, and the two kinds side by side read
   as a bug. The system's window buttons are the one exception, and only because
   their tooltip cannot be turned off.
-- **Corners are small and constant.** 6px for controls, 8px for rows, 10px for
-  marks and openers, 12px for cards, windows and popups, 3px for pips.
-  Never a pill, never a radius scaled to the element. Reach them by role name —
-  `--r-ctl`, `--r-row`, `--r-mark`, `--r-card`, `--r-round`, `--r-xs` — never as
-  a number. This binds us and every new surface; it does not bind a theme (§3).
+- **One corner, by role.** Every rounded box takes `--r` (12px) through the
+  role that names it; a box under 26px tall takes the small corner; tags,
+  badges and avatars are pills, dots and round buttons are circles. Never a
+  radius scaled to the element. Reach them by role name — `--r-ctl`,
+  `--r-card`, `--r-tile`, `--r-sm`, `--r-pill`, `--r-round` — never as a
+  number. This binds us and every new surface; it does not bind a theme (§3).
 - **Scrollbars are furniture.** Every scroller in a document whose root
   carries `.hs-shell` wears one look: a neutral thumb on `--scroll`,
   brightening to `--scrollhov`, inset from its track, `--scroll-size` wide,
-  with `--r-scroll` corners and no stepper arrows. Setting the standard
+  with `--r-pill` corners and no stepper arrows. Setting the standard
   `scrollbar-width` or `scrollbar-color` anywhere makes Chromium drop every
   `::-webkit-scrollbar` rule, so the shell styles the pseudo-elements only,
   and stylelint refuses the two standard properties.

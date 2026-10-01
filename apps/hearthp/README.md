@@ -3,7 +3,8 @@
 One bundle with one entry. `hearthscale serve` runs the daemon in the
 foreground; the commands that run alone read files or build packages; every
 other command is a client of the running daemon, found through the
-discovery file `<data>/hearthp.json`.
+discovery file `<data>/hearthp.json`. `apps/platform` is its port to Rust,
+which replaces it in one cutover.
 
 ```
 hearthscale serve [--data-root <dir>] [--port <n>] [--dev]   run the daemon; --dev admits dev-links
@@ -48,9 +49,9 @@ src/
                connectors and apps share, sandboxed runs, the fence over the
                sandbox runtime, terminals, git
   tools/       the core tools: read, write, edit, find, grep, bash and
-               bash_wait, exec and exec_wait, generate, ask, memory, and the
-               bridge (tool_search, tool_call); the helper tools live in
-               session/
+               bash_wait, exec and exec_wait, generate, ask, memory,
+               workspace_open, and the bridge (tool_search, tool_call); the
+               helper tools live in session/
   capabilities/ the catalogue of what apps offer each other: app tools, views
                and skills, connector tools, and what Marketplace listings
                promise; the search, and the listing a turn's prefix carries
@@ -81,14 +82,21 @@ src/
                repositories and terminals a window's panel reads with the
                path rule of those reads, the realm
                documents with the design system's build and the chat a
-               realm mounts, and the views: an app's `ui://` resources, the
-               instances a window hosts, and the calls a hosted view makes
+               realm mounts, the views: an app's `ui://` resources, the
+               instances a window hosts, and the calls a hosted view makes,
+               and the workspace: the report each window sends with
+               `PUT /workspace`, kept per attachment and framed as
+               `workspace.changed`, whose words a turn reads as a fenced
+               block and whose window `workspace_open` reaches
   commands/    the CLI commands
 ```
 
 `host/app-host.cjs` is the app host: plain CommonJS that runs outside the
 bundle, under Node's permission model and inside the fence where the
-machine runs Node in it. `host/connector-host.cjs` is the same host for a
+machine runs Node in it. It builds a backend's `ctx` with only the
+namespaces the manifest's `uses` names (`store`, `events`, `models` and
+`jobs` among them), and `apps/channel.ts` refuses a call to any other.
+`host/connector-host.cjs` is the same host for a
 stdio connector: it runs the connector's entry on the standard streams and
 relays them over the app channel. `host/iroh-endpoint.cjs` is the iroh
 dialer's worker. `host/program-worker.mjs` runs one program cell: QuickJS
@@ -159,9 +167,11 @@ the TypeScript source through tsx.
   compares the file ids of what it stamped (`holder_current`), so a folder
   removed and made again gets its grant on the next run.
 - A change to an app's `app.json`, `backend.js`, `ui.js`, `ui.css`,
-  `views/` or `assets/` is an update, which stops the host and ends the
-  app's turns with `app_update`; a change under `prompt/` or `skills/` only
-  moves the revision, which the next turn adopts.
+  `views/` or `assets/`, or under the top-level file or folder that holds
+  a packaged view surface or a bundled MCP server's entry, is an update,
+  which stops the host and ends the app's turns with `app_update`; a
+  change under `prompt/` or `skills/` only moves the revision, which the
+  next turn adopts.
 - On Windows node-pty ends a terminal by forking its
   `conpty_console_list_agent.js` on `process.execPath`. Electron's
   node-mode start wraps `child_process.fork` to add `ELECTRON_RUN_AS_NODE=1`,

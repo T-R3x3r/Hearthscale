@@ -18,7 +18,13 @@ cargo build --release
 cd ../..
 pnpm --filter hearthp build
 pnpm --filter @hearthscale/desktop build
+node tools/release/link-resources.mjs
 ```
+
+The last line links the daemon's bundle into `apps/desktop/resources/hearthp`,
+where a client with no daemon on its data root starts its own; without it the
+owned-daemon tests of `09-lifecycle` fail. A fresh checkout or worktree needs
+it once.
 
 Set up the sandbox once, with its one elevated step:
 
@@ -48,6 +54,14 @@ npm run typecheck
 One file: `node --experimental-transform-types --no-warnings --test tests/platform/02-sessions.test.ts`.
 Node 22.16 or later runs the TypeScript directly; `--experimental-transform-types`
 is needed because the client's source uses parameter properties.
+
+`HEARTHSCALE_HEARTHP` names a program the suite starts in place of the
+bundle, such as the Rust build of `apps/platform`
+(`HEARTHSCALE_HEARTHP=../apps/platform/target/release/hearthp.exe`). A
+relative path resolves against the folder the tests run from. It replaces the daemon and the
+CLI commands the tests start themselves (`lib/daemon.ts`, `lib/cli.ts`,
+`lib/market.ts`); a desktop client that starts its own daemon still runs
+the linked bundle.
 
 ## How a test runs
 

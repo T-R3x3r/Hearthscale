@@ -40,6 +40,45 @@ src/
                         the renderer
 ```
 
+## The shell
+
+`src/renderer/src/shell/Shell.tsx` only composes the window. It calls the
+state hooks beside it in a fixed order, each taking what the hooks before
+it return, and hands their results to the parts through `ShellContext`
+(`context.ts`), one part per hook:
+
+```
+platform.ts      the daemon's data and readers; usePlatformStream reads the
+                 event stream and the first catalogue
+sessions.tsx     the app and conversation on screen, the sidebar's lists,
+                 order and selection, the row actions
+memory.ts        each conversation's draft, shelf, model and panel, kept
+                 through records.ts
+modes.ts         Settings, the documentation, the Marketplace, the account
+panels.tsx       the right panel and its tabs, the page layer, the surface
+                 executor, views, links, a realm's panel requests
+chat.ts          the chat source of the conversation on screen
+composer.ts      the model picker and the level change with its refusal
+realms.ts        each realm guest's host, the own apps' pages kept mounted
+asks.tsx         where a request shows: docked, anchored or floating
+commands.tsx     key chips, bound keys, guest keys, hearthscale:// links
+menus.tsx        the menus and the sheets they open
+frame.ts         the rail width and the drag flags
+Side.tsx         the side column
+InnerWindow.tsx  the inner window and the app view
+onboarding/walk.tsx  the walkthrough on screen
+```
+
+- `useMemory` and `useRealms` set state while `Shell` renders (a
+  conversation's recalled record, a kept page); they stay hooks `Shell`
+  calls, so the update runs in its own render.
+- The menus, the sheets and the walkthrough are the frame's last children,
+  in a fixed order. A menu takes 140 ms to close, so a menu and the
+  confirmation it opened show together, and that order decides which is
+  on top.
+- A change of the conversation on screen sets `data-vswitch` on the frame
+  for 80 ms, which holds back the mount animations.
+
 ## The resources tree
 
 Everything the client reads from disk that is not its own bundle lives in one

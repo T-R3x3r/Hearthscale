@@ -135,6 +135,12 @@ tile has focus, and which tab is the conversation itself. The agent's
   jobs are mirrored where the Server uses them, in `load.rs`,
   `model_settings.rs`, `music.rs`, `plans.rs`, `state.rs` and `render.rs`.
   Change both sides in the same commit.
+- The `contract` crate of `apps/platform` holds the platform types its
+  crates use: the session log's `Entry`, the authority log, grants,
+  levels, the attachment, `/hello`, the discovery file, the error shape
+  and assets. `npm run contract` in `apps/platform/scripts` turns them
+  into TypeScript and prints every difference from the types here; run it
+  after a change to either side.
 - Code the desktop's realm or view-host preload bundles imports values only
   from `@hearthscale/contract/file-kinds`, never from the package root.
   Those preloads run under the Chromium sandbox and load nothing but
