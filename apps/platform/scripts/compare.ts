@@ -1,0 +1,92 @@
+// Pairs each hand-written contract type of the ported parts with the type
+// the pipeline generated from Rust. `check.mjs` resolves every alias: a
+// `D_` alias is `never` or `true` when the two agree, else it names the
+// keys or variants that differ (missing on one side, optional on one side,
+// or of another type); an `A_` alias says whether each side is assignable
+// to the other.
+import type * as H from '../../../packages/contract/src/index.ts';
+import type * as GE from '../target/contract/entry.ts';
+import type * as GA from '../target/contract/authority-entry.ts';
+import type * as GH from '../target/contract/hello.ts';
+import type * as GS from '../target/contract/surface-attachment.ts';
+import type * as GD from '../target/contract/discovery-file.ts';
+import type * as GB from '../target/contract/error-body.ts';
+import type * as GT from '../target/contract/asset.ts';
+import type * as GC from '../target/contract/session-cell.ts';
+import type * as GP from '../target/contract/session-process.ts';
+import type * as GQ from '../target/contract/session-status.ts';
+
+type Eq<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+type Keys<A, B> = keyof A | keyof B;
+type DiffKeys<A, B> = {
+  [K in Keys<A, B>]-?: K extends keyof A
+    ? K extends keyof B
+      ? Eq<Pick<A, K>, Pick<B, K>> extends true
+        ? never
+        : K
+      : `${K & string} (hand only)`
+    : `${K & string} (generated only)`;
+}[Keys<A, B>];
+type Both<A, B> = [
+  [A] extends [B] ? 'hand->gen' : 'hand-/->gen',
+  [B] extends [A] ? 'gen->hand' : 'gen-/->hand',
+];
+type Variant<E, T> = Extract<E, { type: T }>;
+type VariantDiff<E extends { type: string }, G> = {
+  [T in E['type']]: DiffKeys<Variant<E, T>, Variant<G, T>> extends never
+    ? never
+    : `${T}: ${DiffKeys<Variant<E, T>, Variant<G, T>> & string}`;
+}[E['type']];
+type Element<A> = A extends (infer T)[] ? T : never;
+type AskOf<E> = Variant<E, 'ask.opened'> extends { ask: infer A } ? A : never;
+
+export type D_Entry_types = Eq<H.Entry['type'], GE.Entry['type']>;
+export type D_Entry_variants = VariantDiff<H.Entry, GE.Entry>;
+export type A_Entry = Both<H.Entry, GE.Entry>;
+export type D_Ask = DiffKeys<H.Ask, GE.Ask>;
+export type D_AskFacts = DiffKeys<H.AskFacts, GE.AskFacts>;
+export type D_AskOption = DiffKeys<H.AskOption, GE.AskOption>;
+export type D_AskKind = Eq<H.AskKind, GE.AskKind>;
+export type D_Ask_in_entry = DiffKeys<AskOf<H.Entry>, AskOf<GE.Entry>>;
+export type D_Usage = DiffKeys<H.Usage, GE.Usage>;
+export type D_PrincipalRef = Eq<H.PrincipalRef, GE.PrincipalRef>;
+export type D_Origin = Eq<H.Origin, GE.Origin>;
+export type D_CallContext = DiffKeys<H.CallContext, GE.CallContext>;
+export type D_CallLabel = DiffKeys<H.CallLabel, GE.CallLabel>;
+export type D_ChatIconRole = Eq<H.ChatIconRole, GE.ChatIconRole>;
+export type D_Content = Eq<H.Content, GE.Content>;
+export type D_UserPart = Eq<H.UserPart, GE.UserPart>;
+export type D_AgentPart = Eq<H.AgentPart, GE.AgentPart>;
+export type D_StopReason = Eq<H.StopReason, GE.StopReason>;
+export type D_AgentStop = Eq<H.AgentStop, GE.AgentStop>;
+export type D_ToolOutcome = Eq<H.ToolOutcome, GE.ToolOutcome>;
+export type D_DecisionBy = Eq<H.DecisionBy, GE.DecisionBy>;
+export type D_CellOutcome = Eq<H.CellOutcome, GE.CellOutcome>;
+export type D_ProcessOutcome = Eq<H.ProcessOutcome, GE.ProcessOutcome>;
+export type D_DescriptionFailure = Eq<H.DescriptionFailure, GE.DescriptionFailure>;
+export type D_SessionRoot = DiffKeys<H.SessionRoot, GE.SessionRoot>;
+export type A_SessionRoot = Both<H.SessionRoot, GE.SessionRoot>;
+export type D_ReviewRecord = DiffKeys<H.ReviewRecord, GE.ReviewRecord>;
+export type D_ToolCall = DiffKeys<H.ToolCall, GE.ToolCall>;
+export type D_Grant = DiffKeys<H.Grant, GE.Grant>;
+export type D_Right = Eq<H.Right, GE.Right>;
+export type D_UserPart_in_entry = Eq<
+  Element<Variant<H.Entry, 'user.message'>['parts']>,
+  Element<Variant<GE.Entry, 'user.message'>['parts']>
+>;
+
+export type D_AuthorityEntry_types = Eq<H.AuthorityEntry['type'], GA.AuthorityEntry['type']>;
+export type D_AuthorityEntry_variants = VariantDiff<H.AuthorityEntry, GA.AuthorityEntry>;
+export type A_AuthorityEntry = Both<H.AuthorityEntry, GA.AuthorityEntry>;
+export type D_PermissionLevel = Eq<H.PermissionLevel, GA.PermissionLevel>;
+
+export type D_Hello = DiffKeys<H.Hello, GH.Hello>;
+export type D_SurfaceAttachment = DiffKeys<H.SurfaceAttachment, GS.SurfaceAttachment>;
+export type D_DiscoveryFile = DiffKeys<H.DiscoveryFile, GD.DiscoveryFile>;
+export type D_ErrorBody = DiffKeys<H.ErrorBody, GB.ErrorBody>;
+export type D_ErrorCode = Eq<H.ErrorCode, GB.ErrorCode>;
+export type D_Asset = DiffKeys<H.Asset, GT.Asset>;
+export type D_AssetOwner = DiffKeys<H.AssetOwner, GT.AssetOwner>;
+export type D_SessionCell = DiffKeys<H.SessionCell, GC.SessionCell>;
+export type D_SessionProcess = DiffKeys<H.SessionProcess, GP.SessionProcess>;
+export type D_SessionStatus = Eq<H.SessionStatus, GQ.SessionStatus>;

@@ -5,7 +5,7 @@
  * own. A command either runs to its end or is followed while it runs.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
-import { hearthpBundle, repo } from './repo.ts';
+import { hearthpLaunch, repo } from './repo.ts';
 import { CLOSED_URL } from './daemon.ts';
 
 export interface CliOptions {
@@ -45,7 +45,8 @@ function environment(options: CliOptions): NodeJS.ProcessEnv {
 
 /** Starts a command and follows its output. */
 export function startCli(args: string[], options: CliOptions): RunningCli {
-  const child = spawn(process.execPath, ['--no-warnings', hearthpBundle, ...args], {
+  const launch = hearthpLaunch(args);
+  const child = spawn(launch.command, launch.args, {
     cwd: repo,
     env: environment(options),
     stdio: ['pipe', 'pipe', 'pipe'],

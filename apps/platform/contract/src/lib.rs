@@ -1,0 +1,14 @@
+//! The session API's wire vocabulary the platform's crates read and write:
+//! the Rust types own each shape, and the JSON Schema documents and the
+//! TypeScript types are generated from them.
+
+pub mod asset;
+pub mod authority;
+pub mod manifest;
+pub mod principal;
+pub mod schema;
+pub mod session;
+pub mod surface;
+
+/// The session API major.
+pub const PLATFORM_API: u32 = 3;

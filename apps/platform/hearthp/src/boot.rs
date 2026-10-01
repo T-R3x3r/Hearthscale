@@ -1,0 +1,277 @@
+//! The daemon's start sequence and its close. Start: the data root and its
+//! format, the lock, the local log, the keychain and the bootstrap token,
+//! the authority log, the grants and the levels, the session store and the
+//! assets, the listener, and last the discovery file. Close: the
+//! attachments end, the discovery file goes, everything is torn down in
+//! the reverse order of start, and the lock goes last; each step is logged
+//! and runs whatever the step before it did. A boot that fails tears down
+//! what already started.
+
+use std::collections::HashSet;
+use std::fs;
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use authority::grants::GrantStore;
+use authority::levels::LevelStore;
+use authority::log::AuthorityLog;
+use authority::secrets::{check_keychain, platform_secrets};
+use authority::tokens::Attachments;
+use contract::PLATFORM_API;
+use contract::authority::{AuthorityAct, DetachReason, TokenKind};
+use contract::principal::PrincipalRef;
+use contract::surface::DiscoveryFile;
+use ports::{Log, LogLevel};
+use store::assets::AssetStore;
+use store::ids::random_hex;
+use store::lock::DataRootLock;
+use store::sessions::SessionStore;
+use tokio::sync::{broadcast, mpsc, watch};
+use tokio::task::JoinHandle;
+use uuid::Uuid;
+
+use crate::discovery::{describe_holder, remove_discovery, write_discovery};
+use crate::events::{Frame, STREAM_QUEUE_MAX};
+use crate::format::ensure_format;
+use crate::log::LocalLog;
+use crate::paths::deny_read_roots;
+use crate::server::{Platform, router};
+
+/// How long the listener may take to drop its connections before the next
+/// step runs.
+const LISTENER_MS: u64 = 2_000;
+
+/// How often transcripts nobody reads leave memory.
+const EVICTION: Duration = Duration::from_secs(30);
+
+pub enum BootError {
+    /// Another process holds the data root; the words say who.
+    Busy(String),
+    Failed(String),
+}
+
+impl<E: std::fmt::Display> From<E> for BootError {
+    fn from(e: E) -> Self {
+        BootError::Failed(e.to_string())
+    }
+}
+
+/// What boot started that a close ends, the last started first.
+#[derive(Default)]
+struct Started {
+    store: Option<Arc<SessionStore>>,
+    assets: Option<AssetStore>,
+    eviction: Option<JoinHandle<()>>,
+    listener: Option<(watch::Sender<bool>, JoinHandle<()>)>,
+}
+
+pub struct Daemon {
+    pub data_root: PathBuf,
+    pub port: u16,
+    log: Arc<LocalLog>,
+    attachments: Arc<Attachments>,
+    started: Started,
+    lock: DataRootLock,
+    /// Asks for the close, from `POST /shutdown`.
+    pub shutdown: mpsc::Receiver<()>,
+}
+
+pub async fn start(data_root: &Path, port: u16) -> Result<Daemon, BootError> {
+    fs::create_dir_all(data_root)?;
+    ensure_format(data_root).map_err(BootError::Failed)?;
+    let lock = DataRootLock::acquire(&data_root.join("hearthp.lock"), describe_holder(data_root))
+        .map_err(|busy| BootError::Busy(busy.holder))?;
+    let log = Arc::new(LocalLog::new(&data_root.join("logs")));
+    let mut started = Started::default();
+    match boot(data_root, port, &log, &mut started).await {
+        Ok((port, attachments, shutdown)) => Ok(Daemon {
+            data_root: data_root.to_path_buf(),
+            port,
+            log,
+            attachments,
+            started,
+            lock,
+            shutdown,
+        }),
+        Err(e) => {
+            teardown(&log, started).await;
+            lock.release();
+            Err(e)
+        }
+    }
+}
+
+type Booted = (u16, Arc<Attachments>, mpsc::Receiver<()>);
+
+async fn boot(
+    data_root: &Path,
+    port: u16,
+    log: &Arc<LocalLog>,
+    started: &mut Started,
+) -> Result<Booted, BootError> {
+    let instance_id = Uuid::new_v4().to_string();
+    let secrets = platform_secrets(data_root);
+    check_keychain(&secrets).map_err(BootError::Failed)?;
+    let (bus, _) = broadcast::channel::<Frame>(STREAM_QUEUE_MAX);
+    let emit = bus.clone();
+    let authority = Arc::new(AuthorityLog::open(
+        &data_root.join("authority.jsonl"),
+        move |seq| {
+            let _ = emit.send(Frame::AuthorityAppended { seq });
+        },
+    ));
+    let bootstrap = match secrets.get("bootstrap")? {
+        Some(token) => token,
+        None => {
+            let token = random_hex(32);
+            secrets.set("bootstrap", &token)?;
+            authority.append(
+                PrincipalRef::Core,
+                AuthorityAct::TokenMinted {
+                    kind: TokenKind::Bootstrap,
+                    app: None,
+                },
+            )?;
+            token
+        }
+    };
+    let detached = authority.clone();
+    let attachments = Attachments::new(move |attachment, reason| {
+        let _ = detached.append(
+            PrincipalRef::Core,
+            AuthorityAct::SurfaceDetached {
+                id: attachment.id.clone(),
+                reason,
+            },
+        );
+    });
+
+    let deny_read = deny_read_roots(data_root);
+    let grants = GrantStore::load(&data_root.join("grants.json"), deny_read, data_root)
+        .map_err(BootError::Failed)?;
+    // Reading the levels at boot refuses a levels.json that does not parse.
+    LevelStore::load(&data_root.join("levels.json")).map_err(BootError::Failed)?;
+
+    for dir in ["sessions", "prompt", "workspace", "app-data"] {
+        fs::create_dir_all(data_root.join(dir))?;
+    }
+    let store = Arc::new(SessionStore::open(
+        &data_root.join("sessions"),
+        &data_root.join("index.db"),
+        &data_root.join("seq"),
+        log.clone(),
+    )?);
+    started.store = Some(store.clone());
+    store.init()?;
+    let assets = AssetStore::open(data_root)?;
+    assets.init()?;
+    started.assets = Some(assets);
+    // A transcript nobody reads leaves memory.
+    let resident = store.clone();
+    started.eviction = Some(tokio::spawn(async move {
+        let mut every = tokio::time::interval_at(tokio::time::Instant::now() + EVICTION, EVICTION);
+        loop {
+            every.tick().await;
+            resident.evict_idle(&HashSet::new());
+        }
+    }));
+
+    let listener = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], port))).await?;
+    let port = listener.local_addr()?.port();
+    let (closing, closed) = watch::channel(false);
+    let (shutdown, asked) = mpsc::channel(1);
+    let platform = Arc::new(Platform {
+        instance_id: instance_id.clone(),
+        bootstrap,
+        log: log.clone(),
+        authority,
+        attachments: attachments.clone(),
+        grants,
+        store,
+        bus,
+        closing: closed.clone(),
+        shutdown,
+        refused: Mutex::new(HashSet::new()),
+    });
+    let mut until = closed;
+    let serving = tokio::spawn(async move {
+        let _ = axum::serve(listener, router(platform))
+            .with_graceful_shutdown(async move {
+                let _ = until.wait_for(|closing| *closing).await;
+            })
+            .await;
+    });
+    started.listener = Some((closing, serving));
+
+    write_discovery(
+        data_root,
+        &DiscoveryFile {
+            pid: std::process::id(),
+            port,
+            instance_id: instance_id.clone(),
+            api: PLATFORM_API,
+        },
+    )?;
+    log.write(
+        "boot",
+        LogLevel::Info,
+        &format!("listening on 127.0.0.1:{port} as {instance_id}"),
+    );
+    Ok((port, attachments, asked))
+}
+
+/// Logs how one step of a close ended.
+fn logged(log: &LocalLog, name: &str, outcome: Result<(), String>) {
+    match outcome {
+        Ok(()) => log.write("boot", LogLevel::Info, &format!("closed {name}")),
+        Err(e) => log.write("boot", LogLevel::Error, &format!("{name}: {e}")),
+    }
+}
+
+/// Closes what boot started, the last first.
+async fn teardown(log: &LocalLog, started: Started) {
+    if let Some((closing, serving)) = started.listener {
+        let _ = closing.send(true);
+        let bound = Duration::from_millis(LISTENER_MS);
+        match tokio::time::timeout(bound, serving).await {
+            Ok(_) => logged(log, "the listener", Ok(())),
+            Err(_) => log.write(
+                "boot",
+                LogLevel::Warn,
+                &format!("the listener did not close within {LISTENER_MS} ms"),
+            ),
+        }
+    }
+    if let Some(eviction) = started.eviction {
+        eviction.abort();
+        logged(log, "the transcript eviction", Ok(()));
+    }
+    if let Some(assets) = started.assets {
+        assets.close();
+        logged(log, "the asset store", Ok(()));
+    }
+    if let Some(store) = started.store {
+        store.close();
+        logged(log, "the session store", Ok(()));
+    }
+}
+
+impl Daemon {
+    /// The one shutdown path: the attachments end with the restart, the
+    /// discovery file goes, then the teardown and the lock.
+    pub async fn close(self) {
+        self.log.write("boot", LogLevel::Info, "closing");
+        self.attachments.end_all(DetachReason::Restart);
+        logged(&self.log, "the attachments", Ok(()));
+        logged(
+            &self.log,
+            "the discovery file",
+            remove_discovery(&self.data_root).map_err(|e| e.to_string()),
+        );
+        teardown(&self.log, self.started).await;
+        self.lock.release();
+        logged(&self.log, "the data root lock", Ok(()));
+    }
+}

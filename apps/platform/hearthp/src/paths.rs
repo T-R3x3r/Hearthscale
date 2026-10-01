@@ -1,0 +1,139 @@
+//! Where the platform keeps its state: one data root per install, per OS,
+//! never inside a synced folder. `HEARTHSCALE_DATA_ROOT` overrides it so a
+//! scratch daemon and a real one can exist at once.
+
+use std::env;
+use std::path::{Path, PathBuf};
+
+use authority::paths::resolve;
+
+fn home() -> PathBuf {
+    env::home_dir().unwrap_or_default()
+}
+
+pub fn platform_data_root() -> Result<PathBuf, String> {
+    if let Some(root) = env::var_os("HEARTHSCALE_DATA_ROOT").filter(|r| !r.is_empty()) {
+        return Ok(resolve(Path::new(&root)));
+    }
+    if cfg!(windows) {
+        let local = env::var_os("LOCALAPPDATA")
+            .filter(|l| !l.is_empty())
+            .ok_or("LOCALAPPDATA is not set")?;
+        Ok(PathBuf::from(local).join("Hearthscale").join("platform"))
+    } else if cfg!(target_os = "macos") {
+        Ok(home()
+            .join("Library")
+            .join("Application Support")
+            .join("Hearthscale")
+            .join("platform"))
+    } else {
+        let base = env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home().join(".local").join("share"));
+        Ok(base.join("hearthscale").join("platform"))
+    }
+}
+
+/// What the data root holds besides the trees agents work in: the
+/// platform's own state and the person's own prompt and skills, which no
+/// tool reads or writes below Bypass all permissions. Agents work in the
+/// workspace, and the memory tool keeps its notes under `roots`.
+fn protected_data_root_entries(data_root: &Path) -> Vec<PathBuf> {
+    [
+        "sessions",
+        "apps",
+        "app-data",
+        "assets",
+        "connectors",
+        "market-staging",
+        "programs",
+        "processes",
+        "prompt",
+        "skills",
+        "logs",
+        "authority.jsonl",
+        "apps.json",
+        "grants.json",
+        "levels.json",
+        "skills.json",
+        "providers.json",
+        "connectors.json",
+        "connector-grants.json",
+        "memory.json",
+        "projects.json",
+        "market.json",
+        "index.db",
+        "index.db-wal",
+        "index.db-shm",
+        "assets.db",
+        "assets.db-wal",
+        "assets.db-shm",
+        "seq",
+        "format.json",
+        "hearthp.json",
+        "hearthp.lock",
+        "hearthp.lock-journal",
+    ]
+    .iter()
+    .map(|name| data_root.join(name))
+    .collect()
+}
+
+/// The deny-read set: credentials, key stores, browser profiles and the
+/// platform's own entries under its data root, all but the workspace and
+/// the memory stores. It is a deny list, not a policy engine: enumerated
+/// here, enforced everywhere.
+pub fn deny_read_roots(data_root: &Path) -> Vec<PathBuf> {
+    let home = home();
+    let mut roots = protected_data_root_entries(data_root);
+    roots.extend([
+        home.join(".ssh"),
+        home.join(".aws"),
+        home.join(".gnupg"),
+        home.join(".password-store"),
+    ]);
+    if cfg!(windows) {
+        let app_data = env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join("AppData").join("Roaming"));
+        let local = env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join("AppData").join("Local"));
+        roots.extend([
+            app_data.join("Microsoft").join("Credentials"),
+            app_data.join("Microsoft").join("Protect"),
+            local.join("Microsoft").join("Credentials"),
+            local.join("Google").join("Chrome").join("User Data"),
+            local.join("Microsoft").join("Edge").join("User Data"),
+            local
+                .join("BraveSoftware")
+                .join("Brave-Browser")
+                .join("User Data"),
+            app_data.join("Mozilla").join("Firefox"),
+        ]);
+    } else if cfg!(target_os = "macos") {
+        let support = home.join("Library").join("Application Support");
+        roots.extend([
+            home.join("Library").join("Keychains"),
+            support.join("Google").join("Chrome"),
+            support.join("Microsoft Edge"),
+            support.join("BraveSoftware").join("Brave-Browser"),
+            support.join("Firefox"),
+        ]);
+    } else {
+        let config = env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join(".config"));
+        let data = env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join(".local").join("share"));
+        roots.extend([
+            data.join("keyrings"),
+            config.join("google-chrome"),
+            config.join("microsoft-edge"),
+            config.join("BraveSoftware"),
+            home.join(".mozilla").join("firefox"),
+        ]);
+    }
+    roots
+}
