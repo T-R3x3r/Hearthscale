@@ -11,48 +11,23 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use serde_with::skip_serializing_none;
 
+use crate::app::ModelKind;
 use crate::schema::{JsNumber, True};
 use crate::session::{ModelLocation, ToolCall, Usage};
 
-/// The kinds a model card answers on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum ModelKind {
-    Chat,
-    Embedding,
-    Image,
-    Music,
-    Speech,
-    Transcription,
-}
+/// Every kind a model card answers on, in the order the wire lists them.
+pub const MODEL_KINDS: [ModelKind; 6] = [
+    ModelKind::Chat,
+    ModelKind::Embedding,
+    ModelKind::Image,
+    ModelKind::Music,
+    ModelKind::Speech,
+    ModelKind::Transcription,
+];
 
-impl ModelKind {
-    /// Every kind, in the order the wire lists them.
-    pub const ALL: [ModelKind; 6] = [
-        ModelKind::Chat,
-        ModelKind::Embedding,
-        ModelKind::Image,
-        ModelKind::Music,
-        ModelKind::Speech,
-        ModelKind::Transcription,
-    ];
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            ModelKind::Chat => "chat",
-            ModelKind::Embedding => "embedding",
-            ModelKind::Image => "image",
-            ModelKind::Music => "music",
-            ModelKind::Speech => "speech",
-            ModelKind::Transcription => "transcription",
-        }
-    }
-
-    pub fn parse(word: &str) -> Option<ModelKind> {
-        ModelKind::ALL
-            .into_iter()
-            .find(|kind| kind.as_str() == word)
-    }
+/// The kind a word names.
+pub fn model_kind(word: &str) -> Option<ModelKind> {
+    MODEL_KINDS.into_iter().find(|kind| kind.as_str() == word)
 }
 
 /// The word of the role whose card the core's own work runs on, beside
@@ -216,7 +191,7 @@ impl JsonSchema for Roles {
     }
 
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        let mut words: Vec<&str> = ModelKind::ALL.iter().map(|k| k.as_str()).collect();
+        let mut words: Vec<&str> = MODEL_KINDS.iter().map(|k| k.as_str()).collect();
         words.push(UTILITY);
         keyed_strings("Roles", &words)
     }
@@ -234,7 +209,7 @@ impl JsonSchema for AppCards {
     }
 
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        let words: Vec<&str> = ModelKind::ALL.iter().map(|k| k.as_str()).collect();
+        let words: Vec<&str> = MODEL_KINDS.iter().map(|k| k.as_str()).collect();
         keyed_strings("AppCards", &words)
     }
 }
