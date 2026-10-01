@@ -192,30 +192,38 @@ function buildContext(params) {
       import: (at, mediaType) => rpc('assets.import', { ...at, mediaType }),
       release: (id) => rpc('assets.release', { id }),
     },
-    store: {
-      get: (key) => rpc('store.get', { key }),
-      set: (key, value) => rpc('store.set', { key, value }),
-      delete: (key) => rpc('store.delete', { key }),
-    },
-    events: {
-      emit: (event) => rpc('events.emit', event),
-    },
     apps: {
       list: () => rpc('apps.list', {}),
       on: (_event, fn) => onEvent('apps.changed', () => fn()),
     },
-    models: {
+  };
+  if (uses.has('store')) {
+    ctx.store = {
+      get: (key) => rpc('store.get', { key }),
+      set: (key, value) => rpc('store.set', { key, value }),
+      delete: (key) => rpc('store.delete', { key }),
+    };
+  }
+  if (uses.has('events')) {
+    ctx.events = {
+      emit: (event) => rpc('events.emit', event),
+    };
+  }
+  if (uses.has('models')) {
+    ctx.models = {
       complete: (request, signal) => completion(request, signal),
       for: (app) => rpc('models.for', app ? { app } : {}),
       effective: (kind, app) => rpc('models.effective', { kind, ...(app && { app }) }),
-    },
-    jobs: {
+    };
+  }
+  if (uses.has('jobs')) {
+    ctx.jobs = {
       submit: (kind, input) => rpc('jobs.submit', { kind, input }),
       get: (id) => rpc('jobs.get', { id }),
       cancel: (id) => rpc('jobs.cancel', { id }),
       on: (_event, fn) => onEvent('job.progress', (d) => fn(d.job)),
-    },
-  };
+    };
+  }
   if (uses.has('roots')) {
     ctx.roots = {
       list: () => rpc('roots.list', {}),

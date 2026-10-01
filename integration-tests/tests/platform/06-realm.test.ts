@@ -184,6 +184,7 @@ before(async () => {
       description: 'An app with a page of its own and a backend.',
       icon: 'icon.svg',
       environment: { kind: 'process' },
+      uses: ['store', 'events'],
       contributes: { main: { kind: 'own', title: 'Pages' } },
     },
     {

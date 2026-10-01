@@ -4,6 +4,10 @@
  * Every method is a JSON-RPC request over the MCP Apps transport, and
  * every result is an object, as that protocol requires.
  *
+ * Where OpenAI's MCP extensions name a key or a method, the bridge uses
+ * that name, so a view written for ChatGPT runs unchanged; `hearthscale/*`
+ * names only what those extensions have no name for.
+ *
  * The host fills the standard capabilities of `ui/initialize` as follows:
  * `updateModelContext` and `message` take text, image, resource link and
  * embedded resource blocks, and `updateModelContext` also structured
@@ -12,11 +16,13 @@
  * through the system's save dialog; `sandbox.permissions` holds the
  * manifest's `permissions` (`clipboard-write` as `clipboardWrite`), and
  * `sandbox.csp` the hosts of `environment.network` for connections,
- * resources and frames alike. Under `experimental`, the key `hearthscale`
- * holds `HearthscaleHostCapability`. In the host context, `displayMode`
- * and `availableDisplayModes` follow `MCP_DISPLAY_MODES` and the
- * surface's placements, and `containerDimensions` is the size of the
- * view's tile or inline box.
+ * resources and frames alike. Under `experimental`, the keys
+ * `openai/modelContext`, `openai/message` and `openai/resource` each hold
+ * `{}`, `openai/files` holds `{}` when the app names `files.open` in
+ * `uses`, and `hearthscale` holds `HearthscaleHostCapability`. In the host
+ * context, `displayMode` and `availableDisplayModes` follow
+ * `MCP_DISPLAY_MODES` and the surface's placements, and
+ * `containerDimensions` is the size of the view's tile or inline box.
  *
  * Every block a view sends with `ui/update-model-context` shows as a
  * removable chip above the composer of each chat on screen in the same
@@ -62,8 +68,9 @@ export const MCP_DISPLAY_MODES: Record<DisplayMode, 'inline' | 'fullscreen'> = {
 /** The extensions a view calls as `hearthscale/<extension>/…`, each only
  *  when its app names it in `uses`: the app's own conversations and
  *  projects, its store, its backend's events, its folders, its models,
- *  its jobs, its terminals, opening a file, opening a surface, and rooms
- *  with the same app on other devices. */
+ *  its jobs, its terminals, opening a surface, and rooms with the same app
+ *  on other devices. Opening a file is OpenAI's `openai/files/open`, which
+ *  `files.open` in `uses` gates. */
 export const VIEW_EXTENSIONS = [
   'sessions',
   'store',
@@ -72,7 +79,6 @@ export const VIEW_EXTENSIONS = [
   'models',
   'jobs',
   'terminals',
-  'files.open',
   'surfaces.open',
   'peers',
 ] as const satisfies readonly Uses[];
@@ -95,14 +101,14 @@ export type ModelContextState = {
   structuredContent?: Record<string, unknown>;
 } | null;
 
-/** The `hearthscale/*` keys of the MCP Apps host context, set when the
- *  view starts and changed by `ui/notifications/host-context-changed`. */
-export interface HearthscaleHostContext {
+/** The keys the host adds to the MCP Apps host context, set when the view
+ *  starts and changed by `ui/notifications/host-context-changed`. */
+export interface ViewHostContext {
   /** The look the host wears, as one style sheet of `@layer` bodies. */
   'hearthscale/appearance': string;
   /** The app's settings; absent for an app that declares none. */
   'hearthscale/settings'?: SettingValues;
-  'hearthscale/modelContext': ModelContextState;
+  'openai/modelContext': ModelContextState;
   /** The state the view last saved with `hearthscale/ui/set-widget-state`,
    *  given back when the host loads a discarded view again; null before
    *  the first save. */
@@ -112,35 +118,34 @@ export interface HearthscaleHostContext {
    *  surface opened without one. The link is
    *  `hearthscale://open?app=<id>&surface=<id>&path=<address>`, the
    *  address percent-encoded and starting with `/`. */
-  'hearthscale/deepLink'?: { url: string };
+  'openai/deepLink'?: { url: string };
 }
 
 // ---------- Metadata on standard messages ----------
 
 /** The `_meta` of a text or image block of `ui/update-model-context` or
- *  `ui/message`. `hearthscale/title` is the label of the block's chip: in
- *  a message, a titled block becomes a chip and an untitled text block
+ *  `ui/message`. `openai/title` is the label of the block's chip: in a
+ *  message, a titled block becomes a chip and an untitled text block
  *  becomes the message's text. */
 export interface ContentBlockMeta {
-  'hearthscale/title'?: string;
+  'openai/title'?: string;
 }
 
-/** `_meta['hearthscale/modelContext']` on the result of
+/** `_meta['openai/modelContext']` on the result of
  *  `ui/update-model-context`. Each update replaces the view's last. */
 export interface ModelContextAnswer {
   updateId: string;
 }
 
-/** `_meta['hearthscale/message']` on a `ui/message` request. Absent, the
- *  message goes to `active` and is sent. */
+/** `_meta['openai/message']` on a `ui/message` request. */
 export interface MessageOptions {
-  /** `active`: the conversation whose transcript shows the view, else the
-   *  chat in the window's focused tile; `new`: a new conversation of that
-   *  chat's app. */
-  target: 'active' | 'new';
-  /** True sends the message; false leaves it in the composer for the
-   *  person to send. */
-  send: boolean;
+  /** `active`, also when absent: the conversation whose transcript shows
+   *  the view, else the chat in the window's focused tile; `new`: a new
+   *  conversation of that chat's app. */
+  target?: 'active' | 'new';
+  /** True, also when absent, sends the message; false leaves it in the
+   *  composer for the person to send. */
+  send?: boolean;
 }
 
 // ---------- Opened files ----------
@@ -157,25 +162,25 @@ export interface FileInput {
   file: OpenedFile;
 }
 
-/** `_meta['hearthscale/resource']` on a `resources/read` of an opened
- *  file: whether its bytes come as text or as a base64 blob; absent, by
- *  the file's kind. The host answers the read, the subscription and its
+/** `_meta['openai/resource']` on a `resources/read` of an opened file:
+ *  whether its bytes come as text or as a base64 blob; absent, by the
+ *  file's kind. The host answers the read, the subscription and its
  *  `notifications/resources/updated` itself. */
 export interface ResourceReadOptions {
   representation: 'text' | 'blob';
 }
 
-/** `_meta['hearthscale/resource']` on the content a read of an opened
- *  file answers: the version read, and whether `hearthscale/resources/write`
- *  may replace it. */
+/** `_meta['openai/resource']` on the content a read of an opened file
+ *  answers: the version read, and whether `openai/resources/write` may
+ *  replace it. */
 export interface ResourceVersion {
   etag: string;
   writable: boolean;
 }
 
-/** `_meta['hearthscale/resource']` the host adds to a tool call a view
- *  showing an opened file makes to its app's MCP server: the file's
- *  absolute path on the platform's machine, which the view never sees. */
+/** `_meta['openai/resource']` the host adds to a tool call a view showing
+ *  an opened file makes to its app's MCP server: the file's absolute path
+ *  on the platform's machine, which the view never sees. */
 export interface ResourcePath {
   path: string;
 }
@@ -227,13 +232,13 @@ export interface ViewHostMethods {
     params: { name: string; mediaType: string; blob: string };
     result: { asset: string };
   };
-  'hearthscale/resources/write': { params: ResourceWrite; result: ResourceWriteResult };
+  'openai/resources/write': { params: ResourceWrite; result: ResourceWriteResult };
 }
 
 // ---------- The extensions ----------
 
-/** The extension methods, each with the extension its app must name in
- *  `uses` before the host answers it. */
+/** The methods gated by `uses`, each with the entry its app must name
+ *  before the host answers it. */
 export interface ViewExtensionMethods {
   /** The app's own conversations, newest first; archived ones only when
    *  asked. */
@@ -347,7 +352,7 @@ export interface ViewExtensionMethods {
   'hearthscale/terminals/close': { uses: 'terminals'; params: { id: string }; result: Empty };
   /** Opens a file by its absolute path on the platform's machine in the
    *  surface that opens its extension, else in the system's own app. */
-  'hearthscale/files/open': { uses: 'files.open'; params: { path: string }; result: Empty };
+  'openai/files/open': { uses: 'files.open'; params: { path: string }; result: Empty };
   /** Opens a surface of this app, or of `app`, beside the view's tile;
    *  `session` is the conversation a chat opens on, `path` the address a
    *  view opens on, as a deep link gives it. */

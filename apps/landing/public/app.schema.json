@@ -931,7 +931,7 @@
                     },
                     "tool": {
                       "type": "string",
-                      "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+                      "pattern": "^[a-zA-Z0-9_.-]{1,128}$"
                     },
                     "args": {
                       "type": "object",
@@ -1019,7 +1019,7 @@
                     },
                     "tool": {
                       "type": "string",
-                      "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+                      "pattern": "^[a-zA-Z0-9_.-]{1,128}$"
                     },
                     "args": {
                       "type": "object",
@@ -1042,7 +1042,7 @@
               },
               "tool": {
                 "type": "string",
-                "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+                "pattern": "^[a-zA-Z0-9_.-]{1,128}$"
               },
               "opens": {
                 "minItems": 1,
@@ -1124,7 +1124,7 @@
                     },
                     "tool": {
                       "type": "string",
-                      "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+                      "pattern": "^[a-zA-Z0-9_.-]{1,128}$"
                     },
                     "args": {
                       "type": "object",
@@ -1379,7 +1379,7 @@
                         },
                         "tool": {
                           "type": "string",
-                          "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+                          "pattern": "^[a-zA-Z0-9_.-]{1,128}$"
                         },
                         "title": {
                           "type": "string",
@@ -1415,7 +1415,7 @@
       "properties": {
         "tool": {
           "type": "string",
-          "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+          "pattern": "^[a-zA-Z0-9_.-]{1,128}$"
         }
       },
       "required": [

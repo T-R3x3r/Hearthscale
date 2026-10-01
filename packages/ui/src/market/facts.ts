@@ -7,6 +7,7 @@ import {
   type MarketEntry,
   type MarketPackageEntry,
   type Uses,
+  type ViewPermission,
 } from '@hearthscale/contract';
 
 /**
@@ -32,13 +33,20 @@ const USES_WORDS: Record<Uses, string> = {
   oauth: 'Signs in to online services of its own, with your approval',
   surface: 'Can browse as you',
   store: 'Keeps its own data on this computer',
-  events: 'Updates its screens from its own background work',
-  models: 'Runs your models from its screens',
-  jobs: 'Makes pictures and media from its screens',
+  events: 'Updates its screens and conversations from its own work',
+  models: 'Runs your models for its own work',
+  jobs: 'Makes pictures and media with your models',
   terminals: 'Opens terminals in folders you gave it',
   'files.open': 'Opens files in your other apps',
   'surfaces.open': 'Opens apps beside itself',
   peers: 'Connects to itself on your other devices',
+};
+
+const PERMISSION_WORDS: Record<ViewPermission, string> = {
+  camera: 'Uses your camera',
+  microphone: 'Uses your microphone',
+  geolocation: 'Reads where you are',
+  'clipboard-write': 'Writes to your clipboard',
 };
 
 const ROOT_WORDS: Record<AgentRoot, string> = {
@@ -106,8 +114,12 @@ export function factLines(
     among.filter((f) => f.startsWith(`${kind}:`)).map((f) => f.slice(kind.length + 1));
 
   lines.push(...inOrder(ENVIRONMENT_WORDS, values('environment')));
-  for (const host of values('network')) lines.push(`Talks to the network: ${host}`);
+  for (const host of values('network')) {
+    lines.push(host === '*' ? 'Talks to any host on the network' : `Talks to the network: ${host}`);
+  }
+  for (const url of values('mcp')) lines.push(`Talks to the MCP server at ${url}`);
   if (values('lifetime').includes('service')) lines.push('Keeps running in the background');
+  lines.push(...inOrder(PERMISSION_WORDS, values('permission')));
 
   // The default agent's facts stand bare, a named agent's under
   // `agent:<name>:`.

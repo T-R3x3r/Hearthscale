@@ -615,14 +615,19 @@ export function channelHandlers(deps: ChannelDeps) {
         return null;
       },
 
-      'store.get': (p) => storeGet(dataDir, str(p.key, 'key')),
+      'store.get': async (p) => {
+        needs('store');
+        return storeGet(dataDir, str(p.key, 'key'));
+      },
 
       'store.set': async (p) => {
+        needs('store');
         await storeSet(dataDir, str(p.key, 'key'), p.value);
         return null;
       },
 
       'store.delete': async (p) => {
+        needs('store');
         await storeDelete(dataDir, str(p.key, 'key'));
         return null;
       },
@@ -671,6 +676,7 @@ export function channelHandlers(deps: ChannelDeps) {
       },
 
       'events.emit': async (p) => {
+        needs('events');
         const name = str(p.name, 'name');
         if (p.durable) {
           if (typeof p.session !== 'string') throw new Error('a durable event names a session');
@@ -723,6 +729,7 @@ export function channelHandlers(deps: ChannelDeps) {
       // One completion on the app's chosen chat card or the chat role,
       // charged to the calling body's session when it runs inside one.
       'models.complete': async (p, call) => {
+        needs('models');
         const stream = str(p.stream, 'stream');
         const request = completionOf(p);
         if (typeof request === 'string') throw new Error(request);
@@ -760,11 +767,13 @@ export function channelHandlers(deps: ChannelDeps) {
       },
 
       'models.cancel': async (p) => {
+        needs('models');
         streams.get(str(p.stream, 'stream'))?.abort();
         return null;
       },
 
       'jobs.submit': async (p, call) => {
+        needs('jobs');
         const kind = str(p.kind, 'kind');
         if (kind === 'chat' || !(MODEL_KINDS as readonly string[]).includes(kind))
           throw new Error(`kind is one of ${MODEL_KINDS.filter((k) => k !== 'chat').join(', ')}`);
@@ -782,12 +791,14 @@ export function channelHandlers(deps: ChannelDeps) {
       },
 
       'jobs.get': async (p) => {
+        needs('jobs');
         const job = deps.jobs.get(str(p.id, 'id'));
         if (!job || job.app !== app) throw new Error('no such job');
         return job;
       },
 
       'jobs.cancel': async (p) => {
+        needs('jobs');
         const job = deps.jobs.get(str(p.id, 'id'));
         if (!job || job.app !== app) throw new Error('no such job');
         return deps.jobs.cancel(job.id)!;
@@ -919,6 +930,7 @@ export function channelHandlers(deps: ChannelDeps) {
       },
 
       'models.effective': async (p) => {
+        needs('models');
         const target = creatableIn(p.app);
         const kind = str(p.kind, 'kind') as ModelKind;
         if (!MODEL_KINDS.includes(kind))
@@ -931,6 +943,7 @@ export function channelHandlers(deps: ChannelDeps) {
       },
 
       'models.for': async (p) => {
+        needs('models');
         const target = creatableIn(p.app);
         const record = deps.catalogue.record(target);
         if (!record?.manifest.agent) throw new Error(`${target} has no agent`);
