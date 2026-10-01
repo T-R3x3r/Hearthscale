@@ -125,6 +125,7 @@ export function Rail(props: RailProps) {
             <span
               key={app.id}
               className={`${lit ? 'hs-boxact' : 'hs-hovbox'} hs-sidebar-rail-item hs-rail-plate`}
+              aria-label={app.name}
               data-active={lit ? 'true' : undefined}
               data-lifted={lifted ? 'true' : undefined}
               data-slide={lift && (!lifted || lift.settling) ? 'true' : undefined}
@@ -144,6 +145,7 @@ export function Rail(props: RailProps) {
       <Ladder rungs={props.ladder} notice={props.notice} />
       <span
         className="hs-glassbtn hs-sidebar-rail-market"
+        aria-label="Marketplace"
         onClick={props.onMarketplace}
         {...market.hover}
       >
