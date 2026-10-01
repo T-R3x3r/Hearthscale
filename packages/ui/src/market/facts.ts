@@ -31,6 +31,14 @@ const USES_WORDS: Record<Uses, string> = {
   catalogue: 'Finds and uses other apps',
   oauth: 'Signs in to online services of its own, with your approval',
   surface: 'Can browse as you',
+  store: 'Keeps its own data on this computer',
+  events: 'Updates its screens from its own background work',
+  models: 'Runs your models from its screens',
+  jobs: 'Makes pictures and media from its screens',
+  terminals: 'Opens terminals in folders you gave it',
+  'files.open': 'Opens files in your other apps',
+  'surfaces.open': 'Opens apps beside itself',
+  peers: 'Connects to itself on your other devices',
 };
 
 const ROOT_WORDS: Record<AgentRoot, string> = {
@@ -57,6 +65,7 @@ const CORE_TOOL_WORDS: Record<CoreToolName, string> = {
   ask: 'Asks you questions',
   tool_search: 'Finds tools of other apps and connectors',
   tool_call: 'Calls tools of other apps and connectors',
+  workspace_open: 'Opens apps beside the conversation',
 };
 
 /** The titles of what the facts name by id. */

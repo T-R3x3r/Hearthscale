@@ -8,7 +8,13 @@
  * browser renderers import it directly.
  */
 import type { ModelIdentity } from './control.ts';
-import type { AgentDefinition, ChatIconRole, Manifest, ModelKind } from './manifest.ts';
+import type {
+  AgentDefinition,
+  ChatIconRole,
+  Manifest,
+  ModelKind,
+  SettingValues,
+} from './manifest.ts';
 
 /** The session API major. */
 export const PLATFORM_API = 3;
@@ -165,6 +171,9 @@ export type AskKind =
   | 'sandbox.violation'
   /** The agent's own question to the person, which grants nothing. */
   | 'question'
+  /** A form an app's MCP server asks the person to fill, which grants
+   *  nothing. */
+  | 'elicitation'
   | `app:${string}`;
 
 /** One answer a card offers, with the grant the core computed for it. */
@@ -217,8 +226,11 @@ export interface AskFacts {
   purpose?: string;
   /** On a `root` card: whether it is about a folder or one file. */
   shape?: 'folder' | 'file';
-  /** An app's own question: the app's words. */
+  /** An app's own question, or an elicitation's message: the app's words. */
   text?: string;
+  /** On an elicitation card: the form, as the JSON Schema object the
+   *  server sent. */
+  schema?: Record<string, unknown>;
   /** A connector card: the connector, and the tools waiting on a bulk
    *  card, or the sign-in's issuer, or the device code the person types
    *  at the verification address. An app's sign-in card carries the
@@ -260,6 +272,8 @@ export interface AskAnswer {
   path?: string;
   /** The person's own words, answering a `question` card. */
   text?: string;
+  /** The form's values, answering an `elicitation` card. */
+  content?: Record<string, unknown>;
 }
 
 /** What the fence proved, once per boot: a fenced run tried to read the
@@ -1131,6 +1145,61 @@ export type UserPart =
   /** A skill the person named for the turn. */
   | { kind: 'skill'; name: string };
 
+/** A part a message carries for one context chip the person kept: one
+ *  block a view of `app` pushed with `ui/update-model-context`, labelled
+ *  by its `hearthscale/title`. The model reads it fenced as text from that
+ *  app. */
+export interface ContextPart {
+  kind: 'context';
+  app: string;
+  title?: string;
+  content: Content;
+}
+
+/** A part a message carries for one item the person picked from the
+ *  composer's `@` list. The model reads the app, the name and the address,
+ *  and reaches the item through the app's tools. */
+export interface MentionPart {
+  kind: 'mention';
+  app: string;
+  item: MentionItem;
+}
+
+/** One item of the composer's `@` list, as an MCP resource link: the
+ *  address the app resolves it by, its name, and the words the list shows
+ *  in place of the name. */
+export interface MentionItem {
+  uri: string;
+  name: string;
+  title?: string;
+  mimeType?: string;
+}
+
+/** The input of an app's mention tool: the words typed after `@`, empty
+ *  for none. */
+export interface MentionSearch {
+  query: string;
+}
+
+/** The structured result of an app's mention tool. */
+export interface MentionResult {
+  items: MentionItem[];
+}
+
+/** `GET /mentions?q=` answers one group per enabled app that declares
+ *  `mentions`, with the items its tool answered. */
+export interface MentionGroup {
+  app: string;
+  items: MentionItem[];
+}
+
+/** The body of `PATCH /apps/:id/settings`: the settings to change, by
+ *  name. It answers every setting's value, as `GET /apps/:id/settings`
+ *  does. */
+export interface SettingsPatch {
+  set: SettingValues;
+}
+
 /** Where the composer's menus look: a session, or before a conversation's
  *  first message, the app and the project it will be created in. */
 export type ComposerTarget = { session: string } | { app: string; project?: string };
@@ -1276,6 +1345,9 @@ export type Entry = EntryBase &
         under?: string;
         content: Content[];
         structured?: Structured;
+        /** Values for the view that renders the result; they never reach a
+         *  model. */
+        meta?: Record<string, unknown>;
         isError: boolean;
         outcome: ToolOutcome;
         /** The provider's view that renders the result, as its manifest

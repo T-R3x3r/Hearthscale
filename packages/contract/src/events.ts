@@ -3,7 +3,9 @@
  * the transient frames that never enter a log.
  */
 import type { CatalogModelState, DownloadProgressBytes } from './control.ts';
+import type { SettingValues } from './manifest.ts';
 import type { AppState, Entry, Job, SurfaceCommand } from './session.ts';
+import type { WorkspaceOpen, WorkspaceReport } from './workspace.ts';
 
 export type PlatformEvent =
   | { type: 'entry'; entry: Entry }
@@ -57,6 +59,13 @@ export type PlatformEvent =
   | { type: 'provider.changed'; provider: string }
   /** A job moved: queued, running with its fraction, or ended. */
   | { type: 'job.progress'; job: Job }
+  /** An attachment reported what its window shows. */
+  | { type: 'workspace.changed'; attachment: string; workspace: WorkspaceReport }
+  /** An agent's `workspace_open`, for the one attachment `to` names: the
+   *  one whose window shows the conversation that called it. */
+  | { type: 'workspace.open'; to: string; open: WorkspaceOpen }
+  /** An app's settings changed; `values` holds every setting. */
+  | { type: 'settings.changed'; app: string; values: SettingValues }
   | {
       type: 'model.residency';
       model: string;

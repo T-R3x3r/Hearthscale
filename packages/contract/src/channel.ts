@@ -41,6 +41,9 @@ export interface MountPath {
 export interface ToolAnswer {
   content: Content[];
   structured?: Structured;
+  /** Values for the view that renders the result, as MCP's result
+   *  `_meta`; they never reach a model. */
+  meta?: Record<string, unknown>;
   view?: string;
   /** The model tokens the body spent through `models.complete`, summed
    *  by the core. */
