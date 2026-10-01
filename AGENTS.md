@@ -129,7 +129,7 @@ Respect these. Do not re-open them; do not invent the rest.
    user a month or 200 USD per user a year. Cloud models and every other paid
    service are undecided, and nothing invents a price for them.
 
-Items 7 to 14 decide the rework: apps in tiles, on a Rust platform. The code
+Items 7 to 15 decide the rework: apps in tiles, on a Rust platform. The code
 does not follow them yet, and `docs/BACKLOG.md` lists the work. Build toward
 them, and do not extend what they replace.
 
@@ -140,9 +140,12 @@ them, and do not extend what they replace.
    but MCP servers, keeps its name and stays a separate listing kind. A
    package's kind comes from what it contains; themes keep their own files.
 8. **Apps own their UI**, as ChatGPT apps do. Hearthscale gives an app a
-   frame, a bridge (MCP Apps, with `hearthscale/*` extensions each gated by
-   `uses`) and a UI kit, and the app fills its panel with its own views, or
-   with web pages at origins it declares. There is no privileged app page.
+   frame, a bridge (MCP Apps, with OpenAI's `openai/*` extension keys
+   wherever OpenAI has one and `hearthscale/*` keys only where it has none,
+   with no alias; `uses` gates the extensions that reach the platform, as
+   it gates a backend's namespaces) and a UI kit, and the app fills its
+   panel with its own views, or with web pages at origins it declares.
+   There is no privileged app page.
    This repository holds no UI of a particular app: Ash's sessions and
    projects sidebar and its toggle are authored in the Ash repository, and
    Browser, Files, Diff, Terminal and Schedules ship their UI in their own
@@ -163,19 +166,27 @@ them, and do not extend what they replace.
     consent fact on the enable card, and with none it is offline. What a
     view adds to a model's context shows as a removable chip above the
     composer, for on-device and remote models alike; a view adds no context
-    the person cannot see.
-11. **Approval cards are the shell's.** The shell draws every approval
-    card, above every app frame; no app draws or covers one. A tool has no
+    the person cannot see. A view's policy allows `'wasm-unsafe-eval'` and
+    `worker-src blob:`, never `'unsafe-eval'`.
+11. **The chat, the composer and the approval cards are the shell's.** The
+    shell draws them, and an app's page places them through slots anchored
+    by `insets`; there is no `chat` surface kind. Every approval card draws
+    above every app frame; no app draws or covers one. A tool has no
     `destructive` flag: what needs a yes follows item 5.
 12. **The platform moves to Rust.** `hearthp` is rewritten in Rust in a new
     Cargo workspace, `apps/platform`, and replaces the TypeScript daemon in
     one cutover, with no shims. The agent harness is a standalone crate
     that sees the platform only through port traits, and it stays the one
-    path of every tool call, the consent check included. The Rust types become
-    the source of the contract, and the TypeScript side follows from them by
-    a path not yet chosen. The desktop client stays Electron and TypeScript. Until the
-    cutover, the TypeScript daemon gains no capability beyond the app-model
-    work of the rework: the manifest and package kinds, the workspace,
+    path of every tool call, the consent check included. The Rust types,
+    with `serde` and `schemars`, are the source of the contract: one command
+    turns them into JSON Schema and then into TypeScript with
+    json-schema-to-typescript, and that output replaces the hand-written
+    TypeScript contract at the cutover. App backends, bundled MCP servers
+    and `exec` programs run in V8 isolates (`deno_core`) inside one fenced
+    worker process, never in the daemon, and cannot use Node built-ins. The
+    desktop client stays Electron and TypeScript. Until the cutover, the
+    TypeScript daemon gains no capability beyond the app-model work of the
+    rework: the manifest and package kinds, the workspace,
     views, MCP apps, app settings, mentions, file opens, deep links and
     import. Every other new platform capability is built in Rust only.
 13. **The current look stays, and themes act through tokens.** The rework
@@ -200,6 +211,11 @@ them, and do not extend what they replace.
     explanatory sentences under an action, a heading or a menu row: a label
     names the action, and a reason, where one is needed, goes in a tooltip.
     The ones that exist stay until a person decides on each.
+15. **The Browser's extensions are curated.** The Browser loads a curated
+    set of unpacked extensions again at each start and promises no
+    store-wide support and no password managers; it adds no
+    `electron-chrome-extensions`. There is no embedded second Chromium, and
+    Chrome import reads an export file.
 
 **Everything else is open and must not be assumed.** If a task needs a choice
 in an open area, surface it for a human decision instead of guessing.
@@ -211,10 +227,10 @@ apps/
   desktop/     The Electron client. It attaches to a running platform through
                the discovery file, otherwise starts it as a child process.
                One realm (a `<webview>` guest) per app draws that app's UI.
-  hearthp/     The `hearthp` daemon and the `hearthscale` CLI, one bundle
-               with one entry: `serve` runs the daemon, and every other
-               command is a client of it except `sandbox`, `fsck`, `logs`,
-               `pack` and `publish`, which run alone.
+  hearthp/     The TypeScript `hearthp` daemon and the `hearthscale` CLI,
+               one bundle with one entry: `serve` runs the daemon, and every
+               other command is a client of it except `sandbox`, `fsck`,
+               `logs`, `pack` and `publish`, which run alone.
   inference/   The Rust inference Server — its own Cargo workspace.
     hearthd/     The daemon: engines, models, plans, iroh, the contract.
     shell/       The Tauri shell (tray, dashboard); shell/ui is the pnpm member.
@@ -275,7 +291,7 @@ pnpm --filter hearthp cli logs              # the `hearthscale` CLI; `logs` foll
 ```
 
 For the Rust side, each Cargo workspace builds into its own `target/`, where
-the release scripts look for its programs:
+the release scripts look for the programs they ship:
 
 ```
 cd apps/inference && cargo check --workspace
@@ -309,10 +325,12 @@ TAURI_CONFIG='{"build":{"devUrl":"http://localhost:5173"}}' cargo run --features
 
 ## Conventions
 
-- **`packages/contract` is hand-mirrored in Rust.** The TypeScript shapes in
-  `packages/contract/src/` have their counterpart in
-  `apps/inference/hearthd/src/contract.rs`. Change both sides in the same
-  commit, or they drift silently.
+- **`packages/contract` has two Rust counterparts.** Its inference half is
+  mirrored by hand in `apps/inference/hearthd/src/contract.rs` and the
+  Server modules the package's README names: change both sides in the same
+  commit, or they drift silently. The platform types ported so far live in
+  the `contract` crate of `apps/platform`; after a change to either side,
+  `npm run contract` in `apps/platform/scripts` prints every difference.
 - **Brand changes go through `web/brand/`**: everything visual is regenerable
   from `web/brand/mark.svg` plus the two gradient stops.
 - **Write in the design system.** If a component does not exist in

@@ -57,33 +57,44 @@ there is one, comes before the rest.
 - **The surface runtime.** One layer that places every app surface over its
   tile by rectangle and never gives a guest another parent element, so no
   guest reloads; live, warm and discarded states with saved widget state;
-  the `hearthscale/*` bridge extensions, each gated by `uses`; and a `web`
-  surface for the sites an app declares. Realm pages, `RealmClient`,
-  `RealmSlot` and the panel guests then go.
+  the bridge extensions of `packages/contract/src/view.ts` (the
+  `hearthscale/*` ones and `openai/files/open`), each gated by `uses`; and
+  a `web` surface for the sites an app declares. Realm pages,
+  `RealmClient`, `RealmSlot` and the panel guests then go.
+- **The chat, composer and card slots.** The shell draws the chat, the
+  composer and the approval cards of an app's agent, and an app's page
+  places them through slots anchored by `insets`. A page mounts the chat
+  in its own document (`client.chat`), and the manifest has a `chat`
+  surface kind.
 - **Apps that ship their own UI.** Ash's sessions and projects sidebar and
   its toggle as a view in the Ash repository, and Browser, Files, Diff,
   Terminal and Schedules as apps whose views live in their own
   repositories. The client's session sidebar, `Panel`, `CORE_PANELS` and
   the `corePanels` wiring then go.
 - **One package type.** A package's kind derived from what it contains (an
-  app, a headless app, a connector or a theme); `app.json` with surfaces,
-  settings, mentions, `mcp` entries, view permissions, network for views
-  and examples; and one submission flow that derives the kind and scans
-  view code. `connector.json`, `isPlugin`, the "Plugins" settings group and
-  the `plugin` market kind then go.
-- **Workspace awareness.** The client reports which apps are open in which
-  tile and which one has focus, the agent's model view gets a short block
-  with it, and a `workspace_open` tool lets an agent open an app in a tile.
+  app, a headless app, a connector or a theme) and read by the scan, the
+  catalogue and the client; one submission flow that derives the kind and
+  scans view code; and `app.json` at `api` 6 without `contributes`. The
+  manifest declares surfaces, settings, mentions, `mcp` entries, view
+  permissions and examples, and `manifestKind` has no reader.
+  `connector.json`, `isPlugin`, the "Plugins" settings group and the
+  `plugin` market kind then go.
+- **Workspace awareness in the client.** The client reports its tiles with
+  `PUT /workspace` on each change and opens what `workspace.open` asks
+  for. The daemon takes the report, gives the agent a fenced block of it
+  and has the `workspace_open` tool, but no window sends a report.
 - **The MCP Apps host for views.** `ui/update-model-context` with each
   block a removable chip above the composer, `ui/message` that sends to a
   new or the open conversation, sampling, `ui/download-file`, the camera,
   microphone, geolocation and clipboard permissions, modals, widget state,
-  `selectFiles` and `uploadFile`. A view's message only drafts text in the
-  composer, and nothing takes a view's model context.
+  `selectFiles` and `uploadFile`, under the `openai/*` and `hearthscale/*`
+  names of `packages/contract/src/view.ts`. A view's message only drafts
+  text in the composer, and nothing takes a view's model context.
 - **Network for views.** A view reaches the hosts its app declares, through
   a CSP header and a request filter on the view's partition, each host a
   consent fact on the enable card, with one offline switch over all of
-  them; every view has `connect-src 'none'`.
+  them, and its policy allows `'wasm-unsafe-eval'` and `worker-src blob:`;
+  every view has `connect-src 'none'` and allows neither.
 - **MCP apps.** An app's `mcp` entries, remote or bundled, whose tools carry
   `_meta.ui` and whose `ui://` resources show as views, with tool
   visibility, resource read, subscribe and write with ETag, form
@@ -103,14 +114,16 @@ there is one, comes before the rest.
   preview card; find, print, zoom, the device toolbar and screenshots;
   history, downloads, passwords and autofill kept in the OS keychain, and
   browser settings; a switch for agent control and annotations for the
-  agent; and Chrome extensions, in a scope not chosen yet, as Electron
-  supports only part of their API.
-- **One corner radius and the token contract.** One radius token with role
-  tokens a theme may set apart, tokens for the frame and for motion, one
-  control-height and one spacing scale, and no radius, colour, alpha, blur,
-  size or duration hardcoded in a component, checked in light and dark.
-  `theme.css` holds a dozen radius tokens with eight pixel values from 3 to
-  16 px.
+  agent; a curated set of unpacked Chrome extensions, loaded again at each
+  start, with no store-wide support and no password managers; and an
+  import from Chrome that reads an export file.
+- **The rest of the token contract.** One control-height and one spacing
+  scale, and no colour, alpha, blur, size or duration hardcoded in a
+  component, checked in light and dark. Corners read one radius through
+  their roles and the frame and motion tokens exist, but the colourways
+  still set the eight tokens that belong to a theme (`--glassa`, `--tipa`,
+  `--grain`, `--wshadow`, `--accent-shadow`, `--accent-glow`, `--fadeL`,
+  `--gloss`).
 - **The app UI kit.** `@hearthscale/app-ui`, published beside
   `@hearthscale/app`: the tokens, the `hs-*` classes a view may use, React
   components built from `packages/ui`, the rules for rail icons, and the
@@ -239,15 +252,16 @@ there is one, comes before the rest.
 
 ### Platform and apps
 
-- **`hearthp` in Rust.** The platform daemon and the CLI rewritten in Rust
-  in a Cargo workspace `apps/platform`, ported module by module against the
-  integration suite and switched over in one cutover that deletes
-  `apps/hearthp`: the agent harness as a crate that sees the platform only
-  through port traits, the contract generated from the Rust types, the
-  Windows sandbox calling the system without a helper executable, and app
-  backends, bundled MCP servers and `exec` programs in a JavaScript host
-  whose engine is chosen by measured memory and start time. The desktop
-  client stays TypeScript.
+- **`hearthp` in Rust.** The rest of the platform daemon and the CLI ported
+  to `apps/platform` module by module against the integration suite, and
+  switched over in one cutover that deletes `apps/hearthp`: the agent
+  harness as a crate that sees the platform only through port traits, the
+  TypeScript contract generated from the Rust types in place of the
+  hand-written one, the Windows sandbox calling the system without a helper
+  executable, and app backends, bundled MCP servers and `exec` programs in
+  V8 isolates (`deno_core`) inside one fenced worker process.
+  `apps/platform` holds the session store, the authority and a `serve`
+  that boots the data root. The desktop client stays TypeScript.
 - **A posix sandbox in the Rust platform.** The Rust platform's fence needs
   a macOS and Linux sandbox of its own beside the Windows one in `srt-win`;
   the TypeScript daemon's fence fails every run on Linux and cannot write a
@@ -508,9 +522,9 @@ there is one, comes before the rest.
   and every six hours lists only the Marketplace theme folders with a whole
   manifest, so it never repairs a broken one; Install on its page does.
 - **Words for a file "Add to chat" cannot attach.** The Files panel's Add
-  to chat drops the refused list of `attachFromPanel` in `Shell.tsx`, so a
-  folder, a file that is gone or a failed upload attaches nothing, with no
-  words.
+  to chat drops the refused list of `attachFromPanel` in `shell/memory.ts`,
+  so a folder, a file that is gone or a failed upload attaches nothing,
+  with no words.
 
 ### Site, documentation and marketplace
 
