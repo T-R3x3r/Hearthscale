@@ -86,10 +86,18 @@ export function PanelTabBody({
   );
 }
 
-/** A panel tab's mark: a page's favicon, or the globe while it has none or
- *  its picture fails; the branch, the terminal, or the files tab's system
- *  icon. */
-export function PanelTabMark({ tab, source }: { tab: PanelTab; source: PanelSource }) {
+/** A panel tab's mark, `size` pixels square: a page's favicon, or the
+ *  globe while it has none or its picture fails; the branch, the terminal,
+ *  or the files tab's system icon. */
+export function PanelTabMark({
+  tab,
+  source,
+  size,
+}: {
+  tab: PanelTab;
+  source: PanelSource;
+  size: number;
+}) {
   const [dead, setDead] = useState<string | null>(null);
   if (tab.kind === 'browser') {
     return tab.icon && tab.icon !== dead ? (
@@ -97,17 +105,16 @@ export function PanelTabMark({ tab, source }: { tab: PanelTab; source: PanelSour
         className="hs-panel-favicon"
         src={tab.icon}
         alt=""
-        width={13}
-        height={13}
+        width={size}
+        height={size}
         onError={() => setDead(tab.icon!)}
       />
     ) : (
-      <GlobeGlyph size={13} />
+      <GlobeGlyph size={size} />
     );
   }
-  if (tab.kind === 'diff') return <BranchGlyph size={13} />;
-  if (tab.kind === 'terminal') return <TerminalGlyph size={13} />;
-  if (tab.kind === 'files') return <FilesTabIcon tab={tab} source={source} />;
+  if (tab.kind === 'diff') return <BranchGlyph size={size} />;
+  if (tab.kind === 'terminal') return <TerminalGlyph size={size} />;
+  if (tab.kind === 'files') return <FilesTabIcon tab={tab} source={source} size={size} />;
   return null;
 }
-

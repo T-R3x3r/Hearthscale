@@ -4,10 +4,10 @@
  * gestures handed to the workspace's actions, and the back and forward
  * presses routed to the tab they belong to.
  */
-import { useEffect, useRef, type MouseEvent as ReactMouseEvent } from 'react';
+import { useEffect, useRef } from 'react';
 import { Workspace, type LaneControl, type PanelHistory } from '@hearthscale/ui';
 import { useShell } from '../context.ts';
-import { shownTiles, shownTree } from './model.ts';
+import { shownTiles } from './model.ts';
 import { TabSurface, useDescriptor } from './surfaces.tsx';
 
 export function WorkspaceView() {
@@ -47,27 +47,30 @@ export function WorkspaceView() {
       }),
     [],
   );
+  // A surface's id is its tab's.
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => {
+      if (e.button !== 3 && e.button !== 4) return;
+      const tab = (e.target as Element | null)?.closest<HTMLElement>('.hs-surface')?.dataset
+        .surface;
+      if (!tab) return;
+      e.preventDefault();
+      step(tab, e.button === 3 ? 'back' : 'forward');
+    };
+    window.addEventListener('mousedown', onDown);
+    return () => window.removeEventListener('mousedown', onDown);
+  }, []);
   useEffect(() => {
     for (const id of [...registrars.current.keys()]) {
       if (!(id in state.tabs)) registrars.current.delete(id);
     }
   }, [state.tabs]);
-  const stepOn = (tab: string) => (e: ReactMouseEvent) => {
-    if (e.button !== 3 && e.button !== 4) return;
-    e.preventDefault();
-    step(tab, e.button === 3 ? 'back' : 'forward');
-  };
-
-  const tree = shownTree(state);
+  const tree = workspace.tree;
   const fronts = new Set(shownTiles(state).map((t) => t.active));
   const tabs = Object.fromEntries(Object.values(state.tabs).map((t) => [t.id, describe(t)]));
   const surfaces = Object.values(state.tabs).map((tab) => ({
     id: tab.id,
-    content: (
-      <div className="hs-workspace-surface" onMouseDown={stepOn(tab.id)}>
-        <TabSurface tab={tab} front={fronts.has(tab.id)} history={registrarFor(tab.id)} />
-      </div>
-    ),
+    content: <TabSurface tab={tab} front={fronts.has(tab.id)} history={registrarFor(tab.id)} />,
   }));
   const shortcut = (control: LaneControl) =>
     control === 'split'

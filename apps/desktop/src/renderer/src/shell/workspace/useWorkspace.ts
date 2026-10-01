@@ -6,7 +6,7 @@
  * agent's `workspace_open`, which opens beside the conversation that
  * asked.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppRecord, Session, WorkspaceTab } from '@hearthscale/contract';
 import type { Direction, PanelTab, TabDrop, WorkspaceLayout } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
@@ -28,6 +28,7 @@ import {
   restore,
   setTab,
   shownTiles,
+  shownTree,
   single,
   splitSide,
   tilesOf,
@@ -78,9 +79,9 @@ export function useWorkspace({ platform, modes }: { platform: PlatformState; mod
   });
   const stateRef = useRef(state);
   stateRef.current = state;
-  const [layout, setLayout] = useState<WorkspaceLayout | null>(null);
-  const layoutRef = useRef(layout);
-  layoutRef.current = layout;
+  /** The layout the workspace reported last, for the rules and the
+   *  report. */
+  const layoutRef = useRef<WorkspaceLayout | null>(null);
   /** The app tab the person met last: the one in front of the tile with
    *  focus, or the one that was there before the focus moved to a tab of
    *  another kind. */
@@ -318,7 +319,10 @@ export function useWorkspace({ platform, modes }: { platform: PlatformState; mod
     focusTile: (tile: string) => setState((s) => focusTile(s, tile)),
     resize: (split: string, ratio: number) => setState((s) => resize(s, split, ratio)),
     drop: (at: TabDrop) => setState((s) => drop(s, rules(s), at)),
-    laidOut: setLayout,
+    laidOut: (layout: WorkspaceLayout) => {
+      layoutRef.current = layout;
+      report.current();
+    },
     openApp,
     openAppInNewTile,
     showConversation,
@@ -398,17 +402,20 @@ export function useWorkspace({ platform, modes }: { platform: PlatformState; mod
   // daemon that came back is a new instance and hears it again.
   const instance = daemon?.kind === 'running' ? daemon.instanceId : null;
   const sent = useRef<string | null>(null);
-  useEffect(() => {
+  const report = useRef(() => {});
+  report.current = () => {
+    const layout = layoutRef.current;
     if (!layout || !instance) return;
-    const report = reportOf(state, layout.readingOrder(), (tab) => reported(tab, apps));
-    if (!report) return;
-    const said = `${instance}:${JSON.stringify(report)}`;
+    const body = reportOf(stateRef.current, layout.readingOrder(), (tab) => reported(tab, apps));
+    if (!body) return;
+    const said = `${instance}:${JSON.stringify(body)}`;
     if (sent.current === said) return;
     sent.current = said;
-    void client.workspace.report(report).catch(() => {
+    void client.workspace.report(body).catch(() => {
       sent.current = null;
     });
-  }, [state, layout, apps, instance]);
+  };
+  useEffect(() => report.current(), [state, apps, instance]);
 
   // An agent's workspace_open brings forward a tab that shows the surface
   // already, else opens it beside the tile that shows its conversation, by
@@ -453,9 +460,13 @@ export function useWorkspace({ platform, modes }: { platform: PlatformState; mod
     };
   }, [subscribeTurn]);
 
+  /** The tree on screen, one object while it does not change: a new
+   *  object is what moves the tiles. */
+  const tree = useMemo(() => shownTree(state), [state.tree, state.max]);
+
   return {
     state,
-    layout,
+    tree,
     current,
     /** The app of the tab in front of the tile with focus; null for a tab
      *  of the shell's own. */

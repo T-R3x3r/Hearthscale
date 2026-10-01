@@ -7,6 +7,7 @@
 import type { AppRecord } from '@hearthscale/contract';
 import {
   Chat,
+  GlobeGlyph,
   PanelTabBody,
   PanelTabMark,
   PermissionLevelControl,
@@ -25,9 +26,6 @@ import { RealmSlot } from '../RealmSlot.tsx';
 import { realmKey } from '../realms.ts';
 import { chatRecords } from '../records.ts';
 import type { AppTab, Tab } from './model.ts';
-
-/** The mark size of a tab in its lane. */
-const MARK = 13;
 
 /** What a core panel tab is called in its lane. */
 const CORE_NAMES: Record<string, string> = {
@@ -48,7 +46,12 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
   const { apps, sessions } = platform;
   return (tab) => {
     if (tab.kind === 'launcher') {
-      return { app: 'New tab', mark: <UiIcon name="app" size={MARK} />, title: 'New tab', surface: tab.id };
+      return {
+        app: 'New tab',
+        mark: (size) => <GlobeGlyph size={size} />,
+        title: 'New tab',
+        surface: tab.id,
+      };
     }
     const record = apps.find((a) => a.id === tab.app);
     if (tab.kind === 'app') {
@@ -57,21 +60,24 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
       const chat = record?.manifest.contributes?.main?.kind === 'chat';
       return {
         app: name,
-        mark: record ? <AppMark app={record} size={MARK} /> : <UiIcon name="app" size={MARK} />,
+        mark: (size) =>
+          record ? <AppMark app={record} size={size} /> : <UiIcon name="app" size={size} />,
         title: session?.title ?? (chat ? 'New session' : name),
         surface: tab.id,
       };
     }
     const { panel } = tab;
-    const owner = panel.kind === 'app' ? panel.app?.app : panel.kind === 'view' ? panel.view?.app : null;
+    const owner =
+      panel.kind === 'app' ? panel.app?.app : panel.kind === 'view' ? panel.view?.app : null;
     const ownerRecord = owner ? apps.find((a) => a.id === owner) : undefined;
-    const mark =
-      panel.kind === 'app' && panel.app && ownerRecord ? (
-        <PanelMark app={ownerRecord} panel={panel.app.panel} size={MARK} />
+    const target = panel.app;
+    const mark = (size: number) =>
+      panel.kind === 'app' && target && ownerRecord ? (
+        <PanelMark app={ownerRecord} panel={target.panel} size={size} />
       ) : panel.kind === 'view' && ownerRecord ? (
-        <AppMark app={ownerRecord} size={MARK} />
+        <AppMark app={ownerRecord} size={size} />
       ) : (
-        <PanelTabMark tab={panel} source={panels.sourceFor(tab.app)} />
+        <PanelTabMark tab={panel} source={panels.sourceFor(tab.app)} size={size} />
       );
     return {
       app: CORE_NAMES[panel.kind] ?? (ownerRecord ? appName(ownerRecord) : (owner ?? tab.app)),
@@ -112,9 +118,7 @@ function ChatSurface({ tab, app }: { tab: AppTab; app: AppRecord }) {
   const held = memory.memory[key] ?? {};
   const { setAppLevel, shownRefused, waiting } = composer;
   const project = !tab.session && tab.project ? tab.project : null;
-  const destination = project
-    ? platform.projects.find((p) => p.id === project)?.name
-    : undefined;
+  const destination = project ? platform.projects.find((p) => p.id === project)?.name : undefined;
   const forkSource = rows.find((s) => s.id === tab.session)?.forkedFrom;
   const forkedFrom = current
     ? sessions.forkedFrom
@@ -231,7 +235,9 @@ function PanelSurface({
       .find((a) => a.id === target?.app && a.state === 'enabled' && a.available)
       ?.manifest.contributes?.panels?.some((p) => p.id === target?.panel);
     if (!target || !placed || !daemonUrl) {
-      return <div className="hs-rview hs-panel-unavailable">This panel is no longer placed here.</div>;
+      return (
+        <div className="hs-rview hs-panel-unavailable">This panel is no longer placed here.</div>
+      );
     }
     return (
       <div className="hs-rview hs-panel-app">
@@ -271,7 +277,9 @@ function PanelSurface({
       onComment={(comment) => memory.addToShelf([{ kind: 'comment', comment }])}
       onPatchRead={(diff, patch) =>
         memory.patchShelfOf(memory.memKey, (items) => {
-          const kept = items.filter((i) => i.kind !== 'comment' || survives(patch, diff, i.comment));
+          const kept = items.filter(
+            (i) => i.kind !== 'comment' || survives(patch, diff, i.comment),
+          );
           return kept.length === items.length ? items : kept;
         })
       }

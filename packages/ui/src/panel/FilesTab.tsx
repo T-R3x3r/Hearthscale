@@ -105,21 +105,29 @@ function TreeRow({
 
 /** A files tab's mark: the system icon of its open file, else of the
  *  folder it lists. */
-export function FilesTabIcon({ tab, source }: { tab: PanelTab; source: PanelSource }) {
+export function FilesTabIcon({
+  tab,
+  source,
+  size,
+}: {
+  tab: PanelTab;
+  source: PanelSource;
+  size: number;
+}) {
   return tab.path ? (
     <SystemIcon
       path={tab.path}
-      size={13}
+      size={size}
       source={source.fileIcon}
-      fallback={<FileKindGlyph path={tab.path} size={13} />}
+      fallback={<FileKindGlyph path={tab.path} size={size} />}
     />
   ) : (
     <SystemIcon
       path={tab.folder ?? source.home}
       isDir
-      size={13}
+      size={size}
       source={source.fileIcon}
-      fallback={<FolderGlyph size={13} />}
+      fallback={<FolderGlyph size={size} />}
     />
   );
 }
