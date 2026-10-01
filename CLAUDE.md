@@ -136,7 +136,7 @@ them, and do not extend what they replace.
 7. **One package type: the app.** Every package is an app. An app may hold
    surfaces, tools, an agent, skills and MCP servers; one with no surface is
    a headless app with no rail icon. "Plugin" is not a word of the product,
-   the docs, the CLI or the code. A connector, a package that holds nothing
+   the docs or the CLI. A connector, a package that holds nothing
    but MCP servers, keeps its name and stays a separate listing kind. A
    package's kind comes from what it contains; themes keep their own files.
 8. **Apps own their UI**, as ChatGPT apps do. Hearthscale gives an app a
@@ -171,10 +171,9 @@ them, and do not extend what they replace.
     Cargo workspace, `apps/platform`, and replaces the TypeScript daemon in
     one cutover, with no shims. The agent harness is a standalone crate
     that sees the platform only through port traits, and it stays the one
-    path of every tool call, the consent check included. The Rust types are
-    the source of the contract: `packages/contract` holds the TypeScript
-    types and JSON Schema generated from them, beside hand-written client
-    helpers. The desktop client stays Electron and TypeScript. Until the
+    path of every tool call, the consent check included. The Rust types become
+    the source of the contract, and the TypeScript side follows from them by
+    a path not yet chosen. The desktop client stays Electron and TypeScript. Until the
     cutover, the TypeScript daemon gains no capability beyond the app-model
     work of the rework: the manifest and package kinds, the workspace,
     views, MCP apps, app settings, mentions, file opens, deep links and
