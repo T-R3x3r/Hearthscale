@@ -1078,7 +1078,7 @@
 .hs-turn-rail-line {
   display: block;
   height: 2px;
-  border-radius: var(--r-xs);
+  border-radius: var(--r-pill);
   background: var(--dim);
   opacity: 0.6;
   transition:
@@ -2991,7 +2991,7 @@
   flex: 1;
   min-width: 3rem;
   height: 4px;
-  border-radius: var(--r-xs);
+  border-radius: var(--r-pill);
   background: var(--hov);
   overflow: hidden;
   cursor: pointer;
@@ -3082,7 +3082,7 @@
   display: block;
   max-width: 16rem;
   height: 2px;
-  border-radius: var(--r-xs);
+  border-radius: var(--r-pill);
   background: var(--hov);
   overflow: hidden;
 }
@@ -4963,7 +4963,7 @@ span.hs-chip[data-tone]:hover {
   position: relative;
   display: block;
   height: 12px;
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-pill);
   box-shadow: var(--ring);
   cursor: pointer;
 }
@@ -4974,7 +4974,7 @@ span.hs-chip[data-tone]:hover {
   width: 6px;
   height: 16px;
   margin-left: -3px;
-  border-radius: var(--r-xs);
+  border-radius: var(--r-pill);
   background: var(--win);
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
 }
@@ -6523,7 +6523,7 @@ span.hs-chip[data-tone]:hover {
 .hs-docs-prose code {
   padding: 2px 5px;
   border: var(--bw) solid var(--tipline);
-  border-radius: var(--r-docs-code);
+  border-radius: var(--r-ctl);
   background: var(--hov);
   font-family: var(--font-mono);
   font-size: 0.86em;
@@ -6577,7 +6577,7 @@ h6.hs-docs-heading {
   max-width: 100%;
   height: auto;
   margin: 0 0 16px;
-  border-radius: var(--r-docs-picture);
+  border-radius: var(--r-mark);
 }
 .hs-docs-image-link {
   display: block;
@@ -6586,7 +6586,7 @@ h6.hs-docs-heading {
 .hs-docs-image-link:focus-visible {
   outline: none;
   box-shadow: var(--focus);
-  border-radius: var(--r-docs-picture);
+  border-radius: var(--r-mark);
 }
 .hs-docs-figure {
   margin: 28px 0;
@@ -6613,7 +6613,7 @@ h6.hs-docs-heading {
   overflow-x: auto;
   overflow-wrap: break-word;
   border: var(--bw) solid var(--tipline);
-  border-radius: var(--r-docs-picture);
+  border-radius: var(--r-mark);
 }
 .hs-docs-table table {
   width: 100%;
@@ -6643,7 +6643,7 @@ h6.hs-docs-heading {
   position: relative;
   margin: 0 0 16px;
   border: var(--bw) solid var(--tipline);
-  border-radius: var(--r-docs-block);
+  border-radius: var(--r-card);
   background: var(--card);
   overflow: hidden;
 }
@@ -6707,7 +6707,7 @@ h6.hs-docs-heading {
   width: 28px;
   height: 28px;
   border: var(--bw) solid var(--tipline);
-  border-radius: var(--r-docs-control);
+  border-radius: var(--r-row);
   background: var(--hov);
   color: var(--mut);
   cursor: pointer;
@@ -6741,7 +6741,7 @@ h6.hs-docs-heading {
   margin: 0 0 16px;
   padding: 12px 14px 12px 6px;
   border: var(--bw) solid var(--tipline);
-  border-radius: var(--r-docs-block);
+  border-radius: var(--r-card);
   background: var(--card);
   font-size: var(--fs-docs-aside);
 }
@@ -6804,7 +6804,7 @@ h6.hs-docs-heading {
   gap: 4px;
   padding: 16px;
   border: var(--bw) solid var(--tipline);
-  border-radius: var(--r-docs-block);
+  border-radius: var(--r-card);
   background: var(--card);
   color: var(--text);
   text-decoration: none;
@@ -6823,7 +6823,7 @@ a.hs-docs-card:hover {
   margin-bottom: 6px;
   padding: 6px;
   border: var(--bw) solid var(--tipline);
-  border-radius: var(--r-docs-control);
+  border-radius: var(--r-row);
   background: var(--hov);
   color: var(--mut);
   box-shadow: var(--shadow-pop);
@@ -6845,7 +6845,7 @@ a.hs-docs-card:hover {
 .hs-docs-tabs {
   margin: 0 0 16px;
   border: var(--bw) solid var(--tipline);
-  border-radius: var(--r-docs-block);
+  border-radius: var(--r-card);
   background: var(--card);
   overflow: hidden;
 }
@@ -6860,7 +6860,7 @@ a.hs-docs-card:hover {
 .hs-docs-tab {
   padding: 6px 12px;
   border: 0;
-  border-radius: var(--r-docs-control);
+  border-radius: var(--r-row);
   background: none;
   font: inherit;
   font-size: var(--fs-docs-tab);
@@ -6927,7 +6927,7 @@ a.hs-docs-card:hover {
 .hs-docs-accordion {
   margin: 0 0 12px;
   border: var(--bw) solid var(--tipline);
-  border-radius: var(--r-docs-block);
+  border-radius: var(--r-card);
   background: var(--card);
 }
 .hs-docs-accordion summary {
@@ -6981,7 +6981,7 @@ a.hs-docs-card:hover {
   min-width: 0;
   padding: 16px;
   border: var(--bw) solid var(--tipline);
-  border-radius: var(--r-docs-block);
+  border-radius: var(--r-card);
   background: var(--card);
   color: var(--text);
   font-size: var(--fs-docs-note);
@@ -8937,11 +8937,11 @@ a.hs-docs-card:hover {
 }
 .hs-model-execution progress::-webkit-progress-bar {
   background: var(--hov);
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-pill);
 }
 .hs-model-execution progress::-webkit-progress-value {
   background: var(--info);
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-pill);
 }
 .hs-model-execution-detail {
   color: var(--mut);
