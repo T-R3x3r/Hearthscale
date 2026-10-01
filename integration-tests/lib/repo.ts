@@ -6,13 +6,27 @@
 import { existsSync, statSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 /** The daemon and CLI bundle, `pnpm --filter hearthp build`. */
-export const hearthpBundle = join(repo, 'apps', 'hearthp', 'dist', 'hearthp.mjs');
+const hearthpBundle = join(repo, 'apps', 'hearthp', 'dist', 'hearthp.mjs');
+
+/** How a test starts the daemon or a CLI command: the program that
+ *  `HEARTHSCALE_HEARTHP` names, such as the Rust build of `apps/platform`,
+ *  or else the bundle on this Node. A missing build is refused. */
+export function hearthpLaunch(args: string[]): { command: string; args: string[] } {
+  const named = process.env.HEARTHSCALE_HEARTHP;
+  if (named) {
+    const program = resolve(named);
+    assertBuilt(program, 'cargo build --release in apps/platform');
+    return { command: program, args };
+  }
+  assertBuilt(hearthpBundle, 'pnpm --filter hearthp build');
+  return { command: process.execPath, args: ['--no-warnings', hearthpBundle, ...args] };
+}
 
 /** The desktop client's main process, `pnpm --filter @hearthscale/desktop build`. */
 export const desktopMain = join(repo, 'apps', 'desktop', 'out', 'main', 'index.js');

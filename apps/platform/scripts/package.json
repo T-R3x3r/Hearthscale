@@ -1,0 +1,13 @@
+{
+  "name": "hearthscale-platform-scripts",
+  "private": true,
+  "type": "module",
+  "description": "The contract pipeline: the Rust types to JSON Schema to TypeScript, and the check against the hand-written types of packages/contract.",
+  "scripts": {
+    "contract": "cargo run --quiet --manifest-path ../Cargo.toml -p contract --bin emit -- ../target/contract && node gen-ts.mjs && node check.mjs"
+  },
+  "devDependencies": {
+    "json-schema-to-typescript": "16.0.0",
+    "typescript": "5.9.3"
+  }
+}

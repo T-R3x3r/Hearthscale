@@ -1,0 +1,350 @@
+//! The content-addressed asset store: bytes under
+//! `<data>/assets/<xx>/<sha256>`, fanned out by the hash's first two
+//! characters, and the authoritative registry `<data>/assets.db` beside
+//! them, with one reference per owner. The core is the sole writer.
+//! Publication writes bytes to a partial file, hashes, fsyncs, renames into
+//! place, and commits the row and the first reference in one transaction
+//! before it answers. Cleanup runs at boot and after every release,
+//! serialised with publication. Missing bytes for a referenced asset are a
+//! storage error, never grounds for a sweep.
+
+use std::fmt::Write as _;
+use std::fs::{self, File};
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, SystemTime};
+
+use contract::asset::{Asset, AssetOwner, AssetOwnerKind, AssetReference};
+use rusqlite::{Connection, OptionalExtension, params};
+use sha2::{Digest, Sha256};
+
+use crate::ids::random_hex;
+use crate::{Error, Result};
+
+const FORMAT: i64 = 1;
+
+/// Quotas in bytes: per session, per app outside sessions, per data root.
+const SESSION_QUOTA: u64 = 256 * 1024 * 1024;
+const APP_QUOTA: u64 = 256 * 1024 * 1024;
+const ROOT_QUOTA: u64 = 2 * 1024 * 1024 * 1024;
+
+/// A partial file older than this belongs to no publication in progress.
+const PARTIAL_AGE: Duration = Duration::from_secs(3600);
+
+const SCHEMA: &str = "
+PRAGMA journal_mode = WAL;
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value INTEGER) STRICT;
+CREATE TABLE IF NOT EXISTS assets (
+  id TEXT PRIMARY KEY,
+  bytes INTEGER NOT NULL,
+  media_type TEXT NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS asset_refs (
+  asset_id TEXT NOT NULL REFERENCES assets (id),
+  owner_kind TEXT NOT NULL,
+  owner_id TEXT NOT NULL,
+  name TEXT,
+  PRIMARY KEY (asset_id, owner_kind, owner_id)
+) STRICT;
+CREATE INDEX IF NOT EXISTS asset_refs_owner ON asset_refs (owner_kind, owner_id);
+";
+
+fn is_sha256(id: &str) -> bool {
+    id.len() == 64 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn is_shard(name: &str) -> bool {
+    name.len() == 2 && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn owner_kind(word: String) -> rusqlite::Result<AssetOwnerKind> {
+    match word.as_str() {
+        "app" => Ok(AssetOwnerKind::App),
+        "session" => Ok(AssetOwnerKind::Session),
+        _ => Err(rusqlite::Error::InvalidColumnType(
+            0,
+            format!("owner_kind {word}"),
+            rusqlite::types::Type::Text,
+        )),
+    }
+}
+
+pub struct AssetStore {
+    dir: PathBuf,
+    /// Publication and cleanup, one after another; absent once closed.
+    db: Mutex<Option<Connection>>,
+}
+
+impl AssetStore {
+    pub fn open(data_root: &Path) -> Result<AssetStore> {
+        let db = Connection::open(data_root.join("assets.db"))?;
+        db.execute_batch(SCHEMA)?;
+        let format: Option<i64> = db
+            .query_row("SELECT value FROM meta WHERE key = 'format'", [], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        match format {
+            None => {
+                db.execute(
+                    "INSERT INTO meta (key, value) VALUES ('format', ?)",
+                    [FORMAT],
+                )?;
+            }
+            Some(value) if value != FORMAT => {
+                return Err(Error::Message(format!(
+                    "assets.db is format {value}; this daemon reads format {FORMAT}"
+                )));
+            }
+            Some(_) => {}
+        }
+        Ok(AssetStore {
+            dir: data_root.join("assets"),
+            db: Mutex::new(Some(db)),
+        })
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Option<Connection>> {
+        self.db.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn with_db<T>(&self, run: impl FnOnce(&mut Connection) -> Result<T>) -> Result<T> {
+        let mut guard = self.lock();
+        let db = guard
+            .as_mut()
+            .ok_or_else(|| Error::Message("the asset store is closed".into()))?;
+        run(db)
+    }
+
+    pub fn init(&self) -> Result<()> {
+        fs::create_dir_all(self.dir.join(".partial"))?;
+        self.with_db(|db| self.sweep(db))
+    }
+
+    /// The path of an asset's bytes.
+    pub fn path(&self, id: &str) -> PathBuf {
+        self.dir.join(&id[..2.min(id.len())]).join(id)
+    }
+
+    /// Every asset the registry holds, for the person-run check.
+    pub fn all(&self) -> Result<Vec<Asset>> {
+        self.with_db(|db| {
+            let ids: Vec<String> = db
+                .prepare("SELECT id FROM assets")?
+                .query_map([], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            let mut all = Vec::with_capacity(ids.len());
+            for id in ids {
+                all.extend(asset(db, &id)?);
+            }
+            Ok(all)
+        })
+    }
+
+    pub fn get(&self, id: &str) -> Result<Option<Asset>> {
+        self.with_db(|db| asset(db, id))
+    }
+
+    /// Whether an owner holds a reference to the asset.
+    pub fn held(&self, id: &str, owner: &AssetOwner) -> Result<bool> {
+        self.with_db(|db| held(db, id, owner))
+    }
+
+    /// Publishes bytes for an owner. Answers the asset, or refuses in words
+    /// when a quota would be crossed. Bytes already held are not written
+    /// twice; the owner's reference is added.
+    pub fn publish(
+        &self,
+        data: &[u8],
+        media_type: &str,
+        owner: &AssetOwner,
+        name: Option<&str>,
+    ) -> Result<Asset> {
+        self.with_db(|db| {
+            let id = Sha256::digest(data)
+                .iter()
+                .fold(String::with_capacity(64), |mut out, b| {
+                    let _ = write!(out, "{b:02x}");
+                    out
+                });
+            let known = asset(db, &id)?.is_some();
+            let size = data.len() as u64;
+            let quota = match owner.kind {
+                AssetOwnerKind::Session => SESSION_QUOTA,
+                AssetOwnerKind::App => APP_QUOTA,
+            };
+            let counted = if known && held(db, &id, owner)? { 0 } else { size };
+            if owner_bytes(db, owner)? + counted > quota {
+                return Err(Error::Message(format!(
+                    "the {}'s assets would exceed {} MB",
+                    owner.kind.as_str(),
+                    quota / 1024 / 1024
+                )));
+            }
+            if !known && total_bytes(db)? + size > ROOT_QUOTA {
+                return Err(Error::Message(
+                    "the assets of this data root would exceed 2 GB".into(),
+                ));
+            }
+            if !known {
+                let partial = self.dir.join(".partial").join(random_hex(8));
+                let mut file = File::create(&partial)?;
+                file.write_all(data)?;
+                file.sync_all()?;
+                drop(file);
+                fs::create_dir_all(self.dir.join(&id[..2]))?;
+                fs::rename(&partial, self.path(&id))?;
+            }
+            let tx = db.transaction()?;
+            if !known {
+                tx.execute(
+                    "INSERT INTO assets (id, bytes, media_type) VALUES (?, ?, ?)",
+                    params![id, size as i64, media_type],
+                )?;
+            }
+            tx.execute(
+                "INSERT OR REPLACE INTO asset_refs (asset_id, owner_kind, owner_id, name) VALUES (?, ?, ?, ?)",
+                params![id, owner.kind.as_str(), owner.id, name],
+            )?;
+            tx.commit()?;
+            asset(db, &id)?.ok_or_else(|| Error::Message(format!("asset {id} was not kept")))
+        })
+    }
+
+    /// Drops one owner's reference; the bytes go when none is left.
+    pub fn release(&self, id: &str, owner: &AssetOwner) -> Result<()> {
+        self.with_db(|db| {
+            db.execute(
+                "DELETE FROM asset_refs WHERE asset_id = ? AND owner_kind = ? AND owner_id = ?",
+                params![id, owner.kind.as_str(), owner.id],
+            )?;
+            self.sweep(db)
+        })
+    }
+
+    /// Drops every reference an owner held.
+    pub fn release_all(&self, owner: &AssetOwner) -> Result<()> {
+        self.with_db(|db| {
+            db.execute(
+                "DELETE FROM asset_refs WHERE owner_kind = ? AND owner_id = ?",
+                params![owner.kind.as_str(), owner.id],
+            )?;
+            self.sweep(db)
+        })
+    }
+
+    /// Unlinks the bytes of every asset without a reference, then its row,
+    /// and removes a file no row names.
+    fn sweep(&self, db: &Connection) -> Result<()> {
+        let orphans: Vec<String> = db
+            .prepare(
+                "SELECT id FROM assets WHERE NOT EXISTS (SELECT 1 FROM asset_refs WHERE asset_id = assets.id)",
+            )?
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        for id in orphans {
+            remove_if_present(&self.path(&id))?;
+            db.execute("DELETE FROM assets WHERE id = ?", [&id])?;
+        }
+        for shard in fs::read_dir(&self.dir)? {
+            let shard = shard?;
+            let shard_name = shard.file_name().to_string_lossy().into_owned();
+            if !is_shard(&shard_name) {
+                continue;
+            }
+            for file in fs::read_dir(shard.path())? {
+                let file = file?;
+                let name = file.file_name().to_string_lossy().into_owned();
+                if !is_sha256(&name) || asset(db, &name)?.is_some() {
+                    continue;
+                }
+                remove_if_present(&file.path())?;
+            }
+        }
+        for file in fs::read_dir(self.dir.join(".partial"))? {
+            let file = file?;
+            let age = SystemTime::now()
+                .duration_since(file.metadata()?.modified()?)
+                .unwrap_or_default();
+            if age > PARTIAL_AGE {
+                remove_if_present(&file.path())?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn close(&self) {
+        *self.lock() = None;
+    }
+}
+
+fn remove_if_present(path: &Path) -> Result<()> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
+    }
+}
+
+fn asset(db: &Connection, id: &str) -> Result<Option<Asset>> {
+    if !is_sha256(id) {
+        return Ok(None);
+    }
+    let row: Option<(String, i64, String)> = db
+        .query_row(
+            "SELECT id, bytes, media_type FROM assets WHERE id = ?",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?;
+    let Some((id, bytes, media_type)) = row else {
+        return Ok(None);
+    };
+    let references = db
+        .prepare("SELECT owner_kind, owner_id, name FROM asset_refs WHERE asset_id = ?")?
+        .query_map([&id], |r| {
+            Ok(AssetReference {
+                owner: AssetOwner {
+                    kind: owner_kind(r.get(0)?)?,
+                    id: r.get(1)?,
+                },
+                name: r.get(2)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(Some(Asset {
+        id,
+        bytes: bytes as u64,
+        media_type,
+        references,
+    }))
+}
+
+fn held(db: &Connection, id: &str, owner: &AssetOwner) -> Result<bool> {
+    Ok(db
+        .query_row(
+            "SELECT 1 FROM asset_refs WHERE asset_id = ? AND owner_kind = ? AND owner_id = ?",
+            params![id, owner.kind.as_str(), owner.id],
+            |_| Ok(()),
+        )
+        .optional()?
+        .is_some())
+}
+
+/// The bytes an owner's references hold, counted once per owner.
+fn owner_bytes(db: &Connection, owner: &AssetOwner) -> Result<u64> {
+    let total: i64 = db.query_row(
+        "SELECT COALESCE(SUM(a.bytes), 0) FROM asset_refs r JOIN assets a ON a.id = r.asset_id
+         WHERE r.owner_kind = ? AND r.owner_id = ?",
+        params![owner.kind.as_str(), owner.id],
+        |r| r.get(0),
+    )?;
+    Ok(total as u64)
+}
+
+fn total_bytes(db: &Connection) -> Result<u64> {
+    let total: i64 = db.query_row("SELECT COALESCE(SUM(bytes), 0) FROM assets", [], |r| {
+        r.get(0)
+    })?;
+    Ok(total as u64)
+}

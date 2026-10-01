@@ -11,7 +11,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises';
 import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { assertBuilt, hearthpBundle, removeTree, repo, requireFrom } from './repo.ts';
+import { hearthpLaunch, removeTree, repo, requireFrom } from './repo.ts';
 import { ScriptedModel } from './model.ts';
 import { connect, register, type Client } from '../../packages/client/src/index.ts';
 import type { Entry, PlatformEvent } from '../../packages/contract/src/index.ts';
@@ -126,7 +126,6 @@ export function forgetSecrets(dataRoot: string): void {
 }
 
 export async function startDaemon(options: StartOptions = {}): Promise<Daemon> {
-  assertBuilt(hearthpBundle, 'pnpm --filter hearthp build');
   if (!enginePortHeld) await closed(await bindEnginePort());
   const base = options.dataRoot
     ? dirname(options.dataRoot)
@@ -134,9 +133,10 @@ export async function startDaemon(options: StartOptions = {}): Promise<Daemon> {
   const dataRoot = options.dataRoot ?? join(base, 'platform');
   const scratch = join(base, 'scratch');
   await mkdir(scratch, { recursive: true });
-  const args = [hearthpBundle, 'serve', '--data-root', dataRoot, '--port', '0'];
+  const args = ['serve', '--data-root', dataRoot, '--port', '0'];
   if (options.dev !== false) args.push('--dev');
-  const child = spawn(process.execPath, ['--no-warnings', ...args], {
+  const launch = hearthpLaunch(args);
+  const child = spawn(launch.command, launch.args, {
     cwd: repo,
     env: {
       ...process.env,

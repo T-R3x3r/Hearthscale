@@ -218,6 +218,10 @@ apps/
   inference/   The Rust inference Server — its own Cargo workspace.
     hearthd/     The daemon: engines, models, plans, iroh, the contract.
     shell/       The Tauri shell (tray, dashboard); shell/ui is the pnpm member.
+  platform/    The Rust platform daemon, `hearthp`, and its crates — its own
+               Cargo workspace. The integration tests run it when
+               `HEARTHSCALE_HEARTHP` names its build; `scripts/` turn the
+               contract crate's types into JSON Schema and TypeScript.
   installer/   The Windows bootstrapper — its own Cargo workspace; `ui` is
                the pnpm member.
   srt-win/     The Windows sandbox helper — its own Cargo workspace. It runs
@@ -257,10 +261,10 @@ have already cost a day. A stale note is worse than none.
 
 ## Commands
 
-**Four workspaces.** pnpm covers `apps/*`, `apps/inference/shell/ui`,
-`apps/installer/ui` and `packages/*`. `apps/inference`, `apps/installer`
-and `apps/srt-win` are **separate Cargo workspaces** that no pnpm command
-touches.
+**Five workspaces.** pnpm covers `apps/*`, `apps/inference/shell/ui`,
+`apps/installer/ui` and `packages/*`. `apps/inference`, `apps/installer`,
+`apps/platform` and `apps/srt-win` are **separate Cargo workspaces** that no
+pnpm command touches.
 
 ```
 pnpm install
@@ -276,8 +280,13 @@ the release scripts look for its programs:
 ```
 cd apps/inference && cargo check --workspace
 cd apps/installer && cargo check
+cd apps/platform && cargo build --release
 cd apps/srt-win && cargo build --release
 ```
+
+The contract pipeline, from the Rust types to JSON Schema and TypeScript,
+with the check against `packages/contract`:
+`cd apps/platform/scripts && npm install && npm run contract`.
 
 On Windows the fence needs the sandbox helper: build it before
 `pnpm --filter hearthp build`, which copies it beside the bundle.
