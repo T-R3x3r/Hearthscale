@@ -6,7 +6,13 @@
  * between two rows of one list. The drag is hand-rolled on mouse events,
  * so a row that leaves the rendered window mid-drag changes nothing.
  */
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from 'react';
 import type { ProjectRecord, Session } from '@hearthscale/contract';
 import {
   DotsGlyph,

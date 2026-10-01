@@ -353,7 +353,8 @@ export function TileMenu() {
   const { menu, menuTarget, closeMenus, setRenamingTab } = shell.menus;
   const { keyChip } = shell.keys;
   const { workspace } = shell;
-  const tile = menu?.key === 'tile' ? shownTiles(workspace.state).find((t) => t.id === menuTarget) : null;
+  const tile =
+    menu?.key === 'tile' ? shownTiles(workspace.state).find((t) => t.id === menuTarget) : null;
   if (!menu || !tile) return null;
   const front = workspace.state.tabs[tile.active];
   const renamable = front?.kind === 'panel' || (front?.kind === 'app' && front.session !== null);

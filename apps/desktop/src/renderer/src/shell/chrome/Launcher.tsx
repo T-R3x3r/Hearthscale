@@ -43,8 +43,7 @@ export function Launcher({ tab }: { tab: string }) {
     );
   }
 
-  const open = (panel: Omit<PanelTab, 'id'>) =>
-    workspace.fill(tab, { kind: 'panel', app, panel });
+  const open = (panel: Omit<PanelTab, 'id'>) => workspace.fill(tab, { kind: 'panel', app, panel });
   const openApp = (panel: AppPanel) => {
     const shown = panel.instances === 'one' ? panels.findPanelTab(panel.app, panel.id) : null;
     if (shown) workspace.activate(shown);
