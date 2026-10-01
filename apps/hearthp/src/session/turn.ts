@@ -75,7 +75,7 @@ import type { CoreTool } from '../tools/types.ts';
 import type { AssetStore } from './assets.ts';
 import { EventBus } from './bus.ts';
 import { Compaction, thresholdsOf, type Projection, type Thresholds } from './compaction.ts';
-import { buildPrefix, dateFact, turnBlock, type Prefix } from './prompt.ts';
+import { buildPrefix, dateFact, fenced, turnBlock, type Prefix } from './prompt.ts';
 import { projectRoot, rootWords, type Roots } from './roots.ts';
 import type { Memory } from './memory.ts';
 import { mergeSkills, scanSkills, skillRoots, skillsIndex, type SkillSwitches } from './skills.ts';
@@ -83,6 +83,7 @@ import { utilityCard } from './utility.ts';
 import type { ProjectStore } from '../projects/projects.ts';
 import type { Capabilities } from '../capabilities/index.ts';
 import type { Callable } from '../capabilities/index.ts';
+import type { Workspaces } from '../surfaces/workspace.ts';
 import { shortId } from './store/ids.ts';
 import { filedProject, pathKey, type Loaded, type SessionStore } from './store/store.ts';
 import { messagesOf, pixelEntries, replyText, type ViewOptions } from './view.ts';
@@ -199,6 +200,7 @@ export interface TurnOptions {
   dispatcher: Dispatcher;
   programs: Programs;
   processes: Processes;
+  workspaces: Workspaces;
 }
 
 export interface StartMessage {
@@ -605,6 +607,7 @@ export class TurnRunner {
     const facts = [
       ...this.turnFacts(state, new Date()),
       ...(await this.helperEnds(sessionId, state)),
+      ...this.workspaceFacts(sessionId),
     ];
     const block = turnBlock(facts);
     const t = thresholdsOf(card.contextTokens, prefixTokens(held));
@@ -911,6 +914,7 @@ export class TurnRunner {
             entry: source,
             name,
           }),
+        workspaces: this.options.workspaces,
       }),
       ...(manifest
         ? appTools(state.created.app, manifest, this.options.hosts).filter((t) =>
@@ -1013,6 +1017,14 @@ export class TurnRunner {
     return lines;
   }
 
+  /** What the window that shows the conversation holds as the turn
+   *  starts, fenced, since it names apps by their own titles; none while
+   *  no window shows it. */
+  private workspaceFacts(sessionId: string): string[] {
+    const words = this.options.workspaces.words(sessionId);
+    return words === null ? [] : [fenced('workspace', words)];
+  }
+
   private async run(
     sessionId: string,
     turn: ActiveTurn,
@@ -1080,6 +1092,7 @@ export class TurnRunner {
     const facts = [
       ...this.turnFacts(state, new Date()),
       ...(await this.helperEnds(sessionId, state)),
+      ...this.workspaceFacts(sessionId),
     ];
     if (memoryChanged) facts.push('Your memory index changed since your previous turn.');
     if (listingChanged) {
