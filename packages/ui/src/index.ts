@@ -233,6 +233,22 @@ export {
   type PanelState,
   type PanelTab,
 } from './panel/types.js';
+/* The frame: the rail, and the workspace of tiles over one stable layer of
+   surfaces. */
+export type {
+  Direction,
+  LaneControl,
+  LayoutNode,
+  Rect,
+  SplitNode,
+  SurfaceDescriptor,
+  TabDescriptor,
+  TabDrop,
+  TileNode,
+  WorkspaceLayout,
+  WorkspaceProps,
+} from './workspace/types.js';
+export type { RailApp, RailProps, RailRung } from './rail/types.js';
 export { Markdown } from './chat/markdown.js';
 export {
   SettingsTabs,
