@@ -5,8 +5,8 @@
 pub mod catalogue;
 mod issues;
 mod js;
-pub mod manifest;
-pub mod package;
+mod manifest;
+mod package;
 mod routes;
 mod schemas;
 
