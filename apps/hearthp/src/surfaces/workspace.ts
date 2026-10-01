@@ -157,7 +157,7 @@ export class Workspaces {
       throw new Refusal('invalid', 'the report is { tiles, focus }');
     }
     if (body.tiles.length === 0 || body.tiles.length > MAX_TILES) {
-      throw new Refusal('invalid', `a window holds one to ${MAX_TILES} tiles`);
+      throw new Refusal('invalid', `a window holds 1 to ${MAX_TILES} tiles`);
     }
     const tiles = body.tiles.map((tile, index) => this.tileOf(tile, index + 1));
     if (!isIndex(body.focus, tiles.length)) {
