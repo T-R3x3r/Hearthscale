@@ -284,6 +284,11 @@ and add these:
 
 - A theme overrides token values and selects on these names; it never
   depends on DOM structure between them.
+- Every class takes its corner from a role token: `--r-ctl`, `--r-card`,
+  `--r-tile`, the small corner `--r-sm`, or a shape (`--r-pill`,
+  `--r-round`, `--r-icon`). [`TOKENS.md`](TOKENS.md) lists the classes of
+  each role. A theme reshapes corners through `--r` and the role tokens, and
+  selects a class only to give one family a corner of its own.
 - `hs-confirm*`, `hs-grantrow` and `hs-tog` are the approval surfaces: their
   presence and operability (`display`, `visibility`, `opacity`,
   `pointer-events`, `position`) are pinned in `theme.css`'s `hs.guard` layer,

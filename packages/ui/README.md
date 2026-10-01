@@ -77,20 +77,44 @@ import { HeatmapPicture, MeshGradient, LiquidMetal } from '@hearthscale/ui/shade
 Defined on `.hs-shell` in `src/theme.css`, one set for the dark scheme and
 one for `[data-theme='light']`:
 
-| Group           | Variables                                                                                                               |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Surfaces        | `--bg` `--glass` `--win` `--winb` `--card` `--cardb` `--line` `--sline` `--barbg`                                       |
-| Text            | `--text` `--mut` `--dim` `--capt`                                                                                       |
-| States          | `--hov` `--act` `--btnhov` `--selection` `--selection-ink` `--ok` `--warn` `--bad`                                      |
-| Accent          | `--accent` `--accent-ink` `--accent-grad` `--accent-grad-off` `--accent-shadow` `--accent-glow` `--mark-hi` `--mark-lo` |
-| Bubbles         | `--bubu` `--bubut`                                                                                                      |
-| Shape and depth | `--r-ctl` `--r-row` `--r-mark` `--r-card` `--r-round` `--r-xs` `--r-scroll` `--bw` `--shadow-*`                         |
-| Space           | `--pad-*` `--gap-*` `--h-ctl*` `--icon-ctl-*` `--scroll-size`                                                           |
-| Type            | `--fs-*` `--fw-*` `--lh-body` `--font-app` `--font-mono` `--font-brand`                                                 |
-| Chat and glass  | `--chat-size` `--gs` (set inline by the desktop) `--chat-lh`                                                            |
+| Group    | Variables                                                                                                                                                                                                                       |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Surfaces | `--bg` `--fadeL` `--glassrgb` `--glassa` `--glass` `--wino` `--panergb` `--pane` `--gloss` `--glossline` `--win` `--winb` `--card` `--cardb` `--line` `--sline` `--barbg` `--tiprgb` `--tipa` `--tipbg` `--tipline` `--glimmer` |
+| Text     | `--text` `--mut` `--dim` `--capt` `--capt-close`                                                                                                                                                                                |
+| States   | `--hov` `--act` `--btnhov` `--focus` `--selection` `--selection-ink` `--ok` `--warn` `--bad` `--info`                                                                                                                           |
+| Accent   | `--accent` `--accent-ink` `--accent-grad` `--accent-grad-off` `--accent-conic` `--accent-shadow` `--accent-glow` `--mark-hi` `--mark-lo`                                                                                        |
+| Chat     | `--bubu` `--bubut` `--chip-*` `--diff-*` `--chat-size` `--chat-lh`                                                                                                                                                              |
+| Overlays | `--scrim` `--scrim-soft` `--scrim-walk` `--avatar-plate` `--scroll` `--scrollhov` `--scroll-size`                                                                                                                               |
+| Corners  | `--r` `--r-ctl` `--r-card` `--r-tile` `--r-sm` `--r-round` `--r-pill` `--r-icon` `--switch-radius` `--switch-thumb-radius`                                                                                                      |
+| Depth    | `--bw` `--ring` `--shadow-pop` `--shadow-float` `--shadow-modal` `--shadow-drag` `--shadow-raise` `--wshadow`                                                                                                                   |
+| Material | `--blur-surface` `--blur-overlay` `--blur-sheet` `--blur-tip` `--grain` `--grain-image` `--gs`                                                                                                                                  |
+| Space    | `--pad-*` `--gap-*` `--h-ctl*` `--icon-ctl-*` `--drawer-inset` `--content-width` `--sidebar-*` `--*-row-height` `--selection-bar-height`                                                                                        |
+| Frame    | `--w-rail` `--icon-ctl-rail` `--gap-rail` `--edge` `--h-lane` `--h-lane-low` `--h-tab` `--tabcard-w` `--tab-grow-hover` `--h-lane-rule` `--gap-tile` `--grab-inset` `--w-tile-min` `--h-tile-min` `--w-sidebar`                 |
+| Ladder   | `--pad-ladder` `--gap-ladder` `--dur-stagger`                                                                                                                                                                                   |
+| Motion   | `--dur-fast` `--dur` `--dur-slow` `--ease` `--ease-out` `--press` `--press-fade` `--hov-lift`                                                                                                                                   |
+| Type     | `--fs-*` `--fw-*` `--lh-body` `--font-app` `--font-mono` `--font-brand`                                                                                                                                                         |
+| Switch   | `--switch-gloss` `--switch-thumb` `--switch-thumb-on`                                                                                                                                                                           |
 
-The full list with every value is the token section of
-`.design-sync/conventions.md`.
+[`TOKENS.md`](TOKENS.md) lists every token with its default, its light value
+and who may set it. `scripts/tokens.mjs` writes it from `src/theme.css` at
+each build.
+
+**Corners.** Every rounded box takes one corner, `--r` (12px), through the
+role that names what the box is: `--r-ctl` (buttons, inputs, rows, rail
+plates), `--r-card` (cards, menus, tips, blocks, pictures) or `--r-tile`
+(the window's panels, dialogs, sheets, the composer and its drawers). The
+three default to `var(--r)`, so a theme sets one value or splits them. A
+box under 26px tall (a key, inline code, a 22px icon button, a favicon)
+takes `--r-sm`, half the control corner, because the control corner would
+turn it into a pill. Tags, badges and avatars are pills (`--r-pill`), dots
+and round buttons are circles (`--r-round`), and an app icon's corner
+scales with the icon (`--r-icon`). The switch keeps corners of its own.
+
+**Frame and motion.** A lane at the window's top is the caption controls'
+height, `--h-lane` (42px); the main process draws those controls at the same
+height. A pointer-led move (the tab card's glide, a hovered tab's growth)
+runs on `--ease-out`. Container breakpoints are written in the rules: CSS
+reads no custom property inside a `@container` or `@media` condition.
 
 ## Stable class names
 
@@ -152,11 +176,26 @@ it a theme, `light.css` with `dark.css` a colourway, `icons/` an icon set,
 `fonts/` a font — and one folder may be all four. The four are independent
 preferences, so any theme's shape composes with any colourway's colours.
 
-**Write tokens first.** Every token in the table above is settable from a
-theme, and a colourway sets nothing else: a token is inherited, so a rule
-that resolves through one follows whatever the wearer picked. The class
-names in [`CLASSES.md`](CLASSES.md) are the second surface — versioned API,
-selectable from `theme.css` for shape, density and motion.
+**Write tokens first.** A token is inherited, so a rule that resolves
+through one follows whatever the wearer picked. The class names in
+[`CLASSES.md`](CLASSES.md) are the second surface — versioned API,
+selectable from `theme.css` for shape, density and motion. `TOKENS.md`
+marks who may set each token:
+
+- A theme's `theme.css` may set every token but those written at run time
+  (`--gs`, `--chat-size` and the Marketplace banner inputs) and those built
+  from `--gs` (`--glass`, `--wino`, `--pane`, `--tipbg`), which follow
+  their inputs.
+- A colourway's `light.css` and `dark.css` set colours only. The alphas,
+  shadows, grain and gradient geometry (`--glassa`, `--tipa`, `--grain`,
+  `--wshadow`, `--accent-shadow`, `--accent-glow`, `--fadeL`, `--gloss`)
+  belong to the theme, so a theme's depth and glass survive any colourway.
+  The accent ramps (`--accent-grad`, `--accent-grad-off`, `--accent-conic`)
+  are colours.
+- A rule on plain `.hs-shell` in a theme beats the base's light override and
+  its reduced-motion block. A theme that splits a token by scheme sets it on
+  `.hs-shell[data-theme='light']` and `[data-theme='dark']`, and a theme that
+  sets a `--dur*` token repeats the `prefers-reduced-motion` block.
 
 **Four cascade layers**, declared at the top of `theme.css` and applied in
 this order:
