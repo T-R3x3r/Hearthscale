@@ -1,0 +1,270 @@
+//! The one HTTP client every provider is reached through: HTTP/1.1 with
+//! keep-alive, TLS on the platform's own verifier, no proxy, no redirect.
+//! Connections open the way the platform's former client opened them: a
+//! name resolves to every address, tried in turn, and on Windows a connect
+//! to a loopback address fails at the first refusal instead of retrying
+//! for two seconds. A failure reads in that client's words.
+
+use std::error::Error;
+use std::fmt;
+use std::future::Future;
+use std::net::SocketAddr;
+use std::pin::Pin;
+use std::task::{Context, Poll};
+
+use bytes::Bytes;
+use http_body_util::{BodyExt, Full};
+use hyper::body::Incoming;
+use hyper::header::HeaderValue;
+use hyper::{Method, Request, Uri};
+use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
+use hyper_util::client::legacy::Client;
+use hyper_util::rt::{TokioExecutor, TokioIo};
+use tokio::net::{TcpSocket, TcpStream};
+use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
+
+/// The words a request ended by its own deadline reads in once its answer
+/// has begun.
+const DEADLINE_WORDS: &str = "The operation was aborted due to timeout";
+
+/// The words a body read its caller ended reads in.
+const ABORTED_WORDS: &str = "This operation was aborted";
+
+pub type Http = Client<HttpsConnector<Dialer>, Full<Bytes>>;
+
+pub fn client() -> Result<Http, String> {
+    let tls = HttpsConnectorBuilder::new()
+        .with_provider_and_platform_verifier(rustls::crypto::ring::default_provider())
+        .map_err(|e| e.to_string())?
+        .https_or_http()
+        .enable_http1()
+        .wrap_connector(Dialer);
+    Ok(Client::builder(TokioExecutor::new()).build(tls))
+}
+
+/// A connection that did not open, in the client's words.
+#[derive(Debug)]
+pub struct Unopened(String);
+
+impl fmt::Display for Unopened {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl Error for Unopened {}
+
+/// Opens the TCP connection under every request.
+#[derive(Clone)]
+pub struct Dialer;
+
+impl tower_service::Service<Uri> for Dialer {
+    type Response = TokioIo<TcpStream>;
+    type Error = Unopened;
+    type Future = Pin<Box<dyn Future<Output = Result<Self::Response, Unopened>> + Send>>;
+
+    fn poll_ready(&mut self, _: &mut Context<'_>) -> Poll<Result<(), Unopened>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn call(&mut self, uri: Uri) -> Self::Future {
+        Box::pin(open(uri))
+    }
+}
+
+async fn open(uri: Uri) -> Result<TokioIo<TcpStream>, Unopened> {
+    let host = uri
+        .host()
+        .unwrap_or("")
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .to_string();
+    let port = uri
+        .port_u16()
+        .unwrap_or(if uri.scheme_str() == Some("https") { 443 } else { 80 });
+    let unresolved = || Unopened(format!("getaddrinfo ENOTFOUND {host}"));
+    let addresses: Vec<SocketAddr> = tokio::net::lookup_host((host.as_str(), port))
+        .await
+        .map_err(|_| unresolved())?
+        .collect();
+    let mut failed = unresolved();
+    for address in addresses {
+        match connect(address).await {
+            Ok(stream) => return Ok(TokioIo::new(stream)),
+            Err(e) => failed = Unopened(connect_words(&e, address)),
+        }
+    }
+    Err(failed)
+}
+
+fn connect_words(e: &std::io::Error, address: SocketAddr) -> String {
+    let at = format!("{}:{}", address.ip(), address.port());
+    match e.kind() {
+        std::io::ErrorKind::ConnectionRefused => format!("connect ECONNREFUSED {at}"),
+        std::io::ErrorKind::TimedOut => format!("connect ETIMEDOUT {at}"),
+        _ => e.to_string(),
+    }
+}
+
+async fn connect(address: SocketAddr) -> std::io::Result<TcpStream> {
+    let socket = if address.is_ipv4() {
+        TcpSocket::new_v4()?
+    } else {
+        TcpSocket::new_v6()?
+    };
+    if address.ip().is_loopback() {
+        refuse_at_once(&socket);
+    }
+    let stream = socket.connect(address).await?;
+    stream.set_nodelay(true)?;
+    Ok(stream)
+}
+
+/// Windows answers a refused SYN by sending it again twice, which holds a
+/// connect to a closed loopback port for two seconds; this socket gives up
+/// at the first refusal. A system too old for the option keeps the wait.
+#[cfg(windows)]
+fn refuse_at_once(socket: &TcpSocket) {
+    use std::os::windows::io::AsRawSocket;
+    use windows_sys::Win32::Networking::WinSock::{
+        SIO_TCP_INITIAL_RTO, TCP_INITIAL_RTO_NO_SYN_RETRANSMISSIONS, TCP_INITIAL_RTO_PARAMETERS,
+        WSAIoctl,
+    };
+    let parameters = TCP_INITIAL_RTO_PARAMETERS {
+        Rtt: TCP_INITIAL_RTO_NO_SYN_RETRANSMISSIONS,
+        MaxSynRetransmissions: TCP_INITIAL_RTO_NO_SYN_RETRANSMISSIONS as u8,
+    };
+    let mut returned = 0u32;
+    // SAFETY: the socket is open for the call, and the input buffer is a
+    // live value of the size passed; no output buffer and no overlapped
+    // operation are given.
+    unsafe {
+        WSAIoctl(
+            socket.as_raw_socket() as usize,
+            SIO_TCP_INITIAL_RTO,
+            (&parameters as *const TCP_INITIAL_RTO_PARAMETERS).cast(),
+            size_of::<TCP_INITIAL_RTO_PARAMETERS>() as u32,
+            std::ptr::null_mut(),
+            0,
+            &mut returned,
+            std::ptr::null_mut(),
+            None,
+        );
+    }
+}
+
+#[cfg(not(windows))]
+fn refuse_at_once(_: &TcpSocket) {}
+
+/// Why a step ended before its end: the caller's cancel, or the request's
+/// own deadline.
+pub enum Stop {
+    Cancelled,
+    Deadline,
+}
+
+/// Runs a step unless the cancel or the deadline comes first.
+pub async fn within<F: Future>(
+    deadline: Option<Instant>,
+    cancel: Option<&CancellationToken>,
+    step: F,
+) -> Result<F::Output, Stop> {
+    tokio::select! {
+        out = step => Ok(out),
+        () = async {
+            match cancel {
+                Some(cancel) => cancel.cancelled().await,
+                None => std::future::pending().await,
+            }
+        } => Err(Stop::Cancelled),
+        () = async {
+            match deadline {
+                Some(at) => tokio::time::sleep_until(at).await,
+                None => std::future::pending().await,
+            }
+        } => Err(Stop::Deadline),
+    }
+}
+
+/// One answer as it arrived: its status and media type, and its body,
+/// read under the request's own deadline.
+pub struct Answer {
+    pub status: u16,
+    pub content_type: Option<HeaderValue>,
+    pub body: Incoming,
+    deadline: Option<Instant>,
+}
+
+impl Answer {
+    /// The answer with its body read under a deadline.
+    pub fn under(mut self, deadline: Option<Instant>) -> Answer {
+        self.deadline = deadline;
+        self
+    }
+
+    pub fn ok(&self) -> bool {
+        (200..300).contains(&self.status)
+    }
+
+    /// The body read to its end, or the words of what ended it.
+    pub async fn bytes(self, cancel: Option<&CancellationToken>) -> Result<Bytes, String> {
+        match within(self.deadline, cancel, self.body.collect()).await {
+            Ok(Ok(collected)) => Ok(collected.to_bytes()),
+            Ok(Err(e)) => Err(transport_words(&e)),
+            Err(Stop::Cancelled) => Err(ABORTED_WORDS.into()),
+            Err(Stop::Deadline) => Err(DEADLINE_WORDS.into()),
+        }
+    }
+}
+
+/// One request, with the headers given and an optional body; a failure
+/// is in words.
+pub async fn request(
+    http: &Http,
+    method: Method,
+    url: &str,
+    headers: &[(&str, String)],
+    body: Option<String>,
+) -> Result<Answer, String> {
+    let mut builder = Request::builder().method(method).uri(url);
+    for (name, value) in headers {
+        builder = builder.header(*name, value);
+    }
+    let request = builder
+        .body(Full::new(Bytes::from(body.unwrap_or_default())))
+        .map_err(|_| "Invalid URL".to_string())?;
+    let res = http.request(request).await.map_err(|e| transport_words(&e))?;
+    Ok(Answer {
+        status: res.status().as_u16(),
+        content_type: res.headers().get(hyper::header::CONTENT_TYPE).cloned(),
+        body: res.into_body(),
+        deadline: None,
+    })
+}
+
+/// What a transport failure says: the dialer's own words for a connection
+/// that did not open, a reset as a reset, and a connection the far side
+/// closed early says so.
+pub fn transport_words(e: &(dyn Error + 'static)) -> String {
+    let mut innermost = e.to_string();
+    let mut cause: Option<&(dyn Error + 'static)> = Some(e);
+    while let Some(at) = cause {
+        if let Some(unopened) = at.downcast_ref::<Unopened>() {
+            return unopened.0.clone();
+        }
+        if let Some(io) = at.downcast_ref::<std::io::Error>()
+            && io.kind() == std::io::ErrorKind::ConnectionReset
+        {
+            return "read ECONNRESET".into();
+        }
+        if let Some(hyper) = at.downcast_ref::<hyper::Error>()
+            && (hyper.is_incomplete_message() || hyper.is_closed())
+        {
+            return "other side closed".into();
+        }
+        innermost = at.to_string();
+        cause = at.source();
+    }
+    innermost
+}

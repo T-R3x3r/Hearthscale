@@ -16,9 +16,13 @@ store/       the JSONL session store and its SQLite index, the global
 authority/   the authority log, attachments and their tokens, grants,
              levels, principals and refusals, path containment, the OS
              keychain
+models/      the model registry (providers.json, this device's Server, a
+             paired Server dialled over iroh, Ollama and LM Studio found on
+             their ports, OpenAI-compatible records), roles and app cards,
+             the OpenAI v1 client, jobs, and the routes under /models
 hearthp/     the binary: `serve` boots the data root and answers /hello,
              the attachments, the authority log, the grants, the event
-             stream and /shutdown
+             stream, /models and /shutdown
 scripts/     the contract pipeline's Node half (its own npm package)
 ```
 
@@ -57,3 +61,9 @@ HEARTHSCALE_HEARTHP=../apps/platform/target/release/hearthp.exe node --experimen
   `structured` keep their key order through a read and a write.
 - A replayed entry is sent as its file holds it, never parsed and written
   again.
+- A transport failure of a provider reads in the words of Node's fetch
+  (`connect ECONNREFUSED <ip>:<port>`, `getaddrinfo ENOTFOUND <host>`),
+  because a row's message and the suite's assertions carry them.
+- A paired Server is reached through a loopback proxy that pipes each
+  socket through one iroh bi-stream, so the one HTTP client serves every
+  provider. The dial waits until this machine's endpoint reaches its relay.

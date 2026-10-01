@@ -130,7 +130,9 @@ fn percent_decode(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-pub fn router(platform: Shared) -> Router {
+/// The daemon's own routes beside the routes of its modules, all behind
+/// the same checks.
+pub fn router(platform: Shared, modules: Router) -> Router {
     Router::new()
         .route("/hello", get(hello))
         .route("/surfaces", post(register))
@@ -140,15 +142,13 @@ pub fn router(platform: Shared) -> Router {
         .route("/events", get(events))
         .route("/grants", get(grants))
         .route("/grants/revoke", post(revoke))
+        .with_state(platform.clone())
+        .merge(modules)
         .fallback(not_found)
         .method_not_allowed_fallback(not_found)
-        .layer(middleware::from_fn_with_state(
-            platform.clone(),
-            authenticate,
-        ))
+        .layer(middleware::from_fn_with_state(platform, authenticate))
         .layer(middleware::from_fn(cors))
         .layer(middleware::from_fn(loopback_host))
-        .with_state(platform)
 }
 
 /// A request under a `Host` that is not loopback is refused before
