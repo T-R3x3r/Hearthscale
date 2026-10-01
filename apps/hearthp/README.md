@@ -93,9 +93,10 @@ src/
 
 `host/app-host.cjs` is the app host: plain CommonJS that runs outside the
 bundle, under Node's permission model and inside the fence where the
-machine runs Node in it. It builds a backend's `ctx` with only the
-namespaces the manifest's `uses` names (`store`, `events`, `models` and
-`jobs` among them), and `apps/channel.ts` refuses a call to any other.
+machine runs Node in it. It gives a backend's `ctx` a gated namespace
+(`store`, `events`, `models`, `jobs`, `roots` and the rest) only when the
+manifest's `uses` names it, and `apps/channel.ts` refuses a call to a
+namespace `uses` does not name.
 `host/connector-host.cjs` is the same host for a
 stdio connector: it runs the connector's entry on the standard streams and
 relays them over the app channel. `host/iroh-endpoint.cjs` is the iroh
