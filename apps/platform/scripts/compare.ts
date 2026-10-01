@@ -15,6 +15,8 @@ import type * as GT from '../target/contract/asset.ts';
 import type * as GC from '../target/contract/session-cell.ts';
 import type * as GP from '../target/contract/session-process.ts';
 import type * as GQ from '../target/contract/session-status.ts';
+import type * as GM from '../target/contract/app.ts';
+import type * as GR from '../target/contract/app-record.ts';
 
 type Eq<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 type Keys<A, B> = keyof A | keyof B;
@@ -90,3 +92,14 @@ export type D_AssetOwner = DiffKeys<H.AssetOwner, GT.AssetOwner>;
 export type D_SessionCell = DiffKeys<H.SessionCell, GC.SessionCell>;
 export type D_SessionProcess = DiffKeys<H.SessionProcess, GP.SessionProcess>;
 export type D_SessionStatus = Eq<H.SessionStatus, GQ.SessionStatus>;
+
+export type D_Manifest = DiffKeys<H.Manifest, GM.HearthscaleAppManifest>;
+export type A_Manifest = Both<H.Manifest, GM.HearthscaleAppManifest>;
+export type D_AgentDefinition = DiffKeys<H.AgentDefinition, GM.AgentDefinition>;
+export type D_ToolDeclaration = DiffKeys<H.ToolDeclaration, GM.ToolDeclaration>;
+export type D_SurfaceDeclaration = Eq<H.SurfaceDeclaration, GM.SurfaceDeclaration>;
+export type D_SettingsDeclaration = Eq<H.SettingsDeclaration, GM.SettingsDeclaration>;
+export type D_McpServerDeclaration = Eq<H.McpServerDeclaration, GM.McpServerDeclaration>;
+export type D_AppRecord = DiffKeys<H.AppRecord, GR.AppRecord>;
+export type A_AppRecord = Both<H.AppRecord, GR.AppRecord>;
+export type D_AppState = Eq<H.AppState, GR.AppState>;
