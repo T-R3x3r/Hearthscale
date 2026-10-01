@@ -4,21 +4,14 @@
  * browser tab has one live page in the window's page layer, so a command
  * drives the page the person sees, whether its conversation is on screen
  * or not, and what the person does in the page is what the agent reads.
- * A tab the agent opens stays out of the panel, muted, until `show` lists
- * it.
+ * A tab the agent opens stays out of the workspace, muted, until `show`
+ * lists it beside the conversation.
  * Only what needs the page is a command; every piece of page logic is a
  * script the app sends.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PlatformEvent, SurfaceCommand, SurfaceResult } from '@hearthscale/contract';
-import {
-  newTabId,
-  type BrowserPage,
-  type PageHost,
-  type PanelChange,
-  type PanelState,
-  type PanelTab,
-} from '@hearthscale/ui';
+import { newTabId, type BrowserPage, type PageHost, type PanelTab } from '@hearthscale/ui';
 import { client } from '../platform.ts';
 
 /** Cap on what one script result feeds back into the context window. */
@@ -55,14 +48,24 @@ const clip = (text: string, cap: number) =>
 interface ExecutorBridge {
   subscribe(fn: (event: PlatformEvent) => void): () => void;
   pages: PageHost;
-  getPanel(sessionId: string): PanelState;
-  patchPanel(sessionId: string, change: PanelChange): void;
+  /** Whether the workspace lists a tab. */
+  listed(tab: string): boolean;
+  /** The person's browser tab with a page that a command adopts: one in
+   *  front of a tile, else any. */
+  adoptable(): string | null;
+  patchTab(tab: string, patch: Partial<PanelTab>): void;
+  closeTab(tab: string): void;
+  /** Lists an agent's page as a tab of the app that drives it, beside the
+   *  session's conversation. */
+  list(sessionId: string, app: string, tab: PanelTab): void;
+  /** Brings a listed tab to the front of its tile; the focus stays. */
+  front(tab: string): void;
 }
 
 /** Mounts the command loop for the window's lifetime. Answers the tabs
- *  the agent opened that no panel lists, whose pages the layer holds, and
- *  the way to let a session's tab go when its conversation leaves the
- *  window. */
+ *  the agent opened that the workspace does not list, whose pages the
+ *  layer holds, and the way to let a session's tab go when its
+ *  conversation leaves the window. */
 export function useSurfaceExecutor(bridge: ExecutorBridge): {
   hiddenTabs: string[];
   forget: (sessionId: string) => void;
@@ -77,17 +80,12 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): {
     const b = () => bridgeRef.current;
     /** The tab each session's commands drive. */
     const driven = new Map<string, string>();
-    /** The tabs of `driven` that no panel lists. */
+    /** The tabs of `driven` that the workspace does not list. */
     const hidden = new Set<string>();
     /** The pages each session's running turn keeps awake, by their
      *  webContents id. */
     const awake = new Map<string, Set<number>>();
     const publish = () => setHiddenTabs([...hidden]);
-
-    const patchTab = (sessionId: string, tabId: string, patch: Partial<PanelTab>) =>
-      b().patchPanel(sessionId, (panel) => ({
-        tabs: panel.tabs.map((t) => (t.id === tabId ? { ...t, ...patch } : t)),
-      }));
 
     /** A page runs at full speed and draws while out of sight from the
      *  session's first command in a turn until the turn ends. */
@@ -121,13 +119,7 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): {
       let tab = driven.get(sessionId);
       // A tab the person closed ended with its page: the session goes on
       // as if it never had one.
-      if (
-        tab !== undefined &&
-        !hidden.has(tab) &&
-        !b()
-          .getPanel(sessionId)
-          .tabs.some((t) => t.id === tab)
-      ) {
+      if (tab !== undefined && !hidden.has(tab) && !b().listed(tab)) {
         driven.delete(sessionId);
         tab = undefined;
       }
@@ -137,35 +129,24 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): {
         const closing = tab;
         driven.delete(sessionId);
         if (hidden.delete(closing)) publish();
-        else {
-          b().patchPanel(sessionId, (panel) => {
-            const tabs = panel.tabs.filter((t) => t.id !== closing);
-            return {
-              tabs,
-              active: panel.active === closing ? (tabs.at(-1)?.id ?? null) : panel.active,
-            };
-          });
-        }
+        else b().closeTab(closing);
         return {};
       }
 
       if (tab === undefined) {
         if (op === 'navigate') {
-          // The agent browses quietly: its new tab stays out of the panel
-          // until the person asks to see it.
+          // The agent browses quietly: its new tab stays out of the
+          // workspace until the person asks to see it.
           tab = newTabId();
           hidden.add(tab);
           publish();
         } else {
           // The person's own open tab is theirs to hand over: asking about
           // a page adopts the tab in front of them.
-          const panel = b().getPanel(sessionId);
-          const adopted =
-            panel.tabs.find((t) => t.id === panel.active && t.kind === 'browser' && t.url) ??
-            panel.tabs.find((t) => t.kind === 'browser' && t.url);
+          const adopted = b().adoptable();
           if (!adopted) throw new Error('no browser tab is open for this session; navigate first');
-          tab = adopted.id;
-          patchTab(sessionId, tab, { driven: true });
+          tab = adopted;
+          b().patchTab(tab, { driven: true });
         }
         driven.set(sessionId, tab);
       }
@@ -176,8 +157,8 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): {
         await wake(sessionId, page);
 
         if (op === 'show' && hidden.has(tab)) {
-          // The panel lists the page as it stands; the layer holds the
-          // same page through the move, so nothing loads again.
+          // The workspace lists the page as it stands; the layer holds
+          // the same page through the move, so nothing loads again.
           const listing: PanelTab = {
             id: tab,
             kind: 'browser',
@@ -185,17 +166,15 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): {
             url: page.getURL(),
             driven: true,
           };
-          b().patchPanel(sessionId, (panel) => ({ tabs: [...panel.tabs, listing] }));
+          b().list(sessionId, cmd.app, listing);
           hidden.delete(tab);
           publish();
         }
         const shown = !hidden.has(tab);
-        // A page no panel lists stays silent: the person could not find
-        // where its sound comes from.
+        // A page the workspace does not list stays silent: the person
+        // could not find where its sound comes from.
         page.setAudioMuted(!shown);
-        if (shown && (op === 'show' || op === 'navigate')) {
-          b().patchPanel(sessionId, { open: true, active: tab });
-        }
+        if (shown && (op === 'show' || op === 'navigate')) b().front(tab);
 
         let extra: Pick<SurfaceResult, 'result' | 'asset'> = {};
         if (op === 'navigate') {

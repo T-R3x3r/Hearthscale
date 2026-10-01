@@ -1,24 +1,19 @@
 /**
- * The right panel of the conversation on screen and what opens in it or
- * over the inner window: its tabs and the source its tabs read through,
- * the window's browser pages, the views of hosted results, the links a
- * reply follows, and the panels an app's page opens.
+ * The panel tabs of the workspace and what opens in them or over the
+ * inner window: the source each tab reads through for the app it belongs
+ * to, the window's browser pages, the views of hosted results, the links
+ * a reply follows, the changes a turn made, and the panels an app's page
+ * opens.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { VcsRepo } from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
 import {
   createPageHost,
-  instanceTab,
-  newTabId,
-  PANEL_DEFAULT,
   textDraft,
-  UiIcon,
   useScheme,
-  ViewFrame,
   type AppPanel,
   type PanelSource,
-  type PanelState,
   type PanelTab,
   type ViewMode,
   type ViewSource,
@@ -27,18 +22,16 @@ import {
 import { useAppearance, useGuestAppearance } from '../appearance.tsx';
 import { client } from '../platform.ts';
 import { PREVIEW_PARTITION } from '../../../shared/preview.ts';
-import { AppMark, PanelMark } from './AppMark.tsx';
 import type { KeyChips } from './commands.tsx';
-import type { ComposerState } from './composer.ts';
 import { TERMINAL_KEYS } from './keybindings.ts';
-import { recalled, type MemoryState } from './memory.ts';
+import type { MemoryState } from './memory.ts';
 import type { ModesState } from './modes.ts';
 import { dropKey, type PlatformState } from './platform.ts';
-import { RealmSlot } from './RealmSlot.tsx';
-import { realmKey, type RealmsState } from './realms.ts';
-import { writeComposer, writePanel } from './records.ts';
+import { writeComposer } from './records.ts';
 import type { SessionsState } from './sessions.tsx';
 import { useSurfaceExecutor } from './surfaceExecutor.ts';
+import { shownTiles } from './workspace/model.ts';
+import type { WorkspaceHook } from './workspace/useWorkspace.ts';
 
 /** The repositories of the folders granted to any app that an app may
  *  read, each at its own top level. */
@@ -77,46 +70,42 @@ export function usePanels({
   modes,
   memory: kept,
   keys,
-  composer,
-  realms,
+  workspace,
 }: {
   platform: PlatformState;
   sessions: SessionsState;
   modes: ModesState;
   memory: MemoryState;
   keys: KeyChips;
-  composer: ComposerState;
-  realms: RealmsState;
+  workspace: WorkspaceHook;
 }) {
-  const { apps, appsRef, models, levels, subscribeTurn, daemonUrl } = platform;
-  const { selAppId, selApp, showChat, showOwn } = sessions;
+  const { apps, models, subscribeTurn } = platform;
+  const { selAppId, selApp } = sessions;
   const { openSettings } = modes;
-  const {
-    memory,
-    memoryRef,
-    setMemory,
-    writtenPanels,
-    panelState,
-    patchPanel,
-    patchPanelOf,
-    draftRef,
-  } = kept;
+  const { draftRef } = kept;
   const { keyChip, keyOverrides } = keys;
-  const { shownRefused } = composer;
-  const { realmHost } = realms;
   /** The window's browser pages, which live in its page layer. */
   const [pageHost] = useState(createPageHost);
-  /** Ends the pages of a conversation in the archive; set where the
-   *  surface executor mounts. */
+  /** Ends what the window keeps of a conversation in the archive; set
+   *  where the surface executor mounts. */
   const archivePages = useRef<(key: string) => void>(() => {});
   const { prefs } = useAppearance();
   const guestAppearance = useGuestAppearance();
-  /** The view source, for the panel's tabs, once it is built below. */
-  const viewsRef = useRef<ViewSource | null>(null);
   /** The view over the inner window, with its title. */
   const [sheetView, setSheetView] = useState<{ target: ViewTarget; title: string } | null>(null);
-  /** Opens a copy of a view in the panel, one tab per hosted result, or
-   *  over the inner window; it is titled as its manifest declares it. */
+  const workspaceRef = useRef(workspace);
+  workspaceRef.current = workspace;
+
+  /** The panel tab that `match` picks, among every tab of the workspace. */
+  const findPanelTab = (match: (panel: PanelTab) => boolean): string | null => {
+    const tab = Object.values(workspaceRef.current.state.tabs).find(
+      (t) => t.kind === 'panel' && match(t.panel),
+    );
+    return tab?.id ?? null;
+  };
+  /** Opens a copy of a view in a tab near the conversation, one tab per
+   *  hosted result, or over the inner window; it is titled as its
+   *  manifest declares it. */
   const openView = (target: ViewTarget, mode: ViewMode) => {
     const title = apps
       .find((a) => a.id === target.app)
@@ -127,34 +116,45 @@ export function usePanels({
       return;
     }
     if (mode !== 'panel') return;
-    openTab({ id: `view:${target.call}`, kind: 'view', title, view: target });
+    const open = findPanelTab((p) => p.kind === 'view' && p.view?.call === target.call);
+    if (open) workspaceRef.current.front(open);
+    else {
+      workspaceRef.current.openNear({
+        kind: 'panel',
+        app: target.app,
+        panel: { kind: 'view', title, view: target },
+      });
+    }
   };
-  /** Opens a tab in the panel, or brings forward the one with its id. */
-  const openTab = (tab: PanelTab) =>
-    patchPanel((panel) => ({
-      open: true,
-      active: tab.id,
-      ...(!panel.tabs.some((t) => t.id === tab.id) && { tabs: [...panel.tabs, tab] }),
-    }));
-  /** A web address a reply or a view links to: a browser tab in the panel
-   *  when the app shows the browser panel, else the system's browser. */
+  /** Opens a panel tab of the app on screen in the focused tile. */
+  const openTab = (panel: Omit<PanelTab, 'id'>) => {
+    if (selAppId) workspaceRef.current.openHere({ kind: 'panel', app: selAppId, panel });
+  };
+  /** A web address a reply or a view links to: a browser tab near the
+   *  conversation when its app shows the browser panel, else the system's
+   *  browser. */
   const openLink = (url: string) => {
     if (!/^https?:\/\//i.test(url)) return;
-    if (selApp?.manifest.contributes?.corePanels?.includes('browser')) {
-      openTab({ id: newTabId(), kind: 'browser', title: new URL(url).host, url });
+    if (selAppId && selApp?.manifest.contributes?.corePanels?.includes('browser')) {
+      workspaceRef.current.openNear({
+        kind: 'panel',
+        app: selAppId,
+        panel: { kind: 'browser', title: new URL(url).host, url },
+      });
     } else void window.hearthscale.openExternal(url);
   };
-  /** What a turn changed, in the panel's Diff of the repository that
-   *  holds the files. */
+  /** What a turn changed, in a Diff tab of the repository that holds the
+   *  files, near the conversation. */
   const showChanges = async (paths: string[]) => {
-    const [first] = await reposOf(paths, selAppId ?? '');
+    const app = selAppId;
+    if (!app) return;
+    const [first] = await reposOf(paths, app);
     if (!first) return;
     const [root, inside] = first;
-    openTab({
-      id: newTabId(),
-      kind: 'diff',
-      title: 'Diff',
-      source: { root, scope: 'working', paths: inside },
+    workspaceRef.current.openNear({
+      kind: 'panel',
+      app,
+      panel: { kind: 'diff', title: 'Diff', source: { root, scope: 'working', paths: inside } },
     });
   };
   const scheme = useScheme();
@@ -168,8 +168,8 @@ export function usePanels({
     [],
   );
   const closeSheet = useCallback(() => setSheetView(null), []);
-  // The panels of this window for the launcher: the app's own, then
-  // those of the enabled plugins attached to it.
+  // The panels the launcher offers with the app on screen: the app's own,
+  // then those of the enabled plugins attached to it.
   const appPanels = useMemo<AppPanel[]>(
     () =>
       apps
@@ -210,32 +210,36 @@ export function usePanels({
     };
   }, [subscribeTurn]);
 
-  // The panel reads files, repositories and terminals through the client,
-  // for the app whose window this is.
-  const panelSource = useMemo<PanelSource>(
-    () => ({
+  // A panel tab reads files, repositories and terminals through the
+  // client, for the app it belongs to; one source per app.
+  const sources = useMemo(
+    () => new Map<string, PanelSource>(),
+    [prefs.scheme, prefs.light, prefs.dark, subscribeTurn, keyOverrides],
+  );
+  const sourceFor = (app: string): PanelSource => {
+    const held = sources.get(app);
+    if (held) return held;
+    const made: PanelSource = {
       home: window.hearthscale.home,
-      corePanels,
       paint: `${prefs.scheme}/${prefs.light ?? ''}/${prefs.dark ?? ''}`,
-      fsList: (path) => client.fs.list(path, selAppId ?? ''),
+      fsList: (path) => client.fs.list(path, app),
       fsRead: (path) =>
-        client.fs.read(path, selAppId ?? '').catch((e: unknown) => {
+        client.fs.read(path, app).catch((e: unknown) => {
           throw e instanceof ClientError ? { code: e.code, message: e.message } : e;
         }),
       repos: (again) => {
-        const app = selAppId ?? '';
-        const held = repoLists.current.get(app);
-        if (held && !again) return held;
-        const list = readRepos(app);
-        list.catch(() => repoLists.current.delete(app));
-        repoLists.current.set(app, list);
-        return list;
+        const list = repoLists.current.get(app);
+        if (list && !again) return list;
+        const read = readRepos(app);
+        read.catch(() => repoLists.current.delete(app));
+        repoLists.current.set(app, read);
+        return read;
       },
-      refs: (root) => client.vcs.refs(root, selAppId ?? ''),
-      diff: (query) => client.vcs.diff(query, selAppId ?? ''),
-      diffFile: (query) => client.vcs.file(query, selAppId ?? ''),
+      refs: (root) => client.vcs.refs(root, app),
+      diff: (query) => client.vcs.diff(query, app),
+      diffFile: (query) => client.vcs.file(query, app),
       terminalOpen: (body) =>
-        client.terminals.open({ ...body, app: selAppId ?? '' }).catch((e: unknown) => {
+        client.terminals.open({ ...body, app }).catch((e: unknown) => {
           throw e instanceof ClientError ? { code: e.code, message: e.message } : e;
         }),
       terminalStream: (id, onFrame, onGone) => {
@@ -260,172 +264,112 @@ export function usePanels({
       fileIcon: (path, isDir) =>
         isDir ? window.hearthscale.files.folderIcon(path) : window.hearthscale.files.icon(path),
       previewPartition: PREVIEW_PARTITION,
-      previewAddress: (path) => window.hearthscale.files.preview(selAppId ?? '', path),
+      previewAddress: (path) => window.hearthscale.files.preview(app, path),
       defaultApp: (path) => window.hearthscale.files.defaultApp(path),
       openPath: (path) => void window.hearthscale.openPath(path),
       openExternal: (url) => void window.hearthscale.openExternal(url),
       pages: pageHost,
       shortcut: keyChip,
-      onStep: (listener) => window.hearthscale.onPanelStep(listener),
       events: subscribeTurn,
-      appPanels,
-      appMark: (app, size) => {
-        const record = appsRef.current.find((a) => a.id === app);
-        return record ? <AppMark app={record} size={size} /> : <UiIcon name="app" size={size} />;
-      },
-      panelMark: ({ app, id }, size) => {
-        const record = appsRef.current.find((a) => a.id === app);
-        return record ? (
-          <PanelMark app={record} panel={id} size={size} />
-        ) : (
-          <UiIcon name="app" size={size} />
-        );
-      },
-      renderView: (tab: PanelTab) =>
-        tab.view && viewsRef.current ? (
-          <ViewFrame target={tab.view} source={viewsRef.current} mode="panel" />
-        ) : null,
-      renderApp: (target, shown) =>
-        daemonUrl ? (
-          <RealmSlot
-            key={realmKey(daemonUrl, target.app, appsRef.current)}
-            url={daemonUrl}
-            app={target.app}
-            slot={{ kind: 'panel', id: target.panel, ...(target.key && { key: target.key }) }}
-            shown={shown}
-            appearance={guestAppearance}
-            onOpenView={openViewStable}
-            onOpenLink={(url) => chatLive.current.openLink(url)}
-            {...realmHost(target.app)}
-          />
-        ) : null,
-    }),
-    [
-      selAppId,
-      levels,
-      shownRefused,
-      prefs.scheme,
-      prefs.light,
-      prefs.dark,
-      subscribeTurn,
-      appPanels,
-      corePanels,
-      keyOverrides,
-      daemonUrl,
-      guestAppearance,
-      openViewStable,
-    ],
-  );
+    };
+    sources.set(app, made);
+    return made;
+  };
 
-  // The window executes the daemon's surface commands for any app,
-  // against the panel of the session each command names.
+  // The window executes the daemon's surface commands for any app, against
+  // the browser tabs of the workspace.
   const { hiddenTabs, forget: forgetSurface } = useSurfaceExecutor({
     subscribe: subscribeTurn,
     pages: pageHost,
-    getPanel: (id) => recalled(memoryRef.current, id).panel ?? PANEL_DEFAULT,
-    patchPanel: patchPanelOf,
+    listed: (tab) => tab in workspaceRef.current.state.tabs,
+    adoptable: () => {
+      const { state } = workspaceRef.current;
+      const paged = (id: string) => {
+        const tab = state.tabs[id];
+        return tab?.kind === 'panel' && tab.panel.kind === 'browser' && !!tab.panel.url;
+      };
+      const tiles = shownTiles(state);
+      return (
+        tiles.map((t) => t.active).find(paged) ?? tiles.flatMap((t) => t.tabs).find(paged) ?? null
+      );
+    },
+    patchTab: (tab, patch) => workspaceRef.current.patchPanel(tab, patch),
+    closeTab: (tab) => workspaceRef.current.closeTab(tab),
+    list: (session, app, panel) =>
+      workspaceRef.current.openNear({ kind: 'panel', app, panel }, { id: panel.id, session }),
+    front: (tab) => workspaceRef.current.front(tab),
   });
-  // An archived conversation keeps no page: its record keeps the panel and
-  // the composer as they stand, so a restore opens its tabs' addresses
-  // again, and the agent's tab that no panel lists goes.
+  // An archived conversation keeps no composer in the window: its record
+  // keeps the draft and the shelf as they stand, and the agent's tab that
+  // the workspace does not list goes.
   archivePages.current = (key) => {
-    const held = memoryRef.current[key];
-    if (held?.panel) writePanel(key, held.panel);
+    const held = kept.memory[key];
     if (held?.shelf) writeComposer(key, { draft: held.draft ?? null, shelf: held.shelf });
-    writtenPanels.current.delete(key);
-    setMemory((m) => dropKey(m, key));
+    kept.setMemory((m) => dropKey(m, key));
     forgetSurface(key);
   };
-  /** Every browser tab with a page: those of each conversation the window
-   *  holds, and the agent's tabs that no panel lists. */
+  /** Every browser tab with a page: those of the workspace, and the
+   *  agent's tabs that it does not list. */
   const browserPages = useMemo(
     () => [
-      ...Object.values(memory).flatMap((held) =>
-        (held.panel?.tabs ?? []).flatMap((t) =>
-          t.kind === 'browser' && t.url ? [{ tab: t.id, url: t.url }] : [],
-        ),
+      ...Object.values(workspace.state.tabs).flatMap((t) =>
+        t.kind === 'panel' && t.panel.kind === 'browser' && t.panel.url
+          ? [{ tab: t.id, url: t.panel.url }]
+          : [],
       ),
       ...hiddenTabs.map((tab) => ({ tab, url: 'about:blank' })),
     ],
-    [memory, hiddenTabs],
+    [workspace.state.tabs, hiddenTabs],
   );
-  /** What a page tells of itself, for its tab in whichever conversation's
-   *  panel lists it. */
+  /** What a page tells of itself, for its tab. */
   const patchPage = useCallback(
-    (tab: string, patch: Partial<PanelTab>) => {
-      const held = memoryRef.current;
-      const key = Object.keys(held).find((k) => held[k]?.panel?.tabs.some((t) => t.id === tab));
-      if (!key) return;
-      patchPanelOf(key, (panel) => ({
-        tabs: panel.tabs.map((t) => (t.id === tab ? { ...t, ...patch } : t)),
-      }));
-    },
-    [patchPanelOf],
+    (tab: string, patch: Partial<PanelTab>) => workspaceRef.current.patchPanel(tab, patch),
+    [],
   );
-  // A realm opens and closes tabs of its own panels in this window: a
-  // one-instance panel opens once, and a many-instance panel once per key
-  // or anew when the opening names no key.
+  // A realm opens and closes tabs of its app's own panels: a one-instance
+  // panel opens once, and a many-instance panel once per key or anew when
+  // the opening names no key; an open one comes forward.
   useEffect(
     () =>
       window.hearthscale.realm.onPanel((request) => {
-        // Only a panel this window offers opens in it.
-        const declared = appPanels.find((p) => p.app === request.app && p.id === request.id);
-        if (request.action !== 'close' && !declared) return;
-        patchPanel((state): Partial<PanelState> => {
-          if (request.action === 'close') {
-            const found = state.tabs.find(
-              (t) =>
-                t.kind === 'app' &&
-                t.app?.app === request.app &&
-                t.app.panel === request.id &&
-                (t.app.key ?? '') === (request.key ?? ''),
-            );
-            if (!found) return {};
-            const tabs = state.tabs.filter((t) => t.id !== found.id);
-            return {
-              tabs,
-              active: state.active === found.id ? (tabs.at(-1)?.id ?? null) : state.active,
-            };
-          }
-          const found = instanceTab(state.tabs, declared!, request.key);
-          if (found) {
-            return {
-              open: true,
-              active: found.id,
-              ...(request.title && {
-                tabs: state.tabs.map((t) =>
-                  t.id === found.id ? { ...t, title: request.title! } : t,
-                ),
-              }),
-            };
-          }
-          const id = newTabId();
-          return {
-            open: true,
-            active: id,
-            tabs: [
-              ...state.tabs,
-              {
-                id,
-                kind: 'app',
-                title: request.title ?? declared!.title,
-                app: {
-                  app: request.app,
-                  panel: request.id,
-                  ...(request.key && { key: request.key }),
-                },
-              },
-            ],
-          };
+        const declared = apps
+          .find((a) => a.id === request.app && a.state === 'enabled' && a.available)
+          ?.manifest.contributes?.panels?.find((p) => p.id === request.id);
+        const ofPanel = (panel: PanelTab) =>
+          panel.kind === 'app' &&
+          panel.app?.app === request.app &&
+          panel.app.panel === request.id &&
+          (request.action === 'close' ||
+            (declared?.instances ?? 'one') === 'one' ||
+            (request.key !== undefined && panel.app.key === request.key));
+        const open = findPanelTab(ofPanel);
+        if (request.action === 'close') {
+          if (open) workspaceRef.current.closeTab(open);
+          return;
+        }
+        if (!declared) return;
+        if (open) {
+          if (request.title) workspaceRef.current.patchPanel(open, { title: request.title });
+          workspaceRef.current.front(open);
+          return;
+        }
+        workspaceRef.current.openNear({
+          kind: 'panel',
+          app: request.app,
+          panel: {
+            kind: 'app',
+            title: request.title ?? declared.title,
+            app: { app: request.app, panel: request.id, ...(request.key && { key: request.key }) },
+          },
         });
       }),
-    [appPanels, patchPanel],
+    [apps],
   );
 
   // A result's view is hosted on this window's attachment: the document
   // from the daemon, an instance per hosted result, its app's tools on a
-  // click inside, a draft in the composer, and a copy in the panel or
-  // over the inner window when it asks for one.
+  // click inside, a draft in the composer, and a copy in a tab or over the
+  // inner window when it asks for one.
   const views = useMemo<ViewSource>(
     () => ({
       proxyUrl: 'hs-view://host/sandbox.html',
@@ -452,14 +396,7 @@ export function usePanels({
     }),
     [guestAppearance, openViewStable],
   );
-  viewsRef.current = views;
 
-  // An app's window has the right panel when the app offers a panel, or
-  // while a view of its conversation is open there.
-  const hasPanel =
-    (showChat || showOwn) &&
-    (corePanels.length > 0 || appPanels.length > 0 || panelState.tabs.length > 0);
-  const togglePanel = () => patchPanel((panel) => ({ open: !panel.open }));
   return {
     pageHost,
     archivePages,
@@ -470,13 +407,13 @@ export function usePanels({
     openViewStable,
     closeSheet,
     corePanels,
+    appPanels,
     showsDiff,
-    panelSource,
+    sourceFor,
+    findPanelTab,
     browserPages,
     patchPage,
     views,
-    hasPanel,
-    togglePanel,
   };
 }
 

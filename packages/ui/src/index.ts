@@ -218,7 +218,8 @@ export { SystemIcon, type FileIconSource } from './panel/fileIcons.js';
 export { ViewFrame, type ViewMode, type ViewSource, type ViewTarget } from './view/ViewFrame.js';
 export { ViewSheet, type ViewSheetProps } from './view/ViewSheet.js';
 export type { ViewPlacement } from './view/ViewSlot.js';
-export { Panel, type PanelProps } from './panel/Panel.js';
+export { PanelTabBody, PanelTabMark, type PanelTabBodyProps } from './panel/TabBody.js';
+export type { PanelHistory } from './panel/history.js';
 export { BrowserPages, createPageHost } from './panel/BrowserPages.js';
 export {
   PANEL_DEFAULT,

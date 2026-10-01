@@ -230,13 +230,17 @@ export function useWorkspace({ platform, modes }: { platform: PlatformState; mod
       return next;
     });
 
-  /** Opens a tab near the conversation on screen: in the tile beside its
-   *  tile on the lane's Split side when one lies there, else by the split
-   *  rules. The focus stays. */
-  const openNear = (content: TabContent): string => {
-    const tab = makeTab(content);
+  /** Opens a tab near a conversation, the one on screen unless `near`
+   *  names a session: in the tile beside its tile on the lane's Split side
+   *  when one lies there, else by the split rules. The focus stays. A tab
+   *  whose page exists already keeps the id `near` names. */
+  const openNear = (content: TabContent, near: { id?: string; session?: string } = {}): string => {
+    const tab = near.id ? tabOf(near.id, content) : makeTab(content);
     setState((s) => {
-      const home = homeTile(s);
+      const showing = near.session
+        ? shownTiles(s).find((t) => t.tabs.some((id) => sessionOf(s.tabs[id]) === near.session))
+        : undefined;
+      const home = showing?.id ?? homeTile(s);
       const side: Direction = splitSide(rules(s), home);
       const beside = s.max ? null : rules(s).neighbour(home, side);
       return beside
@@ -250,6 +254,16 @@ export function useWorkspace({ platform, modes }: { platform: PlatformState; mod
   const openHere = (content: TabContent): string => {
     const tab = makeTab(content);
     setState((s) => addTab(s, s.focus, tab));
+    return tab.id;
+  };
+
+  /** Opens a tab in the tile of another tab, in front. */
+  const openBy = (beside: string, content: TabContent): string => {
+    const tab = makeTab(content);
+    setState((s) => {
+      const tile = tileOf(s, beside);
+      return tile ? addTab(s, tile.id, tab) : s;
+    });
     return tab.id;
   };
 
@@ -299,6 +313,8 @@ export function useWorkspace({ platform, modes }: { platform: PlatformState; mod
       setState((now) => closeTile(now, tile));
     },
     activate: (tab: string) => setState((s) => activate(s, tab)),
+    /** Brings a tab to the front of its tile; the focus stays. */
+    front: (tab: string) => setState((s) => activate(s, tab, false)),
     focusTile: (tile: string) => setState((s) => focusTile(s, tile)),
     resize: (split: string, ratio: number) => setState((s) => resize(s, split, ratio)),
     drop: (at: TabDrop) => setState((s) => drop(s, rules(s), at)),
@@ -311,6 +327,7 @@ export function useWorkspace({ platform, modes }: { platform: PlatformState; mod
     forgetSession,
     openNear,
     openHere,
+    openBy,
     patchPanel,
   };
 

@@ -3,7 +3,6 @@
  * source a host fills so the panel reads files, repositories and
  * terminals through the platform without holding a token itself.
  */
-import type { ReactNode } from 'react';
 import type {
   FsListing,
   FsRead,
@@ -20,7 +19,7 @@ import type {
 import type { ViewTarget } from '../view/ViewFrame.js';
 
 /** The four core panels, an app's own panel drawn in its realm, and a
- *  view a tool result renders through, placed in the sidebar. */
+ *  view a tool result renders through. */
 export type PanelKind = 'browser' | 'files' | 'diff' | 'terminal' | 'app' | 'view';
 
 /** The panels the platform draws itself, which an app declares to have. */
@@ -164,8 +163,6 @@ export interface PanelRefusal {
 export interface PanelSource {
   /** The person's home folder, where a tab with no folder starts. */
   home: string;
-  /** The core panels the window's app declares, in the launcher's order. */
-  corePanels: CorePanel[];
   /** A key that changes when the theme's tokens do; the terminal reads
    *  its palette again on it. */
   paint: string;
@@ -218,21 +215,6 @@ export interface PanelSource {
   /** The key combination a command is bound to, as the person reads it;
    *  undefined when nothing is bound. */
   shortcut(command: string): string | undefined;
-  /** A back or forward press the host saw over a guest page, which the
-   *  page itself swallowed. Returns the way to stop listening. */
-  onStep(listener: (step: 'back' | 'forward') => void): () => void;
   /** Every event the host receives, for the retries a card's answer allows. */
   events(listener: (event: PlatformEvent) => void): () => void;
-  /** The panels the apps of this window offer to the launcher. */
-  appPanels: AppPanel[];
-  /** An app's own icon, for its views' tabs. */
-  appMark(app: string, size: number): ReactNode;
-  /** A panel's own icon, else its app's, for the launcher and the tab. */
-  panelMark(panel: { app: string; id: string }, size: number): ReactNode;
-  /** Draws an app's realm, which serves every tab of the app's panels:
-   *  the panel keeps one per app in one place and hands it the panel and
-   *  key of the tab to draw, and whether that tab is on screen. */
-  renderApp(target: NonNullable<PanelTab['app']>, shown: boolean): ReactNode;
-  /** Draws a view tab: the host frames the view in the panel. */
-  renderView(tab: PanelTab): ReactNode;
 }

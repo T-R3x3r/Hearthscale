@@ -22,7 +22,7 @@ import { Tip } from '../ShellMenu.js';
 import { FileKindGlyph, SystemIcon, primeIcons } from './fileIcons.js';
 import { PreviewBody, readPreview, useOpenWords, type Preview } from './FilePreview.js';
 import { usePanelHistory } from './history.js';
-import { StripButton } from './Panel.js';
+import { StripButton } from './StripButton.js';
 import type { PanelRefusal, PanelSource, PanelTab } from './types.js';
 
 /** Joins a segment onto a path without doubling the separator at a drive
