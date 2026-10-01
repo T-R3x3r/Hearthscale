@@ -10,7 +10,7 @@
  * it for the shapes.
  */
 import { z } from 'zod';
-import { schemaError } from './schemas.ts';
+import { schemaError, schemaProblem } from './schemas.ts';
 
 /** The major of the app manifest format. */
 export const MANIFEST_API = 4;
@@ -28,6 +28,20 @@ const AGENT_NAME_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 /** A host the core's relay may reach for an app, with an optional port. */
 const NETWORK_HOST_PATTERN =
   /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\d{1,5})?$/;
+
+/** An entry of `environment.network`: a host as the relay matches it, or
+ *  `*` alone, which covers every host. */
+const NETWORK_ENTRY_PATTERN = new RegExp(`^\\*$|${NETWORK_HOST_PATTERN.source}`);
+
+/** A setting's name: a key of the values object. */
+const SETTING_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]*$/;
+
+/** An environment variable a bundled MCP server reads. */
+const ENV_NAME_PATTERN = /^[A-Z][A-Z0-9_]*$/;
+
+/** A file extension as a surface opens it: a dot and lowercase letters or
+ *  digits. */
+const EXTENSION_PATTERN = /^\.[a-z0-9]+$/;
 
 /** The core tools an agent names in `tools` to get them. */
 const CORE_TOOL_NAMES = [
@@ -48,6 +62,7 @@ const CORE_TOOL_NAMES = [
   'exec',
   'exec_wait',
   'bash_wait',
+  'workspace_open',
 ] as const;
 
 export type CoreToolName = (typeof CORE_TOOL_NAMES)[number];
@@ -81,8 +96,10 @@ const AGENT_ROOTS = ['home', 'workspace', 'memory'] as const;
 
 export type AgentRoot = (typeof AGENT_ROOTS)[number];
 
-/** The backend namespaces `uses` may name. An agent's core tools need no
- *  namespace here. */
+/** The namespaces `uses` may name: the backend's channel namespaces, and
+ *  the view extensions `VIEW_EXTENSIONS` lists, which a view calls only
+ *  when its app names them here. An agent's core tools need no namespace
+ *  here. */
 const USES = [
   'sessions',
   'sessions.create',
@@ -94,9 +111,31 @@ const USES = [
   'catalogue',
   'oauth',
   'surface',
+  'store',
+  'events',
+  'models',
+  'jobs',
+  'terminals',
+  'files.open',
+  'surfaces.open',
+  'peers',
 ] as const;
 
 export type Uses = (typeof USES)[number];
+
+/** Where a surface appears: `rail` gives the app its rail button, which
+ *  opens the surface in the focused tile; `tab` lists it in the launcher
+ *  as a tab of a tile; `inline` draws it in a transcript, under the tool
+ *  result it renders. */
+export const PLACEMENTS = ['rail', 'tab', 'inline'] as const;
+
+export type Placement = (typeof PLACEMENTS)[number];
+
+/** The device capabilities a view may ask for, each a consent fact, as
+ *  the MCP Apps sandbox permissions name them. */
+export const VIEW_PERMISSIONS = ['camera', 'microphone', 'geolocation', 'clipboard-write'] as const;
+
+export type ViewPermission = (typeof VIEW_PERMISSIONS)[number];
 
 /** The transcript's mark roles a tool or an onboarding row may name. */
 export const CHAT_ICON_NAMES = [
@@ -204,13 +243,31 @@ const schemedSchema = z.union([
   z.strictObject({ light: servedPicture, dark: servedPicture }),
 ]);
 
-/** A relative path inside the package, forward slashes, never leaving it. */
+/** Whether a name is a relative path inside the package, forward slashes,
+ *  never leaving it. */
+function insidePackage(p: string): boolean {
+  return !p.startsWith('/') && !/^[a-zA-Z]:/.test(p) && !p.split('/').includes('..');
+}
+
+/** A relative path inside the package. */
 const packagePath = z
   .string()
   .min(1)
-  .refine((p) => !p.startsWith('/') && !/^[a-zA-Z]:/.test(p) && !p.split('/').includes('..'), {
-    message: 'must be a relative path inside the package',
-  });
+  .refine(insidePackage, { message: 'must be a relative path inside the package' });
+
+/** The address of a `ui://` resource one of the app's MCP servers serves. */
+const UI_RESOURCE_PATTERN = /^ui:\/\/\S+$/;
+
+/** Whether an address is `https:`, or `http:` on this machine. */
+function reachableUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    if (url.protocol === 'https:') return true;
+    return url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  } catch {
+    return false;
+  }
+}
 
 /** A JSON Schema object as a tool declares its input or output. */
 const jsonSchema = z.record(z.string(), z.unknown());
@@ -264,6 +321,12 @@ const toolSchema = z.strictObject({
   timeoutMs: z.number().int().positive().optional(),
   view: z.string().min(1).optional(),
   icon: z.enum(CHAT_ICON_NAMES).optional(),
+  /** Who may call the tool, as MCP Apps names them: `model`, the agents;
+   *  `app`, the app's own views. Absent, both. */
+  visibility: z
+    .array(z.enum(['model', 'app']))
+    .min(1)
+    .optional(),
 });
 
 const VIEW_SIZES = ['inline', 'panel', 'fullscreen'] as const;
@@ -276,6 +339,156 @@ const viewSchema = z.strictObject({
   entry: packagePath,
   sizes: z.array(z.enum(VIEW_SIZES)).min(1),
 });
+
+/** A right-click entry of the app's rail button: a call of one of the
+ *  app's tools with these arguments, `{}` when absent. A result that names
+ *  a view opens that view as a tab of the focused tile. */
+const quickActionSchema = z.strictObject({
+  title: z.string().min(1),
+  tool: z.string().regex(TOOL_NAME_PATTERN),
+  args: z.record(z.string(), z.unknown()).optional(),
+});
+
+/** The fields every surface kind has. `icon` is the mark of the
+ *  surface's tab and launcher row; absent, they show the app's icon. */
+const surfaceFields = {
+  id: z.string().regex(APP_ID_PATTERN),
+  title: z.string().min(1),
+  icon: schemedSchema.optional(),
+  placements: z.array(z.enum(PLACEMENTS)).min(1),
+  quickActions: z.array(quickActionSchema).min(1).optional(),
+};
+
+const surfaceSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('chat'), ...surfaceFields }),
+  z.strictObject({
+    kind: z.literal('view'),
+    ...surfaceFields,
+    /** The view's document: a file in the package, or a `ui://` resource
+     *  of one of the app's MCP servers. */
+    entry: z
+      .string()
+      .min(1)
+      .refine((e) => UI_RESOURCE_PATTERN.test(e) || insidePackage(e), {
+        message: 'must be a relative path inside the package or a ui:// address',
+      }),
+    /** The tool the host calls when the surface opens, with `{}`, or with
+     *  the `FileInput` of the file it opens; its result is the view's
+     *  first tool result. Absent, the view receives the tool input
+     *  alone. */
+    tool: z.string().regex(TOOL_NAME_PATTERN).optional(),
+    /** The file extensions the view opens, in a tab, in place of the
+     *  system's own app. */
+    opens: z
+      .array(z.string().regex(EXTENSION_PATTERN, 'is not a dot and an extension'))
+      .min(1)
+      .optional(),
+  }),
+  z.strictObject({
+    kind: z.literal('web'),
+    ...surfaceFields,
+    /** The page the surface opens on: an `https:` address, or `http:` on
+     *  this machine, whose host `environment.network` covers. */
+    entry: z.string().refine(reachableUrl, { message: 'is not an https: address' }),
+  }),
+]);
+
+export type SurfaceDeclaration = z.infer<typeof surfaceSchema>;
+
+/** What a surface is: `chat`, the transcript and composer the shell draws
+ *  for the app's own agent; `view`, an MCP Apps document in a sandboxed
+ *  frame; `web`, a web page on the app's own partition. */
+export type SurfaceKind = SurfaceDeclaration['kind'];
+
+/** The words of one setting: its label, and the tooltip of its row. */
+const settingWords = {
+  title: z.string().min(1),
+  description: z.string().min(1).optional(),
+};
+
+/** One setting as a JSON Schema property. `default` is the value the
+ *  platform holds until the person changes it. */
+const settingSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('boolean'), ...settingWords, default: z.boolean() }),
+  z.strictObject({
+    type: z.literal('string'),
+    ...settingWords,
+    enum: z.array(z.string()).min(1).optional(),
+    minLength: z.number().int().nonnegative().optional(),
+    maxLength: z.number().int().nonnegative().optional(),
+    pattern: z.string().min(1).optional(),
+    default: z.string(),
+  }),
+  z.strictObject({
+    type: z.literal('number'),
+    ...settingWords,
+    minimum: z.number().optional(),
+    maximum: z.number().optional(),
+    multipleOf: z.number().positive().optional(),
+    default: z.number(),
+  }),
+  z.strictObject({
+    type: z.literal('integer'),
+    ...settingWords,
+    minimum: z.number().int().optional(),
+    maximum: z.number().int().optional(),
+    multipleOf: z.number().int().positive().optional(),
+    default: z.number().int(),
+  }),
+]);
+
+/** One row of a settings group: a setting by its name, or a button that
+ *  calls one of the app's tools with `{}`. A tool whose result names a
+ *  view opens that view in a modal over the settings; any other shows its
+ *  text in a tooltip of the button. */
+const settingsItemSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('property'), property: z.string().min(1) }),
+  z.strictObject({
+    kind: z.literal('tool'),
+    tool: z.string().regex(TOOL_NAME_PATTERN),
+    title: z.string().min(1),
+  }),
+]);
+
+/** The app's settings: a JSON Schema object of booleans, strings and
+ *  numbers, which the platform stores and hands to the app's backend and
+ *  views, and the groups the settings page draws them in. With `layout`,
+ *  every setting sits in exactly one group; without it, the settings show
+ *  in the order the schema declares them. */
+const settingsSchema = z.strictObject({
+  schema: z.strictObject({
+    type: z.literal('object'),
+    properties: z
+      .record(z.string().regex(SETTING_NAME_PATTERN, 'is not a setting name'), settingSchema)
+      .refine((p) => Object.keys(p).length > 0, { message: 'declares no setting' }),
+  }),
+  layout: z
+    .array(z.strictObject({ title: z.string().min(1), items: z.array(settingsItemSchema).min(1) }))
+    .min(1)
+    .optional(),
+});
+
+export type SettingsDeclaration = z.infer<typeof settingsSchema>;
+
+/** One setting's value. */
+export type SettingValue = string | number | boolean;
+
+/** Every setting's value, by its name. */
+export type SettingValues = Record<string, SettingValue>;
+
+/** One MCP server the app brings: a remote server by its address, or a
+ *  JavaScript file in the package the platform runs in the app's
+ *  environment, with the environment variables it reads, each a secret the
+ *  person enters. Its tools, `ui://` views and resources are the app's. */
+const mcpServerSchema = z.union(
+  [
+    z.strictObject({ url: z.string() }),
+    z.strictObject({ entry: z.string(), env: z.array(z.string()).optional() }),
+  ],
+  { error: 'is { "url" } or { "entry", "env" }' },
+);
+
+export type McpServerDeclaration = z.infer<typeof mcpServerSchema>;
 
 const onboardingCardSchema = z.strictObject({
   title: z.string().min(1),
@@ -309,7 +522,11 @@ export const manifestSchema = z.strictObject({
   environment: z
     .strictObject({
       kind: z.enum(['process', 'vm']),
-      network: z.array(z.string().regex(NETWORK_HOST_PATTERN, 'is not a host[:port]')).optional(),
+      /** The hosts the app reaches: its backend through the relay, its
+       *  views and its web surfaces. Each is a consent fact. */
+      network: z
+        .array(z.string().regex(NETWORK_ENTRY_PATTERN, 'is not a host[:port] or "*"'))
+        .optional(),
       lifetime: z.literal('service').optional(),
     })
     .optional(),
@@ -361,6 +578,17 @@ export const manifestSchema = z.strictObject({
       cards: z.array(onboardingCardSchema).min(1),
     })
     .optional(),
+  /** What the app shows in tiles, in the rail and in transcripts. */
+  surfaces: z.array(surfaceSchema).min(1).optional(),
+  settings: settingsSchema.optional(),
+  /** The tool that answers the composer's `@` list with the app's items:
+   *  it takes `MentionSearch` and answers `MentionResult` as its
+   *  structured result. */
+  mentions: z.strictObject({ tool: z.string().regex(TOOL_NAME_PATTERN) }).optional(),
+  mcp: z.array(mcpServerSchema).min(1).optional(),
+  permissions: z.array(z.enum(VIEW_PERMISSIONS)).min(1).optional(),
+  /** Sample prompts the app's page shows. */
+  examples: z.array(z.string().min(1)).min(1).optional(),
 });
 
 export type Manifest = z.infer<typeof manifestSchema>;
@@ -417,9 +645,17 @@ function crossChecks(m: Manifest): string[] {
       problems.push(`tool "${tool.name}" declares an "output" that does not compile: ${output}`);
     }
   }
+  const viewOnly = new Set(
+    (m.tools ?? []).flatMap((t) =>
+      t.visibility && !t.visibility.includes('model') ? [t.name] : [],
+    ),
+  );
   for (const name of m.capabilities?.tools ?? []) {
     if (!own.has(name))
       problems.push(`"capabilities.tools" offers "${name}", which is not declared`);
+    if (viewOnly.has(name)) {
+      problems.push(`"capabilities.tools" offers "${name}", which only the app's views may call`);
+    }
     if (coreNames.has(`${m.id}_${name}`)) {
       problems.push(
         `"capabilities.tools" offers "${name}", whose name ${m.id}_${name} is a core tool's`,
@@ -442,6 +678,8 @@ function crossChecks(m: Manifest): string[] {
         problems.push(
           `"${where}.tools" names "${name}", which is neither a core tool nor declared`,
         );
+      } else if (viewOnly.has(name)) {
+        problems.push(`"${where}.tools" names "${name}", which only the app's views may call`);
       }
     }
     if (block.result !== undefined && block.result.type !== 'object') {
@@ -454,7 +692,177 @@ function crossChecks(m: Manifest): string[] {
     }
   }
   if (m.agents && !m.agent) problems.push('"agents" needs a default "agent" beside it');
+  problems.push(...surfaceChecks(m, own), ...settingsChecks(m, own));
+  if (m.mentions) problems.push(...toolNamed(m, own, '"mentions.tool"', m.mentions.tool));
+  problems.push(...networkChecks(m), ...mcpChecks(m), ...twice(m.permissions, '"permissions"'));
   return problems;
+}
+
+/** A problem when `name` is not a tool the host may call for the app's
+ *  own screens: one it declares in `tools` that its views may call, or,
+ *  for an app with MCP servers, any name, since those servers list their
+ *  tools only when they run. */
+function toolNamed(m: Manifest, own: Set<string>, where: string, name: string): string[] {
+  const tool = m.tools?.find((t) => t.name === name);
+  if (tool?.visibility && !tool.visibility.includes('app')) {
+    return [`${where} names "${name}", which only agents may call`];
+  }
+  if (own.has(name) || m.mcp !== undefined) return [];
+  return [`${where} names "${name}", which is not declared`];
+}
+
+/** A problem for each value a list holds more than once. */
+function twice(list: readonly string[] | undefined, where: string): string[] {
+  const seen = new Set<string>();
+  const problems: string[] = [];
+  for (const value of list ?? []) {
+    if (seen.has(value)) problems.push(`${where} names "${value}" twice`);
+    seen.add(value);
+  }
+  return problems;
+}
+
+function surfaceChecks(m: Manifest, own: Set<string>): string[] {
+  const problems: string[] = [];
+  const ids = new Set<string>();
+  const opened = new Map<string, string>();
+  const rail: string[] = [];
+  for (const surface of m.surfaces ?? []) {
+    const where = `surface "${surface.id}"`;
+    if (ids.has(surface.id)) problems.push(`${where} is declared twice`);
+    ids.add(surface.id);
+    problems.push(...twice(surface.placements, `${where} "placements"`));
+    if (surface.placements.includes('rail')) rail.push(surface.id);
+    if (surface.placements.includes('inline') && surface.kind !== 'view') {
+      problems.push(`${where} is placed inline, which only a view is`);
+    }
+    if (surface.kind === 'chat' && !m.agent) {
+      problems.push(`${where} is a chat, which needs the app's "agent"`);
+    }
+    if (surface.quickActions && !surface.placements.includes('rail')) {
+      problems.push(`${where} has quick actions and no "rail" placement to offer them in`);
+    }
+    for (const action of surface.quickActions ?? []) {
+      problems.push(...toolNamed(m, own, `${where} quick action "${action.title}"`, action.tool));
+    }
+    if (surface.kind === 'view') {
+      if (UI_RESOURCE_PATTERN.test(surface.entry) && m.mcp === undefined) {
+        problems.push(`${where} names ${surface.entry}, and the app declares no "mcp" server`);
+      }
+      if (surface.tool !== undefined) {
+        problems.push(...toolNamed(m, own, `${where} "tool"`, surface.tool));
+      }
+      if (surface.opens && !surface.placements.includes('tab')) {
+        problems.push(`${where} opens files and has no "tab" placement to show them in`);
+      }
+      for (const extension of surface.opens ?? []) {
+        const other = opened.get(extension);
+        if (other !== undefined) {
+          problems.push(`${where} opens ${extension}, which surface "${other}" opens`);
+        }
+        opened.set(extension, surface.id);
+      }
+    }
+    if (surface.kind === 'web') {
+      const url = new URL(surface.entry);
+      const port = Number(url.port) || (url.protocol === 'https:' ? 443 : 80);
+      if (!networkCovers(m.environment?.network ?? [], url.hostname, port)) {
+        problems.push(`${where} opens on ${url.host}, which "environment.network" does not name`);
+      }
+    }
+  }
+  if (rail.length > 1) {
+    problems.push(`surfaces ${rail.map((id) => `"${id}"`).join(', ')} all take the rail; one may`);
+  }
+  return problems;
+}
+
+/** Whether `environment.network` names a host: `*`, the host itself, a
+ *  `*.` entry over it, each with the port when the entry names one. */
+function networkCovers(network: string[], host: string, port: number): boolean {
+  return network.some((entry) => {
+    if (entry === '*') return true;
+    const at = entry.lastIndexOf(':');
+    const name = at === -1 ? entry : entry.slice(0, at);
+    if (at !== -1 && Number(entry.slice(at + 1)) !== port) return false;
+    return name.startsWith('*.') ? host.endsWith(name.slice(1)) : host === name;
+  });
+}
+
+function settingsChecks(m: Manifest, own: Set<string>): string[] {
+  if (!m.settings) return [];
+  const problems: string[] = [];
+  const { schema, layout } = m.settings;
+  const names = Object.keys(schema.properties);
+  const compiled = schemaError(schema);
+  if (compiled) {
+    problems.push(`"settings.schema" does not compile: ${compiled}`);
+  } else {
+    const defaults = Object.fromEntries(
+      names.map((name) => [name, schema.properties[name]!.default]),
+    );
+    const wrong = schemaProblem(schema, defaults, 'the defaults');
+    if (wrong) problems.push(`"settings.schema": ${wrong}`);
+  }
+  if (!layout) return problems;
+  const placed = new Map<string, number>();
+  for (const group of layout) {
+    for (const item of group.items) {
+      if (item.kind === 'tool') {
+        problems.push(...toolNamed(m, own, `settings group "${group.title}"`, item.tool));
+      } else if (!names.includes(item.property)) {
+        problems.push(
+          `settings group "${group.title}" names "${item.property}", which is not a setting`,
+        );
+      } else {
+        placed.set(item.property, (placed.get(item.property) ?? 0) + 1);
+      }
+    }
+  }
+  for (const name of names) {
+    const count = placed.get(name) ?? 0;
+    if (count === 0) problems.push(`the setting "${name}" sits in no group of "settings.layout"`);
+    if (count > 1) {
+      problems.push(`the setting "${name}" sits in more than one group of "settings.layout"`);
+    }
+  }
+  return problems;
+}
+
+function networkChecks(m: Manifest): string[] {
+  const network = m.environment?.network ?? [];
+  const problems = twice(network, '"environment.network"');
+  if (network.includes('*') && network.length > 1) {
+    problems.push('"environment.network" names "*", which covers every host, beside other hosts');
+  }
+  return problems;
+}
+
+/** The checks of `mcp` entries, made here so that a refusal names the
+ *  entry's own fault rather than the shapes it fits neither of. */
+function mcpChecks(m: Manifest): string[] {
+  const problems: string[] = [];
+  for (const server of m.mcp ?? []) {
+    if ('url' in server) {
+      if (!reachableUrl(server.url)) {
+        problems.push(`"mcp" names ${server.url}, which is not an https: address`);
+      }
+      continue;
+    }
+    if (!insidePackage(server.entry) || !/\.(c?js|mjs)$/.test(server.entry)) {
+      problems.push(`"mcp" names ${server.entry}, which is not a JavaScript file in the package`);
+    }
+    if (server.env?.length === 0) problems.push(`"mcp" entry ${server.entry} names no "env"`);
+    for (const name of server.env ?? []) {
+      if (!ENV_NAME_PATTERN.test(name)) {
+        problems.push(
+          `"mcp" entry ${server.entry} names "${name}", which is not an environment variable`,
+        );
+      }
+    }
+  }
+  const keys = (m.mcp ?? []).map((server) => ('url' in server ? server.url : server.entry));
+  return [...problems, ...twice(keys, '"mcp"')];
 }
 
 /** `connector.json`: what a stdio connector's folder declares. The
@@ -494,6 +902,23 @@ export function isPlugin(manifest: Manifest): boolean {
   return manifest.contributes?.main === undefined;
 }
 
+/** What an `app.json` makes: an app, which has surfaces; a connector,
+ *  which brings MCP servers and nothing that runs or shows beside them;
+ *  every other package is a headless app, whose tools, skills and agents
+ *  serve other apps. A theme has a manifest of its own. */
+export type ManifestKind = 'app' | 'headless' | 'connector';
+
+export function manifestKind(manifest: Manifest): ManifestKind {
+  if (manifest.surfaces !== undefined) return 'app';
+  const more =
+    manifest.tools ??
+    manifest.agent ??
+    manifest.agents ??
+    manifest.capabilities ??
+    manifest.contributes;
+  return manifest.mcp !== undefined && more === undefined ? 'connector' : 'headless';
+}
+
 /** The files of one package: every path inside it with forward slashes,
  *  and a reader for one file's bytes, so a check that needs names alone
  *  reads nothing. */
@@ -523,12 +948,25 @@ export function packageProblems(manifest: Manifest, files: PackageFiles): string
   const has = (path: string) => names.has(path);
   const backend = has('backend.js');
   const views = manifest.capabilities?.views ?? [];
-  if ((backend || views.length > 0) && manifest.environment === undefined) {
-    problems.push('the package has backend.js or views, so the manifest needs an "environment"');
-  }
-  if (!backend && views.length === 0 && manifest.environment !== undefined) {
+  const surfaces = manifest.surfaces ?? [];
+  const packagedViews = surfaces.flatMap((s) =>
+    s.kind === 'view' && !UI_RESOURCE_PATTERN.test(s.entry) ? [s] : [],
+  );
+  const bundled = (manifest.mcp ?? []).flatMap((server) => ('entry' in server ? [server] : []));
+  const runs =
+    backend ||
+    views.length > 0 ||
+    packagedViews.length > 0 ||
+    bundled.length > 0 ||
+    surfaces.some((s) => s.kind === 'web');
+  if (runs && manifest.environment === undefined) {
     problems.push(
-      'the manifest declares an "environment" and the package has no backend.js and no views',
+      'the package has backend.js, views, web surfaces or bundled MCP servers, so the manifest needs an "environment"',
+    );
+  }
+  if (!runs && manifest.environment !== undefined) {
+    problems.push(
+      'the manifest declares an "environment" and the package has no backend.js, views, web surfaces or bundled MCP servers',
     );
   }
   if ((manifest.tools?.length ?? 0) > 0 && !backend) {
@@ -560,10 +998,25 @@ export function packageProblems(manifest: Manifest, files: PackageFiles): string
     if (!has(view.entry))
       problems.push(`view "${view.id}" names ${view.entry}, which is not in the package`);
   }
-  if (manifest.icon !== undefined) {
-    const { light, dark } = perScheme(manifest.icon);
+  for (const surface of packagedViews) {
+    if (!has(surface.entry)) {
+      problems.push(`surface "${surface.id}" names ${surface.entry}, which is not in the package`);
+    }
+  }
+  for (const server of bundled) {
+    if (!has(server.entry)) {
+      problems.push(`"mcp" names ${server.entry}, which is not in the package`);
+    }
+  }
+  const icons: [string, Schemed][] = [];
+  if (manifest.icon !== undefined) icons.push(['"icon"', manifest.icon]);
+  for (const surface of surfaces) {
+    if (surface.icon !== undefined) icons.push([`surface "${surface.id}" icon`, surface.icon]);
+  }
+  for (const [where, icon] of icons) {
+    const { light, dark } = perScheme(icon);
     for (const name of new Set([light, dark])) {
-      if (!has(name)) problems.push(`"icon" names ${name}, which is not in the package`);
+      if (!has(name)) problems.push(`${where} names ${name}, which is not in the package`);
     }
   }
   for (const card of manifest.onboarding?.cards ?? []) {
@@ -662,5 +1115,9 @@ export function declaredFacts(manifest: Manifest): string[] {
     for (const extension of format.extensions) facts.push(`format:${extension}`);
   }
   for (const ask of manifest.contributes?.asks ?? []) facts.push(`ask:${ask.kind}`);
+  for (const permission of manifest.permissions ?? []) facts.push(`permission:${permission}`);
+  for (const server of manifest.mcp ?? []) {
+    if ('url' in server) facts.push(`mcp:${server.url}`);
+  }
   return facts.sort();
 }
