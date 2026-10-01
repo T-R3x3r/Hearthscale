@@ -385,7 +385,7 @@
 
 /* The workspace's box, which the requests and notices of the window lie
    over. */
-.hs-work {
+.hs-window-tiles {
   position: relative;
   flex: 1;
   min-width: 0;

@@ -107,7 +107,7 @@ after(async () => {
 
 test('the shell draws the app’s page in a guest on its own partition', async () => {
   const page = desktop.page;
-  await page.locator('.hs-app-row', { hasText: 'Canvas' }).click();
+  await page.locator('.hs-rail-plate[aria-label="Canvas"]').click();
   const guest = page.locator('webview.hs-realm-guest');
   await visible(page, guest, 'the realm guest');
   assert.equal(await guest.count(), 1);

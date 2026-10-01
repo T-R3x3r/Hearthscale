@@ -62,7 +62,7 @@ export function InnerWindow() {
   return (
     <div className="hs-window-wrap" data-mode={mode ? 'true' : 'false'}>
       {mode && <div className="hs-mode-lane" />}
-      <div className={mode ? 'hs-window' : 'hs-work'}>
+      <div className={mode ? 'hs-window' : 'hs-window-tiles'}>
         <BrowserPages host={pageHost} pages={browserPages} onPatch={patchPage} />
         {daemon?.kind === 'stopped' && (
           <div className="hs-window-notice" role="alert">

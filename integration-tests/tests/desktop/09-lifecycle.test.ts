@@ -172,9 +172,10 @@ test('with no daemon on its data root the client starts one, and its quit stops 
     assert.ok(bootstrapOf(root), 'the child minted the bootstrap token of this data root');
     await visible(page, page.locator('.hs-empty-view-title'), 'the empty window');
     assert.equal(await page.locator('.hs-empty-view-title').innerText(), 'No apps yet');
-    assert.equal(
-      await page.locator('.hs-sidebar-empty span').innerText(),
-      'Install your first app from the Marketplace.',
+    await visible(
+      page,
+      page.locator('.hs-empty-view', { hasText: 'Install your first app from the Marketplace.' }),
+      'the line that points to the Marketplace',
     );
 
     const { clean } = await desktop.quit();

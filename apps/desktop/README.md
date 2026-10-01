@@ -63,11 +63,20 @@ realms.ts        each realm guest's host, the own apps' pages kept mounted
 asks.tsx         where a request shows: docked, anchored or floating
 commands.tsx     key chips, bound keys, guest keys, hearthscale:// links
 menus.tsx        the menus and the sheets they open
-frame.ts         the rail width and the drag flags
-Side.tsx         the side column
-InnerWindow.tsx  the inner window and the app view
+frame.ts         the mode navigation's width and the drag flags
+Side.tsx         the side column: the rail, and a mode's navigation
+InnerWindow.tsx  the inner window: a mode's window, or the workspace
+rail/ladder.tsx  the rungs of the system ladder, the update's among them
+chrome/          the caption symbols, the launcher page, an app's session
+                 block
 onboarding/walk.tsx  the walkthrough on screen
 ```
+
+- The top lane row is the window's title row: the rail's top zone and the
+  lanes of the tiles at the top drag the window, and the top-right lane
+  leaves the system's caption buttons free. `CAPTION_HEIGHT` in
+  `src/main/index.ts` equals `--h-lane`; a change of one is a change of
+  both.
 
 - `useMemory` and `useRealms` set state while `Shell` renders (a
   conversation's recalled record, a kept page); they stay hooks `Shell`
