@@ -352,7 +352,7 @@
 .hs-window {
   position: relative;
   height: 100%;
-  border-radius: var(--r-card);
+  border-radius: var(--r-tile);
   background: color-mix(in srgb, var(--win) calc(var(--wino) * 100%), transparent);
   border: var(--bw) solid var(--winb);
   box-shadow: var(--wshadow);
@@ -387,7 +387,7 @@
   gap: var(--gap-inline);
   height: 26px;
   padding: 0 8px;
-  border-radius: var(--r-row);
+  border-radius: var(--r-ctl);
   font-size: var(--fs-body);
   color: var(--mut);
   cursor: pointer;
@@ -550,7 +550,7 @@
   width: 36px;
   height: 32px;
   border: 0;
-  border-radius: var(--r-row);
+  border-radius: var(--r-ctl);
   background: transparent;
   color: var(--mut);
   cursor: pointer;
@@ -598,7 +598,7 @@
   width: 100%;
   padding: 7px 8px;
   border: 0;
-  border-radius: var(--r-row);
+  border-radius: var(--r-ctl);
   background: transparent;
   font: inherit;
   text-align: left;
@@ -762,7 +762,7 @@
   place-items: center;
   width: 38px;
   height: 34px;
-  border-radius: var(--r-row);
+  border-radius: var(--r-ctl);
   color: var(--text);
   flex: none;
 }
@@ -811,7 +811,7 @@
 
 .hs-nav-column,
 .hs-sidebar-column {
-  width: 236px;
+  width: var(--w-sidebar);
   flex: 1;
   min-height: 0;
   display: flex;
@@ -949,7 +949,7 @@
   gap: 2px;
   padding: 9px 10px;
   margin: 0 -10px;
-  border-radius: var(--r-row);
+  border-radius: var(--r-ctl);
   cursor: pointer;
   user-select: none;
   color: var(--mut);
@@ -1277,12 +1277,12 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: calc(38px + var(--r-drawer));
-  margin-bottom: calc(-1 * var(--r-drawer));
-  padding: 6px 8px calc(6px + var(--r-drawer)) 14px;
+  min-height: calc(38px + var(--r-tile));
+  margin-bottom: calc(-1 * var(--r-tile));
+  padding: 6px 8px calc(6px + var(--r-tile)) 14px;
   border: var(--bw) solid var(--tipline);
   border-bottom: none;
-  border-radius: var(--r-drawer) var(--r-drawer) 0 0;
+  border-radius: var(--r-tile) var(--r-tile) 0 0;
   background: var(--pane);
   backdrop-filter: var(--blur-surface);
   -webkit-backdrop-filter: var(--blur-surface);
@@ -1323,7 +1323,7 @@
   z-index: 1;
   display: flex;
   flex-direction: column;
-  border-radius: var(--r-composer);
+  border-radius: var(--r-tile);
   background: var(--pane);
   backdrop-filter: var(--blur-surface);
   -webkit-backdrop-filter: var(--blur-surface);
@@ -1433,7 +1433,7 @@
   max-width: 100%;
   height: 1.41em;
   padding: 0 0.5em;
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-sm);
   background: var(--chip-file);
   font-size: 0.86em;
   font-weight: var(--fw-med);
@@ -1469,7 +1469,7 @@
 /* The `/` and `@` menu, a drawer of rows. */
 .hs-drawer.hs-composer-menu {
   display: block;
-  padding: 4px 4px calc(4px + var(--r-drawer));
+  padding: 4px 4px calc(4px + var(--r-tile));
 }
 
 .hs-composer-menu-list {
@@ -1486,7 +1486,7 @@
   flex: none;
   height: 30px;
   padding: 0 8px;
-  border-radius: var(--r-row);
+  border-radius: var(--r-ctl);
   cursor: pointer;
 }
 
@@ -1546,7 +1546,7 @@
   width: 64px;
   height: 64px;
   border: var(--bw) solid var(--line);
-  border-radius: var(--r-row);
+  border-radius: var(--r-card);
   overflow: hidden;
 }
 
@@ -1608,7 +1608,7 @@
   flex: none;
   height: 30px;
   padding: 0 6px 0 8px;
-  border-radius: var(--r-row);
+  border-radius: var(--r-card);
   background: var(--hov);
   font-size: var(--fs-body);
 }
@@ -1642,7 +1642,7 @@
   max-width: 100%;
   min-height: 22px;
   padding: var(--pad-chip);
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-pill);
   font-size: var(--fs-cap);
   white-space: nowrap;
   color: var(--text);
@@ -1760,7 +1760,7 @@
   gap: 10px;
   padding: 3px 4px;
   border: 0;
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-sm);
   background: transparent;
   font: inherit;
   font-size: var(--fs-cap);
@@ -1792,7 +1792,7 @@
   margin: 0;
   padding: 6px 8px;
   overflow: auto;
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-card);
   background: var(--hov);
   font-family: var(--font-mono);
   font-size: var(--fs-mono-xs);
@@ -1818,7 +1818,7 @@
   display: grid;
   place-items: center;
   border: 2px dashed color-mix(in srgb, var(--mut) 50%, transparent);
-  border-radius: var(--r-card);
+  border-radius: var(--r-tile);
   background: var(--scrim-soft);
 }
 
@@ -1867,13 +1867,13 @@
 }
 
 .hs-composer-dock > .hs-ask {
-  margin-bottom: calc(-1 * var(--r-drawer));
+  margin-bottom: calc(-1 * var(--r-tile));
 }
 
 .hs-composer-dock > .hs-ask > .hs-card {
-  padding-bottom: calc(12px + var(--r-drawer));
+  padding-bottom: calc(12px + var(--r-tile));
   border-bottom: none;
-  border-radius: var(--r-drawer) var(--r-drawer) 0 0;
+  border-radius: var(--r-tile) var(--r-tile) 0 0;
   box-shadow: inset 0 1px 0 var(--glossline);
 }
 
@@ -1955,7 +1955,7 @@
 
 .hs-ask-data {
   padding: 1px 5px;
-  border-radius: var(--r-xs);
+  border-radius: var(--r-sm);
   background: var(--hov);
   font-family: var(--font-mono);
   font-size: var(--fs-mono);
@@ -1968,7 +1968,7 @@
   margin: 0;
   padding: 8px 10px;
   overflow: auto;
-  border-radius: var(--r-row);
+  border-radius: var(--r-ctl);
   background: var(--hov);
   font-family: var(--font-mono);
   font-size: var(--fs-mono);
@@ -2054,7 +2054,7 @@
   height: 18px;
   padding: 0 5px;
   border: var(--bw) solid var(--line);
-  border-radius: var(--r-xs);
+  border-radius: var(--r-sm);
   background: var(--hov);
   font-family: var(--font-mono);
   font-size: var(--fs-mono-xs);
@@ -2142,7 +2142,7 @@
   place-items: center;
   width: 24px;
   height: 24px;
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-sm);
   cursor: pointer;
 }
 
@@ -2170,7 +2170,7 @@
   left: 50%;
   transform: translateX(-50%);
   padding: 3px 7px;
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-pill);
   background: var(--tipbg);
   border: var(--bw) solid var(--tipline);
   backdrop-filter: var(--blur-surface);
@@ -2200,7 +2200,7 @@
   padding: 9px 14px;
   font-size: var(--chat-size);
   line-height: 1.5;
-  border-radius: var(--r-row) var(--r-row) var(--r-xs) var(--r-row);
+  border-radius: var(--r-card) var(--r-card) var(--r-sm) var(--r-card);
   background: var(--bubu);
   color: var(--bubut);
   border: var(--bw) solid var(--cardb);
@@ -2219,7 +2219,7 @@
   padding: 9px 14px;
   font-size: var(--chat-size);
   line-height: 1.5;
-  border-radius: var(--r-row) var(--r-row) var(--r-xs) var(--r-row);
+  border-radius: var(--r-card) var(--r-card) var(--r-sm) var(--r-card);
   background: var(--bubu);
   color: var(--bubut);
 }
@@ -2269,7 +2269,7 @@
   place-items: center;
   width: 100%;
   aspect-ratio: 4 / 3;
-  border-radius: var(--r-row);
+  border-radius: var(--r-card);
   overflow: hidden;
   background: color-mix(in srgb, currentColor 10%, transparent);
   cursor: zoom-in;
@@ -2388,7 +2388,7 @@
   width: 100%;
   min-height: 28px;
   padding: 2px 8px 2px 0;
-  border-radius: var(--r-row);
+  border-radius: var(--r-ctl);
   font-size: var(--fs-row);
   line-height: 1.5;
   color: var(--mut);
@@ -2494,7 +2494,7 @@
   gap: 6px;
   margin: 2px 0 6px 28px;
   padding: 8px 12px;
-  border-radius: var(--r-row);
+  border-radius: var(--r-card);
   background: var(--tipbg);
   border: var(--bw) solid var(--tipline);
   font-size: var(--fs-body);
@@ -2615,7 +2615,7 @@
   gap: 2px;
   width: 100%;
   padding: 5px 8px;
-  border-radius: var(--r-row);
+  border-radius: var(--r-ctl);
   text-align: start;
   cursor: pointer;
   box-sizing: border-box;
@@ -2780,7 +2780,7 @@
 .hs-unknown-part {
   margin: 6px 0;
   padding: 8px 12px;
-  border-radius: var(--r-row);
+  border-radius: var(--r-card);
   border: var(--bw) solid var(--tipline);
   font-size: var(--fs-sm);
 }
@@ -2835,7 +2835,7 @@
 
 .hs-changed-show {
   padding: 3px 8px;
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-sm);
   font-size: var(--fs-body);
   color: var(--mut);
   cursor: pointer;
@@ -3046,7 +3046,7 @@
 .hs-md-missing {
   display: inline-block;
   padding: var(--pad-chip);
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-sm);
   background: var(--hov);
   font-size: 0.9em;
   color: var(--mut);
@@ -3102,7 +3102,7 @@
   max-width: 100%;
   min-width: 0;
   padding: 2px 8px;
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-pill);
   border: var(--bw) solid var(--tipline);
   background: var(--hov);
   font-size: var(--fs-body);
@@ -3353,7 +3353,7 @@ span.hs-chip[data-tone]:hover {
 .hs-panel-tab {
   display: flex;
   align-items: center;
-  height: 30px;
+  height: var(--h-tab);
   font-size: var(--fs-sm);
   cursor: pointer;
   max-width: 260px;
@@ -3382,7 +3382,7 @@ span.hs-chip[data-tone]:hover {
 
 .hs-panel-favicon {
   flex: none;
-  border-radius: var(--r-xs);
+  border-radius: var(--r-sm);
 }
 
 .hs-tab-close {
@@ -3390,7 +3390,7 @@ span.hs-chip[data-tone]:hover {
   place-items: center;
   width: 20px;
   height: 20px;
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-sm);
   color: var(--dim);
   cursor: pointer;
   flex: none;
@@ -3433,7 +3433,7 @@ span.hs-chip[data-tone]:hover {
   align-items: center;
   gap: 6px;
   height: 30px;
-  border-radius: var(--r-row);
+  border-radius: var(--r-ctl);
   margin: 0 2px;
   border: var(--bw) solid var(--tipline);
   padding: 0 5px 0 12px;
@@ -3444,7 +3444,7 @@ span.hs-chip[data-tone]:hover {
   place-items: center;
   width: 24px;
   height: 24px;
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-sm);
   cursor: pointer;
 }
 
@@ -3462,7 +3462,7 @@ span.hs-chip[data-tone]:hover {
   place-items: center;
   width: 24px;
   height: 24px;
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-sm);
   color: var(--mut);
   cursor: pointer;
   flex: none;
@@ -3540,7 +3540,7 @@ span.hs-chip[data-tone]:hover {
 
 .hs-path-segment {
   padding: 3px 6px;
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-sm);
   font-size: var(--fs-sm);
   color: var(--mut);
   white-space: nowrap;
@@ -3624,7 +3624,7 @@ span.hs-chip[data-tone]:hover {
 
 .hs-terminal-paste {
   background: var(--win);
-  border-radius: var(--r-row);
+  border-radius: var(--r-card);
 }
 
 .hs-terminal-overlay {
@@ -3728,7 +3728,7 @@ span.hs-chip[data-tone]:hover {
 .hs-confirm-box {
   width: 420px;
   max-width: calc(100% - 48px);
-  border-radius: var(--r-card);
+  border-radius: var(--r-tile);
   background: color-mix(in srgb, var(--win) 90%, var(--tipbg));
   backdrop-filter: var(--blur-overlay);
   -webkit-backdrop-filter: var(--blur-overlay);
@@ -3780,7 +3780,7 @@ span.hs-chip[data-tone]:hover {
 .hs-walk[data-host='dialog'] .hs-walk-card {
   max-width: calc(100% - 48px);
   max-height: calc(100% - 48px);
-  border-radius: var(--r-card);
+  border-radius: var(--r-tile);
   background: var(--tipbg);
   backdrop-filter: var(--blur-overlay);
   -webkit-backdrop-filter: var(--blur-overlay);
@@ -3805,7 +3805,7 @@ span.hs-chip[data-tone]:hover {
   display: grid;
   place-items: center;
   overflow: hidden;
-  border-radius: 0 0 var(--r-card) var(--r-card);
+  border-radius: 0 0 var(--r-tile) var(--r-tile);
   background: var(--bg);
   border-bottom: var(--bw) solid var(--line);
 }
@@ -4093,7 +4093,7 @@ span.hs-chip[data-tone]:hover {
 .hs-sheet-box {
   width: 520px;
   max-width: calc(100% - 48px);
-  border-radius: var(--r-card);
+  border-radius: var(--r-tile);
   background: var(--tipbg);
   backdrop-filter: var(--blur-overlay);
   -webkit-backdrop-filter: var(--blur-overlay);
@@ -4125,7 +4125,7 @@ span.hs-chip[data-tone]:hover {
   max-height: 320px;
   box-sizing: border-box;
   padding: 9px 11px;
-  border-radius: var(--r-row);
+  border-radius: var(--r-ctl);
   background: var(--barbg);
   border: var(--bw) solid var(--tipline);
   color: var(--text);
@@ -4272,7 +4272,7 @@ span.hs-chip[data-tone]:hover {
 .hs-menu-chip,
 .hs-tooltip-chip {
   padding: 2px 6px;
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-pill);
   background: var(--hov);
   font-size: var(--fs-mono-xs);
   color: var(--mut);
@@ -4391,7 +4391,7 @@ span.hs-chip[data-tone]:hover {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: var(--gap-rail);
   padding-bottom: 64px;
   -webkit-mask-image: linear-gradient(
     180deg,
@@ -4406,7 +4406,7 @@ span.hs-chip[data-tone]:hover {
   place-items: center;
   width: 38px;
   height: 29px;
-  border-radius: var(--r-row);
+  border-radius: var(--r-ctl);
   color: var(--text);
   flex: none;
   cursor: pointer;
@@ -4655,7 +4655,7 @@ span.hs-chip[data-tone]:hover {
   pointer-events: none;
   max-width: 220px;
   padding: 5px 10px;
-  border-radius: var(--r-row);
+  border-radius: var(--r-ctl);
   background: var(--tipbg);
   border: var(--bw) solid var(--tipline);
   box-shadow: var(--shadow-drag);
@@ -4676,7 +4676,7 @@ span.hs-chip[data-tone]:hover {
   left: 0;
   z-index: 1;
   pointer-events: none;
-  border-radius: var(--r-row);
+  border-radius: var(--r-ctl);
   box-shadow: var(--shadow-drag);
 }
 
@@ -4752,7 +4752,7 @@ span.hs-chip[data-tone]:hover {
   position: relative;
   display: flex;
   align-items: center;
-  height: 42px;
+  height: var(--h-lane);
   flex: none;
   box-sizing: border-box;
 }
@@ -4791,7 +4791,7 @@ span.hs-chip[data-tone]:hover {
   display: grid;
   place-items: center;
   width: 46px;
-  height: 42px;
+  height: var(--h-lane);
   cursor: pointer;
   color: var(--capt);
   transition: color var(--dur-fast);
@@ -4849,6 +4849,7 @@ span.hs-chip[data-tone]:hover {
 .hs-panel-path {
   height: 24px;
   padding: 0 8px;
+  border-radius: var(--r-sm);
 }
 .hs-appearance-tile {
   position: relative;
@@ -4856,7 +4857,7 @@ span.hs-chip[data-tone]:hover {
   flex-direction: column;
   gap: var(--gap-stack);
   padding: 8px;
-  border-radius: var(--r-mark);
+  border-radius: var(--r-card);
   background: var(--card);
   outline-offset: -1px;
   user-select: none;
@@ -4866,7 +4867,7 @@ span.hs-chip[data-tone]:hover {
 .hs-theme-preview {
   position: relative;
   height: 104px;
-  border-radius: var(--r-row);
+  border-radius: var(--r-card);
   overflow: hidden;
 }
 
@@ -4934,7 +4935,7 @@ span.hs-chip[data-tone]:hover {
   flex-direction: column;
   gap: 10px;
   padding: 18px 8px 10px;
-  border-radius: var(--r-mark);
+  border-radius: var(--r-card);
   background: var(--card);
   outline: 1px solid var(--cardb);
   outline-offset: -1px;
@@ -5032,7 +5033,7 @@ span.hs-chip[data-tone]:hover {
   place-items: center;
   width: 22px;
   height: 22px;
-  border-radius: var(--r-row);
+  border-radius: var(--r-sm);
   background: var(--tipbg);
   cursor: pointer;
 }
@@ -5190,7 +5191,7 @@ span.hs-chip[data-tone]:hover {
   place-items: center;
   width: 22px;
   height: 22px;
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-sm);
   font-size: var(--fs-row);
   color: var(--text);
   cursor: pointer;
@@ -5266,7 +5267,7 @@ span.hs-chip[data-tone]:hover {
   place-items: center;
   width: 22px;
   height: 22px;
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-sm);
   cursor: pointer;
   color: var(--dim);
 }
@@ -5723,7 +5724,7 @@ span.hs-chip[data-tone]:hover {
 .hs-icon-button[data-size='sm'] {
   width: var(--icon-ctl-sm);
   height: var(--icon-ctl-sm);
-  border-radius: var(--r-xs);
+  border-radius: var(--r-sm);
 }
 .hs-icon-button[data-size='md'] {
   width: var(--icon-ctl-md);
@@ -5751,7 +5752,7 @@ span.hs-chip[data-tone]:hover {
   width: 100%;
   padding: 11px 14px;
   border: var(--bw) solid var(--cardb);
-  border-radius: var(--r-row);
+  border-radius: var(--r-ctl);
   outline: none;
   background: var(--card);
   font-size: var(--fs-dialog);
@@ -5781,7 +5782,7 @@ span.hs-chip[data-tone]:hover {
   position: relative;
   max-width: calc(100% - 32px);
   border: var(--bw) solid var(--line);
-  border-radius: var(--r-card);
+  border-radius: var(--r-tile);
   background: var(--win);
   box-shadow: var(--shadow-pop);
 }
@@ -5814,7 +5815,7 @@ span.hs-chip[data-tone]:hover {
   gap: 4px 10px;
   padding: 9px 13px;
   border: var(--bw) solid var(--line);
-  border-radius: var(--r-row);
+  border-radius: var(--r-card);
   font-size: var(--fs-row);
   color: var(--mut);
 }
@@ -5827,7 +5828,7 @@ span.hs-chip[data-tone]:hover {
   padding: 12px 14px;
   overflow-x: auto;
   border: var(--bw) solid var(--line);
-  border-radius: var(--r-row);
+  border-radius: var(--r-card);
   background: var(--card);
 }
 
@@ -5837,7 +5838,7 @@ span.hs-chip[data-tone]:hover {
   margin-bottom: 14px;
   overflow: hidden;
   border: var(--bw) solid var(--line);
-  border-radius: var(--r-row);
+  border-radius: var(--r-card);
   background: var(--card);
 }
 .hs-code-head {
@@ -5863,7 +5864,7 @@ span.hs-chip[data-tone]:hover {
   margin-left: auto;
   padding: 3px 7px;
   border: var(--bw) solid var(--line);
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-sm);
   background: var(--win);
   font: inherit;
   color: var(--mut);
@@ -5899,7 +5900,7 @@ span.hs-chip[data-tone]:hover {
   justify-content: center;
   height: 54px;
   border: var(--bw) solid var(--cardb);
-  border-radius: var(--r-row);
+  border-radius: var(--r-card);
   background: var(--card);
   color: var(--text);
   font-family: var(--font-mono);
@@ -5998,7 +5999,7 @@ span.hs-chip[data-tone]:hover {
   gap: 12px;
   padding: 10px 12px;
   margin: 0 6px;
-  border-radius: var(--r-row);
+  border-radius: var(--r-ctl);
   cursor: pointer;
   user-select: none;
   border: 0;
@@ -6022,7 +6023,7 @@ span.hs-chip[data-tone]:hover {
 .hs-model-tile {
   display: grid;
   place-items: center;
-  border-radius: var(--r-row);
+  border-radius: var(--r-card);
   background: var(--hov);
   box-shadow:
     inset 0 1px 0 var(--glossline),
@@ -6111,7 +6112,7 @@ span.hs-chip[data-tone]:hover {
   justify-content: center;
   flex: none;
   overflow: hidden;
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-pill);
   color: var(--mut);
   background: var(--hov);
   font-size: 0.8em;
@@ -6180,7 +6181,7 @@ span.hs-chip[data-tone]:hover {
   padding: 3px 9px;
   min-height: 24px;
   border: var(--bw) solid var(--cardb);
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-pill);
   background: var(--hov);
   color: var(--text);
   font-size: var(--fs-sm);
@@ -6196,7 +6197,7 @@ span.hs-chip[data-tone]:hover {
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  border-radius: var(--r-row);
+  border-radius: var(--r-card);
   font-size: var(--fs-sm);
   color: var(--mut);
   border: var(--bw) solid var(--cardb);
@@ -6398,7 +6399,7 @@ span.hs-chip[data-tone]:hover {
   backdrop-filter: var(--blur-overlay);
   -webkit-backdrop-filter: var(--blur-overlay);
   border: var(--bw) solid var(--tipline);
-  border-radius: var(--r-card);
+  border-radius: var(--r-tile);
   box-shadow: var(--shadow-modal);
 }
 .hs-selection-dialog::backdrop {
@@ -6440,7 +6441,7 @@ span.hs-chip[data-tone]:hover {
   align-items: center;
   gap: 10px;
   padding: 10px 0;
-  border-radius: var(--r-row);
+  border-radius: var(--r-ctl);
 }
 .hs-selection-option:hover,
 .hs-selection-option:focus-within {
@@ -6523,7 +6524,7 @@ span.hs-chip[data-tone]:hover {
 .hs-docs-prose code {
   padding: 2px 5px;
   border: var(--bw) solid var(--tipline);
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-sm);
   background: var(--hov);
   font-family: var(--font-mono);
   font-size: 0.86em;
@@ -6577,7 +6578,7 @@ h6.hs-docs-heading {
   max-width: 100%;
   height: auto;
   margin: 0 0 16px;
-  border-radius: var(--r-mark);
+  border-radius: var(--r-card);
 }
 .hs-docs-image-link {
   display: block;
@@ -6586,7 +6587,7 @@ h6.hs-docs-heading {
 .hs-docs-image-link:focus-visible {
   outline: none;
   box-shadow: var(--focus);
-  border-radius: var(--r-mark);
+  border-radius: var(--r-card);
 }
 .hs-docs-figure {
   margin: 28px 0;
@@ -6613,7 +6614,7 @@ h6.hs-docs-heading {
   overflow-x: auto;
   overflow-wrap: break-word;
   border: var(--bw) solid var(--tipline);
-  border-radius: var(--r-mark);
+  border-radius: var(--r-card);
 }
 .hs-docs-table table {
   width: 100%;
@@ -6707,7 +6708,7 @@ h6.hs-docs-heading {
   width: 28px;
   height: 28px;
   border: var(--bw) solid var(--tipline);
-  border-radius: var(--r-row);
+  border-radius: var(--r-ctl);
   background: var(--hov);
   color: var(--mut);
   cursor: pointer;
@@ -6823,7 +6824,7 @@ a.hs-docs-card:hover {
   margin-bottom: 6px;
   padding: 6px;
   border: var(--bw) solid var(--tipline);
-  border-radius: var(--r-row);
+  border-radius: var(--r-ctl);
   background: var(--hov);
   color: var(--mut);
   box-shadow: var(--shadow-pop);
@@ -6860,7 +6861,7 @@ a.hs-docs-card:hover {
 .hs-docs-tab {
   padding: 6px 12px;
   border: 0;
-  border-radius: var(--r-row);
+  border-radius: var(--r-ctl);
   background: none;
   font: inherit;
   font-size: var(--fs-docs-tab);
@@ -7157,7 +7158,7 @@ a.hs-docs-card:hover {
 .hs-market-search {
   position: relative;
   min-width: 0;
-  border-radius: var(--r-row);
+  border-radius: var(--r-ctl);
 }
 
 /* The category menu's slot closes to nothing on a kind without
@@ -7207,7 +7208,7 @@ a.hs-docs-card:hover {
   padding: 0 10px 0 12px;
   white-space: nowrap;
   border: var(--bw) solid transparent;
-  border-radius: var(--r-row);
+  border-radius: var(--r-ctl);
   background: transparent;
   font: inherit;
   color: var(--text);
@@ -7221,13 +7222,11 @@ a.hs-docs-card:hover {
 
 .hs-market-bar .hs-chip {
   padding: 5px 11px;
-  border-radius: var(--r-row);
   font-size: var(--fs-md);
 }
 
 .hs-market-bar .hs-settings-search {
   height: 34px;
-  border-radius: var(--r-row);
 }
 
 .hs-market-bar .hs-urlin,
@@ -7270,14 +7269,12 @@ a.hs-docs-card:hover {
   align-items: center;
   height: var(--h-ctl);
   padding: 0 9px;
-  border-radius: var(--r-ctl);
   box-sizing: border-box;
 }
 
 .hs-market-toolbar .hs-market-menu-button {
   height: var(--h-ctl);
   padding: 0 6px 0 8px;
-  border-radius: var(--r-ctl);
   font-size: var(--fs-sm);
 }
 
@@ -8299,7 +8296,7 @@ a.hs-docs-card:hover {
   width: 100%;
   gap: 10px;
   padding: 10px 16px;
-  border-radius: var(--r-row);
+  border-radius: var(--r-ctl);
   border: var(--bw) solid var(--tipline);
   background: var(--hov);
   box-shadow: inset 0 1px 0 var(--glossline);
@@ -8322,7 +8319,7 @@ a.hs-docs-card:hover {
   top: -6px;
   right: -6px;
   padding: 3px 8px;
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-pill);
   background:
     linear-gradient(
       180deg,
@@ -8353,7 +8350,7 @@ a.hs-docs-card:hover {
 }
 .hs-settings-tabs button {
   border: var(--bw) solid transparent;
-  border-radius: var(--r-row);
+  border-radius: var(--r-ctl);
   height: var(--h-ctl);
   box-sizing: border-box;
   padding: var(--pad-ctl);
@@ -8420,7 +8417,7 @@ a.hs-docs-card:hover {
   flex: 1;
   padding: 0;
   border: 0;
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-sm);
   background: transparent;
   cursor: pointer;
 }
@@ -8864,7 +8861,7 @@ a.hs-docs-card:hover {
   gap: 6px;
   margin: 10px 0;
   padding: 4px 7px;
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-pill);
   font-size: var(--fs-sm);
   color: var(--mut);
   background: color-mix(in srgb, currentColor 10%, transparent);
@@ -8905,7 +8902,7 @@ a.hs-docs-card:hover {
   font: var(--fs-sm)/1.6 var(--font-mono);
   color: var(--mut);
   background: var(--card);
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-card);
   user-select: text;
   min-width: 0;
 }
@@ -9301,7 +9298,7 @@ a.hs-docs-card:hover {
   min-height: 22px;
   padding: 0;
   border: 0;
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--dim);
   font: inherit;
@@ -9327,7 +9324,7 @@ a.hs-docs-card:hover {
   min-width: 92px;
   min-height: 22px;
   padding: 0 9px;
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-sm);
   background: var(--barbg);
   outline: var(--bw) solid var(--mut);
   font-size: var(--fs-sm);

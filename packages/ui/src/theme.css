@@ -170,6 +170,8 @@
     --accent: #ff9d2e;
     --selection: var(--hov);
     --selection-ink: var(--text);
+    /* The switch keeps corners of its own: the control corner would turn
+       its 23px track into a pill. */
     --switch-radius: 6px;
     --switch-gloss: var(--glimmer);
     --switch-thumb-radius: 4px;
@@ -246,20 +248,24 @@
     --glimmer: rgba(255, 255, 255, 0.45);
     --barbg: rgba(13, 13, 17, 0.3);
     --wshadow: 0 2px 8px rgba(0, 0, 0, 0.2), 0 10px 28px rgba(0, 0, 0, 0.22);
-    /* Shape: the four corner roles, the round case and the pip. A corner
-       is picked by what the surface is, never scaled to how big it is. */
-    --r-ctl: 6px;
-    --r-row: 8px;
-    --r-mark: 10px;
-    --r-card: 12px;
+    /* Shape: one corner for every rounded box, read through three roles
+       a theme may set apart: a control (buttons, inputs, rows, rail
+       plates), a card (cards, menus, tips, blocks, pictures) and a tile
+       (the window's panels, dialogs, sheets, the composer and its
+       drawers). A box under 26px tall takes the small corner, so the
+       role's corner never turns it into a pill. Tags, badges and avatars
+       are pills; dots and round buttons are circles; an app icon's
+       corner scales with the icon. */
+    --r: 12px;
+    --r-ctl: var(--r);
+    --r-card: var(--r);
+    --r-tile: var(--r);
+    --r-sm: calc(var(--r-ctl) / 2);
     --r-round: 50%;
     --r-pill: 999px;
     --r-icon: 22%;
-    --r-xs: 3px;
-    /* The composer's box, and the drawers on its top edge, which stand in
-       from its sides by the inset. */
-    --r-composer: 16px;
-    --r-drawer: 14px;
+    /* How far the drawers on the composer's top edge stand in from its
+       sides. */
     --drawer-inset: 22px;
     --bw: 1px;
     /* Space: the insets and gaps rows, cards and controls are set with. A
@@ -283,6 +289,31 @@
     --gap-page: 24px;
     --lh-body: 1.5;
     --scroll-size: 11px;
+    /* Frame: the rail and its square plates; the one edge between the
+       window's sides, the rail and the tiles; the lane above a tile at
+       the window's top, which is the caption controls' height, and the
+       lane of a tile below; a tab, its hover card's width and how much a
+       hovered tab grows; the hairline between two lanes; the gap between
+       tiles and how far a divider's grab area reaches into each; a
+       tile's least size; the width of the shell's own navigation; and
+       the ladder's backing and the gap between its rungs. */
+    --w-rail: 56px;
+    --icon-ctl-rail: 40px;
+    --gap-rail: 5px;
+    --edge: 8px;
+    --h-lane: 42px;
+    --h-lane-low: 36px;
+    --h-tab: 30px;
+    --tabcard-w: 320px;
+    --tab-grow-hover: 1.35;
+    --h-lane-rule: 24px;
+    --gap-tile: 6px;
+    --grab-inset: 4px;
+    --w-tile-min: 320px;
+    --h-tile-min: 200px;
+    --w-sidebar: 236px;
+    --pad-ladder: 3px;
+    --gap-ladder: 2px;
     /* The mark's two gradient stops, which a colourway recolours. */
     --mark-hi: #ffd074;
     --mark-lo: #ff9d2e;
@@ -324,13 +355,17 @@
     --blur-sheet: blur(36px) saturate(1.45);
     --blur-tip: blur(1px);
     --grain-image: url('data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%27140%27%20height=%27140%27%3E%3Cfilter%20id=%27n%27%3E%3CfeTurbulence%20type=%27fractalNoise%27%20baseFrequency=%270.85%27%20numOctaves=%272%27%20stitchTiles=%27stitch%27/%3E%3C/filter%3E%3Crect%20width=%27100%25%27%20height=%27100%25%27%20filter=%27url%28%23n%29%27/%3E%3C/svg%3E');
-    /* Motion: the three speeds and the one curve every shell transition runs
-       on. A press moves the mark inside a button, a hover lifts the button
+    /* Motion: the three speeds, the delay between the ladder's rungs, the
+       standard curve, and the decelerating one for a move the pointer
+       starts, such as the tab card's glide and a hovered tab's growth. A
+       press moves the mark inside a button, a hover lifts the button
        itself; both are inert until a theme gives them a value. */
     --dur-fast: 0.1s;
     --dur: 0.15s;
     --dur-slow: 0.2s;
+    --dur-stagger: 30ms;
     --ease: cubic-bezier(0.4, 0, 0.2, 1);
+    --ease-out: cubic-bezier(0, 0, 0.2, 1);
     --press: none;
     --press-fade: 1;
     --hov-lift: none;
@@ -741,7 +776,7 @@
   }
 
   .hs-side {
-    width: 236px;
+    width: var(--w-sidebar);
     transition: width var(--dur) var(--ease);
   }
   .hs-shell-frame[data-collapsed='true'] .hs-side {
@@ -786,11 +821,11 @@
     gap: 10px;
     height: 29px;
     padding: 0 10px;
-    border-radius: var(--r-row);
+    border-radius: var(--r-ctl);
   }
   .hs-chip {
     padding: 7px 14px;
-    border-radius: var(--r-row);
+    border-radius: var(--r-ctl);
   }
   .hs-plugrow .hs-rowact,
   .hs-sessrow .hs-rowact,
@@ -950,6 +985,7 @@
       --dur-fast: 0.01s;
       --dur: 0.01s;
       --dur-slow: 0.01s;
+      --dur-stagger: 0s;
     }
     /* The looping marks have their own clocks, so they stop by name. */
     .hs-shell .hs-shine,
@@ -1066,10 +1102,7 @@
   .hs-rview {
     animation: hsPop var(--dur) ease-out;
   }
-  /* A panel tab is a menu item with a wider corner; the rule follows
-   * `.hs-mitem` so its radius wins at equal specificity. */
   .hs-ptab {
-    border-radius: var(--r-row);
     animation: hsPopX var(--dur) ease-out;
   }
   .hs-shell .hs-tabscroll::-webkit-scrollbar-button {
@@ -1192,7 +1225,7 @@
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
   }
   .hs-url {
-    border-radius: var(--r-row);
+    border-radius: var(--r-ctl);
     background: var(--hov);
     box-shadow: inset 0 1px 0 var(--glossline);
     transition:
@@ -1374,7 +1407,7 @@
   }
   .hs-md code {
     padding: 1px 5px;
-    border-radius: var(--r-ctl);
+    border-radius: var(--r-sm);
     background: var(--hov);
     font-family: var(--font-mono);
     font-size: 0.8333em;
@@ -1407,7 +1440,7 @@
   }
   .hs-md img {
     max-width: 100%;
-    border-radius: var(--r-row);
+    border-radius: var(--r-card);
   }
 
   /* ---------------------------------------------------------------------------
@@ -1433,7 +1466,7 @@
   }
   .hs-diff-act {
     padding: 3px 8px;
-    border-radius: var(--r-ctl);
+    border-radius: var(--r-sm);
     cursor: pointer;
     user-select: none;
   }

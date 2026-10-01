@@ -26,7 +26,7 @@ Only the manifest is required, and its **id** is the folder's name. Include the 
   "id": "soft-corners",
   "name": "Soft corners",
   "version": "1.0.0",
-  "description": "Rounder controls, the same colours.",
+  "description": "Rounder corners, the same colours.",
   "author": "Your name"
 }
 ```
@@ -39,13 +39,11 @@ A **theme.css** file makes the folder available as a theme. Use published tokens
 
 ```css title="theme.css"
 .hs-shell {
-  --r-ctl: 8px;
-  --r-row: 10px;
-  --r-card: 16px;
+  --r: 18px;
 }
 ```
 
-Select the theme in Appearance. This example changes corner radii while keeping the current colours.
+Select the theme in Appearance. This example makes every corner rounder and keeps the current colours. **--r** sets every corner at once, and **--r-ctl**, **--r-card** and **--r-tile** set the corners of controls, cards and tiles apart.
 
 ## Add colourways {#colours}
 
