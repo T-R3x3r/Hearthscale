@@ -329,7 +329,7 @@ export function Workspace(props: WorkspaceProps) {
       {laid &&
         m &&
         laneRules(laid.tiles, m).map((r) => (
-          <span key={`${r.x}:${r.y}`} className="hs-lane-rule" style={boxStyle(r)} />
+          <span key={`${r.x}:${r.y}`} className="hs-lane-rule" style={{ left: r.x, top: r.y }} />
         ))}
       <SurfaceLayer
         surfaces={surfaces}

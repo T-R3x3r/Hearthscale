@@ -94,6 +94,7 @@
 .hs-lane-rule {
   position: absolute;
   width: var(--bw);
+  height: var(--h-lane-rule);
   background: var(--tipline);
   opacity: 0.22;
   transform: translateX(-50%);
@@ -159,6 +160,7 @@
   border-radius: calc(var(--r-tile) - var(--bw));
   overflow: hidden;
   visibility: hidden;
+  content-visibility: hidden;
 }
 
 .hs-surface > * {
@@ -169,6 +171,7 @@
 
 .hs-surface[data-state='live'] {
   visibility: visible;
+  content-visibility: visible;
   pointer-events: auto;
 }
 

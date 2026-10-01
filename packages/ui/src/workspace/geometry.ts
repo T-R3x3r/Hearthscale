@@ -121,19 +121,18 @@ export function hasRoom(r: Rect, side: Direction, m: Metrics): boolean {
   return across(side) ? r.width >= 2 * m.minWidth + m.gap : r.height >= 2 * m.minHeight + m.gap;
 }
 
-/** The tiles' horizontal lane hairlines: one in the gap between two tiles
- *  side by side whose lanes start at the same height, centred on the lane. */
-export function laneRules(tiles: ReadonlyMap<string, Rect>, m: Metrics): Rect[] {
-  const rules: Rect[] = [];
+/** Where the lane hairlines go: one in the gap between two tiles side by
+ *  side whose lanes start at the same height, its middle at `x` and its top
+ *  at `y`, centred on the lane. */
+export function laneRules(
+  tiles: ReadonlyMap<string, Rect>,
+  m: Metrics,
+): { x: number; y: number }[] {
+  const rules: { x: number; y: number }[] = [];
   for (const a of tiles.values()) {
     for (const b of tiles.values()) {
       if (Math.abs(b.x - (a.x + a.width + m.gap)) > 0.5 || Math.abs(b.y - a.y) > 0.5) continue;
-      rules.push({
-        x: a.x + a.width + m.gap / 2,
-        y: a.y + (laneOf(a, m) - m.rule) / 2,
-        width: 0,
-        height: m.rule,
-      });
+      rules.push({ x: a.x + a.width + m.gap / 2, y: a.y + (laneOf(a, m) - m.rule) / 2 });
     }
   }
   return rules;
