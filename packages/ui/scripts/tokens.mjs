@@ -59,7 +59,7 @@ const light = block("[data-theme='light'] .hs-shell:not([data-theme='dark'])");
 const reduced = block('  @media (prefers-reduced-motion: reduce) {\n    .hs-shell');
 
 /** Written on the element at run time or by the desktop, never by a sheet. */
-const RUNTIME = /^--(gs|chat-size|hue|compose-height|sidebar-hold-(top|bottom)|b\d-[a-z])$/;
+const RUNTIME = /^--(gs|chat-size|hue|compose-height|b\d-[a-z])$/;
 
 /** Whether a value is a colour: a literal, a mix, an RGB triplet, or a
  *  token that holds one. A gradient carries geometry, so it belongs to the

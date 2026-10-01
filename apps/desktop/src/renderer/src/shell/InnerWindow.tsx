@@ -1,7 +1,7 @@
 /**
  * The inner window: the page layer, the daemon's notice, the requests
- * that float, a view over the window, and the mode on screen or the app's
- * toolbar, view and right panel.
+ * that float, a view over the window, and the mode on screen in its
+ * window under the top lane row, or the workspace.
  */
 import {
   BrowserPages,
@@ -58,9 +58,11 @@ export function InnerWindow() {
   const { sidebarToggle } = shell.keys;
   const { openPrompt } = shell.commands;
   const { setWalk } = shell.walk;
+  const mode = docs !== null || market !== null || settings !== null;
   return (
-    <div className="hs-window-wrap">
-      <div className="hs-window">
+    <div className="hs-window-wrap" data-mode={mode ? 'true' : 'false'}>
+      {mode && <div className="hs-mode-lane" />}
+      <div className={mode ? 'hs-window' : 'hs-work'}>
         <BrowserPages host={pageHost} pages={browserPages} onPatch={patchPage} />
         {daemon?.kind === 'stopped' && (
           <div className="hs-window-notice" role="alert">

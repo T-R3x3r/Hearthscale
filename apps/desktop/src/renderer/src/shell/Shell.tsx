@@ -1,21 +1,21 @@
 /**
- * The shell: one continuous frosted-glass sheet (grab bar + sidebar) over
- * the colour-blob layer, with the solid inner window floating on it. The
+ * The shell: one continuous frosted-glass sheet (the rail and the lanes)
+ * over the colour-blob layer, with the solid panels floating on it. The
  * window's state comes from the hooks beside this file, called here in
  * order, and reaches the parts through `ShellContext`; the one event
  * stream every part feeds from goes out through `PlatformEvents`.
  *
- * `.hs-shell-frame` has exactly two in-flow children, the title bar and the
- * frame body. Every other layer is absolute or fixed, or lives inside the
- * inner window, so nothing can push the layout down.
+ * `.hs-shell-frame` has exactly one in-flow child, the frame body. Every
+ * other layer is absolute or fixed, or lives inside the inner window, so
+ * nothing can push the layout down.
  */
 import { PlatformEvents } from '../events.ts';
 import { useAsks } from './asks.tsx';
 import { useChat } from './chat.ts';
 import { useCommands, useKeyChips } from './commands.tsx';
 import { useComposer } from './composer.ts';
+import { Caption } from './chrome/Caption.tsx';
 import { ShellContext } from './context.ts';
-import { helpTarget, marketHelp } from './docs/targets.ts';
 import { useFrame } from './frame.ts';
 import { InnerWindow } from './InnerWindow.tsx';
 import { useMemory } from './memory.ts';
@@ -40,7 +40,6 @@ import { QuitSheet } from './QuitSheet.tsx';
 import { useRealms } from './realms.ts';
 import { useSessions } from './sessions.tsx';
 import { Side } from './Side.tsx';
-import { TitleBar } from './TitleBar.tsx';
 
 export function Shell() {
   const platform = usePlatform();
@@ -59,8 +58,7 @@ export function Shell() {
   const commands = useCommands({ frame, modes, sessions, memory, panels });
   usePlatformStream({ platform, sessions, memory, panels });
 
-  const { collapsed, sdrag, rdrag } = frame;
-  const { market, settings, openDocs, openAccount, leaveModes, openSettings } = modes;
+  const { sdrag, rdrag } = frame;
   return (
     <PlatformEvents.Provider value={platform.subscribeTurn}>
       <ShellContext.Provider
@@ -83,7 +81,6 @@ export function Shell() {
       >
         <div
           className="hs-shell-frame"
-          data-collapsed={collapsed ? 'true' : 'false'}
           data-sdrag={sdrag ? 'true' : 'false'}
           data-rdrag={rdrag ? 'true' : 'false'}
           data-vswitch={sessions.vswitch ? 'true' : 'false'}
@@ -94,17 +91,11 @@ export function Shell() {
           <div className="hs-frame-gloss" />
           <div className="hs-frame-grain" />
 
-          <TitleBar
-            onHelp={() => openDocs(market ? marketHelp() : helpTarget(settings?.page ?? null))}
-            onProfile={() => void openAccount()}
-            settingsOpen={settings !== null}
-            onSettings={() => (settings ? leaveModes() : openSettings())}
-          />
-
           <div className="hs-frame-body">
             <Side />
             <InnerWindow />
           </div>
+          <Caption />
 
           <DeleteSessionsSheet />
           <DeleteProjectSheet />
