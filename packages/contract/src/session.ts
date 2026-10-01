@@ -1147,7 +1147,7 @@ export type UserPart =
 
 /** A part a message carries for one context chip the person kept: one
  *  block a view of `app` pushed with `ui/update-model-context`, labelled
- *  by its `hearthscale/title`. The model reads it fenced as text from that
+ *  by its `openai/title`. The model reads it fenced as text from that
  *  app. */
 export interface ContextPart {
   kind: 'context';

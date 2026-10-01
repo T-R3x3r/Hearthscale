@@ -192,7 +192,7 @@ export interface AppContext {
      *  runs from any body. Rejects with the error the window met. */
     command(op: SurfaceOp, args?: Record<string, unknown>): Promise<SurfaceAnswer>;
   };
-  store: {
+  store?: {
     get(key: string): Promise<unknown>;
     set(key: string, value: unknown): Promise<void>;
     delete(key: string): Promise<void>;
@@ -220,7 +220,7 @@ export interface AppContext {
      *  access. */
     logout(issuer: string): Promise<string | null>;
   };
-  events: {
+  events?: {
     emit(event: AppEvent): Promise<void>;
   };
   notify?(notice: AppNotice): Promise<void>;
@@ -245,7 +245,7 @@ export interface AppContext {
     /** Called when the set of enabled apps changed. */
     on(event: 'changed', fn: () => void): () => void;
   };
-  models: {
+  models?: {
     /** One streaming completion on the card this app runs chat on, or
      *  the chat role; `format` asks for JSON against a schema. A call
      *  inside a tool body counts against the budget of the turn that
@@ -287,7 +287,7 @@ export interface AppContext {
       read: (bytes: Uint8Array, name: string) => Promise<string> | string,
     ): () => void;
   };
-  jobs: {
+  jobs?: {
     /** One job on the card this app runs that kind on. */
     submit(kind: JobKind, input: JobInput): Promise<Job>;
     get(id: string): Promise<Job>;

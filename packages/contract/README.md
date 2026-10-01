@@ -37,7 +37,8 @@ Marketplace's entries.
 - **Bridge** (`src/bridge.ts`) — the realm bridge: what an app's `ui.js`
   receives from the shell's preload.
 - **View** (`src/view.ts`) — the view bridge: what a view and its host say
-  beyond MCP Apps, the `hearthscale/*` extensions and the display modes.
+  beyond MCP Apps, under OpenAI's `openai/*` names where those exist and
+  `hearthscale/*` for the rest, and the display modes.
 - **Schemas** (`src/schemas.ts`) — the JSON Schema checks of tool inputs and
   outputs, on Ajv: whether a schema compiles, which the package problems
   use, and what a value breaks in words, which the platform answers a call
@@ -67,9 +68,9 @@ the difference.
   The manifest names no sidebar; an app draws its own inside its panel.
 - `opens` makes a view the opener of file extensions. The view gets
   `FileInput` and reads, watches and writes the file through
-  `resources/read`, `resources/subscribe` and `hearthscale/resources/write`
+  `resources/read`, `resources/subscribe` and `openai/resources/write`
   with an ETag; it never sees the path, which only the app's MCP server
-  gets, as `_meta['hearthscale/resource'].path`.
+  gets, as `_meta['openai/resource'].path`.
 - `settings` is a JSON Schema object with a `default` per setting, and
   optional groups. The platform stores the values (`GET` and
   `PATCH /apps/:id/settings`, event `settings.changed`) and gives them to
@@ -78,7 +79,12 @@ the difference.
   `MentionResult` out); a picked item rides the message as a `MentionPart`.
 - A tool with `visibility: ["app"]` serves the app's views and the host's
   calls for them (settings buttons, quick actions, mentions, a surface's
-  `tool`); no agent sees it. A result's `meta` reaches the view only.
+  `tool`); no agent sees it. A result's `meta` reaches the view only. A
+  tool the host calls may carry an MCP name with a dot when the app has
+  `mcp` servers.
+- `store`, `events`, `models` and `jobs` in `uses` gate the backend's
+  namespaces and the view extensions alike: without the entry, neither
+  reaches them.
 - An MCP server's form request is an `elicitation` card: `facts.schema`
   is the form, and the answer's `content` its values.
 - `environment.network` covers the backend, the views and the web
@@ -89,27 +95,32 @@ the difference.
 
 ## Views
 
-A view speaks MCP Apps through `@modelcontextprotocol/ext-apps`. The host
-adds context chips (`ui/update-model-context`, each block a removable chip
-that rides the next message as a `ContextPart`), `ui/message` with
-`hearthscale/message` (`target`, `send`), `sampling`, `ui/download-file`,
+A view speaks MCP Apps through `@modelcontextprotocol/ext-apps`, and the
+wire names of OpenAI's MCP extensions wherever those name something, so a
+view written for ChatGPT runs unchanged: `openai/modelContext`,
+`openai/message`, `openai/title`, `openai/resource`,
+`openai/resources/write`, `openai/files/open` and `openai/deepLink`. The
+host adds context chips (`ui/update-model-context`, each block a removable
+chip that rides the next message as a `ContextPart`), `ui/message` with
+`openai/message` (`target`, `send`), `sampling`, `ui/download-file`,
 sandbox permissions and the CSP of `environment.network`, and the
 `hearthscale/ui/*` methods: modal, widget state, file picks and uploads.
-The `hearthscale/*` extensions (`VIEW_EXTENSIONS`) answer only views whose
-app names them in `uses`. A view is `inline` or a `tab`; a tab is the
-MCP Apps `fullscreen`, and the host offers no `pip`.
+`hearthscale/*` names only what OpenAI's extensions have no name for. The
+`hearthscale/*` extensions (`VIEW_EXTENSIONS`) and `openai/files/open`
+answer only views whose app names them in `uses`. A view is `inline` or a
+`tab`; a tab is the MCP Apps `fullscreen`, and the host offers no `pip`.
 
 ## Workspace
 
 A window reports its tiles with `PUT /workspace` (`WorkspaceReport`) each
 time they change; the platform frames each report as `workspace.changed`.
 The harness tells the agent, in one fenced block with the source
-`workspace` on the turn's newest message, which apps are open in which
-tile of the window that shows the conversation, which tab is in front in
-each, which tile has focus, and which tab is the conversation itself. The
-agent's `workspace_open` reaches that window as `workspace.open`.
+`workspace` in the turn block, which apps are open in which tile of the
+window that shows the conversation, which tab is in front in each, which
+tile has focus, and which tab is the conversation itself. The agent's
+`workspace_open` reaches that window alone as `workspace.open`.
 
-Rules:
+## Rules
 
 - The contract is **versioned** (`CONTRACT_VERSION`) and changes **loudly**:
   a peer on another major is told so, never left to fail as if it had never

@@ -911,6 +911,7 @@ function stashManifest(id: string, name: string): Record<string, unknown> {
     api: MANIFEST_API,
     description: 'An app that is removed.',
     environment: { kind: 'process' },
+    uses: ['store'],
     agent: { name, model: { kind: 'chat', tools: true } },
     tools: [STASH_TOOL],
     capabilities: { tools: ['stash'] },

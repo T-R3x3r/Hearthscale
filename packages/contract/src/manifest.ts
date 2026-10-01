@@ -23,6 +23,11 @@ export const APP_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 /** A tool name may keep an underscore: third-party MCP tool names use it. */
 const TOOL_NAME_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
 
+/** A tool the host calls for the app's own screens, which one of the
+ *  app's MCP servers may serve under an MCP name: a dot allowed, up to
+ *  128 characters. */
+const HOST_TOOL_PATTERN = /^[a-zA-Z0-9_.-]{1,128}$/;
+
 const AGENT_NAME_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 
 /** A host the core's relay may reach for an app, with an optional port. */
@@ -96,10 +101,11 @@ const AGENT_ROOTS = ['home', 'workspace', 'memory'] as const;
 
 export type AgentRoot = (typeof AGENT_ROOTS)[number];
 
-/** The namespaces `uses` may name: the backend's channel namespaces, and
- *  the view extensions `VIEW_EXTENSIONS` lists, which a view calls only
- *  when its app names them here. An agent's core tools need no namespace
- *  here. */
+/** The namespaces `uses` may name: the backend's channel namespaces, the
+ *  view extensions `VIEW_EXTENSIONS` lists, and `files.open`. A backend
+ *  and a view reach `store`, `events`, `models` and `jobs` alike, each
+ *  only when its app names it here. An agent's core tools need no
+ *  namespace here. */
 const USES = [
   'sessions',
   'sessions.create',
@@ -345,7 +351,7 @@ const viewSchema = z.strictObject({
  *  a view opens that view as a tab of the focused tile. */
 const quickActionSchema = z.strictObject({
   title: z.string().min(1),
-  tool: z.string().regex(TOOL_NAME_PATTERN),
+  tool: z.string().regex(HOST_TOOL_PATTERN),
   args: z.record(z.string(), z.unknown()).optional(),
 });
 
@@ -376,7 +382,7 @@ const surfaceSchema = z.discriminatedUnion('kind', [
      *  the `FileInput` of the file it opens; its result is the view's
      *  first tool result. Absent, the view receives the tool input
      *  alone. */
-    tool: z.string().regex(TOOL_NAME_PATTERN).optional(),
+    tool: z.string().regex(HOST_TOOL_PATTERN).optional(),
     /** The file extensions the view opens, in a tab, in place of the
      *  system's own app. */
     opens: z
@@ -445,7 +451,7 @@ const settingsItemSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('property'), property: z.string().min(1) }),
   z.strictObject({
     kind: z.literal('tool'),
-    tool: z.string().regex(TOOL_NAME_PATTERN),
+    tool: z.string().regex(HOST_TOOL_PATTERN),
     title: z.string().min(1),
   }),
 ]);
@@ -584,7 +590,7 @@ export const manifestSchema = z.strictObject({
   /** The tool that answers the composer's `@` list with the app's items:
    *  it takes `MentionSearch` and answers `MentionResult` as its
    *  structured result. */
-  mentions: z.strictObject({ tool: z.string().regex(TOOL_NAME_PATTERN) }).optional(),
+  mentions: z.strictObject({ tool: z.string().regex(HOST_TOOL_PATTERN) }).optional(),
   mcp: z.array(mcpServerSchema).min(1).optional(),
   permissions: z.array(z.enum(VIEW_PERMISSIONS)).min(1).optional(),
   /** Sample prompts the app's page shows. */

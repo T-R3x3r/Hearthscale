@@ -64,6 +64,7 @@ import { projectRoutes } from './projects.ts';
 import { memoryRoutes } from './memory.ts';
 import { skillRoutes } from './skills.ts';
 import { readerRoutes } from './readers.ts';
+import { workspaceRoutes, type Workspaces } from './workspace.ts';
 import type { ProjectStore } from '../projects/projects.ts';
 import type { Memory } from '../session/memory.ts';
 import type { Readers } from '../readers/readers.ts';
@@ -123,6 +124,7 @@ export interface ServerOptions {
   processes: Processes;
   market: Market;
   surface: Surface;
+  workspaces: Workspaces;
   /** The MCP Apps SDK's browser build, for the view documents. */
   sdkPath: string;
   /** `<data>/skills`, the person's own skills. */
@@ -292,7 +294,9 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     const token = bearerOf(c)!;
     const live = () => attachments.resolve(token) !== null;
     const visible = (event: PlatformEvent): boolean => {
-      if (event.type === 'surface.command') return realmApp === null && event.to === attachment.id;
+      if (event.type === 'surface.command' || event.type === 'workspace.open') {
+        return realmApp === null && event.to === attachment.id;
+      }
       if (realmApp === null) return true;
       switch (event.type) {
         case 'entry':
@@ -468,6 +472,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     capabilityRoutes({ capabilities: options.capabilities, dispatcher: options.dispatcher }),
   );
   app.route('/market', marketRoutes(options.market));
+  app.route('/workspace', workspaceRoutes(options.workspaces));
   app.route(
     '/models',
     modelRoutes({

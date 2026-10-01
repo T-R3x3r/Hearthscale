@@ -56,10 +56,24 @@ const CRASH_WINDOW_MS = 5 * 60_000;
 const CRASH_LIMIT = 3;
 
 /** The files whose change is an update, against the ones whose change
- *  only moves the revision. */
+ *  only moves the revision. The code a manifest names beside them, its
+ *  packaged view surfaces and bundled MCP servers, counts as code too. */
 const CODE_FILES = ['app.json', 'backend.js', 'ui.js', 'ui.css'];
 const CODE_FOLDERS = ['views', 'assets'];
 const TEXT_FOLDERS = ['prompt', 'skills'];
+
+/** The top-level files and folders of the code a manifest names: the
+ *  documents of its packaged view surfaces and the entries of its bundled
+ *  MCP servers. */
+function namedCode(manifest: Manifest | undefined): string[] {
+  const entries = [
+    ...(manifest?.surfaces ?? []).flatMap((s) =>
+      s.kind === 'view' && !s.entry.startsWith('ui://') ? [s.entry] : [],
+    ),
+    ...(manifest?.mcp ?? []).flatMap((server) => ('entry' in server ? [server.entry] : [])),
+  ];
+  return [...new Set(entries.map((entry) => entry.split('/')[0]!))].sort();
+}
 
 interface Held {
   dir: string;
@@ -548,7 +562,7 @@ export class AppCatalogue {
       const problems = packageProblems(manifest, await folderFiles(dir));
       if (problems.length > 0) throw new Error(problems.join('; '));
       const persisted = this.state[id];
-      const signature = await folderSignatures(dir);
+      const signature = await folderSignatures(dir, namedCode(manifest));
       const held: Held = {
         dir,
         manifest,
@@ -654,11 +668,12 @@ export class AppCatalogue {
     pending: Map<string, NodeJS.Timeout>,
     live: () => boolean,
   ): Promise<void> {
-    const before = await folderSignatures(dir);
+    const named = namedCode(this.held.get(id)?.manifest);
+    const before = await folderSignatures(dir, named);
     setTimeout(() => {
       void (async () => {
         if (!live()) return;
-        const now = await folderSignatures(dir);
+        const now = await folderSignatures(dir, named);
         if (!live()) return;
         if (before?.code !== now?.code || before?.text !== now?.text) {
           clearTimeout(pending.get(id));
@@ -767,10 +782,13 @@ export async function folderFiles(dir: string): Promise<PackageFiles> {
   };
 }
 
-/** Two signatures of a folder, over its code files and over its text
- *  files, each the sizes and mtimes of what it holds; null when the
- *  folder is gone. */
-async function folderSignatures(dir: string): Promise<{ code: string; text: string } | null> {
+/** Two signatures of a folder, over its code files with the files and
+ *  folders `named` beside them, and over its text files, each the sizes
+ *  and mtimes of what it holds; null when the folder is gone. */
+async function folderSignatures(
+  dir: string,
+  named: string[],
+): Promise<{ code: string; text: string } | null> {
   const code = createHash('sha256');
   const text = createHash('sha256');
   const add = async (hash: ReturnType<typeof createHash>, at: string): Promise<void> => {
@@ -800,6 +818,11 @@ async function folderSignatures(dir: string): Promise<{ code: string; text: stri
     if (info) code.update(`${name}:${info.size}:${info.mtimeMs}\n`);
   }
   for (const folder of CODE_FOLDERS) await add(code, join(dir, folder));
+  for (const name of named) {
+    const info = await stat(join(dir, name)).catch(() => null);
+    if (info?.isDirectory()) await add(code, join(dir, name));
+    else if (info) code.update(`${name}:${info.size}:${info.mtimeMs}\n`);
+  }
   for (const folder of TEXT_FOLDERS) await add(text, join(dir, folder));
   return { code: code.digest('hex'), text: text.digest('hex') };
 }
