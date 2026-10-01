@@ -46,6 +46,77 @@ there is one, comes before the rest.
 
 ## Not built
 
+### Apps and the frame
+
+- **The tiling workspace.** A rail of app icons and a workspace of one to
+  four tiles, each a lane with its tabs above a panel, with Split, Maximize
+  and Restore, tabs and tiles that drag, invisible dividers, a launcher
+  behind each plus and a layout that survives a restart; Settings, Help and
+  docs, the Marketplace and Account open as tabs in a tile. The client has
+  a sidebar with the session list, one inner window and a right panel.
+- **The surface runtime.** One layer that places every app surface over its
+  tile by rectangle and never gives a guest another parent element, so no
+  guest reloads; live, warm and discarded states with saved widget state;
+  the `hearthscale/*` bridge extensions, each gated by `uses`; and a `web`
+  surface for the sites an app declares. Realm pages, `RealmClient`,
+  `RealmSlot` and the panel guests then go.
+- **Apps that ship their own UI.** Ash's sessions and projects sidebar and
+  its toggle as a view in the Ash repository, and Browser, Files, Diff,
+  Terminal and Schedules as apps whose views live in their own
+  repositories. The client's session sidebar, `Panel`, `CORE_PANELS` and
+  the `corePanels` wiring then go.
+- **One package type.** A package's kind derived from what it contains (an
+  app, a headless app, a connector or a theme); `app.json` with surfaces,
+  settings, mentions, `mcp` entries, view permissions, network for views
+  and examples; and one submission flow that derives the kind and scans
+  view code. `connector.json`, `isPlugin`, the "Plugins" settings group and
+  the `plugin` market kind then go.
+- **Workspace awareness.** The client reports which apps are open in which
+  tile and which one has focus, the agent's model view gets a short block
+  with it, and a `workspace_open` tool lets an agent open an app in a tile.
+- **The MCP Apps host for views.** `ui/update-model-context` with each
+  block a removable chip above the composer, `ui/message` that sends to a
+  new or the open conversation, sampling, `ui/download-file`, the camera,
+  microphone, geolocation and clipboard permissions, modals, widget state,
+  `selectFiles` and `uploadFile`. A view's message only drafts text in the
+  composer, and nothing takes a view's model context.
+- **Network for views.** A view reaches the hosts its app declares, through
+  a CSP header and a request filter on the view's partition, each host a
+  consent fact on the enable card, with one offline switch over all of
+  them; every view has `connect-src 'none'`.
+- **MCP apps.** An app's `mcp` entries, remote or bundled, whose tools carry
+  `_meta.ui` and whose `ui://` resources show as views, with tool
+  visibility, resource read, subscribe and write with ETag, form
+  elicitation and the file resource path rule. Connectors use MCP tools
+  only.
+- **App settings, mentions, file opens and deep links.** Settings from an
+  app's JSON Schema, kept by the platform and drawn by the host; an app's
+  items in the composer's `@` list; the file types an app opens; deep links
+  with a path; quick actions on an app's rail icon. Deep links carry only
+  `prompt` and `install`.
+- **Importing an OpenAI plugin.** `hearthscale import <dir>`, run once by a
+  person, writes an `app.json` from an OpenAI plugin's
+  `.codex-plugin/plugin.json`, `.mcp.json` and `skills/`, beside a page
+  that maps each OpenAI key to ours. The check is that OpenAI's sample
+  plugin Bits & Bolts runs with its views after the import.
+- **The browser, version 2.** Each page a tab in the tile's lane with the
+  preview card; find, print, zoom, the device toolbar and screenshots;
+  history, downloads, passwords and autofill kept in the OS keychain, and
+  browser settings; a switch for agent control and annotations for the
+  agent; and Chrome extensions, in a scope not chosen yet, as Electron
+  supports only part of their API.
+- **One corner radius and the token contract.** One radius token with role
+  tokens a theme may set apart, tokens for the frame and for motion, one
+  control-height and one spacing scale, and no radius, colour, alpha, blur,
+  size or duration hardcoded in a component, checked in light and dark.
+  `theme.css` holds a dozen radius tokens with eight pixel values from 3 to
+  16 px.
+- **The app UI kit.** `@hearthscale/app-ui`, published beside
+  `@hearthscale/app`: the tokens, the `hs-*` classes a view may use, React
+  components built from `packages/ui`, the rules for rail icons, and the
+  whole Remix Icon set as the `remixicon` font with its `ri-*` classes and
+  an `Icon` component.
+
 ### Next platform layers, in this order
 
 - **Remote surfaces.** The iroh listener and pairing with the confirm as a
@@ -64,6 +135,59 @@ there is one, comes before the rest.
 - **The system-input helper**, after Windows signing.
 - **Paid apps, and plugins bundled with them.** Allowed as listing facts;
   the entitlement work is not written.
+
+### Desktop capabilities for apps, never on the TypeScript daemon
+
+- **Triggers and events.** An app names the events that start its backend:
+  a global hotkey with press, hold and release, a tray item, a call on a
+  local inbound API from a webhook, a browser extension or a script, or a
+  computer event such as a focus change, a folder change, a program start
+  or the microphone coming into use. The platform starts the backend and
+  settles two apps that want the same trigger.
+- **Capture.** The platform opens the microphone, the system sound, the
+  screen, one window or a region for an app and streams it in chunks with
+  sound levels and voice activity, also in the background, so a
+  meeting-notes app records a call while the person works in other
+  windows; an app's backend never touches a device itself. No app can
+  capture sound or the screen.
+- **Desktop context.** Read-only facts about other programs, given to an
+  app with the person's consent: the program and window in front, the
+  selected text, the focused field with its text and caret, the clipboard
+  and the pointer, each change as an event.
+- **Desktop actions.** Typing, pasting and key presses into the focused
+  field of another program for an app, and later clicks and drags, through
+  a helper for each operating system, so dictation writes at the cursor and
+  a rewrite replaces the selected text in place.
+- **Surfaces outside the main window.** Overlay windows that float over
+  other programs without taking the focus, placed at the cursor, the caret,
+  a screen edge or the tray; tray and menu-bar popovers; and remote
+  surfaces on a phone or in a chat channel that show cards, questions and
+  results and take the answers. An app draws only inside the Hearthscale
+  window.
+- **Real-time and priority models.** Streaming transcription, audio in and
+  partial text out, and streaming speech in the Server; priority classes so
+  interactive work goes before batch jobs; an app's request to keep a model
+  loaded; speech runtimes on the graphics card; long audio cut up by the
+  Server; voice activity and speaker separation. A transcription is one job
+  over at most 25 MiB of audio, answered when it ends, and whisper.cpp and
+  sherpa-onnx ship CPU builds only.
+- **Handoff to agents.** One way for an app or an outside event to start a
+  turn in any app's agent with material and its source (selected text, a
+  screenshot, a transcript, files; what comes from the screen marked
+  untrusted) and to name where the answer goes: the caret, the selection,
+  an overlay, the clipboard, a notification, a file or a remote surface.
+  `ctx.sessions.create` starts a conversation with text only.
+- **The trust layer for sensors and actions.** A consent line for each
+  sensor and action, such as "Hear your microphone" or "Type into other
+  apps"; an indicator an app cannot hide while it captures or acts; a log
+  of use the person can read; one switch that stops all capture and
+  actions; and each capability's availability per computer, with the
+  reason. It ships with capture and desktop actions, never after them.
+- **A shared index.** One store of text for every app, with vectors,
+  keyword search and rerank, file watching and re-indexing, and results
+  that carry their source and page, so files, meetings, notes and memory
+  are searched in one place. The Server computes embeddings, and nothing
+  stores or searches them for apps.
 
 ### Inference Server
 
@@ -115,10 +239,23 @@ there is one, comes before the rest.
 
 ### Platform and apps
 
-- **`hearthp` in Rust.** The platform daemon and the CLI rewritten in Rust,
-  as the inference Server is: programs then run in V8 isolates in a host
-  process of their own, and the Windows sandbox calls the system without a
-  helper executable. The desktop client and `packages/contract` stay TypeScript.
+- **`hearthp` in Rust.** The platform daemon and the CLI rewritten in Rust
+  in a Cargo workspace `apps/platform`, ported module by module against the
+  integration suite and switched over in one cutover that deletes
+  `apps/hearthp`: the agent harness as a crate that sees the platform only
+  through port traits, the contract generated from the Rust types, the
+  Windows sandbox calling the system without a helper executable, and app
+  backends, bundled MCP servers and `exec` programs in a JavaScript host
+  whose engine is chosen by measured memory and start time. The desktop
+  client stays TypeScript.
+- **A posix sandbox in the Rust platform.** The Rust platform's fence needs
+  a macOS and Linux sandbox of its own beside the Windows one in `srt-win`;
+  the TypeScript daemon's fence fails every run on Linux and cannot write a
+  workspace on macOS.
+- **Peers for apps.** Rooms joined by an iroh ticket that carry only
+  messages an app defines, as `hearthscale/peers` in views and `ctx.peers`
+  in backends, in the Rust platform; the platform's iroh code dials and
+  does not accept.
 - **A file-system driver for the Windows fence.** The Windows fence grants
   folders to one sandbox account by writing a permission onto every file in
   them, so each folder is walked once, commands get no home folder, and a

@@ -129,6 +129,70 @@ Respect these. Do not re-open them; do not invent the rest.
    user a month or 200 USD per user a year. Cloud models and every other paid
    service are undecided, and nothing invents a price for them.
 
+Items 7 to 14 decide the rework: apps in tiles, on a Rust platform. The code
+does not follow them yet, and `docs/BACKLOG.md` lists the work. Build toward
+them, and do not extend what they replace.
+
+7. **One package type: the app.** Every package is an app. An app may hold
+   surfaces, tools, an agent, skills and MCP servers; one with no surface is
+   a headless app with no rail icon. "Plugin" is not a word of the product,
+   the docs, the CLI or the code. A connector, a package that holds nothing
+   but MCP servers, keeps its name and stays a separate listing kind. A
+   package's kind comes from what it contains; themes keep their own files.
+8. **Apps own their UI**, as ChatGPT apps do. Hearthscale gives an app a
+   frame, a bridge (MCP Apps, with `hearthscale/*` extensions each gated by
+   `uses`) and a UI kit, and the app fills its panel with its own views, or
+   with web pages at origins it declares. There is no privileged app page.
+   This repository holds no UI of a particular app: Ash's sessions and
+   projects sidebar and its toggle are authored in the Ash repository, and
+   Browser, Files, Diff, Terminal and Schedules ship their UI in their own
+   packages. The UI kit is part of the app SDK, not of the core, and gives
+   every app the whole Remix Icon set by remixicon.com names; the shell
+   keeps the two role tables of item 2 for its own icons.
+9. **The frame: a rail and one to four tiles.** A narrow rail of app icons
+   sits at the window's left edge, and the workspace beside it holds one to
+   four tiles, never a fifth. Each tile is a lane above a panel. The lane
+   holds only controls of the tile itself: its tabs, or a breadcrumb for a
+   lone tab, the plus, Maximize, Split and the tile menu. A control that
+   acts on what an app shows belongs to the app, inside its panel. The
+   shell sets no rule about an app's sidebar: it has no sidebar button,
+   toggle slot, shortcut or manifest field. Settings, Help and docs, the
+   Marketplace and Account open as tabs in a tile.
+10. **A view's network and context are declared and visible.** A view
+    reaches the network only at hosts its app's manifest declares, each a
+    consent fact on the enable card, and with none it is offline. What a
+    view adds to a model's context shows as a removable chip above the
+    composer, for on-device and remote models alike; a view adds no context
+    the person cannot see.
+11. **Approval cards are the shell's.** The shell draws every approval
+    card, above every app frame; no app draws or covers one. A tool has no
+    `destructive` flag: what needs a yes follows item 5.
+12. **The platform moves to Rust.** `hearthp` is rewritten in Rust in a new
+    Cargo workspace, `apps/platform`, and replaces the TypeScript daemon in
+    one cutover, with no shims. The agent harness is a standalone crate
+    that sees the platform only through port traits, and it stays the one
+    path of every tool call, the consent check included. The Rust types are
+    the source of the contract: `packages/contract` holds the TypeScript
+    types and JSON Schema generated from them, beside hand-written client
+    helpers. The desktop client stays Electron and TypeScript. Until the
+    cutover, the TypeScript daemon gains no capability beyond the app-model
+    work of the rework: the manifest and package kinds, the workspace,
+    views, MCP apps, app settings, mentions, file opens, deep links and
+    import. Every other new platform capability is built in Rust only.
+13. **The current look stays, and themes act through tokens.** The rework
+    moves parts into the new frame and does not restyle them: two classes
+    merge only where they already look the same, and every search, filter
+    and address field uses the `SettingsSearch` recipe. Every rounded box
+    takes one corner radius from one token, which a theme may split by
+    role; circles and pills are shapes, and the switch keeps its own
+    design. Themes and colourways act only through tokens and the public
+    `hs-*` classes, so no component hardcodes a radius, colour, alpha,
+    blur, size or duration.
+14. **No subtexts in new UI.** New UI has no subtexts, eyebrow texts or
+    explanatory sentences under an action, a heading or a menu row: a label
+    names the action, and a reason, where one is needed, goes in a tooltip.
+    The ones that exist stay until a person decides on each.
+
 **Everything else is open and must not be assumed.** If a task needs a choice
 in an open area, surface it for a human decision instead of guessing.
 
