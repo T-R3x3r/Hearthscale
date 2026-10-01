@@ -91,7 +91,8 @@ src/
                block and whose window `workspace_open` reaches; an app's
                settings, the calls the shell makes of an app's own tools
                (quick actions, settings buttons, the `@` search of
-               `/mentions`), and `/opens`: a file opened in the view
+               `/mentions`, which the accepted fact `mentions:<tool>` lets
+               run at every level), and `/opens`: a file opened in the view
                surface that opens its extension, and a `hearthscale://open`
                link checked
   commands/    the CLI commands
