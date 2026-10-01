@@ -7,7 +7,7 @@ An app keeps its data in places Hearthscale gives it. Each has one purpose; choo
 
 | Data                                | Where                                        | Needs                              |
 | ----------------------------------- | -------------------------------------------- | ---------------------------------- |
-| Small app-wide values               | `ctx.store`                                  |                                    |
+| Small app-wide values               | `ctx.store`                                  | `store`                            |
 | Passwords, keys and tokens          | `ctx.secrets`                                | `secrets`                          |
 | Sign-ins to the person's accounts   | `ctx.oauth`                                  | `oauth`                            |
 | Pictures, documents and other blobs | `ctx.assets`                                 | `roots` to import or export a file |
@@ -17,7 +17,11 @@ An app keeps its data in places Hearthscale gives it. Each has one purpose; choo
 
 ## Store app state
 
-`ctx.store` holds JSON values for the app:
+With `store` in `uses`, `ctx.store` holds JSON values for the app:
+
+```json title="app.json"
+"uses": ["store"]
+```
 
 ```javascript
 await ctx.store.set('preferredFormat', 'markdown');
@@ -47,7 +51,7 @@ With `roots`, `ctx.fs.read`, `list`, `write` and `edit` work on paths inside a m
 
 ## Talk to the page
 
-For anything the backend computes for its page, export `invoke` handlers and call them from the page with `client.invoke(method, params)`; push changes with `ctx.events.emit`. See [Build a page](/docs/developers/apps/ui#talk-to-the-backend).
+For anything the backend computes for its page, export `invoke` handlers and call them from the page with `client.invoke(method, params)`; with `events` in `uses`, push changes with `ctx.events.emit`. See [Build a page](/docs/developers/apps/ui#talk-to-the-backend).
 
 ## Start promptly
 

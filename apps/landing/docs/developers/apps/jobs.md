@@ -7,11 +7,18 @@ A job is one piece of model work that takes a while: a picture, a piece of music
 
 ## Submit one
 
+Name `jobs` in `uses`, which gives the backend `ctx.jobs`, and declare the kind under `models`, so the person sees it on the enable card and can choose its model:
+
+```json title="app.json"
+"uses": ["jobs"],
+"models": { "image": { "required": false } }
+```
+
 ```javascript
 const job = await ctx.jobs.submit('image', { prompt: 'A lighthouse at dusk', size: '1024x1024' });
 ```
 
-Declare the kind under `models`, so the person sees it on the enable card and can choose its model. The job runs on the model the app runs that kind on; see [which model runs](/docs/developers/apps/models#effective). The answer is the job as submitted: its `id`, `kind`, `status` and `submittedAt`.
+The job runs on the model the app runs that kind on; see [which model runs](/docs/developers/apps/models#effective). The answer is the job as submitted: its `id`, `kind`, `status` and `submittedAt`.
 
 ## Follow it
 

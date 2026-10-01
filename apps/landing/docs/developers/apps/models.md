@@ -19,6 +19,12 @@ An app never names a model the person must have. An agent's `model` block states
 
 The kinds are `chat`, for the completions the backend asks for, and `embedding`, `image`, `music`, `speech` and `transcription`, for jobs. `required: true` says the app does not work without a model of that kind: its enable card and its Marketplace listing say it needs one.
 
+The backend runs completions through `ctx.models` and jobs through `ctx.jobs`, and each is there only when `uses` names it, so name the ones you call:
+
+```json title="app.json"
+"uses": ["models", "jobs"]
+```
+
 Each declared kind, and the kind of the app's agent, gets a model picker in the window's header while the app is on screen, and a row on the app's settings page. The settings page chooses the model each kind runs on for the app. In the header, the picker of the agent's kind chooses the model of the conversation on screen, and every other picker chooses the app's model for its kind.
 
 ## Which model runs {#effective}
@@ -93,7 +99,7 @@ A job can end before `submit` answers, so the listener alone may never hear its 
 
 A job's `result` lists the assets it made; `ctx.jobs.get(id)` reads it later and `ctx.jobs.cancel(id)` stops it. See [Jobs](/docs/developers/apps/jobs).
 
-An agent makes pictures, music, speech and transcriptions itself with the core `generate` tool, on the person's models; the app needs no `models` entry for that.
+An agent makes pictures, music, speech and transcriptions itself with the core `generate` tool, on the person's models; the app needs neither a `models` block nor an entry in `uses` for that.
 
 ## Models for a conversation
 
@@ -111,7 +117,7 @@ An agent makes pictures, music, speech and transcriptions itself with the core `
 | `agent`        | Whether the app has an agent, and so holds conversations.                                                                             |
 | `capabilities` | The names of the tools it offers other apps.                                                                                          |
 
-`ctx.apps.on('changed', fn)` calls `fn` each time the set of enabled apps changes, as when an app is enabled, disabled or removed. Read the list again there. A backend that is not running hears nothing, so read the list when it starts as well.
+`ctx.apps.on('changed', fn)` calls `fn` each time the set of enabled apps changes, as when an app is enabled, disabled or removed. Read the list again there. A backend that is not running hears nothing, so read the list when it starts as well. This example keeps the ids in `ctx.store`, which needs `store` in `uses`:
 
 ```javascript
 const refresh = async () => {

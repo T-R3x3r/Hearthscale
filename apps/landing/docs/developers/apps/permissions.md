@@ -9,20 +9,24 @@ Hearthscale separates what an app declares from what a person grants it. The man
 
 List a namespace in `uses` before you call its part of `ctx`; a namespace you do not list is absent from `ctx`.
 
-| Namespace         | Gives the backend                                                                                                                             |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `roots`           | `ctx.roots` and `ctx.fs`: the granted folders, a way to ask for one, and files inside them.                                                   |
-| `exec`            | `ctx.exec`: run a program in the sandbox, inside a mount.                                                                                     |
-| `secrets`         | `ctx.secrets`, stored in the system keychain.                                                                                                 |
-| `oauth`           | `ctx.oauth`: sign the person in to an online service of your app's own; see [Sign in to a service](/docs/developers/apps/sign-in).            |
-| `notifications`   | `ctx.notify`.                                                                                                                                 |
-| `sessions`        | `ctx.sessions`: the app's own conversations and the ones it started elsewhere.                                                                |
-| `sessions.create` | Conversations in other apps with an agent, under a grant the person can narrow per app; `ctx.projects` and `ctx.models.for(app)` for it.      |
-| `catalogue`       | `ctx.capabilities`: search and call what other apps offer. An agent's `tool_search` and `tool_call` need no entry.                            |
-| `readers`         | `ctx.readers`: read file formats for every app's `read` tool.                                                                                 |
-| `surface`         | `ctx.surface`: drive a browser tab in the conversation's window from a tool body; see [Surface commands](/docs/developers/reference/surface). |
+| Namespace         | Gives the backend                                                                                                                                            |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `roots`           | `ctx.roots` and `ctx.fs`: the granted folders, a way to ask for one, and files inside them.                                                                  |
+| `exec`            | `ctx.exec`: run a program in the sandbox, inside a mount.                                                                                                    |
+| `secrets`         | `ctx.secrets`, stored in the system keychain.                                                                                                                |
+| `oauth`           | `ctx.oauth`: sign the person in to an online service of your app's own; see [Sign in to a service](/docs/developers/apps/sign-in).                           |
+| `notifications`   | `ctx.notify`.                                                                                                                                                |
+| `sessions`        | `ctx.sessions`: the app's own conversations and the ones it started elsewhere.                                                                               |
+| `sessions.create` | Conversations in other apps with an agent, under a grant the person can narrow per app; `ctx.projects` for it, and with `models` also `ctx.models.for(app)`. |
+| `catalogue`       | `ctx.capabilities`: search and call what other apps offer. An agent's `tool_search` and `tool_call` need no entry.                                           |
+| `readers`         | `ctx.readers`: read file formats for every app's `read` tool.                                                                                                |
+| `surface`         | `ctx.surface`: drive a browser tab in the conversation's window from a tool body; see [Surface commands](/docs/developers/reference/surface).                |
+| `store`           | `ctx.store`: the app's JSON values, which its page shares; see [State and lifecycle](/docs/developers/apps/storage).                                         |
+| `events`          | `ctx.events`: send events to the app's page, or into a conversation.                                                                                         |
+| `models`          | `ctx.models`: completions on the app's chat model, and which model runs each kind; see [Run models](/docs/developers/apps/models).                           |
+| `jobs`            | `ctx.jobs`: picture, music, speech, transcription and embedding jobs; see [Jobs](/docs/developers/apps/jobs).                                                |
 
-`ctx.assets`, `ctx.store`, `ctx.events`, `ctx.models`, `ctx.jobs`, `ctx.apps` and `ctx.ask` need no entry, except `ctx.assets.import`, which reads a mount and needs `roots`. `ctx.net` follows the environment's `network`.
+`ctx.assets`, `ctx.apps` and `ctx.ask` need no entry, except `ctx.assets.import`, which reads a mount and needs `roots`. `ctx.net` follows the environment's `network`.
 
 ## Declare hosts
 
