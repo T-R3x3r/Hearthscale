@@ -218,7 +218,7 @@ apps/
   inference/   The Rust inference Server — its own Cargo workspace.
     hearthd/     The daemon: engines, models, plans, iroh, the contract.
     shell/       The Tauri shell (tray, dashboard); shell/ui is the pnpm member.
-  platform/    The Rust platform daemon, `hearthp`, and its crates � its own
+  platform/    The Rust platform daemon, `hearthp`, and its crates — its own
                Cargo workspace. The integration tests run it when
                `HEARTHSCALE_HEARTHP` names its build; `scripts/` turn the
                contract crate's types into JSON Schema and TypeScript.
