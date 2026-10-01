@@ -6,7 +6,7 @@
  * workspace's top edge is the window's title row: its empty part drags the
  * window, and the top-right one leaves the system's caption buttons free.
  */
-import { useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import type { MouseEvent, PointerEvent, ReactNode } from 'react';
 import { DotsGlyph, MaximizeGlyph, PlusGlyph, RestoreGlyph, SplitGlyph } from '../shell-icons.js';
 import { useFloatingTips } from '../ShellMenu.js';
 import { TabStrip } from '../tabs/TabStrip.js';
@@ -60,7 +60,10 @@ export interface LaneProps {
   dragged: string | null;
   onPress: (tab: string, e: PointerEvent<HTMLElement>) => void;
   onClose: (tab: string) => void;
-  onRename: (tab: string, title: string) => void;
+  /** The tab whose title the lane edits in place, or null. */
+  renaming: string | null;
+  onRenameStart: (tab: string) => void;
+  onRename: (tab: string, title: string | null) => void;
   onHover: (tab: string | null, left: number) => void;
   onPlus: () => void;
   onFill: () => void;
@@ -70,7 +73,6 @@ export interface LaneProps {
 
 export function Lane(props: LaneProps) {
   const { tabs, active, shortcut } = props;
-  const [renaming, setRenaming] = useState(false);
   const plus = (
     <LaneButton control="plus" shortcut={shortcut} onPress={props.onPlus}>
       <PlusGlyph size={15} />
@@ -89,18 +91,15 @@ export function Lane(props: LaneProps) {
             className="hs-lane-crumb"
             data-tab={only.id}
             onPointerDown={(e) => props.onPress(only.id, e)}
-            onDoubleClick={() => setRenaming(true)}
+            onDoubleClick={() => props.onRenameStart(only.id)}
           >
             <span className="hs-toolbar-mark">{only.tab.mark(18)}</span>
             <span className="hs-toolbar-label hs-lane-crumb-app">{only.tab.app}</span>
             <span className="hs-breadcrumb-separator">/</span>
-            {renaming ? (
+            {props.renaming === only.id ? (
               <TitleField
                 initial={only.tab.title}
-                onDone={(title) => {
-                  setRenaming(false);
-                  if (title !== null && title !== only.tab.title) props.onRename(only.id, title);
-                }}
+                onDone={(title) => props.onRename(only.id, title === only.tab.title ? null : title)}
               />
             ) : (
               <span className="hs-session-title hs-lane-crumb-title">{only.tab.title}</span>
@@ -117,6 +116,8 @@ export function Lane(props: LaneProps) {
           dragged={props.dragged}
           onPress={props.onPress}
           onClose={props.onClose}
+          renaming={props.renaming}
+          onRenameStart={props.onRenameStart}
           onRename={props.onRename}
           onHover={props.onHover}
         />

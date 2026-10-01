@@ -29,7 +29,7 @@ export function Tile({
   };
   return (
     <div
-      className="hs-tile"
+      className="hs-workspace-tile"
       data-tile={id}
       data-enter={entering ? 'true' : undefined}
       style={style}

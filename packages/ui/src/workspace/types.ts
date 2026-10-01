@@ -112,10 +112,14 @@ export interface WorkspaceProps {
   maximized: boolean;
   /** The keys bound to a lane control, shown in its tip. */
   shortcut: (control: LaneControl) => string | undefined;
+  /** The tab whose title its lane edits in place, or null. */
+  renaming: string | null;
   onActivate: (tile: string, tab: string) => void;
   onClose: (tile: string, tab: string) => void;
-  /** A title was renamed in place, by a double press on it. */
-  onRename: (tile: string, tab: string, title: string) => void;
+  /** A double press on a tab's title asks to edit it in place. */
+  onRenameStart: (tile: string, tab: string) => void;
+  /** The edit in place ended: the new title, or null to keep the old one. */
+  onRename: (tile: string, tab: string, title: string | null) => void;
   onPlus: (tile: string) => void;
   /** The lane's Split was pressed: toward the right where the tile can be
    *  halved across, otherwise down. */

@@ -71,6 +71,8 @@ export function TabStrip({
   dragged,
   onPress,
   onClose,
+  renaming,
+  onRenameStart,
   onRename,
   onHover,
 }: {
@@ -82,14 +84,16 @@ export function TabStrip({
   dragged: string | null;
   onPress: (tab: string, e: PointerEvent<HTMLElement>) => void;
   onClose: (tab: string) => void;
-  onRename: (tab: string, title: string) => void;
+  /** The tab whose title the strip edits in place, or null. */
+  renaming: string | null;
+  onRenameStart: (tab: string) => void;
+  onRename: (tab: string, title: string | null) => void;
   /** The hovered tab and where its left edge settles, or null when the
    *  pointer left the strip. */
   onHover: (tab: string | null, left: number) => void;
 }) {
   const strip = useRef<HTMLDivElement | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
-  const [renaming, setRenaming] = useState<string | null>(null);
   const [fade, setFade] = useState<'none' | 'l' | 'r' | 'lr'>('none');
 
   const syncFade = () => {
@@ -149,17 +153,14 @@ export function TabStrip({
           onPointerEnter={() => {
             if (dragged === null) hover(id);
           }}
-          onDoubleClick={() => setRenaming(id)}
+          onDoubleClick={() => onRenameStart(id)}
         >
           <span className="hs-lane-tab-mark">{tab.mark(13)}</span>
           {tab.driven && <DrivenDot />}
           {renaming === id ? (
             <TitleField
               initial={tab.title}
-              onDone={(title) => {
-                setRenaming(null);
-                if (title !== null && title !== tab.title) onRename(id, title);
-              }}
+              onDone={(title) => onRename(id, title === tab.title ? null : title)}
             />
           ) : (
             <span className="hs-tab-label">{tab.title}</span>

@@ -1,11 +1,11 @@
 /* A tile: its lane on the frame's glass, its panel below. */
-.hs-tile {
+.hs-workspace-tile {
   position: absolute;
   display: flex;
   flex-direction: column;
 }
 
-.hs-tile[data-enter='true'] {
+.hs-workspace-tile[data-enter='true'] {
   animation: hsTileIn var(--dur-slow) var(--ease);
 }
 
@@ -16,7 +16,7 @@
 }
 
 /* The inner window's panel, sized by its tile. */
-.hs-tile > .hs-tile-panel {
+.hs-workspace-tile > .hs-tile-panel {
   flex: 1 1 0;
   min-height: 0;
   height: auto;

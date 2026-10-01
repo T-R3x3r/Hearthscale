@@ -182,7 +182,7 @@ export function Workspace(props: WorkspaceProps) {
       if (py < r.y + lane) {
         if (alone) return null;
         const marks = root.current!.querySelectorAll<HTMLElement>(
-          `.hs-tile[data-tile="${CSS.escape(id)}"] .hs-lane [data-tab]`,
+          `.hs-workspace-tile[data-tile="${CSS.escape(id)}"] .hs-lane [data-tab]`,
         );
         let index = 0;
         for (const el of marks) {
@@ -314,6 +314,8 @@ export function Workspace(props: WorkspaceProps) {
                 dragged: drag?.tab ?? null,
                 onPress: (tab, e) => pressTab(id, tab, e),
                 onClose: (tab) => props.onClose(id, tab),
+                renaming: props.renaming,
+                onRenameStart: (tab) => props.onRenameStart(id, tab),
                 onRename: (tab, title) => props.onRename(id, tab, title),
                 onHover: (tab, left) => setHover(tab ? { tile: id, tab, left } : null),
                 onPlus: () => props.onPlus(id),
