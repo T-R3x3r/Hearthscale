@@ -11,16 +11,20 @@ use std::collections::HashSet;
 use std::fs;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
+use api::events::EventBus;
+use api::{Platform, router};
 use authority::grants::GrantStore;
 use authority::levels::LevelStore;
 use authority::log::AuthorityLog;
 use authority::secrets::{check_keychain, platform_secrets};
 use authority::tokens::Attachments;
+use axum::Router;
 use contract::PLATFORM_API;
 use contract::authority::{AuthorityAct, DetachReason, TokenKind};
+use contract::events::{FenceTry, NodeTry, PlatformEvent, SandboxReport, SandboxTries};
 use contract::principal::PrincipalRef;
 use contract::surface::DiscoveryFile;
 use ports::{Log, LogLevel};
@@ -28,16 +32,14 @@ use store::assets::AssetStore;
 use store::ids::random_hex;
 use store::lock::DataRootLock;
 use store::sessions::SessionStore;
-use tokio::sync::{broadcast, mpsc, watch};
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 use crate::discovery::{describe_holder, remove_discovery, write_discovery};
-use crate::events::{Frame, STREAM_QUEUE_MAX};
 use crate::format::ensure_format;
 use crate::log::LocalLog;
 use crate::paths::deny_read_roots;
-use crate::server::{Platform, router};
 
 /// How long the listener may take to drop its connections before the next
 /// step runs.
@@ -114,13 +116,11 @@ async fn boot(
     let instance_id = Uuid::new_v4().to_string();
     let secrets = platform_secrets(data_root);
     check_keychain(&secrets).map_err(BootError::Failed)?;
-    let (bus, _) = broadcast::channel::<Frame>(STREAM_QUEUE_MAX);
-    let emit = bus.clone();
+    let events = EventBus::new();
+    let announce = events.clone();
     let authority = Arc::new(AuthorityLog::open(
         &data_root.join("authority.jsonl"),
-        move |seq| {
-            let _ = emit.send(Frame::AuthorityAppended { seq });
-        },
+        move |seq| announce.emit(PlatformEvent::AuthorityAppended { seq }),
     ));
     let bootstrap = match secrets.get("bootstrap")? {
         Some(token) => token,
@@ -190,14 +190,15 @@ async fn boot(
         attachments: attachments.clone(),
         grants,
         store,
-        bus,
+        events,
+        sandbox: unfenced(),
+        environments: Vec::new(),
         closing: closed.clone(),
         shutdown,
-        refused: Mutex::new(HashSet::new()),
     });
     let mut until = closed;
     let serving = tokio::spawn(async move {
-        let _ = axum::serve(listener, router(platform))
+        let _ = axum::serve(listener, router(platform, Router::new()))
             .with_graceful_shutdown(async move {
                 let _ = until.wait_for(|closing| *closing).await;
             })
@@ -220,6 +221,20 @@ async fn boot(
         &format!("listening on 127.0.0.1:{port} as {instance_id}"),
     );
     Ok((port, attachments, asked))
+}
+
+/// The fence report of a daemon that runs no fence: no try ran, and
+/// nothing is enforced.
+fn unfenced() -> SandboxReport {
+    SandboxReport {
+        enforced: false,
+        status: "The fence has not been probed.".into(),
+        tries: SandboxTries {
+            keychain: FenceTry::Untested,
+            port: FenceTry::Untested,
+            node: NodeTry::Untested,
+        },
+    }
 }
 
 /// Logs how one step of a close ended.
