@@ -48,8 +48,6 @@ there is one, comes before the rest.
 
 ### Apps and the frame
 
-- **The tiling workspace, the rest.** Two tiles that swap places through
-  the tile menu.
 - **The end of realm pages.** Realm pages, `RealmClient`, `RealmSlot` and
   the panel guests go, once every app draws its UI as views and `web`
   surfaces.
