@@ -105,7 +105,6 @@ before(async () => {
         roots: ['workspace'],
         skills: ['skills'],
       },
-      contributes: { main: { kind: 'chat', title: 'Skilled' } },
     },
     {
       'prompt.md': 'You are the skilled agent.',
@@ -140,7 +139,6 @@ before(async () => {
         roots: ['workspace'],
         skills: ['skills'],
       },
-      contributes: { main: { kind: 'chat', title: 'Packaged' } },
     }),
   );
   await writeFile(join(staging, 'skills', 'packed-skill', 'SKILL.md'), PACKED_SKILL);

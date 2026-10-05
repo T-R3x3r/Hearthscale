@@ -17,7 +17,7 @@ import { join, relative, resolve } from 'node:path';
 import {
   MANIFEST_API,
   consentFacts,
-  isPlugin,
+  manifestKind,
   packageProblems,
   parseManifest,
   type AgentDefinition,
@@ -46,7 +46,7 @@ type PersistedState = Record<
     enabled: boolean;
     facts: string[];
     dev?: { path: string; changes: number };
-    /** For a plugin, the apps the person detached it from. */
+    /** For a headless app, the apps the person detached it from. */
     detachedFrom?: string[];
   }
 >;
@@ -172,21 +172,23 @@ export class AppCatalogue {
       revision: revisionOf(held),
       dev: held.dev !== null,
       ...(held.dev && { devPath: held.dev.path }),
-      attachedTo: isPlugin(held.manifest)
+      attachedTo: headless(held.manifest)
         ? [...this.held]
-            .filter(([app, h]) => h.enabled && h.manifest.agent && this.attached(id, app))
+            .filter(
+              ([app, h]) => app !== id && h.enabled && h.manifest.agent && this.attached(id, app),
+            )
             .map(([app]) => app)
         : [],
     };
   }
 
-  /** Whether a plugin is attached to an app: every plugin is, to every
-   *  app with an agent, until the person detaches it. */
-  attached(plugin: string, app: string): boolean {
-    return !(this.state[plugin]?.detachedFrom ?? []).includes(app);
+  /** Whether a headless app is attached to an app: every headless app
+   *  is, to every app with an agent, until the person detaches it. */
+  attached(offerer: string, app: string): boolean {
+    return !(this.state[offerer]?.detachedFrom ?? []).includes(app);
   }
 
-  /** Attaches a plugin to an app with an agent, or detaches it. */
+  /** Attaches a headless app to an app with an agent, or detaches it. */
   async setAttached(
     plugin: string,
     app: string,
@@ -194,7 +196,7 @@ export class AppCatalogue {
     by: PrincipalRef,
   ): Promise<AppRecord> {
     const held = this.held.get(plugin);
-    if (!held || !isPlugin(held.manifest)) throw new Error(`no plugin "${plugin}"`);
+    if (!held || !headless(held.manifest)) throw new Error(`no headless app "${plugin}"`);
     if (!this.held.get(app)?.manifest.agent) throw new Error(`no app with an agent "${app}"`);
     const entry = this.state[plugin];
     if (!entry) throw new Error(`${held.manifest.name} is not enabled`);
@@ -307,8 +309,8 @@ export class AppCatalogue {
     held.review = null;
     held.quarantined = null;
     held.crashes = [];
-    // An enabled plugin is attached to every app with an agent, and an
-    // enabled app with an agent to every plugin.
+    // An enabled headless app is attached to every app with an agent, and
+    // an enabled app with an agent to every headless app.
     const { detachedFrom: _dropped, ...kept } = this.state[id] ?? {};
     this.state[id] = { ...kept, enabled: true, facts };
     if (held.manifest.agent) {
@@ -728,6 +730,12 @@ function stateOf(held: Held): AppState {
  *  a dev-link went through. */
 function revisionOf(held: Held): string {
   return held.dev ? `${held.manifest.version}+${held.dev.changes}` : held.manifest.version;
+}
+
+/** Whether a package is a headless app, whose offers reach only the apps
+ *  it is attached to. */
+function headless(manifest: Manifest): boolean {
+  return manifestKind(manifest) === 'headless';
 }
 
 /** The record a folder with no readable manifest is listed under. */

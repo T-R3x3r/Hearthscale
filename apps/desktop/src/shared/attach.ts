@@ -8,13 +8,9 @@
  * neither and has no path on this computer is refused in words, and so is
  * each file whose attaching fails, while the others attach. Before the
  * conversation exists, what was chosen is held, and the first send
- * attaches it. The window and a realm's bridge share the rule; each
- * supplies the calls.
+ * attaches it. The window supplies the calls.
  */
-import type { Asset, UserPart } from '@hearthscale/contract';
-// The table's own entry: a realm's sandboxed preload bundles this file and
-// cannot carry the rest of the contract.
-import { mediaTypeOf } from '@hearthscale/contract/file-kinds';
+import { mediaTypeOf, type Asset, type UserPart } from '@hearthscale/contract';
 import type { AttachedPart, ShelfItem } from '@hearthscale/ui';
 import { remoteMessage } from './remote-error.ts';
 

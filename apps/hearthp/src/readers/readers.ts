@@ -1,7 +1,7 @@
 /**
  * Readers: the file formats an installed app's backend converts to text
  * for the read tool. A manifest claims extensions under a format id in
- * `contributes.formats`; the backend registers a live reader for the
+ * `formats`; the backend registers a live reader for the
  * format when it activates. A reading app's own claim serves it first;
  * a reader the person promoted, through a `reader` grant on the
  * extension, serves every app. `.pdf` is the core's and never an app's
@@ -35,7 +35,7 @@ export class Readers {
   private declared(app: string): Map<string, string> {
     const out = new Map<string, string>();
     const manifest = this.options.catalogue.manifest(app);
-    for (const format of manifest?.contributes?.formats ?? []) {
+    for (const format of manifest?.formats ?? []) {
       for (const ext of format.extensions) {
         if (ext.toLowerCase() === '.pdf') continue;
         out.set(ext.toLowerCase(), format.id);

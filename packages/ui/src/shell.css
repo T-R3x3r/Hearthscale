@@ -681,53 +681,6 @@
   flex: 1;
 }
 
-/* Where an app's realm draws: its page fills the slot, and the views the
-   shell hosts over the page's chat lie on a layer above it, cut to the
-   slot. A realm kept for a later return stays laid out and unseen. */
-.hs-realm-slot {
-  position: absolute;
-  inset: 0;
-}
-
-.hs-realm-slot[data-shown='false'] {
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.hs-realm-guest {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  border: 0;
-}
-
-.hs-realm-views {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.hs-realm-view {
-  position: absolute;
-  overflow: hidden;
-  pointer-events: auto;
-}
-
-.hs-realm-view > webview {
-  position: absolute;
-  border: 0;
-}
-
-/* An app's own panel or a view in a panel tab: a slot the size of the
-   tab's view. */
-.hs-panel-app {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-}
-
 /* The plate an app's settings page carries beside its name. */
 .hs-settings-plate {
   display: grid;
@@ -2000,22 +1953,6 @@
   font: inherit;
   color: var(--text);
   cursor: pointer;
-}
-
-/* A request of an app page's conversation, docked where the page placed
-   its composer, over the guest. */
-.hs-realm-dock {
-  position: absolute;
-  z-index: 4;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  padding: 0 var(--drawer-inset) 6px;
-}
-
-.hs-realm-mark {
-  position: absolute;
-  pointer-events: none;
 }
 
 /* The parts the shell draws over the slots of a view that fills its tab:

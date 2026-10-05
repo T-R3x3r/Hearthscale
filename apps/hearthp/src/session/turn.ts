@@ -40,7 +40,7 @@ import type {
   UserPart,
   Usage,
 } from '@hearthscale/contract';
-import { isPlugin } from '@hearthscale/contract';
+import { manifestKind } from '@hearthscale/contract';
 import type { LocalLog } from '../boot/log.ts';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { HostSupervisor } from '../apps/hosts.ts';
@@ -753,8 +753,8 @@ export class TurnRunner {
 
   /** The skills an app's agent carries: the app's folders first, then the
    *  person's own, then those other enabled apps offer to it, each where
-   *  the name is still free. A plugin offers to the apps it is attached
-   *  to. */
+   *  the name is still free. A headless app offers to the apps it is
+   *  attached to. */
   async skillsOf(app: string, agent: AgentDefinition): Promise<SkillRow[]> {
     const { apps } = this.options;
     const dir = apps.dir(app);
@@ -767,7 +767,7 @@ export class TurnRunner {
     lists.push(on(await scanSkills(this.options.personSkillsDir, { source: 'user' })));
     for (const record of apps.records()) {
       if (record.id === app || record.state !== 'enabled') continue;
-      if (isPlugin(record.manifest) && !apps.attached(record.id, app)) continue;
+      if (manifestKind(record.manifest) === 'headless' && !apps.attached(record.id, app)) continue;
       const offerer = apps.dir(record.id);
       if (!offerer) continue;
       for (const folder of record.manifest.capabilities?.skills ?? []) {

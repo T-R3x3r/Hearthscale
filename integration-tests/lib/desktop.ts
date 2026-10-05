@@ -346,19 +346,6 @@ export async function openSettings(page: Page, pageName?: string): Promise<void>
   }
 }
 
-/** Runs a script inside an app's realm guest and answers its value. */
-export async function inRealm<T>(page: Page, app: string, script: string): Promise<T> {
-  return page.evaluate(
-    async ([id, code]) => {
-      const guest = document.querySelector(`webview[partition="persist:app-${id}"]`) as
-        (HTMLElement & { executeJavaScript(code: string): Promise<unknown> }) | null;
-      if (!guest) throw new Error(`no realm guest for ${id}`);
-      return guest.executeJavaScript(code);
-    },
-    [app, script] as const,
-  ) as Promise<T>;
-}
-
 /** Whether a process is alive. */
 export function alive(pid: number): boolean {
   try {

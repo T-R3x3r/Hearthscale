@@ -55,7 +55,9 @@ export async function linkApp(daemon: Daemon, dir: string): Promise<AppRecord> {
   return linking;
 }
 
-/** A chat app with one agent on the chat model, and a prompt file. */
+/** A chat app with one agent on the chat model, and a prompt file. It
+ *  places no surface, so it is a headless app: the window shows its
+ *  conversations only when one of them opens. */
 export async function chatApp(
   daemon: Daemon,
   id: string,
@@ -75,10 +77,72 @@ export async function chatApp(
         prompt: ['prompt.md'],
         ...agent,
       },
-      contributes: { main: { kind: 'chat', title: id } },
       ...extra,
     },
     { 'prompt.md': `You are the test agent of ${id}.` },
+  );
+  return linkApp(daemon, dir);
+}
+
+/** The view of a chat app's rail surface: it places the shell's chat over
+ *  the whole page, on the conversation the shell or the chat moves it to. */
+const CHAT_PAGE = `import {
+  App,
+  McpUiMessageResultSchema as Answer,
+  PostMessageTransport,
+} from '@modelcontextprotocol/ext-apps';
+
+const app = new App({ name: 'Chat page', version: '1.0.0' }, {}, { autoResize: false });
+let session = null;
+const report = () =>
+  app
+    .request(
+      {
+        method: 'hearthscale/ui/slots',
+        params: {
+          slots: [
+            { id: 'chat', kind: 'chat', session, insets: { left: 0, top: 0, right: 0, bottom: 0 } },
+          ],
+        },
+      },
+      Answer,
+    )
+    .catch(() => null);
+app.fallbackNotificationHandler = async (note) => {
+  if (note.method !== 'hearthscale/ui/slot-session' || note.params?.id !== 'chat') return;
+  session = note.params.session;
+  await report();
+};
+await app.connect(new PostMessageTransport(window.parent, window.parent));
+await report();
+`;
+
+/** A chat app the rail shows: its rail surface is a view that places the
+ *  shell's chat over the whole page, and the surface is titled by the id. */
+export async function railChatApp(
+  daemon: Daemon,
+  id: string,
+  agent: Record<string, unknown> = {},
+): Promise<AppRecord> {
+  const dir = await writeApp(
+    daemon,
+    {
+      id,
+      name: `Test ${id}`,
+      version: '1.0.0',
+      description: `A test chat app named ${id}.`,
+      environment: { kind: 'process' },
+      agent: {
+        name: `Agent of ${id}`,
+        model: { kind: 'chat', tools: true },
+        prompt: ['prompt.md'],
+        ...agent,
+      },
+      surfaces: [
+        { id: 'chat', kind: 'view', title: id, entry: 'views/chat.js', placements: ['rail'] },
+      ],
+    },
+    { 'prompt.md': `You are the test agent of ${id}.`, 'views/chat.js': CHAT_PAGE },
   );
   return linkApp(daemon, dir);
 }

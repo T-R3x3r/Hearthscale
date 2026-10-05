@@ -572,7 +572,6 @@ describe('an app page opens a shell at its app level', () => {
         name: 'Page only',
         version: '1.0.0',
         description: 'A page with no agent.',
-        contributes: { main: { kind: 'own', title: 'Page only' } },
       },
       { 'ui.js': 'export default () => {};\n' },
     );
@@ -1069,7 +1068,6 @@ describe('an app page opens a shell at its app level', () => {
         version: '1.0.0',
         description: 'An app that is removed.',
         agent: { name: 'Gone', model: { kind: 'chat' } },
-        contributes: { main: { kind: 'chat', title: 'Gone' } },
       },
       {},
     );

@@ -17,7 +17,7 @@
  */
 import { createHash } from 'node:crypto';
 import {
-  isPlugin,
+  manifestKind,
   type CapabilityEntry,
   type MarketEntry,
   type ToolDeclaration,
@@ -168,7 +168,7 @@ export class Capabilities {
         if (!tool) continue;
         out.push({
           ...entryOf(tool),
-          attached: !isPlugin(manifest) || catalogue.attached(record.id, caller),
+          attached: manifestKind(manifest) !== 'headless' || catalogue.attached(record.id, caller),
         });
       }
       // A tool only the app's own screens call: no agent sees it, and no
@@ -204,7 +204,7 @@ export class Capabilities {
           mutating: false,
           outbound: false,
           state: enabled ? 'available' : 'unenabled',
-          attached: !isPlugin(manifest) || catalogue.attached(record.id, caller),
+          attached: manifestKind(manifest) !== 'headless' || catalogue.attached(record.id, caller),
         });
       }
       // The tools the app's own MCP servers serve, beside the ones its
@@ -234,7 +234,7 @@ export class Capabilities {
           outbound: tool.openWorld,
           state: up ? 'available' : 'unavailable',
           ...(!up && { reason: tool.problem ?? `its MCP server is ${server.state}` }),
-          attached: !isPlugin(manifest) || catalogue.attached(record.id, caller),
+          attached: manifestKind(manifest) !== 'headless' || catalogue.attached(record.id, caller),
           ...visibilityOf(tool),
         });
       }

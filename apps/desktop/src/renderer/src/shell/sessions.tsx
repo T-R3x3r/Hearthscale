@@ -5,12 +5,12 @@
  * menu item does to them.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Session } from '@hearthscale/contract';
+import type { AppRecord, Session } from '@hearthscale/contract';
 import { client } from '../platform.ts';
 import { AppMark } from './AppMark.tsx';
 import type { DropTarget, ShellApp } from './Sidebar.tsx';
 import type { MenusState } from './menus.tsx';
-import { dropFrom, sortSessions, windowApps, type PlatformState } from './platform.ts';
+import { appTitle, dropFrom, railApps, sortSessions, type PlatformState } from './platform.ts';
 import type { WorkspaceHook } from './workspace/useWorkspace.ts';
 
 export function useSessions({
@@ -87,22 +87,30 @@ export function useSessions({
     return () => clearTimeout(t);
   }, [selSession]);
 
-  // The sidebar draws every app with a window, in the order drags left
-  // the apps; an app the order has not met follows in the catalogue's
-  // order. An app that is not enabled yet still shows: its row opens the
-  // enable card.
-  const shellApps: ShellApp[] = useMemo(
-    () =>
-      windowApps(apps, appOrder).map((a) => ({
-        id: a.id,
-        name: a.manifest.contributes?.main?.title ?? a.manifest.name,
-        logo: <AppMark app={a} size={18} />,
-        sessions: a.manifest.agent !== undefined,
-        projects: a.manifest.agent?.projects === true,
-        bypass: levels?.apps[a.id] === 'bypass',
-      })),
-    [apps, appOrder, levels],
+  /** An app as the rail and the conversation block draw it. */
+  const shellApp = useCallback(
+    (a: AppRecord): ShellApp => ({
+      id: a.id,
+      name: appTitle(a),
+      logo: <AppMark app={a} size={18} />,
+      sessions: a.manifest.agent !== undefined,
+      projects: a.manifest.agent?.projects === true,
+      bypass: levels?.apps[a.id] === 'bypass',
+    }),
+    [levels],
   );
+  // The rail draws every enabled app that places a surface in it, in the
+  // order drags left the apps; an app the order has not met follows in
+  // the catalogue's order.
+  const shellApps: ShellApp[] = useMemo(
+    () => railApps(apps, appOrder).map(shellApp),
+    [apps, appOrder, shellApp],
+  );
+  /** The app a conversation block draws, by its id. */
+  const blockApp = (id: string): ShellApp | null => {
+    const record = apps.find((a) => a.id === id);
+    return record ? shellApp(record) : null;
+  };
 
   // The list of the app on screen stands open.
   useEffect(() => {
@@ -140,43 +148,6 @@ export function useSessions({
   const selApp = apps.find((a) => a.id === selAppId) ?? null;
   const openSessionRef = useRef<(id: string) => void>(() => {});
   useEffect(() => window.hearthscale.onOpenSession((id) => openSessionRef.current(id)), []);
-
-  const appName = shellApps.find((p) => p.id === selAppId)?.name ?? selAppId;
-  const showChat =
-    selApp !== null &&
-    selApp.state === 'enabled' &&
-    selApp.available &&
-    selApp.manifest.contributes?.main?.kind === 'chat';
-  const showOwn =
-    selApp !== null &&
-    selApp.state === 'enabled' &&
-    selApp.available &&
-    selApp.manifest.contributes?.main?.kind === 'own';
-  const showEnable = selApp !== null && !showChat && !showOwn;
-
-  /** The session an own app's page in a tab shows: the tab takes it, and
-   *  refuses a session of another app. */
-  const realmSession = (tab: string, app: string, id: string | null) => {
-    if (id === null) {
-      workspace.showSession(tab, null);
-      return;
-    }
-    const known = sessions.find((s) => s.id === id);
-    if (known) {
-      if (known.app === app) workspace.showSession(tab, id);
-      return;
-    }
-    void client.sessions
-      .get(id)
-      .then((summary) => {
-        if (summary.app !== app || summary.spawnedBy) return;
-        setSessions((rows) =>
-          rows.some((r) => r.id === id) ? rows : sortSessions([summary, ...rows]),
-        );
-        workspace.showSession(tab, id);
-      })
-      .catch(() => {});
-  };
 
   /** Opens a conversation. One the session list does not hold yet, such
    *  as a helper, a fork or one another app started, is read and added
@@ -364,10 +335,6 @@ export function useSessions({
     selectOnly(forked.id);
   };
 
-  const pendingName = pendingProject
-    ? projects.find((p) => p.id === pendingProject)?.name
-    : undefined;
-
   selSessionRef.current = selSession;
   return {
     children,
@@ -388,14 +355,10 @@ export function useSessions({
     selected,
     vswitch,
     shellApps,
+    blockApp,
     session,
     forkedFrom,
     selApp,
-    appName,
-    showChat,
-    showOwn,
-    showEnable,
-    realmSession,
     openSession,
     selectOnly,
     clickSession,
@@ -408,7 +371,6 @@ export function useSessions({
     openApp,
     newSession,
     forkSession,
-    pendingName,
   };
 }
 

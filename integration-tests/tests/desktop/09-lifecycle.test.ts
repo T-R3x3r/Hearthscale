@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import type { Page } from 'playwright-core';
 import { forgetSecrets, startDaemon, startWithModel, type Daemon } from '../../lib/daemon.ts';
 import { ScriptedModel } from '../../lib/model.ts';
-import { chatApp } from '../../lib/fixtures.ts';
+import { railChatApp } from '../../lib/fixtures.ts';
 import { removeTree } from '../../lib/repo.ts';
 import {
   alive,
@@ -39,7 +39,7 @@ let dataRoot: string;
 before(async () => {
   ({ daemon: first } = await startWithModel());
   dataRoot = first.dataRoot;
-  await chatApp(first, 'steady');
+  await railChatApp(first, 'steady');
 });
 
 after(async () => {
@@ -121,7 +121,11 @@ test('Restart attaches to the daemon once it is back, and the window works again
     'it attached rather than starting its own',
   );
 
-  await visible(page, page.locator('.hs-app-row', { hasText: 'steady' }), 'the app row');
+  await visible(
+    page,
+    page.locator('.hs-lane-crumb-app', { hasText: 'steady' }),
+    'the app in the lane',
+  );
   await visible(page, composer(page), 'the composer');
   secondModel.queue({ text: 'Back and answering.' });
   await sendMessage(page, 'Are you back?');

@@ -39,7 +39,6 @@ export { AskPanel, askTitle, serviceOf, type AskPanelProps } from './AskPanel.js
 export { ThreadMark } from './ThreadMark.js';
 export {
   LevelMark,
-  LevelMenu,
   PermissionLevelControl,
   type PermissionLevelControlProps,
 } from './PermissionLevelControl.js';
@@ -223,12 +222,10 @@ export {
   type ViewDownload,
   type ViewExtensions,
   type ViewInstance,
-  type ViewMessage,
   type ViewSource,
   type ViewTarget,
   type WidgetStateHost,
 } from './view/ViewFrame.js';
-export type { ViewPlacement } from './view/ViewSlot.js';
 export type { SlotHost } from './chat/slots.js';
 export { PanelTabBody, PanelTabMark, type PanelTabBodyProps } from './panel/TabBody.js';
 export type { PanelHistory } from './panel/history.js';
@@ -237,7 +234,6 @@ export { addressOf } from './panel/BrowserTab.js';
 export { LauncherRow } from './panel/LauncherRow.js';
 export { TerminalTab } from './panel/TerminalTab.js';
 export {
-  instanceTab,
   newTabId,
   type AppPanel,
   type BrowserPage,

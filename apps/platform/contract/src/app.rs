@@ -14,7 +14,7 @@ use crate::manifest::ChatIconRole;
 use crate::schema::JsNumber;
 
 /// The major of the app manifest format.
-pub const MANIFEST_API: u32 = 4;
+pub const MANIFEST_API: u32 = 6;
 
 /// An app id, a connector id: lowercase kebab-case, never an underscore,
 /// because the model-visible tool name `<id>_<tool>` splits at the first
@@ -47,7 +47,7 @@ const PACKAGE_PATH: &str = r"^(?!/)(?![a-zA-Z]:)(?!([\s\S]*/)?\.\.(/|$))[\s\S]*$
 const VIEW_ENTRY: &str = r"^(ui://\S+|(?!/)(?![a-zA-Z]:)(?!([\s\S]*/)?\.\.(/|$))[\s\S]*)$";
 
 const API_WORDS: &str =
-    "must be 4; an app built for an earlier api is refused and has to be rebuilt";
+    "must be 6; an app built for an earlier api is refused and has to be rebuilt";
 const ID_WORDS: &str = "must be lowercase kebab-case without an underscore";
 const SERVED_PICTURE_WORDS: &str = r#"is not "icon.svg", "icon.png" or a path under "assets/""#;
 const PACKAGE_PATH_WORDS: &str = "must be a relative path inside the package";
@@ -102,7 +102,12 @@ pub struct Manifest {
     pub models: Option<IndexMap<ModelKind, ModelNeed>>,
     pub tools: Option<Vec<ToolDeclaration>>,
     pub capabilities: Option<Capabilities>,
-    pub contributes: Option<Contributes>,
+    /// The questions the app's backend raises from inside a tool call, by
+    /// kind, each with the title its card shows: a sign-in, a handoff.
+    pub asks: Option<Vec<AskDeclaration>>,
+    /// The file formats the app's backend turns into text for the read
+    /// tool, each an id and the extensions it claims.
+    pub formats: Option<Vec<FormatDeclaration>>,
     pub uses: Option<Vec<Uses>>,
     #[schemars(inner(regex(pattern = APP_ID)))]
     pub recommends: Option<Vec<String>>,
@@ -771,49 +776,6 @@ pub struct Capabilities {
     pub skills: Option<Vec<PackagePath>>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum MainKind {
-    Chat,
-    Own,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct MainWindow {
-    pub kind: MainKind,
-    #[schemars(length(min = 1))]
-    pub title: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum Instances {
-    One,
-    Many,
-}
-
-#[skip_serializing_none]
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct PanelDeclaration {
-    #[schemars(regex(pattern = APP_ID))]
-    pub id: String,
-    #[schemars(length(min = 1))]
-    pub title: String,
-    pub icon: Option<ServedPicture>,
-    pub instances: Option<Instances>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum CorePanel {
-    Browser,
-    Files,
-    Diff,
-    Terminal,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AskDeclaration {
@@ -830,17 +792,6 @@ pub struct FormatDeclaration {
     pub id: String,
     #[schemars(length(min = 1), inner(regex(pattern = EXTENSION)))]
     pub extensions: Vec<String>,
-}
-
-#[skip_serializing_none]
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Contributes {
-    pub main: Option<MainWindow>,
-    pub panels: Option<Vec<PanelDeclaration>>,
-    pub core_panels: Option<Vec<CorePanel>>,
-    pub asks: Option<Vec<AskDeclaration>>,
-    pub formats: Option<Vec<FormatDeclaration>>,
 }
 
 /// The namespaces `uses` may name: the backend's channel namespaces, the
@@ -979,9 +930,9 @@ pub struct AppRecord {
     /// Whether the folder is a developer's dev-link, and where it is.
     pub dev: bool,
     pub dev_path: Option<String>,
-    /// For a plugin, the enabled apps with an agent it is attached to:
-    /// their agents get its tools and their windows its panels. Empty for
-    /// an app with a window of its own.
+    /// For a headless app, the other enabled apps with an agent it is
+    /// attached to, whose agents get its tools and skills. Empty for an app
+    /// with a surface and for a connector.
     pub attached_to: Vec<String>,
 }
 

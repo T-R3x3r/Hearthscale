@@ -79,7 +79,6 @@ const LOOKUP = {
   description: 'A glossary other apps may read and write.',
   environment: { kind: 'process' },
   agent: { name: 'Lookup agent', model: { kind: 'chat', tools: true }, prompt: ['prompt.md'] },
-  contributes: { main: { kind: 'chat', title: 'Lookup' } },
   tools: [FIND, SAVE, SECRET],
   capabilities: {
     tools: ['find_word', 'save_word'],
@@ -268,7 +267,6 @@ before(async () => {
       name: 'Quiet app',
       version: '1.0.0',
       description: 'An app without an agent.',
-      contributes: { main: { kind: 'own', title: 'Quiet' } },
     },
     { 'ui.js': 'export default function activate() {}\n' },
   );

@@ -45,7 +45,7 @@ This is the `app.json` of Bits & Bolts, OpenAI's sample plugin:
   "id": "bits-and-bolts",
   "name": "Bits & Bolts",
   "version": "0.1.11",
-  "api": 4,
+  "api": 6,
   "description": "Browse, inspect, and pick CAD parts",
   "author": "OpenAI",
   "categories": ["coding"],

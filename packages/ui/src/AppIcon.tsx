@@ -4,12 +4,12 @@ export interface AppIconProps {
   /** The picture's address; null draws the role's mark. */
   src: string | null;
   size: number;
-  /** The mark of an app with a window, of a plugin or of a connector,
-   *  drawn while there is no picture. */
-  role?: 'app' | 'plugin' | 'connector';
+  /** The mark of an app, of a headless app or of a connector, drawn
+   *  while there is no picture. */
+  role?: 'app' | 'headless' | 'connector';
 }
 
-const MARK = { app: 'app', plugin: 'plugin', connector: 'connectors' } as const;
+const MARK = { app: 'app', headless: 'headless', connector: 'connectors' } as const;
 
 /**
  * An app's own icon, from a picture the host loaded out of the app's

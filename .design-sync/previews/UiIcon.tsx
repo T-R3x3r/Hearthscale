@@ -33,7 +33,7 @@ const ROLES = [
   'skills',
   'permissions',
   'app',
-  'plugin',
+  'headless',
 ] as const;
 
 /** Every role, at the nav row's size. */

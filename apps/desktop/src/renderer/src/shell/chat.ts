@@ -41,7 +41,7 @@ export function useChat({
 }) {
   const { subscribeTurn } = platform;
   const { selSession } = sessions;
-  const { showsDiff, chatLive } = panels;
+  const { chatLive } = panels;
   const source = useMemo<ChatSource>(
     () => ({
       children: (session) => client.sessions.list({ spawnedBy: session }),
@@ -66,9 +66,7 @@ export function useChat({
         void window.hearthscale.openPath(root.kind === 'file' ? root.path : `${root.path}/${path}`);
       },
       canOpenFile: (path) => openingExtension(mediaTypeOf(path)) !== null,
-      ...(showsDiff && {
-        showChanges: (paths: string[]) => void chatLive.current.showChanges(paths),
-      }),
+      showChanges: (paths) => void chatLive.current.showChanges(paths),
       changeCounts: async (paths) => {
         const app = chatLive.current.app ?? '';
         const counts: Record<string, { added: number; removed: number }> = {};
@@ -144,7 +142,7 @@ export function useChat({
       setConnector: (id, on) => client.connectors.setDisabled(id, chatLive.current.app ?? '', !on),
       manageConnectors: () => chatLive.current.openSettings('connectors'),
     }),
-    [subscribeTurn, showsDiff],
+    [subscribeTurn],
   );
   const greeting = useMemo(
     () => GREETINGS[Math.floor(Math.random() * GREETINGS.length)]!,
