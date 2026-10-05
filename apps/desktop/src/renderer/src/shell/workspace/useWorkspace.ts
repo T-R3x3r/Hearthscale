@@ -33,6 +33,7 @@ import {
   shownTree,
   single,
   splitSide,
+  swap,
   tilesOf,
   tabOf,
   type AppTab,
@@ -321,6 +322,10 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
       setState((s) => openBeside(s, rules(s), tile, direction, makeTab({ kind: 'launcher' }))),
     maximize: (tile: string) => setState((s) => maximize(s, rules(s), tile)),
     restore: () => setState(restore),
+    swap: (tile: string, side: Direction) => setState((s) => swap(s, rules(s), tile, side)),
+    /** The tile across `side` of a tile on screen, as the split rules find
+     *  it; null where none lies. */
+    neighbour: (tile: string, side: Direction) => rules(stateRef.current).neighbour(tile, side),
     plus: (tile: string) => setState((s) => addTab(s, tile, makeTab({ kind: 'launcher' }))),
     /** What the launcher chose, in place of the launcher. */
     fill: (tab: string, content: TabContent) =>

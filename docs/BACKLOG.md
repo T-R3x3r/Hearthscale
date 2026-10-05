@@ -48,8 +48,6 @@ there is one, comes before the rest.
 
 ### Apps and the frame
 
-- **The tiling workspace, the rest.** Two tiles that swap places through
-  the tile menu.
 - **The end of realm pages.** The window draws no realm; the daemon's
   realm document and page routes, the realm chat it serves
   (`packages/ui/src/realm`, `ViewSlot`) and the page types (`RealmClient`,
