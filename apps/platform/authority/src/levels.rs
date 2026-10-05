@@ -14,7 +14,7 @@ use contract::surface::ErrorCode;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use store::files::atomic_write;
+use toolkit::files::atomic_write;
 
 use crate::principals::Refusal;
 use crate::{Error, save_failure};

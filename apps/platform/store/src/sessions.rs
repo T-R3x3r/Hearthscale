@@ -21,7 +21,9 @@ use serde_json::value::RawValue;
 use serde_with::skip_serializing_none;
 
 use crate::clock::{millis_of, now_iso};
-use crate::ids::{short_id, uuidv7};
+use toolkit::ids::short_id;
+
+use crate::ids::uuidv7;
 use crate::index::{EntryPlace, EntryRow, ListOptions, SessionIndex, SessionRow, SpawnedBy};
 use crate::jsonl::{append_line, create_log, open_log, read_entry_at, session_file_path};
 use crate::seq::Sequence;

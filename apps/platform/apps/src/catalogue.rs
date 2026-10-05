@@ -11,7 +11,6 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use authority::grants::GrantStore;
 use authority::log::AuthorityLog;
-use authority::paths::resolve;
 use contract::app::{
     AgentDefinition, AppRecord, AppState, Enforcement, EnvironmentKind, MANIFEST_API, Manifest,
     Uses,
@@ -25,13 +24,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use serde_with::skip_serializing_none;
 use store::clock::now_iso;
-use store::files::atomic_write;
+use toolkit::files::atomic_write;
+use toolkit::paths::resolve;
 
-use crate::js;
 use crate::manifest::{is_plugin, read_manifest};
 use crate::package::{
     Signature, consent_facts, folder_files, folder_signatures, named_code, package_problems,
 };
+use toolkit::js;
 
 /// Where a dev-link's folder is, and how many changes it went through.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

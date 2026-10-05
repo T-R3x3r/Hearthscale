@@ -19,8 +19,8 @@ use contract::asset::{Asset, AssetOwner, AssetOwnerKind, AssetReference};
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
-use crate::ids::random_hex;
 use crate::{Error, Result};
+use toolkit::ids::random_hex;
 
 const FORMAT: i64 = 1;
 

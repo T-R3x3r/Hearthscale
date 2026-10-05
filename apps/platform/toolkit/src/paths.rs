@@ -65,3 +65,24 @@ pub fn link_target(path: &Path) -> Option<PathBuf> {
         probe = parent;
     }
 }
+
+/// True when the path is a file that exists; a folder or a missing path
+/// is not one.
+pub fn is_one_file(path: &Path) -> bool {
+    std::fs::metadata(path).is_ok_and(|m| m.is_file())
+}
+
+/// The path a name given inside a one-file root resolves to: its base
+/// name, "." or "" name the file itself, and nothing else lies inside it.
+pub fn in_one_file(file: &Path, path: &str) -> Option<PathBuf> {
+    let name = file
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let named = if cfg!(windows) {
+        path.to_lowercase() == name.to_lowercase()
+    } else {
+        path == name
+    };
+    (path.is_empty() || path == "." || named).then(|| resolve(file))
+}

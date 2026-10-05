@@ -5,7 +5,7 @@
 use std::env;
 use std::path::{Path, PathBuf};
 
-use authority::paths::resolve;
+use toolkit::paths::resolve;
 
 fn home() -> PathBuf {
     env::home_dir().unwrap_or_default()

@@ -13,8 +13,8 @@ use std::time::Duration;
 use contract::authority::DetachReason;
 use contract::surface::SurfaceAttachment;
 use indexmap::IndexMap;
-use store::ids::random_hex;
 use tokio::task::JoinHandle;
+use toolkit::ids::random_hex;
 use uuid::Uuid;
 
 /// How long an attachment stays live after its stream closes.

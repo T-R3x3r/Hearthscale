@@ -1,6 +1,6 @@
-//! What a route reads from a request as the TypeScript daemon reads it:
-//! a body that is not JSON is an empty object, and a query value is a
-//! JavaScript `Number`.
+//! What a route reads from a request as the TypeScript daemon reads it: a
+//! body that is not JSON is an empty object, and a query value is decoded
+//! as the URL search parameters decode it.
 
 use axum::body::Bytes;
 use serde_json::{Value, json};
@@ -8,16 +8,6 @@ use serde_json::{Value, json};
 /// The body of a request as JSON, or an empty object when it is none.
 pub fn body_of(bytes: &Bytes) -> Value {
     serde_json::from_slice(bytes).unwrap_or_else(|_| json!({}))
-}
-
-/// A query value read as JavaScript's `Number` reads it.
-pub fn js_number(text: &str) -> f64 {
-    let text = text.trim();
-    if text.is_empty() {
-        0.0
-    } else {
-        text.parse().unwrap_or(f64::NAN)
-    }
 }
 
 /// The first value of a query parameter, decoded.

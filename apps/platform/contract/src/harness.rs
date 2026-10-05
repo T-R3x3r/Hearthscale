@@ -1,6 +1,8 @@
-//! What the agent harness sends a model and reads of the catalogue: the
-//! messages and tools of one request, and one entry of the capability
-//! catalogue as a calling app sees it.
+//! What the agent harness sends a model and reads of the catalogue, and
+//! what its routes answer: the messages and tools of one request, one
+//! entry of the capability catalogue as a calling app sees it, the prompt
+//! the next turn sends, a fold's outcome, the skills an agent carries and
+//! the memory stores.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -9,7 +11,7 @@ use serde_with::skip_serializing_none;
 
 use crate::app::{JsonSchemaObject, Reasoning, Sampling, ToolVisibility};
 use crate::manifest::ChatIconRole;
-use crate::session::ToolCall;
+use crate::session::{SessionRoot, ToolCall};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -136,4 +138,151 @@ pub struct CapabilityEntry {
     /// Who may call an MCP tool, as its server's `_meta.ui.visibility`
     /// names them. Absent, both.
     pub visibility: Option<Vec<ToolVisibility>>,
+}
+
+/// One layer of a prompt: its text, its cost by the estimator, and
+/// whether its ceiling cut it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PromptLayer {
+    pub name: String,
+    pub text: String,
+    pub tokens: u64,
+    pub cut: bool,
+}
+
+/// What one tool's definition costs the window.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ToolCost {
+    pub name: String,
+    pub tokens: u64,
+}
+
+/// The estimator's count of what the next request sends, the reply it
+/// reserves, and where the fold starts.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ContextEstimate {
+    pub prompt: u64,
+    pub history: u64,
+    pub reserve: u64,
+    pub fold: u64,
+}
+
+/// What a conversation's requests have spent, by the log.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SpentTokens {
+    pub tokens: u64,
+    pub rounds: u64,
+}
+
+/// The deferred tools a session's searches found.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct FoundTools {
+    pub found: Vec<String>,
+}
+
+/// The prompt as the next turn will send it, for the harness view.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HarnessView {
+    pub model: String,
+    pub context_tokens: u64,
+    pub layers: Vec<PromptLayer>,
+    pub tools: Vec<ToolCost>,
+    pub deferred: FoundTools,
+    /// The block the next turn will fence on its newest message.
+    pub turn_block: String,
+    pub prefix_hash: String,
+    pub estimate: ContextEstimate,
+    pub spent: SpentTokens,
+    pub roots: Vec<SessionRoot>,
+}
+
+/// What a fold did: it folded, or why not: `nothing-to-fold` while the
+/// newest round holds the whole history, else the failure in words.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CompactResult {
+    pub folded: bool,
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum SkillSource {
+    User,
+    App,
+}
+
+/// One skill folder the index carries.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SkillRow {
+    pub name: String,
+    /// The name in words: "summarise-notes" is "Summarise notes".
+    pub title: String,
+    pub description: String,
+    /// The folder that holds SKILL.md.
+    pub path: String,
+    pub source: SkillSource,
+    pub app: Option<String>,
+    /// False once the person switched the skill off: no agent carries it
+    /// and no composer offers it.
+    pub enabled: bool,
+}
+
+/// One skill with the whole text of its `SKILL.md`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SkillDetail {
+    pub skill: SkillRow,
+    pub text: String,
+}
+
+/// One name declared twice: which owner's copy the index carries. An
+/// owner is an app id, or `user` for the person's own folder.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SkillCollision {
+    pub name: String,
+    pub kept: String,
+    pub dropped: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SkillIndex {
+    pub skills: Vec<SkillRow>,
+    pub collisions: Vec<SkillCollision>,
+}
+
+/// One file of a memory store, as the Memory page lists it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MemoryFile {
+    /// The path inside the store.
+    pub name: String,
+    pub bytes: u64,
+    pub updated_at: String,
+    /// Whether a previous version is kept, so the last change can be
+    /// undone.
+    pub previous: bool,
+}
+
+/// One memory store: an app's notes for one project, or its user-wide
+/// notes outside any project.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MemoryStore {
+    pub app: String,
+    /// `project-<id>` or `user`.
+    pub scope: String,
+    pub project: Option<String>,
+    pub path: String,
+    pub files: Vec<MemoryFile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MemoryState {
+    /// The Memory switch: off, no agent gets a memory root.
+    pub enabled: bool,
+    /// The apps the person gave their user-wide store, read-only.
+    pub user_wide: Vec<String>,
+    pub stores: Vec<MemoryStore>,
 }

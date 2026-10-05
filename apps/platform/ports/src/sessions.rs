@@ -5,8 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use contract::principal::{Origin, PrincipalRef};
 use contract::session::{
-    Entry, EntryBody, ForkPoint, SessionProcess, SessionRoot, SessionStatus, SpawnPoint,
-    StopReason,
+    Entry, EntryBody, ForkPoint, SessionProcess, SessionRoot, SessionStatus, SpawnPoint, StopReason,
 };
 use serde::{Deserialize, Serialize};
 

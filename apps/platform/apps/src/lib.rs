@@ -4,10 +4,8 @@
 
 pub mod catalogue;
 mod issues;
-mod js;
 mod manifest;
 mod package;
 mod routes;
-mod schemas;
 
 pub use routes::routes;

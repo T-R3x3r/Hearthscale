@@ -4,7 +4,6 @@
 
 pub mod assets;
 pub mod clock;
-pub mod files;
 pub mod ids;
 pub mod index;
 pub mod jsonl;

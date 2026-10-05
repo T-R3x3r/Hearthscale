@@ -12,8 +12,8 @@ use contract::session::Entry;
 use serde_json::Value;
 use serde_json::value::RawValue;
 
-use crate::files::sync_folder;
 use crate::{Error, Result};
+use toolkit::files::sync_folder;
 
 pub struct OpenedLog {
     pub entries: Vec<Entry>,

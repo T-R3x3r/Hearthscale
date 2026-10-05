@@ -18,9 +18,9 @@ use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 use store::assets::AssetStore;
 use store::clock::now_iso;
-use store::ids::random_hex;
 use store::sessions::SessionStore;
 use tokio_util::sync::CancellationToken;
+use toolkit::ids::random_hex;
 
 use crate::openai::{Call, Endpoint, body_json, refusal_of, send, truthy};
 use crate::registry::{Emit, Registry};

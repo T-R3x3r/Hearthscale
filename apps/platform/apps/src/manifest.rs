@@ -17,8 +17,8 @@ use serde_json::{Map, Value};
 use url::Url;
 
 use crate::issues::schema_issues;
-use crate::js::{as_parsed, number_words};
-use crate::schemas::{schema_error, schema_problem};
+use toolkit::js::{as_parsed, number_words};
+use toolkit::schemas::{schema_error, schema_problem};
 
 /// The core tools an agent names in `tools` to get them.
 pub const CORE_TOOL_NAMES: [&str; 18] = [

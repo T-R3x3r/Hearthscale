@@ -10,6 +10,7 @@ path = "src/bin/srt-win.rs"
 
 [dependencies]
 contract.workspace = true
+toolkit.workspace = true
 ports.workspace = true
 store.workspace = true
 authority.workspace = true

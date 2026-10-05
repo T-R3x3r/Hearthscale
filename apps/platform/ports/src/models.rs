@@ -68,6 +68,14 @@ pub struct VisionTarget {
     pub label: String,
 }
 
+/// Why no card serves: the card that was set for the role, where one was,
+/// and the reason in words.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NoCard {
+    pub card: Option<String>,
+    pub reason: String,
+}
+
 /// A picture's description, and what writing it used.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Described {
@@ -89,7 +97,7 @@ pub trait Models: Send + Sync {
     /// The utility card beside a chat card: the utility model the person
     /// set, or else the chat card itself; or the reason in words, which is
     /// the chat card's own reason when no utility model is set.
-    fn utility(&self, chat: Result<Card, String>) -> Result<Card, String>;
+    fn utility(&self, chat: Result<Card, String>) -> Result<Card, NoCard>;
     /// The vision model that describes pictures for a card: the card
     /// itself when it sees, else this device's own vision model; none when
     /// neither answers.

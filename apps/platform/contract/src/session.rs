@@ -100,7 +100,7 @@ pub struct ToolSummary {
 
 /// The facts a card draws, as the core established them.
 #[skip_serializing_none]
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AskFacts {
     /// The tool's name; `source` names where it comes from when it is not

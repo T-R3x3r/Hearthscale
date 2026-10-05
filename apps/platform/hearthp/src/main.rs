@@ -13,7 +13,7 @@ use std::io::Write;
 use std::path::Path;
 use std::process::ExitCode;
 
-use authority::paths::resolve;
+use toolkit::paths::resolve;
 
 use crate::boot::BootError;
 

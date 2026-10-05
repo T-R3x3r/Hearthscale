@@ -89,50 +89,6 @@ pub fn kill_tree(pid: u32) {
     }
 }
 
-/// The last lines of a capture within `max_bytes`, CRLF normalised first,
-/// and whether any were left out.
-pub fn clip_tail(raw: &str, max_bytes: usize) -> (String, bool) {
-    let normal = raw.replace("\r\n", "\n");
-    let lines: Vec<&str> = normal
-        .strip_suffix('\n')
-        .unwrap_or(&normal)
-        .split('\n')
-        .collect();
-    let mut start = 0;
-    let mut size = 0;
-    for i in (0..lines.len()).rev() {
-        size += lines[i].len() + 1;
-        if size > max_bytes {
-            start = i + 1;
-            break;
-        }
-    }
-    let count = lines.len();
-    if start >= count {
-        let last = lines[count - 1].as_bytes();
-        let tail = String::from_utf8_lossy(&last[last.len().saturating_sub(max_bytes)..]);
-        let kb = (max_bytes as f64 / 1000.0).round();
-        return (
-            format!(
-                "{}\n\n[Showing the last {kb} KB of one output line of {count} lines.]",
-                tail.trim_start_matches('\u{FFFD}')
-            ),
-            true,
-        );
-    }
-    let text = lines[start..].join("\n");
-    if start == 0 {
-        return (text, false);
-    }
-    (
-        format!(
-            "{text}\n\n[Showing the last {} of {count} output lines.]",
-            count - start
-        ),
-        true,
-    )
-}
-
 /// How a run ended.
 #[derive(Debug)]
 pub struct RunOutcome {
@@ -230,7 +186,7 @@ pub async fn run(
     }
     let status = child.wait().await?;
     Ok(RunOutcome {
-        output: clip_tail(&combined.text(), max_bytes).0,
+        output: toolkit::files::clip_tail(&combined.text(), max_bytes).0,
         stderr: errors.text(),
         code: status.code(),
         wall_timed_out,
