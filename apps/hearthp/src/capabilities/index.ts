@@ -130,8 +130,9 @@ export class Capabilities {
     return this.all(caller).filter(forModel);
   }
 
-  /** Every entry, seen from the calling app, with the tools MCP servers
-   *  show only to the app's own screens. */
+  /** Every entry, seen from the calling app, with the tools only an app's
+   *  own screens may call: the ones it declares for them, and the ones
+   *  its MCP servers show only to them. */
   private all(caller: string): CapabilityEntry[] {
     const out: CapabilityEntry[] = [];
     const { catalogue, connectors, appServers } = this.options;
@@ -141,31 +142,40 @@ export class Capabilities {
       const manifest = record.manifest;
       const enabled = record.state === 'enabled';
       const summaryOnly = !enabled;
+      const entryOf = (tool: ToolDeclaration): Omit<CapabilityEntry, 'attached'> => ({
+        id: `app:${record.id}/${tool.name}`,
+        name: `${record.id}_${tool.name}`,
+        kind: 'tool',
+        source: record.id,
+        sourceName: manifest.name,
+        title: tool.title,
+        ...(tool.icon && { icon: tool.icon }),
+        description: summaryOnly
+          ? tool.description.slice(0, SUMMARY_CHARS)
+          : tool.description.slice(0, DESCRIPTION_CHARS),
+        ...(!summaryOnly && {
+          parameters: tool.input,
+          ...(tool.output && { output: tool.output }),
+          pin: pinOf(tool),
+        }),
+        mutating: tool.mutating,
+        outbound: tool.outbound,
+        state: enabled ? (record.available ? 'available' : 'unavailable') : 'unenabled',
+        ...(!record.available && record.reason && { reason: record.reason }),
+      });
       for (const name of manifest.capabilities?.tools ?? []) {
         const tool = manifest.tools?.find((t) => t.name === name);
         if (!tool) continue;
         out.push({
-          id: `app:${record.id}/${name}`,
-          name: `${record.id}_${name}`,
-          kind: 'tool',
-          source: record.id,
-          sourceName: manifest.name,
-          title: tool.title,
-          ...(tool.icon && { icon: tool.icon }),
-          description: summaryOnly
-            ? tool.description.slice(0, SUMMARY_CHARS)
-            : tool.description.slice(0, DESCRIPTION_CHARS),
-          ...(!summaryOnly && {
-            parameters: tool.input,
-            ...(tool.output && { output: tool.output }),
-            pin: pinOf(tool),
-          }),
-          mutating: tool.mutating,
-          outbound: tool.outbound,
-          state: enabled ? (record.available ? 'available' : 'unavailable') : 'unenabled',
-          ...(!record.available && record.reason && { reason: record.reason }),
+          ...entryOf(tool),
           attached: !isPlugin(manifest) || catalogue.attached(record.id, caller),
         });
+      }
+      // A tool only the app's own screens call: no agent sees it, and no
+      // other app attaches to it.
+      for (const tool of manifest.tools ?? []) {
+        if (!tool.visibility || tool.visibility.includes('model')) continue;
+        out.push({ ...entryOf(tool), attached: true, visibility: tool.visibility });
       }
       for (const view of manifest.capabilities?.views ?? []) {
         out.push({

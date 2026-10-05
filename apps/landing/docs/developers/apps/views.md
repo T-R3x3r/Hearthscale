@@ -3,7 +3,7 @@ title: Views
 description: Render a tool's result as a small interactive page inside any app's conversation.
 ---
 
-A view renders a tool's result interactively: a message list, a chart, a picker, inline under the tool call in whichever app's conversation called the tool, in the right panel, or over the conversation. Views follow the [MCP Apps](https://modelcontextprotocol.io/) specification and its `@modelcontextprotocol/ext-apps` library, adapted to the capability bus: the view calls its own app's offered tools, and nothing else.
+A view renders a tool's result interactively: a message list, a chart, a picker, inline under the tool call in whichever app's conversation called the tool, in the right panel, or over the conversation. Views follow the [MCP Apps](https://modelcontextprotocol.io/) specification and its `@modelcontextprotocol/ext-apps` library, adapted to the capability bus: the view calls its own app's offered tools, and the tools its app keeps for its own views.
 
 Ordinary results need no view: text, structured results and assets show in the transcript on their own, and a result stays readable there whether or not its view loads.
 
@@ -87,13 +87,13 @@ Inline, the frame starts 240 pixels high and then takes the height the view's do
 
 ## What a view may do
 
-| The view asks        | What happens                                                                                                                                                                                |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sendMessage`        | Text lands in the conversation's composer for the person to send; nothing is sent by itself.                                                                                                |
-| `callServerTool`     | Runs one of the view's app's offered tools, with the host app as the caller and the view on the chain. A tool that changes something or reaches out runs only from a click inside the view. |
-| `readResource`       | Reads an asset the conversation references, by its `hearthscale-asset://<id>` address.                                                                                                      |
-| `openLink`           | Opens an `https:` address in the person's browser.                                                                                                                                          |
-| `requestDisplayMode` | Asks for the right panel or full screen; a mode the view declares opens a copy of the view there.                                                                                           |
+| The view asks        | What happens                                                                                                                                                                                                                                                                                                                                           |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sendMessage`        | Text lands in the conversation's composer for the person to send; nothing is sent by itself.                                                                                                                                                                                                                                                           |
+| `callServerTool`     | Runs one of the view's app's offered tools, or one its manifest declares with `"visibility": ["app"]`, which no agent sees, with the host app as the caller and the view on the chain. A tool that changes something or reaches out runs only from a click inside the view; a view that fills its tab runs an `app` tool on that click at every level. |
+| `readResource`       | Reads an asset the conversation references, by its `hearthscale-asset://<id>` address.                                                                                                                                                                                                                                                                 |
+| `openLink`           | Opens an `https:` address in the person's browser.                                                                                                                                                                                                                                                                                                     |
+| `requestDisplayMode` | Asks for the right panel or full screen; a mode the view declares opens a copy of the view there.                                                                                                                                                                                                                                                      |
 
 A view holds no token and no session: it cannot list conversations, read the transcript, reach the network or touch another app. Its frame has no `allow-same-origin`, and its document loads only from the daemon.
 

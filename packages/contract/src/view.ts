@@ -516,10 +516,12 @@ export interface ViewExtensionMethods {
   /** Opens a surface of this app, or of `app`, that its manifest places
    *  in the rail or a tab, beside the view's tile; `session` is a
    *  conversation of that app a chat opens on, `path` the address a view
-   *  opens on, as a deep link gives it. Needs a click. */
+   *  opens on, as a deep link gives it. With `session` and no `surface`,
+   *  the conversation opens in its own app, as a notification's click
+   *  opens it; `app`, when given, must be that app. Needs a click. */
   'hearthscale/surfaces/open': {
     uses: 'surfaces.open';
-    params: { app?: string; surface: string; session?: string; path?: string };
+    params: { app?: string; surface?: string; session?: string; path?: string };
     result: Empty;
   };
 }

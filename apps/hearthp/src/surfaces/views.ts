@@ -6,8 +6,9 @@
  * the MCP Apps SDK from this daemon, or the document an MCP server
  * serves; the host frames it under the policy `viewPolicy` answers. An
  * instance is one view a window hosts for one tool result of one session;
- * the view calls its app's offered tools through it, with the host app as
- * the caller and itself on the chain, reads the assets the session
+ * the view calls its app's offered tools and the ones only its app's
+ * screens call through it, with the host app as the caller and itself on
+ * the chain, reads the assets the session
  * references and the resources its source serves, and writes and watches
  * the files opened in its app. The instance id stays with the window that minted it: a
  * view never holds a token. A view's call runs under the result the view
@@ -28,6 +29,7 @@ import {
   type Placement,
   type PlatformEvent,
   policyCovers,
+  toolFact,
   type UserPart,
   type ViewPolicy,
   type ViewSize,
@@ -577,9 +579,9 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     return view;
   };
 
-  /** A hosted view calls one of its app's offered tools. A tool that
-   *  changes something or reaches out runs only on a click inside the
-   *  view. */
+  /** A hosted view calls one of its app's offered tools, or one only its
+   *  app's screens call. A tool that changes something or reaches out runs
+   *  only on a click inside the view. */
   app.post('/views/calls', scoped('surface'), async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as {
       instance?: unknown;
@@ -615,8 +617,14 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
       );
     }
     // A view surface in a tab calls as its app's own screen, outside any
-    // conversation.
+    // conversation. A tool only the app's screens may call runs on a
+    // click there inside the consent fact the person accepted for it.
     if (view.session === undefined || view.call === undefined) {
+      const screensOnly =
+        entry.visibility?.includes('model') === false
+          ? apps.manifest(view.app)?.tools?.find((t) => t.name === body.name)
+          : undefined;
+      const given = screensOnly && toolFact(screensOnly);
       const invocation: Invocation = {
         ...dispatcher.root(view.app, 'view', c.req.raw.signal),
         chain: [
@@ -624,6 +632,7 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
           { kind: 'view', id: view.app, host: view.app },
         ],
         ...(activation && { activation }),
+        ...(activation && given && apps.record(view.app)?.facts?.includes(given) && { given }),
       };
       const settled = await dispatcher.callNamed(invocation, name, input);
       return c.json({
