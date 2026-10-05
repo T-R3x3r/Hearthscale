@@ -43,7 +43,7 @@ import {
   SpawnRow,
   WorkRow,
 } from './ActivityRows.js';
-import { ChatComposer, type ChatComposerHandle } from './ChatComposer.js';
+import { ChatComposer, type ChatComposerHandle, type ChatContext } from './ChatComposer.js';
 import type { MarkdownLinks } from './markdown.js';
 import { MediaRow, playAsset } from './Media.js';
 import { AnswerActions, AssistantRow, promptPieces, QueuedRow, UserRow } from './Messages.js';
@@ -70,6 +70,7 @@ import {
 import { callsUnder, mediaOf, workEntriesOf, type MediaItem, type WorkEntry } from './work.js';
 
 export type { AssetUrl, ChatRecord, ChatRecords, ChatSource, ViewHost } from './source.js';
+export type { ChatContext } from './ChatComposer.js';
 
 /** A draft as the composer's editor holds it, chips and all. */
 export type ChatDraft = JSONContent;
@@ -99,6 +100,8 @@ export interface ChatProps {
   quiet?: boolean;
   shelf: ShelfItem[];
   onShelfChange: (items: ShelfItem[]) => void;
+  /** What the window's views add to the model's context. */
+  context?: ChatContext;
   /** What leads the composer's footer: the level control. */
   composerLeading?: ReactNode;
   /** The models the conversation runs on, before the composer's tools. */
@@ -1136,6 +1139,7 @@ export function Chat(props: ChatProps) {
         leading={props.composerLeading}
         models={props.composerModels}
         {...(refusedHere.length > 0 && { refused: refusedHere })}
+        {...(props.context && { context: props.context })}
         send={send}
         interrupt={interrupt}
         viewWork={viewWork}

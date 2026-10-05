@@ -1,16 +1,18 @@
 /**
  * The composer's shelf: what rides the next message besides its words.
  * Pictures show as tiles that open over the window, other files as rows
- * with their system icons, and review comments, terminal lines and the
- * folders the conversation reaches as chips in their own soft colours.
- * What was chosen before a conversation exists is held by the host until
- * the first send makes it part of the conversation.
+ * with their system icons, and review comments, terminal lines, the
+ * folders the conversation reaches and what the window's views add to
+ * the model's context as chips in their own soft colours. What was chosen
+ * before a conversation exists is held by the host until the first send
+ * makes it part of the conversation.
  */
-import type { UserPart } from '@hearthscale/contract';
+import type { ContextChip, UserPart } from '@hearthscale/contract';
 import { SystemIcon } from '../panel/fileIcons.js';
 import type { ReviewComment } from '../panel/review.js';
 import { useFloatingTips } from '../ShellMenu.js';
 import {
+  AppsGlyph,
   CloseGlyph,
   CommentGlyph,
   DocGlyph,
@@ -70,6 +72,37 @@ export function selectionBlock(item: Extract<ShelfItem, { kind: 'selection' }>):
 }
 
 const lines = (text: string) => text.split('\n').length;
+
+/** The most a chip of a view's context shows of its words. */
+const CHIP_CHARS = 40;
+
+/** What a chip of a view's context is called: its block's title, else
+ *  its words or the kind of its block. */
+function chipLabel(chip: ContextChip): string {
+  const { block } = chip;
+  const words =
+    chip.title ??
+    (block.type === 'text' && typeof block.text === 'string'
+      ? block.text.replace(/\s+/g, ' ').trim()
+      : block.type === 'image'
+        ? 'Picture'
+        : block.type === 'audio'
+          ? 'Sound'
+          : block.type === 'resource_link' && typeof block.name === 'string'
+            ? block.name
+            : block.type === 'structured'
+              ? 'Data'
+              : 'Content');
+  return words.length > CHIP_CHARS ? `${words.slice(0, CHIP_CHARS - 1)}…` : words;
+}
+
+/** What a chip of a view's context holds, for its tip: its app, and its
+ *  words where it has some. */
+function chipTip(chip: ContextChip, app: string): string {
+  const { block } = chip;
+  const text = block.type === 'text' && typeof block.text === 'string' ? block.text : null;
+  return text ? `${app}: ${text.slice(0, 600)}` : app;
+}
 
 const isPicture = (item: ShelfItem) =>
   (item.kind === 'part' &&
@@ -132,16 +165,21 @@ function PictureTile({ item, onRemove }: { item: ShelfItem; onRemove: () => void
 export function Shelf({
   items,
   folders,
+  context,
   refused,
   onRemove,
+  onRemoveContext,
 }: {
   items: ShelfItem[];
   /** The folders and files the conversation reaches beyond its own. */
   folders: { handle: string; path: string; kind: 'folder' | 'file' }[];
+  /** What the window's views add to the model's context. */
+  context: ContextChip[];
   /** What the composer could not do, in words: a file it could not
    *  attach, a level change the platform refused. */
   refused: string[];
   onRemove: (item: ShelfItem) => void;
+  onRemoveContext: (chip: string) => void;
 }) {
   const { source } = useChat();
   const tips = useFloatingTips();
@@ -157,7 +195,7 @@ export function Shelf({
         (f) => f.kind === 'part' && f.part.kind === 'file' && f.part.root === root.handle,
       ),
   );
-  if (!items.length && !reach.length && !refused.length) return null;
+  if (!items.length && !reach.length && !context.length && !refused.length) return null;
   return (
     <div className="hs-composer-shelf">
       {pictures.length > 0 && (
@@ -189,7 +227,7 @@ export function Shelf({
           </div>
         );
       })}
-      {(chips.length > 0 || reach.length > 0) && (
+      {(chips.length > 0 || reach.length > 0 || context.length > 0) && (
         <div className="hs-shelf-chips">
           {reach.map((root) => {
             const { hover, tip } = tips(`reach:${root.handle}`, root.path);
@@ -237,6 +275,27 @@ export function Shelf({
                 <TerminalLinesGlyph size={12} />
                 {item.shell}, {n === 1 ? '1 line' : `${n} lines`}
                 <Remove onRemove={() => onRemove(item)} name={`the lines from ${item.shell}`} />
+                {tip}
+              </span>
+            );
+          })}
+          {context.map((chip) => {
+            const label = chipLabel(chip);
+            const { hover, tip } = tips(
+              `context:${chip.id}`,
+              chipTip(chip, source.appName(chip.app) ?? chip.app),
+            );
+            return (
+              <span
+                key={chip.id}
+                className="hs-shelf-chip"
+                data-kind="context"
+                data-chip={chip.id}
+                {...hover}
+              >
+                <AppsGlyph size={12} />
+                {label}
+                <Remove onRemove={() => onRemoveContext(chip.id)} name={label} />
                 {tip}
               </span>
             );

@@ -77,6 +77,7 @@ export function AppChat({
       quiet={!current}
       shelf={held.shelf ?? []}
       onShelfChange={(items) => memory.patchShelfOf(key, () => items)}
+      context={chat.context}
       {...(docked.dock && { dock: docked.dock })}
       answering={docked.answering}
       {...(docked.answerText && { answerText: docked.answerText })}

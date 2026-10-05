@@ -24,6 +24,7 @@ import type {
   ConnectorInfo,
   ConnectorLogin,
   Content,
+  ContextChip,
   Structured,
   FoundFiles,
   FsListing,
@@ -52,6 +53,7 @@ import type {
   ProviderSummary,
   ProjectRecord,
   MemoryState,
+  MentionGroup,
   ModelContextState,
   ResourceWrite,
   ResourceWriteResult,
@@ -424,11 +426,20 @@ export interface Client {
     subscribe(instance: string, uri: string): Promise<void>;
     unsubscribe(instance: string, uri: string): Promise<void>;
     /** A hosted view's `ui/update-model-context`: its blocks become chips
-     *  of this window, in place of the ones it pushed before. */
+     *  of this window, in place of the ones it pushed before; `activation`
+     *  is whether a click inside the view started it. */
     context(
       instance: string,
-      update: { content: object[]; structuredContent?: Record<string, unknown> },
+      update: {
+        content: object[];
+        structuredContent?: Record<string, unknown>;
+        activation: boolean;
+      },
     ): Promise<{ updateId: string; state: ModelContextState }>;
+    /** The chips this window holds, oldest first. */
+    chips(): Promise<ContextChip[]>;
+    /** The person removes one chip of this window. */
+    removeChip(id: string): Promise<void>;
     /** A hosted view's `ui/message`: sent, the conversation it went to;
      *  not sent, the text for the composer. */
     message(
@@ -441,6 +452,11 @@ export interface Client {
         activation: boolean;
       },
     ): Promise<{ session: string } | { draft: string }>;
+  };
+  mentions: {
+    /** The composer's `@` list: the items of every app that offers a
+     *  search, for the words typed after `@`, one group per app. */
+    search(query: string): Promise<MentionGroup[]>;
   };
   workspace: {
     /** What this attachment's window shows in its tiles, whole; the
@@ -812,10 +828,17 @@ export function connect(
         await call('POST', '/views/resources/unsubscribe', { instance, uri });
       },
       context: (instance, update) => call('POST', '/views/context', { instance, ...update }),
+      chips: () => call('GET', '/views/context'),
+      removeChip: async (id) => {
+        await call('DELETE', `/views/context/${encodeURIComponent(id)}`);
+      },
       message: (instance, message) => call('POST', '/views/messages', { instance, ...message }),
     },
     tokens: {
       realm: async (app) => (await call<{ token: string }>('POST', '/tokens', { app })).token,
+    },
+    mentions: {
+      search: (query) => call('GET', `/mentions?q=${encodeURIComponent(query)}`),
     },
     workspace: {
       report: async (report) => {

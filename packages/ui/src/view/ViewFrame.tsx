@@ -99,10 +99,15 @@ export interface ViewSource {
   unsubscribe(instance: string, uri: string): Promise<void>;
   /** Hears each change of a file the view watches. */
   onResourceUpdated(instance: string, fn: (uri: string) => void): () => void;
-  /** The view's context: its blocks become chips of the window. */
+  /** The view's context: its blocks become chips of the window;
+   *  `activation` is whether a click inside the view started it. */
   context(
     instance: string,
-    update: { content: object[]; structuredContent?: Record<string, unknown> },
+    update: {
+      content: object[];
+      structuredContent?: Record<string, unknown>;
+      activation: boolean;
+    },
   ): Promise<{ updateId: string; state: ModelContextState }>;
   /** Hears what the view's chips hold each time the person removes one
    *  or a message takes them. */
@@ -536,10 +541,11 @@ export function ViewFrame({
       }
       throw new Error(`the host answers no ${request.method}`);
     };
-    bridge.onupdatemodelcontext = async (params) => {
+    bridge.onupdatemodelcontext = async (params, extra) => {
       const answer = await latest.current.source.context(instance, {
         content: (params.content ?? []) as object[],
         ...(params.structuredContent && { structuredContent: params.structuredContent }),
+        activation: clicked(extra._meta),
       });
       if (!disposed) setModelContext(answer.state);
       return { _meta: { 'openai/modelContext': { updateId: answer.updateId } } };

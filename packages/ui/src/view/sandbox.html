@@ -29,8 +29,9 @@
       // as a header. A request the view makes that changes something, sends
       // a message or saves a file carries whether a click inside the view
       // started it, read from this frame's own user activation, which a
-      // click in the view grants and nothing outside it does; so does a
-      // request that moves the keyboard focus into a slot of the host.
+      // click in the view grants and nothing outside it does; so do the
+      // view's context, which the person may have removed, and a request
+      // that moves the keyboard focus into a slot of the host.
       const host = window.parent;
       let inner = null;
       const READY = 'ui/notifications/sandbox-proxy-ready';
@@ -39,6 +40,7 @@
         'tools/call',
         'ui/message',
         'ui/download-file',
+        'ui/update-model-context',
         'hearthscale/ui/focus-slot',
       ]);
       const FEATURES = {

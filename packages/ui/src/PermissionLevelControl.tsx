@@ -91,7 +91,7 @@ export function LevelMark({
       onClick={(e) => onPress(e.currentTarget)}
     >
       {MARKS[inForce]}
-      <span>{PERMISSION_LEVEL_LABELS[inForce]}</span>
+      <span className="hs-level-name">{PERMISSION_LEVEL_LABELS[inForce]}</span>
       <ChevronDownGlyph size={11} className="hs-level-chevron" />
     </span>
   );

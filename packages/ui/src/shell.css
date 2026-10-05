@@ -1349,6 +1349,7 @@
 }
 
 .hs-composer-main {
+  container: hs-composer / inline-size;
   position: relative;
   z-index: 1;
   display: flex;
@@ -1404,6 +1405,18 @@
   align-items: center;
   gap: 4px;
   padding: 4px 8px 8px 6px;
+}
+
+/* A narrow composer keeps its presses whole: the model's name gives way
+   first, and below the breakpoint the level shows its mark alone. */
+.hs-composer-footer > :not(.hs-composer-fill, .hs-model-picker) {
+  flex: none;
+}
+
+@container hs-composer (width < 360px) {
+  .hs-composer-footer .hs-level-name {
+    display: none;
+  }
 }
 
 .hs-composer-fill {
@@ -1688,6 +1701,10 @@
 
 .hs-shelf-chip[data-kind='terminal'] {
   background: var(--chip-terminal);
+}
+
+.hs-shelf-chip[data-kind='context'] {
+  background: var(--chip-file);
 }
 
 .hs-shelf-chip-note {
