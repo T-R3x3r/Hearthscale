@@ -1,11 +1,11 @@
 //! The daemon's start sequence and its close. Start: the data root and its
 //! format, the lock, the local log, the keychain and the bootstrap token,
 //! the authority log, the grants and the levels, the session store and the
-//! assets, the model registry, the listener, and last the discovery file.
-//! Close: the attachments end, the discovery file goes, everything is torn
-//! down in the reverse order of start, and the lock goes last; each step is
-//! logged and runs whatever the step before it did. A boot that fails tears
-//! down what already started.
+//! assets, the app catalogue and the asks, the model registry, the
+//! listener, and last the discovery file. Close: the attachments end, the
+//! discovery file goes, everything is torn down in the reverse order of
+//! start, and the lock goes last; each step is logged and runs whatever the
+//! step before it did. A boot that fails tears down what already started.
 
 use std::collections::HashSet;
 use std::fs;
@@ -16,14 +16,16 @@ use std::time::Duration;
 
 use api::events::EventBus;
 use api::{Platform, router};
+use apps::catalogue::{Catalogue, CatalogueOptions};
 use authority::grants::GrantStore;
 use authority::levels::LevelStore;
 use authority::log::AuthorityLog;
 use authority::secrets::{check_keychain, platform_secrets};
 use authority::tokens::Attachments;
 use axum::Router;
+use consent::asks::Asks;
 use contract::PLATFORM_API;
-use contract::app::AgentDefinition;
+use contract::app::{AgentDefinition, AppState, Enforcement};
 use contract::authority::{AuthorityAct, DetachReason, TokenKind};
 use contract::events::{FenceTry, NodeTry, PlatformEvent, SandboxReport, SandboxTries};
 use contract::principal::PrincipalRef;
@@ -50,17 +52,21 @@ const LISTENER_MS: u64 = 2_000;
 /// How often transcripts nobody reads leave memory.
 const EVICTION: Duration = Duration::from_secs(30);
 
-/// The apps as this daemon holds them: it runs no app catalogue, so no app
-/// is enabled and no app's agent is found.
-struct NoApps;
+/// The apps as the model registry reads them from the catalogue.
+struct CatalogueApps(Arc<Catalogue>);
 
-impl AppCatalogue for NoApps {
+impl AppCatalogue for CatalogueApps {
     fn enabled(&self) -> Vec<(String, Option<AgentDefinition>)> {
-        Vec::new()
+        self.0
+            .records()
+            .into_iter()
+            .filter(|record| record.state == AppState::Enabled)
+            .map(|record| (record.id, record.manifest.agent))
+            .collect()
     }
 
-    fn agent_of(&self, app: &str, _agent: &str) -> Result<AgentDefinition, String> {
-        Err(format!("no app \"{app}\""))
+    fn agent_of(&self, app: &str, agent: &str) -> Result<AgentDefinition, String> {
+        self.0.agent_of(app, agent).map(|pinned| pinned.agent)
     }
 }
 
@@ -97,14 +103,14 @@ pub struct Daemon {
     pub shutdown: mpsc::Receiver<()>,
 }
 
-pub async fn start(data_root: &Path, port: u16) -> Result<Daemon, BootError> {
+pub async fn start(data_root: &Path, port: u16, dev: bool) -> Result<Daemon, BootError> {
     fs::create_dir_all(data_root)?;
     ensure_format(data_root).map_err(BootError::Failed)?;
     let lock = DataRootLock::acquire(&data_root.join("hearthp.lock"), describe_holder(data_root))
         .map_err(|busy| BootError::Busy(busy.holder))?;
     let log = Arc::new(LocalLog::new(&data_root.join("logs")));
     let mut started = Started::default();
-    match boot(data_root, port, &log, &mut started).await {
+    match boot(data_root, port, dev, &log, &mut started).await {
         Ok((port, attachments, shutdown)) => Ok(Daemon {
             data_root: data_root.to_path_buf(),
             port,
@@ -127,6 +133,7 @@ type Booted = (u16, Arc<Attachments>, mpsc::Receiver<()>);
 async fn boot(
     data_root: &Path,
     port: u16,
+    dev: bool,
     log: &Arc<LocalLog>,
     started: &mut Started,
 ) -> Result<Booted, BootError> {
@@ -166,8 +173,10 @@ async fn boot(
     });
 
     let deny_read = deny_read_roots(data_root);
-    let grants = GrantStore::load(&data_root.join("grants.json"), deny_read, data_root)
-        .map_err(BootError::Failed)?;
+    let grants = Arc::new(
+        GrantStore::load(&data_root.join("grants.json"), deny_read, data_root)
+            .map_err(BootError::Failed)?,
+    );
     // Reading the levels at boot refuses a levels.json that does not parse.
     LevelStore::load(&data_root.join("levels.json")).map_err(BootError::Failed)?;
 
@@ -196,18 +205,43 @@ async fn boot(
     }));
 
     let emit = events.clone();
+    let workspace = data_root.join("workspace");
+    let catalogue = Arc::new(Catalogue::new(CatalogueOptions {
+        apps_dir: data_root.join("apps"),
+        app_data_dir: data_root.join("app-data"),
+        state_file: data_root.join("apps.json"),
+        dev,
+        log: log.clone(),
+        authority: authority.clone(),
+        grants: grants.clone(),
+        emit: Box::new(move |event| emit.emit(event)),
+        enforces: Box::new(process_enforces),
+        on_enabled: Box::new(move |id| {
+            fs::create_dir_all(workspace.join(id)).map_err(|e| e.to_string())
+        }),
+    }));
+    catalogue.init().map_err(BootError::Failed)?;
+    let changed = events.clone();
+    let asks = Arc::new(Asks::new(authority.clone(), move || {
+        changed.emit(PlatformEvent::AskChanged)
+    }));
+    let emit = events.clone();
     let models = Models::start(ModelsOptions {
         data_root: data_root.to_path_buf(),
         secrets: secrets.clone(),
         assets,
         store: store.clone(),
-        apps: Arc::new(NoApps),
+        apps: Arc::new(CatalogueApps(catalogue.clone())),
         log: log.clone(),
         emit: Arc::new(move |event| emit.emit(PlatformEvent::Models(event))),
     })
     .await
     .map_err(BootError::Failed)?;
     started.models = Some(models.clone());
+    let modules = Router::new()
+        .nest("/apps", apps::routes(catalogue, asks.clone()))
+        .merge(consent::routes(asks, log.clone()))
+        .nest("/models", models::routes(models));
 
     let listener = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], port))).await?;
     let port = listener.local_addr()?.port();
@@ -229,7 +263,6 @@ async fn boot(
     });
     let mut until = closed;
     let serving = tokio::spawn(async move {
-        let modules = Router::new().nest("/models", models::routes(models));
         let _ = axum::serve(listener, router(platform, modules))
             .with_graceful_shutdown(async move {
                 let _ = until.wait_for(|closing| *closing).await;
@@ -253,6 +286,18 @@ async fn boot(
         &format!("listening on 127.0.0.1:{port} as {instance_id}"),
     );
     Ok((port, attachments, asked))
+}
+
+/// What the process environment enforces with no fence: an app that needs
+/// the network cannot run as its manifest needs.
+fn process_enforces() -> Enforcement {
+    Enforcement {
+        files: true,
+        network: false,
+        listen: false,
+        children: true,
+        reason: Some("no fence is enforced on this machine".into()),
+    }
 }
 
 /// The fence report of a daemon that runs no fence: no try ran, and

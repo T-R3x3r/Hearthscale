@@ -10,6 +10,7 @@ use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 
+use crate::app::{AppRecord, Manifest};
 use crate::asset::Asset;
 use crate::authority::AuthorityEntry;
 use crate::events::{AttachedHello, PlatformEvent};
@@ -186,7 +187,7 @@ impl Transform for ContractRules {
 }
 
 /// The schema of one type as the platform writes it.
-fn written<T: JsonSchema>() -> Schema {
+pub fn written<T: JsonSchema>() -> Schema {
     SchemaSettings::draft07()
         .with(|s| s.contract = Contract::Serialize)
         .with_transform(RecursiveTransform(ContractRules))
@@ -210,6 +211,8 @@ pub fn documents() -> Vec<(&'static str, Schema)> {
         ("session-cell", written::<SessionCell>()),
         ("session-process", written::<SessionProcess>()),
         ("session-status", written::<SessionStatus>()),
+        ("app", written::<Manifest>()),
+        ("app-record", written::<AppRecord>()),
         ("models-answer", written::<ModelsAnswer>()),
         ("job", written::<Job>()),
         ("completion-delta", written::<CompletionDelta>()),
