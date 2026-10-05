@@ -1,33 +1,30 @@
 /**
  * What each tab of the workspace draws and says of itself: an app's own
- * surface (its chat, its page or its enable card) beside its conversations,
- * a panel tab's body (a browser page, files, a diff, a terminal, an
- * app's panel), or the launcher; and the mark, the names and the title
- * its lane shows.
+ * surface (the view it places in the rail, or its chat, its page or its
+ * enable card beside its conversations), a panel tab's body (a browser
+ * page, files, a diff, a terminal, an app's panel or view), or the
+ * launcher; and the mark, the names and the title its lane shows.
  */
 import type { AppRecord } from '@hearthscale/contract';
 import {
-  Chat,
   GlobeGlyph,
-  ModelPicker,
   PanelTabBody,
   PanelTabMark,
-  PermissionLevelControl,
   survives,
   UiIcon,
   type PanelHistory,
   type TabDescriptor,
 } from '@hearthscale/ui';
+import { AppChat } from '../appChat.tsx';
 import { AppMark, PanelMark } from '../AppMark.tsx';
 import { Launcher } from '../chrome/Launcher.tsx';
 import { SessionBlock } from '../chrome/SessionBlock.tsx';
 import { useShell } from '../context.ts';
 import { EnableCard } from '../EnableCard.tsx';
-import { keyOf } from '../memory.ts';
 import { dropFrom } from '../platform.ts';
 import { RealmSlot } from '../RealmSlot.tsx';
 import { realmKey } from '../realms.ts';
-import { chatRecords } from '../records.ts';
+import { ViewTab } from '../slots.tsx';
 import type { AppTab, Tab } from './model.ts';
 
 /** What a core panel tab is called in its lane. */
@@ -60,7 +57,8 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
     if (tab.kind === 'app') {
       const name = record ? appName(record) : tab.app;
       const session = tab.session ? sessions.find((s) => s.id === tab.session) : undefined;
-      const chat = record?.manifest.contributes?.main?.kind === 'chat';
+      const chat =
+        record?.manifest.contributes?.main?.kind === 'chat' && !viewSurface(record, 'rail');
       return {
         app: name,
         mark: (size) =>
@@ -89,9 +87,17 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
   };
 }
 
-/** An app's own surface in a tab, beside the app's conversations: its
- *  chat, its page in a realm guest, or its enable card until it is
- *  usable. */
+/** The view surface of an app by its id, where the app places it. */
+function viewSurface(app: AppRecord | undefined, placement: 'rail' | 'tab', id?: string) {
+  const surface = app?.manifest.surfaces?.find(
+    (s) => s.placements.includes(placement) && (id === undefined || s.id === id),
+  );
+  return surface?.kind === 'view' ? surface : null;
+}
+
+/** An app's own surface in a tab: the view it places in the rail, which
+ *  draws all of the tab; or, beside the app's conversations, its chat, its
+ *  page in a realm guest, or its enable card until it is usable. */
 function AppSurface({ tab, front }: { tab: AppTab; front: boolean }) {
   const shell = useShell();
   const { apps, refreshApps } = shell.platform;
@@ -99,6 +105,8 @@ function AppSurface({ tab, front }: { tab: AppTab; front: boolean }) {
   if (!record) return null;
   const usable = record.state === 'enabled' && record.available;
   const kind = record.manifest.contributes?.main?.kind;
+  const rail = viewSurface(record, 'rail');
+  if (usable && rail) return <ViewTab tab={tab.id} app={record} surface={rail.id} front={front} />;
   return (
     <div className="hs-app-surface">
       <SessionBlock app={tab.app} tab={tab.id} />
@@ -120,74 +128,19 @@ function AppSurface({ tab, front }: { tab: AppTab; front: boolean }) {
   );
 }
 
-/** An app's chat on one of its conversations. The requests, the model's
- *  load, a refused level change and the model picker dock on the chat of
- *  the conversation on screen. */
+/** An app's chat on the conversation its tab shows. */
 function ChatSurface({ tab, app }: { tab: AppTab; app: AppRecord }) {
-  const { platform, sessions, memory, composer, chat, asks, workspace } = useShell();
-  const { levels, daemon, models, serverStarting, sessions: rows } = platform;
-  const current = workspace.current?.id === tab.id;
-  const key = keyOf(tab);
-  const held = memory.memory[key] ?? {};
-  const { setAppLevel, shownRefused, waiting, pickerKinds, pickModel } = composer;
-  const project = !tab.session && tab.project ? tab.project : null;
-  const destination = project ? platform.projects.find((p) => p.id === project)?.name : undefined;
-  const forkSource = rows.find((s) => s.id === tab.session)?.forkedFrom;
-  const forkedFrom = current
-    ? sessions.forkedFrom
-    : forkSource
-      ? rows.find((s) => s.id === forkSource)?.title
-      : undefined;
+  const { sessions, workspace } = useShell();
   return (
     <div className="hs-main-view">
-      <Chat
-        sessionId={tab.session}
-        source={chat.source}
-        ensureSession={() => memory.ensureSessionOf(tab)}
-        app={tab.app}
-        {...(project && { project, ...(destination && { destination }) })}
-        draft={held.draft ?? null}
-        onDraftChange={(draft) => memory.setDraftOf(key, draft)}
-        quiet={!current}
-        shelf={held.shelf ?? []}
-        onShelfChange={(items) => memory.patchShelfOf(key, () => items)}
-        {...(current && { dock: asks.chatDock })}
-        answering={current && asks.dockedAsks.length > 0}
-        {...(current && asks.chatWords && { answerText: asks.chatWords })}
-        greeting={chat.greeting}
-        {...(current && waiting && { waiting })}
-        stopped={daemon?.kind === 'stopped'}
-        {...(forkedFrom && { forkedFrom })}
+      <AppChat
+        tab={tab.id}
+        app={app}
+        session={tab.session}
+        {...(tab.project && { project: tab.project })}
+        current={workspace.current?.id === tab.id}
+        onSession={(session) => workspace.showSession(tab.id, session)}
         onOpenSession={sessions.openSession}
-        records={chatRecords}
-        {...(current &&
-          pickerKinds.length > 0 &&
-          models && {
-            composerModels: (
-              <ModelPicker
-                kinds={pickerKinds}
-                providers={models.providers}
-                {...(serverStarting && { waiting: 'Starting the Server…' })}
-                onPick={pickModel}
-              />
-            ),
-          })}
-        {...(app.manifest.agent &&
-          levels && {
-            composerLeading: (
-              <PermissionLevelControl
-                scope="app"
-                plain
-                dir="up"
-                appName={app.manifest.name}
-                level={levels.apps[app.id] ?? null}
-                inForce={levels.apps[app.id] ?? levels.global}
-                {...(levels.autoUnavailable && { autoUnavailable: levels.autoUnavailable })}
-                onChange={(next) => setAppLevel(app.id, next)}
-              />
-            ),
-            ...(current && shownRefused?.app === app.id && { levelRefused: shownRefused.words }),
-          })}
       />
     </div>
   );
@@ -197,10 +150,10 @@ function ChatSurface({ tab, app }: { tab: AppTab; app: AppRecord }) {
  *  while the tab is in front; only then does a conversation the page
  *  opens move the tab. */
 function PageSurface({ tab, app, front }: { tab: AppTab; app: AppRecord; front: boolean }) {
-  const { platform, sessions, realms, panels, asks, workspace } = useShell();
+  const { platform, sessions, realms, panels, asks } = useShell();
   const { apps, daemonUrl } = platform;
-  const { anchoredAsks, askPanel, wordsFor, setAnchored } = asks;
-  const current = workspace.current?.id === tab.id;
+  const { dockOf, setAnchored } = asks;
+  const docked = front ? dockOf(tab.id, tab.session) : null;
   if (!daemonUrl) return null;
   return (
     <div className="hs-main-view">
@@ -216,12 +169,8 @@ function PageSurface({ tab, app, front }: { tab: AppTab; app: AppRecord; front: 
         }}
         onOpenLink={(url) => panels.chatLive.current.openLink(url)}
         {...realms.realmHost(app.id)}
-        dock={
-          current && anchoredAsks.length > 0
-            ? (movedAt) => askPanel(anchoredAsks, 'docked', movedAt)
-            : null
-        }
-        answerText={current ? wordsFor(anchoredAsks) : undefined}
+        dock={docked?.dock ? (movedAt) => dockOf(tab.id, tab.session, [], movedAt).dock : null}
+        answerText={docked?.answerText}
         onAnchor={(placed) =>
           setAnchored((held) =>
             placed === held.has(app.id)
@@ -252,6 +201,9 @@ function PanelSurface({
   const { panel } = tab;
   if (panel.kind === 'app') {
     const target = panel.app;
+    const owner = apps.find((a) => a.id === target?.app && a.state === 'enabled' && a.available);
+    const view = target && viewSurface(owner, 'tab', target.panel);
+    if (owner && view) return <ViewTab tab={tab.id} app={owner} surface={view.id} front={front} />;
     const placed = apps
       .find((a) => a.id === target?.app && a.state === 'enabled' && a.available)
       ?.manifest.contributes?.panels?.some((p) => p.id === target?.panel);
@@ -307,7 +259,8 @@ function PanelSurface({
   );
 }
 
-/** What a tab draws: `front` is whether it is in front of its tile. */
+/** What a tab draws, and over it the requests that float over its tile:
+ *  `front` is whether it is in front of its tile. */
 export function TabSurface({
   tab,
   front,
@@ -317,7 +270,17 @@ export function TabSurface({
   front: boolean;
   history: (h: PanelHistory | null) => void;
 }) {
-  if (tab.kind === 'launcher') return <Launcher tab={tab.id} />;
-  if (tab.kind === 'app') return <AppSurface tab={tab} front={front} />;
-  return <PanelSurface tab={tab} front={front} history={history} />;
+  const { asks } = useShell();
+  return (
+    <>
+      {tab.kind === 'launcher' ? (
+        <Launcher tab={tab.id} />
+      ) : tab.kind === 'app' ? (
+        <AppSurface tab={tab} front={front} />
+      ) : (
+        <PanelSurface tab={tab} front={front} history={history} />
+      )}
+      {front && asks.floatOver(tab.id)}
+    </>
+  );
 }

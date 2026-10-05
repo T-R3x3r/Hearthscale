@@ -63,7 +63,9 @@ export function useMemory({
       return next;
     });
   }
-  const mem = memory[memKey] ?? {};
+  /** A conversation's memory as a chat draws it: what the window holds,
+   *  else its record. */
+  const heldOf = (key: string): SessionMemory => recalled(memory, key);
   const composerTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   /** Writes a composer's record once it rests. */
   const keepComposer = (key: string) => {
@@ -108,29 +110,23 @@ export function useMemory({
   const draftRef = useRef(setDraft);
   draftRef.current = setDraft;
 
-  /** The session of a tab's conversation, made with the first message of a
-   *  new one: the draft and the shelf ride that message, the card picked
-   *  for it is set on it, and the new conversation's record goes. */
-  const ensureSessionOf = async (tab: AppTab): Promise<string> => {
-    if (tab.session) return tab.session;
-    const s = await client.sessions.create({
-      app: tab.app,
-      ...(tab.project && { project: tab.project }),
-    });
-    const unsaved = `new:${tab.app}`;
+  /** A new conversation of an app, made with its first message: the
+   *  draft and the shelf ride that message, the card picked for it is set
+   *  on it, and the new conversation's record goes. */
+  const createSession = async (app: string, project?: string): Promise<string> => {
+    const s = await client.sessions.create({ app, ...(project && { project }) });
+    const unsaved = keyOf({ app, session: null });
     const chosen = memoryRef.current[unsaved]?.model;
     if (chosen) await client.sessions.patch(s.id, { model: chosen }).catch(() => {});
     await refreshSessions();
     dropRecord(unsaved);
     setMemory((m) => ({ ...dropKey(m, unsaved), [s.id]: { draft: null, shelf: [] } }));
-    workspace.showSession(tab.id, s.id);
     return s.id;
   };
   return {
     memory,
     setMemory,
     memKey,
-    mem,
     keepComposer,
     setDraft,
     setDraftOf,
@@ -139,7 +135,8 @@ export function useMemory({
     addToShelfOf,
     attachFromPanel,
     draftRef,
-    ensureSessionOf,
+    heldOf,
+    createSession,
   };
 }
 

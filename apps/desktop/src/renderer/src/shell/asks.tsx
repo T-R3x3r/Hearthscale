@@ -1,10 +1,12 @@
 /**
  * The requests the platform raises, placed where the person meets them:
- * docked on the composer of the conversation they belong to, docked where
- * an own app's page placed its composer, or floating over the inner
- * window; and the catalogue entries an agent proposed, docked beside them.
+ * docked on the composer of every tile in front that shows the
+ * conversation they belong to; else docked where the page of the app
+ * they belong to placed its composer or its cards; else floating over
+ * the tile of that app, which alone dims; else floating over the
+ * workspace. Beside them dock the catalogue entries an agent proposed.
  */
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Ask, AskAnswer } from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
 import { AskPanel, serviceOf, SuggestionDrawer } from '@hearthscale/ui';
@@ -15,23 +17,45 @@ import type { SessionsState } from './sessions.tsx';
 import { appPage } from './settings/corePages.tsx';
 import { browserSignIn } from './sign-in.ts';
 import { problemWords } from './words.ts';
+import { shownTiles } from './workspace/model.ts';
+import type { WorkspaceHook } from './workspace/useWorkspace.ts';
 
 /** The press guard's clock: when each request was first drawn, where. */
 const shownAt = new Map<string, number>();
-const firstShown = (ask: string, placement: string) => {
-  const key = `${ask}:${placement}`;
+const firstShown = (ask: string, place: string) => {
+  const key = `${ask}:${place}`;
   if (!shownAt.has(key)) shownAt.set(key, Date.now());
   return shownAt.get(key)!;
 };
+
+/** What a page in a tab shows of its app's conversations and requests:
+ *  the conversations of its chat and composer slots, and whether it
+ *  placed a composer or cards for the app's other requests. */
+export interface PageDocks {
+  app: string;
+  sessions: string[];
+  docks: boolean;
+}
+
+/** What a chat docks on its composer: the panel of the first request, the
+ *  agent's proposals, whether a request rests the editor, and the words
+ *  that answer a question. */
+export interface ChatDock {
+  dock?: ReactNode;
+  answering: boolean;
+  answerText?: (text: string) => void;
+}
 
 export function useAsks({
   platform,
   sessions,
   modes,
+  workspace,
 }: {
   platform: PlatformState;
   sessions: SessionsState;
   modes: ModesState;
+  workspace: WorkspaceHook;
 }) {
   const {
     apps,
@@ -45,13 +69,24 @@ export function useAsks({
     suggestionNote,
     setSuggestionNote,
     dropSuggestion,
+    sessions: rows,
   } = platform;
-  const { selSession, selAppId, showChat, showOwn, children, openApp } = sessions;
+  const { children, openApp } = sessions;
   const { inMode, openSettings } = modes;
   /** The app sign-ins whose browser half this window runs. */
   const signingIn = useRef(new Set<string>());
   /** The own apps whose page placed its composer for requests to dock on. */
   const [anchored, setAnchored] = useState<Set<string>>(() => new Set());
+  /** What each page in a tab shows, by its tab. */
+  const [pages, setPages] = useState<Record<string, PageDocks>>({});
+  const reportPage = (tab: string, docks: PageDocks | null) =>
+    setPages((held) => {
+      const before = held[tab];
+      if (docks === null) return before ? dropKey(held, tab) : held;
+      return before && JSON.stringify(before) === JSON.stringify(docks)
+        ? held
+        : { ...held, [tab]: docks };
+    });
 
   /** Accepting a proposal installs the entry; an installed app opens on
    *  its enable card, a plugin on its settings page. */
@@ -72,17 +107,53 @@ export function useAsks({
     setInstalling((set) => dropFrom(set, entry));
   };
 
-  // A request docks on the composer of the conversation on screen that it
-  // belongs to, directly or through a helper; on an own app's page, it
-  // docks where the page placed its composer; every other one floats over
-  // the inner window.
-  const shownHere = (ask: Ask) =>
-    inMode &&
-    selSession !== null &&
-    (ask.session === selSession || ask.authoritySession === selSession);
-  const dockedAsks = showChat ? asks.filter(shownHere) : [];
-  const anchoredAsks = showOwn && selAppId && anchored.has(selAppId) ? asks.filter(shownHere) : [];
-  const floatingAsks = asks.filter((a) => !dockedAsks.includes(a) && !anchoredAsks.includes(a));
+  // What the tiles show in front: the conversations of chats and slots,
+  // the pages that dock their app's requests, and each app's tab, the one
+  // in the focused tile first.
+  const { state } = workspace;
+  const tiles = inMode ? shownTiles(state) : [];
+  const ordered = [
+    ...tiles.filter((t) => t.id === state.focus),
+    ...tiles.filter((t) => t.id !== state.focus),
+  ];
+  const keyedTab = inMode ? (tiles.find((t) => t.id === state.focus)?.active ?? null) : null;
+  const shownSessions = new Set<string>();
+  const pageOf = new Map<string, string>();
+  const tabOfApp = new Map<string, string>();
+  for (const tile of ordered) {
+    const tab = state.tabs[tile.active];
+    if (!tab) continue;
+    const page = pages[tab.id];
+    const app = page?.app ?? (tab.kind === 'app' ? tab.app : null);
+    if (app && !tabOfApp.has(app)) tabOfApp.set(app, tab.id);
+    if (page) {
+      for (const s of page.sessions) shownSessions.add(s);
+      if (page.docks && !pageOf.has(page.app)) pageOf.set(page.app, tab.id);
+    } else if (tab.kind === 'app' && tab.session) {
+      const kind = apps.find((a) => a.id === tab.app)?.manifest.contributes?.main?.kind;
+      if (kind === 'chat' || anchored.has(tab.app)) shownSessions.add(tab.session);
+    }
+  }
+  /** The app a request belongs to: its conversation's, else the app that
+   *  raised it. */
+  const appOf = (ask: Ask) =>
+    rows.find((s) => s.id === (ask.authoritySession ?? ask.session))?.app ??
+    (ask.principal.kind === 'app' ? ask.principal.id : null);
+  const shownFor = (ask: Ask) =>
+    [ask.session, ask.authoritySession].some((s) => s && shownSessions.has(s));
+  const paged = new Map<string, Ask[]>();
+  const over = new Map<string, Ask[]>();
+  const floatingAsks: Ask[] = [];
+  for (const ask of asks) {
+    if (shownFor(ask)) continue;
+    const app = appOf(ask);
+    const page = app ? pageOf.get(app) : undefined;
+    const tab = app ? tabOfApp.get(app) : undefined;
+    if (app && page) paged.set(app, [...(paged.get(app) ?? []), ask]);
+    else if (tab) over.set(tab, [...(over.get(tab) ?? []), ask]);
+    else floatingAsks.push(ask);
+  }
+
   const needsYou = useMemo(
     () => new Set(asks.flatMap((a) => [a.session, a.authoritySession].filter(Boolean) as string[])),
     [asks],
@@ -126,12 +197,18 @@ export function useAsks({
       ? (text: string) => answerAsk(ask, { allow: true, text })
       : undefined;
   };
-  const chatWords = wordsFor(dockedAsks);
   const pickFor = (shape: 'folder' | 'file') =>
     shape === 'folder' ? window.hearthscale.pickFolder() : window.hearthscale.pickFile();
-  /** The panel of the first of several requests; a docked one counts
-   *  presses from when it appeared or its place last moved. */
-  const askPanel = (list: Ask[], placement: 'docked' | 'floating', movedAt = 0) => {
+  /** The panel of the first of several requests at one place, in one tab
+   *  or over the workspace; a docked one counts presses from when it
+   *  appeared or its place last moved. Only the panel of the focused tile,
+   *  or the one over the workspace, answers keys. */
+  const askPanel = (
+    list: Ask[],
+    placement: 'docked' | 'floating',
+    place: string | null,
+    movedAt = 0,
+  ) => {
     const ask = list[0];
     if (!ask) return null;
     const owner = ask.principal.kind === 'app' ? ask.principal.id : 'Hearthscale';
@@ -148,40 +225,69 @@ export function useAsks({
         {...(helper && { helper })}
         count={list.length}
         placement={placement}
-        since={Math.max(firstShown(ask.id, placement), movedAt)}
-        keys={placement === 'floating' || floatingAsks.length === 0}
+        since={Math.max(firstShown(ask.id, `${placement}:${place ?? ''}`), movedAt)}
+        keys={place === null || (place === keyedTab && floatingAsks.length === 0)}
         onAnswer={(answer) => answerAsk(ask, answer)}
         onPick={pickFor}
       />
     );
   };
-  const held = selSession ? (suggestions[selSession] ?? []) : [];
-  const chatDock =
-    dockedAsks.length > 0 || held.length > 0 ? (
-      <>
-        {askPanel(dockedAsks, 'docked')}
-        {held.map((s) => (
-          <SuggestionDrawer
-            key={s.entry}
-            name={s.name}
-            busy={installing.has(s.entry)}
-            {...(suggestionNote[s.entry] !== undefined && { note: suggestionNote[s.entry] })}
-            onInstall={() => void acceptSuggestion(s.entry)}
-            onDismiss={() => dropSuggestion(s.entry)}
-          />
-        ))}
-      </>
-    ) : undefined;
+
+  /** What the composer of a chat in a tab docks: the requests of the
+   *  conversation it shows, with `paged`, the app's requests a page docks
+   *  on it, and the proposals of its conversation. */
+  const dockOf = (
+    tab: string,
+    session: string | null,
+    extra: Ask[] = [],
+    movedAt = 0,
+  ): ChatDock => {
+    const own = session
+      ? asks.filter((a) => a.session === session || a.authoritySession === session)
+      : [];
+    const list = [...own, ...extra];
+    const held = session ? (suggestions[session] ?? []) : [];
+    const answerText = wordsFor(list);
+    return {
+      ...((list.length > 0 || held.length > 0) && {
+        dock: (
+          <>
+            {askPanel(list, 'docked', tab, movedAt)}
+            {held.map((s) => (
+              <SuggestionDrawer
+                key={s.entry}
+                name={s.name}
+                busy={installing.has(s.entry)}
+                {...(suggestionNote[s.entry] !== undefined && { note: suggestionNote[s.entry] })}
+                onInstall={() => void acceptSuggestion(s.entry)}
+                onDismiss={() => dropSuggestion(s.entry)}
+              />
+            ))}
+          </>
+        ),
+      }),
+      answering: list.length > 0,
+      ...(answerText && { answerText }),
+    };
+  };
+  /** The requests of an app that its page docks, when that page lies in
+   *  this tab. */
+  const pagedOf = (app: string, tab: string): Ask[] =>
+    pageOf.get(app) === tab ? (paged.get(app) ?? []) : [];
+  /** The requests that float over this tab's tile. */
+  const floatOver = (tab: string): ReactNode => {
+    const list = over.get(tab);
+    return list ? <div className="hs-ask-float">{askPanel(list, 'floating', tab)}</div> : null;
+  };
   return {
     setAnchored,
-    dockedAsks,
-    anchoredAsks,
+    reportPage,
     floatingAsks,
     needsYou,
     askPanel,
-    wordsFor,
-    chatWords,
-    chatDock,
+    dockOf,
+    pagedOf,
+    floatOver,
   };
 }
 

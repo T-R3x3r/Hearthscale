@@ -1,0 +1,118 @@
+/**
+ * The shell's chat of one conversation of an app, in a chat tab or in a
+ * slot an app's view reserved: the transcript and the composer, or the
+ * composer alone. Its composer docks the requests of its conversation,
+ * shows the model picker, the load of its model and the app's level in
+ * its footer, and the context chips of the window's views on its shelf.
+ */
+import type { AppRecord, Ask } from '@hearthscale/contract';
+import { Chat, ModelPicker, PermissionLevelControl } from '@hearthscale/ui';
+import { useShell } from './context.ts';
+import { keyOf } from './memory.ts';
+import { chatRecords } from './records.ts';
+
+export function AppChat({
+  tab,
+  app,
+  session,
+  project,
+  layout = 'chat',
+  current,
+  onSession,
+  onOpenSession,
+  paged,
+  movedAt,
+}: {
+  /** The tab the chat lies in. */
+  tab: string;
+  app: AppRecord;
+  /** The conversation; null shows a new one, made in `project` by its
+   *  first message. */
+  session: string | null;
+  project?: string;
+  layout?: 'chat' | 'composer';
+  /** The chat lies where the person works now: its composer may take the
+   *  keyboard focus. */
+  current: boolean;
+  /** The conversation its first message made. */
+  onSession(session: string): void;
+  /** Opens another conversation: a helper, a fork. */
+  onOpenSession(session: string): void;
+  /** Requests of the app that its page docks on this composer. */
+  paged?: Ask[];
+  /** When the place of the chat last moved, for the press guard of its
+   *  requests. */
+  movedAt?: number;
+}) {
+  const { platform, sessions, memory, composer, chat, asks } = useShell();
+  const { levels, daemon, models, serverStarting, sessions: rows } = platform;
+  const key = keyOf({ app: app.id, session });
+  const held = memory.heldOf(key);
+  const docked = asks.dockOf(tab, session, paged, movedAt);
+  const chosen = composer.modelsOf(app, session, key);
+  const fresh = !session && project ? project : null;
+  const destination = fresh ? platform.projects.find((p) => p.id === fresh)?.name : undefined;
+  const forkSource = rows.find((s) => s.id === session)?.forkedFrom;
+  const forkedFrom =
+    session !== null && session === sessions.selSession
+      ? sessions.forkedFrom
+      : forkSource
+        ? rows.find((s) => s.id === forkSource)?.title
+        : undefined;
+  const refused = composer.refusedIn(app.id, session);
+  return (
+    <Chat
+      sessionId={session}
+      source={chat.source}
+      ensureSession={async () => {
+        const made = await memory.createSession(app.id, fresh ?? undefined);
+        onSession(made);
+        return made;
+      }}
+      app={app.id}
+      {...(fresh && { project: fresh, ...(destination && { destination }) })}
+      layout={layout}
+      draft={held.draft ?? null}
+      onDraftChange={(draft) => memory.setDraftOf(key, draft)}
+      quiet={!current}
+      shelf={held.shelf ?? []}
+      onShelfChange={(items) => memory.patchShelfOf(key, () => items)}
+      {...(docked.dock && { dock: docked.dock })}
+      answering={docked.answering}
+      {...(docked.answerText && { answerText: docked.answerText })}
+      greeting={chat.greeting}
+      {...(chosen.waiting && { waiting: chosen.waiting })}
+      stopped={daemon?.kind === 'stopped'}
+      {...(forkedFrom && { forkedFrom })}
+      onOpenSession={onOpenSession}
+      records={chatRecords}
+      {...(chosen.kinds.length > 0 &&
+        models && {
+          composerModels: (
+            <ModelPicker
+              kinds={chosen.kinds}
+              providers={models.providers}
+              {...(serverStarting && { waiting: 'Starting the Server…' })}
+              onPick={chosen.pick}
+            />
+          ),
+        })}
+      {...(app.manifest.agent &&
+        levels && {
+          composerLeading: (
+            <PermissionLevelControl
+              scope="app"
+              plain
+              dir="up"
+              appName={app.manifest.name}
+              level={levels.apps[app.id] ?? null}
+              inForce={levels.apps[app.id] ?? levels.global}
+              {...(levels.autoUnavailable && { autoUnavailable: levels.autoUnavailable })}
+              onChange={(next) => composer.setAppLevel(app.id, next, session)}
+            />
+          ),
+          ...(refused && { levelRefused: refused }),
+        })}
+    />
+  );
+}

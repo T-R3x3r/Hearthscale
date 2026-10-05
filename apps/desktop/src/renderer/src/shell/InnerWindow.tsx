@@ -65,7 +65,7 @@ export function InnerWindow() {
           </div>
         )}
         {floatingAsks.length > 0 && (
-          <div className="hs-ask-float">{askPanel(floatingAsks, 'floating')}</div>
+          <div className="hs-ask-float">{askPanel(floatingAsks, 'floating', null)}</div>
         )}
         {docs ? (
           <DocsView
