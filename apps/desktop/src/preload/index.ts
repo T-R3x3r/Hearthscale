@@ -16,6 +16,7 @@ import type { DaemonState, StreamFrame, StreamOpened } from '../main/daemon.ts';
 import type { LoginState } from '../main/login-start.ts';
 import type { ServerAppState } from '../main/server-app.ts';
 import type { UpdateState } from '../main/updates.ts';
+import type { CredentialOffer } from '../main/web-credentials.ts';
 import type { WebDownloadNote } from '../main/web-surfaces.ts';
 import { colourwayFolder, generateColourway } from '../shared/colourway.ts';
 import { listSets } from '../shared/interface.ts';
@@ -361,15 +362,35 @@ const bridge = {
     device: { width: number; height: number; scale: number; mobile: boolean; fit: number } | null,
   ): Promise<void> => ipcRenderer.invoke('hs:web-device', webContentsId, device),
   /** Clears the cookies and site storage, or the cached files, of the
-   *  partition an app's web page runs on. */
-  webClear: (webContentsId: number, what: { cookies: boolean; cache: boolean }): Promise<void> =>
-    ipcRenderer.invoke('hs:web-clear', webContentsId, what),
+   *  partition an app's web pages run on. */
+  webClear: (app: string, what: { cookies: boolean; cache: boolean }): Promise<void> =>
+    ipcRenderer.invoke('hs:web-clear', app, what),
   /** Whether an app's downloads ask where to save them. */
   webDownloads: (app: string, ask: boolean): Promise<void> =>
     ipcRenderer.invoke('hs:web-downloads', app, ask),
   /** Opens, shows or cancels a download of an app's pages. */
   webDownload: (app: string, id: string, action: 'open' | 'show' | 'cancel'): Promise<void> =>
     ipcRenderer.invoke('hs:web-download', app, id, action),
+  /** The origins and accounts the keychain keeps an app's passwords for. */
+  webPasswords: (app: string): Promise<{ origin: string; username: string }[]> =>
+    ipcRenderer.invoke('hs:web-passwords', app),
+  /** Keeps a password a page of the app sent. */
+  webPasswordSave: (app: string, id: string): Promise<void> =>
+    ipcRenderer.invoke('hs:web-password-save', app, id),
+  webPasswordRemove: (app: string, origin: string, username: string): Promise<void> =>
+    ipcRenderer.invoke('hs:web-password-remove', app, origin, username),
+  /** Keeps the passwords of an export file the person picks; how many,
+   *  or null for a cancelled pick. */
+  webPasswordsImport: (app: string): Promise<number | null> =>
+    ipcRenderer.invoke('hs:web-passwords-import', app),
+  /** Each password a page's sign-in form sent, without the password. */
+  onWebPassword: (fn: (offer: CredentialOffer) => void): (() => void) => {
+    const listener = (_event: unknown, offer: CredentialOffer) => fn(offer);
+    ipcRenderer.on('hs:web-credential', listener);
+    return () => {
+      ipcRenderer.off('hs:web-credential', listener);
+    };
+  },
   /** Each download of an app's pages as it starts, moves and ends. */
   onWebDownload: (fn: (note: WebDownloadNote) => void): (() => void) => {
     const listener = (_event: unknown, note: WebDownloadNote) => fn(note);

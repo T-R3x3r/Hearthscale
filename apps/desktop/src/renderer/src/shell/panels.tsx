@@ -5,7 +5,7 @@
  * follows, the changes a turn made, and the surfaces apps place in a tab.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { networkCovers, type VcsRepo } from '@hearthscale/contract';
+import type { VcsRepo } from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
 import {
   createPageHost,
@@ -29,7 +29,7 @@ import { writeComposer } from './records.ts';
 import type { SessionsState } from './sessions.tsx';
 import { useSurfaceExecutor, type PageSurface } from './surfaceExecutor.ts';
 import { viewExtensions } from './view-extensions.ts';
-import { createWebPages, pageAddress } from './web.tsx';
+import { createWebPages, pageAddress, reaches } from './web.tsx';
 import { shownTiles } from './workspace/model.ts';
 import type { WorkspaceHook } from './workspace/useWorkspace.ts';
 
@@ -256,14 +256,8 @@ export function usePanels({
     listed: (tab) => tab in workspaceRef.current.state.tabs,
     pageSurface: pageSurfaceOf,
     reaches: (app, url) => {
-      const network = appsRef.current.find((a) => a.id === app)?.manifest.environment?.network;
-      try {
-        const at = new URL(url);
-        const port = Number(at.port) || (at.protocol === 'https:' ? 443 : 80);
-        return networkCovers(network ?? [], at.hostname, port);
-      } catch {
-        return false;
-      }
+      const record = appsRef.current.find((a) => a.id === app);
+      return record !== undefined && reaches(record, url);
     },
     shownTab: (app, surface, paged) => {
       const { state } = workspaceRef.current;

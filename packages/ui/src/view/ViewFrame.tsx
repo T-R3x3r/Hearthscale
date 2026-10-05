@@ -588,6 +588,7 @@ export function ViewFrame({
     bridge.oninitialized = () => {
       if (disposed) return;
       latest.current.slots?.place([]);
+      latest.current.slots?.started();
       void (async () => {
         await bridge.sendToolInput({ arguments: target.arguments });
         if (rendered) await bridge.sendToolResult(mcpResult(rendered.result));

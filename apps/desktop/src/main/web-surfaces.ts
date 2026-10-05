@@ -1,7 +1,9 @@
 /**
  * The web pages of apps: a `web` surface, and the page of a view surface's
  * tab. Each app's pages run on the app's own partition,
- * `persist:web-<app>`, with no preload. A request filter on the
+ * `persist:web-<app>`, with no preload of the app's: only the shell's own
+ * page preload, in the page's isolated world, for its passwords
+ * (`web-credentials.ts`). A request filter on the
  * partition lets a page reach only the hosts its app declares in
  * `environment.network`, its top document included, so a navigation
  * anywhere else is refused before it leaves the machine. A page is granted
@@ -89,6 +91,11 @@ export class WebSurfaces {
     return this.served.has(held);
   }
 
+  /** The app whose web pages a session holds; null for any other. */
+  appFor(held: Session): string | null {
+    return this.served.get(held) ?? null;
+  }
+
   /** Holds the requests and permissions of one app's pages to its
    *  manifest; the first page of the partition sets this up. */
   serve(partition: string, app: string): void {
@@ -109,6 +116,10 @@ export class WebSurfaces {
       this.grants(app, asked(permission, details.mediaType ? [details.mediaType] : [])),
     );
     held.on('will-download', (_event, item, contents) => this.download(app, item, contents));
+    held.registerPreloadScript({
+      type: 'frame',
+      filePath: join(import.meta.dirname, '../preload/web-page.cjs'),
+    });
   }
 
   /** Draws a page as a device's screen draws it, at `fit` of its size,
@@ -130,10 +141,10 @@ export class WebSurfaces {
   }
 
   /** Clears what an app's pages keep on their partition. */
-  async clear(contents: WebContents, what: { cookies: boolean; cache: boolean }): Promise<void> {
-    if (!this.served.has(contents.session)) return;
-    if (what.cookies) await contents.session.clearStorageData();
-    if (what.cache) await contents.session.clearCache();
+  async clear(app: string, what: { cookies: boolean; cache: boolean }): Promise<void> {
+    const held = session.fromPartition(`persist:web-${app}`);
+    if (what.cookies) await held.clearStorageData();
+    if (what.cache) await held.clearCache();
   }
 
   /** Whether an app's downloads ask where to save them. */

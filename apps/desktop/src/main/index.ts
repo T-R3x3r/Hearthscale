@@ -40,6 +40,7 @@ import { registerFiles } from './files.ts';
 import { Realms } from './realms.ts';
 import { ViewHosts } from './view-hosts.ts';
 import { ViewNetwork } from './view-network.ts';
+import { WebCredentials } from './web-credentials.ts';
 import { WebSurfaces } from './web-surfaces.ts';
 
 // Pictures the platform keeps as assets draw from their own scheme, so a
@@ -315,6 +316,7 @@ async function start(): Promise<void> {
   const realms = new Realms(win, daemon);
   const viewHosts = new ViewHosts(win, daemon);
   const webSurfaces = new WebSurfaces({ daemon, window: win });
+  const credentials = new WebCredentials({ window: win, profile: app.getPath('userData') });
   // The sandbox proxy serves the shell's own view frames and the view
   // hosts, each view under its app's policy.
   const viewNetwork = new ViewNetwork({ daemon, window: win, pages: VIEW_HOST, dataDir });
@@ -665,11 +667,75 @@ async function start(): Promise<void> {
         : null,
     );
   });
-  ipcMain.handle('hs:web-clear', async (event, id: unknown, what: unknown) => {
-    const contents = event.sender === win.webContents ? browserPage(id) : null;
+  ipcMain.handle('hs:web-clear', async (event, app: unknown, what: unknown) => {
+    if (
+      event.sender !== win.webContents ||
+      typeof app !== 'string' ||
+      !/^[a-z0-9][a-z0-9-]*$/.test(app)
+    ) {
+      return;
+    }
     const w = (what ?? {}) as Record<string, unknown>;
-    if (contents)
-      await webSurfaces.clear(contents, { cookies: w.cookies === true, cache: w.cache === true });
+    await webSurfaces.clear(app, { cookies: w.cookies === true, cache: w.cache === true });
+  });
+  // A page's sign-in form sends its password, and a frame of a page asks
+  // for the passwords of its own origin: each told by the frame the
+  // message came from, never by the message.
+  const signInPage = (event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => {
+    const contents = event.sender;
+    const owner = webSurfaces.appFor(contents.session);
+    const origin = event.senderFrame?.origin ?? '';
+    return owner && contents.hostWebContents === win.webContents && /^https?:\/\//.test(origin)
+      ? { app: owner, origin, contents: contents.id }
+      : null;
+  };
+  ipcMain.on('hs:web-credential', (event, body: unknown) => {
+    const page = signInPage(event);
+    const { username, password } = (body ?? {}) as Record<string, unknown>;
+    if (!page || quitting || typeof username !== 'string' || typeof password !== 'string') return;
+    if (password) credentials.offer(page.app, page.contents, page.origin, username, password);
+  });
+  ipcMain.handle('hs:web-fill', (event) => {
+    const page = signInPage(event);
+    return page ? credentials.fill(page.app, page.origin) : [];
+  });
+  // What the window asks of an app's passwords: the list of origins and
+  // accounts, a save of one a page sent, a removal, an import.
+  const appId = (value: unknown): string | null =>
+    typeof value === 'string' && /^[a-z0-9][a-z0-9-]*$/.test(value) ? value : null;
+  ipcMain.handle('hs:web-passwords', (event, owner: unknown) => {
+    const id = appId(owner);
+    return event.sender === win.webContents && id ? credentials.list(id) : [];
+  });
+  ipcMain.handle('hs:web-password-save', (event, owner: unknown, offer: unknown) => {
+    const id = appId(owner);
+    if (event.sender === win.webContents && id && typeof offer === 'string') {
+      credentials.save(id, offer);
+    }
+  });
+  ipcMain.handle(
+    'hs:web-password-remove',
+    (event, owner: unknown, origin: unknown, username: unknown) => {
+      const id = appId(owner);
+      if (
+        event.sender === win.webContents &&
+        id &&
+        typeof origin === 'string' &&
+        typeof username === 'string'
+      ) {
+        credentials.remove(id, origin, username);
+      }
+    },
+  );
+  ipcMain.handle('hs:web-passwords-import', async (event, owner: unknown) => {
+    const id = appId(owner);
+    if (event.sender !== win.webContents || !id) return null;
+    const picked = await dialog.showOpenDialog(win, {
+      properties: ['openFile'],
+      filters: [{ name: 'Passwords export', extensions: ['csv'] }],
+    });
+    const file = picked.canceled ? undefined : picked.filePaths[0];
+    return file ? credentials.import(id, await readFile(file, 'utf8')) : null;
   });
   // Where an app's downloads go, and a download opened, shown or
   // cancelled; only a download of that app's pages.

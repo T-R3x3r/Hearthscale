@@ -355,7 +355,11 @@ export type HostSlotNotification =
   | { method: 'hearthscale/web/found'; params: { active: number; total: number } }
   /** A download of the app's pages started or moved; each view tab of the
    *  app hears it, and `mine` is set for the tab whose page started it. */
-  | { method: 'hearthscale/web/download'; params: WebDownload & { mine: boolean } };
+  | { method: 'hearthscale/web/download'; params: WebDownload & { mine: boolean } }
+  /** The tab's page sent a password with a sign-in form, which the host
+   *  holds for ten minutes and keeps in the system's keychain once the
+   *  view asks with `hearthscale/web/password-save`. */
+  | { method: 'hearthscale/web/password'; params: { id: string } & WebLogin };
 
 // ---------- The web page of a tab ----------
 
@@ -472,6 +476,21 @@ export interface ViewHostMethods {
   /** Whether a download of the app's pages asks where to save it, with
    *  the system's dialog, or goes to the system's downloads folder. */
   'hearthscale/web/downloads': { params: { ask: boolean }; result: Empty };
+  /** The origins and accounts the system's keychain keeps passwords of
+   *  the app's pages for. No view reads a password: the host fills a
+   *  sign-in form of a page with the password of the page's own origin
+   *  when the person reaches for one of its fields. */
+  'hearthscale/web/passwords': { params: Empty; result: { logins: WebLogin[] } };
+  /** Keeps a password a page sent in the system's keychain; needs a
+   *  click. */
+  'hearthscale/web/password-save': { params: { id: string }; result: Empty };
+  /** Removes a kept password; needs a click. */
+  'hearthscale/web/password-remove': { params: WebLogin; result: Empty };
+  /** Keeps the passwords of a passwords export file (a CSV with the
+   *  columns url, username and password, as Chrome writes it) that the
+   *  person picks with the system's dialog; answers how many, or null
+   *  for a cancelled pick. Needs a click. */
+  'hearthscale/web/passwords-import': { params: Empty; result: { count: number | null } };
   /** Opens a finished download in the system's app for its kind, shows it
    *  in its folder, or cancels one under way; needs a click. */
   'hearthscale/web/download': {
@@ -499,6 +518,9 @@ export type WebElement = {
   /** Its box in the slot, in the view's CSS pixels. */
   box: { x: number; y: number; width: number; height: number };
 };
+
+/** An account a page signs in with: its page's origin and its name. */
+export type WebLogin = { origin: string; username: string };
 
 /** A download of one of the app's pages, as its tab's view hears it. */
 export type WebDownload = {

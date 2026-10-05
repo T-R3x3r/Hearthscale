@@ -24,6 +24,8 @@ export interface SlotHost {
   focus(id: string): void;
   /** Hears what the host tells the view; answers how to stop. */
   listen(send: (note: HostSlotNotification) => void): () => void;
+  /** A new document of the view started and hears the host now. */
+  started(): void;
   /** Answers a `hearthscale/web/*` request on the tab's web page;
    *  `clicked` says whether a click inside the view started it. */
   web(
