@@ -1,11 +1,12 @@
 /**
  * The host slots a view that fills a tab reserves for the shell's trusted
- * parts: the chat, the composer alone, or the cards alone. The view names
- * them over the bridge; the host checks each report here and draws the
- * parts over the view, anchored to its edges.
+ * parts: the chat, the composer alone, the cards alone, or the live
+ * terminal. The view names them over the bridge; the host checks each
+ * report here and draws the parts over the view, anchored to its edges.
  */
 import {
   HOST_SLOT_KINDS,
+  TERMINAL_SLOT_ID,
   type HostSlot,
   type HostSlotKind,
   type HostSlotNotification,
@@ -37,7 +38,7 @@ export function readSlots(params: Record<string, unknown>): HostSlot[] | string 
   for (const [at, raw] of list.entries()) {
     const where = `slot ${at + 1}`;
     if (!raw || typeof raw !== 'object') return `${where} is not an object`;
-    const { id, kind, session, project, insets } = raw as Record<string, unknown>;
+    const { id, kind, session, project, cwd, insets } = raw as Record<string, unknown>;
     if (typeof id !== 'string' || !id) return `${where} has no id`;
     if (seen.has(id)) return `${where} names the id "${id}" twice`;
     seen.add(id);
@@ -47,6 +48,10 @@ export function readSlots(params: Record<string, unknown>): HostSlot[] | string 
       return `${where} names its conversation by its id`;
     if (project !== undefined && typeof project !== 'string')
       return `${where} names its project by its id`;
+    if (kind === 'terminal' && !TERMINAL_SLOT_ID.test(id))
+      return `${where} names its shell with letters, digits, - and _`;
+    if (kind === 'terminal' && (typeof cwd !== 'string' || !cwd))
+      return `${where} names the folder its shell starts in`;
     const edges = insets as Record<string, unknown> | null;
     if (!edges || !['left', 'top', 'right', 'bottom'].every((edge) => finite(edges[edge])))
       return `${where} needs its four insets in pixels`;
@@ -55,6 +60,7 @@ export function readSlots(params: Record<string, unknown>): HostSlot[] | string 
       kind: kind as HostSlotKind,
       ...(typeof session === 'string' && { session }),
       ...(typeof project === 'string' && { project }),
+      ...(kind === 'terminal' && { cwd: cwd as string }),
       insets: {
         left: Math.max(0, edges.left as number),
         top: Math.max(0, edges.top as number),

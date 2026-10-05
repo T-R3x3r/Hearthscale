@@ -21,6 +21,7 @@ import {
 } from '@hearthscale/contract';
 import type { ExtensionView, ViewExtensions } from '@hearthscale/ui';
 import { client, transport } from '../platform.ts';
+import { holds } from './paths.ts';
 
 /** What the window lends the extensions: its event stream, a surface it
  *  opens beside the tile that shows a conversation, and a conversation it
@@ -90,19 +91,6 @@ function scopeOf(params: Record<string, unknown>): VcsDiffQuery['scope'] {
 
 /** A path's last segment. */
 const baseNameOf = (path: string) => path.split(/[\\/]/).pop() ?? '';
-
-/** Whether `path` is `root` or lies inside it, as the platform's machine
- *  compares paths; a path that steps up through `..` lies nowhere. */
-function holds(root: string, path: string): boolean {
-  if (/(^|[\\/])\.\.?([\\/]|$)/.test(path)) return false;
-  const form = (p: string) => {
-    const bare = p.replace(/[\\/]+/g, '/').replace(/\/$/, '');
-    return window.hearthscale.platformName === 'win32' ? bare.toLowerCase() : bare;
-  };
-  const r = form(root);
-  const p = form(path);
-  return p === r || p.startsWith(`${r}/`);
-}
 
 /** Bytes as base64. */
 function base64Of(bytes: Uint8Array): Promise<string> {

@@ -61,12 +61,24 @@ there is one, comes before the rest.
   `hearthscale/*` ones and `openai/files/open`), each gated by `uses`; and
   a `web` surface for the sites an app declares. Realm pages,
   `RealmClient`, `RealmSlot` and the panel guests then go.
-- **Apps that ship their own UI.** Browser, Files, Diff and Terminal as
-  apps whose views live in their own repositories, and the views of Ash
-  (its sidebar beside the chat slot) and Schedules on the `main` of their
-  repositories (today on their `parity/c3` and `parity/c4` branches). The
-  client's session sidebar (`Sidebar.tsx`, `chrome/SessionBlock.tsx`),
-  `Panel`, `CORE_PANELS` and the `corePanels` wiring then go.
+- **Apps that ship their own UI.** Browser as an app whose view lives in
+  its own repository; Files, Diff and Terminal published from theirs; and
+  the views of Ash (its sidebar beside the chat slot) and Schedules on the
+  `main` of their repositories (today on their `parity/c3` and `parity/c4`
+  branches). The launcher then lists every app surface placed in `tab`,
+  and the client's session sidebar (`Sidebar.tsx`,
+  `chrome/SessionBlock.tsx`), `Panel`, `CORE_PANELS` and the `corePanels`
+  wiring go.
+- **A view names its tab.** A view sets no title and no mark of its tab,
+  so the Files tab does not name the file it shows, nor the Terminal tab
+  its shell and folder.
+- **More kinds of file opened from a view.** `openai/files/open` opens
+  only the kinds `file-kinds.ts` marks as opening, so the Files app opens
+  no archive, older Office document or source file in the system's app.
+- **The changed files of a turn in the Diff app.** The chat's card of
+  changed files opens the core diff panel narrowed to those files; the
+  Diff app reads no narrowing until a view surface takes
+  `openai/deepLink`.
 - **An app's menu on its rail plate.** App settings, Revoke permissions
   and the Bypass all permissions mark of the client's app row, for an app
   that draws its own sidebar and so has no app row.

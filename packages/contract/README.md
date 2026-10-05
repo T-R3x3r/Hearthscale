@@ -39,7 +39,7 @@ Marketplace's entries.
 - **View** (`src/view.ts`) — the view bridge: what a view and its host say
   beyond MCP Apps, under OpenAI's `openai/*` names where those exist and
   `hearthscale/*` for the rest, the display modes, and the host slots a
-  view reserves for the shell's chat, composer and cards.
+  view reserves for the shell's chat, composer, cards and live terminal.
 - **Schemas** (`src/schemas.ts`) — the JSON Schema checks of tool inputs and
   outputs, on Ajv: whether a schema compiles, which the package problems
   use, and what a value breaks in words, which the platform answers a call

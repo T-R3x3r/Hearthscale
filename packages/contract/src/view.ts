@@ -289,8 +289,10 @@ export type ResourceWriteResult =
 
 /** What the shell draws in a rectangle a view reserves: `chat`, the
  *  transcript and the composer; `composer`, the composer alone; `cards`,
- *  the requests of the view's app alone, for a view that has no composer. */
-export const HOST_SLOT_KINDS = ['chat', 'composer', 'cards'] as const;
+ *  the requests of the view's app alone, for a view that has no composer;
+ *  `terminal`, the person's own live shell, which the window opens with
+ *  its own authority and the view never reads or types into. */
+export const HOST_SLOT_KINDS = ['chat', 'composer', 'cards', 'terminal'] as const;
 
 export type HostSlotKind = (typeof HOST_SLOT_KINDS)[number];
 
@@ -315,11 +317,21 @@ export interface HostSlot {
    *  `hearthscale/ui/slot-session` tells the view its id. */
   session?: string | null;
   project?: string;
+  /** On a `terminal` slot: the folder its shell starts in, inside a folder
+   *  the person gave the view's app. The slot's id, letters, digits, `-`
+   *  and `_`, names the shell in the view's tab: the same id takes up the
+   *  shell it opened while the platform holds it, and the shell ends with
+   *  the tab. */
+  cwd?: string;
   insets: SlotInsets;
 }
 
-/** The least size the shell draws a slot at, in CSS pixels: a `chat`
- *  slot this wide and high, a `composer` or `cards` slot this wide. */
+/** The id a `terminal` slot takes. */
+export const TERMINAL_SLOT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** The least size the shell draws a slot at, in CSS pixels: a `chat` or
+ *  `terminal` slot this wide and high, a `composer` or `cards` slot this
+ *  wide. */
 export const SLOT_MIN_WIDTH = 280;
 export const SLOT_MIN_HEIGHT = 200;
 

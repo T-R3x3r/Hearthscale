@@ -156,40 +156,57 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
   useEffect(() => {
     const element = host.current;
     if (!element) return;
-    const term = new Grid({
-      fontFamily: getComputedStyle(element).getPropertyValue('--font-mono').trim(),
-      fontSize: fontSize(element),
-      lineHeight: 1.25,
-      cursorBlink: true,
-      scrollback: 5000,
-      theme: paletteOf(element),
-    });
-    const addon = new FitAddon();
-    term.loadAddon(addon);
-    // An address a program printed is a link the surface opens; the grid
-    // itself navigates nowhere.
-    term.loadAddon(new WebLinksAddon((_event, uri) => linked.current(uri)));
-    term.attachCustomKeyEventHandler(manners(term));
-    term.open(element);
-    grid.current = term;
-    term.onData((text) => data.current(text));
-    // Every fit of a grid on screen reports its size, the first included,
-    // so the shell behind it is told the size it is drawn at.
-    refit.current = () => {
-      if (element.clientWidth === 0 || element.clientHeight === 0) return;
-      addon.fit();
-      resized.current(term.cols, term.rows);
+    let live = true;
+    let close = () => {};
+    const fontFamily = getComputedStyle(element).getPropertyValue('--font-mono').trim();
+    const open = () => {
+      const term = new Grid({
+        fontFamily,
+        fontSize: fontSize(element),
+        lineHeight: 1.25,
+        cursorBlink: true,
+        scrollback: 5000,
+        theme: paletteOf(element),
+      });
+      const addon = new FitAddon();
+      term.loadAddon(addon);
+      // An address a program printed is a link the surface opens; the grid
+      // itself navigates nowhere.
+      term.loadAddon(new WebLinksAddon((_event, uri) => linked.current(uri)));
+      term.attachCustomKeyEventHandler(manners(term));
+      term.open(element);
+      grid.current = term;
+      term.onData((text) => data.current(text));
+      // Every fit of a grid on screen reports its size, the first included,
+      // so the shell behind it is told the size it is drawn at.
+      refit.current = () => {
+        if (element.clientWidth === 0 || element.clientHeight === 0) return;
+        addon.fit();
+        resized.current(term.cols, term.rows);
+      };
+      refit.current();
+      // The panel is resized by a drag, by the window and by the tab strip;
+      // the grid follows the box it was given rather than any one of them.
+      const observer = new ResizeObserver(() => refit.current());
+      observer.observe(element);
+      close = () => {
+        observer.disconnect();
+        grid.current = null;
+        refit.current = () => {};
+        term.dispose();
+      };
     };
-    refit.current();
-    // The panel is resized by a drag, by the window and by the tab strip;
-    // the grid follows the box it was given rather than any one of them.
-    const observer = new ResizeObserver(() => refit.current());
-    observer.observe(element);
+    // The grid measures its cell in the font when it opens, so it opens
+    // once the font is loaded, also where no text of the page used it yet.
+    void document.fonts
+      .load(`${fontSize(element)}px ${fontFamily}`)
+      .catch(() => [])
+      .then(() => {
+        if (live) open();
+      });
     return () => {
-      observer.disconnect();
-      grid.current = null;
-      refit.current = () => {};
-      term.dispose();
+      live = false;
+      close();
     };
   }, []);
 
