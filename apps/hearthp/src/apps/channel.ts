@@ -52,6 +52,7 @@ import { atomicWrite } from '../tools/write.ts';
 import type { AppCatalogue } from './catalogue.ts';
 import { HostSupervisor, type Running, type RunningCall } from './hosts.ts';
 import type { AppLogins } from './logins.ts';
+import type { AppSettings } from './settings.ts';
 import type { ProjectStore } from '../projects/projects.ts';
 import type { Readers } from '../readers/readers.ts';
 import type { Capabilities } from '../capabilities/index.ts';
@@ -85,6 +86,7 @@ interface ChannelDeps {
   capabilities: Capabilities;
   dispatcher: Dispatcher;
   surface: Surface;
+  settings: AppSettings;
   /** The folders that hold credentials or a browser profile, which no
    *  program is given below Bypass all permissions. */
   denyRead: string[];
@@ -152,8 +154,12 @@ export function channelHandlers(deps: ChannelDeps) {
     const capabilityCalls = new Map<string, AbortController>();
     /** Aborts when the host ends, for a request made outside any call. */
     const hostEnded = new AbortController();
-    // A program of a conversation ends when the conversation is deleted.
+    // A program of a conversation ends when the conversation is deleted;
+    // a change of the app's settings reaches its backend.
     const unsubscribe = deps.bus.subscribe((event) => {
+      if (event.type === 'settings.changed' && event.app === app) {
+        emit({ name: 'settings.changed', data: { values: event.values } });
+      }
       if (event.type !== 'session.deleted') return;
       for (const run of runs.values()) if (run.session === event.id) run.controller.abort();
     });
@@ -1001,6 +1007,8 @@ export function channelHandlers(deps: ChannelDeps) {
         capabilityCalls.get(str(p.id, 'id'))?.abort();
         return null;
       },
+
+      'settings.get': async () => deps.settings.values(app),
 
       ask: async (p, call) => {
         const kind = str(p.kind, 'kind');

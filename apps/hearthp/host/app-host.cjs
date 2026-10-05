@@ -196,6 +196,10 @@ function buildContext(params) {
       list: () => rpc('apps.list', {}),
       on: (_event, fn) => onEvent('apps.changed', () => fn()),
     },
+    settings: {
+      get: () => rpc('settings.get', {}),
+      on: (_event, fn) => onEvent('settings.changed', (d) => fn(d.values)),
+    },
   };
   if (uses.has('store')) {
     ctx.store = {

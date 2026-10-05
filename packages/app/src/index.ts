@@ -47,6 +47,7 @@ import type {
   SessionProcess,
   SessionRoot,
   SessionStatus,
+  SettingValues,
   SlotRenderer as Renderer,
   StopReason,
   Structured,
@@ -103,6 +104,7 @@ export type {
   SessionProcess,
   SessionRoot,
   SessionStatus,
+  SettingValues,
   StopReason,
   Structured,
   SurfaceAnswer,
@@ -244,6 +246,14 @@ export interface AppContext {
     list(): Promise<AppListing[]>;
     /** Called when the set of enabled apps changed. */
     on(event: 'changed', fn: () => void): () => void;
+  };
+  /** The settings the manifest declares, which the platform keeps. */
+  settings: {
+    /** Every setting, with the value the person set or its default;
+     *  rejects for an app that declares no settings. */
+    get(): Promise<SettingValues>;
+    /** Called with every setting's value when the person changed one. */
+    on(event: 'changed', fn: (values: SettingValues) => void): () => void;
   };
   models?: {
     /** One streaming completion on the card this app runs chat on, or
