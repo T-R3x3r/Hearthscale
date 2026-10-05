@@ -4147,30 +4147,42 @@ span.hs-chip[data-tone]:hover {
   pointer-events: none;
 }
 
-.hs-view-frame[data-mode='panel'],
-.hs-view-frame[data-mode='fullscreen'] {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  border-radius: 0;
+/* A view whose server draws its own edge: no plate and no border. */
+.hs-view-frame[data-border='false'] {
+  background: transparent;
+}
+
+.hs-view-frame[data-border='false']::after {
+  content: none;
 }
 
 .hs-view-iframe {
   display: block;
+  flex: 1;
+  min-height: 0;
   width: 100%;
-  height: 100%;
   border: 0;
   background: transparent;
 }
 
-/* A view over the inner window, its toolbar included: a bar naming it
-   above the frame. The platform notice stays above it. */
+/* The plate a view's frame sits on: it fills the view's box in the
+   transcript, and covers the surface of its tab, a bar naming the view
+   above the frame, while the view asks for the whole of it. The frame
+   never leaves the plate, so the view keeps its state. The requests and
+   the platform notice stay above it. */
 .hs-view-sheet {
   position: absolute;
   inset: 0;
-  z-index: 30;
   display: flex;
   flex-direction: column;
+}
+
+.hs-view-frame[data-mode='fullscreen'] > .hs-view-sheet {
+  position: fixed;
+  inset: auto;
+  z-index: 25;
+  border-radius: calc(var(--r-tile) - var(--bw));
+  overflow: hidden;
   background: var(--win);
 }
 
@@ -4187,12 +4199,6 @@ span.hs-chip[data-tone]:hover {
   font-size: var(--fs-md);
   font-weight: var(--fw-semi);
   color: var(--text);
-}
-
-.hs-view-sheet-body {
-  position: relative;
-  flex: 1;
-  min-height: 0;
 }
 
 .hs-view-failure {

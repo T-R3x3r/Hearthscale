@@ -35,6 +35,7 @@ import type { SessionRecord, SessionStore } from '../session/store/store.ts';
 import type { Processes } from '../harness/processes.ts';
 import type { Programs } from '../harness/programs.ts';
 import type { TurnRunner } from '../session/turn.ts';
+import type { ViewContexts } from './views.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -54,6 +55,7 @@ export interface SessionRoutesOptions {
   programs: Programs;
   processes: Processes;
   fence: Fence;
+  contexts: ViewContexts;
 }
 
 /** The parts of a posted message, checked: text, attachments the
@@ -298,7 +300,10 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
       );
     }
     bus.emit({ type: 'session.changed', session: id });
-    if (parts) await turns.post(id, { parts, by, origin });
+    if (parts) {
+      const contexts = await options.contexts.take(c.get('caller').attachment.id, id);
+      await turns.post(id, { parts: [...parts, ...contexts], by, origin });
+    }
     return c.json(presentId(id), 201);
   });
 
@@ -409,7 +414,9 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
         return c.json({ error: 'stale-leaf', message: 'the branch moved', leaf }, 409);
       }
     }
-    const outcome = await turns.post(id, { parts, by, origin });
+    // The chips the window holds ride the message it sends.
+    const contexts = await options.contexts.take(c.get('caller').attachment.id, id);
+    const outcome = await turns.post(id, { parts: [...parts, ...contexts], by, origin });
     options.surface.noteMessage(id, c.get('caller').attachment);
     bus.emit({ type: 'session.changed', session: id });
     return c.json({ [outcome]: true }, 202);

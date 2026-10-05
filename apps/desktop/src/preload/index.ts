@@ -11,7 +11,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { contextBridge, ipcRenderer, webUtils, webFrame } from 'electron';
 import type { Answer } from '@hearthscale/client';
-import type { ViewMode, ViewTarget } from '@hearthscale/ui';
+import type { ViewDownload, ViewTarget } from '@hearthscale/ui';
 import type { DaemonState, StreamFrame, StreamOpened } from '../main/daemon.ts';
 import type { LoginState } from '../main/login-start.ts';
 import type { ServerAppState } from '../main/server-app.ts';
@@ -202,11 +202,17 @@ const bridge = {
       };
     },
   },
-  /** The views the shell hosts over realms: binds a view-host guest, by
-   *  its webContents id, to the one view it frames. */
+  /** The views the shell hosts: binds a view-host guest over a realm, by
+   *  its webContents id, to the one view it frames; saves a file a view
+   *  hands over where the person picks; and the offline switch, which
+   *  takes every declared host away from every view. */
   views: {
-    bind: (guest: number, target: ViewTarget, mode: ViewMode): void =>
-      ipcRenderer.send('hs:view:bind', guest, target, mode),
+    bind: (guest: number, target: ViewTarget): void =>
+      ipcRenderer.send('hs:view:bind', guest, target),
+    download: (file: ViewDownload): Promise<boolean> =>
+      ipcRenderer.invoke('hs:view:download', file),
+    offline: (): Promise<boolean> => ipcRenderer.invoke('hs:views:offline'),
+    setOffline: (on: boolean): Promise<void> => ipcRenderer.invoke('hs:views:set-offline', on),
   },
   /** An OS notification, in the person's own notification centre; a
    *  click opens its session. With `whileHidden`, it shows only while no

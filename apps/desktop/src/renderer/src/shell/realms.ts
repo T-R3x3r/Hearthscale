@@ -21,7 +21,7 @@ export function useRealms({
   platform: PlatformState;
   composer: ComposerState;
 }) {
-  const { levels } = platform;
+  const { levels, subscribeTurn } = platform;
   const { shownRefused, setAppLevel } = composer;
   // A realm guest keeps its chat's records in this window and shows its
   // app's level, which only the window's menu changes.
@@ -40,6 +40,7 @@ export function useRealms({
         ...(shownRefused?.app === app && { refused: shownRefused.words }),
       },
       onLevel: (next: Exclude<PermissionLevel, 'bypass'>) => setAppLevel(app, next),
+      subscribe: subscribeTurn,
     };
   };
   return { realmHost };

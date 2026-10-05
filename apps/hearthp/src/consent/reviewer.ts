@@ -124,6 +124,9 @@ async function once(
   }
 }
 
+/** A message's words as the reviewer reads them. The context a view
+ *  attached holds its app's words, not the person's, so only the app it
+ *  came from is named. */
 function textOf(entry: Entry): string {
   if (entry.type === 'user.message') {
     return entry.parts
@@ -136,7 +139,9 @@ function textOf(entry: Entry): string {
               ? `(named the skill ${p.name})`
               : p.kind === 'mention'
                 ? `(mentioned the item ${p.item.name} of the app ${p.app})`
-                : '',
+                : p.kind === 'context'
+                  ? `(attached context from the ${p.app} app)`
+                  : '',
       )
       .join(' ')
       .trim();

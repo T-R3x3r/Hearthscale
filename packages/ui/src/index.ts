@@ -212,8 +212,14 @@ export { AppIcon, type AppIconProps } from './AppIcon.js';
 export { ModelPicker, type ModelPickerKind, type ModelPickerProps } from './ModelPicker.js';
 export { ProviderMark } from './ProviderMark.js';
 export { SystemIcon, type FileIconSource } from './panel/fileIcons.js';
-export { ViewFrame, type ViewMode, type ViewSource, type ViewTarget } from './view/ViewFrame.js';
-export { ViewSheet, type ViewSheetProps } from './view/ViewSheet.js';
+export {
+  ViewFrame,
+  type ViewDownload,
+  type ViewInstance,
+  type ViewMessage,
+  type ViewSource,
+  type ViewTarget,
+} from './view/ViewFrame.js';
 export type { ViewPlacement } from './view/ViewSlot.js';
 export { PanelTabBody, PanelTabMark, type PanelTabBodyProps } from './panel/TabBody.js';
 export type { PanelHistory } from './panel/history.js';

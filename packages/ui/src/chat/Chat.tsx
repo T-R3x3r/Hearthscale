@@ -981,7 +981,7 @@ export function Chat(props: ChatProps) {
       },
     };
     return views.kind === 'frame' ? (
-      <ViewFrame target={target} source={views.source} mode="inline" />
+      <ViewFrame target={target} source={views.source} />
     ) : (
       <ViewSlot target={target} host={views.host} />
     );
