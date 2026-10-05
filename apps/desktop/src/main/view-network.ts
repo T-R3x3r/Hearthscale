@@ -96,7 +96,7 @@ export class ViewNetwork {
     private readonly options: {
       daemon: Daemon;
       window: BrowserWindow;
-      /** The folder of the design system's view-host pages. */
+      /** The folder of the design system's sandbox proxy page. */
       pages: string;
       /** The client's own data folder, which keeps the offline switch. */
       dataDir: string;

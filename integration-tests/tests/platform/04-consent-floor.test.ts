@@ -304,7 +304,6 @@ test('a skill root inside an installed app’s package is read, while the packag
         tools: ['read'],
         roots: ['workspace'],
       },
-      contributes: { main: { kind: 'chat', title: 'Skilled' } },
     }),
   );
   await writeFile(join(staging, 'prompt.md'), 'You are the skilled agent.');

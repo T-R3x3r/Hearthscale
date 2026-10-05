@@ -1,7 +1,7 @@
 /**
- * The window's hands for attaching files, by the rule the realm bridges
- * share: the platform on the window's attachment, the main process for the
- * picker and for files read from disk.
+ * The window's hands for attaching files, by the shared rule: the
+ * platform on the window's attachment, the main process for the picker
+ * and for files read from disk.
  */
 import { attacher } from '../../../shared/attach.ts';
 import { client } from '../platform.ts';

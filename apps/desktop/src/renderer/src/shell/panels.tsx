@@ -2,14 +2,13 @@
  * The panel tabs of the workspace and what opens in them: the source
  * each tab reads through for the app it belongs to, the window's browser
  * pages, the source of the views of hosted results, the links a reply
- * follows, the changes a turn made, and the panels an app's page opens.
+ * follows, the changes a turn made, and the surfaces apps place in a tab.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { networkCovers, type VcsRepo } from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
 import {
   createPageHost,
-  instanceTab,
   textDraft,
   useScheme,
   type AppPanel,
@@ -81,7 +80,7 @@ export function usePanels({
   workspace: WorkspaceHook;
 }) {
   const { apps, models, subscribeTurn } = platform;
-  const { selAppId, selApp, openSession } = sessions;
+  const { selAppId, openSession } = sessions;
   const openSessionRef = useRef(openSession);
   openSessionRef.current = openSession;
   const { openSettings } = pages;
@@ -121,11 +120,10 @@ export function usePanels({
     if (selAppId) workspaceRef.current.openHere({ kind: 'panel', app: selAppId, panel });
   };
   /** A web address a reply or a view links to: a browser tab near the
-   *  conversation when its app shows the browser panel, else the system's
-   *  browser. */
+   *  conversation of the app on screen, else the system's browser. */
   const openLink = (url: string) => {
     if (!/^https?:\/\//i.test(url)) return;
-    if (selAppId && selApp?.manifest.contributes?.corePanels?.includes('browser')) {
+    if (selAppId) {
       workspaceRef.current.openNear({
         kind: 'panel',
         app: selAppId,
@@ -151,34 +149,22 @@ export function usePanels({
   const chatState = { app: selAppId, apps, models, scheme, openLink, showChanges, openSettings };
   const chatLive = useRef(chatState);
   chatLive.current = chatState;
-  // The panels the launcher offers with the app on screen: the app's own,
-  // then those of the enabled plugins attached to it.
+  // The surfaces the launcher offers to open in a tab: those of the app on
+  // screen, then those the other usable apps place in a tab.
   const appPanels = useMemo<AppPanel[]>(
     () =>
       apps
-        .filter(
-          (a) =>
-            a.state === 'enabled' &&
-            a.available &&
-            (a.id === selAppId || (selAppId !== null && a.attachedTo.includes(selAppId))),
-        )
+        .filter((a) => a.state === 'enabled' && a.available)
         .sort((a, b) => Number(a.id !== selAppId) - Number(b.id !== selAppId))
         .flatMap((a) =>
-          (a.manifest.contributes?.panels ?? []).map((p) => ({
-            app: a.id,
-            id: p.id,
-            title: p.title,
-            instances: p.instances ?? 'one',
-            plugin: a.id !== selAppId,
-          })),
+          (a.manifest.surfaces ?? []).flatMap((surface) =>
+            surface.placements.includes('tab')
+              ? [{ app: a.id, id: surface.id, title: surface.title, other: a.id !== selAppId }]
+              : [],
+          ),
         ),
     [apps, selAppId],
   );
-  const corePanels = useMemo(
-    () => apps.find((a) => a.id === selAppId)?.manifest.contributes?.corePanels ?? [],
-    [apps, selAppId],
-  );
-  const showsDiff = corePanels.includes('diff');
 
   // The repositories of the granted folders, per app: reading them runs
   // `git` once per folder, so the window keeps each list until a grant
@@ -338,53 +324,6 @@ export function usePanels({
     (tab: string, patch: Partial<PanelTab>) => workspaceRef.current.patchPanel(tab, patch),
     [],
   );
-  // A realm opens and closes tabs of its app's own panels: a one-instance
-  // panel opens once, and a many-instance panel once per key or anew when
-  // the opening names no key; an open one comes forward.
-  useEffect(
-    () =>
-      window.hearthscale.realm.onPanel((request) => {
-        if (request.action === 'close') {
-          const open = findPanelTab(
-            (p) =>
-              p.kind === 'app' &&
-              p.app?.app === request.app &&
-              p.app.panel === request.id &&
-              (p.app.key ?? '') === (request.key ?? ''),
-          );
-          if (open) workspaceRef.current.closeTab(open);
-          return;
-        }
-        const declared = apps
-          .find((a) => a.id === request.app && a.state === 'enabled' && a.available)
-          ?.manifest.contributes?.panels?.find((p) => p.id === request.id);
-        if (!declared) return;
-        const panelTabs = Object.values(workspaceRef.current.state.tabs).flatMap((t) =>
-          t.kind === 'panel' ? [t.panel] : [],
-        );
-        const open = instanceTab(
-          panelTabs,
-          { app: request.app, id: request.id, instances: declared.instances ?? 'one' },
-          request.key,
-        )?.id;
-        if (open) {
-          if (request.title) workspaceRef.current.patchPanel(open, { title: request.title });
-          workspaceRef.current.front(open);
-          return;
-        }
-        workspaceRef.current.openNear({
-          kind: 'panel',
-          app: request.app,
-          panel: {
-            kind: 'app',
-            title: request.title ?? declared.title,
-            app: { app: request.app, panel: request.id, ...(request.key && { key: request.key }) },
-          },
-        });
-      }),
-    [apps],
-  );
-
   // The extensions of every view this window frames.
   const extensions = useMemo(
     () =>
@@ -448,9 +387,7 @@ export function usePanels({
     guestAppearance,
     openTab,
     chatLive,
-    corePanels,
     appPanels,
-    showsDiff,
     sourceFor,
     findPanelTab,
     browserPages,

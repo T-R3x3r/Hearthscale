@@ -13,7 +13,7 @@ import { AskPanel, serviceOf, SuggestionDrawer } from '@hearthscale/ui';
 import { client } from '../platform.ts';
 import type { ModalsState } from './modals.tsx';
 import type { PagesState } from './pages.ts';
-import { dropFrom, dropKey, type PlatformState } from './platform.ts';
+import { dropFrom, dropKey, onRail, railSurface, type PlatformState } from './platform.ts';
 import type { SessionsState } from './sessions.tsx';
 import { appPage } from './settings/corePages.tsx';
 import { browserSignIn } from './sign-in.ts';
@@ -77,8 +77,6 @@ export function useAsks({
   const { children, openApp } = sessions;
   /** The app sign-ins whose browser half this window runs. */
   const signingIn = useRef(new Set<string>());
-  /** The own apps whose page placed its composer for requests to dock on. */
-  const [anchored, setAnchored] = useState<Set<string>>(() => new Set());
   /** What each page in a tab shows, by its tab. */
   const [pages, setPages] = useState<Record<string, PageDocks>>({});
   const reportPage = (tab: string, docks: PageDocks | null) =>
@@ -90,8 +88,8 @@ export function useAsks({
         : { ...held, [tab]: docks };
     });
 
-  /** Accepting a proposal installs the entry; an installed app opens on
-   *  its enable card, a plugin on its settings page. */
+  /** Accepting a proposal installs the entry; an installed app the rail
+   *  shows opens on its surface, any other on its settings page. */
   const acceptSuggestion = async (entry: string) => {
     setInstalling((set) => new Set(set).add(entry));
     setSuggestionNote((m) => dropKey(m, entry));
@@ -100,7 +98,7 @@ export function useAsks({
       const list = await client.apps.list();
       setApps(list);
       const installed = list.find((a) => a.id === entry);
-      if (installed?.manifest.contributes?.main) openApp(entry);
+      if (installed && onRail(installed)) openApp(entry);
       else if (installed) openSettings(appPage(entry));
       dropSuggestion(entry);
     } catch (e) {
@@ -134,8 +132,8 @@ export function useAsks({
       for (const s of page.sessions) shownSessions.add(s);
       if (page.docks && !pageOf.has(page.app)) pageOf.set(page.app, tab.id);
     } else if (tab.kind === 'app' && tab.session) {
-      const kind = apps.find((a) => a.id === tab.app)?.manifest.contributes?.main?.kind;
-      if (kind === 'chat' || anchored.has(tab.app)) shownSessions.add(tab.session);
+      const record = apps.find((a) => a.id === tab.app);
+      if (record?.manifest.agent && !railSurface(record)) shownSessions.add(tab.session);
     }
   }
   /** The app a request belongs to: its conversation's, else the app that
@@ -285,7 +283,6 @@ export function useAsks({
     return list ? <div className="hs-ask-float">{askPanel(list, 'floating', tab)}</div> : null;
   };
   return {
-    setAnchored,
     reportPage,
     floatingAsks,
     needsYou,

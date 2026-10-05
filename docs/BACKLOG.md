@@ -48,17 +48,18 @@ there is one, comes before the rest.
 
 ### Apps and the frame
 
-- **The end of realm pages.** Realm pages, `RealmClient`, `RealmSlot` and
-  the panel guests go, once every app draws its UI as views and `web`
-  surfaces.
+- **The end of realm pages.** The window draws no realm; the daemon's
+  realm document and page routes, the realm chat it serves
+  (`packages/ui/src/realm`, `ViewSlot`) and the page types (`RealmClient`,
+  `RealmSlot`, the page half of `@hearthscale/app`) are still there.
 - **Apps that ship their own UI.** Browser as an app whose view lives in
   its own repository; Files, Diff and Terminal published from theirs; and
   the views of Ash (its sidebar beside the chat slot) and Schedules on the
   `main` of their repositories (today on their `parity/c3` and `parity/c4`
-  branches). The launcher then lists every app surface placed in `tab`,
-  and the client's session sidebar (`Sidebar.tsx`,
-  `chrome/SessionBlock.tsx`), `Panel`, `CORE_PANELS` and the `corePanels`
-  wiring go.
+  branches). Then the client's session sidebar (`Sidebar.tsx`,
+  `chrome/SessionBlock.tsx`), which an app with an agent and no rail
+  surface still shows, `Panel`, `CORE_PANELS` and the core rows the
+  launcher offers with every app go.
 - **Files and Terminal name their tabs.** The Files view names the file it
   shows and the Terminal view its folder, with `hearthscale/ui/set-tab`.
 - **More kinds of file opened from a view.** `openai/files/open` opens
@@ -70,9 +71,6 @@ there is one, comes before the rest.
 - **An app's menu on its rail plate.** App settings, Revoke permissions
   and the Bypass all permissions mark of the client's app row, for an app
   that draws its own sidebar and so has no app row.
-- **One package type, in the client.** `app.json` at `api` 6 without
-  `contributes`; `isPlugin` then goes, and the rail shows an installed app
-  that has a rail surface.
 - **Camera and microphone in a view.** A view whose app declares `camera`
   or `microphone` gets `SecurityError` from `getUserMedia`, though the
   frames' policy allows them; `clipboard-write` and `geolocation` work.
@@ -516,6 +514,10 @@ there is one, comes before the rest.
 ### Site, documentation and marketplace
 
 - **`llms-full.txt`.**
+- **The developer pages of one package type.** `developers/apps/manifest.md`,
+  `apps/ui.md`, `extensions/plugins.md`, `start/first-app.md`,
+  `reference/bridge.md` and `developers/index.md` still describe
+  `contributes`, plugins and pages in a realm, which `api` 6 does not have.
 - **The install page's platform lines.** `docs/app/start/install.md` names
   neither the versioned NSIS package, nor libfuse2, nor the AppArmor
   command, nor the `apt` line for bubblewrap, socat and ripgrep, nor "run

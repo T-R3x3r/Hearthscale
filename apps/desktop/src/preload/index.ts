@@ -11,7 +11,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { contextBridge, ipcRenderer, webUtils, webFrame } from 'electron';
 import type { Answer, Mount } from '@hearthscale/client';
-import type { ViewDownload, ViewTarget } from '@hearthscale/ui';
+import type { ViewDownload } from '@hearthscale/ui';
 import type { DaemonState, StreamFrame, StreamOpened } from '../main/daemon.ts';
 import type { LoginState } from '../main/login-start.ts';
 import type { ServerAppState } from '../main/server-app.ts';
@@ -181,35 +181,11 @@ const bridge = {
     open: (asset: string, name: string): Promise<boolean> =>
       ipcRenderer.invoke('hs:asset:open', asset, name),
   },
-  /** The realms the shell draws: the apps' names for their own facts, and
-   *  the panels a realm asked the shell for. */
-  realm: {
-    catalogue: (entries: { id: string; name: string; version: string }[]): void =>
-      ipcRenderer.send('hs:realm:catalogue', entries),
-    onPanel: (
-      fn: (request: {
-        app: string;
-        action: 'open' | 'close';
-        id: string;
-        key?: string;
-        title?: string;
-      }) => void,
-    ): (() => void) => {
-      const listener = (_event: unknown, request: Parameters<typeof fn>[0]) => fn(request);
-      ipcRenderer.on('hs:realm-panel', listener);
-      return () => {
-        ipcRenderer.off('hs:realm-panel', listener);
-      };
-    },
-  },
-  /** The views the shell hosts: binds a view-host guest over a realm, by
-   *  its webContents id, to the one view it frames; saves a file a view
-   *  hands over where the person picks; opens the system's picker for a
-   *  view's app, whose pick becomes a grant and a mount; and the offline
-   *  switch, which takes every declared host away from every view. */
+  /** The views the shell frames: saves a file a view hands over where the
+   *  person picks; opens the system's picker for a view's app, whose pick
+   *  becomes a grant and a mount; and the offline switch, which takes every
+   *  declared host away from every view. */
   views: {
-    bind: (guest: number, target: ViewTarget): void =>
-      ipcRenderer.send('hs:view:bind', guest, target),
     download: (file: ViewDownload): Promise<boolean> =>
       ipcRenderer.invoke('hs:view:download', file),
     pickRoot: (
@@ -225,7 +201,7 @@ const bridge = {
    *  click opens its session. With `whileHidden`, it shows only while no
    *  window of the client shows. */
   notify: (notice: Notice): void => ipcRenderer.send('hs:notify', notice),
-  /** A session to open, asked by a realm or a notification click. */
+  /** A session to open, asked by a notification click. */
   onOpenSession: (fn: (session: string) => void): (() => void) => {
     const listener = (_event: unknown, session: string) => fn(session);
     ipcRenderer.on('hs:open-session', listener);
@@ -453,7 +429,6 @@ const bridge = {
   },
   /** The interface size: Chromium's page zoom. */
   setZoom: (factor: number): void => webFrame.setZoomFactor(factor),
-  zoomFactor: (): number => webFrame.getZoomFactor(),
   onboardingSeen,
   /** Written when a sequence reaches its end, and never anywhere else. */
   markOnboardingSeen: (key: string, value: number | boolean): void => {

@@ -142,7 +142,7 @@ Each `on` answers a function that stops that listener.
 
 | Member                                                         | Needs           | What it does                                                                                                                     |
 | -------------------------------------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `ctx.ask({ kind, text })`                                      |                 | A card of a kind declared in `contributes.asks`, from inside a tool body. Answers `{ allow, option? }`.                          |
+| `ctx.ask({ kind, text })`                                      |                 | A card of a kind declared in `asks`, from inside a tool body. Answers `{ allow, option? }`.                                      |
 | `ctx.notify({ title, body, session? })`                        | `notifications` | An OS notification from the app; a click opens `session`, a conversation of this app or one it started.                          |
 | `ctx.events.emit({ name, data, durable, session?, context? })` |                 | An event for the app's page; durable with a session, an entry in that conversation, which the model reads when `context` is set. |
 
@@ -168,7 +168,7 @@ Each `on` answers a function that stops that listener.
 | `ctx.jobs.submit(kind, input)`, `get`, `cancel`, `on('progress')`             |             | Jobs on the cards the app runs each kind on. See [Jobs](/docs/developers/apps/jobs).                                                                                                                                                   |
 | `ctx.apps.list()`, `on('changed', fn)`                                        |             | The enabled apps: `{ id, name, description, icon, agent, capabilities }`, where `icon` names the icon file per colour scheme (`{ light, dark }`, served at `/apps/<id>/ui/<file>`) or is `null`; `on('changed')` hears the set change. |
 | `ctx.capabilities.search(queries, limit?)`, `call(name, input?, { signal }?)` | `catalogue` | The bus: `search` answers whole definitions, `call` answers `{ text, structured?, assets }`. See [The capability bus](/docs/developers/apps/capabilities).                                                                             |
-| `ctx.readers.register(format, read)`                                          | `readers`   | A reader for a format declared in `contributes.formats`: `(bytes, name) => text`.                                                                                                                                                      |
+| `ctx.readers.register(format, read)`                                          | `readers`   | A reader for a format declared in `formats`: `(bytes, name) => text`.                                                                                                                                                                  |
 
 ## A tool's run
 

@@ -142,7 +142,6 @@ function manifest(id: string, name: string): Record<string, unknown> {
     },
     tools: TOOLS,
     capabilities: { tools: TOOLS.map((t) => t.name) },
-    contributes: { main: { kind: 'chat', title: name } },
   };
 }
 

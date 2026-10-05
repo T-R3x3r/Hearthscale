@@ -27,7 +27,7 @@ use store::clock::now_iso;
 use toolkit::files::atomic_write;
 use toolkit::paths::resolve;
 
-use crate::manifest::{is_plugin, read_manifest};
+use crate::manifest::{is_headless, read_manifest};
 use crate::package::{
     Signature, consent_facts, folder_files, folder_signatures, named_code, package_problems,
 };
@@ -41,7 +41,7 @@ struct DevLink {
 }
 
 /// One app's line of `<data>/apps.json`: its consent state, its dev-link,
-/// and for a plugin the apps the person detached it from.
+/// and for a headless app the apps the person detached it from.
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -246,12 +246,15 @@ impl Catalogue {
     fn record_in(&self, inner: &Inner, id: &str) -> Option<AppRecord> {
         let held = inner.held.get(id)?;
         let unavailable = self.unavailable_reason(&held.manifest);
-        let attached_to = if is_plugin(&held.manifest) {
+        let attached_to = if is_headless(&held.manifest) {
             inner
                 .held
                 .iter()
                 .filter(|(app, h)| {
-                    h.enabled && h.manifest.agent.is_some() && attached(inner, id, app)
+                    app.as_str() != id
+                        && h.enabled
+                        && h.manifest.agent.is_some()
+                        && attached(inner, id, app)
                 })
                 .map(|(app, _)| app.clone())
                 .collect()
@@ -625,12 +628,12 @@ impl Catalogue {
     }
 }
 
-/// Whether a plugin is attached to an app: every plugin is, to every app
-/// with an agent, until the person detaches it.
-fn attached(inner: &Inner, plugin: &str, app: &str) -> bool {
+/// Whether a headless app is attached to an app: every headless app is,
+/// to every app with an agent, until the person detaches it.
+fn attached(inner: &Inner, offerer: &str, app: &str) -> bool {
     !inner
         .state
-        .get(plugin)
+        .get(offerer)
         .and_then(|entry| entry.detached_from.as_ref())
         .is_some_and(|from| from.iter().any(|a| a == app))
 }

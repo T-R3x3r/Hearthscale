@@ -1063,9 +1063,8 @@ impl Hosts {
         let app = running.app.as_str();
         let kind = str_of(params, "kind")?;
         let declared = manifest
-            .contributes
+            .asks
             .as_ref()
-            .and_then(|c| c.asks.as_ref())
             .and_then(|asks| asks.iter().find(|a| a.kind == kind))
             .ok_or_else(|| denied(&format!("the manifest declares no ask \"{kind}\"")))?;
         let (Some(call), Some(session), Some(turn)) = (

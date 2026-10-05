@@ -136,7 +136,7 @@ export async function until<T>(
 }
 
 /** An app written with the files it names and linked; the manifest is
- *  merged over a chat app's. */
+ *  merged over the naming fields of a test app. */
 export async function appWith(
   daemon: Daemon,
   manifest: Record<string, unknown> & { id: string },
@@ -148,7 +148,6 @@ export async function appWith(
       name: `Test ${manifest.id}`,
       version: '1.0.0',
       description: `A test app named ${manifest.id}.`,
-      contributes: { main: { kind: 'chat', title: manifest.id } },
       ...manifest,
     },
     files,

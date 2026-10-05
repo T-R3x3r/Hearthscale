@@ -54,7 +54,7 @@ export function useCommands({
   const { openSettings, openMarket } = pages;
   const { selAppId, shellApps, newSession } = sessions;
   const { setMemory, keepComposer } = memory;
-  const { corePanels, openTab } = panels;
+  const { openTab } = panels;
   const commandRef = useRef<(command: string) => boolean>(() => false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -71,11 +71,11 @@ export function useCommands({
   }, []);
 
   /** Runs a bound command; answers whether it applied. A core panel's
-   *  command applies to an app that declares that panel; the tiles'
-   *  commands are the workspace's. */
+   *  command opens it beside the app on screen; the tiles' commands are
+   *  the workspace's. */
   const runCommand = (command: string): boolean => {
     const core = (kind: 'browser' | 'files' | 'terminal', title: string) => {
-      if (!corePanels.includes(kind)) return false;
+      if (!selAppId) return false;
       openTab({ kind, title });
       return true;
     };

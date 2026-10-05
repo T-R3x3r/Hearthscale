@@ -299,7 +299,7 @@ export interface AppContext {
     ): Promise<CapabilityAnswer>;
   };
   /** With `readers`: a reader for a format the manifest declares under
-   *  `contributes.formats`; the read tool hands it the file's bytes. */
+   *  `formats`; the read tool hands it the file's bytes. */
   readers?: {
     register(
       format: string,

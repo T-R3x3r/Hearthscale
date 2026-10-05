@@ -63,15 +63,13 @@ export interface PageHost {
   ready(tab: string, ms: number): Promise<BrowserPage | null>;
 }
 
-/** One panel an app declares, as the launcher offers it. */
+/** One surface an app places in a tab, as the launcher offers it. */
 export interface AppPanel {
   app: string;
   id: string;
   title: string;
-  /** A many-instance panel opens once per key. */
-  instances: 'one' | 'many';
-  /** Offered by a plugin attached to the window's app, not by the app. */
-  plugin: boolean;
+  /** Placed by another app than the one on screen. */
+  other: boolean;
 }
 
 /** What a diff tab reads: a repository the person granted, one of the
@@ -112,25 +110,6 @@ export interface PanelTab {
 }
 
 export const newTabId = () => crypto.randomUUID().slice(0, 8);
-
-/** The open tab an app panel's opening focuses: the one tab of a
- *  one-instance panel, or the tab of a many-instance panel with the same
- *  key. Undefined when the opening makes a new tab, as a many-instance
- *  panel opened with no key always does. */
-export function instanceTab(
-  tabs: PanelTab[],
-  panel: Pick<AppPanel, 'app' | 'id' | 'instances'>,
-  key: string | undefined,
-): PanelTab | undefined {
-  if (panel.instances === 'many' && key === undefined) return undefined;
-  return tabs.find(
-    (t) =>
-      t.kind === 'app' &&
-      t.app?.app === panel.app &&
-      t.app.panel === panel.id &&
-      (panel.instances === 'one' || t.app.key === key),
-  );
-}
 
 /** A refusal the platform answered, as the source raises it. */
 export interface PanelRefusal {

@@ -121,8 +121,8 @@ function LevelRows({
 }
 
 /** The three levels a composer's switch offers, as a menu on an anchor;
- *  Bypass all permissions is never chosen here. @category Settings */
-export function LevelMenu({
+ *  Bypass all permissions is never chosen here. */
+function LevelMenu({
   anchor,
   inForce,
   autoUnavailable,

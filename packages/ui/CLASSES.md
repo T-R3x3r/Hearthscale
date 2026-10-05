@@ -59,7 +59,6 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-view-sheet`                                                                            | the plate a view’s frame sits on                                                                                                                                                                                                  |
 | `hs-view-place`                                                                            | the place of a result’s view under its result; `data-away` while it shows in a tab of its own                                                                                                                                     |
 | `hs-ask-float`                                                                             | a request floating over the inner window, over the soft scrim                                                                                                                                                                     |
-| `hs-realm-dock`, `hs-realm-mark`                                                           | where a request docks on an app page's composer; the page's level mark, under the level menu                                                                                                                                      |
 | `hs-slot-layer`, `hs-slot`, `hs-slot-part`                                                 | the layer over a view that fills its tab; one slot the view reserved, anchored by its insets, `data-kind` its kind (`chat`, `composer`, `cards`, `terminal`) and `data-slot` its id; the part the shell draws there               |
 | `hs-realm-chat`                                                                            | the element an app's page mounted the standard chat into                                                                                                                                                                          |
 | `hs-url`, `hs-urlin`, `hs-urlgo`, `hs-urlph`                                               | the panel browser's address field and its parts                                                                                                                                                                                   |
@@ -422,20 +421,13 @@ the controls below a 470px card width without changing other settings layouts.
   `badge` or the noninteractive `icon` at the right of a menu row.
 - `.hs-model-execution` — elapsed time and determinate/indeterminate progress.
 - `.hs-server-log` — selectable bounded technical event viewer.
-- `.hs-realm-slot` — where an app's realm draws; fills its slot. `data-shown`
-  is `false` while a kept page is out of sight.
-- `.hs-realm-guest` — the realm page's guest inside the slot.
-- `.hs-realm-views`, `.hs-realm-view` — the layer over the page that holds the
-  views of its chat, and one view's guest cut to the part on screen.
-- `.hs-panel-app` — a panel tab's frame in its tile: a view, or the realm slot of an
-  app's own panel.
 - `.hs-panel-view-slot` — one panel tab's body (a browser, files, a diff, a terminal) in
   its tile.
-- `.hs-panel-start-heading` — the launcher's heading over the panels of the plugins
-- `.hs-launcher-address` — the launcher's address field, as wide as its rows
-  attached to the window's app ("From other apps").
-- `.hs-panel-unavailable` — the sentence a tab shows when its app's panel is no longer
-  offered in the window.
+- `.hs-panel-start-heading` — the launcher's heading over the surfaces other apps
+  place in a tab ("From other apps").
+- `.hs-launcher-address` — the launcher's address field, as wide as its rows.
+- `.hs-panel-unavailable` — the sentence a tab shows when its app no longer places
+  the surface in a tab.
 - `.hs-tab-dot` — the mark on a panel tab an agent drives.
 - `.hs-panel-favicon` — a browser tab's page icon in the tab strip.
 - `.hs-browser-pages` — the layer over the inner window that holds one page per browser
@@ -504,3 +496,5 @@ Removed or renamed classes, with what replaces them:
 | `hs-pulse`, `hs-menu-section-sub`                                                         | nothing                                                                            |
 | `hs-browser-webview`                                                                      | `hs-browser-page-slot` in the tab, `hs-browser-page` in `hs-browser-pages`         |
 | `hs-browser-menu-popover`, `hs-browser-site-popover`                                      | `hs-menu-position` (`MenuSurface`)                                                 |
+| `hs-realm-slot`, `hs-realm-guest`, `hs-realm-views`, `hs-realm-view`, `hs-panel-app`      | nothing: the window draws no app page in a realm                                   |
+| `hs-realm-dock`, `hs-realm-mark`                                                          | nothing                                                                            |

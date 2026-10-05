@@ -14,7 +14,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import type { Page } from 'playwright-core';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
-import { chatApp } from '../../lib/fixtures.ts';
+import { railChatApp } from '../../lib/fixtures.ts';
 import {
   composer,
   launchDesktop,
@@ -98,7 +98,7 @@ async function drawn(page: Page, selector: string): Promise<[number, number] | n
 
 before(async () => {
   ({ daemon, model } = await startWithModel());
-  await chatApp(daemon, 'gallery');
+  await railChatApp(daemon, 'gallery');
   const scripted = (await daemon.client.providers.list()).find((p) => p.label === 'Scripted')!;
   await daemon.client.providers.update(scripted.id, { vision: true });
   desktop = await launchDesktop({ dataRoot: daemon.dataRoot });

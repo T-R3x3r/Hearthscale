@@ -1012,7 +1012,7 @@ export function channelHandlers(deps: ChannelDeps) {
 
       ask: async (p, call) => {
         const kind = str(p.kind, 'kind');
-        const declared = manifest.contributes?.asks?.find((a) => a.kind === kind);
+        const declared = manifest.asks?.find((a) => a.kind === kind);
         if (!declared) throw denied(`the manifest declares no ask "${kind}"`);
         if (!call?.context.session || !call.context.turn) {
           throw new Error('an app question is raised from inside a tool call');
@@ -1055,7 +1055,7 @@ export function channelHandlers(deps: ChannelDeps) {
       'readers.register': async (p) => {
         needs('readers');
         const format = str(p.format, 'format');
-        if (!manifest.contributes?.formats?.some((f) => f.id === format)) {
+        if (!manifest.formats?.some((f) => f.id === format)) {
           throw new Error(`the manifest declares no format "${format}"`);
         }
         deps.readers.register(app, format);

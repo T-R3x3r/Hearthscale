@@ -39,7 +39,6 @@ import { usePages } from './pages.ts';
 import { usePanels } from './panels.tsx';
 import { usePlatform, usePlatformStream } from './platform.ts';
 import { QuitSheet } from './QuitSheet.tsx';
-import { useRealms } from './realms.ts';
 import { useSessions } from './sessions.tsx';
 import { Side } from './Side.tsx';
 import { useWorkspace } from './workspace/useWorkspace.ts';
@@ -55,7 +54,6 @@ export function Shell() {
   const memory = useMemory({ platform, sessions, workspace });
   const keys = useKeyChips();
   const composer = useComposer({ platform, sessions, memory });
-  const realms = useRealms({ platform, composer });
   const panels = usePanels({ platform, sessions, pages, memory, keys, workspace });
   const chat = useChat({ platform, sessions, panels });
   const modals = useModals({ platform, workspace });
@@ -78,7 +76,6 @@ export function Shell() {
           memory,
           keys,
           composer,
-          realms,
           panels,
           chat,
           modals,

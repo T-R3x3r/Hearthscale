@@ -15,6 +15,7 @@ import type {
   PlatformEvent,
   ProjectRecord,
   Session,
+  SurfaceDeclaration,
 } from '@hearthscale/contract';
 import { askTitle } from '@hearthscale/ui';
 import { client } from '../platform.ts';
@@ -35,14 +36,31 @@ export function sortSessions(list: Session[]): Session[] {
   return [...list].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.rank - a.rank);
 }
 
-/** The apps with a window, in the order drags left them; an app the order
- *  has not met follows in the catalogue's order. */
-export function windowApps(apps: AppRecord[], order: string[]): AppRecord[] {
+/** The surface an app places in the rail, which its rail button opens. */
+export function railSurface(app: AppRecord): SurfaceDeclaration | null {
+  return app.manifest.surfaces?.find((s) => s.placements.includes('rail')) ?? null;
+}
+
+/** The name an app goes by in the window: the title of its rail surface,
+ *  or the name of an app that places none. */
+export function appTitle(app: AppRecord): string {
+  return railSurface(app)?.title ?? app.manifest.name;
+}
+
+/** Whether the rail shows an app: it is enabled and places a surface in
+ *  the rail. */
+export function onRail(app: AppRecord): boolean {
+  return app.state === 'enabled' && railSurface(app) !== null;
+}
+
+/** The apps the rail shows, in the order drags left them; an app the
+ *  order has not met follows in the catalogue's order. */
+export function railApps(apps: AppRecord[], order: string[]): AppRecord[] {
   const place = (id: string) => {
     const at = order.indexOf(id);
     return at === -1 ? order.length : at;
   };
-  return apps.filter((a) => a.manifest.contributes?.main).sort((a, b) => place(a.id) - place(b.id));
+  return apps.filter(onRail).sort((a, b) => place(a.id) - place(b.id));
 }
 
 /** A stream that tells its reader to read everything again first. */
@@ -198,9 +216,6 @@ export function usePlatform() {
     return () => clearInterval(timer);
   }, []);
 
-  /** The daemon's address while it runs: realm pages load from it. */
-  const daemonUrl = daemon?.kind === 'running' ? daemon.url : null;
-
   const [serverStarting, setServerStarting] = useState(false);
   useEffect(() => {
     const seen = (state: ServerAppState) => setServerStarting(state.kind === 'starting');
@@ -209,11 +224,6 @@ export function usePlatform() {
     return off;
   }, []);
 
-  useEffect(() => {
-    window.hearthscale.realm.catalogue(
-      apps.map((a) => ({ id: a.id, name: a.manifest.name, version: a.manifest.version })),
-    );
-  }, [apps]);
   const dropSuggestion = (entry: string) =>
     setSuggestions((m) =>
       Object.fromEntries(
@@ -257,7 +267,6 @@ export function usePlatform() {
     refreshProjects,
     refreshModels,
     refreshRunning,
-    daemonUrl,
     serverStarting,
     dropSuggestion,
   };
@@ -299,8 +308,7 @@ export function usePlatformStream({
     refreshRunning,
     refreshAsks,
   } = platform;
-  const { selSessionRef, familyRef, setChildren, refreshChildren, appOrder, setOpenLists } =
-    sessions;
+  const { selSessionRef, familyRef, setChildren, refreshChildren, appOrder } = sessions;
   const { setMemory } = memory;
   const { archivePages } = panels;
   const { boot, forgetSession } = workspace;
@@ -475,10 +483,9 @@ export function usePlatformStream({
           await refreshLevels();
           await refreshProjects();
           setUnread((s) => new Set([...s].filter((id) => list.some((row) => row.id === id))));
-          // A first start opens the sidebar's first app, on its first
-          // session; a kept workspace opens as it was left.
-          const first = windowApps(catalogue, appOrder)[0]?.id ?? null;
-          setOpenLists(first ? { [first]: true } : {});
+          // A first start opens the rail's first app; a kept workspace
+          // opens as it was left.
+          const first = railApps(catalogue, appOrder)[0]?.id ?? null;
           boot(catalogue, first, list);
           break;
         } catch {

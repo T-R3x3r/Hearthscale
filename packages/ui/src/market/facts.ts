@@ -107,7 +107,7 @@ export function factLines(
       : {
           tools: Object.fromEntries((of.tools ?? []).map((t) => [t.name, t.title])),
           views: Object.fromEntries((of.capabilities?.views ?? []).map((v) => [v.id, v.title])),
-          asks: Object.fromEntries((of.contributes?.asks ?? []).map((a) => [a.kind, a.title])),
+          asks: Object.fromEntries((of.asks ?? []).map((a) => [a.kind, a.title])),
         };
   const values = (kind: string, among = facts) =>
     among.filter((f) => f.startsWith(`${kind}:`)).map((f) => f.slice(kind.length + 1));
@@ -210,16 +210,15 @@ function inOrder<K extends string>(table: Record<K, string>, held: string[]): st
   return (Object.keys(table) as K[]).filter((key) => held.includes(key)).map((key) => table[key]);
 }
 
-/** What a manifest draws itself, which no consent fact states: its own
- *  window and its panels. */
+/** What a manifest draws itself, which no consent fact states: the
+ *  pages of its surfaces. */
 function drawnLines(manifest: Manifest): string[] {
-  const lines: string[] = [];
-  if (manifest.contributes?.main?.kind === 'own') {
-    lines.push('Runs code in the app window', "Can draw windows that look like Hearthscale's");
-  }
-  const panels = (manifest.contributes?.panels ?? []).map((p) => p.title);
-  if (panels.length > 0) lines.push(`Runs code in its ${noun('panel', panels)} ${quoted(panels)}`);
-  return lines;
+  const pages = (manifest.surfaces ?? []).map((s) => s.title);
+  if (pages.length === 0) return [];
+  return [
+    `Runs code in its ${noun('page', pages)} ${quoted(pages)}`,
+    "Can draw pages that look like Hearthscale's",
+  ];
 }
 
 /** "a" or "an" before a kind of model. */
