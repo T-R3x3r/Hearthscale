@@ -1,9 +1,19 @@
 //! The agent catalogue: the installed apps' agents, manifests and folders,
-//! and the skill folders apps offer each other.
+//! the skill folders apps offer each other, and the projects sessions of
+//! an app are filed in.
 
 use std::path::PathBuf;
 
 use contract::app::{AgentDefinition, Manifest};
+
+/// A project: the folder its sessions reach, and the instructions their
+/// prompts read.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Project {
+    pub id: String,
+    pub folder: String,
+    pub instructions: String,
+}
 
 /// An app's agent, with the app version and the revision a session pins.
 #[derive(Debug, Clone, PartialEq)]
@@ -25,4 +35,6 @@ pub trait Agents: Send + Sync {
     /// The skill folders other enabled apps offer to an app's agent, in id
     /// order, each with the app that offers it.
     fn offered_skills(&self, app: &str) -> Vec<(String, PathBuf)>;
+    /// A project, while it exists.
+    fn project(&self, id: &str) -> Option<Project>;
 }

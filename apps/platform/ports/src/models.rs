@@ -86,14 +86,10 @@ pub trait Models: Send + Sync {
         agent: &AgentDefinition,
         session_model: Option<&str>,
     ) -> Result<Card, String>;
-    /// The utility card of a session: the utility model the person set,
-    /// or else the session's own chat card; or the reason in words.
-    fn utility(
-        &self,
-        app: &str,
-        agent: &AgentDefinition,
-        session_model: Option<&str>,
-    ) -> Result<Card, String>;
+    /// The utility card beside a chat card: the utility model the person
+    /// set, or else the chat card itself; or the reason in words, which is
+    /// the chat card's own reason when no utility model is set.
+    fn utility(&self, chat: Result<Card, String>) -> Result<Card, String>;
     /// The vision model that describes pictures for a card: the card
     /// itself when it sees, else this device's own vision model; none when
     /// neither answers.

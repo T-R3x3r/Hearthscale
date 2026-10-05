@@ -1,11 +1,12 @@
-//! The session log: the sessions a turn reads and appends to, the helpers
-//! a session started, and the projects sessions are filed in.
+//! The session log: the sessions a turn reads and appends to, and the
+//! helpers a session started.
 
 use std::collections::{HashMap, HashSet};
 
 use contract::principal::{Origin, PrincipalRef};
 use contract::session::{
-    Entry, EntryBody, ForkPoint, SessionRoot, SessionStatus, SpawnPoint, StopReason,
+    Entry, EntryBody, ForkPoint, SessionProcess, SessionRoot, SessionStatus, SpawnPoint,
+    StopReason,
 };
 use serde::{Deserialize, Serialize};
 
@@ -66,6 +67,8 @@ pub struct SessionState {
     pub created: Created,
     pub entries: Vec<Entry>,
     pub leaf: Option<String>,
+    /// Whether a `session.title` entry named the session.
+    pub titled: bool,
     /// The model the person chose for the session.
     pub model: Option<String>,
     /// The project the session is filed in now.
@@ -99,15 +102,6 @@ pub struct Summary {
     pub spent: Spent,
 }
 
-/// A project: the folder its sessions reach, and the instructions their
-/// prompts read.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Project {
-    pub id: String,
-    pub folder: String,
-    pub instructions: String,
-}
-
 /// The append-only log every durable fact of a session is one entry of.
 /// Appends run one after another; a failure is answered in words.
 pub trait SessionLog: Send + Sync {
@@ -125,6 +119,9 @@ pub trait SessionLog: Send + Sync {
     fn append(&self, id: &str, body: EntryBody, options: AppendOptions) -> Result<Entry, String>;
     /// Creates a session and answers its id.
     fn create(&self, options: CreateOptions) -> Result<String, String>;
-    /// A project, while it exists.
-    fn project(&self, id: &str) -> Option<Project>;
+    /// The sessions whose log holds an open turn.
+    fn open_turns(&self) -> Result<Vec<String>, String>;
+    /// Every session whose log shows commands running in the background,
+    /// with those commands.
+    fn running_processes(&self) -> Result<Vec<(String, Vec<SessionProcess>)>, String>;
 }
