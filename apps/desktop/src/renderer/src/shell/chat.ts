@@ -1,11 +1,12 @@
 /**
- * The chat of the conversation on screen: the source its transcript and
- * composer read and act through, and the empty screen's headline.
+ * The chats of the window: the source their transcripts and composers
+ * read and act through, the chips of what the window's views add to the
+ * model's context, and the empty screen's headline.
  */
-import { useMemo } from 'react';
-import { mediaTypeOf, openingExtension, perScheme } from '@hearthscale/contract';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { mediaTypeOf, openingExtension, perScheme, type ContextChip } from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
-import { parsePatch, type ChatSource } from '@hearthscale/ui';
+import { parsePatch, type ChatContext, type ChatSource } from '@hearthscale/ui';
 import { client } from '../platform.ts';
 import { appPicture } from './appPicture.ts';
 import { attachHeld, pickFiles, takeFiles } from './attach.ts';
@@ -106,6 +107,7 @@ export function useChat({
       describe: (session, asset) => client.assets.describe(asset, session),
       skills: (target) => client.skills.of(target),
       findFiles: (target, query) => client.fs.find(target, query, FIND_LIMIT),
+      mentions: (query) => client.mentions.search(query),
       warm: (target) => void client.models.warm(target).catch(() => {}),
       harness: (session) => client.sessions.harness(session),
       compact: (session, focus) =>
@@ -147,7 +149,37 @@ export function useChat({
     () => GREETINGS[Math.floor(Math.random() * GREETINGS.length)]!,
     [selSession],
   );
-  return { source, greeting };
+
+  // The window's chips, read again whenever a view's context changes: a
+  // view pushed, the person removed a chip, or a message took them.
+  const [chips, setChips] = useState<ContextChip[]>([]);
+  const readChips = useCallback(
+    () => void client.views.chips().then(setChips, () => undefined),
+    [],
+  );
+  useEffect(() => {
+    readChips();
+    const off = subscribeTurn((event) => {
+      if (event.type === 'view.context' || event.type === 'resync') readChips();
+    });
+    return () => {
+      off();
+    };
+  }, [subscribeTurn, readChips]);
+  const context = useMemo<ChatContext>(
+    () => ({
+      chips,
+      remove: (chip) => {
+        setChips((held) => held.filter((c) => c.id !== chip));
+        void client.views
+          .removeChip(chip)
+          .catch(() => undefined)
+          .finally(readChips);
+      },
+    }),
+    [chips, readChips],
+  );
+  return { source, greeting, context };
 }
 
 export type ChatState = ReturnType<typeof useChat>;

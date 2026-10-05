@@ -15,10 +15,14 @@ import { Button } from './Button.js';
 import { Card } from './Card.js';
 import { Kbd } from './Kbd.js';
 import { AskGlyph, ChevronDownGlyph } from './shell-icons.js';
+import { useNarrow } from './narrow.js';
 import { MenuSurface, MItem, type MenuAnchor } from './ShellMenu.js';
 
 /** How long a press is ignored after the panel appears or moves. */
 const GUARD_MS = 500;
+
+/** The width under which the key hints go and the answers wrap. */
+const NARROW_PX = 400;
 
 export interface AskPanelProps {
   ask: Ask;
@@ -248,6 +252,7 @@ export function AskPanel({
   const [first, ...rest] = ask.options;
   const [more, setMore] = useState<MenuAnchor | null>(null);
   const [picking, setPicking] = useState(false);
+  const [box, narrow] = useNarrow(NARROW_PX);
   const latest = useRef({ since, onAnswer, onPick });
   latest.current = { since, onAnswer, onPick };
 
@@ -307,7 +312,12 @@ export function AskPanel({
       ? facts.stderr
       : (facts.command ?? (ask.kind === 'tool' ? argumentsShown(facts.arguments) : undefined));
   return (
-    <div className="hs-ask" data-placement={placement}>
+    <div
+      ref={box}
+      className="hs-ask"
+      data-placement={placement}
+      data-narrow={narrow ? 'true' : undefined}
+    >
       <Card variant="gate" tone={question ? 'info' : 'warn'}>
         <div className="hs-ask-head">
           <span className="hs-ask-mark">

@@ -13,7 +13,8 @@
  * view never holds a token. A view's call runs under the result the view
  * renders, in that result's session. Each block a view pushes is a chip
  * of the window that hosts it, until the person removes it or it rides
- * the window's next message.
+ * the window's next message; once the person removed a chip of a view,
+ * the view adds none until the person acts in it.
  */
 import { readFile } from 'node:fs/promises';
 import { Hono } from 'hono';
@@ -73,6 +74,12 @@ const CONTEXT_CHARS = 8 * 1024 * 1024;
 /** The longest chip label kept. */
 const TITLE_CHARS = 200;
 
+/** How long a click keeps a frame's user activation in Chromium. A click
+ *  in a view before the person removed its chip still counts within this
+ *  time after the removal, so the view's context comes back only on an
+ *  update this long after it. */
+const ACTIVATION_MS = 5000;
+
 type Block = ContextChip['block'];
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -120,11 +127,13 @@ function titleOf(block: Block): string | undefined {
   return typeof title === 'string' && title.trim() ? title.trim().slice(0, TITLE_CHARS) : undefined;
 }
 
-/** The chips each window holds, in the order the views pushed them, and
- *  the id of each view's last update. */
+/** The chips each window holds, in the order the views pushed them, the
+ *  id of each view's last update, and the views whose chip the person
+ *  removed, by their window. */
 export class ViewContexts {
   private readonly chips = new Map<string, ContextChip[]>();
   private readonly updates = new Map<string, string>();
+  private readonly muted = new Map<string, { attachment: string; at: number }>();
 
   constructor(
     private readonly options: {
@@ -135,27 +144,38 @@ export class ViewContexts {
   ) {}
 
   /** A view's update: its blocks, and its structured content as one more
-   *  chip, replace the chips it pushed before. */
+   *  chip, replace the chips it pushed before. A view whose chip the person
+   *  removed changes nothing until an update a click inside it started. */
   update(
     view: ViewInstance,
     blocks: Block[],
     structured: Record<string, unknown> | undefined,
+    activation: boolean,
   ): { updateId: string; state: ModelContextState } {
+    if (!this.heard(view, activation)) {
+      return {
+        updateId: this.updates.get(view.instance) ?? shortId(),
+        state: this.state(view.attachment, view.instance),
+      };
+    }
     const updateId = shortId();
     this.chips.set(
       view.attachment,
       (this.chips.get(view.attachment) ?? []).filter((c) => c.instance !== view.instance),
     );
     this.updates.set(view.instance, updateId);
-    this.add(view, [
-      ...blocks,
-      ...(structured ? [{ type: 'structured', structuredContent: structured }] : []),
-    ]);
+    this.add(
+      view,
+      [...blocks, ...(structured ? [{ type: 'structured', structuredContent: structured }] : [])],
+      activation,
+    );
     return { updateId, state: this.state(view.attachment, view.instance) };
   }
 
-  /** More chips of a view, after the ones it holds. */
-  add(view: ViewInstance, blocks: Block[]): void {
+  /** More chips of a view, after the ones it holds; none from a view whose
+   *  chip the person removed, until a click inside it started them. */
+  add(view: ViewInstance, blocks: Block[], activation: boolean): void {
+    if (!this.heard(view, activation)) return;
     if (!this.updates.has(view.instance)) this.updates.set(view.instance, shortId());
     const chip = (block: Block): ContextChip => {
       const title = titleOf(block);
@@ -193,7 +213,18 @@ export class ViewContexts {
       attachment,
       held.filter((c) => c !== gone),
     );
+    this.muted.set(gone.instance, { attachment, at: Date.now() });
     this.tell(attachment, gone.instance);
+    return true;
+  }
+
+  /** Whether a view's context is taken: always, but from a view whose
+   *  chip the person removed, only once the person acts in it again. */
+  private heard(view: ViewInstance, activation: boolean): boolean {
+    const muted = this.muted.get(view.instance);
+    if (!muted) return true;
+    if (!activation || Date.now() - muted.at < ACTIVATION_MS) return false;
+    this.muted.delete(view.instance);
     return true;
   }
 
@@ -220,6 +251,9 @@ export class ViewContexts {
   ended(attachment: string): void {
     for (const chip of this.chips.get(attachment) ?? []) this.updates.delete(chip.instance);
     this.chips.delete(attachment);
+    for (const [instance, muted] of this.muted) {
+      if (muted.attachment === attachment) this.muted.delete(instance);
+    }
   }
 
   /** What a view's `openai/modelContext` holds: its last update's id and
@@ -663,17 +697,26 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
   });
 
   /** A hosted view's `ui/update-model-context`: its blocks become chips
-   *  of the window, in place of the chips it pushed before. */
+   *  of the window, in place of the chips it pushed before; `activation`
+   *  is whether a click inside the view started it. */
   app.post('/views/context', scoped('surface'), async (c) => {
     const raw = await c.req.text();
     if (raw.length > CONTEXT_CHARS) {
       throw new Refusal('invalid', `a view's context is at most ${CONTEXT_CHARS} characters`);
     }
-    let body: { instance?: unknown; content?: unknown; structuredContent?: unknown };
+    let body: {
+      instance?: unknown;
+      content?: unknown;
+      structuredContent?: unknown;
+      activation?: unknown;
+    };
     try {
       body = JSON.parse(raw) as typeof body;
     } catch {
-      throw new Refusal('invalid', 'the body is { instance, content?, structuredContent? }');
+      throw new Refusal(
+        'invalid',
+        'the body is { instance, content?, structuredContent?, activation? }',
+      );
     }
     const view = instanceOf(c, body.instance);
     if (body.content !== undefined && !Array.isArray(body.content))
@@ -682,7 +725,7 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
       throw new Refusal('invalid', 'structuredContent is an object');
     const blocks = ((body.content as unknown[] | undefined) ?? []).map(checkedBlock);
     const structured = body.structuredContent as Record<string, unknown> | undefined;
-    return c.json(options.contexts.update(view, blocks, structured));
+    return c.json(options.contexts.update(view, blocks, structured, body.activation === true));
   });
 
   /** A hosted view's `ui/message`. Its untitled words are the message's
@@ -727,7 +770,8 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     const pictures = blocks.filter((b) => b.type === 'image' && untitled(b));
     const chips = blocks.filter((b) => !(untitled(b) && (b.type === 'text' || b.type === 'image')));
     if (body.send === false) {
-      if (pictures.length + chips.length > 0) options.contexts.add(view, [...pictures, ...chips]);
+      if (pictures.length + chips.length > 0)
+        options.contexts.add(view, [...pictures, ...chips], body.activation === true);
       return c.json({ draft: words });
     }
     if (body.activation !== true) {
@@ -755,7 +799,7 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
             origin: 'view',
           })
         : view.session;
-    if (chips.length > 0) options.contexts.add(view, chips);
+    if (chips.length > 0) options.contexts.add(view, chips, true);
     const parts: UserPart[] = [
       ...(words ? [{ kind: 'text' as const, text: words }] : []),
       ...(await Promise.all(

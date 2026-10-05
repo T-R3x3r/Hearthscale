@@ -211,7 +211,11 @@ export class ViewHosts {
       });
     }
     ipcMain.handle('hs:view:context', (event, instance: unknown, update: unknown) => {
-      const raw = (update ?? {}) as { content?: unknown; structuredContent?: unknown };
+      const raw = (update ?? {}) as {
+        content?: unknown;
+        structuredContent?: unknown;
+        activation?: unknown;
+      };
       if (!Array.isArray(raw.content)) throw new Error('an update holds its content blocks');
       return this.client().views.context(this.instanceOf(event.sender, instance), {
         content: raw.content as object[],
@@ -219,6 +223,7 @@ export class ViewHosts {
           typeof raw.structuredContent === 'object' && {
             structuredContent: raw.structuredContent as Record<string, unknown>,
           }),
+        activation: raw.activation === true,
       });
     });
     ipcMain.handle('hs:view:message', (event, instance: unknown, message: unknown) => {

@@ -11,6 +11,7 @@ import type {
   Entry,
   FoundFiles,
   HarnessView,
+  MentionGroup,
   PlatformEvent,
   Session,
   SessionEvent,
@@ -86,6 +87,9 @@ export interface ChatSource {
   skills(target: ComposerTarget): Promise<SkillRow[]>;
   /** The files and folders `@` finds. */
   findFiles(target: ComposerTarget, query: string): Promise<FoundFiles>;
+  /** The items `@` finds in the apps that offer a search, one group per
+   *  app. */
+  mentions?(query: string): Promise<MentionGroup[]>;
   /** Starts loading the model the target's next turn runs on, while the
    *  person writes the message. A load that cannot start is not shown
    *  here: the turn loads the model and reports why it cannot. */

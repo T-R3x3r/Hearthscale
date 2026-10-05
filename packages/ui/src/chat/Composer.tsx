@@ -8,6 +8,7 @@
  * Send both show, and Send steers the running turn.
  */
 import { forwardRef, type ReactNode } from 'react';
+import { useNarrow } from '../narrow.js';
 import type { JSONContent } from '@tiptap/core';
 import type { FileIconSource } from '../panel/fileIcons.js';
 import { SendGlyph, StopGlyph } from '../shell-icons.js';
@@ -47,14 +48,23 @@ interface ComposerProps {
   fileIcon?: FileIconSource;
 }
 
+/** The width under which the footer shows the level by its mark alone. */
+const NARROW_PX = 360;
+
 export const Composer = forwardRef<PromptEditorHandle, ComposerProps>(
   function Composer(props, ref) {
+    const [box, narrow] = useNarrow(NARROW_PX);
     const tips = useFloatingTips();
     const stop = tips('stop', 'Stop');
     const sendLabel = props.sendLabel ?? (props.running ? 'Send to the running turn' : 'Send');
     const send = tips('send', sendLabel);
     return (
-      <div className="hs-composer" data-answering={props.answering ? 'true' : undefined}>
+      <div
+        ref={box}
+        className="hs-composer"
+        data-answering={props.answering ? 'true' : undefined}
+        data-narrow={narrow ? 'true' : undefined}
+      >
         {props.dock && <div className="hs-composer-dock">{props.dock}</div>}
         <div className="hs-composer-main">
           {props.shelf}
