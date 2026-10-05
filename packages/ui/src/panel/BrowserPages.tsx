@@ -1,10 +1,10 @@
 /**
  * The window's browser pages: one `<webview>` guest per browser tab, in a
  * layer over the inner window that stays mounted while the window lives,
- * so a page keeps its state wherever its tab is out of sight: in another
- * conversation's panel, behind a mode, or in no panel while an agent
+ * so a page keeps its state wherever its tab is out of sight: behind
+ * another tab of its tile, behind a mode, or in no tile while an agent
  * drives it hidden. The tab on screen lays its page over the slot it
- * keeps in the panel; every other page keeps its last box, unseen, as a
+ * keeps in its tile; every other page keeps its last box, unseen, as a
  * background page. A guest moved to another parent loads again, so the
  * layer keeps the order it first met its pages in and only appends and
  * removes them, and it writes each page's address once.
@@ -47,6 +47,7 @@ export function createPageHost(): PageHost {
       else layer.slots.delete(tab);
       layer.lay();
     },
+    lay: () => layer.lay(),
     watch: (tab, listener) => {
       const held = watchers.get(tab) ?? new Set();
       watchers.set(tab, held.add(listener));
@@ -119,8 +120,9 @@ export function BrowserPages({
         page.style.height = `${at.height}px`;
       }
     };
-    // A slot moves when it or a box around it changes size: the panel's
-    // width as it opens, a drag of its edge, the window.
+    // A slot moves when it or a box around it changes size: a tile's
+    // divider, a clip move, the window; a move that keeps every size calls
+    // the host's `lay`.
     const sizes = new ResizeObserver(place);
     layer.lay = () => {
       sizes.disconnect();

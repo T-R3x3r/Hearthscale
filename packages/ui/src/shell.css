@@ -702,16 +702,12 @@
   border: 0;
 }
 
-/* An app's own panel: a slot the size of the panel's view. The layer of
-   the apps' realms is out of the layout while no app tab is on screen. */
+/* An app's own panel or a view in a panel tab: a slot the size of the
+   tab's view. */
 .hs-panel-app {
   position: relative;
   flex: 1;
   min-height: 0;
-}
-
-.hs-panel-app[data-shown='false'] {
-  display: none;
 }
 
 /* The plate an app's settings page carries beside its name. */
@@ -3292,51 +3288,6 @@ span.hs-chip[data-tone]:hover {
   flex: none;
 }
 
-.hs-panel-surface {
-  position: relative;
-  flex: 1;
-  min-width: 300px;
-  background: var(--pane);
-  backdrop-filter: var(--blur-surface);
-  -webkit-backdrop-filter: var(--blur-surface);
-  border-left: var(--bw) solid var(--tipline);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-/* A box of the panel's own width over the browser pages, which lets the
-   pointer through everywhere but at the grip on its left edge. */
-.hs-panel-edge {
-  position: absolute;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  z-index: 17;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.hs-panel-resize {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 7px;
-  cursor: ew-resize;
-  pointer-events: auto;
-}
-
-.hs-panel-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  height: 44px;
-  flex: none;
-  padding: 0 13px 0 8px;
-  border-bottom: var(--bw) solid var(--tipline);
-}
-
 .hs-panel-tabs {
   display: flex;
   align-items: flex-start;
@@ -5124,20 +5075,6 @@ span.hs-chip[data-tone]:hover {
   color: var(--text);
   font-weight: var(--fw-strong);
 }
-.hs-panel-spacer {
-  flex: none;
-}
-
-.hs-panel-position {
-  position: absolute;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  overflow: hidden;
-  display: flex;
-  z-index: 15;
-}
-
 .hs-flex-spacer {
   flex: 1;
 }
@@ -5162,10 +5099,6 @@ span.hs-chip[data-tone]:hover {
   flex: 1;
   min-height: 0;
   flex-direction: column;
-}
-
-.hs-panel-view-slot[data-shown='false'] {
-  display: none;
 }
 
 .hs-panel-start-heading {
@@ -5303,6 +5236,12 @@ span.hs-chip[data-tone]:hover {
 .hs-browser-page[data-placed='true'] {
   visibility: visible;
   pointer-events: auto;
+}
+
+/* No page takes the pointer while the workspace drags a divider or a tab:
+   it would swallow the drag's moves. */
+.hs-shell-frame:has(.hs-surfaces[data-drag='true']) .hs-browser-page {
+  pointer-events: none;
 }
 
 .hs-panel-empty-view {

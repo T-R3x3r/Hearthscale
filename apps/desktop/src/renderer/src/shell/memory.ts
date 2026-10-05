@@ -1,40 +1,36 @@
 /**
- * What the window keeps of each conversation: the composer's draft and
- * shelf, the model a new conversation runs on, and the right panel; read
- * from and written to the window's records (`records.ts`).
+ * What the window keeps of each conversation its tabs show: the
+ * composer's draft and shelf, and the model a new conversation runs on;
+ * read from and written to the window's records (`records.ts`).
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  PANEL_DEFAULT,
-  shelfKey,
-  type ChatDraft,
-  type PanelChange,
-  type PanelState,
-  type ShelfItem,
-} from '@hearthscale/ui';
+import { useRef, useState } from 'react';
+import { shelfKey, type ChatDraft, type ShelfItem } from '@hearthscale/ui';
 import { client } from '../platform.ts';
 import { takePaths } from './attach.ts';
 import { dropKey, type PlatformState } from './platform.ts';
-import { dropRecord, readShellRecord, writeComposer, writePanel } from './records.ts';
+import { dropRecord, readShellRecord, writeComposer } from './records.ts';
 import type { SessionsState } from './sessions.tsx';
+import type { AppTab } from './workspace/model.ts';
+import type { WorkspaceHook } from './workspace/useWorkspace.ts';
 
 /** How long the composer rests before its record is written. */
 const RECORD_DELAY_MS = 400;
 
 interface SessionMemory {
   /** The composer's draft and shelf, read from the window's record the
-   *  first time the conversation shows. */
+   *  first time a tab shows the conversation. */
   draft?: ChatDraft | null;
   shelf?: ShelfItem[];
   /** The card the next message runs on, chosen before the session exists. */
   model?: string;
-  /** The right panel's tabs and width. */
-  panel?: PanelState;
 }
 
+/** The key a tab's conversation is kept under: the session, or the new
+ *  conversation of its app until the first message. */
+export const keyOf = (tab: Pick<AppTab, 'app' | 'session'>) => tab.session ?? `new:${tab.app}`;
+
 /** A conversation's memory, read from the window's record the first time
- *  the window needs it: to show the conversation, or to change its panel
- *  while it is off screen. */
+ *  the window needs it. */
 export function recalled(memory: Record<string, SessionMemory>, key: string): SessionMemory {
   const held = memory[key];
   return held?.shelf === undefined ? { ...readShellRecord(key), ...held } : held;
@@ -43,35 +39,31 @@ export function recalled(memory: Record<string, SessionMemory>, key: string): Se
 export function useMemory({
   platform,
   sessions,
+  workspace,
 }: {
   platform: PlatformState;
   sessions: SessionsState;
+  workspace: WorkspaceHook;
 }) {
   const { refreshSessions } = platform;
-  const { selSession, selAppId, pendingProject, setSelSession } = sessions;
+  const { selSession, selAppId } = sessions;
   const [memory, setMemory] = useState<Record<string, SessionMemory>>({});
   const memoryRef = useRef(memory);
   memoryRef.current = memory;
   const memKey = selSession ?? `new:${selAppId}`;
-  if (memory[memKey]?.shelf === undefined) {
-    setMemory((m) => ({ ...m, [memKey]: recalled(m, memKey) }));
+  const shown = [
+    memKey,
+    ...Object.values(workspace.state.tabs).flatMap((t) => (t.kind === 'app' ? [keyOf(t)] : [])),
+  ];
+  const unread = shown.filter((key) => memory[key]?.shelf === undefined);
+  if (unread.length > 0) {
+    setMemory((m) => {
+      const next = { ...m };
+      for (const key of unread) next[key] = recalled(m, key);
+      return next;
+    });
   }
-  // Each conversation's panel is written to the record once it rests,
-  // whoever changed it: the person, an app's page or an agent.
-  const writtenPanels = useRef(new Map<string, PanelState>());
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      for (const [key, held] of Object.entries(memory)) {
-        if (!held.panel || writtenPanels.current.get(key) === held.panel) continue;
-        writtenPanels.current.set(key, held.panel);
-        writePanel(key, held.panel);
-      }
-    }, RECORD_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [memory]);
   const mem = memory[memKey] ?? {};
-  const patchMem = (patch: SessionMemory) =>
-    setMemory((m) => ({ ...m, [memKey]: { ...(m[memKey] ?? {}), ...patch } }));
   const composerTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   /** Writes a composer's record once it rests. */
   const keepComposer = (key: string) => {
@@ -85,13 +77,13 @@ export function useMemory({
       }, RECORD_DELAY_MS),
     );
   };
-  const setDraft = (draft: ChatDraft) => {
-    patchMem({ draft });
-    keepComposer(memKey);
+  const setDraftOf = (key: string, draft: ChatDraft) => {
+    setMemory((m) => ({ ...m, [key]: { ...(m[key] ?? {}), draft } }));
+    keepComposer(key);
   };
-  /** Changes the shelf of the conversation on screen. */
-  const patchShelf = (change: (items: ShelfItem[]) => ShelfItem[]) => {
-    const key = memKey;
+  const setDraft = (draft: ChatDraft) => setDraftOf(memKey, draft);
+  /** Changes the shelf of one conversation. */
+  const patchShelfOf = (key: string, change: (items: ShelfItem[]) => ShelfItem[]) => {
     setMemory((m) => {
       const held = m[key]?.shelf ?? [];
       const next = change(held);
@@ -99,78 +91,55 @@ export function useMemory({
     });
     keepComposer(key);
   };
-  const addToShelf = (items: ShelfItem[]) =>
-    patchShelf((held) => {
+  const addToShelfOf = (key: string, items: ShelfItem[]) =>
+    patchShelfOf(key, (held) => {
       const known = new Set(held.map(shelfKey));
       const fresh = items.filter((i) => !known.has(shelfKey(i)));
       return fresh.length ? [...held, ...fresh] : held;
     });
-  /** Hands a file the panel names to the next message. */
-  const attachFromPanel = (path: string) =>
-    void takePaths(selSession, [path]).then(({ items }) => addToShelf(items));
-
-  const panelState = mem.panel ?? PANEL_DEFAULT;
-  const memKeyRef = useRef(memKey);
-  memKeyRef.current = memKey;
-  /** Changes the panel of one conversation, reading the panel as it
-   *  stands when the change applies, so changes made in one moment all
-   *  hold. */
-  const patchPanelOf = useCallback((key: string, change: PanelChange) => {
-    setMemory((m) => {
-      const held = recalled(m, key);
-      const panel = held.panel ?? PANEL_DEFAULT;
-      const patch = typeof change === 'function' ? change(panel) : change;
-      return { ...m, [key]: { ...held, panel: { ...panel, ...patch } } };
-    });
-  }, []);
-  /** Changes the panel of the conversation on screen. */
-  const patchPanel = useCallback(
-    (change: PanelChange) => patchPanelOf(memKeyRef.current, change),
-    [patchPanelOf],
-  );
+  /** Adds to the shelf of the conversation on screen. */
+  const addToShelf = (items: ShelfItem[]) => addToShelfOf(memKey, items);
+  /** Hands a file a panel tab names to the next message of the
+   *  conversation on screen. */
+  const attachFromPanel = (path: string) => {
+    const key = memKey;
+    void takePaths(selSession, [path]).then(({ items }) => addToShelfOf(key, items));
+  };
   const draftRef = useRef(setDraft);
   draftRef.current = setDraft;
 
-  const ensureSession = async () => {
-    if (selSession) return selSession;
-    if (!selAppId) throw new Error('no app to open a session in');
+  /** The session of a tab's conversation, made with the first message of a
+   *  new one: the draft and the shelf ride that message, the card picked
+   *  for it is set on it, and the new conversation's record goes. */
+  const ensureSessionOf = async (tab: AppTab): Promise<string> => {
+    if (tab.session) return tab.session;
     const s = await client.sessions.create({
-      app: selAppId,
-      ...(pendingProject && { project: pendingProject }),
+      app: tab.app,
+      ...(tab.project && { project: tab.project }),
     });
-    const unsaved = `new:${selAppId}`;
-    const chosen = memory[unsaved]?.model;
+    const unsaved = `new:${tab.app}`;
+    const chosen = memoryRef.current[unsaved]?.model;
     if (chosen) await client.sessions.patch(s.id, { model: chosen }).catch(() => {});
     await refreshSessions();
-    // The draft and the shelf ride the message that creates the session;
-    // the panel moves to the session, and the unsaved screen's record goes.
-    const panel = memoryRef.current[unsaved]?.panel;
     dropRecord(unsaved);
-    writtenPanels.current.delete(unsaved);
-    setMemory((m) => ({
-      ...dropKey(m, unsaved),
-      [s.id]: { draft: null, shelf: [], ...(panel && { panel }) },
-    }));
-    setSelSession(s.id);
+    setMemory((m) => ({ ...dropKey(m, unsaved), [s.id]: { draft: null, shelf: [] } }));
+    workspace.showSession(tab.id, s.id);
     return s.id;
   };
   return {
     memory,
     setMemory,
-    memoryRef,
     memKey,
-    writtenPanels,
     mem,
     keepComposer,
     setDraft,
-    patchShelf,
+    setDraftOf,
+    patchShelfOf,
     addToShelf,
+    addToShelfOf,
     attachFromPanel,
-    panelState,
-    patchPanelOf,
-    patchPanel,
     draftRef,
-    ensureSession,
+    ensureSessionOf,
   };
 }
 

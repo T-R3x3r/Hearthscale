@@ -170,8 +170,8 @@ test('the conversation is listed under its app with the title the daemon gave it
     const rows = await page.locator('.hs-session-row .hs-session-label').allInnerTexts();
     return rows.includes(summary.title) ? rows : null;
   });
-  await until(page, 'the toolbar title', async () =>
-    (await page.locator('.hs-session-title').innerText()) === summary.title ? true : null,
+  await until(page, 'the title in the lane of its tile', async () =>
+    (await page.locator('.hs-lane-crumb-title').innerText()) === summary.title ? true : null,
   );
 });
 

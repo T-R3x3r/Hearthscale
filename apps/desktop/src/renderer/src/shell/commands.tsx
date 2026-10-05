@@ -5,7 +5,7 @@
  * machine.
  */
 import { useEffect, useRef } from 'react';
-import { newTabId, SidebarToggle, textDraft } from '@hearthscale/ui';
+import { SidebarToggle, textDraft } from '@hearthscale/ui';
 import type { FrameState } from './frame.ts';
 import {
   bindingOf,
@@ -19,6 +19,7 @@ import type { ModesState } from './modes.ts';
 import type { PanelsState } from './panels.tsx';
 import { readShellRecord } from './records.ts';
 import type { SessionsState } from './sessions.tsx';
+import type { WorkspaceHook } from './workspace/useWorkspace.ts';
 
 export function useKeyChips({ collapsed, setCollapsed }: FrameState) {
   // Tooltips and menus name the combination as bound, so a rebinding
@@ -46,18 +47,20 @@ export function useCommands({
   sessions,
   memory,
   panels,
+  workspace,
 }: {
   frame: FrameState;
   modes: ModesState;
   sessions: SessionsState;
   memory: MemoryState;
   panels: PanelsState;
+  workspace: WorkspaceHook;
 }) {
   const { setCollapsed } = frame;
   const { inMode, openSettings, openMarket } = modes;
   const { selAppId, shellApps, newSession } = sessions;
   const { setMemory, keepComposer } = memory;
-  const { hasPanel, corePanels, openTab, togglePanel } = panels;
+  const { corePanels, openTab } = panels;
   const commandRef = useRef<(command: string) => boolean>(() => false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -73,14 +76,13 @@ export function useCommands({
     };
   }, []);
 
-  /** Runs a bound command; answers whether it applied. A panel's command
-   *  applies while no mode covers the window, and a core panel's to an
-   *  app that declares that panel. */
+  /** Runs a bound command; answers whether it applied. A core panel's
+   *  command applies while no mode covers the window, to an app that
+   *  declares that panel; the tiles' commands are the workspace's. */
   const runCommand = (command: string): boolean => {
-    const panelShown = inMode && hasPanel;
     const core = (kind: 'browser' | 'files' | 'terminal', title: string) => {
-      if (!panelShown || !corePanels.includes(kind)) return false;
-      openTab({ id: newTabId(), kind, title });
+      if (!inMode || !corePanels.includes(kind)) return false;
+      openTab({ kind, title });
       return true;
     };
     switch (command) {
@@ -90,10 +92,6 @@ export function useCommands({
       case 'sidebar.toggle':
         setCollapsed((c) => !c);
         return true;
-      case 'panel.toggle':
-        if (!panelShown) return false;
-        togglePanel();
-        return true;
       case 'tab.new':
         return core('browser', 'New tab');
       case 'files.open':
@@ -101,7 +99,7 @@ export function useCommands({
       case 'terminal.open':
         return core('terminal', 'Terminal');
     }
-    return false;
+    return inMode && workspace.runCommand(command);
   };
   commandRef.current = runCommand;
 

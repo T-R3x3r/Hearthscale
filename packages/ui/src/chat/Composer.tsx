@@ -19,6 +19,8 @@ interface ComposerProps {
    *  switch opens that conversation's draft. */
   draft: JSONContent | null;
   onDraftChange(draft: JSONContent, empty: boolean): void;
+  /** The editor never takes the keyboard focus by itself. */
+  quiet?: boolean;
   placeholder: string;
   /** A request waits in a drawer: the editor rests and the footer hides. */
   answering: boolean;
@@ -57,6 +59,7 @@ export const Composer = forwardRef<PromptEditorHandle, ComposerProps>(
           <PromptEditor
             ref={ref}
             draft={props.draft}
+            {...(props.quiet && { quiet: true })}
             placeholder={props.placeholder}
             disabled={props.answering}
             onChange={props.onDraftChange}

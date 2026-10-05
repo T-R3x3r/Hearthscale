@@ -73,6 +73,7 @@ import type {
   VcsFileQuery,
   VcsRefs,
   VcsRepo,
+  WorkspaceReport,
 } from '@hearthscale/contract';
 import { mediaTypeOf } from '@hearthscale/contract/file-kinds';
 import { checkAnswer, httpTransport, sseFrames, type Transport } from './transport.ts';
@@ -397,6 +398,11 @@ export interface Client {
     /** An asset the owning session references, for a hosted instance:
      *  its media type and its bytes in base64. */
     asset(instance: string, id: string): Promise<{ mediaType: string; blob: string }>;
+  };
+  workspace: {
+    /** What this attachment's window shows in its tiles, whole; the
+     *  platform keeps the last report until the attachment ends. */
+    report(report: WorkspaceReport): Promise<void>;
   };
   /**
    * The event stream from `after`, following the daemon across drops. A
@@ -754,6 +760,11 @@ export function connect(
     },
     tokens: {
       realm: async (app) => (await call<{ token: string }>('POST', '/tokens', { app })).token,
+    },
+    workspace: {
+      report: async (report) => {
+        await call('PUT', '/workspace', report);
+      },
     },
     events: (after, signal) => follow(transport, after, signal),
   };

@@ -11,7 +11,7 @@ import { commentOn, type ReviewComment } from './review.js';
 import { BranchGlyph, ChevronDownGlyph, CloseGlyph, ReloadGlyph } from '../shell-icons.js';
 import { MDivider, MItem, useFloatingTips } from '../ShellMenu.js';
 import { baseName } from '../chat/tool-words.js';
-import { StripButton } from './Panel.js';
+import { StripButton } from './StripButton.js';
 import type { DiffSource, PanelSource, PanelTab } from './types.js';
 
 const SCOPE_LABEL: Record<DiffSource['scope'], string> = {

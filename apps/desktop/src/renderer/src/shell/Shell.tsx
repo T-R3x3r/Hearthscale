@@ -41,6 +41,7 @@ import { useRealms } from './realms.ts';
 import { useSessions } from './sessions.tsx';
 import { Side } from './Side.tsx';
 import { TitleBar } from './TitleBar.tsx';
+import { useWorkspace } from './workspace/useWorkspace.ts';
 
 export function Shell() {
   const platform = usePlatform();
@@ -48,16 +49,17 @@ export function Shell() {
   const frame = useFrame();
   const menus = useMenus();
   const modes = useModes({ platform, frame });
-  const sessions = useSessions({ platform, modes, menus });
-  const memory = useMemory({ platform, sessions });
+  const workspace = useWorkspace({ platform, modes });
+  const sessions = useSessions({ platform, modes, menus, workspace });
+  const memory = useMemory({ platform, sessions, workspace });
   const keys = useKeyChips(frame);
   const composer = useComposer({ platform, sessions, memory });
-  const realms = useRealms({ platform, sessions, composer });
-  const panels = usePanels({ platform, sessions, modes, memory, keys, composer, realms });
+  const realms = useRealms({ platform, composer });
+  const panels = usePanels({ platform, sessions, modes, memory, keys, workspace });
   const chat = useChat({ platform, sessions, panels });
   const asks = useAsks({ platform, sessions, modes });
-  const commands = useCommands({ frame, modes, sessions, memory, panels });
-  usePlatformStream({ platform, sessions, memory, panels });
+  const commands = useCommands({ frame, modes, sessions, memory, panels, workspace });
+  usePlatformStream({ platform, sessions, memory, panels, workspace });
 
   const { collapsed, sdrag, rdrag } = frame;
   const { market, settings, openDocs, openAccount, leaveModes, openSettings } = modes;
@@ -70,6 +72,7 @@ export function Shell() {
           frame,
           menus,
           modes,
+          workspace,
           sessions,
           memory,
           keys,
