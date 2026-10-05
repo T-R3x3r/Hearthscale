@@ -341,7 +341,7 @@ async fn boot(
     let started_harness: Arc<OnceLock<Arc<Harness>>> = Arc::new(OnceLock::new());
     let emit = events.clone();
     let hosts = Hosts::new(HostsOptions {
-        worker,
+        worker: worker.clone(),
         catalogue: catalogue.clone(),
         grants: grants.clone(),
         app_data_dir: data_root.join("app-data"),
@@ -372,6 +372,7 @@ async fn boot(
         capabilities: catalogue.clone(),
         policy,
         sandbox: fence.clone(),
+        cells: Arc::new(jshost::cells::Programs { worker }),
         outlet: Arc::new(Outlet {
             events: events.clone(),
             assets: assets.clone(),
@@ -637,6 +638,8 @@ impl Daemon {
                 "the running turns",
                 closed.map_err(|_| "they did not stop within the bound".to_string()),
             );
+            harness.stop_all_programs();
+            logged(&self.log, "the programs", Ok(()));
             harness.stop_all_commands().await;
             logged(&self.log, "the commands", Ok(()));
         }

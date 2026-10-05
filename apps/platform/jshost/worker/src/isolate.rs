@@ -1,11 +1,12 @@
 //! One isolate: a `deno_core` runtime on a thread of its own with its own
-//! event loop. It gets four ops and nothing else: one to post a message of
-//! its channel, one to print a line, and two that read what it was opened
-//! with. Its heap is capped when it is made; past the cap it ends. The
+//! event loop. It gets five ops and nothing else: one to post a message of
+//! its channel, one that waits for the answer to a request it posted, one
+//! to print a line, and two that read what it was opened with. Its heap is capped when it is made; past the cap it ends. The
 //! daemon ends the code it runs at a moment through `interrupt`, which
 //! reaches only code that runs then, never a later run.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -18,7 +19,9 @@ use deno_core::{
 };
 use deno_error::JsErrorBox;
 use jshost::wire::{self, Kind, Open, What};
+use serde::Deserialize;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::sync::oneshot;
 
 const COMMON: &str = include_str!("../js/common.js");
 const BACKEND: &str = include_str!("../js/backend.js");
@@ -30,12 +33,28 @@ struct Opened {
     out: Sender<String>,
     source: String,
     tools: String,
+    /// The requests waiting for their answers, by id.
+    answers: HashMap<u32, oneshot::Sender<String>>,
 }
 
 #[op2(fast)]
 fn op_hs_post(state: &mut OpState, #[string] text: &str) {
     let opened = state.borrow::<Opened>();
     let _ = opened.out.send(wire::message(&opened.id, text));
+}
+
+#[op2]
+#[string]
+async fn op_hs_answer(state: Rc<RefCell<OpState>>, #[smi] id: u32) -> String {
+    let (sender, answer) = oneshot::channel();
+    state
+        .borrow_mut()
+        .borrow_mut::<Opened>()
+        .answers
+        .insert(id, sender);
+    answer
+        .await
+        .unwrap_or_else(|_| r#"{"hs":"res","ok":false,"error":"the isolate ended"}"#.to_string())
 }
 
 #[op2(fast)]
@@ -60,7 +79,7 @@ fn op_hs_tools(state: &mut OpState) -> String {
 
 extension!(
     hs,
-    ops = [op_hs_post, op_hs_print, op_hs_source, op_hs_tools],
+    ops = [op_hs_post, op_hs_answer, op_hs_print, op_hs_source, op_hs_tools],
     options = { opened: Opened },
     state = |state, options| {
         state.put(options.opened);
@@ -198,6 +217,34 @@ enum Inbound {
     Close,
 }
 
+/// What a message of the daemon is, read before it is handed on.
+#[derive(Deserialize)]
+struct Head {
+    hs: String,
+    id: Option<u32>,
+}
+
+/// Hands an answer to the request it answers; false for any other
+/// message.
+fn answered(js: &mut JsRuntime, text: &str) -> bool {
+    let Ok(Head { hs, id: Some(id) }) = serde_json::from_str::<Head>(text) else {
+        return false;
+    };
+    if hs != "res" {
+        return false;
+    }
+    let state = js.op_state();
+    let waiter = state
+        .borrow_mut()
+        .borrow_mut::<Opened>()
+        .answers
+        .remove(&id);
+    if let Some(waiter) = waiter {
+        let _ = waiter.send(text.to_string());
+    }
+    true
+}
+
 /// An isolate as the worker's reader drives it.
 pub struct Isolate {
     inbox: UnboundedSender<Inbound>,
@@ -261,6 +308,7 @@ fn runtime_for(id: &str, open: Open, out: &Sender<String>) -> JsRuntime {
             out: out.clone(),
             source: open.source.clone(),
             tools: serde_json::to_string(&open.tools).unwrap_or_else(|_| "[]".into()),
+            answers: HashMap::new(),
         })],
         module_loader: Some(Rc::new(Package {
             main,
@@ -397,7 +445,9 @@ async fn run(
         };
         match next {
             Some(Inbound::Message(text)) => {
-                deliver(&mut js, guard, &receive, &text);
+                if !answered(&mut js, &text) {
+                    deliver(&mut js, guard, &receive, &text);
+                }
                 idle = false;
             }
             Some(Inbound::Close) | None => return "closed".into(),

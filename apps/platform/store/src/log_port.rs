@@ -1,9 +1,9 @@
 //! The session store as the agent harness reads and appends to it.
 
-use contract::session::{Entry, EntryBody, SessionProcess};
+use contract::session::{Entry, EntryBody, SessionCell, SessionProcess};
 use ports::sessions::{AppendOptions, CreateOptions, SessionLog, SessionState, Summary};
 
-use crate::index::ListOptions;
+use crate::index::{ListOptions, SpawnedBy};
 use crate::sessions::{SessionRecord, SessionStore, filed_project};
 
 fn summary_of(record: SessionRecord) -> Summary {
@@ -82,6 +82,17 @@ impl SessionLog for SessionStore {
             .into_iter()
             .filter(|record| !record.processes.is_empty())
             .map(|record| (record.id, record.processes))
+            .collect())
+    }
+
+    fn running_cells(&self) -> Result<Vec<(String, Vec<SessionCell>)>, String> {
+        let listed = self
+            .list_all(None, SpawnedBy::Any)
+            .map_err(|e| e.to_string())?;
+        Ok(listed
+            .into_iter()
+            .filter(|record| !record.cells.is_empty())
+            .map(|record| (record.id, record.cells))
             .collect())
     }
 }

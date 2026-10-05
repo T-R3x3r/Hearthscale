@@ -41,6 +41,7 @@ pub fn routes() -> Router<Shared> {
         .route("/", post(create).get(list).delete(delete_all))
         .route("/{id}", get(read).patch(patch).delete(delete_one))
         .route("/{id}/entries", get(entries))
+        .route("/{id}/cells/{cell}/stop", post(stop_cell))
         .route("/{id}/processes/{process}/stop", post(stop_process))
         .route("/{id}/events", post(events))
         .route("/{id}/compact", post(compact))
@@ -588,6 +589,23 @@ async fn entries(
 }
 
 /// Stops one command that runs in the background, from its row.
+async fn stop_cell(
+    State(s): State<Shared>,
+    RouteId((id, cell)): RouteId<(String, String)>,
+) -> Answer {
+    s.own(&id)?;
+    let number = js::number(&cell);
+    let stopped =
+        number >= 0.0 && number.fract() == 0.0 && s.harness.stop_program_row(&id, number as u64);
+    if !stopped {
+        return Err(no(
+            ErrorCode::NotFound,
+            "no such program runs in this conversation",
+        ));
+    }
+    ok(json!({ "stopped": true }))
+}
+
 async fn stop_process(
     State(s): State<Shared>,
     RouteId((id, process)): RouteId<(String, String)>,
@@ -627,6 +645,7 @@ async fn events(
                 .into_iter()
                 .filter(|h| s.harness.interrupt(&h.id))
                 .count();
+            let programs = s.harness.stop_programs(&id, "stopped by the person");
             // A turn that failed with its end unwritten ends here as well.
             let turn = interrupted
                 || s.harness.end_failed(&id).map_err(|e| {
@@ -637,7 +656,7 @@ async fn events(
                         ),
                     )
                 })?;
-            if !turn && helpers == 0 {
+            if !turn && helpers == 0 && programs == 0 {
                 return Err(no(ErrorCode::Invalid, "nothing is running"));
             }
             ok(json!({ "interrupted": true }))

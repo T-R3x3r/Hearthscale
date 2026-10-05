@@ -5,6 +5,7 @@
 //! lifecycle, the methods their channels serve, and the tool port that
 //! sends an app's tool calls to its backend.
 
+pub mod cells;
 pub mod channel;
 mod deadline;
 pub mod hosts;

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use fence::runs::{kill_tree, shell_quote};
 use fence::{Fence, Folders, RunPolicy, WrapOptions};
@@ -46,8 +46,8 @@ struct Channel {
     label: String,
     next: AtomicU64,
     pending: Mutex<HashMap<u64, oneshot::Sender<Answer>>>,
-    handler: OnceLock<Handler>,
-    hook: OnceLock<Hook>,
+    handler: Handler,
+    hook: Option<Hook>,
     /// Why the isolate ended, once it did.
     ended: watch::Sender<Option<String>>,
 }
@@ -152,14 +152,11 @@ impl Process {
                     .get("call")
                     .and_then(Value::as_str)
                     .map(str::to_string);
-                let handler = channel.handler.get().cloned();
+                let answering = (channel.handler)(method, params, call);
                 let process = self.clone();
                 let isolate = isolate.to_string();
                 tokio::spawn(async move {
-                    let answer = match handler {
-                        Some(handler) => handler(method.clone(), params, call).await,
-                        None => Err(format!("capability.denied: no method {method}")),
-                    };
+                    let answer = answering.await;
                     let reply = match answer {
                         Ok(value) => json!({ "hs": "res", "id": id, "ok": true, "value": value }),
                         Err(error) => json!({ "hs": "res", "id": id, "ok": false, "error": error }),
@@ -168,7 +165,7 @@ impl Process {
                 });
             }
             Some("event") => {
-                if let Some(hook) = channel.hook.get() {
+                if let Some(hook) = &channel.hook {
                     let name = message
                         .get("name")
                         .and_then(Value::as_str)
@@ -207,14 +204,6 @@ impl Isolate {
 
     pub fn pid(&self) -> u32 {
         self.process.pid
-    }
-
-    pub fn on_request(&self, handler: Handler) {
-        let _ = self.channel.handler.set(handler);
-    }
-
-    pub fn on_event(&self, hook: Hook) {
-        let _ = self.channel.hook.set(hook);
     }
 
     /// One request to the isolate's code; it fails in words when the
@@ -301,17 +290,24 @@ impl Worker {
         vec![program.to_string_lossy().into_owned(), "probe".into()]
     }
 
-    /// Opens an isolate, starting the worker first when none runs. `label`
-    /// names its lines in the log.
-    pub async fn open(&self, label: &str, open: wire::Open) -> Result<Isolate, String> {
+    /// Opens an isolate, starting the worker first when none runs: its
+    /// requests go to `handler` and its events to `hook` from its first
+    /// line on. `label` names its lines in the log.
+    pub async fn open(
+        &self,
+        label: &str,
+        open: wire::Open,
+        handler: Handler,
+        hook: Option<Hook>,
+    ) -> Result<Isolate, String> {
         let process = self.process().await?;
         let id = format!("i{}", self.next.fetch_add(1, Ordering::Relaxed));
         let channel = Arc::new(Channel {
             label: label.to_string(),
             next: AtomicU64::new(1),
             pending: Mutex::new(HashMap::new()),
-            handler: OnceLock::new(),
-            hook: OnceLock::new(),
+            handler,
+            hook,
             ended: watch::channel(None).0,
         });
         locked(&process.channels).insert(id.clone(), channel.clone());

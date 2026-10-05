@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
 use apps::catalogue::Catalogue;
@@ -259,6 +259,9 @@ impl Hosts {
                 toolkit::files::node_words(&e, "open", &file)
             )
         })?;
+        let held: Arc<OnceLock<Weak<Running>>> = Arc::new(OnceLock::new());
+        let hosts = self.me.clone();
+        let reach = held.clone();
         let isolate = self
             .options
             .worker
@@ -270,6 +273,19 @@ impl Hosts {
                     heap: HEAP_BYTES,
                     tools: Vec::new(),
                 },
+                Arc::new(move |method, params, call| {
+                    let hosts = hosts.clone();
+                    let running = reach.get().and_then(Weak::upgrade);
+                    Box::pin(async move {
+                        let (Some(hosts), Some(running)) = (hosts.upgrade(), running) else {
+                            return Err("the app host ended".to_string());
+                        };
+                        hosts
+                            .handle(&running, &method, params, call.as_deref())
+                            .await
+                    })
+                }),
+                None,
             )
             .await?;
         let mounts = self.mounts_of(app);
@@ -285,20 +301,7 @@ impl Hosts {
             stopping: AtomicBool::new(false),
             behind: AtomicBool::new(false),
         });
-        let hosts = self.me.clone();
-        let held = Arc::downgrade(&running);
-        isolate.on_request(Arc::new(move |method, params, call| {
-            let hosts = hosts.clone();
-            let held = held.clone();
-            Box::pin(async move {
-                let (Some(hosts), Some(running)) = (hosts.upgrade(), held.upgrade()) else {
-                    return Err("the app host ended".to_string());
-                };
-                hosts
-                    .handle(&running, &method, params, call.as_deref())
-                    .await
-            })
-        }));
+        let _ = held.set(Arc::downgrade(&running));
         locked(&self.running).insert(app.to_string(), running.clone());
         let watch = running.clone();
         let hosts = self.this();

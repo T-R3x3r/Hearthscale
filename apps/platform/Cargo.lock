@@ -2909,6 +2909,7 @@ dependencies = [
  "deno_core",
  "deno_error",
  "jshost",
+ "serde",
  "serde_json",
  "tokio",
 ]
