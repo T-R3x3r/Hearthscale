@@ -47,6 +47,9 @@ importers:
       '@hearthscale/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      acorn:
+        specifier: ^8.17.0
+        version: 8.17.0
       better-auth:
         specifier: ^1.6.25
         version: 1.6.25(@opentelemetry/api@1.9.0)(drizzle-orm@0.45.2(@opentelemetry/api@1.9.0)(@types/pg@8.20.0)(gel@2.2.0(supports-color@10.2.2))(kysely@0.29.4)(pg@8.22.0))(pg@8.22.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@22.20.1)(lightningcss@1.32.0)(supports-color@10.2.2))
