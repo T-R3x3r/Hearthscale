@@ -657,6 +657,11 @@ export function ViewFrame({
         case 'openai/resources/write':
           return live.write(instance, params as unknown as ResourceWrite);
       }
+      if (request.method.startsWith('hearthscale/web/')) {
+        if (!latest.current.slots) throw new Error('only a view that fills a tab has a web page');
+        const { _meta: meta, ...rest } = params;
+        return latest.current.slots.web(request.method, rest, clicked(meta));
+      }
       // An extension answers a view whose app names its entry in `uses`;
       // the proxy reports whether a click inside the view started it.
       if (Object.hasOwn(VIEW_EXTENSION_METHODS, request.method)) {

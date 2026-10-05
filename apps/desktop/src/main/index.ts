@@ -394,7 +394,7 @@ async function start(): Promise<void> {
   // preferences itself: an app's page on the app's partition with the
   // realm preload, a view host on its own partition with the view-host
   // preload, a browser tab on the default session with no preload, an
-  // app's web surface on its web partition with no preload, and the Files
+  // app's web page on its web partition with no preload, and the Files
   // tab's preview of a file it names. Every other request is refused; no
   // guest may ask for a preload or hold guests of its own.
   const previews = registerPreviews(win, daemon);
@@ -410,7 +410,7 @@ async function start(): Promise<void> {
         ? 'realm'
         : null
       : web
-        ? /^https?:\/\//i.test(src)
+        ? src === 'about:blank' || /^https?:\/\//i.test(src)
           ? 'web'
           : null
         : partition === VIEW_HOST_PARTITION
@@ -459,10 +459,16 @@ async function start(): Promise<void> {
       if (button === 'back' || button === 'forward') win.webContents.send('hs:panel-step', button);
     });
     // Every guest but a browser tab keeps the document it was admitted
-    // with and opens no window; a web surface's page navigates within the
-    // hosts its app declares, and opens no window either.
+    // with and opens no window; an app's web page navigates within the
+    // hosts its app declares and opens no window either: the window it
+    // asks for goes to the shell, which may open its address in a tab.
     if (webSurfaces.holds(contents.session)) {
-      contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      contents.setWindowOpenHandler(({ url }) => {
+        if (!quitting && /^https?:\/\//i.test(url)) {
+          win.webContents.send('hs:web-window', contents.id, url);
+        }
+        return { action: 'deny' };
+      });
     } else if (contents.session !== session.defaultSession) {
       contents.on('will-navigate', (event) => event.preventDefault());
       contents.setWindowOpenHandler(() => ({ action: 'deny' }));

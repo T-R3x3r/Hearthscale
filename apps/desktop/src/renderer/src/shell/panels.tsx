@@ -28,9 +28,9 @@ import type { PagesState } from './pages.ts';
 import { dropKey, type PlatformState } from './platform.ts';
 import { writeComposer } from './records.ts';
 import type { SessionsState } from './sessions.tsx';
-import { useSurfaceExecutor } from './surfaceExecutor.ts';
+import { useSurfaceExecutor, type PageSurface } from './surfaceExecutor.ts';
 import { viewExtensions } from './view-extensions.ts';
-import { createWebPages } from './web.tsx';
+import { createWebPages, pageAddress } from './web.tsx';
 import { shownTiles } from './workspace/model.ts';
 import type { WorkspaceHook } from './workspace/useWorkspace.ts';
 
@@ -94,13 +94,14 @@ export function usePanels({
   const [webPages] = useState(createWebPages);
   const appsRef = useRef(apps);
   appsRef.current = apps;
-  /** The web surface an app declares in the rail or a tab. */
-  const webSurfaceOf = (app: string) =>
-    appsRef.current
+  /** The surface an app's commands drive: its first surface placed in a
+   *  tab or the rail, a web surface's page or a view tab's page. */
+  const pageSurfaceOf = (app: string): PageSurface | null => {
+    const surface = appsRef.current
       .find((a) => a.id === app)
-      ?.manifest.surfaces?.find(
-        (s) => s.kind === 'web' && (s.placements.includes('rail') || s.placements.includes('tab')),
-      ) ?? null;
+      ?.manifest.surfaces?.find((s) => s.placements.includes('tab') || s.placements.includes('rail'));
+    return surface ? { id: surface.id, kind: surface.kind, title: surface.title } : null;
+  };
   /** Ends what the window keeps of a conversation in the archive; set
    *  where the surface executor mounts. */
   const archivePages = useRef<(key: string) => void>(() => {});
@@ -260,29 +261,12 @@ export function usePanels({
   };
 
   // The window executes the daemon's surface commands for any app, against
-  // the browser tabs of the workspace.
+  // the web pages of its tabs.
   const { hiddenTabs, forget: forgetSurface } = useSurfaceExecutor({
     subscribe: subscribeTurn,
-    pages: pageHost,
-    listed: (tab) => tab in workspaceRef.current.state.tabs,
-    adoptable: () => {
-      const { state } = workspaceRef.current;
-      const paged = (id: string) => {
-        const tab = state.tabs[id];
-        return tab?.kind === 'panel' && tab.panel.kind === 'browser' && !!tab.panel.url;
-      };
-      const tiles = shownTiles(state);
-      return (
-        tiles.map((t) => t.active).find(paged) ?? tiles.flatMap((t) => t.tabs).find(paged) ?? null
-      );
-    },
-    patchTab: (tab, patch) => workspaceRef.current.patchPanel(tab, patch),
-    closeTab: (tab) => workspaceRef.current.closeTab(tab),
-    list: (session, app, panel) =>
-      workspaceRef.current.openNear({ kind: 'panel', app, panel }, { id: panel.id, session }),
-    front: (tab) => workspaceRef.current.front(tab),
     webPages,
-    webSurface: (app) => webSurfaceOf(app)?.id ?? null,
+    listed: (tab) => tab in workspaceRef.current.state.tabs,
+    pageSurface: pageSurfaceOf,
     reaches: (app, url) => {
       const network = appsRef.current.find((a) => a.id === app)?.manifest.environment?.network;
       try {
@@ -293,22 +277,43 @@ export function usePanels({
         return false;
       }
     },
-    webTab: (app, surface) => {
+    shownTab: (app, surface, paged) => {
       const { state } = workspaceRef.current;
       const rail = appsRef.current
         .find((a) => a.id === app)
         ?.manifest.surfaces?.find((s) => s.placements.includes('rail'))?.id;
       const shows = (id: string) => {
         const tab = state.tabs[id];
-        return tab?.kind === 'app'
-          ? tab.app === app && rail === surface
-          : tab?.kind === 'panel' && tab.panel.app?.app === app && tab.panel.app.panel === surface;
+        const ofSurface =
+          tab?.kind === 'app'
+            ? tab.app === app && rail === surface
+            : tab?.kind === 'panel' &&
+              tab.panel.app?.app === app &&
+              tab.panel.app.panel === surface;
+        return ofSurface && (!paged || pageAddress(id) !== null);
       };
       const tiles = shownTiles(state);
       return (
         tiles.map((t) => t.active).find(shows) ?? tiles.flatMap((t) => t.tabs).find(shows) ?? null
       );
     },
+    patchTab: (tab, patch) => workspaceRef.current.patchPanel(tab, patch),
+    closeTab: (tab) => workspaceRef.current.closeTab(tab),
+    list: (session, hidden) =>
+      workspaceRef.current.openNear(
+        {
+          kind: 'panel',
+          app: hidden.app,
+          panel: {
+            kind: 'app',
+            title: hidden.title,
+            driven: true,
+            app: { app: hidden.app, panel: hidden.surface },
+          },
+        },
+        { id: hidden.tab, session },
+      ),
+    front: (tab) => workspaceRef.current.front(tab),
     openWeb: (app, surface, session) => workspaceRef.current.openSurface(app, surface, session),
   });
   // An archived conversation keeps no composer in the window: its record
@@ -320,18 +325,15 @@ export function usePanels({
     kept.setMemory((m) => dropKey(m, key));
     forgetSurface(key);
   };
-  /** Every browser tab with a page: those of the workspace, and the
-   *  agent's tabs that it does not list. */
+  /** Every browser tab with a page. */
   const browserPages = useMemo(
-    () => [
-      ...Object.values(workspace.state.tabs).flatMap((t) =>
+    () =>
+      Object.values(workspace.state.tabs).flatMap((t) =>
         t.kind === 'panel' && t.panel.kind === 'browser' && t.panel.url
           ? [{ tab: t.id, url: t.panel.url }]
           : [],
       ),
-      ...hiddenTabs.map((tab) => ({ tab, url: 'about:blank' })),
-    ],
-    [workspace.state.tabs, hiddenTabs],
+    [workspace.state.tabs],
   );
   /** What a page tells of itself, for its tab. */
   const patchPage = useCallback(
@@ -444,6 +446,7 @@ export function usePanels({
   return {
     pageHost,
     webPages,
+    hiddenTabs,
     archivePages,
     guestAppearance,
     openTab,

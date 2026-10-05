@@ -65,6 +65,7 @@ import type {
   ToolDefinition,
   TurnOutcome,
   Usage,
+  WebPageState,
 } from '@hearthscale/contract';
 
 export type {
@@ -125,6 +126,7 @@ export type {
   ToolDefinition,
   TurnOutcome,
   Usage,
+  WebPageState,
 };
 
 /** What `ui.js`'s default export is called with, drawing into DOM elements. */

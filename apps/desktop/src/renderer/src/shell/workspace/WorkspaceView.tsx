@@ -10,7 +10,7 @@ import { Workspace, type LaneControl, type PanelHistory } from '@hearthscale/ui'
 import { useShell } from '../context.ts';
 import { TranscriptViews } from '../transcriptViews.tsx';
 import { useDiscarded } from './lifecycle.ts';
-import { shownTiles } from './model.ts';
+import { shownTiles, type Tab } from './model.ts';
 import { usePictures } from './previews.ts';
 import { reloadable, TabSurface, useDescriptor } from './surfaces.tsx';
 import { pruneWidgetStates } from './widgetState.ts';
@@ -70,10 +70,14 @@ export function WorkspaceView() {
       if (!(id in state.tabs)) registrars.current.delete(id);
     }
   }, [state.tabs]);
-  // A view's saved state goes with its tab.
+  // A view's saved state and its page's address go with its tab.
   useEffect(
-    () => pruneWidgetStates((key) => !key.startsWith('tab:') || key.slice(4) in state.tabs),
-    [state.tabs],
+    () =>
+      pruneWidgetStates((key) => {
+        const place = /^(tab|web):(.*)$/.exec(key);
+        return !place || place[2]! in state.tabs || panels.hiddenTabs.some((h) => h.tab === place[2]);
+      }),
+    [state.tabs, panels.hiddenTabs],
   );
   const tree = workspace.tree;
   const fronts = new Set(shownTiles(state).map((t) => t.active));
@@ -88,8 +92,25 @@ export function WorkspaceView() {
       return [t.id, { ...describe(t), ...(preview && { preview }) }];
     }),
   );
-  const surfaces = Object.values(state.tabs)
-    .filter((tab) => !discarded.has(tab.id))
+  // The tabs an agent opened that no tile lists yet keep their surfaces,
+  // loaded and unseen, under the ids they take when they are listed.
+  const hidden = panels.hiddenTabs
+    .filter((h) => !(h.tab in state.tabs))
+    .map(
+      (h): Tab => ({
+        id: h.tab,
+        kind: 'panel',
+        app: h.app,
+        panel: {
+          id: h.tab,
+          kind: 'app',
+          title: h.title,
+          driven: true,
+          app: { app: h.app, panel: h.surface },
+        },
+      }),
+    );
+  const surfaces = [...Object.values(state.tabs).filter((tab) => !discarded.has(tab.id)), ...hidden]
     .map((tab) => ({
       id: tab.id,
       content: <TabSurface tab={tab} front={fronts.has(tab.id)} history={registrarFor(tab.id)} />,

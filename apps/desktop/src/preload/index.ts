@@ -343,6 +343,16 @@ const bridge = {
   },
   /** A side button pressed over a guest page: back or forward. Returns
    *  the way to stop listening. */
+  /** A web page of a view's tab asked for a window at an address: a
+   *  popup, or a link it opens in a new window. The main process opens
+   *  none; the page is named by its contents id. */
+  onWebWindow: (fn: (contents: number, url: string) => void): (() => void) => {
+    const listener = (_event: unknown, contents: number, url: string) => fn(contents, url);
+    ipcRenderer.on('hs:web-window', listener);
+    return () => {
+      ipcRenderer.off('hs:web-window', listener);
+    };
+  },
   onPanelStep: (fn: (step: 'back' | 'forward') => void): (() => void) => {
     const listener = (_event: unknown, step: 'back' | 'forward') => fn(step);
     ipcRenderer.on('hs:panel-step', listener);

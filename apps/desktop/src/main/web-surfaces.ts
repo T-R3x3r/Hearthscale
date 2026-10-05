@@ -1,6 +1,7 @@
 /**
- * The pages of `web` surfaces. Each app's pages run on the app's own
- * partition, `persist:web-<app>`, with no preload. A request filter on the
+ * The web pages of apps: a `web` surface, and the page of a view surface's
+ * tab. Each app's pages run on the app's own partition,
+ * `persist:web-<app>`, with no preload. A request filter on the
  * partition lets a page reach only the hosts its app declares in
  * `environment.network`, its top document included, so a navigation
  * anywhere else is refused before it leaves the machine. A page is granted
@@ -88,7 +89,8 @@ export class WebSurfaces {
   }
 
   /** Whether a page's request may go: to a host its app declares, while
-   *  the app is enabled and declares a web surface. */
+   *  the app is enabled and declares a surface whose tab shows a page: a
+   *  web surface, or a view surface in the rail or a tab. */
   private async admits(app: string, details: OnBeforeRequestListenerDetails): Promise<boolean> {
     const url = new URL(details.url);
     if (url.protocol === 'data:' || url.protocol === 'blob:' || details.url === 'about:blank') {
@@ -100,7 +102,9 @@ export class WebSurfaces {
     return (
       record !== null &&
       record.state === 'enabled' &&
-      (record.manifest.surfaces ?? []).some((s) => s.kind === 'web') &&
+      (record.manifest.surfaces ?? []).some(
+        (s) => s.kind === 'web' || s.placements.some((p) => p !== 'inline'),
+      ) &&
       networkCovers(
         record.manifest.environment?.network ?? [],
         url.hostname,

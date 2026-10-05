@@ -291,8 +291,11 @@ export type ResourceWriteResult =
  *  transcript and the composer; `composer`, the composer alone; `cards`,
  *  the requests of the view's app alone, for a view that has no composer;
  *  `terminal`, the person's own live shell, which the window opens with
- *  its own authority and the view never reads or types into. */
-export const HOST_SLOT_KINDS = ['chat', 'composer', 'cards', 'terminal'] as const;
+ *  its own authority and the view never reads or types into; `web`, the
+ *  tab's web page on the app's own partition, which reaches only the hosts
+ *  the app declares, and which the view drives with `hearthscale/web/*`.
+ *  A view reserves at most one `web` slot. */
+export const HOST_SLOT_KINDS = ['chat', 'composer', 'cards', 'terminal', 'web'] as const;
 
 export type HostSlotKind = (typeof HOST_SLOT_KINDS)[number];
 
@@ -344,7 +347,30 @@ export type HostSlotNotification =
   /** The chat or the composer in the slot shows another conversation of
    *  the app: the one its first message created, a fork, or a helper. The
    *  shell shows it at once; the view's next report of the slot names it. */
-  | { method: 'hearthscale/ui/slot-session'; params: { id: string; session: string } };
+  | { method: 'hearthscale/ui/slot-session'; params: { id: string; session: string } }
+  /** The tab's web page changed: its address, title, icon, load, history
+   *  or zoom. Sent once when the view starts and at each change. */
+  | { method: 'hearthscale/web/page'; params: WebPageState }
+  /** The matches of the last `hearthscale/web/find`. */
+  | { method: 'hearthscale/web/found'; params: { active: number; total: number } };
+
+// ---------- The web page of a tab ----------
+
+/** The web page of a view's tab as the view hears it. The page lives as
+ *  long as the tab, whether or not the view reserves its `web` slot, and
+ *  it lies over the slot unless the view covers it. */
+export type WebPageState = {
+  /** The address the page shows; null for a tab that has loaded none. */
+  url: string | null;
+  title: string;
+  /** The page's own icon, an address; absent while it names none. */
+  icon?: string;
+  loading: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  /** The page's zoom factor, 1 at 100 %. */
+  zoom: number;
+};
 
 // ---------- Methods every view may call ----------
 
@@ -395,6 +421,38 @@ export interface ViewHostMethods {
     result: { asset: string };
   };
   'openai/resources/write': { params: ResourceWrite; result: ResourceWriteResult };
+
+  /** Loads an `https:` or `http:` address in the tab's web page, which
+   *  starts with the first one. A host the app does not declare in
+   *  `environment.network` is refused before it leaves the machine. */
+  'hearthscale/web/navigate': { params: { url: string }; result: Empty };
+  /** Steps the page back or forward in its history, loads it again, or
+   *  stops its load. */
+  'hearthscale/web/go': {
+    params: { to: 'back' | 'forward' | 'reload' | 'stop' };
+    result: Empty;
+  };
+  /** Finds text in the page, the next match with `next`, backwards
+   *  unless `forward`; empty text ends the find and clears its marks. The
+   *  matches arrive as `hearthscale/web/found`. */
+  'hearthscale/web/find': {
+    params: { text: string; forward?: boolean; next?: boolean };
+    result: Empty;
+  };
+  /** Sets the page's zoom factor, between 0.25 and 5. */
+  'hearthscale/web/zoom': { params: { factor: number }; result: Empty };
+  /** Opens the system's print dialog for the page; needs a click. */
+  'hearthscale/web/print': { params: Empty; result: Empty };
+  /** A picture of the page as it shows, a PNG in base64. */
+  'hearthscale/web/capture': { params: Empty; result: { png: string } };
+  /** Lays the page under the view while `covered`, so a menu or a mark the
+   *  view draws over the slot shows above it; the page shows through
+   *  where the view is transparent and takes no pointer. Uncovered, the
+   *  page lies over its slot. */
+  'hearthscale/web/cover': { params: { covered: boolean }; result: Empty };
+  /** Opens a new tab of the calling view's surface in its tile, after its
+   *  tab, with its page on `url` when one is given; needs a click. */
+  'hearthscale/web/open-tab': { params: { url?: string }; result: Empty };
 }
 
 // ---------- The extensions ----------

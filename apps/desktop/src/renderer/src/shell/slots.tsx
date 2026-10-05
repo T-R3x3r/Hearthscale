@@ -1,14 +1,14 @@
 /**
  * A view surface that fills its tab, and the slots it reserves: what the
  * shell draws over the view in each, the chat or the composer alone on a
- * conversation of the view's app, the app's requests alone, or the
- * person's own live shell. Each part lies on its slot, anchored to the
- * view's edges by the slot's insets, so it follows its tile in the same
- * frame; the composer and the cards lie on the slot's bottom edge and grow
- * upward, and the view hears their height. A slot below the least size,
- * one that names a conversation of another app, or a shell in a folder
- * outside the ones the person gave the app, stays empty, and the requests
- * it would dock go elsewhere.
+ * conversation of the view's app, the app's requests alone, the person's
+ * own live shell, or the tab's web page. Each part lies on its slot,
+ * anchored to the view's edges by the slot's insets, so it follows its
+ * tile in the same frame; the composer and the cards lie on the slot's
+ * bottom edge and grow upward, and the view hears their height. A slot
+ * below the least size, one that names a conversation of another app, or
+ * a shell in a folder outside the ones the person gave the app, stays
+ * empty, and the requests it would dock go elsewhere.
  */
 import {
   useCallback,
@@ -21,15 +21,20 @@ import {
   type RefObject,
 } from 'react';
 import {
+  networkCovers,
   SLOT_MIN_HEIGHT,
   SLOT_MIN_WIDTH,
   type AppRecord,
   type HostSlot,
+  type HostSlotKind,
   type HostSlotNotification,
+  type WebPageState,
 } from '@hearthscale/contract';
 import {
   TerminalTab,
   ViewFrame,
+  type BrowserPage,
+  type PanelHistory,
   type PanelTab,
   type SlotHost,
   type TabViewTarget,
@@ -39,6 +44,7 @@ import { AppChat } from './appChat.tsx';
 import { useShell } from './context.ts';
 import { holds } from './paths.ts';
 import { slotShell } from './slotShells.ts';
+import { keepPageAddress, NO_PAGE, pageAddress, TabPage } from './web.tsx';
 import { widgetStateOf } from './workspace/widgetState.ts';
 
 /** Whether a slot has the least size the shell draws it at, in a box of
@@ -161,6 +167,10 @@ function SlotBox({
   );
 }
 
+/** A slot the slot layer draws a part of the shell in: every kind but the
+ *  tab's web page, which lies under the view. */
+type PartSlot = HostSlot & { kind: Exclude<HostSlotKind, 'web'> };
+
 /** The parts the shell draws over one view's slots. */
 function SlotLayer({
   tab,
@@ -172,7 +182,7 @@ function SlotLayer({
 }: {
   tab: string;
   app: AppRecord;
-  slots: HostSlot[];
+  slots: PartSlot[];
   front: boolean;
   tell: (note: HostSlotNotification) => void;
   layer: RefObject<HTMLDivElement | null>;
@@ -324,28 +334,180 @@ function SlotLayer({
   );
 }
 
+/** How long a request on a tab's page waits for the page to come up. */
+const PAGE_WAIT_MS = 20_000;
+
+/** The least and the most zoom factor of a page. */
+const ZOOM_MIN = 0.25;
+const ZOOM_MAX = 5;
+
+/** Whether an app's pages may load an address: `http:` or `https:`, on a
+ *  host its manifest declares. */
+function reaches(app: AppRecord, url: string): boolean {
+  try {
+    const at = new URL(url);
+    if (at.protocol !== 'https:' && at.protocol !== 'http:') return false;
+    const port = Number(at.port) || (at.protocol === 'https:' ? 443 : 80);
+    return networkCovers(app.manifest.environment?.network ?? [], at.hostname, port);
+  } catch {
+    return false;
+  }
+}
+
 /** A view surface that fills its tab: one frame over the whole panel, and
  *  over it the parts the shell draws in the view's slots. The view keeps
- *  its saved state under its tab. */
+ *  its saved state under its tab. The tab's web page, once the view or an
+ *  agent loads one, lies under the frame and over its slot. */
 export function ViewTab({
   tab,
   app,
   surface,
   front,
+  history,
 }: {
   tab: string;
   app: AppRecord;
   surface: string;
   front: boolean;
+  history: (h: PanelHistory | null) => void;
 }) {
-  const { panels } = useShell();
+  const { panels, workspace } = useShell();
   const [slots, setSlots] = useState<HostSlot[]>([]);
+  const [address, setAddress] = useState(() => pageAddress(tab));
+  const [covered, setCovered] = useState(false);
   const listeners = useRef(new Set<(note: HostSlotNotification) => void>());
   const layer = useRef<HTMLDivElement | null>(null);
+  const pageState = useRef<WebPageState>(NO_PAGE);
+  const tell = useCallback((note: HostSlotNotification) => {
+    for (const send of listeners.current) send(note);
+  }, []);
+  const latest = useRef({ app, surface, address, workspace });
+  latest.current = { app, surface, address, workspace };
+
+  /** The tab's page once it is up, or the refusal of a request on it. */
+  const pageOf = async (): Promise<BrowserPage> => {
+    if (latest.current.address === null) throw new Error('the tab has loaded no page');
+    const page = await panels.webPages.ready(tab, PAGE_WAIT_MS);
+    if (!page) throw new Error("the tab's page did not open");
+    return page;
+  };
+
+  /** Opens a tab of the view's surface after this one in its tile, its
+   *  page on `url`; answers why it cannot, or null. */
+  const openPageTab = (url: string | null): string | null => {
+    const { app: record, surface: id, workspace: w } = latest.current;
+    const declared = record.manifest.surfaces?.find((s) => s.id === id);
+    if (!declared?.placements.includes('tab')) return `"${id}" is not placed in a tab`;
+    const opened = w.openBy(tab, {
+      kind: 'panel',
+      app: record.id,
+      panel: { kind: 'app', title: declared.title, app: { app: record.id, panel: id } },
+    });
+    if (url !== null) keepPageAddress(opened, url);
+    return null;
+  };
+
+  /** One `hearthscale/web/*` request of the view on its tab's page. */
+  const web = async (
+    method: string,
+    params: Record<string, unknown>,
+    clicked: boolean,
+  ): Promise<Record<string, unknown>> => {
+    const { app: record } = latest.current;
+    const refuse = (url: string) =>
+      new Error(`${record.manifest.name} does not declare the host of "${url}"`);
+    switch (method) {
+      case 'hearthscale/web/navigate': {
+        const url = String(params.url ?? '');
+        if (!reaches(record, url)) throw refuse(url);
+        if (latest.current.address === null) {
+          keepPageAddress(tab, url);
+          latest.current.address = url;
+          setAddress(url);
+          return {};
+        }
+        // A load that a redirect or the next load cuts short still lands
+        // somewhere, and the page reports where.
+        void (await pageOf()).loadURL(url).catch(() => {});
+        return {};
+      }
+      case 'hearthscale/web/go': {
+        const page = await pageOf();
+        const to = params.to;
+        if (to === 'back') page.goBack();
+        else if (to === 'forward') page.goForward();
+        else if (to === 'reload') page.reload();
+        else if (to === 'stop') page.stop();
+        else throw new Error('to is back, forward, reload or stop');
+        return {};
+      }
+      case 'hearthscale/web/find': {
+        const page = await pageOf();
+        const text = String(params.text ?? '');
+        if (text) {
+          page.findInPage(text, {
+            forward: params.forward !== false,
+            findNext: params.next === true,
+          });
+        } else {
+          page.stopFindInPage('clearSelection');
+          tell({ method: 'hearthscale/web/found', params: { active: 0, total: 0 } });
+        }
+        return {};
+      }
+      case 'hearthscale/web/zoom': {
+        const factor = Number(params.factor);
+        if (!Number.isFinite(factor)) throw new Error('factor is a number');
+        const page = await pageOf();
+        page.setZoomFactor(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, factor)));
+        pageState.current = { ...pageState.current, zoom: page.getZoomFactor() };
+        tell({ method: 'hearthscale/web/page', params: pageState.current });
+        return {};
+      }
+      case 'hearthscale/web/print':
+        if (!clicked) throw new Error('a page prints on a click inside the view');
+        (await pageOf()).print();
+        return {};
+      case 'hearthscale/web/capture': {
+        const png = await window.hearthscale.browserCapture((await pageOf()).getWebContentsId());
+        if (!png) throw new Error('the page could not be captured');
+        return { png };
+      }
+      case 'hearthscale/web/cover':
+        setCovered(params.covered === true);
+        return {};
+      case 'hearthscale/web/open-tab': {
+        if (!clicked) throw new Error('a tab opens on a click inside the view');
+        const url = params.url === undefined ? null : String(params.url);
+        if (url !== null && !reaches(record, url)) throw refuse(url);
+        const refused = openPageTab(url);
+        if (refused) throw new Error(refused);
+        return {};
+      }
+    }
+    throw new Error(`the host answers no ${method}`);
+  };
+
+  const live = useRef({ web, openPageTab });
+  live.current = { web, openPageTab };
+  // A page's own popup, and a link it opens in a new window, opens a tab
+  // of the view's surface.
+  useEffect(
+    () =>
+      window.hearthscale.onWebWindow((contents, url) => {
+        if (panels.webPages.tabOf(contents) === tab && reaches(latest.current.app, url)) {
+          live.current.openPageTab(url);
+        }
+      }),
+    [tab],
+  );
+
   const host = useMemo<SlotHost>(
     () => ({
-      place: (next) =>
-        setSlots((held) => (JSON.stringify(held) === JSON.stringify(next) ? held : next)),
+      place: (next) => {
+        setSlots((held) => (JSON.stringify(held) === JSON.stringify(next) ? held : next));
+        tell({ method: 'hearthscale/web/page', params: pageState.current });
+      },
       focus: (id) =>
         layer.current
           ?.querySelector<HTMLElement>(`[data-slot="${CSS.escape(id)}"] [contenteditable="true"]`)
@@ -354,25 +516,60 @@ export function ViewTab({
         listeners.current.add(send);
         return () => listeners.current.delete(send);
       },
+      web: (method, params, clicked) => live.current.web(method, params, clicked),
     }),
     [],
   );
-  const tell = useCallback((note: HostSlotNotification) => {
-    for (const send of listeners.current) send(note);
-  }, []);
   const target = useMemo<TabViewTarget>(
     () => ({ app: app.id, view: surface, arguments: {} }),
     [app.id, surface],
   );
+
+  // The pointer's side buttons step the page through its history.
+  const paged = address !== null;
+  useEffect(() => {
+    if (!paged) return;
+    const step = (to: 'back' | 'forward') => () =>
+      void panels.webPages.ready(tab, 0).then((page) => {
+        if (to === 'back' && page?.canGoBack()) page.goBack();
+        if (to === 'forward' && page?.canGoForward()) page.goForward();
+      });
+    history({ back: step('back'), forward: step('forward') });
+    return () => history(null);
+  }, [paged, tab, history]);
+
+  const webSlot = slots.find((s) => s.kind === 'web') ?? null;
   return (
-    <div className="hs-main-view">
+    <div className="hs-main-view" data-web={paged ? 'true' : undefined}>
+      {address !== null && (
+        <TabPage
+          tab={tab}
+          app={app.id}
+          address={address}
+          slot={webSlot}
+          covered={covered}
+          onState={(state) => {
+            pageState.current = state;
+            tell({ method: 'hearthscale/web/page', params: state });
+          }}
+          onFound={(found) => tell({ method: 'hearthscale/web/found', params: found })}
+          onTitle={(title) => workspace.patchPanel(tab, { title })}
+        />
+      )}
       <ViewFrame
         target={target}
         source={panels.views}
         slots={host}
         widgetState={widgetStateOf(`tab:${tab}`)}
       />
-      <SlotLayer tab={tab} app={app} slots={slots} front={front} tell={tell} layer={layer} />
+      <SlotLayer
+        tab={tab}
+        app={app}
+        slots={slots.filter((s): s is PartSlot => s.kind !== 'web')}
+        front={front}
+        tell={tell}
+        layer={layer}
+      />
     </div>
   );
 }

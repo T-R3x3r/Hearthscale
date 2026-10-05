@@ -37,6 +37,7 @@ export interface BrowserPage extends HTMLElement {
   canGoBack(): boolean;
   canGoForward(): boolean;
   reload(): void;
+  stop(): void;
   getZoomFactor(): number;
   setZoomFactor(factor: number): void;
   findInPage(text: string, options?: { forward?: boolean; findNext?: boolean }): number;

@@ -1,8 +1,9 @@
 /**
  * The host slots a view that fills a tab reserves for the shell's trusted
- * parts: the chat, the composer alone, the cards alone, or the live
- * terminal. The view names them over the bridge; the host checks each
- * report here and draws the parts over the view, anchored to its edges.
+ * parts: the chat, the composer alone, the cards alone, the live terminal,
+ * or the tab's web page. The view names them over the bridge; the host
+ * checks each report here and draws the parts over the view, anchored to
+ * its edges.
  */
 import {
   HOST_SLOT_KINDS,
@@ -23,6 +24,13 @@ export interface SlotHost {
   focus(id: string): void;
   /** Hears what the host tells the view; answers how to stop. */
   listen(send: (note: HostSlotNotification) => void): () => void;
+  /** Answers a `hearthscale/web/*` request on the tab's web page;
+   *  `clicked` says whether a click inside the view started it. */
+  web(
+    method: string,
+    params: Record<string, unknown>,
+    clicked: boolean,
+  ): Promise<Record<string, unknown>>;
 }
 
 const finite = (value: unknown): value is number =>
@@ -34,6 +42,7 @@ export function readSlots(params: Record<string, unknown>): HostSlot[] | string 
   const list = params.slots;
   if (!Array.isArray(list)) return 'slots is a list of slots';
   const seen = new Set<string>();
+  let pages = 0;
   const slots: HostSlot[] = [];
   for (const [at, raw] of list.entries()) {
     const where = `slot ${at + 1}`;
@@ -52,6 +61,7 @@ export function readSlots(params: Record<string, unknown>): HostSlot[] | string 
       return `${where} names its shell with letters, digits, - and _`;
     if (kind === 'terminal' && (typeof cwd !== 'string' || !cwd))
       return `${where} names the folder its shell starts in`;
+    if (kind === 'web' && ++pages > 1) return `${where} is a second web slot`;
     const edges = insets as Record<string, unknown> | null;
     if (!edges || !['left', 'top', 'right', 'bottom'].every((edge) => finite(edges[edge])))
       return `${where} needs its four insets in pixels`;
