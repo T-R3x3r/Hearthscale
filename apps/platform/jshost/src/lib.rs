@@ -9,6 +9,7 @@ pub mod cells;
 pub mod channel;
 mod deadline;
 pub mod hosts;
+pub mod surface;
 pub mod tools;
 pub mod wire;
 pub mod worker;

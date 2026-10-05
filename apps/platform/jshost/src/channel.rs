@@ -41,6 +41,7 @@ use toolkit::js;
 use toolkit::paths::{in_one_file, is_inside, is_one_file, resolve, same_path};
 
 use crate::hosts::{Hosts, Running, RunningCall};
+use crate::surface::{Surface, Unanswered};
 
 /// The most one `fs.read` answers.
 const READ_MAX_BYTES: usize = 256 * 1024;
@@ -56,6 +57,7 @@ pub struct Deps {
     pub asks: Arc<Asks>,
     pub grants: Arc<GrantStore>,
     pub catalogue: Arc<Catalogue>,
+    pub surface: Arc<Surface>,
     pub emit: Emit,
     /// The harness, once it started: it runs the turns a backend's
     /// sessions post.
@@ -450,6 +452,34 @@ impl Hosts {
                 serde_json::to_value(self.mounts_of(app)).map_err(|e| e.to_string())
             }
             "roots.request" => self.roots_request(running, &params, call).await,
+            "surface.command" => {
+                needs(manifest, Uses::Surface)?;
+                let Some(call) = call else {
+                    return Err(denied("surface.command runs inside a tool call"));
+                };
+                let op = str_of(&params, "op")?;
+                // Showing the page reaches no network, so any tool may ask
+                // for it.
+                if op != "show" {
+                    outbound(Some(call))?;
+                }
+                let args = match params.get("args") {
+                    None => Map::new(),
+                    Some(Value::Object(args)) => args.clone(),
+                    Some(_) => return Err("params is an object".into()),
+                };
+                match deps.surface.dispatch(call, app, op, args).await {
+                    Ok(mut answer) => {
+                        answer.remove("id");
+                        Ok(Value::Object(answer))
+                    }
+                    Err(Unanswered::Failed(words)) => Err(words),
+                    Err(Unanswered::Lost) => {
+                        call.lost.store(true, std::sync::atomic::Ordering::SeqCst);
+                        Err("the window that ran this call closed before it answered".into())
+                    }
+                }
+            }
             "fs.read" => {
                 needs(manifest, Uses::Roots)?;
                 let target = in_mount(running, &params, false)?;

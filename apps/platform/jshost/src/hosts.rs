@@ -67,6 +67,9 @@ pub struct RunningCall {
     /// The body's time limit, which stands still while it waits on the
     /// person.
     pub deadline: Arc<Deadline>,
+    /// The window running the call's surface command ended before it
+    /// answered: the call settles unknown whatever the body says.
+    pub lost: AtomicBool,
 }
 
 /// One running backend.
@@ -111,6 +114,8 @@ pub enum Failure {
     Refused(String),
     /// The backend ended before it answered.
     Lost,
+    /// The window running its surface command ended before it answered.
+    LostExecutor,
 }
 
 pub struct HostsOptions {
@@ -436,6 +441,7 @@ impl Hosts {
             signal: signal.clone(),
             progress,
             deadline: Arc::new(Deadline::new(timeout_ms.unwrap_or(TOOL_MS))),
+            lost: AtomicBool::new(false),
         });
         locked(&running.calls).insert(call_id.clone(), call.clone());
         if let Some(idle) = locked(&running.idle).take() {
@@ -471,6 +477,9 @@ impl Hosts {
                 .get(app)
                 .is_some_and(|r| Arc::ptr_eq(r, &running));
         self.settle(&running);
+        if call.lost.load(Ordering::SeqCst) {
+            return Err(Failure::LostExecutor);
+        }
         match outcome {
             Ok(value) => Ok(value),
             Err(_) if lost => Err(Failure::Lost),

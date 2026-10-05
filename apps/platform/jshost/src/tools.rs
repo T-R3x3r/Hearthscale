@@ -17,6 +17,8 @@ use tokio::sync::mpsc;
 use crate::hosts::{BackendCall, Failure, Flags, Hosts};
 
 const LOST: &str = "Interrupted; outcome unknown: the app host ended before it answered.";
+const LOST_EXECUTOR: &str =
+    "Interrupted; outcome unknown: the window running this call closed before it answered.";
 
 pub struct AppTools {
     pub catalogue: Arc<Catalogue>,
@@ -132,6 +134,7 @@ impl Tools for AppTools {
         let answer = match answer {
             Ok(answer) => answer,
             Err(Failure::Lost) => return Err(RemoteFailure::Lost(LOST.into())),
+            Err(Failure::LostExecutor) => return Err(RemoteFailure::Lost(LOST_EXECUTOR.into())),
             Err(Failure::Refused(words)) => return Err(failed(words)),
         };
         if let Some(problem) = misfit(&answer) {

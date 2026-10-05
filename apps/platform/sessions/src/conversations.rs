@@ -563,10 +563,14 @@ async fn read(State(s): State<Shared>, RouteId(id): RouteId<String>) -> Answer {
 // current branch.
 async fn entries(
     State(s): State<Shared>,
+    Extension(caller): Extension<Caller>,
     RouteId(id): RouteId<String>,
     Query(query): Query<HashMap<String, String>>,
 ) -> Answer {
     s.own(&id)?;
+    // A window that reads a session runs its surface commands as the
+    // window's own chat would.
+    s.surface.note_reader(&id, &caller.attachment);
     let entries = if query.get("path").map(String::as_str) == Some("leaf") {
         s.store
             .leaf_path(&id)
@@ -699,6 +703,7 @@ async fn events(
                     },
                 )
                 .map_err(No::Failed)?;
+            s.surface.note_message(&id, &caller.attachment);
             s.emit(PlatformEvent::SessionChanged {
                 session: id.clone(),
             });

@@ -46,6 +46,7 @@ use fence::{Fence, FenceOptions};
 use harness::{Config, Harness};
 use jshost::channel::Deps;
 use jshost::hosts::{Hosts, HostsOptions};
+use jshost::surface::Surface;
 use jshost::tools::AppTools;
 use jshost::worker::{Worker, WorkerOptions};
 use models::{AppCatalogue, Models, ModelsOptions};
@@ -197,7 +198,13 @@ async fn boot(
     // daemon loudly rather than running a command it should not.
     consent::judge::check_table().map_err(BootError::Failed)?;
     let detached = authority.clone();
+    // A window that ends takes the surface commands it held with it.
+    let surface: Arc<OnceLock<Arc<Surface>>> = Arc::new(OnceLock::new());
+    let executors = surface.clone();
     let attachments = Attachments::new(move |attachment, reason| {
+        if let Some(surface) = executors.get() {
+            surface.ended(&attachment.id);
+        }
         let _ = detached.append(
             PrincipalRef::Core,
             AuthorityAct::SurfaceDetached {
@@ -340,6 +347,17 @@ async fn boot(
     started.worker = Some(worker.clone());
     let started_harness: Arc<OnceLock<Arc<Harness>>> = Arc::new(OnceLock::new());
     let emit = events.clone();
+    let surface = surface
+        .get_or_init(|| {
+            Surface::new(
+                attachments.clone(),
+                store.clone(),
+                Arc::new(move |event| emit.emit(event)),
+                log.clone(),
+            )
+        })
+        .clone();
+    let emit = events.clone();
     let hosts = Hosts::new(HostsOptions {
         worker: worker.clone(),
         catalogue: catalogue.clone(),
@@ -354,6 +372,7 @@ async fn boot(
             asks: asks.clone(),
             grants: grants.clone(),
             catalogue: catalogue.clone(),
+            surface: surface.clone(),
             emit: Arc::new(move |event| emit.emit(event)),
             harness: started_harness.clone(),
         },
@@ -412,6 +431,7 @@ async fn boot(
             log: log.clone(),
         }))
         .nest("/models", models::routes(models.clone()))
+        .merge(jshost::surface::routes(surface.clone()))
         .merge(sessions::routes(Sessions {
             data_root: data_root.to_path_buf(),
             store: store.clone(),
@@ -422,6 +442,7 @@ async fn boot(
             authority: authority.clone(),
             grants: grants.clone(),
             fence: fence.clone(),
+            surface,
             log: log.clone(),
             emit: Arc::new(move |event| emit.emit(event)),
         }));

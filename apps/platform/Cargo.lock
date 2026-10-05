@@ -2888,6 +2888,7 @@ version = "0.1.0"
 dependencies = [
  "apps",
  "authority",
+ "axum",
  "base64 0.22.1",
  "consent",
  "contract",
@@ -2900,6 +2901,7 @@ dependencies = [
  "store",
  "tokio",
  "toolkit",
+ "uuid",
 ]
 
 [[package]]
@@ -4791,6 +4793,7 @@ dependencies = [
  "fence",
  "futures-util",
  "harness",
+ "jshost",
  "libc",
  "models",
  "ports",

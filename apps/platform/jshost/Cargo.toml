@@ -18,4 +18,6 @@ serde.workspace = true
 serde_json.workspace = true
 indexmap.workspace = true
 tokio.workspace = true
+axum.workspace = true
+uuid.workspace = true
 base64 = "0.22.1"
