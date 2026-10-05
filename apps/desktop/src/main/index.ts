@@ -8,6 +8,7 @@
  */
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync, unwatchFile, watch, watchFile, type FSWatcher } from 'node:fs';
+import { freemem } from 'node:os';
 import { join } from 'node:path';
 import {
   BrowserWindow,
@@ -596,6 +597,31 @@ async function start(): Promise<void> {
     if (!contents) return null;
     const image = await contents.capturePage();
     return image.toPNG().toString('base64');
+  });
+  // The machine's free memory, and what one surface that loads again
+  // holds: the memory of the processes that hold the window's view frames
+  // and web pages, shared out over those surfaces; null while none is
+  // mounted.
+  ipcMain.handle('hs:surface-memory', (event) => {
+    if (event.sender !== win.webContents || quitting) return null;
+    const holders = new Set<number>();
+    let surfaces = 0;
+    for (const frame of win.webContents.mainFrame.framesInSubtree) {
+      if (!frame.url.startsWith('hs-view://')) continue;
+      surfaces += 1;
+      holders.add(frame.osProcessId);
+    }
+    for (const guest of webContents.getAllWebContents()) {
+      if (guest.hostWebContents !== win.webContents || !webSurfaces.holds(guest.session)) continue;
+      surfaces += 1;
+      holders.add(guest.getOSProcessId());
+    }
+    let held = 0;
+    for (const metric of app.getAppMetrics()) {
+      if (!holders.has(metric.pid)) continue;
+      held += (metric.memory.privateBytes ?? metric.memory.workingSetSize) * 1024;
+    }
+    return { free: freemem(), footprint: surfaces > 0 ? held / surfaces : null };
   });
   // A picture of a part of the window for a tab's hover card: what the
   // window shows there, its guests included, scaled down to the card.

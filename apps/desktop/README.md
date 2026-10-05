@@ -223,8 +223,10 @@ drive this page, not a browser tab.
 The hover card of a tab shows a picture of its page, taken from the
 window (`hs:surface-picture`) a moment after the tab comes to the front
 and every ten seconds while it stays there (`workspace/previews.ts`). A
-view's or a web page's surface out of sight is discarded once more than
-six of them wait or one waited thirty minutes (`workspace/lifecycle.ts`);
+view's or a web page's surface out of sight is discarded once one waited
+thirty minutes, or once the warm ones would hold more than a quarter of
+the memory the machine has free, by what one of them is measured to hold
+(`hs:surface-memory`, `workspace/lifecycle.ts`);
 it loads again with the state the view kept (`workspace/widgetState.ts`)
 or the address the page showed.
 

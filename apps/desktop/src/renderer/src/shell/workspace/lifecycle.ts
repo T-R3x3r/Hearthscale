@@ -3,16 +3,29 @@
  * A tab out of sight is warm: its surface stays mounted and unseen, and
  * comes back as it was. A surface that loads again with its state (a view,
  * which keeps its saved state, and a web page, which keeps its address) is
- * discarded once its tab has been out of sight for `IDLE_MS`, or once more
- * such surfaces are warm than `WARM_MOST`, the one out of sight longest
- * first: it unmounts, and loads again when its tab comes to the front.
+ * discarded once its tab has been out of sight for `IDLE_MS`, or once the
+ * warm ones would hold more than `WARM_SHARE` of the memory the machine
+ * has free, the one out of sight longest first: it unmounts, and loads
+ * again when its tab comes to the front. What one surface holds is
+ * measured from the processes of the window's view frames and web pages,
+ * at each change of what is out of sight.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 /** How long a tab out of sight keeps a surface that loads again. */
 const IDLE_MS = 30 * 60_000;
-/** How many surfaces that load again the window keeps warm at most. */
-const WARM_MOST = 6;
+/** The share of the machine's free memory, with what the warm surfaces
+ *  hold themselves, that the warm surfaces may hold. */
+const WARM_SHARE = 0.25;
+
+/** How many surfaces that load again may stay warm, with `warm` of them
+ *  warm now; no bound while no surface is measured. */
+async function warmMost(warm: number): Promise<number> {
+  const memory = await window.hearthscale.surfaceMemory();
+  if (!memory?.footprint) return Infinity;
+  const { free, footprint } = memory;
+  return Math.floor((WARM_SHARE * (free + warm * footprint)) / footprint);
+}
 
 /** The tabs among `reloadable` whose surfaces are discarded, given the
  *  tabs in front of their tiles. */
@@ -28,6 +41,8 @@ export function useDiscarded(
   const reloadWords = reloadable.join(' ');
 
   useEffect(() => {
+    let gone = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const now = Date.now();
     const held = hidden.current;
     for (const id of [...held.keys()]) {
@@ -41,14 +56,21 @@ export function useDiscarded(
       else warm.push([id, since]);
     }
     warm.sort((a, b) => b[1] - a[1]);
-    for (const [id] of warm.slice(WARM_MOST)) next.add(id);
-    setDiscarded((was) =>
-      was.size === next.size && [...next].every((id) => was.has(id)) ? was : next,
-    );
-    const left = warm.slice(0, WARM_MOST).map(([, since]) => since + IDLE_MS - now);
-    if (left.length === 0) return;
-    const timer = setTimeout(() => setDue((n) => n + 1), Math.max(0, Math.min(...left)));
-    return () => clearTimeout(timer);
+    void warmMost(warm.length).then((most) => {
+      if (gone) return;
+      for (const [id] of warm.slice(most)) next.add(id);
+      setDiscarded((was) =>
+        was.size === next.size && [...next].every((id) => was.has(id)) ? was : next,
+      );
+      const left = warm.slice(0, most).map(([, since]) => since + IDLE_MS - now);
+      if (left.length > 0) {
+        timer = setTimeout(() => setDue((n) => n + 1), Math.max(0, Math.min(...left)));
+      }
+    });
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
   }, [frontWords, reloadWords, due]);
 
   // A discarded tab that comes to the front loads at once, before the
