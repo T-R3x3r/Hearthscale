@@ -61,12 +61,12 @@ there is one, comes before the rest.
   `hearthscale/*` ones and `openai/files/open`), each gated by `uses`; and
   a `web` surface for the sites an app declares. Realm pages,
   `RealmClient`, `RealmSlot` and the panel guests then go.
-- **Apps that ship their own UI.** Browser, Files, Diff, Terminal and
-  Schedules as apps whose views live in their own repositories, and Ash's
-  view (its sidebar beside the chat slot, on the Ash repository's
-  `parity/c3` branch) on its `main`. The client's session sidebar
-  (`Sidebar.tsx`, `chrome/SessionBlock.tsx`), `Panel`, `CORE_PANELS` and
-  the `corePanels` wiring then go.
+- **Apps that ship their own UI.** Browser, Files, Diff and Terminal as
+  apps whose views live in their own repositories, and the views of Ash
+  (its sidebar beside the chat slot) and Schedules on the `main` of their
+  repositories (today on their `parity/c3` and `parity/c4` branches). The
+  client's session sidebar (`Sidebar.tsx`, `chrome/SessionBlock.tsx`),
+  `Panel`, `CORE_PANELS` and the `corePanels` wiring then go.
 - **An app's menu on its rail plate.** App settings, Revoke permissions
   and the Bypass all permissions mark of the client's app row, for an app
   that draws its own sidebar and so has no app row.

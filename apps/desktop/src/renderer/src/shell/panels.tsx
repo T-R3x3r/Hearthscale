@@ -349,6 +349,7 @@ export function usePanels({
       viewExtensions({
         subscribe: subscribeTurn,
         openSurface: (...args) => workspaceRef.current.openSurface(...args),
+        openSession: (session) => openSessionRef.current(session),
       }),
     [subscribeTurn],
   );

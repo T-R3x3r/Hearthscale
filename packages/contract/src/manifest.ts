@@ -1116,10 +1116,7 @@ export function declaredFacts(manifest: Manifest): string[] {
   for (const [kind, need] of Object.entries(manifest.models ?? {})) {
     facts.push(`models:${kind}${need.required ? ':required' : ''}`);
   }
-  for (const tool of manifest.tools ?? []) {
-    const flags = [tool.mutating && 'mutating', tool.outbound && 'outbound'].filter(Boolean);
-    facts.push(`tool:${tool.name}${flags.length ? `:${flags.join(',')}` : ''}`);
-  }
+  for (const tool of manifest.tools ?? []) facts.push(toolFact(tool));
   for (const name of manifest.capabilities?.tools ?? []) facts.push(`capability:tool:${name}`);
   for (const view of manifest.capabilities?.views ?? []) facts.push(`capability:view:${view.id}`);
   if ((manifest.capabilities?.skills ?? []).length > 0) facts.push('capability:skills');
@@ -1134,6 +1131,14 @@ export function declaredFacts(manifest: Manifest): string[] {
   }
   if (manifest.mentions) facts.push(mentionsFact(manifest.mentions.tool));
   return facts.sort();
+}
+
+/** The consent fact of one declared tool: its name, and its flags where
+ *  set. With it accepted, a tool that only the app's own views may call
+ *  runs on a click inside such a view at every level. */
+export function toolFact(tool: ToolDeclaration): string {
+  const flags = [tool.mutating && 'mutating', tool.outbound && 'outbound'].filter(Boolean);
+  return `tool:${tool.name}${flags.length ? `:${flags.join(',')}` : ''}`;
 }
 
 /** The consent fact of an app's `@` search by its tool: with it accepted,

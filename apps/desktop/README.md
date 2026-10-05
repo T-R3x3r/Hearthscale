@@ -63,8 +63,8 @@ panels.tsx       what the panel tabs read through, the page layer, the
                  surface executor, views, links, a realm's panel requests
 view-extensions.ts  the window's side of the views' `hearthscale/*`
                  extensions: each view's own client under `/view/<instance>`,
-                 the picker, the surfaces and files a view opens, and the
-                 notifications it hears
+                 the picker, the surfaces, conversations and files a view
+                 opens, and the notifications it hears
 chat.ts          the chat source, the window's view chips, the greeting
 composer.ts      each chat's model picker, its model's load, and the level
                  change with its refusal

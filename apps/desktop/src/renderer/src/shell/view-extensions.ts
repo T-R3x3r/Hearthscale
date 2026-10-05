@@ -3,9 +3,9 @@
  * `openai/files/open` for the views it frames. Each view calls on a client
  * of its own, which the platform answers as the view's app on the routes
  * its app's `uses` opens; the window itself does what only it can (the
- * system's picker, a surface or a file it opens) and tells the view what
- * moved: its app's conversations, projects, events and jobs, and its own
- * completions and terminals.
+ * system's picker, a surface, a conversation or a file it opens) and tells
+ * the view what moved: its app's conversations, projects, events and jobs,
+ * and its own completions and terminals.
  */
 import { connect, viewTransport, type SessionPatch } from '@hearthscale/client';
 import {
@@ -22,10 +22,12 @@ import {
 import type { ExtensionView, ViewExtensions } from '@hearthscale/ui';
 import { client, transport } from '../platform.ts';
 
-/** What the window lends the extensions: its event stream, and a surface
- *  it opens beside the tile that shows a conversation. */
+/** What the window lends the extensions: its event stream, a surface it
+ *  opens beside the tile that shows a conversation, and a conversation it
+ *  opens in its own app. */
 interface ExtensionWindow {
   subscribe(fn: (event: PlatformEvent) => void): () => void;
+  openSession(session: string): void;
   openSurface(
     app: string,
     surface: string,
@@ -393,9 +395,22 @@ export function viewExtensions(
           return {};
         }
         case 'hearthscale/surfaces/open': {
-          const app = maybeText(params, 'app') ?? view.app;
           const session = maybeText(params, 'session');
           const path = maybeText(params, 'path');
+          if (params.surface === undefined) {
+            if (session === undefined || path !== undefined) {
+              throw new Error('"surface" names what opens; only a conversation opens without one');
+            }
+            const owner = await appOfSession(session);
+            if (owner === null) throw new Error(`there is no conversation "${session}"`);
+            const named = maybeText(params, 'app');
+            if (named !== undefined && named !== owner) {
+              throw new Error(`"${session}" is no conversation of ${named}`);
+            }
+            host.openSession(session);
+            return {};
+          }
+          const app = maybeText(params, 'app') ?? view.app;
           if (path !== undefined && !path.startsWith('/')) throw new Error('"path" starts with /');
           if (session !== undefined && (await appOfSession(session)) !== app) {
             throw new Error(`"${session}" is no conversation of ${app}`);

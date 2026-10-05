@@ -93,7 +93,9 @@ the difference.
   `POST /opens/link` checks a `hearthscale://open` link (`LinkOpen`).
 - A tool with `visibility: ["app"]` serves the app's views and the host's
   calls for them (settings buttons, quick actions, mentions, a surface's
-  `tool`); no agent sees it. A result's `meta` reaches the view only. A
+  `tool`); no agent sees it. A click inside a view that fills its tab
+  runs such a tool its app declares inside its accepted consent fact
+  (`toolFact`), at every level. A result's `meta` reaches the view only. A
   tool the host calls may carry an MCP name with a dot when the app has
   `mcp` servers.
 - `store`, `events`, `models` and `jobs` in `uses` gate the backend's

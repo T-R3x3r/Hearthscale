@@ -168,11 +168,15 @@ them, and do not extend what they replace.
     composer, for on-device and remote models alike; a view adds no context
     the person cannot see. A view's policy allows `'wasm-unsafe-eval'` and
     `worker-src blob:`, never `'unsafe-eval'`.
-11. **The chat, the composer and the approval cards are the shell's.** The
-    shell draws them, and an app's page places them through slots anchored
-    by `insets`; there is no `chat` surface kind. Every approval card draws
-    above every app frame; no app draws or covers one. A tool has no
-    `destructive` flag: what needs a yes follows item 5.
+11. **The chat, the composer, the approval cards and the live terminal are
+    the shell's.** The shell draws them, and an app's page places them
+    through slots anchored by `insets`; there is no `chat` surface kind.
+    Every approval card draws above every app frame; no app draws or covers
+    one. A tool has no `destructive` flag: what needs a yes follows item 5.
+    The live terminal is the person's own shell: the Terminal app places a
+    `terminal` slot, and the person's keystrokes reach the shell without
+    passing through app code. This is the one part of the Terminal app's
+    UI that this repository holds.
 12. **The platform moves to Rust.** `hearthp` is rewritten in Rust in a new
     Cargo workspace, `apps/platform`, and replaces the TypeScript daemon in
     one cutover, with no shims. The agent harness is a standalone crate
