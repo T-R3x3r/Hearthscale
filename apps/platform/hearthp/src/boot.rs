@@ -1,9 +1,9 @@
 //! The daemon's start sequence and its close. Start: the data root and its
 //! format, the lock, the local log, the keychain and the bootstrap token,
-//! the authority log, the grants and the levels, the session store and the
-//! assets, the listener's port and the fence, the app catalogue and the
-//! asks, the model registry, the listener, the fence's probe, and last the
-//! discovery file. Close: the attachments end, the
+//! the judge's table, the authority log, the grants and the levels, the
+//! session store and the assets, the listener's port and the fence, the app
+//! catalogue and the asks, the model registry and the levels' routes, the
+//! listener, the fence's probe, and last the discovery file. Close: the attachments end, the
 //! discovery file goes, everything is torn down in the reverse order of
 //! start, and the lock goes last; each step is logged and runs whatever the
 //! step before it did. A boot that fails tears down what already started.
@@ -12,7 +12,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use api::events::EventBus;
@@ -24,11 +24,14 @@ use authority::log::AuthorityLog;
 use authority::secrets::{check_keychain, platform_secrets, platform_service};
 use authority::tokens::Attachments;
 use axum::Router;
-use consent::asks::Asks;
+use consent::Consent;
+use consent::asks::{Asks, AsksOptions};
+use consent::levels::{Levels, LevelsOptions};
 use contract::PLATFORM_API;
 use contract::app::{AgentDefinition, AppState};
 use contract::authority::{AuthorityAct, DetachReason, TokenKind};
 use contract::events::PlatformEvent;
+use contract::models::ModelEvent;
 use contract::principal::PrincipalRef;
 use contract::surface::DiscoveryFile;
 use fence::{Fence, FenceOptions};
@@ -164,6 +167,9 @@ async fn boot(
             token
         }
     };
+    // The judge's table is checked at every boot; a wrong rule stops the
+    // daemon loudly rather than running a command it should not.
+    consent::judge::check_table().map_err(BootError::Failed)?;
     let detached = authority.clone();
     let attachments = Attachments::new(move |attachment, reason| {
         let _ = detached.append(
@@ -180,8 +186,8 @@ async fn boot(
         GrantStore::load(&data_root.join("grants.json"), deny_read.clone(), data_root)
             .map_err(BootError::Failed)?,
     );
-    // Reading the levels at boot refuses a levels.json that does not parse.
-    LevelStore::load(&data_root.join("levels.json")).map_err(BootError::Failed)?;
+    let levels =
+        Arc::new(LevelStore::load(&data_root.join("levels.json")).map_err(BootError::Failed)?);
 
     for dir in ["sessions", "prompt", "workspace", "app-data"] {
         fs::create_dir_all(data_root.join(dir))?;
@@ -245,11 +251,21 @@ async fn boot(
         }),
     }));
     catalogue.init().map_err(BootError::Failed)?;
-    let changed = events.clone();
-    let asks = Arc::new(Asks::new(authority.clone(), move || {
-        changed.emit(PlatformEvent::AskChanged)
-    }));
     let emit = events.clone();
+    let windows = attachments.clone();
+    let asks = Asks::new(AsksOptions {
+        store: store.clone(),
+        grants: grants.clone(),
+        authority: authority.clone(),
+        emit: Arc::new(move |event| emit.emit(event)),
+        log: log.clone(),
+        windows: Box::new(move || windows.list().iter().filter(|a| a.commands).count()),
+    });
+    // Auto's availability moves with the providers, so the levels hear of
+    // each provider change once they exist.
+    let level_state: Arc<OnceLock<Arc<Levels>>> = Arc::new(OnceLock::new());
+    let emit = events.clone();
+    let told = level_state.clone();
     let models = Models::start(ModelsOptions {
         data_root: data_root.to_path_buf(),
         secrets: secrets.clone(),
@@ -257,14 +273,37 @@ async fn boot(
         store: store.clone(),
         apps: Arc::new(CatalogueApps(catalogue.clone())),
         log: log.clone(),
-        emit: Arc::new(move |event| emit.emit(PlatformEvent::Models(event))),
+        emit: Arc::new(move |event| {
+            let provider = matches!(event, ModelEvent::ProviderChanged { .. });
+            emit.emit(PlatformEvent::Models(event));
+            if let Some(levels) = told.get().filter(|_| provider) {
+                levels.provider_changed();
+            }
+        }),
     })
     .await
     .map_err(BootError::Failed)?;
     started.models = Some(models.clone());
+    let emit = events.clone();
+    let utility = models.clone();
+    let manifests = catalogue.clone();
+    let levels = level_state.get_or_init(|| {
+        Levels::new(LevelsOptions {
+            store: levels,
+            authority: authority.clone(),
+            emit: Arc::new(move |event| emit.emit(event)),
+            utility: Box::new(move || utility.utility_card().err()),
+            manifest: Box::new(move |id| manifests.manifest(id)),
+        })
+    });
     let modules = Router::new()
         .nest("/apps", apps::routes(catalogue, asks.clone()))
-        .merge(consent::routes(asks, log.clone()))
+        .merge(consent::routes(Consent {
+            asks,
+            levels: levels.clone(),
+            grants: grants.clone(),
+            log: log.clone(),
+        }))
         .nest("/models", models::routes(models));
 
     let (closing, closed) = watch::channel(false);

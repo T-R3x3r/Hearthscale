@@ -13,6 +13,7 @@ use serde_json::Value;
 use crate::app::{AppRecord, Manifest};
 use crate::asset::Asset;
 use crate::authority::AuthorityEntry;
+use crate::consent::LevelState;
 use crate::events::{AttachedHello, PlatformEvent};
 use crate::models::{CompletionDelta, Job, ModelEvent, ModelsAnswer};
 use crate::relay::{Conn, FetchAnswer, FetchParams, NetEvent};
@@ -222,5 +223,6 @@ pub fn documents() -> Vec<(&'static str, Schema)> {
         ("fetch-answer", written::<FetchAnswer>()),
         ("conn", written::<Conn>()),
         ("net-event", written::<NetEvent>()),
+        ("level-state", written::<LevelState>()),
     ]
 }

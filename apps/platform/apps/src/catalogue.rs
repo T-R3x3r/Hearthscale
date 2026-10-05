@@ -227,6 +227,11 @@ impl Catalogue {
         self.record_in(&self.inner(), id)
     }
 
+    /// The manifest of an installed app.
+    pub fn manifest(&self, id: &str) -> Option<Manifest> {
+        self.inner().held.get(id).map(|held| held.manifest.clone())
+    }
+
     fn record_in(&self, inner: &Inner, id: &str) -> Option<AppRecord> {
         let held = inner.held.get(id)?;
         let unavailable = self.unavailable_reason(&held.manifest);

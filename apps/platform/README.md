@@ -20,8 +20,11 @@ authority/   the authority log, attachments and their tokens, grants,
 api/         the HTTP layer: the Host check, CORS, authentication, the
              one error shape, /hello, the attachments, the authority log,
              the grants, /shutdown, the event bus and GET /events
-consent/     the cards that ask the person outside a conversation, and
-             the routes that list and answer them
+consent/     the policy port: the ladder every call of a turn climbs at
+             its app's level, the cards in a conversation and outside one
+             and their answers, the grants a yes mints, the levels with
+             GET and PUT /levels, and Auto's judge (tree-sitter-bash and
+             its rule table, checked at boot) and reviewer
 apps/        the manifest read and checked against the generated schema
              and the checks that are code, the consent facts, the
              catalogue of installed folders and dev-links, and the routes
@@ -110,3 +113,9 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   `parseInt`.
 - The consent facts are compared byte for byte by the installer: they sort
   by UTF-16 code units, as JavaScript's default sort does.
+- The judge parses with the native build of tree-sitter-bash, whose
+  scanner asks the C library which characters are white space. On Windows
+  it splits a word at U+00A0, U+1680, U+180E, U+2007 and U+202F, and at a
+  code point above U+FFFF whose low 16 bits are white space, where the
+  TypeScript daemon's wasm build does not. The judge then abstains where
+  the TypeScript judge may clear the command, never the other way round.

@@ -27,6 +27,7 @@ import type * as GFP from '../target/contract/fetch-params.ts';
 import type * as GFA from '../target/contract/fetch-answer.ts';
 import type * as GCN from '../target/contract/conn.ts';
 import type * as GNE from '../target/contract/net-event.ts';
+import type * as GLS from '../target/contract/level-state.ts';
 
 type Eq<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 type Keys<A, B> = keyof A | keyof B;
@@ -91,6 +92,7 @@ export type D_AuthorityEntry_types = Eq<H.AuthorityEntry['type'], GA.AuthorityEn
 export type D_AuthorityEntry_variants = VariantDiff<H.AuthorityEntry, GA.AuthorityEntry>;
 export type A_AuthorityEntry = Both<H.AuthorityEntry, GA.AuthorityEntry>;
 export type D_PermissionLevel = Eq<H.PermissionLevel, GA.PermissionLevel>;
+export type D_LevelState = DiffKeys<H.LevelState, GLS.LevelState>;
 
 export type D_Hello = DiffKeys<H.Hello, GH.Hello>;
 export type D_AttachedHello = DiffKeys<H.AttachedHello, GAH.AttachedHello>;

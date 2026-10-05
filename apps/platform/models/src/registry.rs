@@ -1031,6 +1031,13 @@ impl Registry {
             .map(|(card, _)| card)
     }
 
+    /// The card the utility role runs on for no app at all.
+    pub fn utility_card(&self) -> Result<ModelCard, String> {
+        self.lock()
+            .choose(None, Context::default())
+            .map(|(card, _)| card)
+    }
+
     /// The chat card a session's turn runs on: the session's own model, the
     /// app's card, the role, then what the agent needs.
     pub fn resolve(
