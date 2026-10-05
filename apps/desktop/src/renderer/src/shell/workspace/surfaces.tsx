@@ -170,7 +170,7 @@ function AppSurface({ tab, front }: { tab: AppTab; front: boolean }) {
   const kind = record.manifest.contributes?.main?.kind;
   const rail = surfaceOf(record, 'rail');
   if (usable && rail?.kind === 'view') {
-    return <ViewTab tab={tab.id} app={record} surface={rail.id} front={front} />;
+    return <ViewTab tab={tab.id} app={record} surface={rail.id} front={front} path={tab.path} />;
   }
   if (usable && rail?.kind === 'web') {
     return <WebSurface tab={tab.id} app={record.id} entry={rail.entry} panel={false} />;
@@ -330,7 +330,16 @@ function PanelSurface({
     const owner = apps.find((a) => a.id === target?.app && a.state === 'enabled' && a.available);
     const surface = target && surfaceOf(owner, 'tab', target.panel);
     if (owner && surface?.kind === 'view') {
-      return <ViewTab tab={tab.id} app={owner} surface={surface.id} front={front} />;
+      return (
+        <ViewTab
+          tab={tab.id}
+          app={owner}
+          surface={surface.id}
+          front={front}
+          file={target?.file}
+          path={target?.path}
+        />
+      );
     }
     if (owner && surface?.kind === 'web') {
       return <WebSurface tab={tab.id} app={owner.id} entry={surface.entry} panel />;

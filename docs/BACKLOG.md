@@ -67,9 +67,8 @@ there is one, comes before the rest.
   only the kinds `file-kinds.ts` marks as opening, so the Files app opens
   no archive, older Office document or source file in the system's app.
 - **The changed files of a turn in the Diff app.** The chat's card of
-  changed files opens the core diff panel narrowed to those files; the
-  Diff app reads no narrowing until a view surface takes
-  `openai/deepLink`.
+  changed files opens the core diff panel narrowed to those files, not the
+  Diff app on an address that names them (`openai/deepLink`).
 - **An app's menu on its rail plate.** App settings, Revoke permissions
   and the Bypass all permissions mark of the client's app row, for an app
   that draws its own sidebar and so has no app row.
@@ -94,11 +93,9 @@ there is one, comes before the rest.
   MCP server, a place to enter the secrets a bundled server's `env` names,
   and a review of the tools an app's remote server changes after its
   enable card.
-- **App settings, mentions, file opens and deep links.** Settings from an
-  app's JSON Schema, kept by the platform and drawn by the host; an app's
-  items in the composer's `@` list; the file types an app opens; deep links
-  with a path; quick actions on an app's rail icon. Deep links carry only
-  `prompt` and `install`.
+- **App settings, mentions and quick actions.** Settings from an app's
+  JSON Schema, kept by the platform and drawn by the host; an app's items
+  in the composer's `@` list; quick actions on an app's rail icon.
 - **Importing an OpenAI plugin.** `hearthscale import <dir>`, run once by a
   person, writes an `app.json` from an OpenAI plugin's
   `.codex-plugin/plugin.json`, `.mcp.json` and `skills/`, beside a page

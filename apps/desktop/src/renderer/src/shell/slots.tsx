@@ -26,6 +26,7 @@ import {
   type AppRecord,
   type HostSlot,
   type HostSlotNotification,
+  type OpenedFile,
 } from '@hearthscale/contract';
 import {
   TerminalTab,
@@ -355,11 +356,17 @@ export function ViewTab({
   app,
   surface,
   front,
+  file,
+  path,
 }: {
   tab: string;
   app: AppRecord;
   surface: string;
   front: boolean;
+  /** The file the surface opened, its tool input. */
+  file?: OpenedFile | undefined;
+  /** The app-relative address a link opened the surface on. */
+  path?: string | undefined;
 }) {
   const { panels, memory, workspace, modals } = useShell();
   const [slots, setSlots] = useState<HostSlot[]>([]);
@@ -421,8 +428,14 @@ export function ViewTab({
   const declared = app.manifest.surfaces?.find((s) => s.id === surface);
   const tool = declared?.kind === 'view' ? declared.tool : undefined;
   const target = useMemo<TabViewTarget>(
-    () => ({ app: app.id, view: surface, arguments: {}, ...(tool && { tool }) }),
-    [app.id, surface, tool],
+    () => ({
+      app: app.id,
+      view: surface,
+      arguments: file ? { file } : {},
+      ...(tool && { tool }),
+      ...(path !== undefined && { path }),
+    }),
+    [app.id, surface, tool, file?.resourceUri, path],
   );
   return (
     <div className="hs-main-view">

@@ -61,7 +61,7 @@ interface ViewContent {
 }
 
 /** An app's own surface on one of its conversations, or on a new one. */
-interface AppContent extends ViewNaming {
+interface AppContent extends TabView {
   kind: 'app';
   app: string;
   session: string | null;
@@ -69,20 +69,33 @@ interface AppContent extends ViewNaming {
   project?: string;
 }
 
-/** What the view an app's own tab shows says of the tab: its title and
- *  its mark, a picture address. They go with the view, not with the
- *  conversation the tab shows. */
-export interface ViewNaming {
+/** What the view an app's own tab shows keeps in the tab: the
+ *  app-relative address a link opened it on, and the title and the mark,
+ *  a picture address, it gave the tab. They go with the view, not with
+ *  the conversation the tab shows. */
+export interface TabView {
+  path?: string;
   title?: string;
   icon?: string;
 }
 
-/** The naming of a tab's view, to keep when the tab shows another
+/** What a tab's view keeps, to keep when the tab shows another
  *  conversation. */
-export function namingOf(tab: Tab | undefined): ViewNaming {
+export function viewOf(tab: Tab | undefined): TabView {
   return tab?.kind === 'app'
-    ? { ...(tab.title && { title: tab.title }), ...(tab.icon && { icon: tab.icon }) }
+    ? {
+        ...(tab.path !== undefined && { path: tab.path }),
+        ...(tab.title && { title: tab.title }),
+        ...(tab.icon && { icon: tab.icon }),
+      }
     : {};
+}
+
+/** A tab that shows a view surface, on another address a link gives. */
+export function withPath(tab: Tab, path: string): Tab {
+  if (tab.kind === 'app') return { ...tab, path };
+  if (tab.kind !== 'panel' || !tab.panel.app) return tab;
+  return { ...tab, panel: { ...tab.panel, app: { ...tab.panel.app, path } } };
 }
 
 /** A tab: its content under an id; a panel tab's `panel.id` is the tab's
@@ -512,7 +525,7 @@ function isTab(value: unknown, id: string): value is Tab {
     return (
       typeof value.app === 'string' &&
       (value.session === null || typeof value.session === 'string') &&
-      [value.project, value.title, value.icon].every(
+      [value.project, value.path, value.title, value.icon].every(
         (field) => field === undefined || typeof field === 'string',
       )
     );

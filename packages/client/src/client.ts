@@ -35,6 +35,7 @@ import type {
   Entry,
   FileOpen,
   FileOpenRequest,
+  LinkOpen,
   Grant,
   HarnessView,
   Hello,
@@ -402,14 +403,14 @@ export interface Client {
     /** The view's document, for the host that frames it. */
     resource(app: string, view: string): Promise<string>;
     /** Registers a view this window hosts for one tool result of one
-     *  session, or a view surface that fills a tab, named by the surface's
-     *  id; the answer is the instance the window names it by, the
+     *  session, or a view outside any conversation, named by its id, with
+     *  the tool input it opens with; the answer is the instance the window names it by, the
      *  placements the view declares, its title, what it may reach, its
      *  app's settings when the app declares any, and whether a `ui://`
      *  view's server asks for the host's border. */
     instance(
       body:
-        | { app: string; view: string }
+        | { app: string; view: string; input?: Record<string, unknown> }
         | { app: string; view: string; session: string; call: string },
     ): Promise<{
       instance: string;
@@ -495,6 +496,9 @@ export interface Client {
      *  platform's machine, with the file as that view receives it; or no
      *  app. */
     open(request: FileOpenRequest): Promise<FileOpen>;
+    /** The surface a `hearthscale://open` link opens, and the address it
+     *  opens it on. */
+    link(url: string): Promise<LinkOpen>;
   };
   /**
    * The event stream from `after`, following the daemon across drops. A
@@ -897,6 +901,7 @@ export function connect(
     },
     opens: {
       open: (request) => call('POST', '/opens', request),
+      link: (url) => call('POST', '/opens/link', { url }),
     },
     events: (after, signal) => follow(transport, after, signal),
   };

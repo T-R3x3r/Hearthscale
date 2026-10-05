@@ -6,6 +6,7 @@
 import type {
   FsListing,
   FsRead,
+  OpenedFile,
   PlatformEvent,
   TerminalFrame,
   TerminalSnapshot,
@@ -105,8 +106,9 @@ export interface PanelTab {
    *  attach so the tab keeps naming the folder it opened. */
   term?: { cwd: string };
   /** The app and panel an app tab draws, with the instance key of a
-   *  many-instance panel. */
-  app?: { app: string; panel: string; key?: string };
+   *  many-instance panel; for a view surface, the file it opened and the
+   *  app-relative address a link opened it on. */
+  app?: { app: string; panel: string; key?: string; file?: OpenedFile; path?: string };
 }
 
 export const newTabId = () => crypto.randomUUID().slice(0, 8);

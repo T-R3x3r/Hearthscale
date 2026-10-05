@@ -37,14 +37,16 @@ export interface ViewTarget {
 /** A view outside any transcript, a view surface that fills a tab or a
  *  modal: its app, the view's id, the tool input it opens with, and its
  *  first tool result: `result` where the window has one, else what the
- *  tool its surface names answers for that input. It renders no tool
- *  result of a conversation. */
+ *  tool its surface names answers for that input; and the app-relative
+ *  address a link opened it on, which it reads as `openai/deepLink`. It
+ *  renders no tool result of a conversation. */
 export interface TabViewTarget {
   app: string;
   view: string;
   arguments: Record<string, unknown>;
   tool?: string;
   result?: ViewResult;
+  path?: string;
 }
 
 /** A tool result as a view receives it. */
@@ -298,8 +300,8 @@ function dressed(html: string, a: RealmAppearance): string {
 
 /** What the view follows besides the look: whether it is a surface that
  *  fills a tab, where a result's view is drawn and whether it may move,
- *  what its chips hold, its app's settings, and the state it saved before
- *  it loaded. */
+ *  what its chips hold, its app's settings, the state it saved before it
+ *  loaded, and the address a link opened it on. */
 interface ViewState {
   tab: boolean;
   mode: DisplayPlace;
@@ -307,11 +309,13 @@ interface ViewState {
   modelContext: ModelContextState;
   settings: SettingValues | undefined;
   widgetState: unknown;
+  deepLink: string | undefined;
 }
 
 /** What the view starts with and follows: the scheme, its placement, the
  *  standard variables and faces, the whole look for the document's own
- *  script, what its chips hold, its app's settings, and its saved state. */
+ *  script, what its chips hold, its app's settings, its saved state, and
+ *  the address a link opened it on. */
 function hostContext(a: RealmAppearance, element: Element, state: ViewState): HostContext {
   const computed = getComputedStyle(element);
   const variables: Record<string, string> = {};
@@ -332,6 +336,7 @@ function hostContext(a: RealmAppearance, element: Element, state: ViewState): Ho
     'openai/modelContext': state.modelContext,
     ...(state.settings && { 'hearthscale/settings': state.settings }),
     'hearthscale/widgetState': state.widgetState,
+    ...(state.deepLink !== undefined && { 'openai/deepLink': { url: state.deepLink } }),
   };
 }
 
@@ -569,6 +574,7 @@ export function ViewFrame({
           modelContext: null,
           settings: minted.settings,
           widgetState: started.current,
+          deepLink: surface?.path,
         }),
       },
     );
@@ -838,9 +844,10 @@ export function ViewFrame({
         modelContext,
         settings,
         widgetState: started.current,
+        deepLink: surface?.path,
       }),
     );
-  }, [source.appearance, mode, movable, modelContext, settings, minted]);
+  }, [source.appearance, mode, movable, modelContext, settings, minted, surface?.path]);
 
   return (
     <div

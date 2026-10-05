@@ -516,6 +516,7 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
       view?: unknown;
       session?: unknown;
       call?: unknown;
+      input?: unknown;
     };
     if (typeof body.app !== 'string' || typeof body.view !== 'string')
       throw new Refusal('invalid', 'app and view name the view');
@@ -533,8 +534,15 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
           'not-found',
           `${body.app} places no view ${body.view} in a tab or a modal`,
         );
+      const input = body.input ?? {};
+      if (typeof input !== 'object' || input === null || Array.isArray(input))
+        throw new Refusal('invalid', 'input is the tool input the view opens with, an object');
       const framed = await framing(body.app, body.view);
-      const minted = attachments.mintView(caller.attachment.id, { app: body.app, host: body.app });
+      const minted = attachments.mintView(caller.attachment.id, {
+        app: body.app,
+        host: body.app,
+        input: JSON.stringify(input),
+      });
       if (!minted) throw new Refusal('unauthorized', 'the attachment has ended');
       await options.authority.append(caller.principal, {
         type: 'token.minted',
@@ -618,10 +626,12 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
         `${body.name} changes something or reaches out; it runs on a click inside the view`,
       );
     }
-    // A view surface in a tab calls as its app's own screen, outside any
-    // conversation. A tool only the app's screens may call runs on a
-    // click there inside the consent fact the person accepted for it.
+    // A view outside any conversation calls as its app's own screen. A
+    // tool only the app's screens may call runs on a click there inside
+    // the consent fact the person accepted for it. A call of a view that
+    // opened a file carries the file's path to the app's MCP server.
     if (view.session === undefined || view.call === undefined) {
+      const openedPath = view.input ? mcp.pathOf(view.app, view.input) : null;
       const screensOnly =
         entry.visibility?.includes('model') === false
           ? apps.manifest(view.app)?.tools?.find((t) => t.name === body.name)
@@ -635,6 +645,7 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
         ],
         ...(activation && { activation }),
         ...(activation && given && apps.record(view.app)?.facts?.includes(given) && { given }),
+        ...(openedPath && { openedPath }),
       };
       const settled = await dispatcher.callNamed(invocation, name, input);
       return c.json({
