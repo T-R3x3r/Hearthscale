@@ -23,6 +23,10 @@ import type * as GM from '../target/contract/models-answer.ts';
 import type * as GJ from '../target/contract/job.ts';
 import type * as GL from '../target/contract/completion-delta.ts';
 import type * as GV from '../target/contract/model-event.ts';
+import type * as GFP from '../target/contract/fetch-params.ts';
+import type * as GFA from '../target/contract/fetch-answer.ts';
+import type * as GCN from '../target/contract/conn.ts';
+import type * as GNE from '../target/contract/net-event.ts';
 
 type Eq<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 type Keys<A, B> = keyof A | keyof B;
@@ -145,3 +149,14 @@ export type A_CompletionDelta = Both<H.CompletionDelta, GL.CompletionDelta>;
 export type D_ModelEvent_types = Eq<ModelEventOf<H.PlatformEvent>['type'], GV.ModelEvent['type']>;
 export type D_ModelEvent_variants = VariantDiff<ModelEventOf<H.PlatformEvent>, GV.ModelEvent>;
 export type A_ModelEvent = Both<ModelEventOf<H.PlatformEvent>, GV.ModelEvent>;
+type NetEventOf<E> = Extract<E, { name: `net.${string}` }>;
+type Relayed<M extends keyof H.ChannelToCore> = H.ChannelToCore[M]['result'];
+
+export type D_FetchParams = DiffKeys<H.FetchParams, GFP.FetchParams>;
+export type A_FetchParams = Both<H.FetchParams, GFP.FetchParams>;
+export type D_FetchAnswer = DiffKeys<H.FetchAnswer, GFA.FetchAnswer>;
+export type A_FetchAnswer = Both<H.FetchAnswer, GFA.FetchAnswer>;
+export type A_Conn = Both<Relayed<'net.connect'>, GCN.Conn>;
+export type A_ConnTls = Both<Relayed<'net.startTls'>, GCN.Conn & { state: 'tls' }>;
+export type D_NetEvent_names = Eq<NetEventOf<H.ChannelEvent>['name'], GNE.NetEvent['name']>;
+export type A_NetEvent = Both<NetEventOf<H.ChannelEvent>, GNE.NetEvent>;

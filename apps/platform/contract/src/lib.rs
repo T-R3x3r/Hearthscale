@@ -9,6 +9,7 @@ pub mod events;
 pub mod manifest;
 pub mod models;
 pub mod principal;
+pub mod relay;
 pub mod schema;
 pub mod session;
 pub mod surface;
