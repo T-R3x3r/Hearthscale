@@ -132,8 +132,7 @@ export interface ProjectListing {
 }
 
 /** An app's own question to the person during a tool call: a choice, a
- *  sign-in, a handoff; `kind` is one the manifest's `contributes.asks`
- *  declares. It widens nothing. */
+ *  sign-in, a handoff; `kind` is one the manifest's `asks` declares. It widens nothing. */
 export interface AppQuestion {
   kind: string;
   text: string;

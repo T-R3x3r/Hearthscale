@@ -17,7 +17,7 @@ use toolkit::js;
 use toolkit::schema_text::{declaration_of, sample_arguments, signature_of, type_of};
 
 use crate::catalogue::Catalogue;
-use crate::manifest::is_plugin;
+use crate::manifest::is_headless;
 use crate::stem::{SearchRow, rank};
 
 /// The most words one search or listing line carries of a description.
@@ -106,7 +106,7 @@ impl Catalogue {
         for record in self.records() {
             let manifest = &record.manifest;
             let enabled = record.state == AppState::Enabled;
-            let attached = !is_plugin(manifest) || record.attached_to.iter().any(|a| a == caller);
+            let attached = !is_headless(manifest) || record.attached_to.iter().any(|a| a == caller);
             let state = |available: bool| match (enabled, available) {
                 (false, _) => CapabilityState::Unenabled,
                 (true, true) => CapabilityState::Available,

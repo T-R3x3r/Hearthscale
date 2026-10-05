@@ -339,15 +339,13 @@ pub fn declared_facts(manifest: &Manifest) -> Vec<String> {
     for id in manifest.recommends.iter().flatten() {
         facts.push(format!("recommends:{id}"));
     }
-    if let Some(contributes) = &manifest.contributes {
-        for format in contributes.formats.iter().flatten() {
-            for extension in &format.extensions {
-                facts.push(format!("format:{extension}"));
-            }
+    for format in manifest.formats.iter().flatten() {
+        for extension in &format.extensions {
+            facts.push(format!("format:{extension}"));
         }
-        for ask in contributes.asks.iter().flatten() {
-            facts.push(format!("ask:{}", ask.kind));
-        }
+    }
+    for ask in manifest.asks.iter().flatten() {
+        facts.push(format!("ask:{}", ask.kind));
     }
     for permission in manifest.permissions.iter().flatten() {
         facts.push(format!("permission:{}", permission.as_str()));

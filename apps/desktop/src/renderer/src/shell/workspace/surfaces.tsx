@@ -1,11 +1,11 @@
 /**
  * What each tab of the workspace draws and says of itself: an app's own
- * surface (the view or web page it places in the rail, or its chat, its
- * page or its enable card beside its conversations), a page of the shell's
- * own (Settings, the documentation, the Marketplace, the account), a panel
- * tab's body (a browser page, files, a diff, a terminal, an app's panel,
- * view or web page), a result's view in a tab of its own, or the launcher;
- * and the mark, the names and the title its lane shows.
+ * surface (the view or web page it places in the rail, or its chat or its
+ * enable card beside its conversations), a page of the shell's own
+ * (Settings, the documentation, the Marketplace, the account), a panel
+ * tab's body (a browser page, files, a diff, a terminal, or a view or web
+ * page an app places in a tab), a result's view in a tab of its own, or
+ * the launcher; and the mark, the names and the title its lane shows.
  */
 import type { ReactNode } from 'react';
 import type { AppRecord } from '@hearthscale/contract';
@@ -31,9 +31,7 @@ import { useShell } from '../context.ts';
 import { DocsView } from '../docs/DocsView.tsx';
 import { EnableCard } from '../EnableCard.tsx';
 import { MarketView } from '../market/MarketView.tsx';
-import { dropFrom } from '../platform.ts';
-import { RealmSlot } from '../RealmSlot.tsx';
-import { realmKey } from '../realms.ts';
+import { appTitle } from '../platform.ts';
 import { SettingsView } from '../settings/SettingsView.tsx';
 import { ViewTab } from '../slots.tsx';
 import { KeptTab } from '../transcriptViews.tsx';
@@ -56,11 +54,6 @@ const PAGES: Record<ShellPage['kind'], { name: string; mark: (size: number) => R
   account: { name: 'Account', mark: (size) => <PersonGlyph size={size} /> },
 };
 
-/** The name an app goes by in the window. */
-function appName(app: AppRecord): string {
-  return app.manifest.contributes?.main?.title ?? app.manifest.name;
-}
-
 /** What a tab shows of itself in its lane and hover card. */
 export function useDescriptor(): (tab: Tab) => TabDescriptor {
   const { platform, panels } = useShell();
@@ -80,7 +73,7 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
     }
     const record = apps.find((a) => a.id === tab.app);
     if (tab.kind === 'view') {
-      const name = record ? appName(record) : tab.app;
+      const name = record ? appTitle(record) : tab.app;
       return {
         app: name,
         mark: (size) =>
@@ -92,10 +85,9 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
       };
     }
     if (tab.kind === 'app') {
-      const name = record ? appName(record) : tab.app;
+      const name = record ? appTitle(record) : tab.app;
       const session = tab.session ? sessions.find((s) => s.id === tab.session) : undefined;
-      const chat =
-        record?.manifest.contributes?.main?.kind === 'chat' && !surfaceOf(record, 'rail');
+      const chat = record?.manifest.agent !== undefined && !surfaceOf(record, 'rail');
       return {
         app: name,
         mark: (size) =>
@@ -115,7 +107,7 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
         <PanelTabMark tab={panel} source={panels.sourceFor(tab.app)} size={size} />
       );
     return {
-      app: CORE_NAMES[panel.kind] ?? (ownerRecord ? appName(ownerRecord) : (owner ?? tab.app)),
+      app: CORE_NAMES[panel.kind] ?? (ownerRecord ? appTitle(ownerRecord) : (owner ?? tab.app)),
       mark,
       title: panel.title,
       surface: tab.id,
@@ -149,15 +141,13 @@ export function reloadable(tab: Tab, apps: AppRecord[]): boolean {
 
 /** An app's own surface in a tab: the view or web page it places in the
  *  rail, which draws all of the tab; or, beside the app's conversations,
- *  its chat, its page in a realm guest, or its enable card until it is
- *  usable. */
+ *  the chat of its agent, or its enable card until it is usable. */
 function AppSurface({ tab, front }: { tab: AppTab; front: boolean }) {
   const shell = useShell();
   const { apps, refreshApps } = shell.platform;
   const record = apps.find((a) => a.id === tab.app);
   if (!record) return null;
   const usable = record.state === 'enabled' && record.available;
-  const kind = record.manifest.contributes?.main?.kind;
   const rail = surfaceOf(record, 'rail');
   if (usable && rail?.kind === 'view') {
     return <ViewTab tab={tab.id} app={record} surface={rail.id} front={front} />;
@@ -168,10 +158,8 @@ function AppSurface({ tab, front }: { tab: AppTab; front: boolean }) {
   return (
     <div className="hs-app-surface">
       <SessionBlock app={tab.app} tab={tab.id} />
-      {usable && kind === 'chat' ? (
+      {usable && record.manifest.agent ? (
         <ChatSurface tab={tab} app={record} />
-      ) : usable && kind === 'own' ? (
-        <PageSurface tab={tab} app={record} front={front} />
       ) : (
         <div className="hs-main-view">
           <EnableCard
@@ -199,46 +187,6 @@ function ChatSurface({ tab, app }: { tab: AppTab; app: AppRecord }) {
         current={workspace.current?.id === tab.id}
         onSession={(session) => workspace.showSession(tab.id, session)}
         onOpenSession={sessions.openSession}
-      />
-    </div>
-  );
-}
-
-/** An own app's page in a realm guest, on the conversation its tab shows
- *  while the tab is in front; only then does a conversation the page
- *  opens move the tab. */
-function PageSurface({ tab, app, front }: { tab: AppTab; app: AppRecord; front: boolean }) {
-  const { platform, sessions, realms, panels, asks } = useShell();
-  const { apps, daemonUrl } = platform;
-  const { dockOf, setAnchored } = asks;
-  const docked = front ? dockOf(tab.id, tab.session) : null;
-  if (!daemonUrl) return null;
-  return (
-    <div className="hs-main-view">
-      <RealmSlot
-        key={`${realmKey(daemonUrl, app.id, apps)}:${tab.id}`}
-        url={daemonUrl}
-        app={app.id}
-        slot={{ kind: 'main', ...(front && { session: tab.session }) }}
-        shown={front}
-        appearance={panels.guestAppearance}
-        onSession={(session) => {
-          if (front) sessions.realmSession(tab.id, app.id, session);
-        }}
-        onOpenLink={(url) => panels.chatLive.current.openLink(url)}
-        {...realms.realmHost(app.id)}
-        extensions={panels.views.extensions}
-        dock={docked?.dock ? (movedAt) => dockOf(tab.id, tab.session, [], movedAt).dock : null}
-        answerText={docked?.answerText}
-        onAnchor={(placed) =>
-          setAnchored((held) =>
-            placed === held.has(app.id)
-              ? held
-              : placed
-                ? new Set(held).add(app.id)
-                : dropFrom(held, app.id),
-          )
-        }
       />
     </div>
   );
@@ -312,8 +260,8 @@ function PanelSurface({
   front: boolean;
   history: (h: PanelHistory | null) => void;
 }) {
-  const { platform, memory, panels, menus, workspace, realms } = useShell();
-  const { apps, daemonUrl } = platform;
+  const { platform, memory, panels, menus, workspace } = useShell();
+  const { apps } = platform;
   const { panel } = tab;
   if (panel.kind === 'app') {
     const target = panel.app;
@@ -325,28 +273,8 @@ function PanelSurface({
     if (owner && surface?.kind === 'web') {
       return <WebSurface tab={tab.id} app={owner.id} entry={surface.entry} panel />;
     }
-    const placed = apps
-      .find((a) => a.id === target?.app && a.state === 'enabled' && a.available)
-      ?.manifest.contributes?.panels?.some((p) => p.id === target?.panel);
-    if (!target || !placed || !daemonUrl) {
-      return (
-        <div className="hs-rview hs-panel-unavailable">This panel is no longer placed here.</div>
-      );
-    }
     return (
-      <div className="hs-rview hs-panel-app">
-        <RealmSlot
-          key={`${realmKey(daemonUrl, target.app, apps)}:${tab.id}`}
-          url={daemonUrl}
-          app={target.app}
-          slot={{ kind: 'panel', id: target.panel, ...(target.key && { key: target.key }) }}
-          shown={front}
-          appearance={panels.guestAppearance}
-          onOpenLink={(url) => panels.chatLive.current.openLink(url)}
-          {...realms.realmHost(target.app)}
-          extensions={panels.views.extensions}
-        />
-      </div>
+      <div className="hs-rview hs-panel-unavailable">This panel is no longer placed here.</div>
     );
   }
   return (

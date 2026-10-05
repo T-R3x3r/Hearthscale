@@ -4,7 +4,7 @@
  * own settings, the facts the person agreed to, the model of each kind it
  * runs, its
  * permission level and grants, the services it signed in to, the
- * connectors and plugins attached to it, its file readers, the
+ * connectors and headless apps attached to it, its file readers, the
  * conversations it may start in other apps, the environment it runs in,
  * what it offers to other apps, its archived and stored conversations,
  * and the removal.
@@ -23,7 +23,7 @@ import type {
   ReaderClaim,
   Session,
 } from '@hearthscale/contract';
-import { isPlugin } from '@hearthscale/contract';
+import { manifestKind } from '@hearthscale/contract';
 import {
   AppIcon,
   Button,
@@ -63,8 +63,8 @@ import {
 } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
 import { PlatformEvents, usePlatformEvent } from '../../../events.ts';
-import { AppMark, PanelMark } from '../../AppMark.tsx';
-import { listed, plural, problemWords, runningWords, shortDate } from '../../words.ts';
+import { AppMark } from '../../AppMark.tsx';
+import { kindWords, listed, plural, problemWords, runningWords, shortDate } from '../../words.ts';
 import { AppSettings } from '../AppSettings.tsx';
 import { ArchiveSection } from '../ArchiveSection.tsx';
 import { ConnectorMark } from '../ConnectorMark.tsx';
@@ -213,7 +213,6 @@ export function AppPage({
 
   const manifest = app.manifest;
   const [stateWords, stateTone] = STATE[app.state];
-  const plugin = isPlugin(manifest);
   const { recommends = [], ...unrecommended } = manifest;
   /** A recommended id by the name a person knows it by. */
   const nameOf = (other: string) =>
@@ -237,9 +236,6 @@ export function AppPage({
   const offersTools = manifest.capabilities?.tools ?? [];
   const offersViews = manifest.capabilities?.views ?? [];
   const offersSkills = (manifest.capabilities?.skills ?? []).length > 0;
-  // A plugin's panels show in the windows of the apps it is attached to;
-  // an app's own panels stay in its own window.
-  const offersPanels = plugin ? (manifest.contributes?.panels ?? []) : [];
   const kinds = modelKinds(app, models);
 
   return (
@@ -323,7 +319,7 @@ export function AppPage({
         {app.reason && app.state !== 'quarantined' && (
           <FactRow label={app.available ? 'Reason' : 'Cannot run here'} value={app.reason} />
         )}
-        <FactRow label="Kind" value={plugin ? 'Plugin' : 'App'} />
+        <FactRow label="Kind" value={kindWords(manifest)} />
         <FactRow label="Version" value={manifest.version} />
         {app.devPath && (
           <FactRow label="Linked from" value={<span className="hs-mono">{app.devPath}</span>} />
@@ -399,7 +395,7 @@ export function AppPage({
         />
       )}
 
-      {app.state === 'enabled' && <PluginSection app={app} apps={apps} busy={busy} act={act} />}
+      {app.state === 'enabled' && <HeadlessSection app={app} apps={apps} busy={busy} act={act} />}
 
       {app.state === 'enabled' && readers.length > 0 && (
         <>
@@ -473,10 +469,7 @@ export function AppPage({
         </>
       )}
 
-      {(offersTools.length > 0 ||
-        offersViews.length > 0 ||
-        offersPanels.length > 0 ||
-        offersSkills) && (
+      {(offersTools.length > 0 || offersViews.length > 0 || offersSkills) && (
         <>
           <SettingsSection>Offered to other apps</SettingsSection>
           <SettingsCard>
@@ -499,14 +492,6 @@ export function AppPage({
                 mark={<EyeGlyph size={14} />}
                 title={view.title}
                 sub="A view other apps can show"
-              />
-            ))}
-            {offersPanels.map((panel) => (
-              <ListRow
-                key={panel.id}
-                mark={<PanelMark app={app} panel={panel.id} size={14} />}
-                title={panel.title}
-                sub="A panel in the windows of the apps it is attached to"
               />
             ))}
             {offersSkills && (
@@ -807,23 +792,23 @@ function SignInSection({
   );
 }
 
-/** What a plugin offers another app, in words. */
+/** What a headless app offers another app, in words. */
 function offerWords(manifest: AppRecord['manifest']): string {
   const tools = manifest.capabilities?.tools?.length ?? 0;
-  const panels = manifest.contributes?.panels?.length ?? 0;
-  return listed([
-    ...(tools > 0 ? [plural(tools, 'tool', 'tools')] : []),
-    ...(panels > 0 ? [plural(panels, 'panel', 'panels')] : []),
-  ]);
+  return tools > 0 ? plural(tools, 'tool', 'tools') : '';
 }
 
+/** Whether a package is a headless app, which serves the apps it is
+ *  attached to. */
+const headless = (manifest: AppRecord['manifest']) => manifestKind(manifest) === 'headless';
+
 /**
- * The attachments of plugins to apps with an agent: on an app's page, a
- * switch per enabled plugin that offers tools or panels; on a plugin's
- * page, a switch per enabled app with an agent. One switch gives the
- * app's agent the plugin's tools and the app's window its panels.
+ * The attachments of headless apps to apps with an agent: on an app's
+ * page, a switch per enabled headless app that offers tools; on a
+ * headless app's page, a switch per enabled app with an agent. One switch
+ * gives the app's agent the headless app's tools.
  */
-function PluginSection({
+function HeadlessSection({
   app,
   apps,
   busy,
@@ -834,43 +819,43 @@ function PluginSection({
   busy: boolean;
   act: (work: () => Promise<unknown>) => Promise<void>;
 }) {
-  const pluginPage = isPlugin(app.manifest);
-  if (!pluginPage && !app.manifest.agent) return null;
+  const headlessPage = headless(app.manifest);
+  if (!headlessPage && !app.manifest.agent) return null;
   const rows = apps
     .filter((other) => other.id !== app.id && other.state === 'enabled')
     .filter((other) =>
-      pluginPage
+      headlessPage
         ? other.manifest.agent !== undefined
-        : isPlugin(other.manifest) && offerWords(other.manifest) !== '',
+        : headless(other.manifest) && offerWords(other.manifest) !== '',
     )
     .map((other) => {
-      const [plugin, target] = pluginPage ? [app, other] : [other, app];
-      return { other, plugin, target, on: plugin.attachedTo.includes(target.id) };
+      const [offerer, target] = headlessPage ? [app, other] : [other, app];
+      return { other, offerer, target, on: offerer.attachedTo.includes(target.id) };
     });
-  if (rows.length === 0 || (pluginPage && offerWords(app.manifest) === '')) return null;
+  if (rows.length === 0 || (headlessPage && offerWords(app.manifest) === '')) return null;
   return (
     <>
-      <SettingsSection>{pluginPage ? 'Attached to' : 'Plugins'}</SettingsSection>
+      <SettingsSection>{headlessPage ? 'Attached to' : 'Headless apps'}</SettingsSection>
       <SettingsCard>
-        {rows.map(({ other, plugin, target, on }) => (
+        {rows.map(({ other, offerer, target, on }) => (
           <ListRow
             key={other.id}
-            id={`plugin-${other.id}`}
+            id={`headless-${other.id}`}
             mark={<AppMark app={other} size={16} />}
             title={other.manifest.name}
             sub={
-              pluginPage
+              headlessPage
                 ? on
                   ? 'Attached'
                   : 'Not attached'
-                : `${offerWords(plugin.manifest)}${on ? '' : `, not attached to ${target.manifest.name}`}`
+                : `${offerWords(offerer.manifest)}${on ? '' : `, not attached to ${target.manifest.name}`}`
             }
             actions={
               <Toggle
                 checked={on}
                 disabled={busy}
-                aria-label={`${target.manifest.name} uses ${plugin.manifest.name}`}
-                onChange={(next) => void act(() => client.apps.attach(plugin.id, target.id, next))}
+                aria-label={`${target.manifest.name} uses ${offerer.manifest.name}`}
+                onChange={(next) => void act(() => client.apps.attach(offerer.id, target.id, next))}
               />
             }
           />

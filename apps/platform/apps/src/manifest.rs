@@ -625,11 +625,37 @@ fn mcp_checks(m: &Manifest) -> Vec<String> {
     problems
 }
 
-/// A plugin is a package with no window of its own.
-pub fn is_plugin(manifest: &Manifest) -> bool {
-    manifest
-        .contributes
-        .as_ref()
-        .and_then(|c| c.main.as_ref())
-        .is_none()
+/// The fields a connector's `app.json` holds beside `mcp`: the ones that
+/// name and list the package, and the environment its bundled server runs
+/// in.
+const CONNECTOR_FIELDS: [&str; 13] = [
+    "$schema",
+    "id",
+    "name",
+    "version",
+    "api",
+    "description",
+    "icon",
+    "license",
+    "categories",
+    "payment",
+    "author",
+    "environment",
+    "mcp",
+];
+
+/// Whether a manifest makes a headless app: no surface, and more than a
+/// connector's MCP servers. Its tools, skills and agents serve the apps it
+/// is attached to.
+pub fn is_headless(manifest: &Manifest) -> bool {
+    if manifest.surfaces.is_some() {
+        return false;
+    }
+    let held = serde_json::to_value(manifest).expect("a manifest serializes");
+    let fields = held.as_object().expect("a manifest is an object");
+    let connector = manifest.mcp.is_some()
+        && fields
+            .keys()
+            .all(|key| CONNECTOR_FIELDS.contains(&key.as_str()));
+    !connector
 }

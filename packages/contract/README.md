@@ -125,7 +125,12 @@ the difference.
   Marketplace listing's `kind`, which the installer checks against the
   package, and it decides the install: an app or a headless app goes to
   the apps, a connector to the connector supervisor. A theme keeps its
-  own `manifest.json`.
+  own `manifest.json`. A headless app offers its tools and skills only to
+  the apps it is attached to (every app with an agent, until the person
+  detaches it); an app's offers reach every app.
+- The rail shows an app by the one surface it places in the rail. The
+  manifest (`api` 6) has no `contributes`: a backend's ask kinds are
+  `asks`, and the file formats it reads for the read tool are `formats`.
 
 ## Views
 

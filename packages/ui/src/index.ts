@@ -236,7 +236,6 @@ export { addressOf } from './panel/BrowserTab.js';
 export { LauncherRow } from './panel/LauncherRow.js';
 export { TerminalTab } from './panel/TerminalTab.js';
 export {
-  instanceTab,
   newTabId,
   type AppPanel,
   type BrowserPage,

@@ -20,7 +20,7 @@ export function SessionBlock({ app, tab }: { app: string; tab: string }) {
     dropSessions,
     archiveSelection,
     selectedIds,
-    shellApps,
+    blockApp,
     openLists,
     setOpenLists,
     openApp,
@@ -41,7 +41,7 @@ export function SessionBlock({ app, tab }: { app: string; tab: string }) {
     setCreatingProject,
   } = shell.menus;
   const { needsYou } = shell.asks;
-  const shown = shellApps.find((a) => a.id === app);
+  const shown = blockApp(app);
   const held = workspace.state.tabs[tab];
   if (!shown || held?.kind !== 'app') return null;
   // The block holds one app, so its list stands open until the person

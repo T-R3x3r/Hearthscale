@@ -30,7 +30,7 @@ export type UiIconName =
   | 'permissions'
   | 'privacy'
   | 'app'
-  | 'plugin';
+  | 'headless';
 
 const ICONS: Record<UiIconName, ComponentType<GlyphProps>> = {
   general: GearGlyph,
@@ -43,7 +43,7 @@ const ICONS: Record<UiIconName, ComponentType<GlyphProps>> = {
   permissions: LockClosedGlyph,
   privacy: ShieldGlyph,
   app: PackageGlyph,
-  plugin: PlugGlyph,
+  headless: PlugGlyph,
 };
 
 /** A mark by role. @category Icons */
