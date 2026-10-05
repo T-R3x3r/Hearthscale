@@ -48,12 +48,8 @@ there is one, comes before the rest.
 
 ### Apps and the frame
 
-- **The tiling workspace.** A rail of app icons and a workspace of one to
-  four tiles, each a lane with its tabs above a panel, with Split, Maximize
-  and Restore, tabs and tiles that drag, invisible dividers, a launcher
-  behind each plus and a layout that survives a restart; Settings, Help and
-  docs, the Marketplace and Account open as tabs in a tile. The client has
-  a sidebar with the session list, one inner window and a right panel.
+- **The tiling workspace, the rest.** Two tiles that swap places through
+  the tile menu, and Account as a tab in a tile.
 - **The surface runtime.** One layer that places every app surface over its
   tile by rectangle and never gives a guest another parent element, so no
   guest reloads; live, warm and discarded states with saved widget state;
@@ -76,12 +72,8 @@ there is one, comes before the rest.
 - **A folder opened from a view.** `openai/files/open` refuses a folder,
   so a view cannot show a project's folder in the system's file manager.
 - **One package type, in the client.** `app.json` at `api` 6 without
-  `contributes`; `isPlugin` and the "Plugins" settings group then go, and
-  the rail shows an installed app that has a rail surface.
-- **Workspace awareness in the client.** The client reports its tiles with
-  `PUT /workspace` on each change and opens what `workspace.open` asks
-  for. The daemon takes the report, gives the agent a fenced block of it
-  and has the `workspace_open` tool, but no window sends a report.
+  `contributes`; `isPlugin` then goes, and the rail shows an installed app
+  that has a rail surface.
 - **The MCP Apps host for views.** Sampling, modals, widget state,
   `selectFiles` and `uploadFile`, under the `openai/*` and `hearthscale/*`
   names of `packages/contract/src/view.ts`; and `ui/message` from a view
