@@ -53,6 +53,7 @@ fn protected_data_root_entries(data_root: &Path) -> Vec<PathBuf> {
         "logs",
         "authority.jsonl",
         "apps.json",
+        "app-settings.json",
         "grants.json",
         "levels.json",
         "skills.json",

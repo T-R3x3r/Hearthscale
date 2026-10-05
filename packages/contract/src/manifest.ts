@@ -589,7 +589,8 @@ export const manifestSchema = z.strictObject({
   settings: settingsSchema.optional(),
   /** The tool that answers the composer's `@` list with the app's items:
    *  it takes `MentionSearch` and answers `MentionResult` as its
-   *  structured result. */
+   *  structured result. A consent fact: the person's `@` runs it at
+   *  every level. */
   mentions: z.strictObject({ tool: z.string().regex(HOST_TOOL_PATTERN) }).optional(),
   mcp: z.array(mcpServerSchema).min(1).optional(),
   permissions: z.array(z.enum(VIEW_PERMISSIONS)).min(1).optional(),
@@ -1125,5 +1126,12 @@ export function declaredFacts(manifest: Manifest): string[] {
   for (const server of manifest.mcp ?? []) {
     if ('url' in server) facts.push(`mcp:${server.url}`);
   }
+  if (manifest.mentions) facts.push(mentionsFact(manifest.mentions.tool));
   return facts.sort();
+}
+
+/** The consent fact of an app's `@` search by its tool: with it accepted,
+ *  the search the person starts by typing `@` runs at every level. */
+export function mentionsFact(tool: string): string {
+  return `mentions:${tool}`;
 }

@@ -1,0 +1,110 @@
+/* A tile: its lane on the frame's glass, its panel below. */
+.hs-workspace-tile {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+}
+
+.hs-workspace-tile[data-enter='true'] {
+  animation: hsTileIn var(--dur-slow) var(--ease);
+}
+
+@keyframes hsTileIn {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The inner window's panel, sized by its tile. */
+.hs-workspace-tile > .hs-tile-panel {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
+}
+
+/* The lane: flush with its panel's edges, the caption height in the
+   window's top row and lower below it. */
+.hs-lane {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--gap-label);
+  height: var(--h-lane-low);
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+/* The top row is the window's title row: its empty part drags the window
+   and everything that takes a press opts out. */
+.hs-lane[data-row='top'] {
+  height: var(--h-lane);
+  -webkit-app-region: drag;
+}
+
+.hs-lane[data-row='top'] :is(.hs-lane-crumb, .hs-lane-tab, .hs-lane-button) {
+  -webkit-app-region: no-drag;
+}
+
+/* The top-right lane ends where the system's caption buttons begin; the
+   environment reports the strip they leave the page. */
+.hs-lane[data-caption='true'] {
+  padding-right: max(
+    0px,
+    calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) - var(--edge))
+  );
+}
+
+/* One tab: the app's name and the title, the slash between them. The
+   title gives way first, then the name, down to the mark. */
+.hs-lane-crumb {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--gap-inline);
+  user-select: none;
+}
+
+.hs-lane-crumb > .hs-toolbar-mark {
+  flex: none;
+}
+
+.hs-lane-crumb > .hs-breadcrumb-separator {
+  flex: none;
+  padding: 0 var(--gap-label);
+}
+
+.hs-lane-crumb-app {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hs-lane-crumb > .hs-lane-crumb-title {
+  flex: 0 1000 auto;
+}
+
+/* A title edited in place, in the type of the title it replaces. */
+.hs-lane-title-field {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--h-ctl);
+  padding: 0 var(--grab-inset);
+  border: none;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  color: var(--text);
+}
+
+.hs-lane-crumb > .hs-lane-title-field {
+  font-size: var(--fs-lead);
+  font-weight: var(--fw-strong);
+}
+
+.hs-lane-button {
+  flex: none;
+}

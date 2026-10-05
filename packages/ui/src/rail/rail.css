@@ -1,0 +1,122 @@
+/* The rail: today's collapsed sidebar rail at the window's left edge, its
+   plates square and the edge's width from the window's left and bottom
+   edges. */
+.hs-sidebar-rail.hs-rail {
+  flex: none;
+  width: var(--w-rail);
+  height: 100%;
+  box-sizing: border-box;
+  padding: 0 0 var(--edge);
+  gap: var(--gap-rail);
+}
+
+/* The mark's zone is the top lane row and drags the window. */
+.hs-rail-top {
+  flex: none;
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  height: var(--h-lane);
+  -webkit-app-region: drag;
+}
+
+.hs-rail .hs-sidebar-rail-item,
+.hs-rail .hs-sidebar-rail-market {
+  width: var(--icon-ctl-rail);
+  height: var(--icon-ctl-rail);
+  margin: 0;
+}
+
+.hs-rail-plate {
+  position: relative;
+  touch-action: none;
+}
+
+/* A dragged plate rides over the others with the drag's shadow; the
+   others slide out of its way and it slides into its slot. */
+.hs-rail-plate[data-slide='true'] {
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+.hs-rail-plate[data-lifted='true'] {
+  z-index: 1;
+  background: var(--hov);
+  box-shadow:
+    inset 0 1px 0 var(--glossline),
+    var(--shadow-drag);
+}
+
+.hs-rail[data-lifting='true'],
+.hs-rail[data-lifting='true'] * {
+  cursor: grabbing;
+}
+
+/* The system button and the ladder that unfolds above it. */
+.hs-ladder {
+  position: relative;
+  flex: none;
+}
+
+.hs-ladder-button {
+  position: relative;
+}
+
+/* A rung waits for the person. */
+.hs-ladder-dot {
+  position: absolute;
+  top: var(--grab-inset);
+  right: var(--grab-inset);
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  background: var(--accent);
+}
+
+/* The rungs sit on a small glass backing over the app plates. */
+.hs-ladder-rungs {
+  position: absolute;
+  bottom: calc(100% + var(--gap-rail));
+  left: calc(-1 * (var(--pad-ladder) + var(--bw)));
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-ladder);
+  padding: var(--pad-ladder);
+  border-radius: var(--r-card);
+  background: var(--tipbg);
+  border: var(--bw) solid var(--tipline);
+  box-shadow:
+    inset 0 1px 0 var(--glossline),
+    var(--shadow-pop);
+  backdrop-filter: var(--blur-overlay);
+  -webkit-backdrop-filter: var(--blur-overlay);
+  animation: hsTileIn var(--dur-fast) ease-out;
+}
+
+.hs-ladder-rung {
+  position: relative;
+  color: var(--text);
+  animation: hsRungIn var(--dur-fast) ease-out backwards;
+}
+
+@keyframes hsRungIn {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+
+/* The solid kind: the update that waits for the person. */
+.hs-ladder-rung[data-solid='true'] {
+  background: var(--accent-grad);
+  color: var(--accent-ink);
+  box-shadow: var(--accent-shadow);
+}
+
+.hs-ladder-rung[data-pressed='true'] {
+  cursor: default;
+}
+
+.hs-ladder-rung[data-pressed='true'] :is(svg, .hs-mask) {
+  opacity: 0.55;
+}

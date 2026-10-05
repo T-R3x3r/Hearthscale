@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["contract", "ports", "store", "authority", "hearthp", "models"]
+members = ["contract", "ports", "store", "authority", "hearthp", "api", "models"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,6 +12,7 @@ contract = { path = "contract" }
 ports = { path = "ports" }
 store = { path = "store" }
 authority = { path = "authority" }
+api = { path = "api" }
 models = { path = "models" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.151", features = ["preserve_order", "raw_value"] }

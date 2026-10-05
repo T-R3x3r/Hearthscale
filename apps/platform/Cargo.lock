@@ -67,6 +67,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "api"
+version = "0.1.0"
+dependencies = [
+ "authority",
+ "axum",
+ "contract",
+ "futures-util",
+ "hmac",
+ "indexmap 2.14.2",
+ "ports",
+ "serde_json",
+ "sha2",
+ "store",
+ "tokio",
+]
+
+[[package]]
 name = "apple-native-keyring-store"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1328,17 +1345,14 @@ dependencies = [
 name = "hearthp"
 version = "0.1.0"
 dependencies = [
+ "api",
  "authority",
  "axum",
  "contract",
- "futures-util",
- "hmac",
  "libc",
  "models",
  "ports",
- "serde",
  "serde_json",
- "sha2",
  "store",
  "tokio",
  "uuid",

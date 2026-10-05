@@ -399,6 +399,16 @@ export const MenuGlyph = remix('menu', 'menu-line');
 export const CompactGlyph = remix('compact', 'collapse-diagonal-line');
 /** Browser globe. @category Icons */
 export const GlobeGlyph = remix('globe', 'global-line');
+/** Split a tile. @category Icons */
+export const SplitGlyph = remix('split', 'split-cells-horizontal');
+/** Maximize a tile over the workspace. @category Icons */
+export const MaximizeGlyph = remix('maximize', 'expand-diagonal-line');
+/** Restore a maximized tile. @category Icons */
+export const RestoreGlyph = remix('restore', 'collapse-diagonal-line');
+/** Unfold the system ladder. @category Icons */
+export const LadderOpenGlyph = remix('ladder-open', 'arrow-up-double-line');
+/** Fold the system ladder. @category Icons */
+export const LadderCloseGlyph = remix('ladder-close', 'arrow-down-double-line');
 
 const PROJECT = {
   open: remix('project-open', 'folder-open-fill'),

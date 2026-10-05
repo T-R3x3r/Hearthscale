@@ -5,6 +5,7 @@
 pub mod app;
 pub mod asset;
 pub mod authority;
+pub mod events;
 pub mod manifest;
 pub mod models;
 pub mod principal;
