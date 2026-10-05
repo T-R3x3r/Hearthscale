@@ -107,6 +107,10 @@ const SERVER_PROGRAM =
       ? join('Hearthscale Server.app', 'Contents', 'MacOS', 'hearthscale-server')
       : 'hearthscale-server';
 
+/** The widest picture of a tab's page the hover card takes, in device
+ *  pixels: its 320 pixel card at a device scale of 2. */
+const PICTURE_WIDTH = 640;
+
 /** What the tray says while the app closes. */
 const CLOSING = 'Closing Hearthscale…';
 
@@ -592,6 +596,22 @@ async function start(): Promise<void> {
     if (!contents) return null;
     const image = await contents.capturePage();
     return image.toPNG().toString('base64');
+  });
+  // A picture of a part of the window for a tab's hover card: what the
+  // window shows there, its guests included, scaled down to the card.
+  ipcMain.handle('hs:surface-picture', async (event, rect: unknown) => {
+    if (event.sender !== win.webContents || quitting) return null;
+    const { x, y, width, height } = (rect ?? {}) as Record<string, unknown>;
+    const at = [x, y, width, height].map(Number);
+    if (!at.every(Number.isFinite) || at[2]! < 1 || at[3]! < 1) return null;
+    const [left, top, wide, high] = at.map(Math.round) as [number, number, number, number];
+    const image = await win.webContents.capturePage({ x: left, y: top, width: wide, height: high });
+    if (image.isEmpty()) return null;
+    const scaled = image.resize({
+      width: Math.min(image.getSize().width, PICTURE_WIDTH),
+      quality: 'good',
+    });
+    return `data:image/jpeg;base64,${scaled.toJPEG(82).toString('base64')}`;
   });
   // A page an agent's turn drives runs at full speed and draws while out
   // of sight, until the turn ends and it rests as a background page again.

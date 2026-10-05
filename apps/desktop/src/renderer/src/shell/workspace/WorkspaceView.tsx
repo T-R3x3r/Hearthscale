@@ -1,15 +1,16 @@
 /**
  * The workspace on screen: the tiles of the window's split tree, each tab
- * described for its lane and drawn once in the stable layer unless its
- * surface is discarded, the person's gestures handed to the workspace's
- * actions, and the back and forward presses routed to the tab they belong
- * to.
+ * described for its lane and its hover card's picture and drawn once in the
+ * stable layer unless its surface is discarded, the person's gestures
+ * handed to the workspace's actions, and the back and forward presses
+ * routed to the tab they belong to.
  */
 import { useEffect, useRef } from 'react';
 import { Workspace, type LaneControl, type PanelHistory } from '@hearthscale/ui';
 import { useShell } from '../context.ts';
 import { useDiscarded } from './lifecycle.ts';
 import { shownTiles } from './model.ts';
+import { usePictures } from './previews.ts';
 import { reloadable, TabSurface, useDescriptor } from './surfaces.tsx';
 import { pruneWidgetStates } from './widgetState.ts';
 
@@ -79,7 +80,13 @@ export function WorkspaceView() {
     fronts,
     Object.values(state.tabs).flatMap((t) => (reloadable(t, platform.apps) ? [t.id] : [])),
   );
-  const tabs = Object.fromEntries(Object.values(state.tabs).map((t) => [t.id, describe(t)]));
+  const pictures = usePictures(fronts, Object.keys(state.tabs));
+  const tabs = Object.fromEntries(
+    Object.values(state.tabs).map((t) => {
+      const preview = pictures.get(t.id);
+      return [t.id, { ...describe(t), ...(preview && { preview }) }];
+    }),
+  );
   const surfaces = Object.values(state.tabs)
     .filter((tab) => !discarded.has(tab.id))
     .map((tab) => ({
