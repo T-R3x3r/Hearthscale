@@ -430,9 +430,10 @@ export function useWorkspace({ platform, modes }: { platform: PlatformState; mod
   /** Opens a surface an app's manifest places in the rail or a tab, beside
    *  the tile that shows the conversation `near`, else beside the focused
    *  tile, by the split rules; the focus stays where it is. A tab that
-   *  shows the surface comes forward. A chat opens on `session`, a
-   *  conversation of its app, else on its newest one. Answers why the
-   *  window cannot open it, or null. */
+   *  shows the surface comes forward. The rail's surface opens as the
+   *  app's own tab, a view placed in a tab or an app's panel as a panel
+   *  tab. A chat opens on `session`, a conversation of its app, else on
+   *  its newest one. Answers why the window cannot open it, or null. */
   const openSurface = useRef<
     (
       app: string,
@@ -454,18 +455,24 @@ export function useWorkspace({ platform, modes }: { platform: PlatformState; mod
         ? at.session
           ? { kind: 'app', app, session: at.session }
           : appContent(app)
-        : record.manifest.contributes?.panels?.some((p) => p.id === surface)
+        : declared.kind === 'view'
           ? {
               kind: 'panel',
               app,
-              panel: { kind: 'app', title: record.manifest.name, app: { app, panel: surface } },
+              panel: { kind: 'app', title: declared.title, app: { app, panel: surface } },
             }
-          : null;
+          : record.manifest.contributes?.panels?.some((p) => p.id === surface)
+            ? {
+                kind: 'panel',
+                app,
+                panel: { kind: 'app', title: record.manifest.name, app: { app, panel: surface } },
+              }
+            : null;
     if (!content)
       return `this window has no tab for "${declared.title}" of ${record.manifest.name}`;
-    if (at.path !== undefined) return `"${declared.title}" opens on no address`;
-    if (at.file !== undefined) return `"${declared.title}" opens no file`;
-    if (at.session !== undefined && content.kind !== 'app') {
+    if (at.path !== undefined) return `this window opens "${declared.title}" on no address`;
+    if (at.file !== undefined) return `this window opens no file in "${declared.title}"`;
+    if (at.session !== undefined && (content.kind !== 'app' || declared.kind === 'view')) {
       return `"${declared.title}" shows no conversation`;
     }
     setState((s) => {
