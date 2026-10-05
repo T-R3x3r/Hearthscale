@@ -44,6 +44,9 @@ export function SessionBlock({ app, tab }: { app: string; tab: string }) {
   const shown = shellApps.find((a) => a.id === app);
   const held = workspace.state.tabs[tab];
   if (!shown || held?.kind !== 'app') return null;
+  // The block holds one app, so its list stands open until the person
+  // folds it.
+  const open = openLists[app] ?? true;
   return (
     <Sidebar
       apps={[shown]}
@@ -76,10 +79,10 @@ export function SessionBlock({ app, tab }: { app: string; tab: string }) {
       onRenameCancel={() => setRenaming(null)}
       onPin={(id, pinned) => void client.sessions.patch(id, { pinned })}
       selectedApp={app}
-      openLists={openLists}
+      openLists={{ ...openLists, [app]: open }}
       menuApp={menu?.key === 'app' ? menuTarget : null}
       menuSession={menu?.key === 'session' ? menuTarget : null}
-      onToggleList={(id) => setOpenLists((m) => ({ ...m, [id]: !(m[id] ?? false) }))}
+      onToggleList={(id) => setOpenLists((m) => ({ ...m, [id]: !(m[id] ?? true) }))}
       onOpenApp={openApp}
       onAppMenu={(id, e) => openMenu('app', id, e)}
       onNewSession={(_, project) => workspace.newSession(tab, project ?? undefined)}
