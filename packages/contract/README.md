@@ -74,9 +74,21 @@ the difference.
 - `settings` is a JSON Schema object with a `default` per setting, and
   optional groups. The platform stores the values (`GET` and
   `PATCH /apps/:id/settings`, event `settings.changed`) and gives them to
-  views as the host context key `hearthscale/settings`.
+  views as the host context key `hearthscale/settings` and to the backend
+  as `ctx.settings` (`settings.get` and the `settings.changed` event on the
+  channel). A settings button is `POST /apps/:id/settings/tools/:tool`, a
+  quick action `POST /apps/:id/quick-actions/:index`; both answer
+  `AppCallResult`.
 - `mentions.tool` answers the composer's `@` list (`MentionSearch` in,
-  `MentionResult` out); a picked item rides the message as a `MentionPart`.
+  `MentionResult` out, `GET /mentions?q=`); a picked item rides the
+  message as a `MentionPart`, which the model reads fenced with its app
+  and its address. `mentions:<tool>` is a consent fact: once the person
+  accepted it, the search they start by typing `@` runs at every level,
+  and what its body asks for (hosts, commands, other tools) keeps its own
+  rules.
+- `POST /opens` (`FileOpenRequest`) answers the view surface whose `opens`
+  names a file's extension and the `OpenedFile` it receives (`FileOpen`);
+  `POST /opens/link` checks a `hearthscale://open` link (`LinkOpen`).
 - A tool with `visibility: ["app"]` serves the app's views and the host's
   calls for them (settings buttons, quick actions, mentions, a surface's
   `tool`); no agent sees it. A result's `meta` reaches the view only. A
