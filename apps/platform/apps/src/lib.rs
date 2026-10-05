@@ -10,21 +10,4 @@ mod package;
 mod routes;
 mod schemas;
 
-use contract::app::AppState;
-
 pub use routes::routes;
-
-/// What the catalogue tells the windows.
-#[derive(Debug, Clone, PartialEq)]
-pub enum AppsEvent {
-    /// An app's state or availability moved; `reason` says why it is not
-    /// usable.
-    AppChanged {
-        id: String,
-        state: AppState,
-        available: bool,
-        reason: Option<String>,
-    },
-    /// A grant was added.
-    GrantChanged,
-}

@@ -9,14 +9,11 @@ contract.workspace = true
 ports.workspace = true
 store.workspace = true
 authority.workspace = true
-serde.workspace = true
+api.workspace = true
 serde_json.workspace = true
 uuid.workspace = true
-sha2.workspace = true
-hmac.workspace = true
 tokio.workspace = true
 axum.workspace = true
-futures-util.workspace = true
 apps.workspace = true
 consent.workspace = true
 

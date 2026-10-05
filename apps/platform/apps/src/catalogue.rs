@@ -17,6 +17,7 @@ use contract::app::{
     Uses,
 };
 use contract::authority::{AuthorityAct, Grant, Right};
+use contract::events::PlatformEvent;
 use contract::principal::PrincipalRef;
 use indexmap::IndexMap;
 use ports::{Log, LogLevel};
@@ -26,7 +27,6 @@ use serde_with::skip_serializing_none;
 use store::clock::now_iso;
 use store::files::atomic_write;
 
-use crate::AppsEvent;
 use crate::js;
 use crate::manifest::{is_plugin, read_manifest};
 use crate::package::{
@@ -102,7 +102,7 @@ pub struct CatalogueOptions {
     pub log: Arc<dyn Log>,
     pub authority: Arc<AuthorityLog>,
     pub grants: Arc<GrantStore>,
-    pub emit: Box<dyn Fn(AppsEvent) + Send + Sync>,
+    pub emit: Box<dyn Fn(PlatformEvent) + Send + Sync>,
     /// What the environment an app's backend runs in enforces.
     pub enforces: Box<dyn Fn() -> Enforcement + Send + Sync>,
     /// Runs after an app is enabled: the workspace root it names is made.
@@ -468,14 +468,14 @@ impl Catalogue {
                 .authority
                 .append(by, AuthorityAct::GrantAdded { grant })
                 .map_err(|e| e.to_string())?;
-            (self.options.emit)(AppsEvent::GrantChanged);
+            (self.options.emit)(PlatformEvent::GrantChanged);
         }
         Ok(())
     }
 
     fn emit_changed(&self, inner: &Inner, id: &str) {
         if let Some(record) = self.record_in(inner, id) {
-            (self.options.emit)(AppsEvent::AppChanged {
+            (self.options.emit)(PlatformEvent::AppChanged {
                 id: id.to_string(),
                 state: record.state,
                 available: record.available,

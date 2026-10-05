@@ -4,11 +4,9 @@
 
 mod boot;
 mod discovery;
-mod events;
 mod format;
 mod log;
 mod paths;
-mod server;
 
 use std::collections::HashMap;
 use std::io::Write;

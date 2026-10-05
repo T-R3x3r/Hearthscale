@@ -11,19 +11,23 @@ use std::collections::HashSet;
 use std::fs;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
+use api::events::EventBus;
+use api::{Platform, router};
 use apps::catalogue::{Catalogue, CatalogueOptions};
 use authority::grants::GrantStore;
 use authority::levels::LevelStore;
 use authority::log::AuthorityLog;
 use authority::secrets::{check_keychain, platform_secrets};
 use authority::tokens::Attachments;
+use axum::Router;
 use consent::asks::Asks;
 use contract::PLATFORM_API;
 use contract::app::Enforcement;
 use contract::authority::{AuthorityAct, DetachReason, TokenKind};
+use contract::events::{FenceTry, NodeTry, PlatformEvent, SandboxReport, SandboxTries};
 use contract::principal::PrincipalRef;
 use contract::surface::DiscoveryFile;
 use ports::{Log, LogLevel};
@@ -31,16 +35,14 @@ use store::assets::AssetStore;
 use store::ids::random_hex;
 use store::lock::DataRootLock;
 use store::sessions::SessionStore;
-use tokio::sync::{broadcast, mpsc, watch};
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 use crate::discovery::{describe_holder, remove_discovery, write_discovery};
-use crate::events::{Frame, STREAM_QUEUE_MAX};
 use crate::format::ensure_format;
 use crate::log::LocalLog;
 use crate::paths::deny_read_roots;
-use crate::server::{Platform, router};
 
 /// How long the listener may take to drop its connections before the next
 /// step runs.
@@ -118,13 +120,11 @@ async fn boot(
     let instance_id = Uuid::new_v4().to_string();
     let secrets = platform_secrets(data_root);
     check_keychain(&secrets).map_err(BootError::Failed)?;
-    let (bus, _) = broadcast::channel::<Frame>(STREAM_QUEUE_MAX);
-    let emit = bus.clone();
+    let events = EventBus::new();
+    let announce = events.clone();
     let authority = Arc::new(AuthorityLog::open(
         &data_root.join("authority.jsonl"),
-        move |seq| {
-            let _ = emit.send(Frame::AuthorityAppended { seq });
-        },
+        move |seq| announce.emit(PlatformEvent::AuthorityAppended { seq }),
     ));
     let bootstrap = match secrets.get("bootstrap")? {
         Some(token) => token,
@@ -184,7 +184,7 @@ async fn boot(
         }
     }));
 
-    let emit = bus.clone();
+    let emit = events.clone();
     let workspace = data_root.join("workspace");
     let catalogue = Arc::new(Catalogue::new(CatalogueOptions {
         apps_dir: data_root.join("apps"),
@@ -194,20 +194,18 @@ async fn boot(
         log: log.clone(),
         authority: authority.clone(),
         grants: grants.clone(),
-        emit: Box::new(move |event| {
-            let _ = emit.send(Frame::from(event));
-        }),
-        enforces: Box::new(unfenced),
+        emit: Box::new(move |event| emit.emit(event)),
+        enforces: Box::new(process_enforces),
         on_enabled: Box::new(move |id| {
             fs::create_dir_all(workspace.join(id)).map_err(|e| e.to_string())
         }),
     }));
     catalogue.init().map_err(BootError::Failed)?;
-    let changed = bus.clone();
+    let changed = events.clone();
     let asks = Arc::new(Asks::new(authority.clone(), move || {
-        let _ = changed.send(Frame::AskChanged);
+        changed.emit(PlatformEvent::AskChanged)
     }));
-    let modules = axum::Router::new()
+    let modules = Router::new()
         .nest("/apps", apps::routes(catalogue, asks.clone()))
         .merge(consent::routes(asks, log.clone()));
 
@@ -223,10 +221,11 @@ async fn boot(
         attachments: attachments.clone(),
         grants,
         store,
-        bus,
+        events,
+        sandbox: unfenced(),
+        environments: Vec::new(),
         closing: closed.clone(),
         shutdown,
-        refused: Mutex::new(HashSet::new()),
     });
     let mut until = closed;
     let serving = tokio::spawn(async move {
@@ -255,15 +254,29 @@ async fn boot(
     Ok((port, attachments, asked))
 }
 
-/// What this daemon's environment enforces: no fence runs here, so an app
-/// that needs the network cannot run as its manifest needs.
-fn unfenced() -> Enforcement {
+/// What the process environment enforces with no fence: an app that needs
+/// the network cannot run as its manifest needs.
+fn process_enforces() -> Enforcement {
     Enforcement {
         files: true,
         network: false,
         listen: false,
         children: true,
         reason: Some("no fence is enforced on this machine".into()),
+    }
+}
+
+/// The fence report of a daemon that runs no fence: no try ran, and
+/// nothing is enforced.
+fn unfenced() -> SandboxReport {
+    SandboxReport {
+        enforced: false,
+        status: "The fence has not been probed.".into(),
+        tries: SandboxTries {
+            keychain: FenceTry::Untested,
+            port: FenceTry::Untested,
+            node: NodeTry::Untested,
+        },
     }
 }
 

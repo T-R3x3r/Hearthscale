@@ -13,6 +13,7 @@ use serde_json::Value;
 use crate::app::{AppRecord, Manifest};
 use crate::asset::Asset;
 use crate::authority::AuthorityEntry;
+use crate::events::{AttachedHello, PlatformEvent};
 use crate::session::{Entry, SessionCell, SessionProcess, SessionStatus};
 use crate::surface::{DiscoveryFile, ErrorBody, Hello, SurfaceAttachment};
 
@@ -200,6 +201,8 @@ pub fn documents() -> Vec<(&'static str, Schema)> {
         ("entry", written::<Entry>()),
         ("authority-entry", written::<AuthorityEntry>()),
         ("hello", written::<Hello>()),
+        ("attached-hello", written::<AttachedHello>()),
+        ("platform-event", written::<PlatformEvent>()),
         ("surface-attachment", written::<SurfaceAttachment>()),
         ("discovery-file", written::<DiscoveryFile>()),
         ("error-body", written::<ErrorBody>()),

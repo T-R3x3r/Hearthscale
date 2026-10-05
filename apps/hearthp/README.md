@@ -43,7 +43,8 @@ src/
   apps/        the app catalogue (the scan of <data>/apps, the dev-links,
                states, reviews, updates, quarantine), the host supervisor,
                the core's side of the app channel, the apps' sign-ins to
-               their own services, the app tools the loop runs
+               their own services, the app tools the loop runs, and the
+               settings the person set, kept in <data>/app-settings.json
   env/         the environment provider interface, the process provider that
                forks the app host, the per-app network relay, the OAuth steps
                connectors and apps share, sandboxed runs, the fence over the
@@ -87,7 +88,12 @@ src/
                and the workspace: the report each window sends with
                `PUT /workspace`, kept per attachment and framed as
                `workspace.changed`, whose words a turn reads as a fenced
-               block and whose window `workspace_open` reaches
+               block and whose window `workspace_open` reaches; an app's
+               settings, the calls the shell makes of an app's own tools
+               (quick actions, settings buttons, the `@` search of
+               `/mentions`), and `/opens`: a file opened in the view
+               surface that opens its extension, and a `hearthscale://open`
+               link checked
   commands/    the CLI commands
 ```
 
@@ -96,7 +102,8 @@ bundle, under Node's permission model and inside the fence where the
 machine runs Node in it. It gives a backend's `ctx` a gated namespace
 (`store`, `events`, `models`, `jobs`, `roots` and the rest) only when the
 manifest's `uses` names it, and `apps/channel.ts` refuses a call to a
-namespace `uses` does not name.
+namespace `uses` does not name. `ctx.settings` is on every backend and
+refuses for an app that declares no settings.
 `host/connector-host.cjs` is the same host for a
 stdio connector: it runs the connector's entry on the standard streams and
 relays them over the app channel. `host/iroh-endpoint.cjs` is the iroh

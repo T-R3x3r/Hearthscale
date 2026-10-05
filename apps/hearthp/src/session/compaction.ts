@@ -128,12 +128,17 @@ type ToolResult = Extract<Entry, { type: 'tool.result' }>;
 type Prepared = Extract<Entry, { type: 'call.prepared' }>;
 type UserMessage = Extract<Entry, { type: 'user.message' }>;
 
-/** A file or a skill the person named, as the estimator counts it and the
- *  summariser reads it. */
-function namedText(part: Extract<UserPart, { kind: 'file' | 'skill' }>): string {
-  return part.kind === 'file'
-    ? `(the file ${part.path} in the root ${part.root})`
-    : `(the skill ${part.name})`;
+/** A file, a skill or an app's item the person named, as the estimator
+ *  counts it and the summariser reads it. */
+function namedText(part: Extract<UserPart, { kind: 'file' | 'skill' | 'mention' }>): string {
+  switch (part.kind) {
+    case 'file':
+      return `(the file ${part.path} in the root ${part.root})`;
+    case 'skill':
+      return `(the skill ${part.name})`;
+    case 'mention':
+      return `(the item ${part.item.name} of the app ${part.app}, ${part.item.uri})`;
+  }
 }
 
 /** The text of one tree entry as the model reads it, for the estimator. */
@@ -144,7 +149,7 @@ function entryText(entry: Entry, described: Map<string, string>): string {
         .map((p) =>
           p.kind === 'text'
             ? p.text
-            : p.kind === 'file' || p.kind === 'skill'
+            : p.kind === 'file' || p.kind === 'skill' || p.kind === 'mention'
               ? namedText(p)
               : (described.get(p.asset) ?? p.name),
         )
@@ -572,7 +577,7 @@ export class Compaction {
           .map((p) =>
             p.kind === 'text'
               ? p.text
-              : p.kind === 'file' || p.kind === 'skill'
+              : p.kind === 'file' || p.kind === 'skill' || p.kind === 'mention'
                 ? namedText(p)
                 : `(attachment ${p.name}, asset ${p.asset})`,
           )

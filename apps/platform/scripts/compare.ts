@@ -8,6 +8,8 @@ import type * as H from '../../../packages/contract/src/index.ts';
 import type * as GE from '../target/contract/entry.ts';
 import type * as GA from '../target/contract/authority-entry.ts';
 import type * as GH from '../target/contract/hello.ts';
+import type * as GAH from '../target/contract/attached-hello.ts';
+import type * as GPE from '../target/contract/platform-event.ts';
 import type * as GS from '../target/contract/surface-attachment.ts';
 import type * as GD from '../target/contract/discovery-file.ts';
 import type * as GB from '../target/contract/error-body.ts';
@@ -83,6 +85,19 @@ export type A_AuthorityEntry = Both<H.AuthorityEntry, GA.AuthorityEntry>;
 export type D_PermissionLevel = Eq<H.PermissionLevel, GA.PermissionLevel>;
 
 export type D_Hello = DiffKeys<H.Hello, GH.Hello>;
+export type D_AttachedHello = DiffKeys<H.AttachedHello, GAH.AttachedHello>;
+export type D_SandboxReport = DiffKeys<H.SandboxReport, GAH.SandboxReport>;
+export type D_Enforcement = DiffKeys<H.Enforcement, GAH.Enforcement>;
+export type D_PlatformEvent_types = Eq<H.PlatformEvent['type'], GPE.PlatformEvent['type']>;
+export type D_PlatformEvent_variants = VariantDiff<
+  Exclude<H.PlatformEvent, { type: 'entry' }>,
+  Exclude<GPE.PlatformEvent, { type: 'entry' }>
+>;
+export type A_PlatformEvent_entry = Both<
+  Variant<H.PlatformEvent, 'entry'>,
+  Variant<GPE.PlatformEvent, 'entry'>
+>;
+export type A_PlatformEvent = Both<H.PlatformEvent, GPE.PlatformEvent>;
 export type D_SurfaceAttachment = DiffKeys<H.SurfaceAttachment, GS.SurfaceAttachment>;
 export type D_DiscoveryFile = DiffKeys<H.DiscoveryFile, GD.DiscoveryFile>;
 export type D_ErrorBody = DiffKeys<H.ErrorBody, GB.ErrorBody>;

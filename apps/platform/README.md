@@ -17,16 +17,17 @@ store/       the JSONL session store and its SQLite index, the global
 authority/   the authority log, attachments and their tokens, grants,
              levels, principals and refusals, path containment, the OS
              keychain
+api/         the HTTP layer: the Host check, CORS, authentication, the
+             one error shape, /hello, the attachments, the authority log,
+             the grants, /shutdown, the event bus and GET /events
 consent/     the cards that ask the person outside a conversation, and
              the routes that list and answer them
 apps/        the manifest read and checked against the generated schema
              and the checks that are code, the consent facts, the
              catalogue of installed folders and dev-links, and the routes
              under /apps that read it and link a folder
-hearthp/     the binary: `serve` boots the data root and answers /hello,
-             the attachments, the authority log, the grants, the event
-             stream, the apps, the asks and /shutdown; `--dev` admits
-             dev-links
+hearthp/     the binary: `serve` boots the data root, builds the crates
+             and serves the api's router; `--dev` admits dev-links
 scripts/     the contract pipeline's Node half (its own npm package)
 ```
 
@@ -48,6 +49,17 @@ The integration suite starts this binary in place of the bundle when
 cd integration-tests
 HEARTHSCALE_HEARTHP=../apps/platform/target/release/hearthp.exe node --experimental-transform-types --no-warnings --test tests/platform/00-smoke.test.ts
 ```
+
+## A module's routes and events
+
+A module crate exposes an axum `Router` with its own state and no
+fallback; `hearthp`'s boot adds it to the `modules` router it passes to
+`api::router`, one line per module (`.nest("/models", models::routes(..))`).
+The api puts every module route behind the authentication, so a handler
+reads `Extension<authority::principals::Caller>`, and an unknown path or
+method answers `unauthorized` or `not-found` as the TypeScript daemon
+does. A crate raises events through a callback it takes at start; boot
+wires it to `EventBus::emit`, the one funnel every stream reads.
 
 ## Traps
 
@@ -72,5 +84,3 @@ HEARTHSCALE_HEARTHP=../apps/platform/target/release/hearthp.exe node --experimen
   too, not only against the types `npm run contract` compares.
 - The consent facts are compared byte for byte by the installer: they sort
   by UTF-16 code units, as JavaScript's default sort does.
-- A route of a crate has no fallback of its own: the daemon's not-found
-  answers for every path and method the crates do not hold.
