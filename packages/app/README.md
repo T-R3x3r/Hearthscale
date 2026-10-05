@@ -1,8 +1,9 @@
 # @hearthscale/app
 
 The types an app imports: what `backend.js` exports (`Backend`), what its
-tool bodies and `invoke` handlers receive (`AppContext`, `ToolRun`), and
-what `ui.js`'s default export is called with (`RealmClient`). The package
+tool bodies and `invoke` handlers receive (`AppContext`, `ToolRun`), what
+`ui.js`'s default export is called with (`RealmClient`), and the slots a
+view reserves for the shell's chat, composer and cards (`HostSlot`). The package
 carries no runtime: the app host serves `require('@hearthscale/app')` from
 itself, so a bundle with the package marked external ships nothing of the
 platform.

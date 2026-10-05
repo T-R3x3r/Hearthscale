@@ -276,12 +276,76 @@ export type ResourceWriteResult =
   /** Nothing was written: the bytes exceed `maxBytes`. */
   | { outcome: 'too-large'; maxBytes: number };
 
+// ---------- Host slots ----------
+
+/** What the shell draws in a rectangle a view reserves: `chat`, the
+ *  transcript and the composer; `composer`, the composer alone; `cards`,
+ *  the requests of the view's app alone, for a view that has no composer. */
+export const HOST_SLOT_KINDS = ['chat', 'composer', 'cards'] as const;
+
+export type HostSlotKind = (typeof HOST_SLOT_KINDS)[number];
+
+/** The distances, in the view's CSS pixels, from each edge of the view to
+ *  the same edge of a slot. The shell anchors the slot by them in its own
+ *  layout, so a slot follows a change of its tile's size in the same frame. */
+export interface SlotInsets {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** One rectangle a view reserves for the shell's trusted parts. */
+export interface HostSlot {
+  /** The view's own name for the slot, unique among its slots. */
+  id: string;
+  kind: HostSlotKind;
+  /** On a `chat` or `composer` slot: the conversation of the view's app
+   *  it shows. Null or absent, it shows a new conversation, which the
+   *  first message creates in `project` when one is named, and
+   *  `hearthscale/ui/slot-session` tells the view its id. */
+  session?: string | null;
+  project?: string;
+  insets: SlotInsets;
+}
+
+/** The least size the shell draws a slot at, in CSS pixels: a `chat`
+ *  slot this wide and high, a `composer` or `cards` slot this wide. */
+export const SLOT_MIN_WIDTH = 280;
+export const SLOT_MIN_HEIGHT = 200;
+
+/** The notifications the host sends every view that reserved a slot. */
+export type HostSlotNotification =
+  /** The height the composer or the cards in the slot take now. They lie
+   *  on the slot's bottom edge and grow upward, past the slot's top edge
+   *  when they need to; the view may make room for them. */
+  | { method: 'hearthscale/ui/slot-size'; params: { id: string; height: number } }
+  /** The chat or the composer in the slot shows another conversation of
+   *  the app: the one its first message created, a fork, or a helper. The
+   *  shell shows it at once; the view's next report of the slot names it. */
+  | { method: 'hearthscale/ui/slot-session'; params: { id: string; session: string } };
+
 // ---------- Methods every view may call ----------
 
 type Empty = Record<never, never>;
 
 /** The host methods beyond MCP Apps that every view may call. */
 export interface ViewHostMethods {
+  /** Reserves rectangles of a view that fills a tab, each for a part the
+   *  shell draws and answers there: the chat, the composer or the cards.
+   *  The list replaces the last one; an empty list gives every rectangle
+   *  back, and a new document of the view starts with none. A slot is cut
+   *  to the view. A slot below `SLOT_MIN_WIDTH` or `SLOT_MIN_HEIGHT`, or
+   *  one that names a conversation of another app, is not drawn. The view
+   *  never receives what the person types there. Requests of the app dock
+   *  on the composer of its slot or in its `cards` slot, and a press on a
+   *  card counts only once the slot has kept its place for a moment. A
+   *  view in a transcript reserves none. */
+  'hearthscale/ui/slots': { params: { slots: HostSlot[] }; result: Empty };
+  /** Gives the keyboard focus to the composer of a `chat` or `composer`
+   *  slot, right after the person's own click or key press in the view. */
+  'hearthscale/ui/focus-slot': { params: { id: string }; result: Empty };
+
   /** Shows a view surface of the same app in a modal over the asking
    *  view's tile, which it dims; the modal's view takes `input` as its
    *  tool input. One modal per tile. */
