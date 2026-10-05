@@ -703,12 +703,18 @@ export function ViewFrame({
       const meta = extra._meta as Record<string, unknown> | undefined;
       const options = (meta?.['openai/message'] ?? {}) as { target?: unknown; send?: unknown };
       const newOne = options.target === 'new';
-      const answer = await latest.current.source.message(instance, {
+      const message: ViewMessage = {
         content: params.content as object[],
         ...(newOne && { target: 'new' as const }),
         ...(options.send === false && { send: false }),
         activation: clicked(meta),
-      });
+      };
+      if (surface) {
+        if (!latest.current.slots) throw new Error('this view sends no message');
+        await latest.current.slots.message(instance, message);
+        return { isError: false };
+      }
+      const answer = await latest.current.source.message(instance, message);
       if ('draft' in answer) {
         if (answer.draft) latest.current.source.draft(answer.draft);
       } else if (newOne) latest.current.source.show(answer.session);

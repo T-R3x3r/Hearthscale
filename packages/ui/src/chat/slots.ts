@@ -11,10 +11,12 @@ import {
   type HostSlotKind,
   type HostSlotNotification,
 } from '@hearthscale/contract';
+import type { ViewMessage } from '../view/ViewFrame.js';
 
-/** The host of the slots of one view: it hears the view's slots and the
- *  slot it hands the keyboard focus to, and tells the view what changes
- *  in them. */
+/** The host of the slots of one view that fills a tab: it hears the
+ *  view's slots and the slot it hands the keyboard focus to, tells the
+ *  view what changes in them, and takes the view's messages to the chat
+ *  of its slots. */
 export interface SlotHost {
   /** The view's slots, the whole list on each report; none when a new
    *  document of the view starts or the view goes. */
@@ -23,6 +25,9 @@ export interface SlotHost {
   focus(id: string): void;
   /** Hears what the host tells the view; answers how to stop. */
   listen(send: (note: HostSlotNotification) => void): () => void;
+  /** Sends the view's `ui/message` to the conversation of its first
+   *  `chat` or `composer` slot, or drafts its words there. */
+  message(instance: string, message: ViewMessage): Promise<void>;
 }
 
 const finite = (value: unknown): value is number =>

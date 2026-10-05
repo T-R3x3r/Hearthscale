@@ -741,9 +741,11 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
    *  text and its untitled pictures are attached to it; every other block
    *  is a chip of the view. Sent, the message carries the window's chips
    *  as well and goes, as the view's words, to the conversation that
-   *  shows the view, or with `target: 'new'` to a new conversation of the
-   *  same app and agent; it is sent only on a click inside the view. Not
-   *  sent, its text comes back as the composer's draft. */
+   *  shows the view, or for a view that fills a tab to the conversation
+   *  of its app that `session` names, or with `target: 'new'` to a new
+   *  conversation of the same app and agent; it is sent only on a click
+   *  inside the view. Not sent, its text comes back as the composer's
+   *  draft. */
   app.post('/views/messages', scoped('surface'), async (c) => {
     const raw = await c.req.text();
     if (raw.length > CONTEXT_CHARS) {
@@ -755,13 +757,14 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
       target?: unknown;
       send?: unknown;
       activation?: unknown;
+      session?: unknown;
     };
     try {
       body = JSON.parse(raw) as typeof body;
     } catch {
       throw new Refusal(
         'invalid',
-        'the body is { instance, content, target?, send?, activation? }',
+        'the body is { instance, content, target?, send?, activation?, session? }',
       );
     }
     const view = instanceOf(c, body.instance);
@@ -786,14 +789,24 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     if (body.activation !== true) {
       throw new Refusal('refused', `${view.app} sends a message only on a click inside the view`);
     }
-    if (!view.session) {
+    if (body.session !== undefined && (view.session || typeof body.session !== 'string')) {
+      throw new Refusal(
+        'invalid',
+        'session names a conversation, for a view that fills a tab and belongs to none',
+      );
+    }
+    const home = view.session ?? (body.session as string | undefined);
+    if (!home) {
       throw new Refusal(
         'refused',
         `${view.app} belongs to no conversation; it can leave its words in the composer`,
       );
     }
-    const shown = store.summary(view.session);
+    const shown = store.summary(home);
     if (!shown) throw new Refusal('not-found', 'the conversation this view belongs to is gone');
+    if (!view.session && shown.app !== view.app) {
+      throw new Refusal('refused', `${home} is no conversation of ${view.app}`);
+    }
     const agent = apps.agentOf(shown.app, shown.agent);
     if (typeof agent === 'string') throw new Refusal('refused', agent);
     const caller = c.get('caller');
@@ -807,7 +820,7 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
             by,
             origin: 'view',
           })
-        : view.session;
+        : home;
     if (chips.length > 0) options.contexts.add(view, chips, true);
     const parts: UserPart[] = [
       ...(words ? [{ kind: 'text' as const, text: words }] : []),

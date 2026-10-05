@@ -217,8 +217,12 @@ export interface ContextChip {
 /** `_meta['openai/message']` on a `ui/message` request. */
 export interface MessageOptions {
   /** `active`, also when absent: the conversation whose transcript shows
-   *  the view, else the chat in the window's focused tile; `new`: a new
-   *  conversation of that chat's app. */
+   *  the view; for a view that fills a tab, the conversation of its app
+   *  that its first `chat` or `composer` slot shows, made there by the
+   *  message when the slot shows a new one. `new`: a new conversation of
+   *  that app, which the slot then shows. A view that fills a tab and
+   *  shows no such slot sends no message, and drafts its words in the
+   *  composer of the conversation on screen. */
   target?: 'active' | 'new';
   /** True, also when absent, sends the message; false leaves it in the
    *  composer for the person to send. */

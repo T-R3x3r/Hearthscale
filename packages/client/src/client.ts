@@ -467,6 +467,9 @@ export interface Client {
         send?: boolean;
         /** Whether a click inside the view started it. */
         activation: boolean;
+        /** For a view that fills a tab: the conversation of its app the
+         *  message goes to, which the window shows in the view's slot. */
+        session?: string;
       },
     ): Promise<{ session: string } | { draft: string }>;
   };

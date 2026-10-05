@@ -81,9 +81,7 @@ there is one, comes before the rest.
   that has a rail surface.
 - **The MCP Apps host for views.** Sampling, modals, `selectFiles` and
   `uploadFile`, under the `openai/*` and `hearthscale/*` names of
-  `packages/contract/src/view.ts`; and `ui/message` from a view surface in
-  a tab, which belongs to no conversation and only drafts text in the
-  composer.
+  `packages/contract/src/view.ts`.
 - **Network for views.** A view reaches the hosts its app declares, through
   a CSP header and a request filter on the view's partition, each host a
   consent fact on the enable card, with one offline switch over all of
