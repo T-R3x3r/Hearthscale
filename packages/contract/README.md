@@ -70,7 +70,8 @@ the difference.
   `FileInput` and reads, watches and writes the file through
   `resources/read`, `resources/subscribe` and `openai/resources/write`
   with an ETag; it never sees the path, which only the app's MCP server
-  gets, as `_meta['openai/resource'].path`.
+  gets, as `_meta['openai/resource'].path`. A change of the file reaches
+  the window that hosts a subscribed view as `view.resource.updated`.
 - `settings` is a JSON Schema object with a `default` per setting, and
   optional groups. The platform stores the values (`GET` and
   `PATCH /apps/:id/settings`, event `settings.changed`) and gives them to

@@ -66,7 +66,8 @@ src/
   connectors/  the MCP servers: one connection each (tools with their
                annotations and visibility, `ui://` views, resources, form
                elicitation), an app's own `mcp` servers held while it is
-               enabled, and the connectors: an http server by address, or a
+               enabled, the files a person opened in an app, which its
+               views read, write and watch, and the connectors: an http server by address, or a
                JavaScript entry in <data>/connectors/<id>/ run by the
                connector host in its own environment; the pinned tools, the
                attachments per app, the bulk card over new tools, and the

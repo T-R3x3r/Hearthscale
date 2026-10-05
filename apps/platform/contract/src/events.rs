@@ -263,6 +263,14 @@ pub enum PlatformEvent {
     /// An agent's `workspace_open`, for the one attachment `to` names.
     #[serde(rename = "workspace.open")]
     WorkspaceOpen { to: String, open: WorkspaceOpen },
+    /// The bytes of an opened file a view subscribed to changed, for the
+    /// one attachment `to` names: the window that hosts the view.
+    #[serde(rename = "view.resource.updated")]
+    ViewResourceUpdated {
+        to: String,
+        instance: String,
+        uri: String,
+    },
     /// An app's settings changed; `values` holds every setting.
     #[serde(rename = "settings.changed")]
     SettingsChanged {

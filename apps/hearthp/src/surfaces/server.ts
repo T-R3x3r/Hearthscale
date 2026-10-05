@@ -304,7 +304,11 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     const token = bearerOf(c)!;
     const live = () => attachments.resolve(token) !== null;
     const visible = (event: PlatformEvent): boolean => {
-      if (event.type === 'surface.command' || event.type === 'workspace.open') {
+      if (
+        event.type === 'surface.command' ||
+        event.type === 'workspace.open' ||
+        event.type === 'view.resource.updated'
+      ) {
         return realmApp === null && event.to === attachment.id;
       }
       if (realmApp === null) return true;

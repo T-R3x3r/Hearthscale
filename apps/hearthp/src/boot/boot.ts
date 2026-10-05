@@ -44,6 +44,7 @@ import { ProjectStore } from '../projects/projects.ts';
 import { Readers } from '../readers/readers.ts';
 import { AppServers } from '../connectors/apps.ts';
 import { ConnectorSupervisor } from '../connectors/connectors.ts';
+import { OpenedFiles } from '../connectors/files.ts';
 import { McpSources } from '../connectors/sources.ts';
 import { Capabilities } from '../capabilities/index.ts';
 import { Surface } from '../surface/surface.ts';
@@ -327,6 +328,12 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     });
     await settings.load();
     const opens = new Opens({ apps, levels, denyRead });
+    const openedFiles = new OpenedFiles({
+      fileOf: (uri) => opens.fileOf(uri),
+      attachments,
+      emit: (event) => bus.emit(event),
+    });
+    started.push({ name: 'the watches of opened files', stop: () => openedFiles.closeAll() });
     const readers = new Readers({
       catalogue: apps,
       grants,
@@ -596,7 +603,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       personSkillsDir: join(dataRoot, 'skills'),
       skillSwitches,
       connectors,
-      mcp: new McpSources({ catalogue: apps, appServers, connectors }),
+      mcp: new McpSources({ catalogue: apps, appServers, connectors, files: openedFiles }),
       capabilities,
       dispatcher,
       programs,

@@ -20,7 +20,7 @@ import { samePath } from '../tools/paths.ts';
 import { NOT_A_FILE, deniedFor, reading, refuseDenied } from './panel-path.ts';
 
 /** The scheme of an opened file's address. */
-const FILE_SCHEME = 'hearthscale-file://';
+export const FILE_SCHEME = 'hearthscale-file://';
 
 interface OpensOptions {
   apps: AppCatalogue;

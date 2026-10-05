@@ -93,6 +93,10 @@ export interface Invocation {
    *  covers this call, which then runs at every level. A call made inside
    *  it does not inherit it. */
   given?: string;
+  /** The path of the opened file the calling view shows, which a call of
+   *  its app's MCP server carries as `_meta['openai/resource'].path`. A
+   *  call made inside it does not inherit it. */
+  openedPath?: string;
 }
 
 /** What a running turn lends the calls made in it. */
@@ -231,6 +235,7 @@ function mcpTool(
         signal: run.signal,
         keep: run.spill,
         ...(run.onUpdate && { onProgress: run.onUpdate }),
+        ...(run.openedPath && { meta: { 'openai/resource': { path: run.openedPath } } }),
         elicit: run.elicit,
       });
       if (result.isError) throw new ToolFailure(result.content);
@@ -926,6 +931,7 @@ export class Dispatcher {
       app: invocation.app,
       level: () => ladder.levelFor(invocation.app),
       cwd: at.cwd,
+      ...(invocation.openedPath && { openedPath: invocation.openedPath }),
       ...(session && {
         onUpdate: (output: string) =>
           bus.emit({ type: 'run.output', session: session.id, callId: invocation.id, output }),

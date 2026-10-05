@@ -53,6 +53,8 @@ export interface ToolRun {
   level(): PermissionLevel;
   /** The folder a shell command starts in. */
   cwd: string;
+  /** The path of the opened file the calling view shows. */
+  openedPath?: string;
   /** Asks the person a question on a card and waits for the answer: the
    *  chosen choice, their own words, or why nobody answered. */
   question(input: { question: string; choices: string[] }): Promise<QuestionAnswer>;
