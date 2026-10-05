@@ -26,7 +26,7 @@ import { PanelMark } from '../AppMark.tsx';
 import { useShell } from '../context.ts';
 
 export function Launcher({ tab }: { tab: string }) {
-  const { platform, workspace, sessions, panels, keys, modes } = useShell();
+  const { platform, workspace, sessions, panels, keys, pages } = useShell();
   const [address, setAddress] = useState('');
   const [more, setMore] = useState(false);
   const app = sessions.selAppId;
@@ -37,7 +37,7 @@ export function Launcher({ tab }: { tab: string }) {
         <UiIcon name="app" size={30} />
         <span className="hs-empty-view-title">No apps yet</span>
         <span>Install your first app from the Marketplace.</span>
-        <Button size="sm" icon={<MarketGlyph size={14} />} onClick={() => modes.openMarket()}>
+        <Button size="sm" icon={<MarketGlyph size={14} />} onClick={() => pages.openMarket()}>
           Marketplace
         </Button>
       </div>

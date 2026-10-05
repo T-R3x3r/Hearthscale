@@ -1,11 +1,10 @@
 /**
- * The window's commands: the key chips that name what a binding runs, the
- * sidebar's toggle, and what runs on a bound key, pressed in the window or
- * in a guest page, or on a `hearthscale://` link from elsewhere on the
- * machine.
+ * The window's commands: the key chips that name what a binding runs, and
+ * what runs on a bound key, pressed in the window or in a guest page, or
+ * on a `hearthscale://` link from elsewhere on the machine.
  */
 import { useEffect, useRef } from 'react';
-import { SidebarToggle, textDraft } from '@hearthscale/ui';
+import { textDraft } from '@hearthscale/ui';
 import type { FrameState } from './frame.ts';
 import {
   bindingOf,
@@ -15,13 +14,13 @@ import {
   useKeybindingOverrides,
 } from './keybindings.ts';
 import type { MemoryState } from './memory.ts';
-import type { ModesState } from './modes.ts';
+import type { PagesState } from './pages.ts';
 import type { PanelsState } from './panels.tsx';
 import { readShellRecord } from './records.ts';
 import type { SessionsState } from './sessions.tsx';
 import type { WorkspaceHook } from './workspace/useWorkspace.ts';
 
-export function useKeyChips({ collapsed, setCollapsed }: FrameState) {
+export function useKeyChips() {
   // Tooltips and menus name the combination as bound, so a rebinding
   // shows at once.
   const keyOverrides = useKeybindingOverrides();
@@ -29,35 +28,28 @@ export function useKeyChips({ collapsed, setCollapsed }: FrameState) {
     const combo = bindingOf(command, keyOverrides);
     return combo ? displayCombo(combo) : undefined;
   };
-  const sidebarToggle = (
-    <SidebarToggle
-      collapsed={collapsed}
-      onToggle={() => setCollapsed((c) => !c)}
-      chip={keyChip('sidebar.toggle')}
-    />
-  );
-  return { keyOverrides, keyChip, sidebarToggle };
+  return { keyOverrides, keyChip };
 }
 
 export type KeyChips = ReturnType<typeof useKeyChips>;
 
 export function useCommands({
   frame,
-  modes,
+  pages,
   sessions,
   memory,
   panels,
   workspace,
 }: {
   frame: FrameState;
-  modes: ModesState;
+  pages: PagesState;
   sessions: SessionsState;
   memory: MemoryState;
   panels: PanelsState;
   workspace: WorkspaceHook;
 }) {
   const { setCollapsed } = frame;
-  const { inMode, openSettings, openMarket } = modes;
+  const { openSettings, openMarket } = pages;
   const { selAppId, shellApps, newSession } = sessions;
   const { setMemory, keepComposer } = memory;
   const { corePanels, openTab } = panels;
@@ -77,11 +69,11 @@ export function useCommands({
   }, []);
 
   /** Runs a bound command; answers whether it applied. A core panel's
-   *  command applies while no mode covers the window, to an app that
-   *  declares that panel; the tiles' commands are the workspace's. */
+   *  command applies to an app that declares that panel; the tiles'
+   *  commands are the workspace's. */
   const runCommand = (command: string): boolean => {
     const core = (kind: 'browser' | 'files' | 'terminal', title: string) => {
-      if (!inMode || !corePanels.includes(kind)) return false;
+      if (!corePanels.includes(kind)) return false;
       openTab({ kind, title });
       return true;
     };
@@ -99,15 +91,14 @@ export function useCommands({
       case 'terminal.open':
         return core('terminal', 'Terminal');
     }
-    return inMode && workspace.runCommand(command);
+    return workspace.runCommand(command);
   };
   commandRef.current = runCommand;
 
   // A prompt handed in from outside the conversation, a
   // `hearthscale://prompt?text=…` link from elsewhere on the machine or
   // the documentation's Ask, starts a session in the named app, else the
-  // open one, else the first, with the text as its draft, over any mode
-  // that was on screen.
+  // open one, else the first, with the text as its draft.
   const openPrompt = useRef<(text: string, app?: string) => void>(() => {});
   openPrompt.current = (text, named) => {
     const app = named ?? selAppId ?? shellApps[0]?.id;

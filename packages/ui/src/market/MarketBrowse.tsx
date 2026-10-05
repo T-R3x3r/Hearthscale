@@ -150,8 +150,7 @@ export function MarketControls({
     else onOpen(entry.id);
   };
   // While the search offer is open, the first Escape closes the offer;
-  // the next clears the field and goes no further: in the client it would
-  // otherwise close the store.
+  // the next clears the field and goes no further.
   const onKey = (e: ReactKeyboardEvent) => {
     if (e.key === 'Escape') {
       e.stopPropagation();

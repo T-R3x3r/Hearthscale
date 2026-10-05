@@ -59,12 +59,19 @@ export function shapeOf(css: string | null): Shape {
 }
 
 export function ShellPreview({ p, shape, clip }: { p: Palette; shape: Shape; clip?: string }) {
-  // The window's own layout: an empty grab bar, the sidebar's rows with no
-  // fill of their own, the main surface inset beside them, and the panel
-  // column at the right edge.
-  const BAR = 9;
-  const SIDE = '25%';
-  const RIGHT = '21%';
+  // The window's own layout: the rail of app plates at the left edge, and
+  // two tiles beside it, each a lane holding its breadcrumb above a panel:
+  // a chat with its composer, and a page.
+  const LANE = 10;
+  const RAIL = '11%';
+  const EDGE = 5;
+  const GAP = 3;
+  /** The left tile's share of the workspace. */
+  const SHARE = 0.58;
+  const workspace = `(100% - ${RAIL} - ${EDGE + GAP}px)`;
+  const leftWidth = `calc(${workspace} * ${SHARE})`;
+  /** Where the right tile begins. */
+  const right = `${RAIL} + ${workspace} * ${SHARE} + ${GAP}px`;
   const bar = (
     left: number | string,
     top: number,
@@ -86,47 +93,68 @@ export function ShellPreview({ p, shape, clip }: { p: Palette; shape: Shape; cli
       }}
     />
   );
-  const pill = (top: number, width: number, hollow: boolean) => (
+  const plate = (top: number, active: boolean) => (
     <div
       style={{
         position: 'absolute',
-        left: 7,
+        left: `calc(${RAIL} / 2 - 4px)`,
         top,
-        width,
-        height: 6,
-        borderRadius: 3,
-        background: hollow ? 'transparent' : p.mut,
-        opacity: hollow ? 0.9 : 0.35,
-        boxShadow: hollow ? `inset 0 0 0 1px ${p.winb}` : undefined,
+        width: 8,
+        height: 8,
+        borderRadius: 2.5,
+        background: active ? p.mut : 'transparent',
+        opacity: active ? 0.35 : 0.9,
+        boxShadow: active ? undefined : `inset 0 0 0 1px ${p.winb}`,
       }}
     />
   );
-  return (
-    <div style={{ position: 'absolute', inset: 0, background: p.bg, clipPath: clip }}>
-      <div style={{ position: 'absolute', left: 0, top: BAR, bottom: 0, width: SIDE }}>
-        {pill(4, 26, false)}
-        {pill(14, 30, true)}
-        {pill(24, 22, false)}
-        {pill(34, 28, false)}
-        {pill(44, 18, true)}
-        {pill(54, 24, false)}
-      </div>
-
+  const crumb = (left: string, width: number) => (
+    <div style={{ position: 'absolute', left, top: 0, height: LANE, width: width + 7 }}>
       <div
         style={{
           position: 'absolute',
-          left: `calc(${SIDE} + 3px)`,
-          right: `calc(${RIGHT} + 8px)`,
-          top: BAR,
-          bottom: 5,
-          borderRadius: shape.radius,
-          background: p.win,
-          border: `var(--bw) solid ${p.winb}`,
-          boxShadow: shape.shadow,
-          boxSizing: 'border-box',
-          overflow: 'hidden',
+          left: 2,
+          top: 4,
+          width: 3,
+          height: 3,
+          borderRadius: 1.5,
+          background: p.text,
+          opacity: 0.7,
         }}
-      >
+      />
+      {bar(7, 4, width, p.mut, 0.5)}
+    </div>
+  );
+  const tile = {
+    position: 'absolute',
+    top: LANE,
+    bottom: EDGE,
+    borderRadius: shape.radius,
+    background: p.win,
+    border: `var(--bw) solid ${p.winb}`,
+    boxShadow: shape.shadow,
+    boxSizing: 'border-box',
+    overflow: 'hidden',
+  } as const;
+  return (
+    <div style={{ position: 'absolute', inset: 0, background: p.bg, clipPath: clip }}>
+      <div
+        style={{
+          position: 'absolute',
+          left: `calc(${RAIL} / 2 - 3px)`,
+          top: 2,
+          width: 6,
+          height: 6,
+          borderRadius: 1.5,
+          background: p.accent,
+        }}
+      />
+      {plate(LANE + 4, true)}
+      {plate(LANE + 16, false)}
+      {plate(LANE + 28, false)}
+
+      {crumb(`calc(${RAIL} + 2px)`, 22)}
+      <div style={{ ...tile, left: RAIL, width: leftWidth }}>
         {bar(8, 8, 28, p.text, 0.85, 4)}
         {bar(8, 16, '58%', p.mut, 0.5)}
         {bar(8, 22, '44%', p.mut, 0.5)}
@@ -168,19 +196,8 @@ export function ShellPreview({ p, shape, clip }: { p: Palette; shape: Shape; cli
         </div>
       </div>
 
-      <div
-        style={{
-          position: 'absolute',
-          right: 5,
-          top: BAR,
-          bottom: 5,
-          width: RIGHT,
-          borderRadius: shape.radius,
-          background: p.win,
-          border: `var(--bw) solid ${p.winb}`,
-          boxSizing: 'border-box',
-        }}
-      >
+      {crumb(`calc(${right} + 2px)`, 16)}
+      <div style={{ ...tile, left: `calc(${right})`, right: EDGE }}>
         <div
           style={{
             position: 'absolute',
@@ -195,6 +212,7 @@ export function ShellPreview({ p, shape, clip }: { p: Palette; shape: Shape; cli
         />
         {bar(5, 24, '70%', p.mut, 0.4)}
         {bar(5, 30, '55%', p.mut, 0.4)}
+        {bar(5, 36, '62%', p.mut, 0.4)}
       </div>
 
       <div
