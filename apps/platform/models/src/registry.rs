@@ -1,0 +1,1782 @@
+//! The provider registry: every source of model cards this daemon reaches,
+//! merged into one catalogue under one id scheme, `<provider>/<model>`;
+//! the roles a person set per kind and the cards they gave apps by hand;
+//! and one streaming completion on a card. This device's Server is derived
+//! at every start and cannot be removed; a paired Server is a record
+//! dialled over iroh by its endpoint id; Ollama and LM Studio are found on
+//! their ports; an OpenAI-compatible endpoint is a record the person wrote.
+//! The daemon starts with every provider down and serves through an
+//! unreachable one: sessions stay readable and a turn refuses in words.
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use authority::secrets::KeychainStore;
+use contract::app::{AgentDefinition, ModelKind};
+use contract::models::{
+    AppCards, AppEffective, AppEffectiveModel, CardState, CompletionDelta, Effective,
+    EffectiveModel, MODEL_KINDS, ModelCard, ModelEvent, ModelSource, ModelsAnswer, ProviderKind,
+    ProviderStatus, ProviderSummary, RemoteServer, Roles, UTILITY, model_kind,
+};
+use contract::session::ModelLocation;
+use futures_util::future::join_all;
+use indexmap::IndexMap;
+use serde_json::{Map, Value, json};
+use store::assets::AssetStore;
+use store::files::atomic_write;
+use store::ids::random_hex;
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+
+use crate::adapters::{Failure, RUNTIMES, RecordFacts, Runtime, Shown, answers, cards_from, place};
+use crate::dial::{EngineDial, dial};
+use crate::hearthd::{
+    EngineLink, LOOPBACK_PORT, LinkError, LinkEvents, ModelCatalog, Residency, cards_of,
+    endpoint_id_of, hello,
+};
+use crate::http::{Answer, Http};
+use crate::openai::{Call, Endpoint, Hold, Key, ModelError, data_url, send, stream_chat, truthy};
+
+const LOCAL_ENGINE_ID: &str = "hearthd";
+
+/// The reason a Server closes a dial from a peer it holds no grant for,
+/// which the peer reads back off the closed connection.
+const NOT_APPROVED: &str = "not_approved";
+
+/// Hands one event to the event stream.
+pub type Emit = Arc<dyn Fn(ModelEvent) + Send + Sync>;
+
+pub struct RegistryOptions {
+    pub data_root: PathBuf,
+    /// The inference Server's data root, where its token lives on Linux.
+    pub inference_root: PathBuf,
+    /// Where `provider:<id>` keys and the iroh secret live; never the file.
+    pub secrets: Arc<KeychainStore>,
+    pub assets: Arc<AssetStore>,
+    pub emit: Emit,
+}
+
+/// Why a registry change did not happen: a refusal in words, or a fault
+/// no refusal foresaw.
+pub enum Error {
+    Refused(String),
+    Failed(String),
+}
+
+impl From<String> for Error {
+    fn from(words: String) -> Self {
+        Error::Refused(words)
+    }
+}
+
+impl From<&str> for Error {
+    fn from(words: &str) -> Self {
+        Error::Refused(words.to_string())
+    }
+}
+
+/// One provider as it is configured: what the person wrote in
+/// `<data>/providers.json`, or what the registry derived at this start.
+#[derive(Clone)]
+struct Record {
+    id: String,
+    kind: ProviderKind,
+    /// True for a record the registry recomputes at every start.
+    derived: bool,
+    label: String,
+    base_url: Option<String>,
+    context_tokens: Option<u64>,
+    tools: Option<bool>,
+    vision: Option<bool>,
+    remote: Option<RemoteServer>,
+}
+
+impl Record {
+    /// A record from what the file holds, or none for one that names no id,
+    /// kind or label.
+    fn stored(fields: &Map<String, Value>) -> Option<Record> {
+        let mut record = Record {
+            id: fields.get("id")?.as_str()?.to_string(),
+            kind: serde_json::from_value(fields.get("kind")?.clone()).ok()?,
+            derived: false,
+            label: String::new(),
+            base_url: None,
+            context_tokens: None,
+            tools: None,
+            vision: None,
+            remote: fields.get("remote").and_then(|remote| {
+                Some(RemoteServer {
+                    endpoint_id: remote.get("endpointId")?.as_str()?.to_string(),
+                    name: remote
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string(),
+                })
+            }),
+        };
+        record.apply(fields);
+        Some(record)
+    }
+
+    /// Takes every field a person may state that the map holds.
+    fn apply(&mut self, fields: &Map<String, Value>) {
+        if let Some(label) = fields.get("label").and_then(Value::as_str) {
+            self.label = label.to_string();
+        }
+        if let Some(base) = fields.get("baseUrl").and_then(Value::as_str) {
+            self.base_url = Some(base.to_string());
+        }
+        if let Some(tokens) = fields.get("contextTokens").and_then(Value::as_u64) {
+            self.context_tokens = Some(tokens);
+        }
+        if let Some(tools) = fields.get("tools").and_then(Value::as_bool) {
+            self.tools = Some(tools);
+        }
+        if let Some(vision) = fields.get("vision").and_then(Value::as_bool) {
+            self.vision = Some(vision);
+        }
+    }
+
+    /// Where the record's bytes go. A paired Server is `lan` with no host to
+    /// read: iroh dials an endpoint id, and the machine is one the person
+    /// owns.
+    fn location(&self) -> ModelLocation {
+        if self.remote.is_some() {
+            return ModelLocation::Lan;
+        }
+        place(self.base_url.as_deref().unwrap_or(""))
+    }
+}
+
+/// One part of the file, empty where the file holds none.
+fn field<T: Default + serde::de::DeserializeOwned>(file: &Value, name: &str) -> Result<T, String> {
+    match file.get(name).filter(|v| !v.is_null()) {
+        Some(value) => serde_json::from_value(value.clone()).map_err(|e| e.to_string()),
+        None => Ok(T::default()),
+    }
+}
+
+/// `<data>/providers.json`: only what a person authored. A record and an
+/// override keep every field and the order the file holds them in.
+#[derive(Default, serde::Serialize)]
+struct ProvidersFile {
+    providers: Vec<Map<String, Value>>,
+    overrides: Map<String, Value>,
+    roles: IndexMap<String, String>,
+    apps: IndexMap<String, IndexMap<String, String>>,
+}
+
+impl ProvidersFile {
+    fn read(text: &str) -> Result<ProvidersFile, String> {
+        let parsed: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        Ok(ProvidersFile {
+            providers: field(&parsed, "providers")?,
+            overrides: field(&parsed, "overrides")?,
+            roles: field(&parsed, "roles")?,
+            apps: field(&parsed, "apps")?,
+        })
+    }
+
+    fn override_of(&self, id: &str) -> Option<&Map<String, Value>> {
+        self.overrides.get(id).and_then(Value::as_object)
+    }
+}
+
+struct State {
+    /// Names this state among the ones that held its id, so the answer of
+    /// a probe that outlived its record lands nowhere.
+    serial: u64,
+    record: Record,
+    /// None while a paired Server's dial has not answered an address.
+    endpoint: Option<Endpoint>,
+    cards: Vec<ModelCard>,
+    status: ProviderStatus,
+    message: Option<String>,
+    checked_at: u64,
+    has_key: bool,
+    link: Option<EngineLink>,
+    dial: Option<Arc<EngineDial>>,
+    endpoint_id: Option<String>,
+    /// The hold a provider's requests wait under: held while its Server
+    /// reports a load, and kept by the frames its streams receive.
+    hold: Arc<Hold>,
+}
+
+impl State {
+    /// What the row says right now, so a re-probe that moved nothing emits
+    /// nothing.
+    fn answer(&self) -> String {
+        format!(
+            "{}:{}:{}",
+            status_word(self.status),
+            self.cards.len(),
+            self.message.as_deref().unwrap_or("")
+        )
+    }
+
+    fn wire(&self) -> ProviderSummary {
+        let record = &self.record;
+        ProviderSummary {
+            id: record.id.clone(),
+            kind: record.kind,
+            label: record.label.clone(),
+            location: record.location(),
+            status: self.status,
+            message: self.message.clone(),
+            checked_at: self.checked_at,
+            has_key: self.has_key,
+            base_url: record
+                .base_url
+                .clone()
+                .filter(|b| !b.is_empty() && record.remote.is_none()),
+            context_tokens: record.context_tokens,
+            tools: record.tools,
+            vision: record.vision,
+            remote: record.remote.clone(),
+            endpoint_id: self.endpoint_id.clone().filter(|e| !e.is_empty()),
+        }
+    }
+
+    /// The words a paired Server's row says when it is not serving. A
+    /// refusal and an absence are different facts and never read the same;
+    /// it says "has not approved" rather than "declined", because the
+    /// engine closes the same way whether the question was answered no or
+    /// never at all.
+    fn word_machine(&mut self, close_reason: Option<String>) {
+        let name = self
+            .record
+            .remote
+            .as_ref()
+            .map_or(self.record.label.clone(), |r| r.name.clone());
+        let refused = close_reason.is_some_and(|r| r.contains(NOT_APPROVED));
+        self.status = if refused {
+            ProviderStatus::Unauthenticated
+        } else {
+            ProviderStatus::Unreachable
+        };
+        self.message = Some(if refused {
+            format!(
+                "{name} has not approved this computer. Approve it on that computer, then check again."
+            )
+        } else {
+            format!(
+                "{name} did not answer. It may be off, or not on a network this computer can reach."
+            )
+        });
+        self.checked_at = now();
+    }
+
+    /// A Server of another contract major serves nothing here; its row says
+    /// so in the Server's words.
+    fn refuse(&mut self, message: String) {
+        self.status = ProviderStatus::Error;
+        self.message = Some(message);
+        self.checked_at = now();
+    }
+}
+
+fn status_word(status: ProviderStatus) -> &'static str {
+    match status {
+        ProviderStatus::Ready => "ready",
+        ProviderStatus::Unreachable => "unreachable",
+        ProviderStatus::Unauthenticated => "unauthenticated",
+        ProviderStatus::Error => "error",
+        ProviderStatus::Stopped => "stopped",
+    }
+}
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
+}
+
+/// The provider a card id names: what comes before its first slash.
+fn provider_of(card: &str) -> &str {
+    card.split_once('/').map_or(card, |(provider, _)| provider)
+}
+
+/// The model a card asks its provider for: what comes after the provider.
+fn model_of(card: &ModelCard) -> &str {
+    card.id.get(card.provider.len() + 1..).unwrap_or("")
+}
+
+/// The keychain account one record's key lives under.
+fn key_account(provider: &str) -> String {
+    format!("provider:{provider}")
+}
+
+/// A label as an id: the characters a card id and a keychain account can
+/// carry, and nothing else.
+fn slug(label: &str) -> String {
+    let mut out = String::new();
+    let mut dash = false;
+    for c in label.to_lowercase().chars() {
+        if c.is_ascii_lowercase() || c.is_ascii_digit() {
+            out.push(c);
+            dash = false;
+        } else if !dash {
+            out.push('-');
+            dash = true;
+        }
+    }
+    let out = out.strip_prefix('-').unwrap_or(&out);
+    out.strip_suffix('-').unwrap_or(out).to_string()
+}
+
+/// A base URL with one trailing slash taken off.
+fn trimmed_base(base: &str) -> String {
+    base.strip_suffix('/').unwrap_or(base).to_string()
+}
+
+/// The refusal a malformed field earns, or none when every field the body
+/// states is the type the record holds.
+fn shape(body: &Value) -> Option<String> {
+    if let Some(tokens) = body.get("contextTokens") {
+        let whole = tokens.as_f64().is_some_and(|n| n.fract() == 0.0 && n > 0.0);
+        if !whole {
+            return Some("a context window is a whole number of tokens above zero".into());
+        }
+    }
+    for field in ["label", "baseUrl", "key"] {
+        if body.get(field).is_some_and(|v| !v.is_string()) {
+            return Some(format!("{field} is text"));
+        }
+    }
+    for field in ["tools", "vision"] {
+        if body.get(field).is_some_and(|v| !v.is_boolean()) {
+            return Some(format!("{field} is true or false"));
+        }
+    }
+    if let Some(base) = body.get("baseUrl").and_then(Value::as_str) {
+        let rest = base
+            .strip_prefix("http://")
+            .or_else(|| base.strip_prefix("https://"));
+        if !rest.is_some_and(|r| !r.is_empty() && !r.chars().any(char::is_whitespace)) {
+            return Some("a base URL starts with http:// or https://".into());
+        }
+    }
+    None
+}
+
+/// A reason as the end of a sentence.
+fn ended(reason: &str) -> String {
+    if reason.ends_with(['.', '!', '?']) {
+        reason.to_string()
+    } else {
+        format!("{reason}.")
+    }
+}
+
+/// What a request of a kind needs of its card: the kind, tools where an
+/// agent takes them, and the models its author recommends.
+struct Need {
+    kind: ModelKind,
+    tools: bool,
+    recommend: Vec<String>,
+}
+
+impl Need {
+    fn of(kind: ModelKind, agent: Option<&AgentDefinition>) -> Need {
+        match agent {
+            Some(agent) => Need {
+                kind: agent.model.kind,
+                tools: agent.model.tools.unwrap_or(false),
+                recommend: agent.model.recommend.clone().unwrap_or_default(),
+            },
+            None => Need {
+                kind,
+                tools: false,
+                recommend: Vec::new(),
+            },
+        }
+    }
+
+    /// Whether a card meets the need: its kind, and tools where the need
+    /// takes them.
+    fn met_by(&self, card: &ModelCard) -> bool {
+        card.kind == self.kind && (!self.tools || card.tools == Some(true))
+    }
+
+    fn words(&self) -> String {
+        let article = if self.kind == ModelKind::Chat {
+            "a"
+        } else {
+            "an"
+        };
+        let noun = format!("{article} {} model", self.kind.as_str());
+        if self.tools {
+            format!("{noun} that takes tool definitions")
+        } else {
+            noun
+        }
+    }
+}
+
+/// Where a choice is made: the session's own model, the app it runs for,
+/// and the agent whose need it meets.
+#[derive(Default, Clone, Copy)]
+struct Context<'a> {
+    app: Option<&'a str>,
+    agent: Option<&'a AgentDefinition>,
+    session: Option<&'a str>,
+}
+
+type Choice = Result<(ModelCard, ModelSource), String>;
+
+struct Inner {
+    file: ProvidersFile,
+    states: IndexMap<String, State>,
+}
+
+impl Inner {
+    fn cards(&self) -> impl Iterator<Item = &ModelCard> {
+        self.states.values().flat_map(|state| state.cards.iter())
+    }
+
+    fn card(&self, id: &str) -> Option<&ModelCard> {
+        self.cards().find(|card| card.id == id)
+    }
+
+    fn name_of(&self, id: &str) -> String {
+        self.card(id)
+            .map_or(id.to_string(), |card| card.label.clone())
+    }
+
+    fn label(&self, provider: &str) -> String {
+        self.states
+            .get(provider)
+            .map_or(provider.to_string(), |s| s.record.label.clone())
+    }
+
+    /// The card an id names, or the reason in words it cannot serve a
+    /// request. A chat card without a window is listed and cannot run,
+    /// because everything a turn sends is sized on that number.
+    fn usable(&self, id: &str) -> Result<ModelCard, String> {
+        let found = self
+            .states
+            .values()
+            .find_map(|state| state.cards.iter().find(|c| c.id == id).map(|c| (state, c)));
+        let Some((state, card)) = found else {
+            // A runtime found stopped since the daemon started lists no
+            // cards, and says why.
+            let provider = self.states.get(provider_of(id));
+            return Err(match provider {
+                Some(p) if p.status == ProviderStatus::Stopped && p.message.is_some() => {
+                    p.message.clone().unwrap_or_default()
+                }
+                _ => "no provider on this computer serves it".into(),
+            });
+        };
+        if state.status != ProviderStatus::Ready {
+            return Err(state
+                .message
+                .clone()
+                .unwrap_or_else(|| format!("{} is not reachable", state.record.label)));
+        }
+        match card.state {
+            CardState::Absent => {
+                return Err("the engine that serves it has not downloaded it".into());
+            }
+            CardState::Unavailable => return Err("the engine that serves it cannot run it".into()),
+            CardState::Ready => {}
+        }
+        if card.kind == ModelKind::Chat && card.context_tokens.is_none() {
+            return Err("it states no context window".into());
+        }
+        Ok(card.clone())
+    }
+
+    /// A chat card an id names, with its window, or the reason in words.
+    fn usable_chat(&self, id: &str) -> Result<ModelCard, String> {
+        let card = self.usable(id)?;
+        if card.kind != ModelKind::Chat {
+            return Err(format!("it answers as {}, not chat", card.kind.as_str()));
+        }
+        Ok(card)
+    }
+
+    /// Every usable card of a kind, in catalogue order.
+    fn offered(&self, kind: ModelKind) -> Vec<ModelCard> {
+        self.states
+            .values()
+            .filter(|state| state.status == ProviderStatus::Ready)
+            .flat_map(|state| state.cards.iter())
+            .filter(|card| card.kind == kind && self.usable(&card.id).is_ok())
+            .cloned()
+            .collect()
+    }
+
+    /// The card a request of a kind runs on, and where the choice came
+    /// from: the session's own model, the card the person gave the app, the
+    /// role of the kind, then, for an agent, the models its author
+    /// recommends, then the first usable card that meets the need, in
+    /// catalogue order. A card a person chose is never replaced: an
+    /// unusable one refuses in words. A kind of none is the utility role.
+    fn choose(&self, kind: Option<ModelKind>, context: Context<'_>) -> Choice {
+        let Some(kind) = kind else {
+            return self.utility(self.choose(Some(ModelKind::Chat), context));
+        };
+        let need = Need::of(kind, context.agent);
+        let chosen = |id: &str, what: &str, remedy: &str, source: ModelSource| -> Choice {
+            let name = self.name_of(id);
+            match self.usable(id) {
+                Err(reason) => Err(format!(
+                    "{what}, {name}, is not available: {} {remedy}",
+                    ended(&reason)
+                )),
+                Ok(card) if !need.met_by(&card) => {
+                    Err(format!("{what}, {name}, is not {}.", need.words()))
+                }
+                Ok(card) => Ok((card, source)),
+            }
+        };
+        if let Some(session) = context.session {
+            return chosen(
+                session,
+                "The model this session uses",
+                "Pick another model.",
+                ModelSource::Session,
+            );
+        }
+        let app_card = context
+            .app
+            .and_then(|app| self.file.apps.get(app))
+            .and_then(|cards| cards.get(need.kind.as_str()));
+        if let Some(app_card) = app_card {
+            let whose = context
+                .agent
+                .map_or(context.app.unwrap_or(""), |agent| agent.name.as_str());
+            return chosen(
+                app_card,
+                &format!("The model chosen for {whose}"),
+                "Pick another one in Settings.",
+                ModelSource::App,
+            );
+        }
+        if let Some(role) = self.file.roles.get(need.kind.as_str()) {
+            return chosen(
+                role,
+                &format!("The {} model", need.kind.as_str()),
+                "Pick another one in Settings.",
+                ModelSource::Role,
+            );
+        }
+        let offered: Vec<ModelCard> = self
+            .offered(need.kind)
+            .into_iter()
+            .filter(|card| need.met_by(card))
+            .collect();
+        for name in &need.recommend {
+            if let Some(found) = offered.iter().find(|card| model_of(card) == name) {
+                return Ok((found.clone(), ModelSource::Automatic));
+            }
+        }
+        if let Some(first) = offered.into_iter().next() {
+            return Ok((first, ModelSource::Automatic));
+        }
+        Err(match context.agent {
+            Some(agent) => format!(
+                "{} needs {}. Nothing on this machine does. Install one, or add a provider in Settings.",
+                agent.name,
+                need.words()
+            ),
+            None => format!(
+                "No {} model is set and none is available on this computer.",
+                need.kind.as_str()
+            ),
+        })
+    }
+
+    /// The utility role over the chat choice of the same context: the
+    /// utility model the person set, used alone, or else that chat card.
+    fn utility(&self, chat: Choice) -> Choice {
+        let Some(set) = self.file.roles.get(UTILITY) else {
+            return chat.map(|(card, _)| (card, ModelSource::Automatic));
+        };
+        match self.usable_chat(set) {
+            Ok(card) => Ok((card, ModelSource::Role)),
+            Err(reason) => Err(format!(
+                "The utility model, {}, is not available: {} Pick another one in Settings, Providers.",
+                self.name_of(set),
+                ended(&reason)
+            )),
+        }
+    }
+
+    /// The choice of `choose` as the wire states it.
+    fn effective(&self, kind: Option<ModelKind>, context: Context<'_>) -> EffectiveModel {
+        match self.choose(kind, context) {
+            Ok((card, source)) => EffectiveModel::Chosen {
+                card: card.id,
+                source,
+            },
+            Err(reason) => EffectiveModel::Refused { card: (), reason },
+        }
+    }
+
+    /// One app's choice of a kind as the wire states it: the choice of
+    /// `choose`, the card the same rule picks while neither a session nor
+    /// the app names one, and every card that meets the need, in any state,
+    /// in catalogue order.
+    fn app_effective(
+        &self,
+        app: &str,
+        kind: ModelKind,
+        agent: Option<&AgentDefinition>,
+    ) -> AppEffectiveModel {
+        let need = Need::of(kind, agent);
+        let automatic = self.choose(
+            Some(kind),
+            Context {
+                agent,
+                ..Context::default()
+            },
+        );
+        AppEffectiveModel {
+            effective: self.effective(
+                Some(kind),
+                Context {
+                    app: Some(app),
+                    agent,
+                    session: None,
+                },
+            ),
+            automatic: automatic.ok().map(|(card, _)| card.id),
+            candidates: self
+                .cards()
+                .filter(|card| need.met_by(card))
+                .map(|card| card.id.clone())
+                .collect(),
+        }
+    }
+
+    /// The refusal a card earns for a slot of a kind, or none.
+    fn fits(&self, card_id: &str, kind: ModelKind, slot: &str) -> Option<String> {
+        let Some(card) = self.card(card_id) else {
+            return Some(format!("no model \"{card_id}\" in the catalogue"));
+        };
+        (card.kind != kind).then(|| {
+            format!(
+                "\"{card_id}\" answers as {}, and {slot} needs {}",
+                card.kind.as_str(),
+                kind.as_str()
+            )
+        })
+    }
+
+    fn apps(&self) -> IndexMap<String, AppCards> {
+        self.file
+            .apps
+            .iter()
+            .map(|(app, cards)| (app.clone(), AppCards(cards.clone())))
+            .collect()
+    }
+}
+
+pub struct Registry {
+    inner: Mutex<Inner>,
+    options: RegistryOptions,
+    http: Http,
+    shown: Shown,
+    serials: AtomicU64,
+    me: Weak<Registry>,
+}
+
+impl Registry {
+    /// Reads the file, derives this device's Server, attaches every record
+    /// the person wrote, probes them all and looks for the runtimes. A file
+    /// that does not read fails the start.
+    pub async fn start(options: RegistryOptions) -> Result<Arc<Registry>, String> {
+        let path = options.data_root.join("providers.json");
+        let file = match std::fs::read_to_string(&path) {
+            Ok(text) => ProvidersFile::read(&text)?,
+            Err(_) => ProvidersFile::default(),
+        };
+        let http = crate::http::client()?;
+        let registry = Arc::new_cyclic(|me| Registry {
+            inner: Mutex::new(Inner {
+                file,
+                states: IndexMap::new(),
+            }),
+            options,
+            http,
+            shown: Shown::default(),
+            serials: AtomicU64::new(0),
+            me: me.clone(),
+        });
+        {
+            let mut inner = registry.lock();
+            registry.add(
+                &mut inner,
+                Record {
+                    id: LOCAL_ENGINE_ID.into(),
+                    kind: ProviderKind::Hearthd,
+                    derived: true,
+                    label: "This device".into(),
+                    base_url: Some(format!("http://127.0.0.1:{LOOPBACK_PORT}")),
+                    context_tokens: None,
+                    tools: None,
+                    vision: None,
+                    remote: None,
+                },
+            );
+            let stored: Vec<Record> = inner
+                .file
+                .providers
+                .iter()
+                .filter_map(Record::stored)
+                .collect();
+            for record in stored {
+                registry.add(&mut inner, record);
+            }
+            let ids: Vec<String> = inner.states.keys().cloned().collect();
+            for id in ids {
+                let has_key = registry.has_key(&id);
+                if let Some(state) = inner.states.get_mut(&id) {
+                    state.has_key = has_key;
+                }
+            }
+        }
+        let ids: Vec<String> = registry.lock().states.keys().cloned().collect();
+        join_all(ids.iter().map(|id| registry.probe(id))).await;
+        registry.discover().await;
+        Ok(registry)
+    }
+
+    pub async fn close(&self) {
+        let dials: Vec<Arc<EngineDial>> = {
+            let mut inner = self.lock();
+            inner
+                .states
+                .values_mut()
+                .filter_map(|state| {
+                    if let Some(link) = state.link.take() {
+                        link.close();
+                    }
+                    state.dial.take()
+                })
+                .collect()
+        };
+        for dial in dials {
+            dial.close().await;
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn has_key(&self, id: &str) -> bool {
+        matches!(self.options.secrets.get(&key_account(id)), Ok(Some(_)))
+    }
+
+    fn changed(&self, provider: &str) {
+        (self.options.emit)(ModelEvent::ProviderChanged {
+            provider: provider.to_string(),
+        });
+    }
+
+    fn write(&self, inner: &Inner) -> Result<(), Error> {
+        let text =
+            serde_json::to_string_pretty(&inner.file).map_err(|e| Error::Failed(e.to_string()))?;
+        atomic_write(
+            &self.options.data_root.join("providers.json"),
+            format!("{text}\n").as_bytes(),
+        )
+        .map_err(|e| Error::Failed(e.to_string()))
+    }
+
+    /// Runs a step on a state while it is the one a probe started on.
+    fn with_state<T>(
+        &self,
+        id: &str,
+        serial: u64,
+        step: impl FnOnce(&mut State) -> T,
+    ) -> Option<T> {
+        let mut inner = self.lock();
+        let state = inner.states.get_mut(id).filter(|s| s.serial == serial)?;
+        Some(step(state))
+    }
+
+    fn add(&self, inner: &mut Inner, mut record: Record) {
+        if record.derived
+            && let Some(fields) = inner.file.override_of(&record.id)
+        {
+            record.apply(fields);
+        }
+        let endpoint = self.endpoint_for(&record);
+        let message = record
+            .remote
+            .as_ref()
+            .map(|r| format!("Waiting for {} to approve this computer.", r.name));
+        let state = State {
+            serial: self.serials.fetch_add(1, Ordering::Relaxed),
+            endpoint,
+            cards: Vec::new(),
+            status: ProviderStatus::Unreachable,
+            message,
+            checked_at: 0,
+            has_key: false,
+            link: None,
+            dial: None,
+            endpoint_id: record.remote.as_ref().map(|r| r.endpoint_id.clone()),
+            hold: Arc::new(Hold::default()),
+            record,
+        };
+        inner.states.insert(state.record.id.clone(), state);
+    }
+
+    /// The endpoint one record speaks through. This device's Server answers
+    /// to the install's own inference token; every other record answers to
+    /// the key the person pasted, and a paired Server to neither, because
+    /// the iroh grant is already the principal there.
+    fn endpoint_for(&self, record: &Record) -> Option<Endpoint> {
+        let base = record.base_url.as_deref().filter(|b| !b.is_empty())?;
+        let openai = if record.kind == ProviderKind::OpenaiCompatible {
+            base.to_string()
+        } else {
+            format!("{base}/v1")
+        };
+        let key = if record.remote.is_some() {
+            Key::None
+        } else if record.id == LOCAL_ENGINE_ID {
+            Key::Inference(self.options.inference_root.clone())
+        } else {
+            Key::Keychain(self.options.secrets.clone(), key_account(&record.id))
+        };
+        Some(Endpoint::new(
+            &record.id,
+            base,
+            &openai,
+            record.kind == ProviderKind::Hearthd,
+            self.http.clone(),
+            key,
+        ))
+    }
+
+    /// The runtimes a person installed themselves, where their own settings
+    /// say they serve, all at once. One whose server answers is a record
+    /// serving its models; one that is installed and silent is a record that
+    /// says so, whose models stay listed and cannot run; one that is
+    /// neither leaves nothing behind. Run at boot and on every read of the
+    /// providers, so a runtime started or stopped after the daemon shows at
+    /// once.
+    pub async fn discover(&self) {
+        join_all(RUNTIMES.iter().map(|runtime| self.find(runtime))).await;
+    }
+
+    async fn find(&self, runtime: &Runtime) {
+        let stated = self
+            .lock()
+            .file
+            .override_of(runtime.id)
+            .and_then(|o| o.get("baseUrl"))
+            .and_then(Value::as_str)
+            .map(String::from);
+        let base_url = stated.unwrap_or_else(runtime.base_url);
+        let installed = (runtime.installed)();
+        let known = self.lock().states.get(runtime.id).map(State::answer);
+        let before = match known {
+            Some(before) => {
+                let mut inner = self.lock();
+                let moved = inner
+                    .states
+                    .get(runtime.id)
+                    .is_some_and(|s| s.record.base_url.as_deref() != Some(base_url.as_str()));
+                if moved {
+                    let record = inner.states.get(runtime.id).map(|s| s.record.clone());
+                    if let Some(mut record) = record {
+                        record.base_url = Some(base_url.clone());
+                        let endpoint = self.endpoint_for(&record);
+                        if let Some(state) = inner.states.get_mut(runtime.id) {
+                            state.record = record;
+                            state.endpoint = endpoint;
+                        }
+                    }
+                }
+                Some(before)
+            }
+            None => {
+                if !installed && !answers(&self.http, &format!("{base_url}{}", runtime.probe)).await
+                {
+                    return;
+                }
+                let has_key = self.has_key(runtime.id);
+                let mut inner = self.lock();
+                self.add(
+                    &mut inner,
+                    Record {
+                        id: runtime.id.into(),
+                        kind: runtime.kind,
+                        derived: true,
+                        label: runtime.label.into(),
+                        base_url: Some(base_url),
+                        context_tokens: None,
+                        tools: None,
+                        vision: None,
+                        remote: None,
+                    },
+                );
+                if let Some(state) = inner.states.get_mut(runtime.id) {
+                    state.has_key = has_key;
+                }
+                None
+            }
+        };
+        self.probe(runtime.id).await;
+        let mut inner = self.lock();
+        let Some(state) = inner.states.get_mut(runtime.id) else {
+            return;
+        };
+        if state.status == ProviderStatus::Unreachable {
+            if !installed {
+                inner.states.shift_remove(runtime.id);
+                drop(inner);
+                self.changed(runtime.id);
+                return;
+            }
+            state.status = ProviderStatus::Stopped;
+            state.message = Some(runtime.stopped.into());
+            for card in &mut state.cards {
+                card.state = CardState::Unavailable;
+            }
+        }
+        let moved = Some(state.answer()) != before;
+        drop(inner);
+        if moved {
+            self.changed(runtime.id);
+        }
+    }
+
+    /// Every provider as a surface reads it.
+    pub fn statuses(&self) -> Vec<ProviderSummary> {
+        self.lock().states.values().map(State::wire).collect()
+    }
+
+    /// The merged catalogue, every provider, the roles, the app cards, the
+    /// effective choice of each kind, and each enabled app's choices, with
+    /// its own agent's need for the agent's kind.
+    pub fn models(&self, enabled: &[(String, Option<AgentDefinition>)]) -> ModelsAnswer {
+        let inner = self.lock();
+        let effective = |kind: Option<ModelKind>| inner.effective(kind, Context::default());
+        let app_effective = enabled
+            .iter()
+            .map(|(app, agent)| {
+                let of = |kind: ModelKind| {
+                    let agent = agent.as_ref().filter(|a| a.model.kind == kind);
+                    inner.app_effective(app, kind, agent)
+                };
+                let choices = AppEffective {
+                    chat: of(ModelKind::Chat),
+                    embedding: of(ModelKind::Embedding),
+                    image: of(ModelKind::Image),
+                    music: of(ModelKind::Music),
+                    speech: of(ModelKind::Speech),
+                    transcription: of(ModelKind::Transcription),
+                };
+                (app.clone(), choices)
+            })
+            .collect();
+        ModelsAnswer {
+            providers: inner.states.values().map(State::wire).collect(),
+            cards: inner.cards().cloned().collect(),
+            roles: Roles(inner.file.roles.clone()),
+            apps: inner.apps(),
+            effective: Effective {
+                chat: effective(Some(ModelKind::Chat)),
+                embedding: effective(Some(ModelKind::Embedding)),
+                image: effective(Some(ModelKind::Image)),
+                music: effective(Some(ModelKind::Music)),
+                speech: effective(Some(ModelKind::Speech)),
+                transcription: effective(Some(ModelKind::Transcription)),
+                utility: effective(None),
+            },
+            app_effective,
+        }
+    }
+
+    /// The endpoint a provider answers on, or none while it has none.
+    pub fn endpoint_of(&self, provider: &str) -> Option<Endpoint> {
+        self.lock()
+            .states
+            .get(provider)
+            .and_then(|s| s.endpoint.clone())
+    }
+
+    /// This device's own Server, whose local plane the download and the
+    /// library read speak to.
+    pub fn local(&self) -> Result<Endpoint, String> {
+        self.endpoint_of(LOCAL_ENGINE_ID)
+            .ok_or_else(|| "this computer has no inference engine record".into())
+    }
+
+    /// A chat card an id names, with its window, or the reason in words.
+    pub fn usable_chat(&self, id: &str) -> Result<ModelCard, String> {
+        self.lock().usable_chat(id)
+    }
+
+    /// The card an app's own request of a kind runs on, or the chat card of
+    /// no app at all.
+    pub fn card_for(&self, app: Option<&str>, kind: ModelKind) -> Result<ModelCard, String> {
+        let context = Context {
+            app,
+            ..Context::default()
+        };
+        self.lock()
+            .choose(Some(kind), context)
+            .map(|(card, _)| card)
+    }
+
+    /// The chat card a session's turn runs on: the session's own model, the
+    /// app's card, the role, then what the agent needs.
+    pub fn resolve(
+        &self,
+        app: &str,
+        agent: &AgentDefinition,
+        session_model: Option<&str>,
+    ) -> Result<ModelCard, String> {
+        let context = Context {
+            app: Some(app),
+            agent: Some(agent),
+            session: session_model,
+        };
+        self.lock()
+            .choose(Some(ModelKind::Chat), context)
+            .map(|(card, _)| card)
+    }
+
+    /// Starts loading a card's model on the Server that holds it, before a
+    /// request needs it; a card of any other provider loads nothing.
+    /// Nothing waits for the answer: the load shows in the residency
+    /// frames, and a load that fails is the next request's to report.
+    pub fn warm(&self, card: &ModelCard) {
+        let endpoint = self
+            .lock()
+            .states
+            .get(&card.provider)
+            .filter(|s| s.record.kind == ProviderKind::Hearthd)
+            .and_then(|s| s.endpoint.clone());
+        let Some(endpoint) = endpoint else {
+            return;
+        };
+        let path = format!("/control/models/{}/warm", model_of(card));
+        tokio::spawn(async move {
+            let _ = send(&endpoint, Call::post(&path, None)).await;
+        });
+    }
+
+    /// Writes a role, or clears it, and answers the roles.
+    pub fn set_role(&self, role: &str, card: Option<&str>) -> Result<Roles, Error> {
+        let mut inner = self.lock();
+        let Some(card) = card else {
+            let cleared = inner.file.roles.shift_remove(role);
+            self.write(&inner)?;
+            let roles = Roles(inner.file.roles.clone());
+            drop(inner);
+            if let Some(cleared) = cleared {
+                self.changed(provider_of(&cleared));
+            }
+            return Ok(roles);
+        };
+        let kind = model_kind(role).unwrap_or(ModelKind::Chat);
+        if let Some(refusal) = inner.fits(card, kind, &format!("the {role} role")) {
+            return Err(refusal.into());
+        }
+        inner.file.roles.insert(role.to_string(), card.to_string());
+        self.write(&inner)?;
+        let roles = Roles(inner.file.roles.clone());
+        drop(inner);
+        self.changed(provider_of(card));
+        Ok(roles)
+    }
+
+    /// Writes the card one app runs a kind on, or clears it, and answers
+    /// every app's cards.
+    pub fn set_app_card(
+        &self,
+        app: &str,
+        kind: ModelKind,
+        card: Option<&str>,
+    ) -> Result<IndexMap<String, AppCards>, Error> {
+        let mut inner = self.lock();
+        let mut held = inner.file.apps.get(app).cloned().unwrap_or_default();
+        let Some(card) = card else {
+            let cleared = held.shift_remove(kind.as_str());
+            if held.is_empty() {
+                inner.file.apps.shift_remove(app);
+            } else {
+                inner.file.apps.insert(app.to_string(), held);
+            }
+            self.write(&inner)?;
+            let apps = inner.apps();
+            drop(inner);
+            if let Some(cleared) = cleared {
+                self.changed(provider_of(&cleared));
+            }
+            return Ok(apps);
+        };
+        if let Some(refusal) = inner.fits(card, kind, &format!("{app}'s {} card", kind.as_str())) {
+            return Err(refusal.into());
+        }
+        held.insert(kind.as_str().to_string(), card.to_string());
+        inner.file.apps.insert(app.to_string(), held);
+        self.write(&inner)?;
+        let apps = inner.apps();
+        drop(inner);
+        self.changed(provider_of(card));
+        Ok(apps)
+    }
+
+    /// Creates a record the person brought and probes it once. The id is a
+    /// slug of the label, or the paired endpoint's first eight characters,
+    /// because it names the keychain entry and every card the record
+    /// serves. Answers the new row.
+    pub async fn create(&self, body: &Value) -> Result<ProviderSummary, Error> {
+        let kind = match body.get("kind").and_then(Value::as_str) {
+            Some("openai-compatible") => ProviderKind::OpenaiCompatible,
+            Some("hearthd") => ProviderKind::Hearthd,
+            _ => {
+                return Err(
+                    "a provider is created as openai-compatible, or as a paired Server".into(),
+                );
+            }
+        };
+        let label = body
+            .get("label")
+            .and_then(Value::as_str)
+            .map_or(String::new(), |l| l.trim().to_string());
+        if label.is_empty() {
+            return Err("a label is required".into());
+        }
+        let remote = body.get("remote").filter(|r| truthy(Some(r)));
+        let endpoint_id = remote
+            .and_then(|r| r.get("endpointId"))
+            .filter(|e| truthy(Some(e)))
+            .and_then(Value::as_str);
+        if kind == ProviderKind::Hearthd && endpoint_id.is_none() {
+            return Err("a paired Server states its endpoint id".into());
+        }
+        if kind == ProviderKind::OpenaiCompatible && !truthy(body.get("baseUrl")) {
+            return Err("a base URL is required".into());
+        }
+        if let Some(refusal) = shape(body) {
+            return Err(refusal.into());
+        }
+        let id = match remote {
+            Some(_) => format!(
+                "hearthd-{}",
+                endpoint_id
+                    .unwrap_or("")
+                    .chars()
+                    .take(8)
+                    .collect::<String>()
+            ),
+            None => slug(&label),
+        };
+        if id.is_empty() || id == LOCAL_ENGINE_ID {
+            return Err(format!("\"{label}\" does not name a provider").into());
+        }
+        let key = body
+            .get("key")
+            .and_then(Value::as_str)
+            .filter(|k| !k.is_empty());
+        {
+            let mut inner = self.lock();
+            if inner.states.contains_key(&id) {
+                return Err(
+                    format!("a provider called \"{id}\" is already on this computer").into(),
+                );
+            }
+            let mut stored = Map::new();
+            stored.insert("id".into(), json!(id));
+            stored.insert("kind".into(), body["kind"].clone());
+            stored.insert("label".into(), json!(label));
+            if let Some(base) = body
+                .get("baseUrl")
+                .and_then(Value::as_str)
+                .filter(|b| !b.is_empty())
+            {
+                stored.insert("baseUrl".into(), json!(trimmed_base(base)));
+            }
+            if let Some(tokens) = body.get("contextTokens").and_then(Value::as_f64) {
+                stored.insert("contextTokens".into(), json!(tokens as u64));
+            }
+            for flag in ["tools", "vision"] {
+                if let Some(value) = body.get(flag) {
+                    stored.insert(flag.into(), value.clone());
+                }
+            }
+            if let Some(remote) = remote {
+                let mut kept = Map::new();
+                kept.insert("endpointId".into(), json!(endpoint_id));
+                if let Some(name) = remote.get("name") {
+                    kept.insert("name".into(), name.clone());
+                }
+                stored.insert("remote".into(), Value::Object(kept));
+            }
+            let record = Record::stored(&stored)
+                .ok_or_else(|| Error::Failed(format!("the record of {id} does not read")))?;
+            inner.file.providers.push(stored);
+            self.write(&inner)?;
+            if let Some(key) = key {
+                self.options
+                    .secrets
+                    .set(&key_account(&id), key)
+                    .map_err(|e| Error::Failed(e.to_string()))?;
+            }
+            self.add(&mut inner, record);
+            if let Some(state) = inner.states.get_mut(&id) {
+                state.has_key = key.is_some();
+            }
+        }
+        if remote.is_some() {
+            // A knock is a durable question on the other computer, so the
+            // row answers on the words it is waiting on and settles on the
+            // event.
+            let me = self.me.upgrade();
+            let probed = id.clone();
+            tokio::spawn(async move {
+                if let Some(registry) = me {
+                    registry.probe(&probed).await;
+                    registry.changed(&probed);
+                }
+            });
+        } else {
+            self.probe(&id).await;
+            self.changed(&id);
+        }
+        self.lock()
+            .states
+            .get(&id)
+            .map(State::wire)
+            .ok_or_else(|| Error::Refused(format!("no provider \"{id}\" on this computer")))
+    }
+
+    /// Edits a record the person created, or writes an override on one the
+    /// registry derives, then probes with what it now says. A key goes to
+    /// the keychain and never to the file; an empty key deletes the stored
+    /// one. A paired Server is detached and added again, never re-pointed.
+    pub async fn update(&self, id: &str, patch: &Value) -> Result<ProviderSummary, Error> {
+        {
+            let mut inner = self.lock();
+            let Some(state) = inner.states.get(id) else {
+                return Err(format!("no provider \"{id}\" on this computer").into());
+            };
+            if let Some(refusal) = shape(patch) {
+                return Err(refusal.into());
+            }
+            if state.record.remote.is_some() && patch.get("baseUrl").is_some() {
+                return Err("a paired Server is detached and added again, never re-pointed".into());
+            }
+            let derived = state.record.derived;
+            if let Some(key) = patch.get("key").and_then(Value::as_str) {
+                let account = key_account(id);
+                let stored = if key.is_empty() {
+                    self.options.secrets.delete(&account)
+                } else {
+                    self.options.secrets.set(&account, key)
+                };
+                stored.map_err(|e| Error::Failed(e.to_string()))?;
+                if let Some(state) = inner.states.get_mut(id) {
+                    state.has_key = !key.is_empty();
+                }
+            }
+            let mut fields = Map::new();
+            if let Some(label) = patch.get("label").and_then(Value::as_str) {
+                fields.insert("label".into(), json!(label.trim()));
+            }
+            if let Some(base) = patch.get("baseUrl").and_then(Value::as_str) {
+                fields.insert("baseUrl".into(), json!(trimmed_base(base)));
+            }
+            if let Some(tokens) = patch.get("contextTokens").and_then(Value::as_f64) {
+                fields.insert("contextTokens".into(), json!(tokens as u64));
+            }
+            for flag in ["tools", "vision"] {
+                if let Some(value) = patch.get(flag) {
+                    fields.insert(flag.into(), value.clone());
+                }
+            }
+            if derived {
+                let mut merged = inner.file.override_of(id).cloned().unwrap_or_default();
+                for (name, value) in &fields {
+                    merged.insert(name.clone(), value.clone());
+                }
+                inner
+                    .file
+                    .overrides
+                    .insert(id.to_string(), Value::Object(merged));
+            } else {
+                let stored = inner
+                    .file
+                    .providers
+                    .iter_mut()
+                    .find(|p| p.get("id").and_then(Value::as_str) == Some(id));
+                let Some(stored) = stored else {
+                    return Err(format!("no provider \"{id}\" in the file").into());
+                };
+                for (name, value) in &fields {
+                    stored.insert(name.clone(), value.clone());
+                }
+            }
+            if let Some(state) = inner.states.get_mut(id) {
+                state.record.apply(&fields);
+            }
+            self.write(&inner)?;
+        }
+        self.recheck(id).await;
+        self.lock()
+            .states
+            .get(id)
+            .map(State::wire)
+            .ok_or_else(|| Error::Refused(format!("no provider \"{id}\" on this computer")))
+    }
+
+    /// Removes a record the person created and the key that went with it.
+    /// A derived record is refused: the next start would derive it again.
+    pub async fn remove(&self, id: &str) -> Result<(), Error> {
+        let dial = {
+            let mut inner = self.lock();
+            let Some(state) = inner.states.get_mut(id) else {
+                return Err(format!("no provider \"{id}\" on this computer").into());
+            };
+            if state.record.derived {
+                return Err(format!(
+                    "\"{}\" is found again at every start, so it cannot be removed",
+                    state.record.label
+                )
+                .into());
+            }
+            if let Some(link) = state.link.take() {
+                link.close();
+            }
+            let dial = state.dial.take();
+            inner.states.shift_remove(id);
+            inner
+                .file
+                .providers
+                .retain(|p| p.get("id").and_then(Value::as_str) != Some(id));
+            inner.file.overrides.shift_remove(id);
+            for cards in inner.file.apps.values_mut() {
+                cards.retain(|_, card| provider_of(card) != id);
+            }
+            inner.file.apps.retain(|_, cards| !cards.is_empty());
+            inner.file.roles.retain(|_, card| provider_of(card) != id);
+            self.write(&inner)?;
+            dial
+        };
+        if let Some(dial) = dial {
+            dial.close().await;
+        }
+        self.options
+            .secrets
+            .delete(&key_account(id))
+            .map_err(|e| Error::Failed(e.to_string()))?;
+        self.changed(id);
+        Ok(())
+    }
+
+    /// Probes one record now and answers what it found.
+    pub async fn check(&self, id: &str) -> Option<ProviderSummary> {
+        if !self.lock().states.contains_key(id) {
+            return None;
+        }
+        self.recheck(id).await;
+        self.lock().states.get(id).map(State::wire)
+    }
+
+    /// One streaming completion of a checked request on a card. An image
+    /// part becomes its data URL here, because the runtime holds no asset.
+    /// A failure the provider raised moves the record's status, so the
+    /// Providers page and what just happened agree.
+    pub async fn complete(
+        &self,
+        card: &ModelCard,
+        request: &Value,
+        cancel: &CancellationToken,
+        out: &mpsc::Sender<CompletionDelta>,
+    ) -> Result<(), String> {
+        let held = self.lock().states.get(&card.provider).and_then(|s| {
+            s.endpoint
+                .clone()
+                .map(|endpoint| (endpoint, s.hold.clone()))
+        });
+        let Some((endpoint, hold)) = held else {
+            return Err(format!(
+                "no provider \"{}\" answers on this computer",
+                card.provider
+            ));
+        };
+        let request = self.with_pictures(request)?;
+        stream_chat(&endpoint, &request, model_of(card), cancel, &hold, out)
+            .await
+            .map_err(|e| {
+                self.notice(&e);
+                e.message
+            })
+    }
+
+    /// The request with each image part's asset as its data URL.
+    fn with_pictures(&self, request: &Value) -> Result<Value, String> {
+        let mut request = request.clone();
+        let Some(messages) = request.get_mut("messages").and_then(Value::as_array_mut) else {
+            return Ok(request);
+        };
+        for message in messages {
+            let Some(parts) = message.get_mut("content").and_then(Value::as_array_mut) else {
+                continue;
+            };
+            for part in parts {
+                if part.get("type").and_then(Value::as_str) == Some("text") {
+                    continue;
+                }
+                let asset = part
+                    .get("asset")
+                    .and_then(Value::as_str)
+                    .unwrap_or("undefined")
+                    .to_string();
+                let held = self
+                    .options
+                    .assets
+                    .get(&asset)
+                    .map_err(|e| e.to_string())?
+                    .ok_or_else(|| format!("the image {asset} is not on this computer"))?;
+                let bytes =
+                    std::fs::read(self.options.assets.path(&asset)).map_err(|e| e.to_string())?;
+                *part = json!({ "type": "image", "url": data_url(&bytes, &held.media_type) });
+            }
+        }
+        Ok(request)
+    }
+
+    /// The status a request's own failure leaves on the record it ran
+    /// against. A Server's own event stream is the truth about its reach, so
+    /// one request that went unanswered there moves the words and not the
+    /// status; a record with no stream has only its requests to go by.
+    fn notice(&self, error: &ModelError) {
+        if error.code == "cancelled" {
+            return;
+        }
+        let mut inner = self.lock();
+        let Some(state) = inner.states.get_mut(&error.provider) else {
+            return;
+        };
+        let status = match error.code {
+            "upstream_auth" => ProviderStatus::Unauthenticated,
+            "upstream_unavailable" if state.link.is_none() => ProviderStatus::Unreachable,
+            _ => state.status,
+        };
+        let moved =
+            status != state.status || state.message.as_deref() != Some(error.message.as_str());
+        state.message = Some(error.message.clone());
+        state.checked_at = now();
+        state.status = status;
+        drop(inner);
+        if moved {
+            self.changed(&error.provider);
+        }
+    }
+
+    /// Starts a download on this device's Server. A card of any other
+    /// provider is another machine's disk, and refuses in words; a Server
+    /// that does not answer fails with the transport's words.
+    pub async fn pull(&self, card: &str) -> Result<Result<Answer, String>, ModelError> {
+        let (provider, model) = card.split_once('/').unwrap_or((card, card));
+        if provider != LOCAL_ENGINE_ID {
+            let label = self.lock().label(provider);
+            return Ok(Err(format!(
+                "{card} is served by {label}; its models are downloaded there"
+            )));
+        }
+        let local = self
+            .local()
+            .map_err(|words| ModelError::new("upstream_unavailable", words, LOCAL_ENGINE_ID))?;
+        let body = json!({ "catalogue": model });
+        send(&local, Call::post("/local/models/pull", Some(&body)))
+            .await
+            .map(Ok)
+    }
+
+    /// Builds the record's endpoint from what it now says and probes again.
+    /// The cards of the previous probe are dropped: a base URL that moved
+    /// points at another library.
+    async fn recheck(&self, id: &str) {
+        {
+            let mut inner = self.lock();
+            let Some(state) = inner.states.get(id) else {
+                return;
+            };
+            let endpoint =
+                (state.record.remote.is_none()).then(|| self.endpoint_for(&state.record));
+            let Some(state) = inner.states.get_mut(id) else {
+                return;
+            };
+            if let Some(link) = state.link.take() {
+                link.close();
+            }
+            if let Some(endpoint) = endpoint {
+                state.endpoint = endpoint;
+            }
+            state.cards.clear();
+            state.checked_at = now();
+        }
+        self.probe(id).await;
+        self.changed(id);
+    }
+
+    /// A Server's catalogue subscription, held open; a paired one is
+    /// dialled first; every other record is asked for its model list.
+    async fn probe(&self, id: &str) {
+        let Some((serial, kind, remote)) = self
+            .lock()
+            .states
+            .get(id)
+            .map(|s| (s.serial, s.record.kind, s.record.remote.is_some()))
+        else {
+            return;
+        };
+        if kind != ProviderKind::Hearthd {
+            self.reach(id, serial).await;
+            return;
+        }
+        if remote && !self.greet(id, serial).await {
+            return;
+        }
+        let sink: Arc<dyn LinkEvents> = Arc::new(Sink {
+            registry: self.me.clone(),
+            id: id.to_string(),
+            serial,
+        });
+        let start = self.with_state(id, serial, |state| {
+            let endpoint = state.endpoint.clone()?;
+            let link = EngineLink::default();
+            let start = link.start(endpoint, sink);
+            state.link = Some(link);
+            Some(start)
+        });
+        if let Some(Some(start)) = start {
+            start.await;
+        }
+    }
+
+    /// The machine's one iroh identity, minted on first use.
+    fn iroh_secret(&self) -> Result<String, String> {
+        let secrets = &self.options.secrets;
+        if let Some(held) = secrets.get("iroh-secret").map_err(|e| e.to_string())? {
+            return Ok(held);
+        }
+        let minted = random_hex(32);
+        secrets
+            .set("iroh-secret", &minted)
+            .map_err(|e| e.to_string())?;
+        Ok(minted)
+    }
+
+    /// Dials a paired Server and asks it the one question that settles the
+    /// row. A completed dial is not an approved dial: the engine finishes the
+    /// handshake and then closes a peer it holds no grant for, so the status
+    /// comes from `POST /hello` and never from the connection.
+    async fn greet(&self, id: &str, serial: u64) -> bool {
+        let Some((remote, old)) =
+            self.with_state(id, serial, |s| (s.record.remote.clone(), s.dial.take()))
+        else {
+            return false;
+        };
+        if let Some(old) = old {
+            old.close().await;
+        }
+        let Some(remote) = remote else {
+            return false;
+        };
+        let dialled = match self.iroh_secret() {
+            Ok(secret) => dial(&secret, &remote.endpoint_id)
+                .await
+                .map_err(|f| f.close_reason),
+            Err(_) => Err(None),
+        };
+        let dialled = match dialled {
+            Ok(dialled) => Arc::new(dialled),
+            Err(close_reason) => {
+                self.with_state(id, serial, |s| s.word_machine(close_reason));
+                return false;
+            }
+        };
+        let endpoint = self.with_state(id, serial, |s| {
+            s.dial = Some(dialled.clone());
+            s.record.base_url = Some(dialled.base_url.clone());
+            s.endpoint = self.endpoint_for(&s.record);
+            s.endpoint.clone()
+        });
+        let Some(Some(endpoint)) = endpoint else {
+            dialled.close().await;
+            return false;
+        };
+        match hello(&endpoint).await {
+            Ok(()) => true,
+            Err(LinkError::Refused(message)) => {
+                self.with_state(id, serial, |s| s.refuse(message));
+                false
+            }
+            Err(LinkError::Other(_)) => {
+                let reason = dialled.close_reason();
+                self.with_state(id, serial, |s| s.word_machine(reason));
+                false
+            }
+        }
+    }
+
+    /// One catalogue read for a record with no event stream. What the
+    /// provider answers becomes the row's cards; how it refused becomes the
+    /// row's status and message, in the provider's own words.
+    async fn reach(&self, id: &str, serial: u64) {
+        let Some(snapshot) = self.with_state(id, serial, |s| {
+            s.checked_at = now();
+            if s.endpoint.is_none() {
+                s.status = ProviderStatus::Error;
+                s.message = Some("the record states no base URL".into());
+            }
+            s.endpoint
+                .clone()
+                .map(|endpoint| (endpoint, s.record.clone()))
+        }) else {
+            return;
+        };
+        let Some((endpoint, record)) = snapshot else {
+            return;
+        };
+        let facts = RecordFacts {
+            id: &record.id,
+            kind: record.kind,
+            context_tokens: record.context_tokens,
+            tools: record.tools,
+            vision: record.vision,
+        };
+        let found = cards_from(&facts, record.location(), &endpoint, &self.shown).await;
+        self.with_state(id, serial, |s| match found {
+            Ok(cards) => {
+                s.cards = cards;
+                s.status = ProviderStatus::Ready;
+                s.message = None;
+            }
+            Err(Failure::Model(e)) => {
+                s.status = match e.code {
+                    "upstream_auth" => ProviderStatus::Unauthenticated,
+                    "upstream_unavailable" => ProviderStatus::Unreachable,
+                    _ => ProviderStatus::Error,
+                };
+                s.message = Some(e.message);
+            }
+            Err(Failure::Other(words)) => {
+                s.status = ProviderStatus::Error;
+                s.message = Some(words);
+            }
+        });
+    }
+
+    /// This device's own Server identity, read once from its control route;
+    /// a paired Server states its id in the record.
+    async fn identify(&self, id: &str, serial: u64) {
+        let endpoint = self.with_state(id, serial, |s| {
+            if s.endpoint_id.is_some() {
+                None
+            } else {
+                s.endpoint.clone()
+            }
+        });
+        let Some(Some(endpoint)) = endpoint else {
+            return;
+        };
+        if let Some(found) = endpoint_id_of(&endpoint).await {
+            self.with_state(id, serial, |s| s.endpoint_id = Some(found));
+        }
+    }
+}
+
+/// What one Server's link reports, landing on the state it was started
+/// for.
+struct Sink {
+    registry: Weak<Registry>,
+    id: String,
+    serial: u64,
+}
+
+impl LinkEvents for Sink {
+    fn catalog(&self, catalog: &ModelCatalog) {
+        let Some(registry) = self.registry.upgrade() else {
+            return;
+        };
+        registry.with_state(&self.id, self.serial, |s| {
+            s.cards = cards_of(&s.record.id, s.record.location(), catalog);
+            s.status = ProviderStatus::Ready;
+            s.message = None;
+            s.checked_at = now();
+        });
+        let (id, serial) = (self.id.clone(), self.serial);
+        tokio::spawn(async move {
+            registry.identify(&id, serial).await;
+            registry.changed(&id);
+        });
+    }
+
+    /// The last probe's cards stay, listed and disabled, so a person whose
+    /// model stopped working sees which one it was and why.
+    fn lost(&self, message: String) {
+        let Some(registry) = self.registry.upgrade() else {
+            return;
+        };
+        let moved = registry.with_state(&self.id, self.serial, |s| {
+            s.hold.clear();
+            let before = s.answer();
+            if s.record.remote.is_some() {
+                let reason = s.dial.as_ref().and_then(|d| d.close_reason());
+                s.word_machine(reason);
+            } else {
+                s.status = ProviderStatus::Unreachable;
+                s.message = Some(message);
+                s.checked_at = now();
+            }
+            s.answer() != before
+        });
+        if moved == Some(true) {
+            registry.changed(&self.id);
+        }
+    }
+
+    fn refused(&self, message: String) {
+        let Some(registry) = self.registry.upgrade() else {
+            return;
+        };
+        let held = registry.with_state(&self.id, self.serial, |s| {
+            s.hold.clear();
+            s.refuse(message);
+        });
+        if held.is_some() {
+            registry.changed(&self.id);
+        }
+    }
+
+    fn residency(&self, frame: Residency) {
+        let Some(registry) = self.registry.upgrade() else {
+            return;
+        };
+        let loading = frame.state == contract::models::CatalogModelState::Loading;
+        registry.with_state(&self.id, self.serial, |s| {
+            s.hold.loading(&frame.model_id, loading)
+        });
+        (registry.options.emit)(ModelEvent::ModelResidency {
+            model: format!("{}/{}", self.id, frame.model_id),
+            state: frame.state,
+            progress: frame.progress,
+            load: frame.load,
+            waiting: frame.waiting,
+        });
+    }
+}
+
+/// Every kind a role may name: each model kind, and the utility role.
+pub fn is_role(word: &str) -> bool {
+    word == UTILITY || MODEL_KINDS.iter().any(|kind| kind.as_str() == word)
+}
