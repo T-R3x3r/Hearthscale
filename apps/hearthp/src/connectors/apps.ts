@@ -30,6 +30,8 @@ import {
 interface Held {
   revision: string;
   servers: McpServer[];
+  /** The servers that run from an entry of the package. */
+  bundled: Set<McpServer>;
 }
 
 interface AppServersOptions {
@@ -79,10 +81,10 @@ export class AppServers {
     }
     for (const [app, revision] of wanted) {
       if (this.held.has(app)) continue;
-      const servers = catalogue
-        .manifest(app)!
-        .mcp!.map((declaration) => this.serverFor(app, declaration));
-      this.held.set(app, { revision, servers });
+      const declarations = catalogue.manifest(app)!.mcp!;
+      const servers = declarations.map((declaration) => this.serverFor(app, declaration));
+      const bundled = new Set(servers.filter((_, i) => 'entry' in declarations[i]!));
+      this.held.set(app, { revision, servers, bundled });
       for (const server of servers) void server.connect();
     }
   }
@@ -159,6 +161,13 @@ export class AppServers {
       }
     }
     return out;
+  }
+
+  /** Whether a server of the app's package, which runs inside the app's
+   *  environment, serves the tool of this name. */
+  bundles(app: string, name: string): boolean {
+    const served = this.tools(app).find((t) => t.tool.name === name);
+    return served !== undefined && (this.held.get(app)?.bundled.has(served.server) ?? false);
   }
 
   call(

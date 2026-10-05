@@ -617,14 +617,21 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
       );
     }
     // A view surface in a tab calls as its app's own screen, outside any
-    // conversation. A tool only the app's screens may call runs on a
-    // click there inside the consent fact the person accepted for it.
+    // conversation. On a click there, a tool only the app's screens may
+    // call runs inside the consent fact the person accepted for it, and a
+    // tool of the app's bundled MCP server inside the environment fact
+    // that server runs under.
     if (view.session === undefined || view.call === undefined) {
+      const manifest = apps.manifest(view.app);
       const screensOnly =
         entry.visibility?.includes('model') === false
-          ? apps.manifest(view.app)?.tools?.find((t) => t.name === body.name)
+          ? manifest?.tools?.find((t) => t.name === body.name)
           : undefined;
-      const given = screensOnly && toolFact(screensOnly);
+      const given = screensOnly
+        ? toolFact(screensOnly)
+        : manifest?.environment && mcp.bundles(view.app, body.name)
+          ? `environment:${manifest.environment.kind}`
+          : undefined;
       const invocation: Invocation = {
         ...dispatcher.root(view.app, 'view', c.req.raw.signal),
         chain: [
