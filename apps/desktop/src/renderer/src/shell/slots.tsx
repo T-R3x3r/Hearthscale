@@ -348,8 +348,8 @@ function SlotLayer({
 
 /** A view surface that fills its tab: one frame over the whole panel, and
  *  over it the parts the shell draws in the view's slots. The view keeps
- *  its saved state under its tab, and its messages go to the conversation
- *  of its slots. */
+ *  its saved state and the name it gives its tab under its tab, and its
+ *  messages go to the conversation of its slots. */
 export function ViewTab({
   tab,
   app,
@@ -361,13 +361,13 @@ export function ViewTab({
   surface: string;
   front: boolean;
 }) {
-  const { panels, memory } = useShell();
+  const { panels, memory, workspace } = useShell();
   const [slots, setSlots] = useState<HostSlot[]>([]);
   const listeners = useRef(new Set<(note: HostSlotNotification) => void>());
   const layer = useRef<HTMLDivElement | null>(null);
   const talk = useRef<Talk | null>(null);
-  const live = useRef({ app, memory, views: panels.views });
-  live.current = { app, memory, views: panels.views };
+  const live = useRef({ tab, app, memory, workspace, views: panels.views });
+  live.current = { tab, app, memory, workspace, views: panels.views };
   /** A message of the view: drafted in the composer of its slot's
    *  conversation, else of the conversation on screen; sent, on a click
    *  in the view, to its slot's conversation, or to a new one of its app
@@ -411,6 +411,7 @@ export function ViewTab({
         return () => listeners.current.delete(send);
       },
       message: (instance, said) => message(instance, said),
+      name: (change) => live.current.workspace.nameView(live.current.tab, change),
     }),
     [],
   );

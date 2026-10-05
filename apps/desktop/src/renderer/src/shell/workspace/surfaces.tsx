@@ -18,6 +18,7 @@ import {
   PersonGlyph,
   PanelTabMark,
   survives,
+  TabPicture,
   UiIcon,
   type PanelHistory,
   type TabDescriptor,
@@ -96,11 +97,13 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
       const session = tab.session ? sessions.find((s) => s.id === tab.session) : undefined;
       const chat =
         record?.manifest.contributes?.main?.kind === 'chat' && !surfaceOf(record, 'rail');
+      const own = (size: number) =>
+        record ? <AppMark app={record} size={size} /> : <UiIcon name="app" size={size} />;
       return {
         app: name,
         mark: (size) =>
-          record ? <AppMark app={record} size={size} /> : <UiIcon name="app" size={size} />,
-        title: session?.title ?? (chat ? 'New session' : name),
+          tab.icon ? <TabPicture src={tab.icon} size={size} fallback={own(size)} /> : own(size),
+        title: tab.title ?? session?.title ?? (chat ? 'New session' : name),
         surface: tab.id,
       };
     }
@@ -108,11 +111,17 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
     const owner = panel.kind === 'app' ? panel.app?.app : null;
     const ownerRecord = owner ? apps.find((a) => a.id === owner) : undefined;
     const target = panel.app;
-    const mark = (size: number) =>
+    const own = (size: number) =>
       panel.kind === 'app' && target && ownerRecord ? (
         <PanelMark app={ownerRecord} panel={target.panel} size={size} />
       ) : (
         <PanelTabMark tab={panel} source={panels.sourceFor(tab.app)} size={size} />
+      );
+    const mark = (size: number) =>
+      panel.kind === 'app' && panel.icon ? (
+        <TabPicture src={panel.icon} size={size} fallback={own(size)} />
+      ) : (
+        own(size)
       );
     return {
       app: CORE_NAMES[panel.kind] ?? (ownerRecord ? appName(ownerRecord) : (owner ?? tab.app)),

@@ -3,9 +3,12 @@
  * parts: the chat, the composer alone, the cards alone, or the live
  * terminal. The view names them over the bridge; the host checks each
  * report here and draws the parts over the view, anchored to its edges.
+ * The view also names its tab, which the host checks here.
  */
 import {
   HOST_SLOT_KINDS,
+  TAB_ICON_CHARS,
+  TAB_TITLE_CHARS,
   TERMINAL_SLOT_ID,
   type HostSlot,
   type HostSlotKind,
@@ -28,6 +31,38 @@ export interface SlotHost {
   /** Sends the view's `ui/message` to the conversation of its first
    *  `chat` or `composer` slot, or drafts its words there. */
   message(instance: string, message: ViewMessage): Promise<void>;
+  /** The view names its tab. */
+  name(change: TabName): void;
+}
+
+/** What a view says of its tab: its title and its mark, a picture
+ *  address. A field left out stays as it is; null gives back the tab's
+ *  own. */
+export interface TabName {
+  title?: string | null;
+  icon?: string | null;
+}
+
+/** The name of a `hearthscale/ui/set-tab` request, or the words that
+ *  refuse it. */
+export function readTabName(params: Record<string, unknown>): TabName | string {
+  const { title, icon } = params;
+  if (title !== undefined && title !== null && (typeof title !== 'string' || !title.trim()))
+    return 'title is words, or null';
+  if (typeof title === 'string' && title.length > TAB_TITLE_CHARS)
+    return `a title takes at most ${TAB_TITLE_CHARS} characters`;
+  if (
+    icon !== undefined &&
+    icon !== null &&
+    (typeof icon !== 'string' || !/^data:image\//.test(icon))
+  )
+    return 'icon is a picture as a data: address, or null';
+  if (typeof icon === 'string' && icon.length > TAB_ICON_CHARS)
+    return `an icon takes at most ${TAB_ICON_CHARS} characters`;
+  return {
+    ...(title !== undefined && { title: typeof title === 'string' ? title.trim() : null }),
+    ...(icon !== undefined && { icon: icon as string | null }),
+  };
 }
 
 const finite = (value: unknown): value is number =>

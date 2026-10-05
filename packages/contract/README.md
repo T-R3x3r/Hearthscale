@@ -138,7 +138,8 @@ host adds context chips (`ui/update-model-context`, each block a removable
 chip that rides the next message as a `ContextPart`), `ui/message` with
 `openai/message` (`target`, `send`), `sampling`, `ui/download-file`,
 sandbox permissions and the CSP of `environment.network`, and the
-`hearthscale/ui/*` methods: modal, widget state, file picks and uploads.
+`hearthscale/ui/*` methods: modal, widget state, the tab's name, file
+picks and uploads.
 `hearthscale/*` names only what OpenAI's extensions have no name for. The
 `hearthscale/*` extensions (`VIEW_EXTENSIONS`; each method's entry in
 `VIEW_EXTENSION_METHODS`) and `openai/files/open` answer only views whose

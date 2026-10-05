@@ -61,9 +61,8 @@ there is one, comes before the rest.
   and the client's session sidebar (`Sidebar.tsx`,
   `chrome/SessionBlock.tsx`), `Panel`, `CORE_PANELS` and the `corePanels`
   wiring go.
-- **A view names its tab.** A view sets no title and no mark of its tab,
-  so the Files tab does not name the file it shows, nor the Terminal tab
-  its shell and folder.
+- **Files and Terminal name their tabs.** The Files view names the file it
+  shows and the Terminal view its folder, with `hearthscale/ui/set-tab`.
 - **More kinds of file opened from a view.** `openai/files/open` opens
   only the kinds `file-kinds.ts` marks as opening, so the Files app opens
   no archive, older Office document or source file in the system's app.

@@ -228,8 +228,8 @@ export {
   type WidgetStateHost,
 } from './view/ViewFrame.js';
 export type { ViewPlacement } from './view/ViewSlot.js';
-export type { SlotHost } from './chat/slots.js';
-export { PanelTabBody, PanelTabMark, type PanelTabBodyProps } from './panel/TabBody.js';
+export type { SlotHost, TabName } from './chat/slots.js';
+export { PanelTabBody, PanelTabMark, TabPicture, type PanelTabBodyProps } from './panel/TabBody.js';
 export type { PanelHistory } from './panel/history.js';
 export { BrowserPages, createPageHost } from './panel/BrowserPages.js';
 export { addressOf } from './panel/BrowserTab.js';

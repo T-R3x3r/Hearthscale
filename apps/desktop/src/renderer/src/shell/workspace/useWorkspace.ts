@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppRecord, OpenedFile, Session, WorkspaceTab } from '@hearthscale/contract';
-import type { Direction, PanelTab, TabDrop, WorkspaceLayout } from '@hearthscale/ui';
+import type { Direction, PanelTab, TabDrop, TabName, WorkspaceLayout } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
 import type { PlatformState } from '../platform.ts';
 import { shellsOf } from '../slotShells.ts';
@@ -21,6 +21,7 @@ import {
   focusTile,
   makeTab,
   maximize,
+  namingOf,
   openBeside,
   pageTab,
   parseWorkspace,
@@ -198,7 +199,9 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
         return tab?.kind === 'app' && tab.app === app;
       };
       const held = ofApp(here.active) ? here.active : here.tabs.find(ofApp);
-      if (held) return activate(setTab(s, tabOf(held, content)), held);
+      if (held) {
+        return activate(setTab(s, tabOf(held, { ...content, ...namingOf(s.tabs[held]) })), held);
+      }
       const inFront = s.tabs[here.active];
       if (inFront?.kind === 'launcher') {
         return activate(setTab(s, tabOf(inFront.id, content)), inFront.id);
@@ -213,7 +216,14 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
       const held = s.tabs[tab];
       if (held?.kind !== 'app') return s;
       return activate(
-        setTab(s, { id: tab, kind: 'app', app: held.app, session, ...(project && { project }) }),
+        setTab(s, {
+          id: tab,
+          kind: 'app',
+          app: held.app,
+          session,
+          ...(project && { project }),
+          ...namingOf(held),
+        }),
         tab,
       );
     });
@@ -304,6 +314,40 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     });
   }, []);
 
+  /** Names a view's tab as the view asks: an app's own tab keeps the
+   *  view's title and mark beside the conversation it shows; a panel tab
+   *  takes them in place of its surface's. A field left out stays; null
+   *  gives back the tab's own. */
+  const nameView = useCallback((tab: string, change: TabName) => {
+    setState((s) => {
+      const held = s.tabs[tab];
+      if (held?.kind === 'app') {
+        const { title, icon, ...rest } = held;
+        const next = { title, icon, ...change };
+        return setTab(s, {
+          ...rest,
+          ...(next.title && { title: next.title }),
+          ...(next.icon && { icon: next.icon }),
+        });
+      }
+      const target = held?.kind === 'panel' ? held.panel.app : undefined;
+      if (held?.kind !== 'panel' || !target) return s;
+      const declared = appsRef.current
+        .find((a) => a.id === target.app)
+        ?.manifest.surfaces?.find((x) => x.id === target.panel)?.title;
+      const { icon, ...rest } = held.panel;
+      const next = { icon, ...change };
+      return setTab(s, {
+        ...held,
+        panel: {
+          ...rest,
+          ...(change.title !== undefined && { title: change.title ?? declared ?? rest.title }),
+          ...(next.icon && { icon: next.icon }),
+        },
+      });
+    });
+  }, []);
+
   /** Names the place a page tab shows, as its page reads it. */
   const titlePage = useCallback((tab: string, title: string) => {
     setState((s) => {
@@ -382,6 +426,7 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     openPage,
     setPage,
     titlePage,
+    nameView,
   };
 
   /** Runs a bound command of the tiles; answers whether it applied. */

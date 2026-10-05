@@ -61,12 +61,28 @@ interface ViewContent {
 }
 
 /** An app's own surface on one of its conversations, or on a new one. */
-interface AppContent {
+interface AppContent extends ViewNaming {
   kind: 'app';
   app: string;
   session: string | null;
   /** The project a new conversation is born into. */
   project?: string;
+}
+
+/** What the view an app's own tab shows says of the tab: its title and
+ *  its mark, a picture address. They go with the view, not with the
+ *  conversation the tab shows. */
+export interface ViewNaming {
+  title?: string;
+  icon?: string;
+}
+
+/** The naming of a tab's view, to keep when the tab shows another
+ *  conversation. */
+export function namingOf(tab: Tab | undefined): ViewNaming {
+  return tab?.kind === 'app'
+    ? { ...(tab.title && { title: tab.title }), ...(tab.icon && { icon: tab.icon }) }
+    : {};
 }
 
 /** A tab: its content under an id; a panel tab's `panel.id` is the tab's
@@ -496,7 +512,9 @@ function isTab(value: unknown, id: string): value is Tab {
     return (
       typeof value.app === 'string' &&
       (value.session === null || typeof value.session === 'string') &&
-      (value.project === undefined || typeof value.project === 'string')
+      [value.project, value.title, value.icon].every(
+        (field) => field === undefined || typeof field === 'string',
+      )
     );
   }
   if (value.kind === 'view') {

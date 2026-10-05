@@ -354,6 +354,10 @@ export type HostSlotNotification =
 
 type Empty = Record<never, never>;
 
+/** The longest title and mark `hearthscale/ui/set-tab` takes. */
+export const TAB_TITLE_CHARS = 200;
+export const TAB_ICON_CHARS = 64 * 1024;
+
 /** The host methods beyond MCP Apps that every view may call. */
 export interface ViewHostMethods {
   /** Reserves rectangles of a view that fills a tab, each for a part the
@@ -370,6 +374,17 @@ export interface ViewHostMethods {
   /** Gives the keyboard focus to the composer of a `chat` or `composer`
    *  slot, right after the person's own click or key press in the view. */
   'hearthscale/ui/focus-slot': { params: { id: string }; result: Empty };
+  /** Names the tab a view fills, in its lane and its hover card: `title`
+   *  its title, at most `TAB_TITLE_CHARS` characters, and `icon` its mark,
+   *  a picture as a `data:` address of at most `TAB_ICON_CHARS`
+   *  characters. A field left out stays as it is; null gives back the
+   *  tab's own: the surface's title or its conversation's, and the
+   *  surface's mark or its app's. The tab keeps its name through a
+   *  restart. */
+  'hearthscale/ui/set-tab': {
+    params: { title?: string | null; icon?: string | null };
+    result: Empty;
+  };
 
   /** Shows a view surface of the same app in a modal over the asking
    *  view's tile, which it dims; the modal's view takes `input` as its

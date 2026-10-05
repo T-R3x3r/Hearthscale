@@ -22,7 +22,7 @@ import {
   type ViewResourceRead,
   type ViewSize,
 } from '@hearthscale/contract';
-import { readSlots, type SlotHost } from '../chat/slots.js';
+import { readSlots, readTabName, type SlotHost } from '../chat/slots.js';
 
 /** One tool result a view renders, and where it came from. */
 export interface ViewTarget {
@@ -652,6 +652,13 @@ export function ViewFrame({
             throw new Error('the focus moves right after a click or key press in the view');
           latest.current.slots?.focus(params.id);
           return {};
+        case 'hearthscale/ui/set-tab': {
+          if (!latest.current.slots) throw new Error('only a view that fills a tab names it');
+          const named = readTabName(params);
+          if (typeof named === 'string') throw new Error(named);
+          latest.current.slots.name(named);
+          return {};
+        }
         case 'hearthscale/ui/set-widget-state': {
           const keep = latest.current.widgetState;
           if (!keep) throw new Error('this host keeps no state for the view');

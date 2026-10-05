@@ -29,6 +29,10 @@ A view keeps a JSON value for its next load with
 reads it back from the host context as `hearthscale/widgetState`, null
 before the first save. The host loads a view in a tab again when the tab
 comes back after the window discarded its surface, and after a restart.
+A view that fills a tab names it with `hearthscale/ui/set-tab`
+(`{ title?, icon? }`, the icon a picture as a `data:` address); null gives
+back the surface's own title or mark, and the tab keeps the name through a
+restart.
 
 ## Traps
 
