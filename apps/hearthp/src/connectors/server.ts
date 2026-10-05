@@ -83,8 +83,6 @@ export interface McpView {
     baseUriDomains: string[];
   };
   prefersBorder?: boolean;
-  /** The origin the view asks to run on. */
-  domain?: string;
   /** The modes the host offers, narrowed to the ones the resource's
    *  `_meta["openai/ui"].availableDisplayModes` names. */
   modes: McpViewMode[];
@@ -416,7 +414,6 @@ export class McpServer {
     const ui = { ...(listed?.ui as object), ...(content._meta?.ui as object) } as {
       csp?: Record<string, unknown>;
       prefersBorder?: unknown;
-      domain?: unknown;
     };
     return {
       html: content.text,
@@ -427,7 +424,6 @@ export class McpServer {
         baseUriDomains: origins(ui.csp?.baseUriDomains),
       },
       ...(typeof ui.prefersBorder === 'boolean' && { prefersBorder: ui.prefersBorder }),
-      ...(typeof ui.domain === 'string' && { domain: ui.domain }),
       modes: viewModes(meta),
     };
   }
