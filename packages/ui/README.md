@@ -28,7 +28,13 @@ A tool result that names a view renders through the MCP Apps SDK
 (`@modelcontextprotocol/ext-apps`, pinned). `ViewFrame` is the trusted
 host: a sandboxed proxy iframe (`src/view/sandbox.html`, served by the
 desktop on an origin of its own) around the view's document, with the
-host's answers coming from a `ViewSource`. The view's document wears the
+host's answers coming from a `ViewSource`. It offers the `hearthscale/*`
+extensions the view's app names in `uses`, refuses the rest and every
+call that needs a click the view did not get, and hands the others to the
+source's `extensions`, which also sends the view its notifications. A
+packaged view's document links the kit from the daemon: `ui.css` with
+the tokens and `hs-*` classes, and `remixicon/remixicon.css` with the
+Remix Icon font, which the build copies from the `remixicon` package. The view's document wears the
 host's appearance from its first paint (the daemon leaves a marker in its
 head that `ViewFrame` fills) and follows it through the host context. A
 chat whose own document cannot frame a view, one inside a realm, draws a

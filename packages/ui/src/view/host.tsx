@@ -4,9 +4,10 @@
  * chat keeps for a view. It frames the view the way the shell's transcript
  * does. Its bridge, served by the shell's preload, names the view it was
  * bound to, reaches the platform on the window's behalf, tells the shell
- * the height the view takes and the text it drafts, and hears what the
- * view's chips hold, its app's settings and the changes of the files it
- * watches.
+ * the height the view takes and the text it drafts, hands the shell the
+ * view's extension calls, and hears what the view's chips hold, its app's
+ * settings, the changes of the files it watches and its extensions'
+ * notifications.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -37,6 +38,7 @@ interface ViewHostBridge {
   openLink(url: string): Promise<void>;
   /** The height the framed view takes, for the box under it. */
   size(height: number): void;
+  extensions: ViewSource['extensions'];
 }
 
 const bridge = (window as unknown as { hearthscale: ViewHostBridge }).hearthscale;
@@ -81,6 +83,7 @@ function HostPage() {
         show: (session) => void bridge.show(session),
         download: bridge.download,
         openLink: (url) => void bridge.openLink(url),
+        extensions: bridge.extensions,
         appearance,
       },
     [appearance],

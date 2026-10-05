@@ -4,8 +4,9 @@
  * the view it was bound to, the platform's view routes on the window's
  * attachment through the main process, and the shell that draws the
  * guest, which sends the appearance, what the view's chips hold, its
- * app's settings and the changes of the files it watches, and hears the
- * height the view takes and the text it drafts.
+ * app's settings and the changes of the files it watches, serves the
+ * view's extensions, and hears the height the view takes and the text it
+ * drafts.
  */
 import { contextBridge, ipcRenderer } from 'electron';
 import type {
@@ -15,7 +16,14 @@ import type {
   ResourceWrite,
   SettingValues,
 } from '@hearthscale/contract';
-import type { ViewDownload, ViewInstance, ViewMessage, ViewTarget } from '@hearthscale/ui';
+import type {
+  ExtensionView,
+  ViewDownload,
+  ViewExtensions,
+  ViewInstance,
+  ViewMessage,
+  ViewTarget,
+} from '@hearthscale/ui';
 import { wearAppearance } from './appearance.ts';
 
 interface Setup {
@@ -23,6 +31,19 @@ interface Setup {
   origin: string;
   proxyUrl: string;
 }
+
+/** The answers the shell gives the extension calls, by call number. */
+let calls = 0;
+const answers = new Map<number, { resolve(value: unknown): void; reject(e: Error): void }>();
+ipcRenderer.on(
+  'hs:view:extension-answer',
+  (_event, call: number, answer: { value: Record<string, unknown> } | { error: string }) => {
+    const waiting = answers.get(call);
+    answers.delete(call);
+    if ('error' in answer) waiting?.reject(new Error(answer.error));
+    else waiting?.resolve(answer.value);
+  },
+);
 
 const setup = new Promise<Setup>((resolve) => {
   ipcRenderer.once('hs:view:setup', (_event, bound: Setup) => resolve(bound));
@@ -97,6 +118,42 @@ contextBridge.exposeInMainWorld('hearthscale', {
   download: (file: ViewDownload): Promise<boolean> => ipcRenderer.invoke('hs:view:download', file),
   openLink: (url: string): Promise<void> => ipcRenderer.invoke('hs:view:open-link', url),
   size: (height: number): void => ipcRenderer.sendToHost('hs:view:size', height),
+  /** The view's extensions, which the shell serves for the app it bound
+   *  this guest to. */
+  extensions: (
+    view: ExtensionView,
+    notify: (method: string, params: Record<string, unknown>) => void,
+  ): ViewExtensions => {
+    const id = crypto.randomUUID();
+    const listener = (
+      _event: unknown,
+      from: unknown,
+      method: string,
+      params: Record<string, unknown>,
+    ) => {
+      if (from === id) notify(method, params);
+    };
+    ipcRenderer.on('hs:view:extension', listener);
+    ipcRenderer.sendToHost('hs:view:extensions-open', id, {
+      instance: view.instance,
+      uses: view.uses,
+    });
+    return {
+      call: (method, params) =>
+        new Promise((resolve, reject) => {
+          calls += 1;
+          answers.set(calls, {
+            resolve: (value) => resolve(value as Record<string, unknown>),
+            reject,
+          });
+          ipcRenderer.sendToHost('hs:view:extension-call', id, calls, method, params);
+        }),
+      close: () => {
+        ipcRenderer.off('hs:view:extension', listener);
+        ipcRenderer.sendToHost('hs:view:extensions-close', id);
+      },
+    };
+  },
 });
 
 // The shell answers with the appearance and binds the guest to its view.

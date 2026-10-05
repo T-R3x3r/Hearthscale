@@ -31,6 +31,8 @@ import type {
   CompletionDelta,
   CompletionRequest,
   Entry,
+  FileOpen,
+  FileOpenRequest,
   Grant,
   HarnessView,
   Hello,
@@ -70,6 +72,7 @@ import type {
   TerminalFrame,
   TerminalSnapshot,
   UserPart,
+  Uses,
   ViewPolicy,
   ViewResourceRead,
   ViewSize,
@@ -393,6 +396,7 @@ export interface Client {
       sizes: ViewSize[];
       title: string;
       policy: ViewPolicy;
+      uses: Uses[];
       settings?: SettingValues;
       prefersBorder?: boolean;
     }>;
@@ -441,6 +445,19 @@ export interface Client {
     /** What this attachment's window shows in its tiles, whole; the
      *  platform keeps the last report until the attachment ends. */
     report(report: WorkspaceReport): Promise<void>;
+  };
+  /** The key-value store an app's backend shares, for a caller that acts
+   *  as the app; a key that holds nothing reads as null. */
+  store: {
+    get(app: string, key: string): Promise<unknown>;
+    set(app: string, key: string, value: unknown): Promise<void>;
+    delete(app: string, key: string): Promise<void>;
+  };
+  opens: {
+    /** The view surface that opens a file by its absolute path on the
+     *  platform's machine, with the file as that view receives it; or no
+     *  app. */
+    open(request: FileOpenRequest): Promise<FileOpen>;
   };
   /**
    * The event stream from `after`, following the daemon across drops. A
@@ -816,6 +833,20 @@ export function connect(
       report: async (report) => {
         await call('PUT', '/workspace', report);
       },
+    },
+    store: {
+      get: async (app, key) =>
+        (await call<{ value: unknown }>('GET', `/apps/${app}/store/${encodeURIComponent(key)}`))
+          .value,
+      set: async (app, key, value) => {
+        await call('PUT', `/apps/${app}/store/${encodeURIComponent(key)}`, { value });
+      },
+      delete: async (app, key) => {
+        await call('DELETE', `/apps/${app}/store/${encodeURIComponent(key)}`);
+      },
+    },
+    opens: {
+      open: (request) => call('POST', '/opens', request),
     },
     events: (after, signal) => follow(transport, after, signal),
   };

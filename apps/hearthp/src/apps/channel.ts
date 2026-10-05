@@ -1103,7 +1103,7 @@ async function writeStore(dataDir: string, data: Record<string, unknown>): Promi
   await atomicWrite(join(dataDir, 'store.json'), `${JSON.stringify(data, null, 2)}\n`);
 }
 
-/** One value of the store, for the channel and the realm's store route. */
+/** One value of the store, for the channel and the realm's store routes. */
 export async function storeGet(dataDir: string, key: string): Promise<unknown> {
   return (await readStore(dataDir))[key] ?? null;
 }
@@ -1114,7 +1114,7 @@ export async function storeSet(dataDir: string, key: string, value: unknown): Pr
   await writeStore(dataDir, data);
 }
 
-async function storeDelete(dataDir: string, key: string): Promise<void> {
+export async function storeDelete(dataDir: string, key: string): Promise<void> {
   const data = await readStore(dataDir);
   delete data[key];
   await writeStore(dataDir, data);

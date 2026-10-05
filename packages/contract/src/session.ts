@@ -1232,8 +1232,8 @@ export interface FileOpenRequest {
 
 /** What `POST /opens` answers: the view surface that opens the file, in a
  *  tab, and the file as that view receives it in `FileInput`; or no app,
- *  when no enabled app opens the file's extension, and the window opens a
- *  copy in the system's own app. */
+ *  when no enabled app opens the file's extension, and the window opens
+ *  the file in the system's own app. */
 export type FileOpen = { app: string; surface: string; file: OpenedFile } | { app: null };
 
 /** What `POST /opens/link` answers for a link

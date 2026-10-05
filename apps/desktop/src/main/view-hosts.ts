@@ -23,6 +23,7 @@ import {
 import { viewProxyUrl } from '../shared/view-host.ts';
 import type { Daemon } from './daemon.ts';
 import { fileName } from './files.ts';
+import { pickRoot } from './realms.ts';
 
 const SESSION_ID = /^[0-9a-f-]{36}$/i;
 
@@ -257,6 +258,19 @@ export class ViewHosts {
       await writeFile(picked.filePath, bytes);
       return true;
     });
+    // The system's picker for a view the window frames, after the person's
+    // click inside it.
+    ipcMain.handle(
+      'hs:view:pick-root',
+      async (event, appId: unknown, purpose: unknown, shape: unknown, mode: unknown) => {
+        if (event.sender !== this.win.webContents || typeof appId !== 'string') {
+          throw new Error('the window opens the picker for the views it frames');
+        }
+        const client = this.client();
+        const { manifest } = await client.apps.get(appId);
+        return pickRoot(this.win, client, { id: appId, name: manifest.name }, purpose, shape, mode);
+      },
+    );
     ipcMain.handle('hs:view:open-link', async (event, url: unknown) => {
       this.hostOf(event.sender);
       if (typeof url !== 'string' || !/^https:\/\//i.test(url)) {

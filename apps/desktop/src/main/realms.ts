@@ -10,6 +10,7 @@
  */
 import type { WebContents } from 'electron';
 import { BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import type { Client, Mount } from '@hearthscale/client';
 import type { Daemon } from './daemon.ts';
 
 /** A well-formed panel request from a page, or null. */
@@ -20,6 +21,43 @@ function panelRequest(raw: unknown): { id: string; key?: string; title?: string 
   if (key !== undefined && typeof key !== 'string') return null;
   if (title !== undefined && typeof title !== 'string') return null;
   return { id, ...(key !== undefined && { key }), ...(title !== undefined && { title }) };
+}
+
+/** The system's picker for one app, its button naming the access: the
+ *  person's act on this window. The pick becomes the app's grant on the
+ *  window's own attachment, and the mount follows from it; null when the
+ *  person cancels. */
+export async function pickRoot(
+  win: BrowserWindow,
+  client: Client,
+  app: { id: string; name: string },
+  purpose: unknown,
+  shape: unknown,
+  mode: unknown,
+): Promise<Mount | null> {
+  if (typeof purpose !== 'string' || !purpose) throw new Error('"purpose" is required');
+  if (shape !== 'folder' && shape !== 'file') throw new Error('"shape" is "folder" or "file"');
+  if (mode !== 'read' && mode !== 'read-write') {
+    throw new Error('"mode" is "read" or "read-write"');
+  }
+  // macOS shows `message` in its panel and never `title`.
+  const picked = await dialog.showOpenDialog(win, {
+    title: purpose,
+    message: purpose,
+    buttonLabel: mode === 'read-write' ? `Let ${app.name} read and change` : `Let ${app.name} read`,
+    properties: [shape === 'file' ? 'openFile' : 'openDirectory'],
+  });
+  const path = picked.filePaths[0];
+  if (picked.canceled || !path) return null;
+  const right = mode === 'read-write' ? 'fs.write' : 'fs.read';
+  await client.grants.add({
+    principal: { kind: 'app', id: app.id },
+    right,
+    subject: path,
+    label: `${app.name} may ${right === 'fs.write' ? 'read and write' : 'read'} ${path}`,
+  });
+  const environment = await client.apps.environment(app.id);
+  return environment.mounts.find((m) => m.path === path) ?? null;
 }
 
 export class Realms {
@@ -62,44 +100,18 @@ export class Realms {
         ? { app: { id: appId, name: meta?.name ?? appId, version: meta?.version ?? '' } }
         : null;
     });
-    // The picker is the person's act on this window, its button naming the
-    // access; the grant is added on the window's own attachment, and the
-    // mount follows from it.
     ipcMain.handle(
       'hs:realm:pick-root',
       async (event, purpose: unknown, shape: unknown, mode: unknown) => {
         const appId = this.appOf(event.sender);
         if (!appId) throw new Error('no realm');
-        if (typeof purpose !== 'string' || !purpose) throw new Error('"purpose" is required');
-        if (shape !== 'folder' && shape !== 'file')
-          throw new Error('"shape" is "folder" or "file"');
-        if (mode !== 'read' && mode !== 'read-write') {
-          throw new Error('"mode" is "read" or "read-write"');
-        }
         const client = this.daemon.windowClient(this.win.webContents);
         if (!client) throw new Error('the platform is not running');
         if (!(await client.apps.get(appId)).manifest.uses?.includes('roots')) {
           throw new Error('the app does not name "roots" in "uses"');
         }
         const name = this.catalogue.get(appId)?.name ?? appId;
-        // macOS shows `message` in its panel and never `title`.
-        const picked = await dialog.showOpenDialog(this.win, {
-          title: purpose,
-          message: purpose,
-          buttonLabel: mode === 'read-write' ? `Let ${name} read and change` : `Let ${name} read`,
-          properties: [shape === 'file' ? 'openFile' : 'openDirectory'],
-        });
-        const path = picked.filePaths[0];
-        if (picked.canceled || !path) return null;
-        const right = mode === 'read-write' ? 'fs.write' : 'fs.read';
-        await client.grants.add({
-          principal: { kind: 'app', id: appId },
-          right,
-          subject: path,
-          label: `${name} may ${right === 'fs.write' ? 'read and write' : 'read'} ${path}`,
-        });
-        const environment = await client.apps.environment(appId);
-        return environment.mounts.find((m) => m.path === path) ?? null;
+        return pickRoot(this.win, client, { id: appId, name }, purpose, shape, mode);
       },
     );
     ipcMain.handle('hs:realm:open', async (event, target: { url?: string; session?: string }) => {

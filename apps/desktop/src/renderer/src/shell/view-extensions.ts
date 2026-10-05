@@ -1,0 +1,340 @@
+/**
+ * The window's side of the `hearthscale/*` extensions and
+ * `openai/files/open` for the views it frames. Each view calls on a client
+ * of its own, which the platform answers as the view's app on the routes
+ * its app's `uses` opens; the window itself does what only it can (the
+ * system's picker, a surface or a file it opens) and tells the view what
+ * moved: its app's conversations, projects, events and jobs, and its own
+ * completions and terminals.
+ */
+import { connect, viewTransport, type SessionPatch } from '@hearthscale/client';
+import {
+  mediaTypeOf,
+  openingExtension,
+  type CompletionRequest,
+  type JobInput,
+  type JobKind,
+  type OpenedFile,
+  type PlatformEvent,
+  type Session,
+} from '@hearthscale/contract';
+import type { ExtensionView, ViewExtensions } from '@hearthscale/ui';
+import { client, transport } from '../platform.ts';
+
+/** What the window lends the extensions: its event stream, and a surface
+ *  it opens beside the tile that shows a conversation. */
+interface ExtensionWindow {
+  subscribe(fn: (event: PlatformEvent) => void): () => void;
+  openSurface(
+    app: string,
+    surface: string,
+    near: string | null,
+    at?: { session?: string; path?: string; file?: OpenedFile },
+  ): string | null;
+}
+
+/** The app each conversation belongs to, which never changes. */
+const sessionApps = new Map<string, Promise<string | null>>();
+
+/** The app a conversation belongs to; null for one that is gone. */
+function appOfSession(id: string): Promise<string | null> {
+  const held = sessionApps.get(id);
+  if (held) return held;
+  const asked = client.sessions.get(id).then(
+    (session) => session.app,
+    () => {
+      sessionApps.delete(id);
+      return null;
+    },
+  );
+  sessionApps.set(id, asked);
+  return asked;
+}
+
+/** Notes the app of each conversation a view was told of. */
+function noted(sessions: Session[]): Session[] {
+  for (const session of sessions) sessionApps.set(session.id, Promise.resolve(session.app));
+  return sessions;
+}
+
+/** A parameter of a call, which must be text. */
+function text(params: Record<string, unknown>, key: string): string {
+  const value = params[key];
+  if (typeof value !== 'string' || !value) throw new Error(`"${key}" is text`);
+  return value;
+}
+
+/** A parameter of a call, which is text when present. */
+function maybeText(params: Record<string, unknown>, key: string): string | undefined {
+  return params[key] === undefined ? undefined : text(params, key);
+}
+
+/** A parameter of a call, which must be a whole number above zero. */
+function count(params: Record<string, unknown>, key: string): number {
+  const value = params[key];
+  if (!Number.isInteger(value) || (value as number) < 1) throw new Error(`"${key}" is a count`);
+  return value as number;
+}
+
+/** The fields of a call that are present, among `keys`. */
+function present(params: Record<string, unknown>, keys: string[]): Record<string, unknown> {
+  return Object.fromEntries(keys.filter((k) => params[k] !== undefined).map((k) => [k, params[k]]));
+}
+
+/** The extensions of the views this window frames, each view served on
+ *  its own client. */
+export function viewExtensions(
+  host: ExtensionWindow,
+): (
+  view: ExtensionView,
+  notify: (method: string, params: Record<string, unknown>) => void,
+) => ViewExtensions {
+  return (view, notify) => {
+    const own = connect({ transport: viewTransport(transport, view.instance) });
+    const names = (entry: (typeof view.uses)[number]) => view.uses.includes(entry);
+    /** The view's completions and terminal streams, by the view's ids. */
+    const completions = new Map<string, AbortController>();
+    const streams = new Map<string, AbortController>();
+    let closed = false;
+    const tell = (method: string, params: Record<string, unknown>) => {
+      if (!closed) notify(method, params);
+    };
+
+    const unsubscribe = host.subscribe((event) => {
+      switch (event.type) {
+        case 'session.changed':
+          if (names('sessions')) {
+            void appOfSession(event.session).then((app) => {
+              if (app === view.app)
+                tell('hearthscale/sessions/changed', { session: event.session });
+            });
+          }
+          return;
+        case 'session.deleted':
+          if (names('sessions')) {
+            void sessionApps.get(event.id)?.then((app) => {
+              if (app === view.app) tell('hearthscale/sessions/deleted', { id: event.id });
+            });
+          }
+          return;
+        case 'project.changed':
+          if (names('sessions')) tell('hearthscale/sessions/projects/changed', {});
+          return;
+        case 'app.event':
+          if (names('events') && event.app === view.app) {
+            tell('hearthscale/events/event', {
+              name: event.name,
+              ...(event.session && { session: event.session }),
+              data: event.data,
+            });
+          }
+          return;
+        case 'job.progress':
+          if (names('jobs') && event.job.app === view.app) {
+            tell('hearthscale/jobs/progress', { job: event.job });
+          }
+          return;
+      }
+    });
+
+    /** Follows a terminal of the view until it ends or the view goes. */
+    const follow = (id: string) => {
+      if (streams.has(id)) return;
+      const controller = new AbortController();
+      streams.set(id, controller);
+      void (async () => {
+        try {
+          for await (const frame of own.terminals.stream(id, controller.signal)) {
+            tell('hearthscale/terminals/frame', { id, frame });
+          }
+        } catch {
+          // A stream the daemon ends is the terminal gone.
+        } finally {
+          if (streams.get(id) === controller) streams.delete(id);
+        }
+      })();
+    };
+
+    const call: ViewExtensions['call'] = async (method, params) => {
+      switch (method) {
+        case 'hearthscale/sessions/list':
+          return {
+            sessions: noted(await own.sessions.list({ archived: params.archived === true })),
+          };
+        case 'hearthscale/sessions/create': {
+          const message = maybeText(params, 'message');
+          const session = await own.sessions.create({
+            app: view.app,
+            ...(present(params, ['agent', 'project', 'title']) as {
+              agent?: string;
+              project?: string;
+              title?: string;
+            }),
+            ...(message !== undefined && { message: { parts: [{ kind: 'text', text: message }] } }),
+          });
+          return { session: noted([session])[0]! };
+        }
+        case 'hearthscale/sessions/update': {
+          const session = await own.sessions.patch(
+            text(params, 'id'),
+            present(params, ['title', 'project', 'pinned', 'archived', 'rank']) as SessionPatch,
+          );
+          return { session: noted([session])[0]! };
+        }
+        case 'hearthscale/sessions/delete':
+          await own.sessions.delete(text(params, 'id'));
+          return {};
+        case 'hearthscale/sessions/send':
+          await own.sessions.post(text(params, 'id'), {
+            type: 'user.message',
+            parts: [{ kind: 'text', text: text(params, 'text') }],
+          });
+          return {};
+        case 'hearthscale/sessions/entries':
+          return { entries: await own.sessions.entries(text(params, 'id')) };
+        case 'hearthscale/sessions/projects/list':
+          return { projects: await own.projects.list() };
+        case 'hearthscale/sessions/projects/create':
+          return { project: await own.projects.create(view.app, text(params, 'name')) };
+        case 'hearthscale/sessions/projects/update':
+          return {
+            project: await own.projects.patch(
+              text(params, 'id'),
+              present(params, ['name', 'instructions', 'rank']) as {
+                name?: string;
+                instructions?: string;
+                rank?: number;
+              },
+            ),
+          };
+        case 'hearthscale/sessions/projects/delete':
+          await own.projects.delete(text(params, 'id'));
+          return {};
+        case 'hearthscale/store/get':
+          return { value: await own.store.get(view.app, text(params, 'key')) };
+        case 'hearthscale/store/set':
+          await own.store.set(view.app, text(params, 'key'), params.value ?? null);
+          return {};
+        case 'hearthscale/store/delete':
+          await own.store.delete(view.app, text(params, 'key'));
+          return {};
+        case 'hearthscale/roots/list':
+          return { mounts: (await own.apps.environment(view.app)).mounts };
+        case 'hearthscale/roots/request':
+          return {
+            mount: await window.hearthscale.views.pickRoot(
+              view.app,
+              text(params, 'purpose'),
+              params.shape as 'folder' | 'file',
+              params.mode as 'read' | 'read-write',
+            ),
+          };
+        case 'hearthscale/models/complete': {
+          const stream = text(params, 'stream');
+          if (completions.has(stream)) throw new Error(`the completion "${stream}" is running`);
+          const controller = new AbortController();
+          completions.set(stream, controller);
+          try {
+            for await (const delta of own.models.complete(
+              params.request as CompletionRequest,
+              controller.signal,
+            )) {
+              tell('hearthscale/models/delta', { stream, delta });
+            }
+          } catch (e) {
+            if (!controller.signal.aborted) throw e;
+          } finally {
+            completions.delete(stream);
+          }
+          return {};
+        }
+        case 'hearthscale/models/cancel':
+          completions.get(text(params, 'stream'))?.abort();
+          return {};
+        case 'hearthscale/jobs/submit':
+          return {
+            job: await own.jobs.submit({
+              kind: params.kind as JobKind,
+              input: params.input as JobInput,
+              app: view.app,
+            }),
+          };
+        case 'hearthscale/jobs/get':
+          return { job: await own.jobs.get(text(params, 'id')) };
+        case 'hearthscale/jobs/cancel':
+          return { job: await own.jobs.cancel(text(params, 'id')) };
+        case 'hearthscale/terminals/open': {
+          const id = text(params, 'id');
+          const terminal = await own.terminals.open({
+            id,
+            app: view.app,
+            cwd: text(params, 'cwd'),
+            cols: count(params, 'cols'),
+            rows: count(params, 'rows'),
+          });
+          follow(id);
+          return { terminal };
+        }
+        case 'hearthscale/terminals/write':
+          await own.terminals.write(text(params, 'id'), params.data as string);
+          return {};
+        case 'hearthscale/terminals/resize':
+          await own.terminals.resize(
+            text(params, 'id'),
+            count(params, 'cols'),
+            count(params, 'rows'),
+          );
+          return {};
+        case 'hearthscale/terminals/close': {
+          const id = text(params, 'id');
+          streams.get(id)?.abort();
+          await own.terminals.close(id);
+          return {};
+        }
+        case 'hearthscale/surfaces/open': {
+          const app = maybeText(params, 'app') ?? view.app;
+          const session = maybeText(params, 'session');
+          const path = maybeText(params, 'path');
+          if (path !== undefined && !path.startsWith('/')) throw new Error('"path" starts with /');
+          if (session !== undefined && (await appOfSession(session)) !== app) {
+            throw new Error(`"${session}" is no conversation of ${app}`);
+          }
+          const refused = host.openSurface(app, text(params, 'surface'), view.session ?? null, {
+            ...(session !== undefined && { session }),
+            ...(path !== undefined && { path }),
+          });
+          if (refused) throw new Error(refused);
+          return {};
+        }
+        case 'openai/files/open': {
+          const path = text(params, 'path');
+          const opener = await client.opens.open({ path });
+          if (opener.app !== null) {
+            const refused = host.openSurface(opener.app, opener.surface, view.session ?? null, {
+              file: opener.file,
+            });
+            if (refused) throw new Error(refused);
+            return {};
+          }
+          if (openingExtension(mediaTypeOf(path)) === null) {
+            throw new Error('the system runs a file of this kind, so it does not open here');
+          }
+          const failed = await window.hearthscale.openPath(path);
+          if (failed) throw new Error(failed);
+          return {};
+        }
+      }
+    };
+
+    return {
+      call,
+      close: () => {
+        closed = true;
+        unsubscribe();
+        for (const controller of [...completions.values(), ...streams.values()]) {
+          controller.abort();
+        }
+      },
+    };
+  };
+}

@@ -5,13 +5,18 @@ import type { Protocol } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import type { Notification, Request, Result } from '@modelcontextprotocol/sdk/types.js';
 import {
   VIEW_ASSET_SCHEME,
+  VIEW_EXTENSION_METHODS,
+  VIEW_EXTENSIONS,
   type Content,
+  type HearthscaleHostCapability,
   type ModelContextState,
   type RealmAppearance,
   type ResourceWrite,
   type ResourceWriteResult,
   type SettingValues,
   type Structured,
+  type Uses,
+  type ViewExtensionMethod,
   type ViewPermission,
   type ViewPolicy,
   type ViewResourceRead,
@@ -39,15 +44,39 @@ interface ViewResult {
 
 /** A hosted view as the platform registered it: the instance the host
  *  names it by, the placements its app declares for it, its title, what
- *  it may reach, its app's settings when the app declares any, and
- *  whether a `ui://` view's server asks for the host's border. */
+ *  it may reach, its app's `uses`, its app's settings when the app
+ *  declares any, and whether a `ui://` view's server asks for the host's
+ *  border. */
 export interface ViewInstance {
   instance: string;
   sizes: ViewSize[];
   title: string;
   policy: ViewPolicy;
+  uses: Uses[];
   settings?: SettingValues;
   prefersBorder?: boolean;
+}
+
+/** A view whose extensions a host serves: its instance, its app, the
+ *  conversation whose transcript shows it, if any, and its app's `uses`. */
+export interface ExtensionView {
+  instance: string;
+  app: string;
+  session?: string;
+  uses: Uses[];
+}
+
+/** The extensions of one hosted view, as its host serves them. */
+export interface ViewExtensions {
+  /** One call whose `uses` entry the view's app names, and that a click
+   *  inside the view started where its method needs one; answers the
+   *  method's result. */
+  call(
+    method: ViewExtensionMethod,
+    params: Record<string, unknown>,
+  ): Promise<Record<string, unknown>>;
+  /** Ends the view's completions, terminal streams and notifications. */
+  close(): void;
 }
 
 /** A message a view asks the host to send: its content blocks, the
@@ -110,6 +139,12 @@ export interface ViewSource {
   /** Saves a file where the person picks; false when the person cancels. */
   download(file: ViewDownload): Promise<boolean>;
   openLink(url: string): void;
+  /** Serves the `hearthscale/*` extensions and `openai/files/open` to one
+   *  view; `notify` sends the view one notification. */
+  extensions(
+    view: ExtensionView,
+    notify: (method: string, params: Record<string, unknown>) => void,
+  ): ViewExtensions;
   /** The look the host wears, which the view wears too. */
   appearance: RealmAppearance;
 }
@@ -301,6 +336,25 @@ function clicked(meta: unknown): boolean {
   );
 }
 
+/** Whether an extension call runs only on a click inside the view: one
+ *  that sends the person's words, deletes what cannot come back, or opens
+ *  something on the person's screen. */
+function needsClick(method: ViewExtensionMethod, params: Record<string, unknown>): boolean {
+  switch (method) {
+    case 'hearthscale/sessions/create':
+      return params.message !== undefined;
+    case 'hearthscale/sessions/send':
+    case 'hearthscale/sessions/delete':
+    case 'hearthscale/sessions/projects/delete':
+    case 'hearthscale/roots/request':
+    case 'hearthscale/surfaces/open':
+    case 'openai/files/open':
+      return true;
+    default:
+      return false;
+  }
+}
+
 /** The file one embedded resource of `ui/download-file` holds, named by
  *  the last part of its address. */
 function downloadOf(content: unknown): ViewDownload {
@@ -331,12 +385,13 @@ function downloadOf(content: unknown): ViewDownload {
  * through the source the shell fills. The view sees the tool's input and
  * result, its app's offered tools, the resources the platform lets it
  * read, and what its chips hold; it pushes context, sends or drafts a
- * message, saves a file, and opens an `https:` page. A call that changes
- * something or reaches out, a message that is sent and a file that is
- * saved need a click inside the view, which the proxy reports from its
- * own user activation. Asked for the whole of its tab, the same frame
- * covers the tab's surface, never a copy, and returns on Escape or its
- * close control.
+ * message, saves a file, opens an `https:` page, and calls the extensions
+ * its app names in `uses`. A call that changes something or reaches out,
+ * a message that is sent, a file that is saved and an extension call that
+ * sends, deletes or opens need a click inside the view, which the proxy
+ * reports from its own user activation. Asked for the whole of its tab,
+ * the same frame covers the tab's surface, never a copy, and returns on
+ * Escape or its close control.
  * The view wears the host's look from its first paint and follows each
  * change.
  * @category Chat
@@ -384,8 +439,11 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
     const frame = frameRef.current;
     if (!minted || !frame?.contentWindow) return;
     let disposed = false;
-    const { instance, policy } = minted;
+    const { instance, policy, uses } = minted;
     const permissions = sdkPermissions(policy);
+    const hearthscale: HearthscaleHostCapability = {
+      extensions: VIEW_EXTENSIONS.filter((extension) => uses.includes(extension)),
+    };
     const blocks = {
       text: {},
       image: {},
@@ -415,6 +473,8 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
           'openai/modelContext': {},
           'openai/message': {},
           'openai/resource': {},
+          ...(uses.includes('files.open') && { 'openai/files': {} }),
+          hearthscale,
         },
       },
       {
@@ -427,6 +487,21 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
       },
     );
     bridgeRef.current = bridge;
+    const served = latest.current.source.extensions(
+      {
+        instance,
+        app: target.app,
+        session: target.session,
+        uses,
+      },
+      (method, params) => {
+        if (!disposed) {
+          void protocolOf(bridge)
+            .notification({ method, params })
+            .catch(() => undefined);
+        }
+      },
+    );
     bridge.onsandboxready = () => {
       void (async () => {
         try {
@@ -489,6 +564,18 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
           return {};
         case 'openai/resources/write':
           return live.write(instance, params as unknown as ResourceWrite);
+      }
+      // An extension answers a view whose app names its entry in `uses`;
+      // the proxy reports whether a click inside the view started it.
+      if (Object.hasOwn(VIEW_EXTENSION_METHODS, request.method)) {
+        const method = request.method as ViewExtensionMethod;
+        const entry = VIEW_EXTENSION_METHODS[method];
+        if (!uses.includes(entry)) throw new Error(`the app does not name "${entry}" in "uses"`);
+        const { _meta: meta, ...rest } = params;
+        if (needsClick(method, rest) && !clicked(meta)) {
+          throw new Error(`${method} runs only on a click inside the view`);
+        }
+        return served.call(method, rest);
       }
       throw new Error(`the host answers no ${request.method}`);
     };
@@ -559,6 +646,7 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
     void bridge.connect(transport).catch((e: unknown) => setFailure(words(e)));
     return () => {
       disposed = true;
+      served.close();
       unhearContext();
       unhearResources();
       unhearSettings();

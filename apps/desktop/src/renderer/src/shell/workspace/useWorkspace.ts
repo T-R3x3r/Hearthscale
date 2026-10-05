@@ -2,12 +2,12 @@
  * The window's workspace as the shell holds it: the model's state, kept
  * across restarts in `localStorage`, the layout the workspace reported
  * last, the actions the lanes, the rail, the menus and the keys run, the
- * report of what the window shows to the platform on each change, and an
- * agent's `workspace_open`, which opens beside the conversation that
- * asked.
+ * report of what the window shows to the platform on each change, and the
+ * surfaces an agent's `workspace_open` or a view opens beside the
+ * conversation that asked.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AppRecord, Session, WorkspaceTab } from '@hearthscale/contract';
+import type { AppRecord, OpenedFile, Session, WorkspaceTab } from '@hearthscale/contract';
 import type { Direction, PanelTab, TabDrop, WorkspaceLayout } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
 import type { ModesState } from '../modes.ts';
@@ -427,42 +427,71 @@ export function useWorkspace({ platform, modes }: { platform: PlatformState; mod
   };
   useEffect(() => report.current(), [state, apps, instance]);
 
-  // An agent's workspace_open brings forward a tab that shows the surface
-  // already, else opens it beside the tile that shows its conversation, by
-  // the split rules; the focus stays where it is.
-  const openFor = useRef<(app: string, surface: string, from: string) => void>(() => {});
-  openFor.current = (app, surface, from) => {
+  /** Opens a surface an app's manifest places in the rail or a tab, beside
+   *  the tile that shows the conversation `near`, else beside the focused
+   *  tile, by the split rules; the focus stays where it is. A tab that
+   *  shows the surface comes forward. A chat opens on `session`, a
+   *  conversation of its app, else on its newest one. Answers why the
+   *  window cannot open it, or null. */
+  const openSurface = useRef<
+    (
+      app: string,
+      surface: string,
+      near: string | null,
+      at?: { session?: string; path?: string; file?: OpenedFile },
+    ) => string | null
+  >(() => null);
+  openSurface.current = (app, surface, near, at = {}) => {
     const record = appsRef.current.find((a) => a.id === app);
+    const declared = record?.manifest.surfaces?.find(
+      (s) => s.id === surface && (s.placements.includes('rail') || s.placements.includes('tab')),
+    );
+    if (!record || !declared) {
+      return `${record?.manifest.name ?? app} places no surface "${surface}" in the rail or a tab`;
+    }
     const content: TabContent | null =
       railSurface(record) === surface
-        ? appContent(app)
-        : record?.manifest.contributes?.panels?.some((p) => p.id === surface)
+        ? at.session
+          ? { kind: 'app', app, session: at.session }
+          : appContent(app)
+        : record.manifest.contributes?.panels?.some((p) => p.id === surface)
           ? {
               kind: 'panel',
               app,
               panel: { kind: 'app', title: record.manifest.name, app: { app, panel: surface } },
             }
           : null;
-    if (!content) return;
+    if (!content)
+      return `this window has no tab for "${declared.title}" of ${record.manifest.name}`;
+    if (at.path !== undefined) return `"${declared.title}" opens on no address`;
+    if (at.file !== undefined) return `"${declared.title}" opens no file`;
+    if (at.session !== undefined && content.kind !== 'app') {
+      return `"${declared.title}" shows no conversation`;
+    }
     setState((s) => {
       const shows = (tab: Tab | undefined) =>
         content.kind === 'app'
-          ? tab?.kind === 'app' && tab.app === app
+          ? tab?.kind === 'app' &&
+            tab.app === app &&
+            (at.session === undefined || tab.session === at.session)
           : tab?.kind === 'panel' && tab.panel.app?.app === app && tab.panel.app.panel === surface;
       const open = shownTiles(s)
         .flatMap((t) => t.tabs)
         .find((id) => shows(s.tabs[id]));
       if (open) return activate(s, open, false);
-      const asking =
-        shownTiles(s).find((t) => t.tabs.some((id) => sessionOf(s.tabs[id]) === from))?.id ??
-        s.focus;
+      const showing = near
+        ? shownTiles(s).find((t) => t.tabs.some((id) => sessionOf(s.tabs[id]) === near))
+        : undefined;
+      const asking = showing?.id ?? s.focus;
       return openBeside(s, rules(s), asking, splitSide(rules(s), asking), makeTab(content), false);
     });
+    return null;
   };
+  // An agent's workspace_open opens beside the conversation that asked.
   useEffect(() => {
     const off = subscribeTurn((event) => {
       if (event.type === 'workspace.open') {
-        openFor.current(event.open.app, event.open.surface, event.open.from);
+        openSurface.current(event.open.app, event.open.surface, event.open.from);
       }
     });
     return () => {
@@ -487,6 +516,7 @@ export function useWorkspace({ platform, modes }: { platform: PlatformState; mod
     tileCount: tilesOf(state.tree).length,
     boot,
     runCommand,
+    openSurface: (...args: Parameters<typeof openSurface.current>) => openSurface.current(...args),
     ...actions,
   };
 }

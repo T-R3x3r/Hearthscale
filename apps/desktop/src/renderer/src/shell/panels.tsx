@@ -29,6 +29,7 @@ import { dropKey, type PlatformState } from './platform.ts';
 import { writeComposer } from './records.ts';
 import type { SessionsState } from './sessions.tsx';
 import { useSurfaceExecutor } from './surfaceExecutor.ts';
+import { viewExtensions } from './view-extensions.ts';
 import { shownTiles } from './workspace/model.ts';
 import type { WorkspaceHook } from './workspace/useWorkspace.ts';
 
@@ -342,11 +343,21 @@ export function usePanels({
     [apps],
   );
 
+  // The extensions of every view this window frames.
+  const extensions = useMemo(
+    () =>
+      viewExtensions({
+        subscribe: subscribeTurn,
+        openSurface: (...args) => workspaceRef.current.openSurface(...args),
+      }),
+    [subscribeTurn],
+  );
+
   // A result's view is hosted on this window's attachment: the document
   // from the daemon, an instance per hosted result, its app's tools on a
   // click inside, its context as chips of this window, its app's
-  // settings, its messages, a draft in the composer, and the files it
-  // hands over to save.
+  // settings, its messages, a draft in the composer, the files it hands
+  // over to save, and its extensions.
   const views = useMemo<ViewSource>(
     () => ({
       proxyUrl: viewProxyUrl,
@@ -382,9 +393,10 @@ export function usePanels({
       show: (session) => openSessionRef.current(session),
       download: (file) => window.hearthscale.views.download(file),
       openLink: (url) => chatLive.current.openLink(url),
+      extensions,
       appearance: guestAppearance,
     }),
-    [guestAppearance, subscribeTurn],
+    [guestAppearance, subscribeTurn, extensions],
   );
 
   return {

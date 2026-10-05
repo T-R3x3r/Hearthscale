@@ -7,21 +7,29 @@
  * realm-scoped route serves that app and refuses every other.
  */
 import type { Context, MiddlewareHandler } from 'hono';
-import type { ErrorBody, ErrorCode, PrincipalRef, SurfaceAttachment } from '@hearthscale/contract';
+import type {
+  ErrorBody,
+  ErrorCode,
+  Origin,
+  PrincipalRef,
+  SurfaceAttachment,
+} from '@hearthscale/contract';
 import type { Attachments } from './tokens.ts';
 
 export type Scope = 'surface' | 'realm';
 
 /** Who calls: a surface through its attachment, or a realm inside the
- *  window whose attachment holds its token. */
+ *  window whose attachment holds its token, or a view that window hosts,
+ *  which acts as its app's realm. */
 export type Caller =
   | { scope: 'surface'; principal: PrincipalRef; attachment: SurfaceAttachment }
   | {
       scope: 'realm';
       principal: PrincipalRef;
       attachment: SurfaceAttachment;
-      /** The app the realm token names. */
-      realm: { app: string };
+      /** The app the realm token or the view names, and the view's
+       *  instance when a view calls. */
+      realm: { app: string; view?: string };
     };
 
 export type Variables = { caller: Caller };
@@ -133,9 +141,29 @@ export function scoped<S extends Scope>(
   };
 }
 
+/** Narrows a route to a surface and a view, which acts as its app's
+ *  realm; a realm's own page is refused as `scoped('surface')` refuses
+ *  it. */
+export function surfaceOrView(): MiddlewareHandler<{ Variables: Variables }> {
+  return async (c, next) => {
+    const caller = c.get('caller');
+    if (caller.scope === 'realm' && caller.realm.view === undefined) {
+      return refuse(c, 'scope', 'this route is not open to the realm scope', 403);
+    }
+    return next();
+  };
+}
+
 /** A realm reaches its own app only; a surface reaches every app. */
 export function ownApp(caller: Caller, app: string): void {
   if (caller.scope === 'realm' && caller.realm.app !== app) {
     throw new Refusal('scope', 'a realm reaches its own app only');
   }
+}
+
+/** Where an act a caller writes into a session came from: the person on
+ *  a surface, an app's realm, or an app's view. */
+export function originOf(caller: Caller): Extract<Origin, 'user' | 'realm' | 'view'> {
+  if (caller.scope === 'surface') return 'user';
+  return caller.realm.view === undefined ? 'realm' : 'view';
 }

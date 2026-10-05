@@ -53,6 +53,7 @@ import { accountRoutes } from './account.ts';
 import { appRoutes, tokenRoutes } from './apps.ts';
 import { realmRoutes } from './realm.ts';
 import { viewRoutes, type ViewContexts } from './views.ts';
+import { VIEW_PREFIX, viewCaller } from './view-caller.ts';
 import { assetRoutes } from './assets.ts';
 import { authorityRoutes } from './authority.ts';
 import { fileRoutes } from './files.ts';
@@ -445,31 +446,27 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     });
   });
 
-  app.route(
-    '/sessions',
-    sessionRoutes({
-      store,
-      surface: options.surface,
-      apps: options.apps,
-      hosts: options.hosts,
-      models: options.models,
-      turns: options.turns,
-      bus,
-      dataRoot: options.dataRoot,
-      grants: options.grants,
-      authority: options.authority,
-      assets: options.assets,
-      projects: options.projects,
-      programs: options.programs,
-      processes: options.processes,
-      fence: options.fence,
-      contexts: options.contexts,
-    }),
-  );
-  app.route(
-    '/projects',
-    projectRoutes({ projects: options.projects, apps: options.apps, bus, store }),
-  );
+  const sessions = sessionRoutes({
+    store,
+    surface: options.surface,
+    apps: options.apps,
+    hosts: options.hosts,
+    models: options.models,
+    turns: options.turns,
+    bus,
+    dataRoot: options.dataRoot,
+    grants: options.grants,
+    authority: options.authority,
+    assets: options.assets,
+    projects: options.projects,
+    programs: options.programs,
+    processes: options.processes,
+    fence: options.fence,
+    contexts: options.contexts,
+  });
+  app.route('/sessions', sessions);
+  const projects = projectRoutes({ projects: options.projects, apps: options.apps, bus, store });
+  app.route('/projects', projects);
   app.route('/memory', memoryRoutes({ memory: options.memory, authority: options.authority }));
   app.route(
     '/skills',
@@ -490,16 +487,14 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   );
   app.route('/market', marketRoutes(options.market));
   app.route('/workspace', workspaceRoutes(options.workspaces));
-  app.route(
-    '/models',
-    modelRoutes({
-      models: options.models,
-      jobs: options.jobs,
-      store,
-      apps: options.apps,
-      assets: options.assets,
-    }),
-  );
+  const models = modelRoutes({
+    models: options.models,
+    jobs: options.jobs,
+    store,
+    apps: options.apps,
+    assets: options.assets,
+  });
+  app.route('/models', models);
   app.route('/account', accountRoutes(options.account));
   const appRouteOptions = {
     apps: options.apps,
@@ -514,7 +509,8 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     appDataDir: options.appDataDir,
     settings: options.settings,
   };
-  app.route('/apps', appRoutes(appRouteOptions));
+  const apps = appRoutes(appRouteOptions);
+  app.route('/apps', apps);
   const calls = new AppCalls({
     apps: options.apps,
     hosts: options.hosts,
@@ -556,18 +552,29 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     }),
   );
   app.route('/vcs', vcsRoutes({ levels: options.levels, denyRead: options.denyRead }));
-  app.route(
-    '/terminals',
-    terminalRoutes({
-      terminals: options.terminals,
-      catalogue: options.apps,
-      grants: options.grants,
-      levels: options.levels,
-      asks: options.asks,
-      authority: options.authority,
-      review: (app, session, action, signal) => options.turns.review(app, session, action, signal),
-    }),
-  );
+  const terminals = terminalRoutes({
+    terminals: options.terminals,
+    catalogue: options.apps,
+    grants: options.grants,
+    levels: options.levels,
+    asks: options.asks,
+    authority: options.authority,
+    review: (app, session, action, signal) => options.turns.review(app, session, action, signal),
+  });
+  app.route('/terminals', terminals);
+
+  // A view's calls, through the window that hosts it: the same routes and
+  // their state, answered as its app's realm.
+  app.use(`${VIEW_PREFIX}/*`, viewCaller(attachments, options.apps));
+  for (const [path, routes] of [
+    ['/sessions', sessions],
+    ['/projects', projects],
+    ['/apps', apps],
+    ['/models', models],
+    ['/terminals', terminals],
+  ] as const) {
+    app.route(`${VIEW_PREFIX}${path}`, routes);
+  }
   app.route(
     '/',
     authorityRoutes({

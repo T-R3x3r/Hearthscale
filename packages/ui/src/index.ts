@@ -214,7 +214,9 @@ export { ProviderMark } from './ProviderMark.js';
 export { SystemIcon, type FileIconSource } from './panel/fileIcons.js';
 export {
   ViewFrame,
+  type ExtensionView,
   type ViewDownload,
+  type ViewExtensions,
   type ViewInstance,
   type ViewMessage,
   type ViewSource,

@@ -216,6 +216,7 @@ function PageSurface({ tab, app, front }: { tab: AppTab; app: AppRecord; front: 
         }}
         onOpenLink={(url) => panels.chatLive.current.openLink(url)}
         {...realms.realmHost(app.id)}
+        extensions={panels.views.extensions}
         dock={
           current && anchoredAsks.length > 0
             ? (movedAt) => askPanel(anchoredAsks, 'docked', movedAt)
@@ -271,6 +272,7 @@ function PanelSurface({
           appearance={panels.guestAppearance}
           onOpenLink={(url) => panels.chatLive.current.openLink(url)}
           {...realms.realmHost(target.app)}
+          extensions={panels.views.extensions}
         />
       </div>
     );

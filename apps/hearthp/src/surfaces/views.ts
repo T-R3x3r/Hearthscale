@@ -311,9 +311,11 @@ const APPEARANCE = `<!--hearthscale:appearance-->
   if (typeof look === 'string' && sheet) sheet.textContent = look;
 });</script>`;
 
-/** The document a view's entry runs in: the design system's sheet and
- *  the SDK from this daemon, the host's look, and the entry inlined. The
- *  host frames it under the policy `viewPolicy` answers. */
+/** The document a view's entry runs in: the kit (the design system's
+ *  sheet with its tokens and `hs-*` classes, and the Remix Icon font with
+ *  its `ri-*` classes) and the SDK from this daemon, the host's look, and
+ *  the entry inlined. The host frames it under the policy `viewPolicy`
+ *  answers. */
 function resourceDocument(origin: string, title: string, entry: string): string {
   const importMap = JSON.stringify({
     imports: { '@modelcontextprotocol/ext-apps': `${origin}/ui/mcp-apps.js` },
@@ -322,6 +324,7 @@ function resourceDocument(origin: string, title: string, entry: string): string 
 <html class="hs-shell hs-view"><head><meta charset="utf-8">
 <title>${title}</title>
 <link rel="stylesheet" href="${origin}/ui/ui.css">
+<link rel="stylesheet" href="${origin}/ui/remixicon/remixicon.css">
 ${APPEARANCE}
 <style>html,body{margin:0;background:transparent}</style>
 <script type="importmap">${importMap}</script>
@@ -416,8 +419,9 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
   });
 
   /** What a host needs to frame a view: its title, the placements it may
-   *  take, what it may reach, its app's settings when the app declares
-   *  any, and whether a `ui://` view's server asks for a border. */
+   *  take, what it may reach, the `uses` of its app, which gate the
+   *  extensions it calls, its app's settings when the app declares any,
+   *  and whether a `ui://` view's server asks for a border. */
   const framing = async (appId: string, viewId: string) => {
     if (viewId.startsWith('ui://')) {
       const view = await served(appId, viewId);
@@ -426,6 +430,7 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
         title: view.title,
         sizes: view.modes,
         policy: narrowed(viewPolicy(manifest), view.csp),
+        uses: manifest?.uses ?? [],
         ...(manifest?.settings && { settings: options.settings.values(appId) }),
         ...(view.prefersBorder !== undefined && { prefersBorder: view.prefersBorder }),
       };
@@ -435,6 +440,7 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
       title: view.title,
       sizes: view.sizes,
       policy: viewPolicy(manifest),
+      uses: manifest.uses ?? [],
       ...(manifest.settings && { settings: options.settings.values(appId) }),
     };
   };
