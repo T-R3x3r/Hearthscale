@@ -3326,6 +3326,13 @@ dependencies = [
 [[package]]
 name = "ports"
 version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "contract",
+ "serde",
+ "serde_json",
+ "tokio-util",
+]
 
 [[package]]
 name = "postcard"

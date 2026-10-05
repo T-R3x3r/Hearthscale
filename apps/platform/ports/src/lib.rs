@@ -1,5 +1,24 @@
 //! The traits through which the platform's crates reach what the daemon
-//! supplies.
+//! supplies, and the eight the agent harness sees the platform through:
+//! the session log, model completion, tool resolve and call, the agent
+//! catalogue, the capability index, the policy, the sandbox, and the
+//! outlet for events and assets. The harness depends on this crate alone;
+//! the platform implements each trait over its own crates.
+
+pub mod agents;
+pub mod capabilities;
+pub mod models;
+pub mod outlet;
+pub mod policy;
+pub mod sandbox;
+pub mod sessions;
+pub mod tools;
+
+use std::sync::Arc;
+
+pub use async_trait::async_trait;
+pub use contract;
+pub use tokio_util::sync::CancellationToken;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LogLevel {
@@ -13,4 +32,18 @@ pub enum LogLevel {
 /// caller's work.
 pub trait Log: Send + Sync {
     fn write(&self, source: &str, level: LogLevel, message: &str);
+}
+
+/// Every port the harness runs on, as the platform supplies them.
+#[derive(Clone)]
+pub struct Ports {
+    pub log: Arc<dyn Log>,
+    pub sessions: Arc<dyn sessions::SessionLog>,
+    pub models: Arc<dyn models::Models>,
+    pub tools: Arc<dyn tools::Tools>,
+    pub agents: Arc<dyn agents::Agents>,
+    pub capabilities: Arc<dyn capabilities::CapabilityIndex>,
+    pub policy: Arc<dyn policy::Policy>,
+    pub sandbox: Arc<dyn sandbox::Sandbox>,
+    pub outlet: Arc<dyn outlet::Outlet>,
 }

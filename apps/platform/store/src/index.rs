@@ -8,7 +8,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use contract::principal::PrincipalRef;
-use contract::session::{SessionCell, SessionProcess, SessionRoot, StopReason};
+use contract::session::{SessionCell, SessionProcess, SessionRoot};
+use ports::sessions::{LastTurn, Spent};
 use rusqlite::types::Value as SqlValue;
 use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
 use serde::{Deserialize, Serialize};
@@ -16,21 +17,6 @@ use serde::{Deserialize, Serialize};
 use crate::Result;
 
 const FORMAT: i64 = 7;
-
-/// The turn a session ended last, and why.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LastTurn {
-    pub id: String,
-    pub stop_reason: StopReason,
-}
-
-/// What a conversation's requests have spent, by the log.
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
-pub struct Spent {
-    pub tokens: u64,
-    pub rounds: u64,
-}
 
 /// One session's row: the derived facts the list and the boot recovery
 /// read without opening the log.
