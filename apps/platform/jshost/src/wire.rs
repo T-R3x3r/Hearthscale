@@ -45,7 +45,7 @@ pub enum Kind {
 pub struct Open {
     pub kind: Kind,
     pub source: String,
-    /// The most bytes its heap and its array buffers hold.
+    /// The most bytes its heap holds, and the most its array buffers hold.
     pub heap: usize,
     /// The tools a program may call by name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

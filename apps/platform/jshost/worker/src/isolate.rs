@@ -1,13 +1,18 @@
 //! One isolate: a `deno_core` runtime on a thread of its own with its own
 //! event loop. It gets five ops and nothing else: one to post a message of
 //! its channel, one that waits for the answer to a request it posted, one
-//! to print a line, and two that read what it was opened with. Its heap is capped when it is made; past the cap it ends. The
-//! daemon ends the code it runs at a moment through `interrupt`, which
-//! reaches only code that runs then, never a later run.
+//! to print a line, and two that read what it was opened with. Its heap is
+//! capped when it is made, and its array buffers, which live outside the
+//! heap, have a cap of the same size; past either cap it ends. The daemon
+//! ends the code it runs at a moment through `interrupt`, which reaches
+//! only code that runs then, never a later run.
 
+use std::alloc::Layout;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::ffi::c_void;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::Poll;
@@ -144,6 +149,90 @@ impl ModuleLoader for Package {
             .ok_or_else(|| JsErrorBox::generic(format!("{specifier} is loaded once"))),
         )
     }
+}
+
+/// The bytes an isolate's array buffers may hold, and hold now.
+struct Budget {
+    cap: usize,
+    used: AtomicUsize,
+}
+
+impl Budget {
+    fn take(&self, len: usize) -> bool {
+        self.used
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |used| {
+                used.checked_add(len).filter(|total| *total <= self.cap)
+            })
+            .is_ok()
+    }
+}
+
+fn layout(len: usize) -> Option<Layout> {
+    Layout::from_size_align(len, 16).ok()
+}
+
+/// One allocation of an array buffer's bytes; null past the budget.
+fn allocate_with(budget: &Budget, len: usize, zeroed: bool) -> *mut c_void {
+    if len == 0 {
+        return std::ptr::NonNull::<u128>::dangling().as_ptr().cast();
+    }
+    let Some(layout) = layout(len).filter(|_| budget.take(len)) else {
+        return std::ptr::null_mut();
+    };
+    // SAFETY: the layout has a size above zero.
+    let data = unsafe {
+        if zeroed {
+            std::alloc::alloc_zeroed(layout)
+        } else {
+            std::alloc::alloc(layout)
+        }
+    };
+    if data.is_null() {
+        budget.used.fetch_sub(len, Ordering::SeqCst);
+    }
+    data.cast()
+}
+
+unsafe extern "C" fn allocate(budget: &Budget, len: usize) -> *mut c_void {
+    allocate_with(budget, len, true)
+}
+
+unsafe extern "C" fn allocate_uninitialized(budget: &Budget, len: usize) -> *mut c_void {
+    allocate_with(budget, len, false)
+}
+
+unsafe extern "C" fn free(budget: &Budget, data: *mut c_void, len: usize) {
+    if len == 0 || data.is_null() {
+        return;
+    }
+    if let Some(layout) = layout(len) {
+        // SAFETY: V8 frees what `allocate_with` gave it, with its length.
+        unsafe { std::alloc::dealloc(data.cast(), layout) };
+        budget.used.fetch_sub(len, Ordering::SeqCst);
+    }
+}
+
+unsafe extern "C" fn drop_budget(budget: *const Budget) {
+    // SAFETY: the handle is the `Arc` the allocator was made with.
+    drop(unsafe { Arc::from_raw(budget) });
+}
+
+static BUDGETED: v8::RustAllocatorVtable<Budget> = v8::RustAllocatorVtable {
+    allocate,
+    allocate_uninitialized,
+    free,
+    drop: drop_budget,
+};
+
+/// An array buffer allocator that holds at most `cap` bytes.
+fn capped(cap: usize) -> v8::UniqueRef<v8::Allocator> {
+    let budget = Arc::new(Budget {
+        cap,
+        used: AtomicUsize::new(0),
+    });
+    // SAFETY: the handle is an `Arc` of the type the vtable reads, and
+    // `drop_budget` takes it back.
+    unsafe { v8::new_rust_allocator(Arc::into_raw(budget), &BUDGETED) }
 }
 
 /// Whether the isolate's code runs now, and whether the daemon or the
@@ -315,7 +404,11 @@ fn runtime_for(id: &str, open: Open, out: &Sender<String>) -> JsRuntime {
             kind: open.kind,
             source: RefCell::new(Some(open.source)),
         })),
-        create_params: Some(v8::CreateParams::default().heap_limits(0, open.heap)),
+        create_params: Some(
+            v8::CreateParams::default()
+                .heap_limits(0, open.heap)
+                .array_buffer_allocator(capped(open.heap)),
+        ),
         ..Default::default()
     })
 }
