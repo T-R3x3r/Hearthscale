@@ -39,6 +39,7 @@ import { AppChat } from './appChat.tsx';
 import { useShell } from './context.ts';
 import { holds } from './paths.ts';
 import { slotShell } from './slotShells.ts';
+import { widgetStateOf } from './workspace/widgetState.ts';
 
 /** Whether a slot has the least size the shell draws it at, in a box of
  *  this size. */
@@ -324,7 +325,8 @@ function SlotLayer({
 }
 
 /** A view surface that fills its tab: one frame over the whole panel, and
- *  over it the parts the shell draws in the view's slots. */
+ *  over it the parts the shell draws in the view's slots. The view keeps
+ *  its saved state under its tab. */
 export function ViewTab({
   tab,
   app,
@@ -364,7 +366,12 @@ export function ViewTab({
   );
   return (
     <div className="hs-main-view">
-      <ViewFrame target={target} source={panels.views} slots={host} />
+      <ViewFrame
+        target={target}
+        source={panels.views}
+        slots={host}
+        widgetState={widgetStateOf(`tab:${tab}`)}
+      />
       <SlotLayer tab={tab} app={app} slots={slots} front={front} tell={tell} layer={layer} />
     </div>
   );

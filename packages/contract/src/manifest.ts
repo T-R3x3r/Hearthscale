@@ -785,7 +785,7 @@ function surfaceChecks(m: Manifest, own: Set<string>): string[] {
 
 /** Whether `environment.network` names a host: `*`, the host itself, a
  *  `*.` entry over it, each with the port when the entry names one. */
-function networkCovers(network: string[], host: string, port: number): boolean {
+export function networkCovers(network: string[], host: string, port: number): boolean {
   return network.some((entry) => {
     if (entry === '*') return true;
     const at = entry.lastIndexOf(':');

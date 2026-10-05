@@ -33,7 +33,7 @@ import { Lightbox, type LightboxItem } from '../Lightbox.js';
 import { AttachGlyph, ChevronDownGlyph, FolderGlyph } from '../shell-icons.js';
 import { ShellConfirm } from '../ShellConfirm.js';
 import { ThreadMark } from '../ThreadMark.js';
-import { ViewFrame, type ViewTarget } from '../view/ViewFrame.js';
+import type { ViewTarget } from '../view/ViewFrame.js';
 import { ViewCovers, ViewSlot } from '../view/ViewSlot.js';
 import {
   ActivityGroupRow,
@@ -989,8 +989,8 @@ export function Chat(props: ChatProps) {
         isError: entry.isError,
       },
     };
-    return views.kind === 'frame' ? (
-      <ViewFrame target={target} source={views.source} />
+    return views.kind === 'kept' ? (
+      views.place(target)
     ) : (
       <ViewSlot target={target} host={views.host} />
     );

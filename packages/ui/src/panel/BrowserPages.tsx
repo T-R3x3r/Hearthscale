@@ -107,17 +107,23 @@ export function BrowserPages({
 
   useLayoutEffect(() => {
     const box = root.current!;
+    // A page lies on the device pixels its slot paints on, so it shares
+    // the shell's pixel grid.
     const place = () => {
       const origin = box.getBoundingClientRect();
+      const scale = window.devicePixelRatio;
+      const snap = (v: number) => Math.round(v * scale) / scale;
       for (const [tab, page] of layer.mounted) {
         const slot = layer.slots.get(tab);
         page.dataset.placed = slot ? 'true' : 'false';
         if (!slot) continue;
         const at = slot.getBoundingClientRect();
-        page.style.left = `${at.left - origin.left}px`;
-        page.style.top = `${at.top - origin.top}px`;
-        page.style.width = `${at.width}px`;
-        page.style.height = `${at.height}px`;
+        const left = snap(at.left);
+        const top = snap(at.top);
+        page.style.left = `${left - origin.left}px`;
+        page.style.top = `${top - origin.top}px`;
+        page.style.width = `${snap(at.right) - left}px`;
+        page.style.height = `${snap(at.bottom) - top}px`;
       }
     };
     // A slot moves when it or a box around it changes size: a tile's

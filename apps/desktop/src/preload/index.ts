@@ -259,6 +259,22 @@ const bridge = {
    *  process so occlusion cannot blank it. */
   browserCapture: (webContentsId: number): Promise<string | null> =>
     ipcRenderer.invoke('hs:browser-capture', webContentsId),
+  /** A picture of a part of the window, given in the page's own pixels,
+   *  small enough for a tab's hover card, as an image address; null when
+   *  the window has nothing there to show. */
+  /** The machine's free memory and what one view frame or web page holds
+   *  on average, in bytes; null when the window cannot say. */
+  surfaceMemory: (): Promise<{ free: number; footprint: number | null } | null> =>
+    ipcRenderer.invoke('hs:surface-memory'),
+  surfacePicture: (rect: { x: number; y: number; width: number; height: number }) => {
+    const zoom = webFrame.getZoomFactor();
+    return ipcRenderer.invoke('hs:surface-picture', {
+      x: rect.x * zoom,
+      y: rect.y * zoom,
+      width: rect.width * zoom,
+      height: rect.height * zoom,
+    }) as Promise<string | null>;
+  },
   /** Keeps a browser tab's page running at full speed and drawing while
    *  out of sight, or lets it rest as a background page again. */
   browserAwake: (webContentsId: number, awake: boolean): Promise<void> =>

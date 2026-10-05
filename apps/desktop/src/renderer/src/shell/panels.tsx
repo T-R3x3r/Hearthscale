@@ -5,7 +5,7 @@
  * follows, the changes a turn made, and the panels an app's page opens.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { VcsRepo } from '@hearthscale/contract';
+import { networkCovers, type VcsRepo } from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
 import {
   createPageHost,
@@ -30,6 +30,7 @@ import { writeComposer } from './records.ts';
 import type { SessionsState } from './sessions.tsx';
 import { useSurfaceExecutor } from './surfaceExecutor.ts';
 import { viewExtensions } from './view-extensions.ts';
+import { createWebPages } from './web.tsx';
 import { shownTiles } from './workspace/model.ts';
 import type { WorkspaceHook } from './workspace/useWorkspace.ts';
 
@@ -88,6 +89,18 @@ export function usePanels({
   const { keyChip, keyOverrides } = keys;
   /** The window's browser pages, which live in its page layer. */
   const [pageHost] = useState(createPageHost);
+  /** The pages of the window's web surfaces, which live in the stable
+   *  layer. */
+  const [webPages] = useState(createWebPages);
+  const appsRef = useRef(apps);
+  appsRef.current = apps;
+  /** The web surface an app declares in the rail or a tab. */
+  const webSurfaceOf = (app: string) =>
+    appsRef.current
+      .find((a) => a.id === app)
+      ?.manifest.surfaces?.find(
+        (s) => s.kind === 'web' && (s.placements.includes('rail') || s.placements.includes('tab')),
+      ) ?? null;
   /** Ends what the window keeps of a conversation in the archive; set
    *  where the surface executor mounts. */
   const archivePages = useRef<(key: string) => void>(() => {});
@@ -268,6 +281,35 @@ export function usePanels({
     list: (session, app, panel) =>
       workspaceRef.current.openNear({ kind: 'panel', app, panel }, { id: panel.id, session }),
     front: (tab) => workspaceRef.current.front(tab),
+    webPages,
+    webSurface: (app) => webSurfaceOf(app)?.id ?? null,
+    reaches: (app, url) => {
+      const network = appsRef.current.find((a) => a.id === app)?.manifest.environment?.network;
+      try {
+        const at = new URL(url);
+        const port = Number(at.port) || (at.protocol === 'https:' ? 443 : 80);
+        return networkCovers(network ?? [], at.hostname, port);
+      } catch {
+        return false;
+      }
+    },
+    webTab: (app, surface) => {
+      const { state } = workspaceRef.current;
+      const rail = appsRef.current
+        .find((a) => a.id === app)
+        ?.manifest.surfaces?.find((s) => s.placements.includes('rail'))?.id;
+      const shows = (id: string) => {
+        const tab = state.tabs[id];
+        return tab?.kind === 'app'
+          ? tab.app === app && rail === surface
+          : tab?.kind === 'panel' && tab.panel.app?.app === app && tab.panel.app.panel === surface;
+      };
+      const tiles = shownTiles(state);
+      return (
+        tiles.map((t) => t.active).find(shows) ?? tiles.flatMap((t) => t.tabs).find(shows) ?? null
+      );
+    },
+    openWeb: (app, surface, session) => workspaceRef.current.openSurface(app, surface, session),
   });
   // An archived conversation keeps no composer in the window: its record
   // keeps the draft and the shelf as they stand, and the agent's tab that
@@ -401,6 +443,7 @@ export function usePanels({
 
   return {
     pageHost,
+    webPages,
     archivePages,
     guestAppearance,
     openTab,

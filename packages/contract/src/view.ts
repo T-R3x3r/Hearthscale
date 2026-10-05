@@ -377,7 +377,8 @@ export interface ViewHostMethods {
   /** Closes the modal the calling view is in. */
   'hearthscale/ui/close-modal': { params: Empty; result: Empty };
   /** Keeps a JSON value for this view's tab, which the host gives back in
-   *  `hearthscale/widgetState`; it never reaches a model. */
+   *  `hearthscale/widgetState`; it never reaches a model. The value takes
+   *  at most 64 KiB as JSON text. */
   'hearthscale/ui/set-widget-state': { params: { state: unknown }; result: Empty };
   /** Lets the person pick files with the system's dialog, filtered by
    *  extension or media type; the files read through `resources/read`.

@@ -1,17 +1,22 @@
 /**
  * The workspace on screen: the tiles of the window's split tree, each tab
- * described for its lane and drawn once in the stable layer, the person's
- * gestures handed to the workspace's actions, and the back and forward
- * presses routed to the tab they belong to.
+ * described for its lane and its hover card's picture and drawn once in the
+ * stable layer unless its surface is discarded, the person's gestures
+ * handed to the workspace's actions, and the back and forward presses
+ * routed to the tab they belong to.
  */
 import { useEffect, useRef } from 'react';
 import { Workspace, type LaneControl, type PanelHistory } from '@hearthscale/ui';
 import { useShell } from '../context.ts';
+import { TranscriptViews } from '../transcriptViews.tsx';
+import { useDiscarded } from './lifecycle.ts';
 import { shownTiles } from './model.ts';
-import { TabSurface, useDescriptor } from './surfaces.tsx';
+import { usePictures } from './previews.ts';
+import { reloadable, TabSurface, useDescriptor } from './surfaces.tsx';
+import { pruneWidgetStates } from './widgetState.ts';
 
 export function WorkspaceView() {
-  const { workspace, keys, panels, menus } = useShell();
+  const { workspace, keys, panels, menus, platform } = useShell();
   const describe = useDescriptor();
   const { state } = workspace;
 
@@ -65,13 +70,30 @@ export function WorkspaceView() {
       if (!(id in state.tabs)) registrars.current.delete(id);
     }
   }, [state.tabs]);
+  // A view's saved state goes with its tab.
+  useEffect(
+    () => pruneWidgetStates((key) => !key.startsWith('tab:') || key.slice(4) in state.tabs),
+    [state.tabs],
+  );
   const tree = workspace.tree;
   const fronts = new Set(shownTiles(state).map((t) => t.active));
-  const tabs = Object.fromEntries(Object.values(state.tabs).map((t) => [t.id, describe(t)]));
-  const surfaces = Object.values(state.tabs).map((tab) => ({
-    id: tab.id,
-    content: <TabSurface tab={tab} front={fronts.has(tab.id)} history={registrarFor(tab.id)} />,
-  }));
+  const discarded = useDiscarded(
+    fronts,
+    Object.values(state.tabs).flatMap((t) => (reloadable(t, platform.apps) ? [t.id] : [])),
+  );
+  const pictures = usePictures(fronts, Object.keys(state.tabs));
+  const tabs = Object.fromEntries(
+    Object.values(state.tabs).map((t) => {
+      const preview = pictures.get(t.id);
+      return [t.id, { ...describe(t), ...(preview && { preview }) }];
+    }),
+  );
+  const surfaces = Object.values(state.tabs)
+    .filter((tab) => !discarded.has(tab.id))
+    .map((tab) => ({
+      id: tab.id,
+      content: <TabSurface tab={tab} front={fronts.has(tab.id)} history={registrarFor(tab.id)} />,
+    }));
   const shortcut = (control: LaneControl) =>
     control === 'split'
       ? keys.keyChip('tile.split')
@@ -79,29 +101,31 @@ export function WorkspaceView() {
         ? keys.keyChip('tile.maximize')
         : undefined;
   return (
-    <Workspace
-      tree={tree}
-      tabs={tabs}
-      surfaces={surfaces}
-      maximized={workspace.maximized}
-      shortcut={shortcut}
-      onActivate={(_tile, tab) => workspace.activate(tab)}
-      onClose={(_tile, tab) => workspace.closeTab(tab)}
-      renaming={workspace.renaming}
-      onRenameStart={(_tile, tab) => workspace.startRename(tab)}
-      onRename={(_tile, tab, title) => workspace.endRename(tab, title)}
-      onPlus={workspace.plus}
-      onSplit={workspace.split}
-      onMaximize={workspace.maximize}
-      onRestore={workspace.restore}
-      onMenu={(tile, e) => menus.openMenu('tile', tile, e)}
-      onResize={workspace.resize}
-      onDrop={workspace.drop}
-      onFocus={workspace.focusTile}
-      onLayout={(layout) => {
-        workspace.laidOut(layout);
-        panels.pageHost.lay();
-      }}
-    />
+    <TranscriptViews>
+      <Workspace
+        tree={tree}
+        tabs={tabs}
+        surfaces={surfaces}
+        maximized={workspace.maximized}
+        shortcut={shortcut}
+        onActivate={(_tile, tab) => workspace.activate(tab)}
+        onClose={(_tile, tab) => workspace.closeTab(tab)}
+        renaming={workspace.renaming}
+        onRenameStart={(_tile, tab) => workspace.startRename(tab)}
+        onRename={(_tile, tab, title) => workspace.endRename(tab, title)}
+        onPlus={workspace.plus}
+        onSplit={workspace.split}
+        onMaximize={workspace.maximize}
+        onRestore={workspace.restore}
+        onMenu={(tile, e) => menus.openMenu('tile', tile, e)}
+        onResize={workspace.resize}
+        onDrop={workspace.drop}
+        onFocus={workspace.focusTile}
+        onLayout={(layout) => {
+          workspace.laidOut(layout);
+          panels.pageHost.lay();
+        }}
+      />
+    </TranscriptViews>
   );
 }

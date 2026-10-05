@@ -50,13 +50,9 @@ there is one, comes before the rest.
 
 - **The tiling workspace, the rest.** Two tiles that swap places through
   the tile menu.
-- **The surface runtime.** One layer that places every app surface over its
-  tile by rectangle and never gives a guest another parent element, so no
-  guest reloads; live, warm and discarded states with saved widget state;
-  the bridge extensions of `packages/contract/src/view.ts` (the
-  `hearthscale/*` ones and `openai/files/open`), each gated by `uses`; and
-  a `web` surface for the sites an app declares. Realm pages,
-  `RealmClient`, `RealmSlot` and the panel guests then go.
+- **The end of realm pages.** Realm pages, `RealmClient`, `RealmSlot` and
+  the panel guests go, once every app draws its UI as views and `web`
+  surfaces.
 - **Apps that ship their own UI.** Browser as an app whose view lives in
   its own repository; Files, Diff and Terminal published from theirs; and
   the views of Ash (its sidebar beside the chat slot) and Schedules on the
@@ -78,19 +74,16 @@ there is one, comes before the rest.
 - **An app's menu on its rail plate.** App settings, Revoke permissions
   and the Bypass all permissions mark of the client's app row, for an app
   that draws its own sidebar and so has no app row.
-- **A view hears the pointer leave for a slot.** A pointer that moves from
-  a view straight onto a slot the shell draws over it sends the view no
-  leave, so the view's hover marks stay until the pointer comes back.
 - **A folder opened from a view.** `openai/files/open` refuses a folder,
   so a view cannot show a project's folder in the system's file manager.
 - **One package type, in the client.** `app.json` at `api` 6 without
   `contributes`; `isPlugin` then goes, and the rail shows an installed app
   that has a rail surface.
-- **The MCP Apps host for views.** Sampling, modals, widget state,
-  `selectFiles` and `uploadFile`, under the `openai/*` and `hearthscale/*`
-  names of `packages/contract/src/view.ts`; and `ui/message` from a view
-  surface in a tab, which belongs to no conversation and only drafts text
-  in the composer.
+- **The MCP Apps host for views.** Sampling, modals, `selectFiles` and
+  `uploadFile`, under the `openai/*` and `hearthscale/*` names of
+  `packages/contract/src/view.ts`; and `ui/message` from a view surface in
+  a tab, which belongs to no conversation and only drafts text in the
+  composer.
 - **Network for views.** A view reaches the hosts its app declares, through
   a CSP header and a request filter on the view's partition, each host a
   consent fact on the enable card, with one offline switch over all of

@@ -470,9 +470,9 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
    *  the tile that shows the conversation `near`, else beside the focused
    *  tile, by the split rules; the focus stays where it is. A tab that
    *  shows the surface comes forward. The rail's surface opens as the
-   *  app's own tab, a view placed in a tab or an app's panel as a panel
-   *  tab. A chat opens on `session`, a conversation of its app, else on
-   *  its newest one. Answers why the window cannot open it, or null. */
+   *  app's own tab, a view or web page placed in a tab as a panel tab;
+   *  no surface shows a conversation. Answers why the window cannot open
+   *  it, or null. */
   const openSurface = useRef<
     (
       app: string,
@@ -489,37 +489,21 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     if (!record || !declared) {
       return `${record?.manifest.name ?? app} places no surface "${surface}" in the rail or a tab`;
     }
-    const content: TabContent | null =
+    const content: TabContent =
       railSurface(record) === surface
-        ? at.session
-          ? { kind: 'app', app, session: at.session }
-          : appContent(app)
-        : declared.kind === 'view'
-          ? {
-              kind: 'panel',
-              app,
-              panel: { kind: 'app', title: declared.title, app: { app, panel: surface } },
-            }
-          : record.manifest.contributes?.panels?.some((p) => p.id === surface)
-            ? {
-                kind: 'panel',
-                app,
-                panel: { kind: 'app', title: record.manifest.name, app: { app, panel: surface } },
-              }
-            : null;
-    if (!content)
-      return `this window has no tab for "${declared.title}" of ${record.manifest.name}`;
+        ? appContent(app)
+        : {
+            kind: 'panel',
+            app,
+            panel: { kind: 'app', title: declared.title, app: { app, panel: surface } },
+          };
     if (at.path !== undefined) return `this window opens "${declared.title}" on no address`;
     if (at.file !== undefined) return `this window opens no file in "${declared.title}"`;
-    if (at.session !== undefined && (content.kind !== 'app' || declared.kind === 'view')) {
-      return `"${declared.title}" shows no conversation`;
-    }
+    if (at.session !== undefined) return `"${declared.title}" shows no conversation`;
     setState((s) => {
       const shows = (tab: Tab | undefined) =>
         content.kind === 'app'
-          ? tab?.kind === 'app' &&
-            tab.app === app &&
-            (at.session === undefined || tab.session === at.session)
+          ? tab?.kind === 'app' && tab.app === app
           : tab?.kind === 'panel' && tab.panel.app?.app === app && tab.panel.app.panel === surface;
       const open = shownTiles(s)
         .flatMap((t) => t.tabs)

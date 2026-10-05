@@ -215,6 +215,8 @@ export { ProviderMark } from './ProviderMark.js';
 export { SystemIcon, type FileIconSource } from './panel/fileIcons.js';
 export {
   ViewFrame,
+  type DisplayHost,
+  type DisplayPlace,
   type ExtensionView,
   type TabViewTarget,
   type ViewDownload,
@@ -223,6 +225,7 @@ export {
   type ViewMessage,
   type ViewSource,
   type ViewTarget,
+  type WidgetStateHost,
 } from './view/ViewFrame.js';
 export type { ViewPlacement } from './view/ViewSlot.js';
 export type { SlotHost } from './chat/slots.js';

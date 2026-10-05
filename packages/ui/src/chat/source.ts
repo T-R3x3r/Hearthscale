@@ -4,7 +4,7 @@
  * chat inside its own realm fills it from its bridge. A method a host
  * cannot offer is left out, and the control that needs it with it.
  */
-import { createContext, useContext, useMemo } from 'react';
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import type {
   ComposerTarget,
   DescriptionFailure,
@@ -20,7 +20,7 @@ import type {
 } from '@hearthscale/contract';
 import type { LightboxItem } from '../Lightbox.js';
 import type { FileIconSource } from '../panel/fileIcons.js';
-import type { ViewSource } from '../view/ViewFrame.js';
+import type { ViewTarget } from '../view/ViewFrame.js';
 import type { ViewSlotHost } from '../view/ViewSlot.js';
 import type { MarkdownLinks } from './markdown.js';
 import type { AttachedPart, ShelfItem } from './shelf.js';
@@ -30,9 +30,11 @@ import type { WordContext } from './tool-words.js';
  *  a fetch to know. */
 export type AssetUrl = (asset: string) => string | Promise<string>;
 
-/** How a chat hosts a result's view: framed in its own document, or as a
- *  box a host outside the document draws the view over. */
-export type ViewHost = { kind: 'frame'; source: ViewSource } | { kind: 'slot'; host: ViewSlotHost };
+/** How a chat hosts a result's view: in the place the host draws under
+ *  the result, or as a box a host outside the document draws the view
+ *  over. */
+export type ViewHost =
+  { kind: 'kept'; place: (target: ViewTarget) => ReactNode } | { kind: 'slot'; host: ViewSlotHost };
 
 export interface ChatSource {
   entries(session: string, path: 'leaf' | 'all'): Promise<Entry[]>;

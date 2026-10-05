@@ -24,6 +24,12 @@ const call = (method, params) => app.request({ method, params }, McpUiMessageRes
 const { sessions } = await call('hearthscale/sessions/list', {});
 ```
 
+A view keeps a JSON value for its next load with
+`hearthscale/ui/set-widget-state` (`{ state }`, at most 64 KiB as JSON) and
+reads it back from the host context as `hearthscale/widgetState`, null
+before the first save. The host loads a view in a tab again when the tab
+comes back after the window discarded its surface, and after a restart.
+
 ## Traps
 
 - The channel carries JSON only. Bytes cross as base64 inside the host;
