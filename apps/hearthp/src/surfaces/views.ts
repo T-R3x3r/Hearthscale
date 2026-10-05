@@ -728,7 +728,7 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     if (!held || !assets.held(id, ownerOf(view)))
       throw new Refusal(
         'not-found',
-        `${view.session ? 'the session' : view.app} holds no such asset`,
+        view.session ? 'the session references no such asset' : `${view.app} holds no such asset`,
       );
     const bytes = await readFile(assets.path(id));
     return c.json({
