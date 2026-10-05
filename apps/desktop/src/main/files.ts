@@ -19,7 +19,7 @@ const PREVIEW_HEIGHT = 128;
 
 /** A name made safe to write: no folders, no characters a file system
  *  refuses. */
-const fileName = (name: string) =>
+export const fileName = (name: string) =>
   [...basename(name)].map((c) => (c < ' ' || '<>:"/\\|?*'.includes(c) ? '_' : c)).join('');
 
 export function registerFiles(win: BrowserWindow, daemon: Daemon): void {

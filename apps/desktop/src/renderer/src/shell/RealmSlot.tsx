@@ -11,8 +11,13 @@
  * place: a `<webview>` moved to another parent loads again.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { PermissionLevel, RealmAppearance, RealmSlot as Slot } from '@hearthscale/contract';
-import { LevelMenu, type ViewMode, type ViewPlacement, type ViewTarget } from '@hearthscale/ui';
+import type {
+  PermissionLevel,
+  PlatformEvent,
+  RealmAppearance,
+  RealmSlot as Slot,
+} from '@hearthscale/contract';
+import { LevelMenu, type ViewPlacement, type ViewTarget } from '@hearthscale/ui';
 import { VIEW_HOST_PARTITION, VIEW_HOST_URL } from '../../../shared/view-host.ts';
 import type { RealmRecord, RealmRecords } from './records.ts';
 
@@ -96,11 +101,11 @@ export function RealmSlot({
   shown,
   appearance,
   onSession,
-  onOpenView,
   onOpenLink,
   records,
   level,
   onLevel,
+  subscribe,
   dock,
   answerText,
   onAnchor,
@@ -114,8 +119,6 @@ export function RealmSlot({
   appearance: RealmAppearance;
   /** The session the page's chat shows, each time that changes. */
   onSession?: (session: string | null) => void;
-  /** A hosted view asks for another placement its app declares. */
-  onOpenView: (target: ViewTarget, mode: ViewMode) => void;
   /** A web address the page's chat links to. */
   onOpenLink: (url: string) => void;
   records: RealmRecords;
@@ -123,6 +126,8 @@ export function RealmSlot({
    *  of a change the platform refused. */
   level: { inForce: PermissionLevel; autoUnavailable?: string; refused?: string } | null;
   onLevel: (level: Exclude<PermissionLevel, 'bypass'>) => void;
+  /** The window's platform events, for the views over the page. */
+  subscribe: (fn: (event: PlatformEvent) => void) => () => void;
   /** The request that waits in the conversation the page shows, drawn
    *  from when its place last moved; null when none waits. */
   dock?: ((movedAt: number) => ReactNode) | null;
@@ -286,7 +291,7 @@ export function RealmSlot({
             scale={box.zoom / zoom}
             realm={ref}
             appearance={appearance}
-            onOpenView={onOpenView}
+            subscribe={subscribe}
           />
         ))}
       </div>
@@ -333,20 +338,20 @@ function ViewGuest({
   scale,
   realm,
   appearance,
-  onOpenView,
+  subscribe,
 }: {
   box: Box;
   scale: number;
   realm: { current: Guest | null };
   appearance: RealmAppearance;
-  onOpenView: (target: ViewTarget, mode: ViewMode) => void;
+  subscribe: (fn: (event: PlatformEvent) => void) => () => void;
 }) {
   const ref = useRef<Guest | null>(null);
   const hello = useRef(false);
   /** The last place of the whole box, kept while the page does not show it. */
   const whole = useRef<Rect>(NOWHERE);
-  const latest = useRef({ target: box.target, appearance, onOpenView });
-  latest.current = { target: box.target, appearance, onOpenView };
+  const latest = useRef({ target: box.target, appearance });
+  latest.current = { target: box.target, appearance };
 
   useEffect(() => {
     const guest = ref.current;
@@ -357,7 +362,7 @@ function ViewGuest({
       switch (channel) {
         case 'hs:view:hello':
           hello.current = true;
-          window.hearthscale.views.bind(guest.getWebContentsId(), target, 'inline');
+          window.hearthscale.views.bind(guest.getWebContentsId(), target);
           void guest.send('hs:view:appearance', latest.current.appearance);
           break;
         case 'hs:view:size':
@@ -370,11 +375,6 @@ function ViewGuest({
             void realm.current?.send('hs:realm:composer-draft', args[0]);
           }
           break;
-        case 'hs:view:open':
-          if (args[0] === 'panel' || args[0] === 'fullscreen') {
-            latest.current.onOpenView(target, args[0]);
-          }
-          break;
       }
     };
     guest.addEventListener('ipc-message', onMessage);
@@ -384,6 +384,24 @@ function ViewGuest({
   useEffect(() => {
     if (hello.current) void ref.current?.send('hs:view:appearance', appearance);
   }, [appearance]);
+
+  // What the chips of the window's views hold, the settings of every app,
+  // and the changes of watched files; the guest keeps the changes of the
+  // view it frames.
+  useEffect(
+    () =>
+      subscribe((event) => {
+        if (!hello.current) return;
+        if (event.type === 'view.context') {
+          void ref.current?.send('hs:view:context', event.instance, event.state);
+        } else if (event.type === 'settings.changed') {
+          void ref.current?.send('hs:view:settings', event.app, event.values);
+        } else if (event.type === 'view.resource.updated') {
+          void ref.current?.send('hs:view:resource-updated', event.instance, event.uri);
+        }
+      }),
+    [subscribe],
+  );
 
   const scaled = (r: Rect): Rect => ({
     x: r.x * scale,

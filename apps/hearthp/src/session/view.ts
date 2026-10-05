@@ -13,6 +13,8 @@
  * block of root handles and paths to open with the read tool, a skill
  * named for the turn as the root to read its SKILL.md from, and the items
  * mentioned from apps as one fenced block of names, apps and addresses.
+ * The context a view pushed reaches the model fenced as untrusted text
+ * from its app.
  */
 import { statSync } from 'node:fs';
 import {
@@ -20,6 +22,7 @@ import {
   type AgentPart,
   type ChatContentPart,
   type ChatMessage,
+  type ContextPart,
   type Entry,
   type MentionPart,
   type SessionRoot,
@@ -164,6 +167,51 @@ function describedWords(name: string, described: Described | undefined): string 
   return `[picture "${name}": no description, ${reason}]`;
 }
 
+/** A context chip a message carries, as the model reads it: fenced as
+ *  text from the app whose view pushed it, a picture as a picture or its
+ *  description, any other file as an attachment to read. */
+function contextOf(
+  part: ContextPart,
+  pixels: boolean,
+  descriptions: Map<string, Described>,
+): ChatContentPart[] {
+  const source = `app:${part.app}`;
+  const label = part.title ? `${part.title}:\n` : '';
+  const { content } = part;
+  switch (content.kind) {
+    case 'text':
+      return [{ type: 'text', text: fenced(source, `${label}${content.text}`) }];
+    case 'resource_link':
+      return [
+        {
+          type: 'text',
+          text: fenced(
+            source,
+            `${label}[link ${content.uri}${content.name ? ` ${content.name}` : ''}]`,
+          ),
+        },
+      ];
+    case 'asset': {
+      const name = content.name ?? content.asset;
+      if (!isImage(content.mediaType)) {
+        return [
+          {
+            type: 'text',
+            text: `[attachment "${name}" (${content.mediaType}) from the ${part.app} app, asset ${content.asset}: read it with read { root: "asset", path: "${content.asset}" }]`,
+          },
+        ];
+      }
+      if (!pixels) {
+        return [{ type: 'text', text: describedWords(name, descriptions.get(content.asset)) }];
+      }
+      return [
+        { type: 'text', text: `[picture "${name}" from the ${part.app} app]` },
+        { type: 'image', asset: content.asset, mediaType: content.mediaType },
+      ];
+    }
+  }
+}
+
 /** The messages a branch sends, oldest first. Entries with no
  *  model-facing role, and replies that carried nothing, are left out. */
 export function messagesOf(path: Entry[], turnBlock: string, options: ViewOptions): ChatMessage[] {
@@ -187,7 +235,9 @@ ${fenced('summary of earlier messages', options.summary)}`,
         for (const p of entry.parts) {
           if (p.kind === 'mention') continue;
           if (p.kind === 'file' || p.kind === 'skill') continue;
-          if (p.kind === 'text') {
+          if (p.kind === 'context') {
+            parts.push(...contextOf(p, pixels, options.descriptions));
+          } else if (p.kind === 'text') {
             parts.push({ type: 'text', text: p.text });
           } else if (isImage(p.mediaType)) {
             if (pixels) parts.push({ type: 'image', asset: p.asset, mediaType: p.mediaType });

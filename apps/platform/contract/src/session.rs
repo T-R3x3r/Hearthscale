@@ -267,6 +267,7 @@ pub enum AgentStop {
 }
 
 /// A part of a user message.
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(
     tag = "kind",
@@ -299,6 +300,13 @@ pub enum UserPart {
     Mention {
         app: String,
         item: MentionItem,
+    },
+    /// One context chip the person kept: one block a view of `app`
+    /// pushed with `ui/update-model-context`, labelled by its title.
+    Context {
+        app: String,
+        title: Option<String>,
+        content: Content,
     },
 }
 

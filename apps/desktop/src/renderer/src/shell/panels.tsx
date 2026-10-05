@@ -1,9 +1,8 @@
 /**
- * The panel tabs of the workspace and what opens in them or over the
- * inner window: the source each tab reads through for the app it belongs
- * to, the window's browser pages, the views of hosted results, the links
- * a reply follows, the changes a turn made, and the panels an app's page
- * opens.
+ * The panel tabs of the workspace and what opens in them: the source
+ * each tab reads through for the app it belongs to, the window's browser
+ * pages, the source of the views of hosted results, the links a reply
+ * follows, the changes a turn made, and the panels an app's page opens.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { VcsRepo } from '@hearthscale/contract';
@@ -16,13 +15,12 @@ import {
   type AppPanel,
   type PanelSource,
   type PanelTab,
-  type ViewMode,
   type ViewSource,
-  type ViewTarget,
 } from '@hearthscale/ui';
 import { useAppearance, useGuestAppearance } from '../appearance.tsx';
 import { client } from '../platform.ts';
 import { PREVIEW_PARTITION } from '../../../shared/preview.ts';
+import { viewProxyUrl } from '../../../shared/view-host.ts';
 import type { KeyChips } from './commands.tsx';
 import { TERMINAL_KEYS } from './keybindings.ts';
 import type { MemoryState } from './memory.ts';
@@ -81,7 +79,9 @@ export function usePanels({
   workspace: WorkspaceHook;
 }) {
   const { apps, models, subscribeTurn } = platform;
-  const { selAppId, selApp } = sessions;
+  const { selAppId, selApp, openSession } = sessions;
+  const openSessionRef = useRef(openSession);
+  openSessionRef.current = openSession;
   const { openSettings } = modes;
   const { draftRef } = kept;
   const { keyChip, keyOverrides } = keys;
@@ -92,8 +92,6 @@ export function usePanels({
   const archivePages = useRef<(key: string) => void>(() => {});
   const { prefs } = useAppearance();
   const guestAppearance = useGuestAppearance();
-  /** The view over the inner window, with its title. */
-  const [sheetView, setSheetView] = useState<{ target: ViewTarget; title: string } | null>(null);
   const workspaceRef = useRef(workspace);
   workspaceRef.current = workspace;
 
@@ -103,29 +101,6 @@ export function usePanels({
       (t) => t.kind === 'panel' && match(t.panel),
     );
     return tab?.id ?? null;
-  };
-  /** Opens a copy of a view in a tab near the conversation, one tab per
-   *  hosted result, or over the inner window; it is titled as its
-   *  manifest declares it. */
-  const openView = (target: ViewTarget, mode: ViewMode) => {
-    const title = apps
-      .find((a) => a.id === target.app)
-      ?.manifest.capabilities?.views?.find((v) => v.id === target.view)?.title;
-    if (!title) return;
-    if (mode === 'fullscreen') {
-      setSheetView({ target, title });
-      return;
-    }
-    if (mode !== 'panel') return;
-    const open = findPanelTab((p) => p.kind === 'view' && p.view?.call === target.call);
-    if (open) workspaceRef.current.front(open);
-    else {
-      workspaceRef.current.openNear({
-        kind: 'panel',
-        app: target.app,
-        panel: { kind: 'view', title, view: target },
-      });
-    }
   };
   /** Opens a panel tab of the app on screen in the focused tile. */
   const openTab = (panel: Omit<PanelTab, 'id'>) => {
@@ -162,13 +137,6 @@ export function usePanels({
   const chatState = { app: selAppId, apps, models, scheme, openLink, showChanges, openSettings };
   const chatLive = useRef(chatState);
   chatLive.current = chatState;
-  const openViewRef = useRef(openView);
-  openViewRef.current = openView;
-  const openViewStable = useCallback(
-    (target: ViewTarget, mode: ViewMode) => openViewRef.current(target, mode),
-    [],
-  );
-  const closeSheet = useCallback(() => setSheetView(null), []);
   // The panels the launcher offers with the app on screen: the app's own,
   // then those of the enabled plugins attached to it.
   const appPanels = useMemo<AppPanel[]>(
@@ -376,16 +344,12 @@ export function usePanels({
 
   // A result's view is hosted on this window's attachment: the document
   // from the daemon, an instance per hosted result, its app's tools on a
-  // click inside, a draft in the composer, and a copy in a tab or over the
-  // inner window when it asks for one.
+  // click inside, its context as chips of this window, its app's
+  // settings, its messages, a draft in the composer, and the files it
+  // hands over to save.
   const views = useMemo<ViewSource>(
     () => ({
-      proxyUrl: 'hs-view://host/sandbox.html',
-      origin: async () => {
-        const state = await window.hearthscale.platform.daemon();
-        if (state.kind !== 'running') throw new Error('the daemon is not running');
-        return state.url;
-      },
+      proxyUrl: viewProxyUrl,
       resource: (app, view) => client.views.resource(app, view),
       instance: (target) =>
         client.views.instance({
@@ -396,24 +360,39 @@ export function usePanels({
         }),
       call: (instance, name, input, activation) =>
         client.views.call(instance, name, input, activation),
-      asset: (instance, id) => client.views.asset(instance, id),
-      message: (text) => draftRef.current(textDraft(text)),
+      read: (instance, uri, meta) => client.views.read(instance, uri, meta),
+      write: (instance, write) => client.views.write(instance, write),
+      subscribe: (instance, uri) => client.views.subscribe(instance, uri),
+      unsubscribe: (instance, uri) => client.views.unsubscribe(instance, uri),
+      onResourceUpdated: (instance, fn) =>
+        subscribeTurn((event) => {
+          if (event.type === 'view.resource.updated' && event.instance === instance) fn(event.uri);
+        }),
+      context: (instance, update) => client.views.context(instance, update),
+      onContext: (instance, fn) =>
+        subscribeTurn((event) => {
+          if (event.type === 'view.context' && event.instance === instance) fn(event.state);
+        }),
+      onSettings: (app, fn) =>
+        subscribeTurn((event) => {
+          if (event.type === 'settings.changed' && event.app === app) fn(event.values);
+        }),
+      message: (instance, message) => client.views.message(instance, message),
+      draft: (text) => draftRef.current(textDraft(text)),
+      show: (session) => openSessionRef.current(session),
+      download: (file) => window.hearthscale.views.download(file),
       openLink: (url) => chatLive.current.openLink(url),
-      open: openViewStable,
       appearance: guestAppearance,
     }),
-    [guestAppearance, openViewStable],
+    [guestAppearance, subscribeTurn],
   );
 
   return {
     pageHost,
     archivePages,
     guestAppearance,
-    sheetView,
     openTab,
     chatLive,
-    openViewStable,
-    closeSheet,
     corePanels,
     appPanels,
     showsDiff,

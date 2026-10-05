@@ -38,6 +38,7 @@ import { Daemon } from './daemon.ts';
 import { registerFiles } from './files.ts';
 import { Realms } from './realms.ts';
 import { ViewHosts } from './view-hosts.ts';
+import { ViewNetwork } from './view-network.ts';
 
 // Pictures the platform keeps as assets draw from their own scheme, so a
 // renderer never holds the attachment token: the main process fetches the
@@ -191,19 +192,8 @@ async function start(): Promise<void> {
   protocol.handle('hs-asset', (request) =>
     daemon.assetResponse(new URL(request.url).hostname, request.headers.get('range')),
   );
-  // The sandbox proxy serves the shell's own view frames and the view
-  // hosts; the view-host page is served on the view hosts' partition only.
-  const proxyDocument = async (request: Request) => {
-    const name = new URL(request.url).pathname.replace(/^\/+/, '');
-    if (name !== 'sandbox.html') return new Response('not here', { status: 404 });
-    const html = await readFile(join(VIEW_HOST, 'sandbox.html'), 'utf8');
-    return new Response(html, {
-      headers: { 'content-type': 'text/html', 'cache-control': 'no-store' },
-    });
-  };
-  protocol.handle('hs-view', proxyDocument);
+  // The view-host page is served on the view hosts' partition only.
   const viewHostSession = session.fromPartition(VIEW_HOST_PARTITION);
-  viewHostSession.protocol.handle('hs-view', proxyDocument);
   viewHostSession.protocol.handle('hs-view-host', async (request) => {
     const name = new URL(request.url).pathname.replace(/^\/+/, '');
     const type = name === 'host.html' ? 'text/html' : name === 'host.js' ? 'text/javascript' : null;
@@ -318,6 +308,11 @@ async function start(): Promise<void> {
   await daemon.addWindow(win.webContents);
   const realms = new Realms(win, daemon);
   const viewHosts = new ViewHosts(win, daemon);
+  // The sandbox proxy serves the shell's own view frames and the view
+  // hosts, each view under its app's policy.
+  const viewNetwork = new ViewNetwork({ daemon, window: win, pages: VIEW_HOST, dataDir });
+  viewNetwork.serve(session.defaultSession);
+  viewNetwork.serve(viewHostSession);
   registerFiles(win, daemon);
   // The renderer reads the catalogue; the realms need the names for their
   // own facts.

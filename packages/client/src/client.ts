@@ -52,6 +52,9 @@ import type {
   ProviderSummary,
   ProjectRecord,
   MemoryState,
+  ModelContextState,
+  ResourceWrite,
+  ResourceWriteResult,
   ReaderClaim,
   SkillDetail,
   SkillIndex,
@@ -61,11 +64,14 @@ import type {
   Session,
   SessionEvent,
   SessionRoot,
+  SettingValues,
   SurfaceAttachment,
   SurfaceResult,
   TerminalFrame,
   TerminalSnapshot,
   UserPart,
+  ViewPolicy,
+  ViewResourceRead,
   ViewSize,
   VcsDiff,
   VcsDiffQuery,
@@ -379,13 +385,19 @@ export interface Client {
     resource(app: string, view: string): Promise<string>;
     /** Registers a view this window hosts for one tool result of one
      *  session; the answer is the instance the window names it by, the
-     *  placements the view declares and its title. */
-    instance(body: {
-      app: string;
-      view: string;
-      session: string;
-      call: string;
-    }): Promise<{ instance: string; sizes: ViewSize[]; title: string }>;
+     *  placements the view declares, its title, what it may reach, its
+     *  app's settings when the app declares any, and whether a `ui://`
+     *  view's server asks for the host's border. */
+    instance(body: { app: string; view: string; session: string; call: string }): Promise<{
+      instance: string;
+      sizes: ViewSize[];
+      title: string;
+      policy: ViewPolicy;
+      settings?: SettingValues;
+      prefersBorder?: boolean;
+    }>;
+    /** What a view may reach, for the host that frames it. */
+    policy(app: string, view: string): Promise<ViewPolicy>;
     /** One of the view's app's offered tools, for a hosted instance;
      *  `activation` is set when a click inside the view started it, with
      *  the label of the control the view reported. */
@@ -395,9 +407,35 @@ export interface Client {
       input: Record<string, unknown>,
       activation: { label?: string } | null,
     ): Promise<{ content: Content[]; structured?: Structured; isError: boolean }>;
-    /** An asset the owning session references, for a hosted instance:
-     *  its media type and its bytes in base64. */
-    asset(instance: string, id: string): Promise<{ mediaType: string; blob: string }>;
+    /** A resource a hosted view reads: an asset the owning session
+     *  references, by `VIEW_ASSET_SCHEME`, or an address its source
+     *  serves, with the request's `_meta`. */
+    read(instance: string, uri: string, meta?: Record<string, unknown>): Promise<ViewResourceRead>;
+    /** A hosted view's `openai/resources/write` of a file opened in its
+     *  app. */
+    write(instance: string, write: ResourceWrite): Promise<ResourceWriteResult>;
+    /** A hosted view watches a file opened in its app, or stops; each
+     *  change is `view.resource.updated`. */
+    subscribe(instance: string, uri: string): Promise<void>;
+    unsubscribe(instance: string, uri: string): Promise<void>;
+    /** A hosted view's `ui/update-model-context`: its blocks become chips
+     *  of this window, in place of the ones it pushed before. */
+    context(
+      instance: string,
+      update: { content: object[]; structuredContent?: Record<string, unknown> },
+    ): Promise<{ updateId: string; state: ModelContextState }>;
+    /** A hosted view's `ui/message`: sent, the conversation it went to;
+     *  not sent, the text for the composer. */
+    message(
+      instance: string,
+      message: {
+        content: object[];
+        target?: 'active' | 'new';
+        send?: boolean;
+        /** Whether a click inside the view started it. */
+        activation: boolean;
+      },
+    ): Promise<{ session: string } | { draft: string }>;
   };
   workspace: {
     /** What this attachment's window shows in its tiles, whole; the
@@ -755,9 +793,21 @@ export function connect(
         return answer.text;
       },
       instance: (body) => call('POST', '/views/instances', body),
+      policy: (app, view) =>
+        call('GET', `/views/policy/${encodeURIComponent(app)}/${encodeURIComponent(view)}`),
       call: (instance, name, input, activation) =>
         call('POST', '/views/calls', { instance, name, input, activation }),
-      asset: (instance, id) => call('GET', `/views/assets/${instance}/${encodeURIComponent(id)}`),
+      read: (instance, uri, meta) =>
+        call('POST', '/views/resources/read', { instance, uri, ...(meta && { meta }) }),
+      write: (instance, write) => call('POST', '/views/resources/write', { instance, ...write }),
+      subscribe: async (instance, uri) => {
+        await call('POST', '/views/resources/subscribe', { instance, uri });
+      },
+      unsubscribe: async (instance, uri) => {
+        await call('POST', '/views/resources/unsubscribe', { instance, uri });
+      },
+      context: (instance, update) => call('POST', '/views/context', { instance, ...update }),
+      message: (instance, message) => call('POST', '/views/messages', { instance, ...message }),
     },
     tokens: {
       realm: async (app) => (await call<{ token: string }>('POST', '/tokens', { app })).token,

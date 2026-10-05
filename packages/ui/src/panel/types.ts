@@ -16,11 +16,9 @@ import type {
   VcsRefs,
   VcsRepo,
 } from '@hearthscale/contract';
-import type { ViewTarget } from '../view/ViewFrame.js';
 
-/** The four core panels, an app's own panel drawn in its realm, and a
- *  view a tool result renders through. */
-export type PanelKind = 'browser' | 'files' | 'diff' | 'terminal' | 'app' | 'view';
+/** The four core panels, and an app's own panel drawn in its realm. */
+export type PanelKind = 'browser' | 'files' | 'diff' | 'terminal' | 'app';
 
 /** The panels the platform draws itself, which an app declares to have. */
 export type CorePanel = 'browser' | 'files' | 'diff' | 'terminal';
@@ -109,8 +107,6 @@ export interface PanelTab {
   /** The app and panel an app tab draws, with the instance key of a
    *  many-instance panel. */
   app?: { app: string; panel: string; key?: string };
-  /** The tool result a view tab renders. */
-  view?: ViewTarget;
 }
 
 export const newTabId = () => crypto.randomUUID().slice(0, 8);

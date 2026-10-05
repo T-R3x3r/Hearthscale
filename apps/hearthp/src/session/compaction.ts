@@ -17,6 +17,7 @@ import {
   toolResultText,
   type ChatMessage,
   type CompactResult,
+  type ContextPart,
   type Entry,
   type Sampling,
   type Usage,
@@ -141,6 +142,20 @@ function namedText(part: Extract<UserPart, { kind: 'file' | 'skill' | 'mention' 
   }
 }
 
+/** A context chip a message carries, as the estimator counts it and the
+ *  summariser reads it: the app's words, or the name of the picture or
+ *  file with what a model read in it. */
+function contextText(part: ContextPart, described: (asset: string) => string | undefined): string {
+  const { content } = part;
+  const body =
+    content.kind === 'text'
+      ? content.text
+      : content.kind === 'resource_link'
+        ? `[link ${content.uri}]`
+        : `(${content.name ?? 'attachment'}, asset ${content.asset}${described(content.asset) ? `: ${described(content.asset)}` : ''})`;
+  return `(context from the ${part.app} app${part.title ? `, ${part.title}` : ''}) ${body}`;
+}
+
 /** The text of one tree entry as the model reads it, for the estimator. */
 function entryText(entry: Entry, described: Map<string, string>): string {
   switch (entry.type) {
@@ -151,7 +166,9 @@ function entryText(entry: Entry, described: Map<string, string>): string {
             ? p.text
             : p.kind === 'file' || p.kind === 'skill' || p.kind === 'mention'
               ? namedText(p)
-              : (described.get(p.asset) ?? p.name),
+              : p.kind === 'context'
+                ? contextText(p, (asset) => described.get(asset))
+                : (described.get(p.asset) ?? p.name),
         )
         .join('\n');
     case 'agent.message':
@@ -579,7 +596,9 @@ export class Compaction {
               ? p.text
               : p.kind === 'file' || p.kind === 'skill' || p.kind === 'mention'
                 ? namedText(p)
-                : `(attachment ${p.name}, asset ${p.asset})`,
+                : p.kind === 'context'
+                  ? contextText(p, () => undefined)
+                  : `(attachment ${p.name}, asset ${p.asset})`,
           )
           .join(' ')}`;
       case 'agent.message': {
@@ -629,9 +648,17 @@ export class Compaction {
       if (e.type !== 'user.message') continue;
       for (const p of e.parts) {
         if (p.kind === 'file') lines.push(`${p.path} (root ${p.root})`);
-        if (p.kind !== 'asset') continue;
-        const d = state.descriptions.get(p.asset);
-        lines.push(`${p.name} (asset:${p.asset})${d?.text ? `: ${d.text.slice(0, 200)}` : ''}`);
+        const asset =
+          p.kind === 'asset'
+            ? p
+            : p.kind === 'context' && p.content.kind === 'asset'
+              ? { asset: p.content.asset, name: p.content.name ?? p.content.asset }
+              : null;
+        if (!asset) continue;
+        const d = state.descriptions.get(asset.asset);
+        lines.push(
+          `${asset.name} (asset:${asset.asset})${d?.text ? `: ${d.text.slice(0, 200)}` : ''}`,
+        );
       }
     }
     return lines.join('\n');

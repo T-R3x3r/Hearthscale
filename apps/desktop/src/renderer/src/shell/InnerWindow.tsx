@@ -1,9 +1,9 @@
 /**
  * The inner window: the page layer, the daemon's notice, the requests
- * that float, a view over the window, and the mode on screen in its
- * window under the top lane row, or the workspace.
+ * that float, and the mode on screen in its window under the top lane
+ * row, or the workspace.
  */
-import { BrowserPages, Button, Card, RestartGlyph, ViewSheet } from '@hearthscale/ui';
+import { BrowserPages, Button, Card, RestartGlyph } from '@hearthscale/ui';
 import { useShell } from './context.ts';
 import { DocsView } from './docs/DocsView.tsx';
 import { MarketView } from './market/MarketView.tsx';
@@ -33,7 +33,7 @@ export function InnerWindow() {
     setSettingsPage,
     setSettingsQuery,
   } = shell.modes;
-  const { pageHost, browserPages, patchPage, sheetView, views, closeSheet } = shell.panels;
+  const { pageHost, browserPages, patchPage } = shell.panels;
   const { floatingAsks, askPanel } = shell.asks;
   const { sidebarToggle } = shell.keys;
   const { openPrompt } = shell.commands;
@@ -66,14 +66,6 @@ export function InnerWindow() {
         )}
         {floatingAsks.length > 0 && (
           <div className="hs-ask-float">{askPanel(floatingAsks, 'floating')}</div>
-        )}
-        {sheetView && (
-          <ViewSheet
-            target={sheetView.target}
-            source={views}
-            title={sheetView.title}
-            onClose={closeSheet}
-          />
         )}
         {docs ? (
           <DocsView

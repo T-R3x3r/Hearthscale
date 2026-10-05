@@ -156,6 +156,18 @@ pub enum InstallPhase {
     Failed,
 }
 
+/// What the chips of a view hold from its last `ui/update-model-context`:
+/// the id the host gave that update, and its blocks.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelContextState {
+    pub update_id: String,
+    /// The MCP content blocks of the update.
+    pub content: Option<Vec<Map<String, Value>>>,
+    pub structured_content: Option<Map<String, Value>>,
+}
+
 /// One frame of `GET /events`. The frames of the model registry and its
 /// jobs are the registry's own `ModelEvent`.
 #[skip_serializing_none]
@@ -263,6 +275,16 @@ pub enum PlatformEvent {
     /// An agent's `workspace_open`, for the one attachment `to` names.
     #[serde(rename = "workspace.open")]
     WorkspaceOpen { to: String, open: WorkspaceOpen },
+    /// The chips of one view moved, for the one attachment `to` names:
+    /// the window that hosts it. `state` is what the view's
+    /// `openai/modelContext` holds now.
+    #[serde(rename = "view.context")]
+    ViewContext {
+        to: String,
+        instance: String,
+        #[serialize_always]
+        state: Option<ModelContextState>,
+    },
     /// The bytes of an opened file a view subscribed to changed, for the
     /// one attachment `to` names: the window that hosts the view.
     #[serde(rename = "view.resource.updated")]

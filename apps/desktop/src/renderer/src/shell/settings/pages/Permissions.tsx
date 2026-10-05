@@ -332,6 +332,7 @@ export function PermissionsPage({
   const [report, setReport] = useState<SandboxReport | null>(null);
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
   const [granting, setGranting] = useState<Granting | null>(null);
+  const [offline, setOffline] = useState<boolean | null>(null);
 
   const refreshLevels = useCallback(
     () =>
@@ -352,7 +353,12 @@ export function PermissionsPage({
   useEffect(() => {
     refreshLevels();
     refreshReport();
+    void window.hearthscale.views.offline().then(setOffline);
   }, [refreshLevels, refreshReport]);
+  const flipOffline = (on: boolean) => {
+    setOffline(on);
+    void window.hearthscale.views.setOffline(on);
+  };
   usePlatformEvent(['level.changed'], refreshLevels);
 
   const pick = async (kind: 'files' | 'folder', preselected: string[]) => {
@@ -369,6 +375,14 @@ export function PermissionsPage({
       <SettingsSection first>The fence</SettingsSection>
       {report && <Fence report={report} onSetUp={refreshReport} />}
       {levels && <LevelRow levels={levels} />}
+      {offline !== null && (
+        <ToggleRow
+          id="views-offline"
+          title="Keep app views offline"
+          on={offline}
+          onFlip={() => flipOffline(!offline)}
+        />
+      )}
 
       <GrantGroups
         apps={apps}

@@ -52,7 +52,7 @@ import type { EnvironmentProvider } from '../env/provider.ts';
 import { accountRoutes } from './account.ts';
 import { appRoutes, tokenRoutes } from './apps.ts';
 import { realmRoutes } from './realm.ts';
-import { viewRoutes } from './views.ts';
+import { viewRoutes, type ViewContexts } from './views.ts';
 import { assetRoutes } from './assets.ts';
 import { authorityRoutes } from './authority.ts';
 import { fileRoutes } from './files.ts';
@@ -135,6 +135,7 @@ export interface ServerOptions {
   workspaces: Workspaces;
   settings: AppSettings;
   opens: Opens;
+  contexts: ViewContexts;
   /** The MCP Apps SDK's browser build, for the view documents. */
   sdkPath: string;
   /** `<data>/skills`, the person's own skills. */
@@ -307,6 +308,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       if (
         event.type === 'surface.command' ||
         event.type === 'workspace.open' ||
+        event.type === 'view.context' ||
         event.type === 'view.resource.updated'
       ) {
         return realmApp === null && event.to === attachment.id;
@@ -461,6 +463,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       programs: options.programs,
       processes: options.processes,
       fence: options.fence,
+      contexts: options.contexts,
     }),
   );
   app.route(
@@ -532,6 +535,11 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       assets: options.assets,
       capabilities: options.capabilities,
       dispatcher: options.dispatcher,
+      contexts: options.contexts,
+      settings: options.settings,
+      turns: options.turns,
+      bus,
+      surface: options.surface,
       mcp: options.mcp,
     }),
   );

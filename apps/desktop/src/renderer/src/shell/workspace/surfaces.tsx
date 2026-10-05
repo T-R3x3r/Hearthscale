@@ -1,8 +1,8 @@
 /**
  * What each tab of the workspace draws and says of itself: an app's own
  * surface (its chat, its page or its enable card) beside its conversations,
- * a panel tab's body (a browser page, files, a diff, a terminal, a view,
- * an app's panel), or the launcher; and the mark, the names and the title
+ * a panel tab's body (a browser page, files, a diff, a terminal, an
+ * app's panel), or the launcher; and the mark, the names and the title
  * its lane shows.
  */
 import type { AppRecord } from '@hearthscale/contract';
@@ -15,7 +15,6 @@ import {
   PermissionLevelControl,
   survives,
   UiIcon,
-  ViewFrame,
   type PanelHistory,
   type TabDescriptor,
 } from '@hearthscale/ui';
@@ -71,15 +70,12 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
       };
     }
     const { panel } = tab;
-    const owner =
-      panel.kind === 'app' ? panel.app?.app : panel.kind === 'view' ? panel.view?.app : null;
+    const owner = panel.kind === 'app' ? panel.app?.app : null;
     const ownerRecord = owner ? apps.find((a) => a.id === owner) : undefined;
     const target = panel.app;
     const mark = (size: number) =>
       panel.kind === 'app' && target && ownerRecord ? (
         <PanelMark app={ownerRecord} panel={target.panel} size={size} />
-      ) : panel.kind === 'view' && ownerRecord ? (
-        <AppMark app={ownerRecord} size={size} />
       ) : (
         <PanelTabMark tab={panel} source={panels.sourceFor(tab.app)} size={size} />
       );
@@ -218,7 +214,6 @@ function PageSurface({ tab, app, front }: { tab: AppTab; app: AppRecord; front: 
         onSession={(session) => {
           if (front) sessions.realmSession(tab.id, app.id, session);
         }}
-        onOpenView={panels.openViewStable}
         onOpenLink={(url) => panels.chatLive.current.openLink(url)}
         {...realms.realmHost(app.id)}
         dock={
@@ -255,13 +250,6 @@ function PanelSurface({
   const { platform, memory, panels, menus, workspace, realms } = useShell();
   const { apps, daemonUrl } = platform;
   const { panel } = tab;
-  if (panel.kind === 'view') {
-    return panel.view ? (
-      <div className="hs-rview hs-panel-app">
-        <ViewFrame target={panel.view} source={panels.views} mode="panel" />
-      </div>
-    ) : null;
-  }
   if (panel.kind === 'app') {
     const target = panel.app;
     const placed = apps
@@ -281,7 +269,6 @@ function PanelSurface({
           slot={{ kind: 'panel', id: target.panel, ...(target.key && { key: target.key }) }}
           shown={front}
           appearance={panels.guestAppearance}
-          onOpenView={panels.openViewStable}
           onOpenLink={(url) => panels.chatLive.current.openLink(url)}
           {...realms.realmHost(target.app)}
         />

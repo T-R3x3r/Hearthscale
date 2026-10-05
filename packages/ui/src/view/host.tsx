@@ -3,32 +3,38 @@
  * its own, in a `<webview>` guest the shell draws over the box a realm's
  * chat keeps for a view. It frames the view the way the shell's transcript
  * does. Its bridge, served by the shell's preload, names the view it was
- * bound to, reaches the platform on the window's behalf, and tells the
- * shell the height the view takes, the text it drafts and the placements
- * it asks for.
+ * bound to, reaches the platform on the window's behalf, tells the shell
+ * the height the view takes and the text it drafts, and hears what the
+ * view's chips hold, its app's settings and the changes of the files it
+ * watches.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { Content, RealmAppearance } from '@hearthscale/contract';
-import { ViewFrame, type ViewMode, type ViewSource, type ViewTarget } from './ViewFrame.js';
+import type { ModelContextState, RealmAppearance, SettingValues } from '@hearthscale/contract';
+import { ViewFrame, type ViewSource, type ViewTarget } from './ViewFrame.js';
 
 /** What the shell's preload serves this page. */
 interface ViewHostBridge {
-  /** The view this host frames, once the shell has bound it. */
-  setup(): Promise<{ target: ViewTarget; mode: ViewMode; origin: string; proxyUrl: string }>;
+  /** The view this host frames, once the shell has bound it, with the
+   *  daemon's origin and the view's proxy. */
+  setup(): Promise<{ target: ViewTarget; origin: string; proxyUrl: string }>;
   onAppearance(fn: (appearance: RealmAppearance) => void): () => void;
-  resource(app: string, view: string): Promise<string>;
-  instance(target: ViewTarget): Promise<{ instance: string; sizes: ViewMode[]; title: string }>;
-  call(
-    instance: string,
-    name: string,
-    input: Record<string, unknown>,
-    activation: { label?: string } | null,
-  ): Promise<{ content: Content[]; isError: boolean }>;
-  asset(instance: string, id: string): Promise<{ mediaType: string; blob: string }>;
+  resource: ViewSource['resource'];
+  instance: ViewSource['instance'];
+  call: ViewSource['call'];
+  read: ViewSource['read'];
+  write: ViewSource['write'];
+  subscribe: ViewSource['subscribe'];
+  unsubscribe: ViewSource['unsubscribe'];
+  onResourceUpdated(instance: string, fn: (uri: string) => void): () => void;
+  context: ViewSource['context'];
+  onContext(instance: string, fn: (state: ModelContextState) => void): () => void;
+  onSettings(app: string, fn: (values: SettingValues) => void): () => void;
+  message: ViewSource['message'];
+  draft(text: string): void;
+  show(session: string): Promise<void>;
+  download: ViewSource['download'];
   openLink(url: string): Promise<void>;
-  message(text: string): void;
-  open(mode: ViewMode): void;
   /** The height the framed view takes, for the box under it. */
   size(height: number): void;
 }
@@ -58,22 +64,30 @@ function HostPage() {
   const source = useMemo<ViewSource | null>(
     () =>
       appearance && {
-        proxyUrl: bound.proxyUrl,
-        origin: () => Promise.resolve(bound.origin),
+        proxyUrl: () => bound.proxyUrl,
         resource: bridge.resource,
         instance: bridge.instance,
         call: bridge.call,
-        asset: bridge.asset,
+        read: bridge.read,
+        write: bridge.write,
+        subscribe: bridge.subscribe,
+        unsubscribe: bridge.unsubscribe,
+        onResourceUpdated: bridge.onResourceUpdated,
+        context: bridge.context,
+        onContext: bridge.onContext,
+        onSettings: bridge.onSettings,
         message: bridge.message,
+        draft: bridge.draft,
+        show: (session) => void bridge.show(session),
+        download: bridge.download,
         openLink: (url) => void bridge.openLink(url),
-        open: (_target, mode) => bridge.open(mode),
         appearance,
       },
     [appearance],
   );
   return (
     <div ref={ref} className="hs-view-host">
-      {source && <ViewFrame target={bound.target} source={source} mode={bound.mode} />}
+      {source && <ViewFrame target={bound.target} source={source} />}
     </div>
   );
 }

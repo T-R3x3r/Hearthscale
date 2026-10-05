@@ -30,7 +30,7 @@
  * block reaches a model without a chip, whatever its
  * `annotations.audience` says.
  */
-import type { Placement, SettingValues, Uses } from './manifest.ts';
+import type { Placement, SettingValues, Uses, ViewPermission } from './manifest.ts';
 import type {
   CompletionDelta,
   CompletionRequest,
@@ -62,6 +62,57 @@ export const MCP_DISPLAY_MODES: Record<DisplayMode, 'inline' | 'fullscreen'> = {
   inline: 'inline',
   tab: 'fullscreen',
 };
+
+/** The address a view reads an asset of its conversation by, with
+ *  `resources/read`: this prefix and the asset's id. */
+export const VIEW_ASSET_SCHEME = 'hearthscale-asset://';
+
+// ---------- Network and device capabilities ----------
+
+/** What a view may reach beyond the daemon it loads from, as the content
+ *  security policy source expressions of its app's `environment.network`,
+ *  and the device capabilities its app declares. `GET
+ *  /views/policy/:app/:view` answers it, and the host puts it in the
+ *  view's `sandbox` capabilities. */
+export interface ViewPolicy {
+  /** `connect-src`: fetch, XHR and WebSocket. */
+  connectDomains: string[];
+  /** Scripts, styles, pictures, fonts and media. */
+  resourceDomains: string[];
+  /** `frame-src`: the documents the view may frame. */
+  frameDomains: string[];
+  permissions: ViewPermission[];
+}
+
+/** The port each scheme a policy names takes when an address names none. */
+const DEFAULT_PORTS: Record<string, string> = {
+  'http:': '80',
+  'https:': '443',
+  'ws:': '80',
+  'wss:': '443',
+};
+
+const SCHEME_SOURCE = /^[a-z][a-z0-9+.-]*:$/;
+const HOST_SOURCE = /^([a-z][a-z0-9+.-]*:)\/\/(\*\.)?([^:/]+)(?::(\d+|\*))?$/;
+
+/** Whether a source expression of a `ViewPolicy` covers `target`, an
+ *  origin or a narrower source expression of the same form. A scheme
+ *  alone covers that scheme. A scheme and a host covers the same scheme
+ *  on that host; with `*.` before the host, on the hosts under it; on the
+ *  port it names, on any port for `*`, or else on the scheme's own. */
+export function policyCovers(source: string, target: string): boolean {
+  if (SCHEME_SOURCE.test(source)) return target === source || target.startsWith(`${source}//`);
+  const s = HOST_SOURCE.exec(source);
+  const t = HOST_SOURCE.exec(target);
+  if (!s || !t) return false;
+  const [, scheme, wildcard, host, port] = s;
+  const [, targetScheme, targetWildcard, targetHost, targetPort] = t;
+  if (scheme !== targetScheme) return false;
+  const named = (p: string | undefined) => (p === undefined ? DEFAULT_PORTS[scheme!] : p);
+  if (port !== '*' && named(port) !== named(targetPort)) return false;
+  if (!wildcard) return targetWildcard === undefined && targetHost === host;
+  return targetHost === host ? targetWildcard !== undefined : targetHost!.endsWith(`.${host}`);
+}
 
 // ---------- Capabilities and host context ----------
 
@@ -97,7 +148,7 @@ export interface HearthscaleHostCapability {
 export type ModelContextState = {
   updateId: string;
   /** The MCP content blocks of the update. */
-  content?: object[];
+  content?: Record<string, unknown>[];
   structuredContent?: Record<string, unknown>;
 } | null;
 
@@ -135,6 +186,23 @@ export interface ContentBlockMeta {
  *  `ui/update-model-context`. Each update replaces the view's last. */
 export interface ModelContextAnswer {
   updateId: string;
+}
+
+/** One chip a window holds: one block of a view's last
+ *  `ui/update-model-context`, or its structured content, which rides the
+ *  window's next message as a `ContextPart` unless the person removes it
+ *  with `DELETE /views/context/:id`. `GET /views/context` answers the
+ *  window's chips, oldest first. */
+export interface ContextChip {
+  id: string;
+  /** The app whose view pushed it, and that view's instance. */
+  app: string;
+  instance: string;
+  /** The label: the block's `openai/title`, else none. */
+  title?: string;
+  /** The MCP content block as the view sent it, or the update's
+   *  structured content. */
+  block: { type: string; [key: string]: unknown };
 }
 
 /** `_meta['openai/message']` on a `ui/message` request. */
@@ -192,6 +260,14 @@ export type ResourceWrite = { uri: string; ifMatch?: string } & (
   /** Base64. */
   | { blob: string }
 );
+
+/** What a view's `resources/read` answers: each content of the resource,
+ *  as text or as base64. */
+export type ViewResourceRead = {
+  contents: ({ uri: string; mimeType?: string; _meta?: Record<string, unknown> } & (
+    { text: string } | { blob: string }
+  ))[];
+};
 
 export type ResourceWriteResult =
   | { outcome: 'saved'; etag: string }

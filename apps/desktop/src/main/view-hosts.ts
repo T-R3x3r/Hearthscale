@@ -5,14 +5,26 @@
  * own with the view-host preload as its only bridge, under the Chromium
  * sandbox. The shell binds each guest to the one view it frames; the
  * page's calls reach the daemon on the window's attachment and never see a
- * token.
+ * token. A file any hosted view hands over is saved here, where the person
+ * picks.
  */
-import type { ViewMode, ViewTarget } from '@hearthscale/ui';
-import { BrowserWindow, ipcMain, shell, webContents, type WebContents } from 'electron';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { ViewMessage, ViewTarget } from '@hearthscale/ui';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  shell,
+  webContents,
+  type WebContents,
+} from 'electron';
+import { viewProxyUrl } from '../shared/view-host.ts';
 import type { Daemon } from './daemon.ts';
+import { fileName } from './files.ts';
 
-const PROXY_URL = 'hs-view://host/sandbox.html';
-const VIEW_MODES: ViewMode[] = ['inline', 'panel', 'fullscreen'];
+const SESSION_ID = /^[0-9a-f-]{36}$/i;
 
 interface Host {
   target: ViewTarget;
@@ -92,22 +104,20 @@ export class ViewHosts {
 
   private registerIpc(): void {
     // From the shell: the one view a host guest frames, and where.
-    ipcMain.on('hs:view:bind', (event, id: unknown, raw: unknown, mode: unknown) => {
+    ipcMain.on('hs:view:bind', (event, id: unknown, raw: unknown) => {
       if (event.sender !== this.win.webContents || typeof id !== 'number') return;
       const target = targetOf(raw);
       const state = this.daemon.current();
       const contents = webContents.fromId(id);
-      if (
-        !contents ||
-        !this.guests.has(id) ||
-        !target ||
-        !VIEW_MODES.includes(mode as ViewMode) ||
-        state.kind !== 'running'
-      ) {
+      if (!contents || !this.guests.has(id) || !target || state.kind !== 'running') {
         return;
       }
       this.guests.set(id, { target, instances: new Set() });
-      contents.send('hs:view:setup', { target, mode, origin: state.url, proxyUrl: PROXY_URL });
+      contents.send('hs:view:setup', {
+        target,
+        origin: state.url,
+        proxyUrl: viewProxyUrl(target.app, target.view),
+      });
     });
 
     // From a host page: the view's requests.
@@ -161,13 +171,91 @@ export class ViewHosts {
         );
       },
     );
-    ipcMain.handle('hs:view:asset', (event, instance: unknown, id: unknown) => {
-      const host = this.hostOf(event.sender);
-      if (typeof instance !== 'string' || !host.instances.has(instance)) {
-        throw new Error('this host holds no such view');
-      }
-      if (typeof id !== 'string') throw new Error('an asset read names an asset');
-      return this.client().views.asset(instance, id);
+    ipcMain.handle('hs:view:read', (event, instance: unknown, uri: unknown, meta: unknown) => {
+      if (typeof uri !== 'string') throw new Error('a read names a resource');
+      return this.client().views.read(
+        this.instanceOf(event.sender, instance),
+        uri,
+        typeof meta === 'object' && meta !== null && !Array.isArray(meta)
+          ? (meta as Record<string, unknown>)
+          : undefined,
+      );
+    });
+    ipcMain.handle('hs:view:write', (event, instance: unknown, write: unknown) => {
+      const raw = (write ?? {}) as Partial<{
+        uri: unknown;
+        ifMatch: unknown;
+        text: unknown;
+        blob: unknown;
+      }>;
+      if (typeof raw.uri !== 'string') throw new Error('a write names a file');
+      const version = typeof raw.ifMatch === 'string' ? { ifMatch: raw.ifMatch } : {};
+      const bytes =
+        typeof raw.text === 'string'
+          ? { text: raw.text }
+          : typeof raw.blob === 'string'
+            ? { blob: raw.blob }
+            : null;
+      if (!bytes) throw new Error('a write holds its text or its blob');
+      return this.client().views.write(this.instanceOf(event.sender, instance), {
+        uri: raw.uri,
+        ...version,
+        ...bytes,
+      });
+    });
+    for (const verb of ['subscribe', 'unsubscribe'] as const) {
+      ipcMain.handle(`hs:view:${verb}`, (event, instance: unknown, uri: unknown) => {
+        if (typeof uri !== 'string') throw new Error('a watch names a file');
+        return this.client().views[verb](this.instanceOf(event.sender, instance), uri);
+      });
+    }
+    ipcMain.handle('hs:view:context', (event, instance: unknown, update: unknown) => {
+      const raw = (update ?? {}) as { content?: unknown; structuredContent?: unknown };
+      if (!Array.isArray(raw.content)) throw new Error('an update holds its content blocks');
+      return this.client().views.context(this.instanceOf(event.sender, instance), {
+        content: raw.content as object[],
+        ...(raw.structuredContent !== null &&
+          typeof raw.structuredContent === 'object' && {
+            structuredContent: raw.structuredContent as Record<string, unknown>,
+          }),
+      });
+    });
+    ipcMain.handle('hs:view:message', (event, instance: unknown, message: unknown) => {
+      const raw = (message ?? {}) as Partial<ViewMessage>;
+      if (!Array.isArray(raw.content)) throw new Error('a message holds its content blocks');
+      return this.client().views.message(this.instanceOf(event.sender, instance), {
+        content: raw.content,
+        ...(raw.target === 'new' && { target: 'new' as const }),
+        ...(raw.send === false && { send: false }),
+        activation: raw.activation === true,
+      });
+    });
+    // A conversation a view's message started opens in the shell, as a
+    // notification's click opens one.
+    ipcMain.handle('hs:view:show', (event, session: unknown) => {
+      this.hostOf(event.sender);
+      if (typeof session !== 'string' || !SESSION_ID.test(session)) return;
+      this.win.webContents.send('hs:open-session', session);
+    });
+    // The save dialog is the person's consent; the bytes are the ones the
+    // view handed over, for the shell's own frames and for a view host.
+    ipcMain.handle('hs:view:download', async (event, file: unknown) => {
+      if (event.sender !== this.win.webContents) this.hostOf(event.sender);
+      const raw = (file ?? {}) as Partial<{ name: unknown; text: unknown; blob: unknown }>;
+      const bytes =
+        typeof raw.text === 'string'
+          ? Buffer.from(raw.text, 'utf8')
+          : typeof raw.blob === 'string'
+            ? Buffer.from(raw.blob, 'base64')
+            : null;
+      if (!bytes || typeof raw.name !== 'string')
+        throw new Error('a file holds its name and bytes');
+      const picked = await dialog.showSaveDialog(this.win, {
+        defaultPath: join(app.getPath('downloads'), fileName(raw.name) || 'download'),
+      });
+      if (picked.canceled || !picked.filePath) return false;
+      await writeFile(picked.filePath, bytes);
+      return true;
     });
     ipcMain.handle('hs:view:open-link', async (event, url: unknown) => {
       this.hostOf(event.sender);
@@ -176,5 +264,14 @@ export class ViewHosts {
       }
       await shell.openExternal(url);
     });
+  }
+
+  /** The instance a host names, which it must have minted. */
+  private instanceOf(sender: WebContents, instance: unknown): string {
+    const host = this.hostOf(sender);
+    if (typeof instance !== 'string' || !host.instances.has(instance)) {
+      throw new Error('this host holds no such view');
+    }
+    return instance;
   }
 }
