@@ -930,9 +930,9 @@ pub struct AppRecord {
     /// Whether the folder is a developer's dev-link, and where it is.
     pub dev: bool,
     pub dev_path: Option<String>,
-    /// For a plugin, the enabled apps with an agent it is attached to:
-    /// their agents get its tools and their windows its panels. Empty for
-    /// an app with a window of its own.
+    /// For a headless app, the other enabled apps with an agent it is
+    /// attached to, whose agents get its tools and skills. Empty for an app
+    /// with a surface and for a connector.
     pub attached_to: Vec<String>,
 }
 

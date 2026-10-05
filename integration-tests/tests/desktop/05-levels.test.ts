@@ -12,7 +12,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright-core';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
-import { chatApp } from '../../lib/fixtures.ts';
+import { railChatApp } from '../../lib/fixtures.ts';
 import {
   composer,
   launchDesktop,
@@ -37,7 +37,7 @@ const LABELS: Record<PermissionLevel, string> = {
 
 before(async () => {
   ({ daemon } = await startWithModel());
-  await chatApp(daemon, 'coder', { tools: ['read'] });
+  await railChatApp(daemon, 'coder', { tools: ['read'] });
   desktop = await launchDesktop({ dataRoot: daemon.dataRoot });
   await visible(desktop.page, composer(desktop.page), 'the composer');
   const hello = await daemon.client.hello();
@@ -155,8 +155,6 @@ test('an app at Bypass all permissions is marked, and the composer lowers it at 
   const page = desktop.page;
   await daemon.client.levels.set('coder', 'bypass');
   await markShows(page, 'bypass');
-  const row = page.locator('.hs-app-row', { hasText: 'coder' });
-  await visible(page, row.locator('.hs-app-bypass'), 'the warning mark on the sidebar row');
 
   await mark(page).click();
   const items = page.locator('.hs-menu [role="menuitemcheckbox"]');
@@ -167,9 +165,6 @@ test('an app at Bypass all permissions is marked, and the composer lowers it at 
     (await daemon.client.levels.get()).apps.coder === 'manual' ? true : null,
   );
   await markShows(page, 'manual');
-  await until(page, 'the warning mark to go', async () =>
-    (await row.locator('.hs-app-bypass').count()) === 0 ? true : null,
-  );
 });
 
 test('Settings → Permissions sets the global level', async () => {

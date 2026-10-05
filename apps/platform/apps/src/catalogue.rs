@@ -41,7 +41,7 @@ struct DevLink {
 }
 
 /// One app's line of `<data>/apps.json`: its consent state, its dev-link,
-/// and for a plugin the apps the person detached it from.
+/// and for a headless app the apps the person detached it from.
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -251,7 +251,10 @@ impl Catalogue {
                 .held
                 .iter()
                 .filter(|(app, h)| {
-                    h.enabled && h.manifest.agent.is_some() && attached(inner, id, app)
+                    app.as_str() != id
+                        && h.enabled
+                        && h.manifest.agent.is_some()
+                        && attached(inner, id, app)
                 })
                 .map(|(app, _)| app.clone())
                 .collect()
@@ -625,12 +628,12 @@ impl Catalogue {
     }
 }
 
-/// Whether a plugin is attached to an app: every plugin is, to every app
-/// with an agent, until the person detaches it.
-fn attached(inner: &Inner, plugin: &str, app: &str) -> bool {
+/// Whether a headless app is attached to an app: every headless app is,
+/// to every app with an agent, until the person detaches it.
+fn attached(inner: &Inner, offerer: &str, app: &str) -> bool {
     !inner
         .state
-        .get(plugin)
+        .get(offerer)
         .and_then(|entry| entry.detached_from.as_ref())
         .is_some_and(|from| from.iter().any(|a| a == app))
 }

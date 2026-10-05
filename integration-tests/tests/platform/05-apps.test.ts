@@ -2,7 +2,7 @@
  * Apps as the person and the developer manage them: the dev-link and its
  * `app.dev` card, the manifest refusals the daemon names, the list and
  * one record, a folder found in the apps folder and its enable, disable
- * with the turns it ends, plugins attached and detached, revoke, remove
+ * with the turns it ends, headless apps attached and detached, revoke, remove
  * with its leftovers and the connectors it detaches, an app's
  * environment, the package files an app serves, and the `app.changed`
  * events every step emits.
@@ -156,7 +156,6 @@ test('linking a folder raises the app.dev card, and the yes links it enabled wit
         tools: ['read', 'bash'],
         roots: ['workspace'],
       },
-      contributes: { main: { kind: 'chat', title: 'Linked' } },
     },
     {},
   );
@@ -259,7 +258,6 @@ test('a no on the app.dev card refuses the link, and nothing is listed', async (
       name: 'Declined',
       version: '1.0.0',
       description: 'The person declines this link.',
-      contributes: { main: { kind: 'chat', title: 'Declined' } },
     },
     {},
   );
@@ -294,7 +292,6 @@ test('a manifest the daemon cannot accept is refused with the problems it names'
     name: 'Refused',
     version: '1.0.0',
     description: 'A manifest with a problem.',
-    contributes: { main: { kind: 'chat', title: 'Refused' } },
   };
   const agent = { name: 'A', model: { kind: 'chat', tools: true } };
   const cases: { folder: string; manifest: Record<string, unknown>; message: string }[] = [
@@ -409,7 +406,6 @@ test('a manifest that names a prompt file the folder lacks is refused at the lin
         model: { kind: 'chat', tools: true },
         prompt: ['prompt/missing.md'],
       },
-      contributes: { main: { kind: 'chat', title: 'No prompt' } },
     },
     {},
   );
@@ -462,7 +458,6 @@ test('a folder that appears in the apps folder is found, and enabling it accepts
       description: 'Placed in the apps folder.',
       agent: { name: 'Finder', model: { kind: 'chat', tools: true }, roots: ['workspace'] },
       uses: ['notifications'],
-      contributes: { main: { kind: 'chat', title: 'Found' } },
     }),
   });
   const found = await until('the found folder in the list', async () =>
@@ -622,9 +617,9 @@ test('disabling an app ends its running turn, refuses new ones, and enabling bri
   assert.equal(text(ofType(after, 'agent.message').at(-1)!), 'Back again.');
 });
 
-// ---- Plugins -------------------------------------------------------------------
+// ---- Headless apps -------------------------------------------------------------
 
-test('a plugin is attached to every app with an agent; detaching takes its tools away and attaching gives them back', async () => {
+test('a headless app is attached to every app with an agent; detaching takes its tools away and attaching gives them back', async () => {
   const pluginDir = await writeApp(
     daemon,
     {
@@ -645,16 +640,22 @@ test('a plugin is attached to every app with an agent; detaching takes its tools
       name: 'Host app',
       version: '1.0.0',
       description: 'An app whose agent reaches tools through the bridge.',
+      environment: { kind: 'process' },
       agent: { name: 'Host', model: { kind: 'chat', tools: true }, tools: BRIDGE },
-      contributes: { main: { kind: 'chat', title: 'Host' } },
+      surfaces: [
+        { id: 'main', kind: 'view', title: 'Host', entry: 'views/host.js', placements: ['rail'] },
+      ],
     },
-    {},
+    { 'views/host.js': 'export {};\n' },
   );
   await linkApp(daemon, hostDir);
   await chatApp(daemon, 'bystander');
   const plugin = await linkApp(daemon, pluginDir);
   assert.equal(plugin.state, 'enabled');
-  assert.ok(plugin.attachedTo.includes('host'), 'an enabled plugin is attached to every agent');
+  assert.ok(
+    plugin.attachedTo.includes('host'),
+    'an enabled headless app is attached to every agent',
+  );
   assert.ok(plugin.attachedTo.includes('bystander'));
   assert.ok(!plugin.attachedTo.includes('greeter'));
   assert.deepEqual(plugin.facts, ['capability:tool:greet', 'environment:process', 'tool:greet']);
@@ -765,7 +766,7 @@ test('a plugin is attached to every app with an agent; detaching takes its tools
   assert.equal(
     ofType(detachedRun, 'call.dispatched').length,
     0,
-    'a detached plugin never runs the call',
+    'a detached headless app never runs the call',
   );
 
   const reattached = await daemon.client.apps.attach('greeter', 'host', true);
@@ -785,9 +786,9 @@ test('a plugin is attached to every app with an agent; detaching takes its tools
     detachedFrom: [],
   });
 
-  const notPlugin = await refusal(daemon.client.apps.attach('host', 'bystander', false));
-  assert.equal(notPlugin.status, 403);
-  assert.equal(notPlugin.message, 'no plugin "host"');
+  const notHeadless = await refusal(daemon.client.apps.attach('host', 'bystander', false));
+  assert.equal(notHeadless.status, 403);
+  assert.equal(notHeadless.message, 'no headless app "host"');
   const noAgent = await refusal(daemon.client.apps.attach('greeter', 'greeter', false));
   assert.equal(noAgent.status, 403);
   assert.equal(noAgent.message, 'no app with an agent "greeter"');
@@ -915,7 +916,6 @@ function stashManifest(id: string, name: string): Record<string, unknown> {
     agent: { name, model: { kind: 'chat', tools: true } },
     tools: [STASH_TOOL],
     capabilities: { tools: ['stash'] },
-    contributes: { main: { kind: 'chat', title: name } },
   };
 }
 
@@ -1088,7 +1088,6 @@ test('an app environment answers its kind, what it enforces, its mounts and its 
         },
       ],
       capabilities: { tools: ['mounts'] },
-      contributes: { main: { kind: 'chat', title: 'Mounted' } },
     },
     {
       'backend.js': `'use strict';
@@ -1180,7 +1179,6 @@ test("an app's icon.svg, icon.png and files under assets are served, and nothing
       description: 'An app with pictures.',
       icon: { light: 'icon.svg', dark: 'assets/dark/icon.svg' },
       agent: { name: 'Pictured', model: { kind: 'chat', tools: true }, prompt: ['prompt.md'] },
-      contributes: { main: { kind: 'chat', title: 'Pictured' } },
     },
     {
       'icon.svg': svg,
@@ -1238,7 +1236,6 @@ test('every step of an app emits one app.changed with its state', async () => {
       version: '1.0.0',
       description: 'An app taken through its states.',
       agent: { name: 'Cycle', model: { kind: 'chat', tools: true } },
-      contributes: { main: { kind: 'chat', title: 'Cycle' } },
     },
     {},
   );
@@ -1268,7 +1265,6 @@ test('a daemon started without --dev refuses every link', async () => {
         name: 'Undeveloped',
         version: '1.0.0',
         description: 'A link to a daemon that admits none.',
-        contributes: { main: { kind: 'chat', title: 'Undeveloped' } },
       },
       {},
     );

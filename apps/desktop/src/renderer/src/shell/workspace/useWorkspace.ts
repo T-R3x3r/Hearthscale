@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppRecord, OpenedFile, Session, WorkspaceTab } from '@hearthscale/contract';
 import type { Direction, PanelTab, TabDrop, WorkspaceLayout } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
-import { onRail, type PlatformState } from '../platform.ts';
+import { onRail, railSurface, type PlatformState } from '../platform.ts';
 import { shellsOf } from '../slotShells.ts';
 import {
   activate,
@@ -45,18 +45,13 @@ import {
 
 const KEPT = 'shell:workspace';
 
-/** The surface an app's tab names in the report: the one its manifest
- *  places in the rail. */
-function railSurface(record: AppRecord | undefined): string | null {
-  return record?.manifest.surfaces?.find((s) => s.placements.includes('rail'))?.id ?? null;
-}
-
 /** What the platform is told of a tab: an app's own tab as its rail
  *  surface, an app's panel as the surface of that id the app places in a
  *  tab; every other tab is the shell's own and is not told. */
 function reported(tab: Tab, apps: AppRecord[]): WorkspaceTab | null {
   if (tab.kind === 'app') {
-    const surface = railSurface(apps.find((a) => a.id === tab.app));
+    const record = apps.find((a) => a.id === tab.app);
+    const surface = record && railSurface(record)?.id;
     return surface ? { app: tab.app, surface, ...(tab.session && { session: tab.session }) } : null;
   }
   if (tab.kind === 'panel' && tab.panel.kind === 'app' && tab.panel.app) {
@@ -490,7 +485,7 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
       return `${record?.manifest.name ?? app} places no surface "${surface}" in the rail or a tab`;
     }
     const content: TabContent =
-      railSurface(record) === surface
+      railSurface(record)?.id === surface
         ? appContent(app)
         : {
             kind: 'panel',

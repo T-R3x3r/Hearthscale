@@ -72,7 +72,6 @@ function chatManifest(
       model: { kind: 'chat', tools: true },
       prompt: ['prompt/main.md'],
     },
-    contributes: { main: { kind: 'chat', title: name } },
     ...extra,
   };
 }

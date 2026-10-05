@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import type { Page } from 'playwright-core';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
-import { chatApp } from '../../lib/fixtures.ts';
+import { railChatApp } from '../../lib/fixtures.ts';
 import {
   launchDesktop,
   openSettings,
@@ -34,7 +34,7 @@ let home: string | null = null;
 
 before(async () => {
   ({ daemon, model } = await startWithModel());
-  await chatApp(daemon, 'notes');
+  await railChatApp(daemon, 'notes');
 });
 
 after(async () => {
@@ -240,7 +240,7 @@ test('closing the walkthrough early writes nothing, and the next start shows it 
   await until(page, 'the walkthrough to close', async () =>
     (await dialog(page).count()) === 0 ? true : null,
   );
-  await visible(page, page.locator('.hs-app-row', { hasText: 'notes' }), 'the shell');
+  await visible(page, page.locator('.hs-lane-crumb-app', { hasText: 'notes' }), 'the shell');
   assert.equal(await readClientFile(desktop, 'onboarding.json'), null);
   await desktop.close({ keepHome: true });
 
@@ -270,7 +270,7 @@ test('Finish marks the first run seen, and the next start opens on the shell', a
 
   desktop = await launchDesktop({ dataRoot: daemon.dataRoot, home: home! });
   const again = desktop.page;
-  await visible(again, again.locator('.hs-app-row', { hasText: 'notes' }), 'the shell');
+  await visible(again, again.locator('.hs-lane-crumb-app', { hasText: 'notes' }), 'the shell');
   await visible(again, again.locator('.hs-composer-editor'), 'the chat composer');
   assert.equal(await dialog(again).count(), 0, 'no walkthrough once it was finished');
 });
