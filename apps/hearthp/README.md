@@ -20,6 +20,7 @@ hearthscale dev [dir]                                build a project outside it,
 hearthscale logs [app]                               follow the daemon's local log, or one app's or connector's lines
 hearthscale pack [dir]                               the release zips, the tag and the consent facts
 hearthscale publish [dir]                            pack, tag, push and create the GitHub release
+hearthscale import <dir>                             write the app.json of an OpenAI plugin folder
 hearthscale sandbox status|setup                     the fence's probe; the one elevated step
 hearthscale fsck                                     check and repair a data root while no daemon runs it
 ```
@@ -145,7 +146,13 @@ the TypeScript source through tsx.
   root is refused with the holder's pid and port, and a dead holder leaves
   no stale lock.
 - `pack` builds under the OS temp path, keyed by the project path, never
-  inside the project folder.
+  inside the project folder. A bundled MCP server's entry below the
+  package root carries its whole folder: the server reads the files
+  beside it, such as its `ui://` documents.
+- `import` runs each local MCP server of the plugin once to read its
+  tools, as the connector host runs it: Node's permission model, the
+  folder to read, a temporary home as its working folder. A server that
+  fails there fails in the platform too.
 - An attachment token lives in memory for one boot, so every surface
   registers again after a restart; a client that carries an old token gets
   `unauthorized`, logged once per token.
