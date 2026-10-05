@@ -82,7 +82,10 @@ the difference.
 - `mentions.tool` answers the composer's `@` list (`MentionSearch` in,
   `MentionResult` out, `GET /mentions?q=`); a picked item rides the
   message as a `MentionPart`, which the model reads fenced with its app
-  and its address.
+  and its address. `mentions:<tool>` is a consent fact: once the person
+  accepted it, the search they start by typing `@` runs at every level,
+  and what its body asks for (hosts, commands, other tools) keeps its own
+  rules.
 - `POST /opens` (`FileOpenRequest`) answers the view surface whose `opens`
   names a file's extension and the `OpenedFile` it receives (`FileOpen`);
   `POST /opens/link` checks a `hearthscale://open` link (`LinkOpen`).

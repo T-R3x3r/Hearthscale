@@ -2,11 +2,19 @@
  * The composer's `@` list: `GET /mentions?q=` asks every app that may run
  * and declares `mentions` for its items, with the words typed after `@`,
  * all at once, and answers one group per app whose tool answered, in the
- * catalogue's order. An app whose search fails or answers no
- * `MentionResult` has no group, and the log keeps why.
+ * catalogue's order. The search runs inside the app's accepted consent
+ * fact `mentions:<tool>`, at every level, as the person's act; what its
+ * body asks for keeps its own rules. An app whose search fails or answers
+ * no `MentionResult` has no group, and the log keeps why.
  */
 import { Hono } from 'hono';
-import type { MentionGroup, MentionItem, MentionSearch, Structured } from '@hearthscale/contract';
+import {
+  mentionsFact,
+  type MentionGroup,
+  type MentionItem,
+  type MentionSearch,
+  type Structured,
+} from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import { scoped, type Variables } from '../authority/principals.ts';
 import type { LocalLog } from '../boot/log.ts';
@@ -54,13 +62,15 @@ export function mentionRoutes(options: MentionRoutesOptions): Hono<{ Variables: 
       searched.map(async (record): Promise<MentionGroup | null> => {
         try {
           const search: MentionSearch = { query };
+          const tool = record.manifest.mentions!.tool;
           const settled = await calls.call(
             record.id,
-            record.manifest.mentions!.tool,
+            tool,
             { ...search },
             {
               label: `@${query}`,
               signal: c.req.raw.signal,
+              given: mentionsFact(tool),
             },
           );
           if (settled.isError) throw new Error(settledWords(settled));
