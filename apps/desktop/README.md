@@ -53,7 +53,9 @@ platform.ts      the daemon's data and readers; usePlatformStream reads the
 workspace/       the tiles: the split tree, its tabs and rules (model.ts);
                  the window's workspace, kept in localStorage and reported
                  to the platform (useWorkspace.ts); what each tab draws
-                 (surfaces.tsx, WorkspaceView.tsx)
+                 (surfaces.tsx, WorkspaceView.tsx); which surfaces are
+                 discarded (lifecycle.ts); the state views keep for their
+                 next load (widgetState.ts)
 sessions.tsx     the app and conversation on screen, the sidebar's lists,
                  order and selection, the row actions
 memory.ts        each conversation's draft, shelf and model, kept through

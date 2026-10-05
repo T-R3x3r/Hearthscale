@@ -186,6 +186,16 @@ const APPEARANCE_MARKER = '<!--hearthscale:appearance-->';
  *  tile's panel. */
 const STAGE = '.hs-surface';
 
+/** The most a view's saved state may take, as JSON text. */
+const WIDGET_STATE_MAX = 64 * 1024;
+
+/** Where a view's saved state is kept: the value it saved last, which a
+ *  view loaded again starts with, and the keeping of a new one. */
+export interface WidgetStateHost {
+  value: unknown;
+  save(state: unknown): void;
+}
+
 /** The bridge as the SDK's `Protocol` it extends: the bridge's
  *  declaration names that base by a path a `NodeNext` build cannot
  *  resolve, so its own type lacks the base's members. */
@@ -264,18 +274,19 @@ function dressed(html: string, a: RealmAppearance): string {
 
 /** What the view follows besides the look: whether it fills a tab,
  *  whether it covers the inner window and whether it may, what its chips
- *  hold, and its app's settings. */
+ *  hold, its app's settings, and the state it saved before it loaded. */
 interface ViewState {
   tab: boolean;
   expanded: boolean;
   expandable: boolean;
   modelContext: ModelContextState;
   settings: SettingValues | undefined;
+  widgetState: unknown;
 }
 
 /** What the view starts with and follows: the scheme, its placement, the
  *  standard variables and faces, the whole look for the document's own
- *  script, what its chips hold, and its app's settings. */
+ *  script, what its chips hold, its app's settings, and its saved state. */
 function hostContext(a: RealmAppearance, element: Element, state: ViewState): HostContext {
   const computed = getComputedStyle(element);
   const variables: Record<string, string> = {};
@@ -295,6 +306,7 @@ function hostContext(a: RealmAppearance, element: Element, state: ViewState): Ho
     'hearthscale/appearance': appearanceSheet(a),
     'openai/modelContext': state.modelContext,
     ...(state.settings && { 'hearthscale/settings': state.settings }),
+    'hearthscale/widgetState': state.widgetState,
   };
 }
 
@@ -420,12 +432,16 @@ export function ViewFrame({
   target,
   source,
   slots,
+  widgetState,
 }: {
   target: ViewTarget | TabViewTarget;
   source: ViewSource;
   /** The host of the slots the view reserves; a view in a transcript
    *  reserves none. */
   slots?: SlotHost;
+  /** Where the view's saved state is kept; without it the view saves
+   *  none. */
+  widgetState?: WidgetStateHost;
 }) {
   /** The tool result the view renders; null for a view that fills a tab. */
   const rendered = 'call' in target ? target : null;
@@ -439,8 +455,10 @@ export function ViewFrame({
   const [stage, setStage] = useState<DOMRect | null>(null);
   const [modelContext, setModelContext] = useState<ModelContextState>(null);
   const [settings, setSettings] = useState<SettingValues | undefined>(undefined);
-  const latest = useRef({ source, expanded, slots });
-  latest.current = { source, expanded, slots };
+  const latest = useRef({ source, expanded, slots, widgetState });
+  latest.current = { source, expanded, slots, widgetState };
+  /** The state the view saved before this document loaded. */
+  const started = useRef<unknown>(null);
 
   // The view is registered before its frame loads: its title names the
   // frame, and what it may reach is in the capabilities it starts with.
@@ -475,6 +493,7 @@ export function ViewFrame({
     let disposed = false;
     const { instance, policy, uses } = minted;
     const permissions = sdkPermissions(policy);
+    started.current = latest.current.widgetState?.value ?? null;
     const hearthscale: HearthscaleHostCapability = {
       extensions: VIEW_EXTENSIONS.filter((extension) => uses.includes(extension)),
     };
@@ -518,6 +537,7 @@ export function ViewFrame({
           expandable: expandable(frame),
           modelContext: null,
           settings: minted.settings,
+          widgetState: started.current,
         }),
       },
     );
@@ -603,6 +623,16 @@ export function ViewFrame({
             throw new Error('the focus moves right after a click or key press in the view');
           latest.current.slots?.focus(params.id);
           return {};
+        case 'hearthscale/ui/set-widget-state': {
+          const keep = latest.current.widgetState;
+          if (!keep) throw new Error('this host keeps no state for the view');
+          const text = JSON.stringify(params.state ?? null);
+          if (text.length > WIDGET_STATE_MAX) {
+            throw new Error(`a view's state takes at most ${WIDGET_STATE_MAX} characters as JSON`);
+          }
+          keep.save(JSON.parse(text));
+          return {};
+        }
         case 'resources/subscribe':
         case 'resources/unsubscribe':
           if (typeof params.uri !== 'string') throw new Error('a watch names a resource');
@@ -730,6 +760,7 @@ export function ViewFrame({
         expandable: expandable(frame),
         modelContext,
         settings,
+        widgetState: started.current,
       }),
     );
   }, [source.appearance, expanded, modelContext, settings, minted]);

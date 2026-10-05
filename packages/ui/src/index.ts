@@ -223,6 +223,7 @@ export {
   type ViewMessage,
   type ViewSource,
   type ViewTarget,
+  type WidgetStateHost,
 } from './view/ViewFrame.js';
 export type { ViewPlacement } from './view/ViewSlot.js';
 export type { SlotHost } from './chat/slots.js';

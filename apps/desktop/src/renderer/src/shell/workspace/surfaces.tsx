@@ -95,6 +95,17 @@ function viewSurface(app: AppRecord | undefined, placement: 'rail' | 'tab', id?:
   return surface?.kind === 'view' ? surface : null;
 }
 
+/** Whether a tab's surface loads again with its state: a view of a usable
+ *  app, which keeps the state it saved. */
+export function reloadable(tab: Tab, apps: AppRecord[]): boolean {
+  const usable = (id: string | undefined) =>
+    apps.find((a) => a.id === id && a.state === 'enabled' && a.available);
+  if (tab.kind === 'app') return viewSurface(usable(tab.app), 'rail') !== null;
+  if (tab.kind !== 'panel' || tab.panel.kind !== 'app' || !tab.panel.app) return false;
+  const { app, panel } = tab.panel.app;
+  return viewSurface(usable(app), 'tab', panel) !== null;
+}
+
 /** An app's own surface in a tab: the view it places in the rail, which
  *  draws all of the tab; or, beside the app's conversations, its chat, its
  *  page in a realm guest, or its enable card until it is usable. */
