@@ -5,11 +5,11 @@
  * does. Its bridge, served by the shell's preload, names the view it was
  * bound to, reaches the platform on the window's behalf, tells the shell
  * the height the view takes and the text it drafts, and hears what the
- * view's chips hold.
+ * view's chips hold and its app's settings.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { ModelContextState, RealmAppearance } from '@hearthscale/contract';
+import type { ModelContextState, RealmAppearance, SettingValues } from '@hearthscale/contract';
 import { ViewFrame, type ViewSource, type ViewTarget } from './ViewFrame.js';
 
 /** What the shell's preload serves this page. */
@@ -24,6 +24,7 @@ interface ViewHostBridge {
   read: ViewSource['read'];
   context: ViewSource['context'];
   onContext(instance: string, fn: (state: ModelContextState) => void): () => void;
+  onSettings(app: string, fn: (values: SettingValues) => void): () => void;
   message: ViewSource['message'];
   draft(text: string): void;
   show(session: string): Promise<void>;
@@ -65,6 +66,7 @@ function HostPage() {
         read: bridge.read,
         context: bridge.context,
         onContext: bridge.onContext,
+        onSettings: bridge.onSettings,
         message: bridge.message,
         draft: bridge.draft,
         show: (session) => void bridge.show(session),

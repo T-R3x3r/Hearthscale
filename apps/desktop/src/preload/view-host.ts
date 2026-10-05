@@ -3,11 +3,17 @@
  * page in a `<webview>` guest over a realm, under the Chromium sandbox:
  * the view it was bound to, the platform's view routes on the window's
  * attachment through the main process, and the shell that draws the
- * guest, which sends the appearance and what the view's chips hold, and
- * hears the height the view takes and the text it drafts.
+ * guest, which sends the appearance, what the view's chips hold and its
+ * app's settings, and hears the height the view takes and the text it
+ * drafts.
  */
 import { contextBridge, ipcRenderer } from 'electron';
-import type { Content, ModelContextState, RealmAppearance } from '@hearthscale/contract';
+import type {
+  Content,
+  ModelContextState,
+  RealmAppearance,
+  SettingValues,
+} from '@hearthscale/contract';
 import type { ViewDownload, ViewInstance, ViewMessage, ViewTarget } from '@hearthscale/ui';
 import { wearAppearance } from './appearance.ts';
 
@@ -57,6 +63,15 @@ contextBridge.exposeInMainWorld('hearthscale', {
     ipcRenderer.on('hs:view:context', listener);
     return () => {
       ipcRenderer.off('hs:view:context', listener);
+    };
+  },
+  onSettings: (app: string, fn: (values: SettingValues) => void): (() => void) => {
+    const listener = (_event: unknown, from: unknown, values: SettingValues) => {
+      if (from === app) fn(values);
+    };
+    ipcRenderer.on('hs:view:settings', listener);
+    return () => {
+      ipcRenderer.off('hs:view:settings', listener);
     };
   },
   message: (instance: string, message: ViewMessage): Promise<unknown> =>

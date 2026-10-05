@@ -532,6 +532,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       capabilities: options.capabilities,
       dispatcher: options.dispatcher,
       contexts: options.contexts,
+      settings: options.settings,
       turns: options.turns,
       bus,
       surface: options.surface,

@@ -414,6 +414,10 @@ export function usePanels({
         subscribeTurn((event) => {
           if (event.type === 'view.context' && event.instance === instance) fn(event.state);
         }),
+      onSettings: (app, fn) =>
+        subscribeTurn((event) => {
+          if (event.type === 'settings.changed' && event.app === app) fn(event.values);
+        }),
       message: (instance, message) => client.views.message(instance, message),
       draft: (text) => draftRef.current(textDraft(text)),
       show: (session) => openSessionRef.current(session),

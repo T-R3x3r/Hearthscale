@@ -28,6 +28,7 @@ import {
   VIEW_ASSET_SCHEME,
 } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
+import type { AppSettings } from '../apps/settings.ts';
 import type { Attachments, ViewInstance } from '../authority/tokens.ts';
 import type { AuthorityLog } from '../authority/log.ts';
 import { Refusal, scoped, type Variables } from '../authority/principals.ts';
@@ -50,6 +51,7 @@ export interface ViewRoutesOptions {
   capabilities: Capabilities;
   dispatcher: Dispatcher;
   contexts: ViewContexts;
+  settings: AppSettings;
   turns: TurnRunner;
   bus: EventBus;
   surface: Surface;
@@ -326,8 +328,9 @@ ${APPEARANCE}
 const LOOPBACK = new Set(['localhost', '127.0.0.1']);
 
 /** What a view of an app may reach: each host its manifest's
- *  `environment.network` declares, over `https:` and `wss:`, a host of
- *  this machine also over `http:` and `ws:`, and `*` any host over
+ *  `environment.network` declares, over `https:` and `wss:`, on the port
+ *  the entry names or else on any port, as the relay reads the entry; a
+ *  host of this machine also over `http:` and `ws:`; `*` any host over
  *  `https:` and `wss:`; and the device capabilities the manifest names. */
 function viewPolicy(manifest: Manifest): ViewPolicy {
   const connect: string[] = [];
@@ -338,11 +341,12 @@ function viewPolicy(manifest: Manifest): ViewPolicy {
       pages.push('https:');
       continue;
     }
-    connect.push(`https://${entry}`, `wss://${entry}`);
-    pages.push(`https://${entry}`);
+    const host = /:\d+$/.test(entry) ? entry : `${entry}:*`;
+    connect.push(`https://${host}`, `wss://${host}`);
+    pages.push(`https://${host}`);
     if (LOOPBACK.has(entry.replace(/:\d+$/, ''))) {
-      connect.push(`http://${entry}`, `ws://${entry}`);
-      pages.push(`http://${entry}`);
+      connect.push(`http://${host}`, `ws://${host}`);
+      pages.push(`http://${host}`);
     }
   }
   return {
@@ -387,7 +391,8 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
 
   /** A window hosts one view for one tool result: the instance the host
    *  names on the view's behalf, the placements the view declares, its
-   *  title and what it may reach. */
+   *  title, what it may reach, and its app's settings when the app
+   *  declares any. */
   app.post('/views/instances', scoped('surface'), async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as {
       app?: unknown;
@@ -431,6 +436,7 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
         sizes: view.sizes,
         title: view.title,
         policy: viewPolicy(manifest),
+        ...(manifest.settings && { settings: options.settings.values(body.app) }),
       },
       201,
     );

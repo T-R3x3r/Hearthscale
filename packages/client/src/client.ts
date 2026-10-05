@@ -62,6 +62,7 @@ import type {
   Session,
   SessionEvent,
   SessionRoot,
+  SettingValues,
   SurfaceAttachment,
   SurfaceResult,
   TerminalFrame,
@@ -380,13 +381,15 @@ export interface Client {
     resource(app: string, view: string): Promise<string>;
     /** Registers a view this window hosts for one tool result of one
      *  session; the answer is the instance the window names it by, the
-     *  placements the view declares and its title. */
-    instance(body: {
-      app: string;
-      view: string;
-      session: string;
-      call: string;
-    }): Promise<{ instance: string; sizes: ViewSize[]; title: string; policy: ViewPolicy }>;
+     *  placements the view declares, its title, what it may reach, and
+     *  its app's settings when the app declares any. */
+    instance(body: { app: string; view: string; session: string; call: string }): Promise<{
+      instance: string;
+      sizes: ViewSize[];
+      title: string;
+      policy: ViewPolicy;
+      settings?: SettingValues;
+    }>;
     /** What a view may reach, for the host that frames it. */
     policy(app: string, view: string): Promise<ViewPolicy>;
     /** One of the view's app's offered tools, for a hosted instance;

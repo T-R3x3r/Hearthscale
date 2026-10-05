@@ -1208,7 +1208,7 @@ async function searched(): Promise<{
   return { session: session.id, result };
 }
 
-test("a view's resource is its entry in a document that reaches the daemon and nothing else", async () => {
+test("a view's resource is its entry in a document, and its policy reaches no host its app does not declare", async () => {
   await linkViewer();
   const res = await fetch(`${daemon.url}/views/viewer/hits`, {
     headers: { authorization: `Bearer ${daemon.token}` },
@@ -1218,16 +1218,15 @@ test("a view's resource is its entry in a document that reaches the daemon and n
   const html = await res.text();
   assert.equal(html, await daemon.client.views.resource('viewer', 'hits'));
   const origin = daemon.url;
-  const csp = [
-    "default-src 'none'",
-    `script-src 'unsafe-inline' ${origin}`,
-    `style-src 'unsafe-inline' ${origin}`,
-    `img-src ${origin} data: blob:`,
-    `font-src ${origin} data:`,
-    "connect-src 'none'",
-    "frame-src 'none'",
-  ].join('; ');
-  assert.ok(html.includes(`<meta http-equiv="Content-Security-Policy" content="${csp}">`));
+  assert.ok(
+    !html.includes('Content-Security-Policy'),
+    'the host frames the document under a policy header, not one the document carries',
+  );
+  assert.deepEqual(
+    (await daemon.raw('GET', '/views/policy/viewer/hits')).body,
+    { connectDomains: [], resourceDomains: [], frameDomains: [], permissions: [] },
+    'an app that declares no host reaches none',
+  );
   assert.ok(html.includes('<html class="hs-shell hs-view">'));
   assert.ok(html.includes('<title>Viewer: Hits</title>'));
   assert.ok(html.includes(`<link rel="stylesheet" href="${origin}/ui/ui.css">`));
@@ -1299,10 +1298,16 @@ test('a window hosts a view for one tool result, and the view calls only what it
     },
   ]);
 
-  const asset = await daemon.client.views.asset(hosted.instance, assetPart.asset);
+  const assetUri = `hearthscale-asset://${assetPart.asset}`;
+  const asset = await daemon.client.views.read(hosted.instance, assetUri);
   assert.deepEqual(asset, {
-    mediaType: 'text/plain',
-    blob: Buffer.from('hit list for thanks').toString('base64'),
+    contents: [
+      {
+        uri: assetUri,
+        mimeType: 'text/plain',
+        blob: Buffer.from('hit list for thanks').toString('base64'),
+      },
+    ],
   });
   const other = await daemon.client.sessions.create({ app: 'inbox' });
   const elsewhere = await daemon.client.assets.upload(
@@ -1311,7 +1316,9 @@ test('a window hosts a view for one tool result, and the view calls only what it
     'text/plain',
     new TextEncoder().encode('in another conversation'),
   );
-  const unreferenced = await refusal(daemon.client.views.asset(hosted.instance, elsewhere.id));
+  const unreferenced = await refusal(
+    daemon.client.views.read(hosted.instance, `hearthscale-asset://${elsewhere.id}`),
+  );
   assert.deepEqual(
     [unreferenced.status, unreferenced.message],
     [404, 'the session references no such asset'],
@@ -1372,7 +1379,7 @@ test('a window hosts a view for one tool result, and the view calls only what it
       [404, 'this window hosts no such view'],
       'an instance answers only the window that minted it',
     );
-    const theirAsset = await refusal(second.client.views.asset(hosted.instance, assetPart.asset));
+    const theirAsset = await refusal(second.client.views.read(hosted.instance, assetUri));
     assert.equal(theirAsset.status, 404);
   } finally {
     await second.client.detach(second.id);

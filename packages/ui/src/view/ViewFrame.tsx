@@ -6,6 +6,7 @@ import {
   type Content,
   type ModelContextState,
   type RealmAppearance,
+  type SettingValues,
   type Structured,
   type ViewPermission,
   type ViewPolicy,
@@ -32,13 +33,14 @@ interface ViewResult {
 }
 
 /** A hosted view as the platform registered it: the instance the host
- *  names it by, the placements its app declares for it, its title and
- *  what it may reach. */
+ *  names it by, the placements its app declares for it, its title, what
+ *  it may reach, and its app's settings when the app declares any. */
 export interface ViewInstance {
   instance: string;
   sizes: ViewSize[];
   title: string;
   policy: ViewPolicy;
+  settings?: SettingValues;
 }
 
 /** A message a view asks the host to send: its content blocks, the
@@ -84,6 +86,8 @@ export interface ViewSource {
   /** Hears what the view's chips hold each time the person removes one
    *  or a message takes them. */
   onContext(instance: string, fn: (state: ModelContextState) => void): () => void;
+  /** Hears every value of an app's settings each time one changes. */
+  onSettings(app: string, fn: (values: SettingValues) => void): () => void;
   /** The view's message: the conversation it went to, or the text the
    *  composer takes. */
   message(instance: string, message: ViewMessage): Promise<{ session: string } | { draft: string }>;
@@ -190,17 +194,20 @@ function dressed(html: string, a: RealmAppearance): string {
     .replace(APPEARANCE_MARKER, () => `<style id="hs-appearance">${appearanceSheet(a)}</style>`);
 }
 
-/** What the view starts with and follows: the scheme, whether it covers
- *  the inner window and whether it may, the standard variables and faces,
- *  the whole look for the document's own script, and what its chips
- *  hold. */
-function hostContext(
-  a: RealmAppearance,
-  expanded: boolean,
-  expandable: boolean,
-  element: Element,
-  modelContext: ModelContextState,
-): HostContext {
+/** What the view follows besides the look: whether it covers the inner
+ *  window and whether it may, what its chips hold, and its app's
+ *  settings. */
+interface ViewState {
+  expanded: boolean;
+  expandable: boolean;
+  modelContext: ModelContextState;
+  settings: SettingValues | undefined;
+}
+
+/** What the view starts with and follows: the scheme, its placement, the
+ *  standard variables and faces, the whole look for the document's own
+ *  script, what its chips hold, and its app's settings. */
+function hostContext(a: RealmAppearance, element: Element, state: ViewState): HostContext {
   const computed = getComputedStyle(element);
   const variables: Record<string, string> = {};
   for (const [key, token] of Object.entries(STYLE_TOKENS)) {
@@ -209,11 +216,12 @@ function hostContext(
   }
   return {
     theme: a.scheme,
-    displayMode: expanded ? 'fullscreen' : 'inline',
-    availableDisplayModes: expandable ? ['inline', 'fullscreen'] : ['inline'],
+    displayMode: state.expanded ? 'fullscreen' : 'inline',
+    availableDisplayModes: state.expandable ? ['inline', 'fullscreen'] : ['inline'],
     styles: { variables, css: { fonts: a.fontFaces } },
     'hearthscale/appearance': appearanceSheet(a),
-    'openai/modelContext': modelContext,
+    'openai/modelContext': state.modelContext,
+    ...(state.settings && { 'hearthscale/settings': state.settings }),
   };
 }
 
@@ -323,6 +331,7 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
   const [expanded, setExpanded] = useState(false);
   const [stage, setStage] = useState<DOMRect | null>(null);
   const [modelContext, setModelContext] = useState<ModelContextState>(null);
+  const [settings, setSettings] = useState<SettingValues | undefined>(undefined);
   const latest = useRef({ source, expanded });
   latest.current = { source, expanded };
 
@@ -334,7 +343,9 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
     setFailure(null);
     latest.current.source.instance(target).then(
       (answer) => {
-        if (!gone) setMinted(answer);
+        if (gone) return;
+        setMinted(answer);
+        setSettings(answer.settings);
       },
       (e: unknown) => {
         if (!gone) setFailure(words(e));
@@ -387,13 +398,12 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
         },
       },
       {
-        hostContext: hostContext(
-          latest.current.source.appearance,
-          false,
-          expandable(frame),
-          frame,
-          null,
-        ),
+        hostContext: hostContext(latest.current.source.appearance, frame, {
+          expanded: false,
+          expandable: expandable(frame),
+          modelContext: null,
+          settings: minted.settings,
+        }),
       },
     );
     bridgeRef.current = bridge;
@@ -447,8 +457,11 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
       if (!disposed) setModelContext(answer.state);
       return { _meta: { 'openai/modelContext': { updateId: answer.updateId } } };
     };
-    bridge.onmessage = async (params) => {
-      const meta = params._meta as Record<string, unknown> | undefined;
+    // The SDK's schemas of `ui/message` and `ui/download-file` keep no
+    // `_meta`; the request's own `_meta` reaches the handler as
+    // `extra._meta`.
+    bridge.onmessage = async (params, extra) => {
+      const meta = extra._meta as Record<string, unknown> | undefined;
       const options = (meta?.['openai/message'] ?? {}) as { target?: unknown; send?: unknown };
       const newOne = options.target === 'new';
       const answer = await latest.current.source.message(instance, {
@@ -462,9 +475,8 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
       } else if (newOne) latest.current.source.show(answer.session);
       return { isError: false };
     };
-    bridge.ondownloadfile = async (params) => {
-      if (!clicked((params as { _meta?: unknown })._meta))
-        throw new Error('a file is saved on a click inside the view');
+    bridge.ondownloadfile = async (params, extra) => {
+      if (!clicked(extra._meta)) throw new Error('a file is saved on a click inside the view');
       for (const content of params.contents) {
         if (!(await latest.current.source.download(downloadOf(content)))) return { isError: true };
       }
@@ -485,14 +497,20 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
       setExpanded(want);
       return { mode: want ? 'fullscreen' : 'inline' };
     };
-    const unhear = latest.current.source.onContext(instance, (state) => {
+    const unhearContext = latest.current.source.onContext(instance, (state) => {
       if (!disposed) setModelContext(state);
     });
+    const unhearSettings = minted.settings
+      ? latest.current.source.onSettings(target.app, (values) => {
+          if (!disposed) setSettings(values);
+        })
+      : () => {};
     const transport = new PostMessageTransport(frame.contentWindow, frame.contentWindow);
     void bridge.connect(transport).catch((e: unknown) => setFailure(words(e)));
     return () => {
       disposed = true;
-      unhear();
+      unhearContext();
+      unhearSettings();
       bridgeRef.current = null;
       const done = bridge.teardownResource({}).catch(() => undefined);
       void Promise.race([done, new Promise((r) => setTimeout(r, TEARDOWN_MS))]).finally(() =>
@@ -501,15 +519,20 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
     };
   }, [minted]);
 
-  // A change of look, of placement or of the chips reaches the running
-  // view.
+  // A change of look, of placement, of the chips or of the settings
+  // reaches the running view.
   useEffect(() => {
     const frame = frameRef.current;
     if (!minted || !frame) return;
     bridgeRef.current?.setHostContext(
-      hostContext(source.appearance, expanded, expandable(frame), frame, modelContext),
+      hostContext(source.appearance, frame, {
+        expanded,
+        expandable: expandable(frame),
+        modelContext,
+        settings,
+      }),
     );
-  }, [source.appearance, expanded, modelContext, minted]);
+  }, [source.appearance, expanded, modelContext, settings, minted]);
 
   // Covering the inner window, the frame follows its size, and Escape
   // brings it back under its result.

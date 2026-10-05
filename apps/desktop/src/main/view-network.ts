@@ -59,15 +59,15 @@ function viewAbove(frame: WebFrameMain | null | undefined): { app: string; view:
 }
 
 /** Whether a source expression of a policy matches an address: a scheme
- *  alone, or a scheme, a host or a `*.` wildcard over hosts, and a port
- *  when it names one. */
+ *  alone, or a scheme, a host or a `*.` wildcard over hosts, and the port
+ *  it names, `*` for any port, or else the scheme's own. */
 function matches(source: string, url: URL): boolean {
   if (/^[a-z][a-z0-9+.-]*:$/.test(source)) return url.protocol === source;
-  const at = /^([a-z][a-z0-9+.-]*:)\/\/(\*\.)?([^:/]+)(?::(\d+))?$/.exec(source);
+  const at = /^([a-z][a-z0-9+.-]*:)\/\/(\*\.)?([^:/]+)(?::(\d+|\*))?$/.exec(source);
   if (!at) return false;
   const [, scheme, wildcard, host, port] = at;
   if (url.protocol !== scheme) return false;
-  if (port !== undefined && url.port !== port) return false;
+  if (port !== undefined && port !== '*' && url.port !== port) return false;
   if (port === undefined && url.port !== '') return false;
   return wildcard ? url.hostname.endsWith(`.${host}`) : url.hostname === host;
 }
