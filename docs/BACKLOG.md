@@ -61,11 +61,6 @@ there is one, comes before the rest.
   `hearthscale/*` ones and `openai/files/open`), each gated by `uses`; and
   a `web` surface for the sites an app declares. Realm pages,
   `RealmClient`, `RealmSlot` and the panel guests then go.
-- **The chat, composer and card slots.** The shell draws the chat, the
-  composer and the approval cards of an app's agent, and an app's page
-  places them through slots anchored by `insets`. A page mounts the chat
-  in its own document (`client.chat`), and the manifest has a `chat`
-  surface kind.
 - **Apps that ship their own UI.** Ash's sessions and projects sidebar and
   its toggle as a view in the Ash repository, and Browser, Files, Diff,
   Terminal and Schedules as apps whose views live in their own
@@ -83,13 +78,11 @@ there is one, comes before the rest.
   `PUT /workspace` on each change and opens what `workspace.open` asks
   for. The daemon takes the report, gives the agent a fenced block of it
   and has the `workspace_open` tool, but no window sends a report.
-- **The MCP Apps host for views.** `ui/update-model-context` with each
-  block a removable chip above the composer, `ui/message` that sends to a
-  new or the open conversation, sampling, `ui/download-file`, the camera,
-  microphone, geolocation and clipboard permissions, modals, widget state,
+- **The MCP Apps host for views.** Sampling, modals, widget state,
   `selectFiles` and `uploadFile`, under the `openai/*` and `hearthscale/*`
-  names of `packages/contract/src/view.ts`. A view's message only drafts
-  text in the composer, and nothing takes a view's model context.
+  names of `packages/contract/src/view.ts`; and `ui/message` from a view
+  surface in a tab, which belongs to no conversation and only drafts text
+  in the composer.
 - **Network for views.** A view reaches the hosts its app declares, through
   a CSP header and a request filter on the view's partition, each host a
   consent fact on the enable card, with one offline switch over all of
