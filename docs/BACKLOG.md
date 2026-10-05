@@ -61,11 +61,20 @@ there is one, comes before the rest.
   `hearthscale/*` ones and `openai/files/open`), each gated by `uses`; and
   a `web` surface for the sites an app declares. Realm pages,
   `RealmClient`, `RealmSlot` and the panel guests then go.
-- **Apps that ship their own UI.** Ash's sessions and projects sidebar and
-  its toggle as a view in the Ash repository, and Browser, Files, Diff,
-  Terminal and Schedules as apps whose views live in their own
-  repositories. The client's session sidebar, `Panel`, `CORE_PANELS` and
+- **Apps that ship their own UI.** Browser, Files, Diff, Terminal and
+  Schedules as apps whose views live in their own repositories, and Ash's
+  view (its sidebar beside the chat slot, on the Ash repository's
+  `parity/c3` branch) on its `main`. The client's session sidebar
+  (`Sidebar.tsx`, `chrome/SessionBlock.tsx`), `Panel`, `CORE_PANELS` and
   the `corePanels` wiring then go.
+- **An app's menu on its rail plate.** App settings, Revoke permissions
+  and the Bypass all permissions mark of the client's app row, for an app
+  that draws its own sidebar and so has no app row.
+- **A view hears the pointer leave for a slot.** A pointer that moves from
+  a view straight onto a slot the shell draws over it sends the view no
+  leave, so the view's hover marks stay until the pointer comes back.
+- **A folder opened from a view.** `openai/files/open` refuses a folder,
+  so a view cannot show a project's folder in the system's file manager.
 - **One package type, in the client.** `app.json` at `api` 6 without
   `contributes`; `isPlugin` and the "Plugins" settings group then go, and
   the rail shows an installed app that has a rail surface.

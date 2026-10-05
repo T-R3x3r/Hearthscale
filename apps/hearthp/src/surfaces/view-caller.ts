@@ -25,6 +25,7 @@ const VIEW_ROUTES: [method: string, path: RegExp, uses: Uses][] = [
   ['POST', /^\/sessions$/, 'sessions'],
   ['PATCH', new RegExp(`^/sessions/${ID}$`), 'sessions'],
   ['DELETE', new RegExp(`^/sessions/${ID}$`), 'sessions'],
+  ['POST', new RegExp(`^/sessions/${ID}/fork$`), 'sessions'],
   ['GET', new RegExp(`^/sessions/${ID}/entries$`), 'sessions'],
   ['POST', new RegExp(`^/sessions/${ID}/events$`), 'sessions'],
   ['GET', /^\/projects$/, 'sessions'],

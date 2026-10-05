@@ -157,10 +157,17 @@ export function viewExtensions(
 
     const call: ViewExtensions['call'] = async (method, params) => {
       switch (method) {
-        case 'hearthscale/sessions/list':
+        case 'hearthscale/sessions/list': {
+          const spawnedBy = maybeText(params, 'spawnedBy');
           return {
-            sessions: noted(await own.sessions.list({ archived: params.archived === true })),
+            sessions: noted(
+              await own.sessions.list({
+                archived: params.archived === true,
+                ...(spawnedBy !== undefined && { spawnedBy }),
+              }),
+            ),
           };
+        }
         case 'hearthscale/sessions/create': {
           const message = maybeText(params, 'message');
           const session = await own.sessions.create({
@@ -184,6 +191,8 @@ export function viewExtensions(
         case 'hearthscale/sessions/delete':
           await own.sessions.delete(text(params, 'id'));
           return {};
+        case 'hearthscale/sessions/fork':
+          return { session: noted([await own.sessions.fork(text(params, 'id'))])[0]! };
         case 'hearthscale/sessions/send':
           await own.sessions.post(text(params, 'id'), {
             type: 'user.message',

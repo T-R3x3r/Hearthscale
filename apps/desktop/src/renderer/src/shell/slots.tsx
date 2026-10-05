@@ -139,6 +139,17 @@ function SlotLayer({
     setBound((m) => ({ ...m, [slot.id]: { from: slot.session ?? null, to: session } }));
     tell({ method: 'hearthscale/ui/slot-session', params: { id: slot.id, session } });
   };
+  // A move ends once the view reports its slot with another conversation,
+  // so a later report of the first one shows that one again.
+  useEffect(() => {
+    setBound((m) => {
+      const left = Object.entries(m).filter(([id, held]) => {
+        const slot = slots.find((s) => s.id === id);
+        return slot === undefined || (slot.session ?? null) === held.from;
+      });
+      return left.length === Object.keys(m).length ? m : Object.fromEntries(left);
+    });
+  }, [slots]);
 
   // When each slot last moved, for the press guard of the cards on it.
   const moves = useRef(new Map<string, { insets: string; at: number }>());
