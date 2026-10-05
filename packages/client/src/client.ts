@@ -387,11 +387,16 @@ export interface Client {
     /** The view's document, for the host that frames it. */
     resource(app: string, view: string): Promise<string>;
     /** Registers a view this window hosts for one tool result of one
-     *  session; the answer is the instance the window names it by, the
+     *  session, or a view surface that fills a tab, named by the surface's
+     *  id; the answer is the instance the window names it by, the
      *  placements the view declares, its title, what it may reach, its
      *  app's settings when the app declares any, and whether a `ui://`
      *  view's server asks for the host's border. */
-    instance(body: { app: string; view: string; session: string; call: string }): Promise<{
+    instance(
+      body:
+        | { app: string; view: string }
+        | { app: string; view: string; session: string; call: string },
+    ): Promise<{
       instance: string;
       sizes: ViewSize[];
       title: string;

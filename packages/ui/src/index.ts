@@ -215,6 +215,7 @@ export { SystemIcon, type FileIconSource } from './panel/fileIcons.js';
 export {
   ViewFrame,
   type ExtensionView,
+  type TabViewTarget,
   type ViewDownload,
   type ViewExtensions,
   type ViewInstance,
@@ -223,6 +224,7 @@ export {
   type ViewTarget,
 } from './view/ViewFrame.js';
 export type { ViewPlacement } from './view/ViewSlot.js';
+export type { SlotHost } from './chat/slots.js';
 export { PanelTabBody, PanelTabMark, type PanelTabBodyProps } from './panel/TabBody.js';
 export type { PanelHistory } from './panel/history.js';
 export { BrowserPages, createPageHost } from './panel/BrowserPages.js';

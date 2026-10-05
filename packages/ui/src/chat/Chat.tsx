@@ -1,10 +1,10 @@
 /**
  * The chat: the transcript of one session's current branch and the
- * composer under it, fed by a `ChatSource` the host fills. The desktop
- * fills it from the client; an app that draws the chat inside its own
- * realm fills it from its bridge, and the two draw the same thing. The
- * component fills the box it is given and owns nothing outside it: cards
- * stay the host's.
+ * composer under it, or the composer alone, fed by a `ChatSource` the host
+ * fills. The desktop fills it from the client; an app that draws the chat
+ * inside its own realm fills it from its bridge, and the two draw the
+ * same thing. The component fills the box it is given and owns nothing
+ * outside it: cards stay the host's.
  *
  * The transcript follows the newest words while the reader is at the end,
  * keeps a sent prompt near the top while its answer streams below it, and
@@ -88,6 +88,9 @@ export interface ChatProps {
   /** The project's name, which the opening screen says the conversation
    *  goes into. */
   destination?: string;
+  /** `composer` draws the composer alone, at its own height, for a host
+   *  that shows the conversation's transcript its own way or not at all. */
+  layout?: 'chat' | 'composer';
   /** The draft and the shelf, which the host keeps per conversation. */
   draft: JSONContent | null;
   onDraftChange: (draft: JSONContent) => void;
@@ -1098,6 +1101,63 @@ export function Chat(props: ChatProps) {
     }
   };
 
+  // Alone, the composer shows a refused message on its shelf, where the
+  // transcript would show it otherwise.
+  const refusedHere = [
+    ...(props.levelRefused ? [props.levelRefused] : []),
+    ...(props.layout === 'composer' && failure ? [failure] : []),
+  ];
+  const composeBox = (
+    <div ref={composeBoxRef} className="hs-compose-box">
+      <ChatComposer
+        ref={composer}
+        key={sessionId ?? `new:${props.app}`}
+        sessionId={sessionId}
+        target={
+          sessionId
+            ? { session: sessionId }
+            : { app: props.app, ...(props.project && { project: props.project }) }
+        }
+        running={live !== null && !props.stopped}
+        answering={props.answering ?? false}
+        {...(props.answerText && { answerText: props.answerText })}
+        draft={props.draft}
+        {...(props.quiet && { quiet: true })}
+        onDraftChange={props.onDraftChange}
+        shelf={props.shelf}
+        onShelfChange={props.onShelfChange}
+        prompts={promptTexts}
+        lastAnswer={lastAnswer}
+        helpers={helpers}
+        programs={background.cells.length}
+        commands={background.processes.length}
+        version={version}
+        dock={props.dock}
+        leading={props.composerLeading}
+        models={props.composerModels}
+        {...(refusedHere.length > 0 && { refused: refusedHere })}
+        send={send}
+        interrupt={interrupt}
+        viewWork={viewWork}
+        stopWork={stopWork}
+      />
+    </div>
+  );
+  const pictures = lightbox && (
+    <Lightbox items={lightbox.items} start={lightbox.start} onClose={() => setLightbox(null)} />
+  );
+
+  if (props.layout === 'composer') {
+    return (
+      <ChatRuntimeContext.Provider value={runtime}>
+        <div className="hs-chat" data-layout="composer">
+          {composeBox}
+          {pictures}
+        </div>
+      </ChatRuntimeContext.Provider>
+    );
+  }
+
   return (
     <ChatRuntimeContext.Provider value={runtime}>
       <ViewCovers.Provider value={covers}>
@@ -1184,52 +1244,13 @@ export function Chat(props: ChatProps) {
                       </button>
                     </div>
                   )}
-                  <div ref={composeBoxRef} className="hs-compose-box">
-                    <ChatComposer
-                      ref={composer}
-                      key={sessionId ?? `new:${props.app}`}
-                      sessionId={sessionId}
-                      target={
-                        sessionId
-                          ? { session: sessionId }
-                          : { app: props.app, ...(props.project && { project: props.project }) }
-                      }
-                      running={live !== null && !props.stopped}
-                      answering={props.answering ?? false}
-                      {...(props.answerText && { answerText: props.answerText })}
-                      draft={props.draft}
-                      {...(props.quiet && { quiet: true })}
-                      onDraftChange={props.onDraftChange}
-                      shelf={props.shelf}
-                      onShelfChange={props.onShelfChange}
-                      prompts={promptTexts}
-                      lastAnswer={lastAnswer}
-                      helpers={helpers}
-                      programs={background.cells.length}
-                      commands={background.processes.length}
-                      version={version}
-                      dock={props.dock}
-                      leading={props.composerLeading}
-                      models={props.composerModels}
-                      {...(props.levelRefused && { levelRefused: props.levelRefused })}
-                      send={send}
-                      interrupt={interrupt}
-                      viewWork={viewWork}
-                      stopWork={stopWork}
-                    />
-                  </div>
+                  {composeBox}
                 </div>
               </div>
             </div>
             <div className="hs-chat-fade" />
           </div>
-          {lightbox && (
-            <Lightbox
-              items={lightbox.items}
-              start={lightbox.start}
-              onClose={() => setLightbox(null)}
-            />
-          )}
+          {pictures}
         </div>
       </ViewCovers.Provider>
     </ChatRuntimeContext.Provider>

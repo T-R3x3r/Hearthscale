@@ -753,6 +753,9 @@ function surfaceChecks(m: Manifest, own: Set<string>): string[] {
       problems.push(...toolNamed(m, own, `${where} quick action "${action.title}"`, action.tool));
     }
     if (surface.kind === 'view') {
+      if (m.capabilities?.views?.some((v) => v.id === surface.id)) {
+        problems.push(`${where} has the id of a view in "capabilities.views"`);
+      }
       if (UI_RESOURCE_PATTERN.test(surface.entry) && m.mcp === undefined) {
         problems.push(`${where} names ${surface.entry}, and the app declares no "mcp" server`);
       }

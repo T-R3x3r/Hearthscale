@@ -336,6 +336,11 @@ fn twice(list: &[&str], place: &str) -> Vec<String> {
 
 fn surface_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
     let mut problems = Vec::new();
+    let declared_views = m
+        .capabilities
+        .as_ref()
+        .and_then(|c| c.views.as_deref())
+        .unwrap_or_default();
     let mut ids = HashSet::new();
     let mut opened: Vec<(String, String)> = Vec::new();
     let mut rail = Vec::new();
@@ -382,6 +387,11 @@ fn surface_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
         }
         match surface {
             SurfaceDeclaration::View(view) => {
+                if declared_views.iter().any(|v| v.id == surface.id()) {
+                    problems.push(format!(
+                        "{place} has the id of a view in \"capabilities.views\""
+                    ));
+                }
                 if is_ui_resource(&view.entry) && m.mcp.is_none() {
                     problems.push(format!(
                         "{place} names {}, and the app declares no \"mcp\" server",

@@ -353,22 +353,21 @@ export function usePanels({
     [subscribeTurn],
   );
 
-  // A result's view is hosted on this window's attachment: the document
-  // from the daemon, an instance per hosted result, its app's tools on a
-  // click inside, its context as chips of this window, its app's
-  // settings, its messages, a draft in the composer, the files it hands
-  // over to save, and its extensions.
+  // A result's view, and a view surface in a tab, is hosted on this
+  // window's attachment: the document from the daemon, an instance per
+  // hosted result or tab, its app's tools on a click inside, its context
+  // as chips of this window, its app's settings, its messages, a draft in
+  // the composer, the files it hands over to save, and its extensions.
   const views = useMemo<ViewSource>(
     () => ({
       proxyUrl: viewProxyUrl,
       resource: (app, view) => client.views.resource(app, view),
       instance: (target) =>
-        client.views.instance({
-          app: target.app,
-          view: target.view,
-          session: target.session,
-          call: target.call,
-        }),
+        client.views.instance(
+          'call' in target
+            ? { app: target.app, view: target.view, session: target.session, call: target.call }
+            : { app: target.app, view: target.view },
+        ),
       call: (instance, name, input, activation) =>
         client.views.call(instance, name, input, activation),
       read: (instance, uri, meta) => client.views.read(instance, uri, meta),

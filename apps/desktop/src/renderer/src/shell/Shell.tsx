@@ -57,7 +57,7 @@ export function Shell() {
   const realms = useRealms({ platform, composer });
   const panels = usePanels({ platform, sessions, modes, memory, keys, workspace });
   const chat = useChat({ platform, sessions, panels });
-  const asks = useAsks({ platform, sessions, modes });
+  const asks = useAsks({ platform, sessions, modes, workspace });
   const commands = useCommands({ frame, modes, sessions, memory, panels, workspace });
   usePlatformStream({ platform, sessions, memory, panels, workspace });
 

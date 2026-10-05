@@ -29,12 +29,18 @@
       // as a header. A request the view makes that changes something, sends
       // a message or saves a file carries whether a click inside the view
       // started it, read from this frame's own user activation, which a
-      // click in the view grants and nothing outside it does.
+      // click in the view grants and nothing outside it does; so does a
+      // request that moves the keyboard focus into a slot of the host.
       const host = window.parent;
       let inner = null;
       const READY = 'ui/notifications/sandbox-proxy-ready';
       const RESOURCE = 'ui/notifications/sandbox-resource-ready';
-      const CLICKED = new Set(['tools/call', 'ui/message', 'ui/download-file']);
+      const CLICKED = new Set([
+        'tools/call',
+        'ui/message',
+        'ui/download-file',
+        'hearthscale/ui/focus-slot',
+      ]);
       const FEATURES = {
         camera: 'camera',
         microphone: 'microphone',
