@@ -1,7 +1,7 @@
 //! The iroh dialer: reaches a paired Server by its endpoint id and pipes
 //! each socket of a local loopback listener through one outbound
-//! bi-stream, so the HTTP client on this side needs no change. The
-//! endpoint it binds advertises no ALPN and accepts nothing.
+//! bi-stream, so the one HTTP client reaches it as it reaches every other
+//! provider. The endpoint it binds advertises no ALPN and accepts nothing.
 
 use std::str::FromStr;
 
