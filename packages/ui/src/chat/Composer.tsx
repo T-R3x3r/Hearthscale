@@ -40,6 +40,8 @@ interface ComposerProps {
   shelf?: ReactNode;
   /** What leads the footer: the level control. */
   leading?: ReactNode;
+  /** The model picker, after the room and before the tools. */
+  models?: ReactNode;
   /** Attach, and the context ring, before Stop and Send. */
   tools?: ReactNode;
   fileIcon?: FileIconSource;
@@ -72,6 +74,7 @@ export const Composer = forwardRef<PromptEditorHandle, ComposerProps>(
             <div className="hs-composer-footer">
               {props.leading}
               <span className="hs-composer-fill" />
+              {props.models}
               {props.tools}
               {props.running && (
                 <button

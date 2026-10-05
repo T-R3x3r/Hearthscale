@@ -1,7 +1,8 @@
 /**
  * A tile's lane: the tile's own controls and nothing an app draws. With one
- * tab it is a plain breadcrumb, the app's name and the title; from the
- * second tab on it is the strip. The plus follows, then Maximize (or
+ * tab it is a plain breadcrumb, the app's name and the title, which shows
+ * only where it differs from the name; from the second tab on it is the
+ * strip. The plus follows, then Maximize (or
  * Restore), Split and the tile menu at the right end. A lane at the
  * workspace's top edge is the window's title row: its empty part drags the
  * window, and the top-right one leaves the system's caption buttons free.
@@ -95,14 +96,23 @@ export function Lane(props: LaneProps) {
           >
             <span className="hs-toolbar-mark">{only.tab.mark(18)}</span>
             <span className="hs-toolbar-label hs-lane-crumb-app">{only.tab.app}</span>
-            <span className="hs-breadcrumb-separator">/</span>
             {props.renaming === only.id ? (
-              <TitleField
-                initial={only.tab.title}
-                onDone={(title) => props.onRename(only.id, title === only.tab.title ? null : title)}
-              />
+              <>
+                <span className="hs-breadcrumb-separator">/</span>
+                <TitleField
+                  initial={only.tab.title}
+                  onDone={(title) =>
+                    props.onRename(only.id, title === only.tab.title ? null : title)
+                  }
+                />
+              </>
             ) : (
-              <span className="hs-session-title hs-lane-crumb-title">{only.tab.title}</span>
+              only.tab.title !== only.tab.app && (
+                <>
+                  <span className="hs-breadcrumb-separator">/</span>
+                  <span className="hs-session-title hs-lane-crumb-title">{only.tab.title}</span>
+                </>
+              )
             )}
           </div>
           {plus}

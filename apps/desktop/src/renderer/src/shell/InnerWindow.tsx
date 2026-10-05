@@ -1,18 +1,9 @@
 /**
  * The inner window: the page layer, the daemon's notice, the requests
- * that float, a view over the window, and the mode on screen or the app's
- * toolbar over the workspace's tiles.
+ * that float, a view over the window, and the mode on screen in its
+ * window under the top lane row, or the workspace.
  */
-import {
-  BrowserPages,
-  Button,
-  Card,
-  ModelPicker,
-  RestartGlyph,
-  Tip,
-  ViewSheet,
-} from '@hearthscale/ui';
-import { AppMark } from './AppMark.tsx';
+import { BrowserPages, Button, Card, RestartGlyph, ViewSheet } from '@hearthscale/ui';
 import { useShell } from './context.ts';
 import { DocsView } from './docs/DocsView.tsx';
 import { MarketView } from './market/MarketView.tsx';
@@ -47,9 +38,11 @@ export function InnerWindow() {
   const { sidebarToggle } = shell.keys;
   const { openPrompt } = shell.commands;
   const { setWalk } = shell.walk;
+  const mode = docs !== null || market !== null || settings !== null;
   return (
-    <div className="hs-window-wrap">
-      <div className="hs-window">
+    <div className="hs-window-wrap" data-mode={mode ? 'true' : 'false'}>
+      {mode && <div className="hs-mode-lane" />}
+      <div className={mode ? 'hs-window' : 'hs-window-tiles'}>
         <BrowserPages host={pageHost} pages={browserPages} onPatch={patchPage} />
         {daemon?.kind === 'stopped' && (
           <div className="hs-window-notice" role="alert">
@@ -125,61 +118,9 @@ export function InnerWindow() {
             }}
           />
         ) : (
-          <AppView />
+          <WorkspaceView />
         )}
       </div>
     </div>
-  );
-}
-
-/** The app's toolbar over the workspace's tiles. */
-function AppView() {
-  const { platform, sessions, keys, composer } = useShell();
-  const { models, serverStarting } = platform;
-  const { selApp, selAppId, session, appName, showChat, newSession } = sessions;
-  const { sidebarToggle } = keys;
-  const { pickerKinds, pickModel } = composer;
-  return (
-    <>
-      <div className="hs-toolbar">
-        {sidebarToggle}
-
-        {selApp && (
-          <span
-            className={[showChat ? 'hs-tipwrap hs-hovbox' : undefined, 'hs-app-picker']
-              .filter(Boolean)
-              .join(' ')}
-            onClick={showChat ? () => newSession(selApp.id) : undefined}
-            style={{ cursor: showChat ? 'pointer' : undefined }}
-          >
-            <span className="hs-toolbar-mark">
-              <AppMark app={selApp} size={18} />
-            </span>
-            <span className="hs-toolbar-label">{appName}</span>
-            {showChat && <Tip style={{ top: 34, left: 0 }} title="New session" />}
-          </span>
-        )}
-        {selAppId && session && (
-          <>
-            <span className="hs-breadcrumb-separator">/</span>
-            <span className="hs-session-title">{session.title}</span>
-          </>
-        )}
-
-        <span className="hs-flex-spacer" />
-        {pickerKinds.length > 0 && models && (
-          <ModelPicker
-            kinds={pickerKinds}
-            providers={models.providers}
-            {...(serverStarting && { waiting: 'Starting the Server…' })}
-            onPick={pickModel}
-          />
-        )}
-      </div>
-
-      <div className="hs-crow">
-        <WorkspaceView />
-      </div>
-    </>
   );
 }

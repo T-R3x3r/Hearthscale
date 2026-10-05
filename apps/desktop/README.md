@@ -17,8 +17,8 @@ through `@hearthscale/contract`. It never runs models itself.
 General's **Start Server automatically** defaults on and persists in
 `shared/server-startup.json`. `ServerApp` passes it to its owned shell at launch
 and over the ownership pipe when it changes. Off leaves inference stopped after
-shutdown or desktop relaunch; the title bar still opens the dashboard with its
-Start Server action. Independent Server processes retain their own lifetime.
+shutdown or desktop relaunch; the ladder's Server rung still opens the
+dashboard with its Start Server action. Independent Server processes retain their own lifetime.
 `ServerApp` starts before the daemon and keeps probing the engine's port;
 its one state (`starting`, `running`, `attached`, `conflict`, `stopped`)
 reaches the renderer on every change.
@@ -67,12 +67,20 @@ realms.ts        each realm guest's host
 asks.tsx         where a request shows: docked, anchored or floating
 commands.tsx     key chips, bound keys, guest keys, hearthscale:// links
 menus.tsx        the menus and the sheets they open
-frame.ts         the rail width and the drag flags
-Side.tsx         the side column
-InnerWindow.tsx  the inner window and the app view
+frame.ts         the mode navigation's width and the drag flags
+Side.tsx         the side column: the rail, and a mode's navigation
+InnerWindow.tsx  the inner window: a mode's window, or the workspace
+rail/ladder.tsx  the rungs of the system ladder, the update's among them
+chrome/          the caption symbols, the launcher page, an app's session
+                 block
 onboarding/walk.tsx  the walkthrough on screen
 ```
 
+- The top lane row is the window's title row: the rail's top zone and the
+  lanes of the tiles at the top drag the window, and the top-right lane
+  leaves the system's caption buttons free. `CAPTION_HEIGHT` in
+  `src/main/index.ts` equals `--h-lane`; a change of one is a change of
+  both.
 - `useMemory` and `useWorkspace` set state while `Shell` renders (a
   conversation's recalled record, the app tab met last); they stay hooks
   `Shell` calls, so the update runs in its own render.

@@ -252,8 +252,7 @@ What changed in the package (`393644e`, `4903926`, `516b7cc`):
   tokens are gone; every caller reads `--text`, `--accent`, `--win`,
   `--r-card` … directly. The landing site and the api link page changed look
   with it (the landing is due an overhaul). The desktop frame keeps its
-  `data-collapsed` / `data-rdrag` / `data-sdrag` / `data-vswitch` states on
-  `.hs-shell-frame`.
+  `data-sdrag` / `data-vswitch` states on `.hs-shell-frame`.
 - `icons.tsx` (the hand-drawn 20-viewBox set) is gone; `ChevronUpGlyph`,
   `ShieldGlyph` and `MenuGlyph` were added for the roles it alone covered,
   and `StatusDot` has its own file.

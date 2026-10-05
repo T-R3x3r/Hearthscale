@@ -18,7 +18,7 @@ export {
   type IconButtonSize,
 } from './Button.js';
 
-export { Notice, GoldActionButton } from './Notice.js';
+export { Notice } from './Notice.js';
 
 export { Card, type CardProps } from './Card.js';
 
@@ -209,7 +209,6 @@ export { Meter, type MeterProps } from './Meter.js';
 export { StatusWord, type StatusTone, type StatusWordProps } from './StatusWord.js';
 export { Chip, type ChipProps, type ChipTone } from './Chip.js';
 export { AppIcon, type AppIconProps } from './AppIcon.js';
-export { GoldGlyph, type GoldGlyphProps } from './GoldGlyph.js';
 export { ModelPicker, type ModelPickerKind, type ModelPickerProps } from './ModelPicker.js';
 export { ProviderMark } from './ProviderMark.js';
 export { SystemIcon, type FileIconSource } from './panel/fileIcons.js';
@@ -219,6 +218,8 @@ export type { ViewPlacement } from './view/ViewSlot.js';
 export { PanelTabBody, PanelTabMark, type PanelTabBodyProps } from './panel/TabBody.js';
 export type { PanelHistory } from './panel/history.js';
 export { BrowserPages, createPageHost } from './panel/BrowserPages.js';
+export { addressOf } from './panel/BrowserTab.js';
+export { LauncherRow } from './panel/LauncherRow.js';
 export {
   instanceTab,
   newTabId,

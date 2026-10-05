@@ -98,6 +98,8 @@ export interface ChatProps {
   onShelfChange: (items: ShelfItem[]) => void;
   /** What leads the composer's footer: the level control. */
   composerLeading?: ReactNode;
+  /** The models the conversation runs on, before the composer's tools. */
+  composerModels?: ReactNode;
   /** A level change the control asked for and the platform refused, in
    *  the platform's words; the composer shows it. */
   levelRefused?: string;
@@ -1205,6 +1207,7 @@ export function Chat(props: ChatProps) {
                       version={version}
                       dock={props.dock}
                       leading={props.composerLeading}
+                      models={props.composerModels}
                       {...(props.levelRefused && { levelRefused: props.levelRefused })}
                       send={send}
                       interrupt={interrupt}

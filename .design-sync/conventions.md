@@ -332,7 +332,7 @@ Two places do not read a token, and neither is an oversight:
   paths, hashes, keys; inline that is `<Mono>`. No `text-transform:
 uppercase` and no letter-spacing on labels; headers are in sentence case.
 - **Say what is wrong and offer one remedy.** Blocked states are a `<Notice>`
-  holding a sentence and one `<GoldActionButton>`. No toasts, no banners, no
+  holding a sentence and one `hs-link` button. No toasts, no banners, no
   modal errors. A destructive or irreversible action asks through
   `<ShellConfirm>`; a small text entry opens in `<ShellTextSheet>`; a list to
   pick from opens in `<SelectionDialog>`.
@@ -379,10 +379,10 @@ uppercase` and no letter-spacing on labels; headers are in sentence case.
   `color-scheme` on their root element, so native controls and scrollbars
   paint in the scheme the window shows. The renderer resolves the scheme in
   one place, `<ThemeRoot>`, and reads it with `useScheme()`.
-- **The frame has two rows.** `.hs-shell-frame` has exactly two in-flow
-  children, the title bar and the frame body. Every other layer is absolute
-  or fixed, or lives inside the inner window, so nothing can push the layout
-  down. A stopped platform is told by a `<Card variant="gate">` over the
+- **The frame has one row.** `.hs-shell-frame` has exactly one in-flow
+  child, the frame body: the rail and the tiles, whose top lanes are the
+  window's title row. Every other layer is absolute or fixed, or lives inside
+  the inner window, so nothing can push the layout down. A stopped platform is told by a `<Card variant="gate">` over the
   inner window, never by a bar across the frame.
 - **Caption symbols are the system's, drawn by us.** On Windows the window
   controls are the OS's — that is what Snap Layouts reads — but the overlay

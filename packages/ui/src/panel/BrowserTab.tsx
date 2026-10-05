@@ -58,7 +58,7 @@ const HOST_PORT = /^[^/?#]+:\d+([/?#]|$)/;
 /** The page a typed line opens: an address with a scheme as typed, this
  *  machine over `http:`, another host over `https:`, and any other text
  *  as a search. */
-function addressOf(typed: string): string {
+export function addressOf(typed: string): string {
   if (/^[a-z]+:\/\//i.test(typed)) return typed;
   if (!typed.includes(' ')) {
     if (LOOPBACK.test(typed)) return `http://${typed}`;
