@@ -1,0 +1,1015 @@
+//! The daemon's side of a backend's channel: every method a backend may
+//! call, each gated twice. The manifest's `uses` decides which namespaces
+//! exist, and a request made inside a tool body is held against that
+//! body's flags: `net.*` needs `outbound`, a write or a session write
+//! needs `mutating`. Files are handles inside mounts, assets are ids the
+//! app holds, and the relay carries every byte out.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
+
+use apps::catalogue::Catalogue;
+use authority::grants::GrantStore;
+use authority::secrets::KeychainStore;
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use consent::asks::Asks;
+use contract::app::{Manifest, Schemed, Uses};
+use contract::asset::{AssetOwner, AssetOwnerKind};
+use contract::authority::{Grant, Right};
+use contract::events::PlatformEvent;
+use contract::principal::{Origin, PrincipalRef};
+use contract::relay::FetchParams;
+use contract::session::{
+    AppAskKind, AskFacts, AskKind, AskOption, CoreAskKind, EntryBody, PathShape, UserPart,
+};
+use fence::relay::Relay;
+use harness::{Harness, StartMessage};
+use ports::LogLevel;
+use ports::policy::OpenAsk;
+use ports::sessions::{AppendOptions, CreateOptions};
+use serde_json::{Map, Value, json};
+use store::assets::AssetStore;
+use store::clock::now_iso;
+use store::index::SpawnedBy;
+use store::sessions::SessionStore;
+use toolkit::edit_match::{
+    Edit, apply_edits, detect_line_ending, normalize_to_lf, restore_line_endings, strip_bom,
+};
+use toolkit::files::{atomic_write, node_words};
+use toolkit::js;
+use toolkit::paths::{in_one_file, is_inside, is_one_file, resolve, same_path};
+
+use crate::hosts::{Hosts, Running, RunningCall};
+
+/// The most one `fs.read` answers.
+const READ_MAX_BYTES: usize = 256 * 1024;
+
+pub type Emit = Arc<dyn Fn(PlatformEvent) + Send + Sync>;
+
+/// What a backend's requests reach beyond the hosts.
+pub struct Deps {
+    pub store: Arc<SessionStore>,
+    pub assets: Arc<AssetStore>,
+    pub relay: Arc<Relay>,
+    pub secrets: Arc<KeychainStore>,
+    pub asks: Arc<Asks>,
+    pub grants: Arc<GrantStore>,
+    pub catalogue: Arc<Catalogue>,
+    pub emit: Emit,
+    /// The harness, once it started: it runs the turns a backend's
+    /// sessions post.
+    pub harness: Arc<OnceLock<Arc<Harness>>>,
+}
+
+type Answer = Result<Value, String>;
+
+/// A refusal in the channel's words: the code first.
+fn denied(what: &str) -> String {
+    format!("capability.denied: {what}")
+}
+
+fn str_of<'a>(params: &'a Value, name: &str) -> Result<&'a str, String> {
+    params
+        .get(name)
+        .and_then(Value::as_str)
+        .ok_or_else(|| format!("\"{name}\" is a string"))
+}
+
+fn needs(manifest: &Manifest, namespace: Uses) -> Result<(), String> {
+    if manifest.uses.iter().flatten().any(|u| *u == namespace) {
+        return Ok(());
+    }
+    let name = serde_json::to_value(namespace)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_string))
+        .unwrap_or_default();
+    Err(denied(&format!("the manifest does not use \"{name}\"")))
+}
+
+fn mutating(call: Option<&RunningCall>) -> Result<(), String> {
+    match call {
+        Some(call) if !call.flags.mutating => Err(denied("this tool is not declared mutating")),
+        _ => Ok(()),
+    }
+}
+
+fn outbound(call: Option<&RunningCall>) -> Result<(), String> {
+    match call {
+        Some(call) if !call.flags.outbound => Err(denied("this tool is not declared outbound")),
+        _ => Ok(()),
+    }
+}
+
+fn app_owner(app: &str) -> AssetOwner {
+    AssetOwner {
+        kind: AssetOwnerKind::App,
+        id: app.to_string(),
+    }
+}
+
+/// Whether an app, or one of its own sessions, holds an asset: a helper's
+/// and an archived one's count.
+fn app_holds(deps: &Deps, app: &str, id: &str) -> bool {
+    let Ok(Some(asset)) = deps.assets.get(id) else {
+        return false;
+    };
+    asset.references.iter().any(|r| match r.owner.kind {
+        AssetOwnerKind::App => r.owner.id == app,
+        AssetOwnerKind::Session => deps
+            .store
+            .summary(&r.owner.id)
+            .ok()
+            .flatten()
+            .is_some_and(|s| s.app == app),
+    })
+}
+
+/// The app's key-value store, `app-data/<id>/store.json`: empty while the
+/// file does not exist, and refused with its path when it does not parse,
+/// rather than read as empty and overwritten.
+fn read_store(data: &Path) -> Result<Map<String, Value>, String> {
+    let file = data.join("store.json");
+    let text = match std::fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Map::new()),
+        Err(e) => return Err(node_words(&e, "open", &file)),
+    };
+    serde_json::from_str(&text).map_err(|e| format!("{} does not parse ({e})", file.display()))
+}
+
+fn write_store(data: &Path, values: &Map<String, Value>) -> Result<(), String> {
+    std::fs::create_dir_all(data).map_err(|e| format!("{}: {e}", data.display()))?;
+    let text = js::stringify_pretty(&Value::Object(values.clone())) + "\n";
+    let file = data.join("store.json");
+    atomic_write(&file, text.as_bytes()).map_err(|e| node_words(&e, "open", &file))
+}
+
+/// The absolute path a mount handle and a path name, confined. A mount of
+/// one file holds that file, named by its base name, "." or "".
+fn in_mount(running: &Running, params: &Value, write: bool) -> Result<PathBuf, String> {
+    let root = str_of(params, "root")?;
+    let path = params.get("path").and_then(Value::as_str).unwrap_or("");
+    let mount = running
+        .mounts
+        .iter()
+        .find(|m| m.handle == root)
+        .ok_or_else(|| format!("\"{root}\" is not a mount of this app"))?;
+    if write && mount.mode != contract::session::MountMode::ReadWrite {
+        return Err(format!("\"{root}\" is read-only"));
+    }
+    if Path::new(path).is_absolute() || path.starts_with('/') || path.starts_with('\\') {
+        return Err("a path inside a mount is relative".into());
+    }
+    let base = Path::new(&mount.path);
+    if is_one_file(base) {
+        let name = base
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        return in_one_file(base, path).ok_or_else(|| format!("\"{root}\" is the one file {name}"));
+    }
+    let target = resolve(&base.join(if path.is_empty() { "." } else { path }));
+    if !is_inside(&target, base) {
+        return Err(format!("\"{path}\" leaves the mount"));
+    }
+    Ok(target)
+}
+
+impl Hosts {
+    /// One request of a running backend, made inside the call it names
+    /// when it names one of this backend's.
+    pub(crate) async fn handle(
+        &self,
+        running: &Arc<Running>,
+        method: &str,
+        params: Value,
+        call: Option<&str>,
+    ) -> Answer {
+        if !params.is_object() {
+            return Err("params is an object".into());
+        }
+        let call = running.call_of(call);
+        let call = call.as_deref();
+        let app = running.app.as_str();
+        let manifest = &running.manifest;
+        let deps = &self.options.deps;
+        let data = self.options.app_data_dir.join(app);
+        match method {
+            "log" => {
+                let level = match params.get("level").and_then(Value::as_str) {
+                    Some("warn") => LogLevel::Warn,
+                    Some("error") => LogLevel::Error,
+                    _ => LogLevel::Info,
+                };
+                self.options
+                    .log
+                    .write(&format!("app:{app}"), level, str_of(&params, "message")?);
+                Ok(Value::Null)
+            }
+            "store.get" => {
+                needs(manifest, Uses::Store)?;
+                let key = str_of(&params, "key")?;
+                Ok(read_store(&data)?.get(key).cloned().unwrap_or(Value::Null))
+            }
+            "store.set" => {
+                needs(manifest, Uses::Store)?;
+                let key = str_of(&params, "key")?;
+                let mut values = read_store(&data)?;
+                values.insert(
+                    key.to_string(),
+                    params.get("value").cloned().unwrap_or(Value::Null),
+                );
+                write_store(&data, &values)?;
+                Ok(Value::Null)
+            }
+            "store.delete" => {
+                needs(manifest, Uses::Store)?;
+                let key = str_of(&params, "key")?;
+                let mut values = read_store(&data)?;
+                values.shift_remove(key);
+                write_store(&data, &values)?;
+                Ok(Value::Null)
+            }
+            "assets.get" => {
+                let id = str_of(&params, "id")?;
+                let asset = deps.assets.get(id).ok().flatten();
+                let Some(asset) = asset.filter(|_| app_holds(deps, app, id)) else {
+                    return Err(format!("this app holds no asset {id}"));
+                };
+                let path = deps.assets.path(id);
+                let bytes = std::fs::read(&path).map_err(|e| node_words(&e, "open", &path))?;
+                let slice = match params.get("range") {
+                    Some(range) => {
+                        let offset = range.get("offset").and_then(Value::as_u64).unwrap_or(0);
+                        let length = range.get("length").and_then(Value::as_u64).unwrap_or(0);
+                        let start = (offset as usize).min(bytes.len());
+                        let end = start.saturating_add(length as usize).min(bytes.len());
+                        &bytes[start..end]
+                    }
+                    None => &bytes[..],
+                };
+                Ok(json!({ "bytes": STANDARD.encode(slice), "mediaType": asset.media_type }))
+            }
+            "assets.put" => {
+                let bytes = STANDARD
+                    .decode(str_of(&params, "bytes")?)
+                    .map_err(|_| "\"bytes\" is base64".to_string())?;
+                let media_type = str_of(&params, "mediaType")?;
+                let name = params.get("name").and_then(Value::as_str);
+                let asset = deps
+                    .assets
+                    .publish(&bytes, media_type, &app_owner(app), name)
+                    .map_err(|e| e.to_string())?;
+                Ok(Value::String(asset.id))
+            }
+            "assets.import" => {
+                needs(manifest, Uses::Roots)?;
+                let target = in_mount(running, &params, false)?;
+                let bytes = std::fs::read(&target).map_err(|e| node_words(&e, "open", &target))?;
+                let name = str_of(&params, "path")?
+                    .rsplit(['/', '\\'])
+                    .next()
+                    .map(str::to_string);
+                let asset = deps
+                    .assets
+                    .publish(
+                        &bytes,
+                        str_of(&params, "mediaType")?,
+                        &app_owner(app),
+                        name.as_deref(),
+                    )
+                    .map_err(|e| e.to_string())?;
+                Ok(Value::String(asset.id))
+            }
+            "assets.release" => {
+                deps.assets
+                    .release(str_of(&params, "id")?, &app_owner(app))
+                    .map_err(|e| e.to_string())?;
+                Ok(Value::Null)
+            }
+            "net.fetch" => {
+                outbound(call)?;
+                let fetch: FetchParams =
+                    serde_json::from_value(params).map_err(|e| e.to_string())?;
+                let answer = deps
+                    .relay
+                    .fetch(app, &running.network, &fetch, false)
+                    .await?;
+                serde_json::to_value(answer).map_err(|e| e.to_string())
+            }
+            "net.connect" => {
+                outbound(call)?;
+                let host = str_of(&params, "host")?;
+                let port = params
+                    .get("port")
+                    .and_then(Value::as_u64)
+                    .and_then(|p| u16::try_from(p).ok())
+                    .ok_or("\"port\" is a port number")?;
+                let tls = params.get("tls").and_then(Value::as_bool) == Some(true);
+                let isolate = running.isolate.clone();
+                let conn = deps
+                    .relay
+                    .connect(
+                        app,
+                        &running.isolate.instance(),
+                        &running.network,
+                        (host, port, tls),
+                        Arc::new(move |event| {
+                            if let Ok(Value::Object(mut event)) = serde_json::to_value(event) {
+                                let name = event.remove("name").unwrap_or_default();
+                                let data = event.remove("data").unwrap_or_default();
+                                isolate.event(name.as_str().unwrap_or_default(), data);
+                            }
+                        }),
+                    )
+                    .await?;
+                serde_json::to_value(conn).map_err(|e| e.to_string())
+            }
+            "net.startTls" => {
+                outbound(call)?;
+                let conn = deps
+                    .relay
+                    .start_tls(str_of(&params, "conn")?, &running.isolate.instance())
+                    .await?;
+                serde_json::to_value(conn).map_err(|e| e.to_string())
+            }
+            "net.write" => {
+                outbound(call)?;
+                let bytes = STANDARD
+                    .decode(str_of(&params, "bytes")?)
+                    .map_err(|_| "\"bytes\" is base64".to_string())?;
+                deps.relay
+                    .write(
+                        str_of(&params, "conn")?,
+                        &running.isolate.instance(),
+                        &bytes,
+                    )
+                    .await?;
+                Ok(Value::Null)
+            }
+            "net.ack" => {
+                let bytes = params.get("bytes").and_then(Value::as_u64).unwrap_or(0);
+                deps.relay.drained(
+                    str_of(&params, "conn")?,
+                    &running.isolate.instance(),
+                    bytes as usize,
+                );
+                Ok(Value::Null)
+            }
+            "net.close" => {
+                deps.relay
+                    .close(str_of(&params, "conn")?, &running.isolate.instance())
+                    .await;
+                Ok(Value::Null)
+            }
+            "secrets.get" => {
+                needs(manifest, Uses::Secrets)?;
+                let name = str_of(&params, "name")?;
+                deps.secrets
+                    .get(&format!("app:{app}/secret/{name}"))
+                    .map(|v| v.map_or(Value::Null, Value::String))
+                    .map_err(|e| e.to_string())
+            }
+            "secrets.set" => {
+                needs(manifest, Uses::Secrets)?;
+                let name = str_of(&params, "name")?;
+                deps.secrets
+                    .set(
+                        &format!("app:{app}/secret/{name}"),
+                        str_of(&params, "value")?,
+                    )
+                    .map_err(|e| e.to_string())?;
+                Ok(Value::Null)
+            }
+            "secrets.delete" => {
+                needs(manifest, Uses::Secrets)?;
+                let name = str_of(&params, "name")?;
+                deps.secrets
+                    .delete(&format!("app:{app}/secret/{name}"))
+                    .map_err(|e| e.to_string())?;
+                Ok(Value::Null)
+            }
+            "events.emit" => self.events_emit(running, &params),
+            "notify" => {
+                needs(manifest, Uses::Notifications)?;
+                let title = str_of(&params, "title")?.to_string();
+                let body = str_of(&params, "body")?.to_string();
+                let session = match params.get("session").and_then(Value::as_str) {
+                    Some(id) => Some(self.own_session(app, id)?),
+                    None => None,
+                };
+                self.options.log.write(
+                    &format!("app:{app}"),
+                    LogLevel::Info,
+                    &format!(
+                        "notify \"{title}\"{}",
+                        session
+                            .as_deref()
+                            .map_or(String::new(), |s| format!(
+                                " for session {}",
+                                js::slice(s, 0, 8)
+                            ))
+                    ),
+                );
+                (deps.emit)(PlatformEvent::Notify {
+                    app: app.to_string(),
+                    title,
+                    body,
+                    session,
+                });
+                Ok(Value::Null)
+            }
+            "tool.progress" => {
+                let output = str_of(&params, "output")?.to_string();
+                if let Some(call) = call {
+                    let _ = call.progress.send(output);
+                }
+                Ok(Value::Null)
+            }
+            "apps.list" => Ok(Value::Array(
+                deps.catalogue
+                    .records()
+                    .into_iter()
+                    .filter(|r| r.state == contract::app::AppState::Enabled)
+                    .map(|r| {
+                        json!({
+                            "id": r.id,
+                            "name": r.manifest.name,
+                            "description": r.manifest.description,
+                            "icon": r.manifest.icon.as_ref().map(per_scheme),
+                            "agent": r.manifest.agent.is_some(),
+                            "capabilities": r.manifest.capabilities.as_ref().and_then(|c| c.tools.clone()).unwrap_or_default(),
+                        })
+                    })
+                    .collect(),
+            )),
+            "ask" => self.ask(running, &params, call).await,
+            "roots.list" => {
+                needs(manifest, Uses::Roots)?;
+                serde_json::to_value(self.mounts_of(app)).map_err(|e| e.to_string())
+            }
+            "roots.request" => self.roots_request(running, &params, call).await,
+            "fs.read" => {
+                needs(manifest, Uses::Roots)?;
+                let target = in_mount(running, &params, false)?;
+                let bytes = std::fs::read(&target).map_err(|e| node_words(&e, "open", &target))?;
+                if bytes.contains(&0) {
+                    return Err(format!("{} is a binary file", str_of(&params, "path")?));
+                }
+                let head = &bytes[..bytes.len().min(READ_MAX_BYTES)];
+                let text = String::from_utf8_lossy(head);
+                let lines: Vec<&str> = text.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l)).collect();
+                let start = params
+                    .get("offset")
+                    .and_then(Value::as_f64)
+                    .map_or(0, |o| (o.floor() as i64 - 1).max(0) as usize)
+                    .min(lines.len());
+                let end = params
+                    .get("limit")
+                    .and_then(Value::as_f64)
+                    .map_or(lines.len(), |l| (start + l.floor().max(0.0) as usize).min(lines.len()));
+                Ok(json!({ "text": lines[start..end.max(start)].join("\n") }))
+            }
+            "fs.list" => {
+                needs(manifest, Uses::Roots)?;
+                let target = in_mount(running, &params, false)?;
+                let entries = std::fs::read_dir(&target)
+                    .map_err(|e| node_words(&e, "scandir", &target))?;
+                let (mut dirs, mut files) = (Vec::new(), Vec::new());
+                for entry in entries.flatten() {
+                    let name = entry.file_name().to_string_lossy().into_owned();
+                    if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                        dirs.push(name);
+                    } else {
+                        files.push(name);
+                    }
+                }
+                js::sort(&mut dirs);
+                js::sort(&mut files);
+                Ok(json!({ "dirs": dirs, "files": files }))
+            }
+            "fs.write" => {
+                needs(manifest, Uses::Roots)?;
+                mutating(call)?;
+                let target = in_mount(running, &params, true)?;
+                atomic_write(&target, str_of(&params, "text")?.as_bytes())
+                    .map_err(|e| node_words(&e, "open", &target))?;
+                Ok(Value::Null)
+            }
+            "fs.edit" => {
+                needs(manifest, Uses::Roots)?;
+                mutating(call)?;
+                let target = in_mount(running, &params, true)?;
+                let raw = std::fs::read_to_string(&target)
+                    .map_err(|e| node_words(&e, "open", &target))?;
+                let (bom, text) = strip_bom(&raw);
+                let ending = detect_line_ending(text);
+                let edited = apply_edits(
+                    &normalize_to_lf(text),
+                    &[Edit {
+                        old_text: str_of(&params, "old")?.to_string(),
+                        new_text: str_of(&params, "new")?.to_string(),
+                    }],
+                    &target.to_string_lossy(),
+                )?;
+                let written = format!("{bom}{}", restore_line_endings(&edited, ending));
+                atomic_write(&target, written.as_bytes())
+                    .map_err(|e| node_words(&e, "open", &target))?;
+                Ok(Value::Null)
+            }
+            "fs.export" => {
+                needs(manifest, Uses::Roots)?;
+                mutating(call)?;
+                let target = in_mount(running, &params, true)?;
+                let id = str_of(&params, "asset")?;
+                if !app_holds(deps, app, id) {
+                    return Err(format!("this app holds no asset {id}"));
+                }
+                let path = deps.assets.path(id);
+                let bytes = std::fs::read(&path).map_err(|e| node_words(&e, "open", &path))?;
+                atomic_write(&target, &bytes).map_err(|e| node_words(&e, "open", &target))?;
+                Ok(Value::Null)
+            }
+            "sessions.list" => {
+                needs(manifest, Uses::Sessions)?;
+                let all = deps
+                    .store
+                    .list_all(None, SpawnedBy::Any)
+                    .map_err(|e| e.to_string())?;
+                Ok(Value::Array(
+                    all.into_iter()
+                        .filter(|s| s.app == app || started_here(s.started_by.as_ref(), app))
+                        .map(|s| {
+                            json!({
+                                "id": s.id,
+                                "app": s.app,
+                                "title": s.title,
+                                "createdAt": s.created_at,
+                                "updatedAt": s.updated_at,
+                            })
+                        })
+                        .collect(),
+                ))
+            }
+            "sessions.open" => {
+                needs(manifest, Uses::Sessions)?;
+                let id = self.own_session(app, str_of(&params, "id")?)?;
+                let summary = deps.store.summary(&id).map_err(|e| e.to_string())?;
+                let entries = deps
+                    .store
+                    .entries(&id)
+                    .map_err(|e| e.to_string())?
+                    .unwrap_or_default();
+                Ok(json!({
+                    "id": id,
+                    "title": summary.map(|s| s.title).unwrap_or_default(),
+                    "entries": entries,
+                }))
+            }
+            "sessions.create" => self.sessions_create(running, &params, call),
+            "sessions.send" => {
+                needs(manifest, Uses::Sessions)?;
+                mutating(call)?;
+                let id = self.own_session(app, str_of(&params, "id")?)?;
+                let text = str_of(&params, "text")?;
+                if js::trim(text).is_empty() {
+                    return Err("the message is empty".into());
+                }
+                self.harness()?.post(
+                    &id,
+                    StartMessage {
+                        parts: vec![UserPart::Text {
+                            text: text.to_string(),
+                        }],
+                        by: PrincipalRef::App { id: app.into() },
+                        origin: Origin::App,
+                    },
+                )?;
+                Ok(Value::Null)
+            }
+            "sessions.wait" => {
+                needs(manifest, Uses::Sessions)?;
+                let id = self.own_session(app, str_of(&params, "id")?)?;
+                let end = self.harness()?.wait(&id).await?;
+                let mut answer = json!({
+                    "turn": end.turn,
+                    "stopReason": end.stop_reason,
+                    "text": end.text,
+                });
+                if let Some(result) = end.result {
+                    answer["result"] = Value::Object(result);
+                }
+                Ok(answer)
+            }
+            _ => Err(denied(&format!("no method {method}"))),
+        }
+    }
+
+    fn harness(&self) -> Result<Arc<Harness>, String> {
+        self.options
+            .deps
+            .harness
+            .get()
+            .cloned()
+            .ok_or_else(|| "the harness has not started".to_string())
+    }
+
+    /// A session of this app, or one it started elsewhere.
+    fn own_session(&self, app: &str, id: &str) -> Result<String, String> {
+        let summary = self
+            .options
+            .deps
+            .store
+            .summary(id)
+            .map_err(|e| e.to_string())?;
+        match summary {
+            Some(s) if s.app == app || started_here(s.started_by.as_ref(), app) => Ok(s.id),
+            _ => Err(denied("not a session of this app")),
+        }
+    }
+
+    /// The app a request names, or this app when it names none; another
+    /// app only under this one's `sessions.create` grant: every app, or the
+    /// ones the person named. An app that holds no conversations is
+    /// refused with the choices.
+    fn creatable_in(&self, manifest: &Manifest, app: &str, named: Option<&Value>) -> Answer {
+        let target = named
+            .and_then(Value::as_str)
+            .filter(|n| !n.is_empty())
+            .unwrap_or(app);
+        if target == app {
+            return Ok(Value::String(target.to_string()));
+        }
+        needs(manifest, Uses::SessionsCreate)?;
+        let deps = &self.options.deps;
+        let rights: Vec<String> = deps
+            .grants
+            .for_principal(&PrincipalRef::App { id: app.into() }, None)
+            .into_iter()
+            .filter(|g| g.right == Right::SessionsCreate)
+            .map(|g| g.subject)
+            .collect();
+        let allowed =
+            |id: &str| id == app || rights.iter().any(|r| r == "*" || *r == format!("app:{id}"));
+        let enabled = contract::app::AppState::Enabled;
+        let record = deps.catalogue.record(target);
+        let holds = record
+            .as_ref()
+            .is_some_and(|r| r.state == enabled && r.manifest.agent.is_some());
+        if !holds {
+            let choices: Vec<String> = deps
+                .catalogue
+                .records()
+                .into_iter()
+                .filter(|r| r.state == enabled && r.manifest.agent.is_some() && allowed(&r.id))
+                .map(|r| format!("{} ({})", r.id, r.manifest.name))
+                .collect();
+            let what = match &record {
+                Some(r) if r.state == enabled => {
+                    format!("{} holds no conversations", r.manifest.name)
+                }
+                _ => format!("no enabled app \"{target}\""),
+            };
+            let leave = if manifest.agent.is_some() {
+                format!(" Leave app out to start in {}.", manifest.name)
+            } else {
+                String::new()
+            };
+            let choices = if choices.is_empty() {
+                "none".to_string()
+            } else {
+                choices.join(", ")
+            };
+            return Err(format!(
+                "{what}; the apps that hold conversations are: {choices}.{leave}"
+            ));
+        }
+        if !allowed(target) {
+            let name = record.map(|r| r.manifest.name).unwrap_or_default();
+            return Err(denied(&format!(
+                "{} may not start conversations in {name}; the person narrowed it in Settings",
+                manifest.name
+            )));
+        }
+        Ok(Value::String(target.to_string()))
+    }
+
+    fn sessions_create(
+        &self,
+        running: &Running,
+        params: &Value,
+        call: Option<&RunningCall>,
+    ) -> Answer {
+        let manifest = &running.manifest;
+        let app = running.app.as_str();
+        needs(manifest, Uses::Sessions)?;
+        mutating(call)?;
+        let target = self.creatable_in(manifest, app, params.get("app"))?;
+        let target = target.as_str().unwrap_or(app);
+        let agent_name = params
+            .get("agent")
+            .and_then(Value::as_str)
+            .filter(|a| !a.is_empty())
+            .unwrap_or("agent");
+        let deps = &self.options.deps;
+        let agent = deps.catalogue.agent_of(target, agent_name)?;
+        if params
+            .get("project")
+            .and_then(Value::as_str)
+            .is_some_and(|p| !p.is_empty())
+        {
+            return Err("projects are not served by this platform".into());
+        }
+        let principal = PrincipalRef::App { id: app.into() };
+        let as_app = || AppendOptions {
+            by: principal.clone(),
+            origin: Origin::App,
+            fsync: false,
+        };
+        let id = deps
+            .store
+            .create(CreateOptions {
+                app: target.to_string(),
+                app_version: agent.version,
+                agent: agent_name.to_string(),
+                project: None,
+                started_by: Some(principal.clone()),
+                forked_from: None,
+                spawned_by: None,
+                authority_session: None,
+                by: principal.clone(),
+                origin: Origin::App,
+            })
+            .map_err(|e| e.to_string())?;
+        if let Some(title) = params
+            .get("title")
+            .and_then(Value::as_str)
+            .filter(|t| !js::trim(t).is_empty())
+        {
+            let entry = deps
+                .store
+                .append(
+                    &id,
+                    EntryBody::SessionTitle {
+                        title: js::slice(js::trim(title), 0, 200),
+                    },
+                    as_app(),
+                )
+                .map_err(|e| e.to_string())?;
+            (deps.emit)(PlatformEvent::Entry {
+                entry: Box::new(entry),
+            });
+        }
+        if let Some(model) = params
+            .get("model")
+            .and_then(Value::as_str)
+            .filter(|m| !m.is_empty())
+        {
+            let entry = deps
+                .store
+                .append(
+                    &id,
+                    EntryBody::SessionSettings {
+                        model: Some(Some(model.to_string())),
+                    },
+                    as_app(),
+                )
+                .map_err(|e| e.to_string())?;
+            (deps.emit)(PlatformEvent::Entry {
+                entry: Box::new(entry),
+            });
+        }
+        (deps.emit)(PlatformEvent::SessionChanged {
+            session: id.clone(),
+        });
+        if let Some(message) = params
+            .get("message")
+            .and_then(Value::as_str)
+            .filter(|m| !js::trim(m).is_empty())
+        {
+            self.harness()?.post(
+                &id,
+                StartMessage {
+                    parts: vec![UserPart::Text {
+                        text: message.to_string(),
+                    }],
+                    by: principal,
+                    origin: Origin::App,
+                },
+            )?;
+        }
+        Ok(json!({ "id": id }))
+    }
+
+    fn events_emit(&self, running: &Running, params: &Value) -> Answer {
+        let manifest = &running.manifest;
+        let app = running.app.as_str();
+        needs(manifest, Uses::Events)?;
+        let deps = &self.options.deps;
+        let name = str_of(params, "name")?.to_string();
+        let data = params.get("data").cloned().unwrap_or(Value::Null);
+        let session = params.get("session");
+        if params.get("durable").and_then(Value::as_bool) == Some(true) {
+            let Some(session) = session.and_then(Value::as_str) else {
+                return Err("a durable event names a session".into());
+            };
+            let session = self.own_session(app, session)?;
+            let parent = deps.store.leaf(&session).map_err(|e| e.to_string())?;
+            let entry = deps
+                .store
+                .append(
+                    &session,
+                    EntryBody::AppEntry {
+                        parent,
+                        app: app.to_string(),
+                        kind: name,
+                        data,
+                        context: params
+                            .get("context")
+                            .and_then(Value::as_str)
+                            .map(str::to_string),
+                    },
+                    AppendOptions {
+                        by: PrincipalRef::App { id: app.into() },
+                        origin: Origin::App,
+                        fsync: false,
+                    },
+                )
+                .map_err(|e| e.to_string())?;
+            (deps.emit)(PlatformEvent::Entry {
+                entry: Box::new(entry),
+            });
+            return Ok(Value::Null);
+        }
+        let session = match session.and_then(Value::as_str) {
+            Some(id) => Some(self.own_session(app, id)?),
+            None => None,
+        };
+        (deps.emit)(PlatformEvent::AppEvent {
+            app: app.to_string(),
+            name,
+            session,
+            data,
+        });
+        Ok(Value::Null)
+    }
+
+    /// An app's own question, raised from inside a tool call of a turn:
+    /// the card docks on its conversation and the call's time stands still
+    /// meanwhile.
+    async fn ask(&self, running: &Running, params: &Value, call: Option<&RunningCall>) -> Answer {
+        let manifest = &running.manifest;
+        let app = running.app.as_str();
+        let kind = str_of(params, "kind")?;
+        let declared = manifest
+            .contributes
+            .as_ref()
+            .and_then(|c| c.asks.as_ref())
+            .and_then(|asks| asks.iter().find(|a| a.kind == kind))
+            .ok_or_else(|| denied(&format!("the manifest declares no ask \"{kind}\"")))?;
+        let (Some(call), Some(session), Some(turn)) = (
+            call,
+            call.and_then(|c| c.context.session.clone()),
+            call.and_then(|c| c.context.turn.clone()),
+        ) else {
+            return Err("an app question is raised from inside a tool call".into());
+        };
+        let summary = self
+            .options
+            .deps
+            .store
+            .summary(&session)
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| format!("no such session {session}"))?;
+        let principal = PrincipalRef::App { id: app.into() };
+        let asked = self.options.deps.asks.ask(OpenAsk {
+            session: summary.id,
+            authority_session: summary.authority_session,
+            turn,
+            call_id: call.call_id.clone(),
+            kind: AskKind::App(AppAskKind(format!("app:{app}/{kind}"))),
+            principal: principal.clone(),
+            chain: vec![principal],
+            facts: AskFacts {
+                title: Some(declared.title.clone()),
+                text: Some(js::slice(str_of(params, "text")?, 0, 1500)),
+                ..AskFacts::default()
+            },
+            options: vec![AskOption {
+                id: "done".into(),
+                label: "Done".into(),
+                pick: None,
+                grant: None,
+            }],
+            origin: call.context.origin,
+            signal: call.signal.clone(),
+        });
+        let resolution = call.deadline.hold(asked).await;
+        let mut answer = json!({ "allow": resolution.allow });
+        if let Some(option) = resolution.option {
+            answer["option"] = Value::String(option);
+        }
+        Ok(answer)
+    }
+
+    /// The card offers the pick; what the person picks becomes a grant,
+    /// and the grant a mount when the backend restarts after the call. A
+    /// request from a tool body declared mutating asks to write what is
+    /// picked; any other asks to read it.
+    async fn roots_request(
+        &self,
+        running: &Running,
+        params: &Value,
+        call: Option<&RunningCall>,
+    ) -> Answer {
+        let manifest = &running.manifest;
+        let app = running.app.as_str();
+        needs(manifest, Uses::Roots)?;
+        let shape = match params.get("shape").and_then(Value::as_str) {
+            Some("folder") => PathShape::Folder,
+            Some("file") => PathShape::File,
+            _ => return Err("\"shape\" is \"folder\" or \"file\"".into()),
+        };
+        let purpose = str_of(params, "purpose")?.to_string();
+        let (Some(call), Some(session), Some(turn)) = (
+            call,
+            call.and_then(|c| c.context.session.clone()),
+            call.and_then(|c| c.context.turn.clone()),
+        ) else {
+            return Err("roots.request runs inside a tool call of a conversation".into());
+        };
+        let deps = &self.options.deps;
+        let principal = PrincipalRef::App { id: app.into() };
+        let asked = deps.asks.ask(OpenAsk {
+            authority_session: call
+                .context
+                .authority_session
+                .clone()
+                .unwrap_or_else(|| session.clone()),
+            session,
+            turn,
+            call_id: call.call_id.clone(),
+            kind: AskKind::Core(CoreAskKind::Root),
+            principal: principal.clone(),
+            chain: vec![principal.clone()],
+            facts: AskFacts {
+                purpose: Some(purpose),
+                shape: Some(shape),
+                ..AskFacts::default()
+            },
+            options: vec![AskOption {
+                id: "pick".into(),
+                label: match shape {
+                    PathShape::File => "Choose a file".into(),
+                    PathShape::Folder => "Choose a folder".into(),
+                },
+                pick: Some(shape),
+                grant: None,
+            }],
+            origin: Origin::App,
+            signal: call.signal.clone(),
+        });
+        let resolution = call.deadline.hold(asked).await;
+        let Some(path) = resolution.path.filter(|_| resolution.allow) else {
+            return Ok(Value::Null);
+        };
+        let (right, may) = if call.flags.mutating {
+            (Right::FsWrite, "read and write")
+        } else {
+            (Right::FsRead, "read")
+        };
+        deps.asks
+            .mint(
+                Grant {
+                    principal: principal.clone(),
+                    right,
+                    subject: path.clone(),
+                    label: format!("{} may {may} {path}", manifest.name),
+                    created_at: now_iso(),
+                    pin: None,
+                    session: None,
+                },
+                resolution.answered_by.unwrap_or(principal),
+            )
+            .map_err(|e| e.to_string())?;
+        let mount = self
+            .mounts_of(app)
+            .into_iter()
+            .find(|m| same_path(Path::new(&m.path), Path::new(&path)));
+        serde_json::to_value(mount).map_err(|e| e.to_string())
+    }
+}
+
+/// An icon as one picture per colour scheme.
+fn per_scheme(icon: &Schemed) -> Value {
+    match icon {
+        Schemed::One(picture) => json!({ "light": picture.0, "dark": picture.0 }),
+        Schemed::PerScheme(pair) => json!({ "light": pair.light.0, "dark": pair.dark.0 }),
+    }
+}
+
+/// Whether an app started a session that lives in another app.
+fn started_here(started_by: Option<&PrincipalRef>, app: &str) -> bool {
+    matches!(started_by, Some(PrincipalRef::App { id }) if id == app)
+}

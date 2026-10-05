@@ -1,0 +1,85 @@
+// The first part of every isolate's prelude, run inside a function that
+// receives `core` (deno_core's `Deno.core`) and returns the isolate's
+// entry points. It takes `Deno` off the global scope, so the code the
+// isolate runs reaches the daemon only through what the prelude builds,
+// and opens the isolate's channel: one JSON message per `post`, the
+// daemon's messages through `receive`.
+delete globalThis.Deno;
+const { op_hs_post, op_hs_print } = core.ops;
+
+const post = (message) => op_hs_post(JSON.stringify(message));
+const print = (text, error) => op_hs_print(String(text), error === true);
+const words = (e) => (e instanceof Error ? e.message : String(e));
+
+/** The call a request is made for, carried across every await of it. */
+const current = new core.AsyncVariable();
+const enter = (call, fn) => {
+  const previous = current.enter(call);
+  try {
+    return fn();
+  } finally {
+    core.setAsyncContext(previous);
+  }
+};
+
+let nextId = 1;
+const pending = new Map();
+/** The daemon's requests, by method. */
+const handlers = new Map();
+const eventHooks = new Map();
+
+/** One request to the daemon, named by the call it is made in. */
+function rpc(method, params) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    pending.set(id, { resolve, reject });
+    const call = current.get();
+    post({ hs: 'req', id, method, params: params ?? {}, ...(call && { call }) });
+  });
+}
+
+/** Tells the daemon something that wants no answer. */
+const tell = (name, data) => post({ hs: 'event', name, data });
+
+function onEvent(name, fn) {
+  const set = eventHooks.get(name) ?? new Set();
+  set.add(fn);
+  eventHooks.set(name, set);
+  return () => set.delete(fn);
+}
+
+function answer(id, settle) {
+  Promise.resolve()
+    .then(settle)
+    .then(
+      (value) => post({ hs: 'res', id, ok: true, value: value ?? null }),
+      (e) => post({ hs: 'res', id, ok: false, error: words(e) }),
+    )
+    .catch((e) => post({ hs: 'res', id, ok: false, error: words(e) }));
+}
+
+/** One message of the daemon. */
+function receive(text) {
+  const message = JSON.parse(text);
+  if (message.hs === 'res') {
+    const waiter = pending.get(message.id);
+    if (!waiter) return;
+    pending.delete(message.id);
+    if (message.ok) waiter.resolve(message.value);
+    else waiter.reject(new Error(message.error || 'the core refused the call'));
+  } else if (message.hs === 'event') {
+    for (const fn of eventHooks.get(message.name) ?? []) {
+      try {
+        fn(message.data);
+      } catch {
+        // A hook that throws stops no other hook; the event stands.
+      }
+    }
+  } else if (message.hs === 'req') {
+    const handler = handlers.get(message.method);
+    answer(message.id, () => {
+      if (!handler) throw new Error(`capability.denied: no method ${message.method}`);
+      return handler(message.params);
+    });
+  }
+}
