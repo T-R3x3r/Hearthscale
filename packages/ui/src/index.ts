@@ -132,6 +132,7 @@ export {
   CompactGlyph,
   GlobeGlyph,
   SplitGlyph,
+  SwapGlyph,
   MaximizeGlyph,
   RestoreGlyph,
   LevelManualGlyph,
