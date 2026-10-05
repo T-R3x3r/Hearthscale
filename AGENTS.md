@@ -234,7 +234,7 @@ apps/
   hearthp/     The TypeScript `hearthp` daemon and the `hearthscale` CLI,
                one bundle with one entry: `serve` runs the daemon, and every
                other command is a client of it except `sandbox`, `fsck`,
-               `logs`, `pack` and `publish`, which run alone.
+               `logs`, `pack`, `publish` and `import`, which run alone.
   inference/   The Rust inference Server — its own Cargo workspace.
     hearthd/     The daemon: engines, models, plans, iroh, the contract.
     shell/       The Tauri shell (tray, dashboard); shell/ui is the pnpm member.
