@@ -72,8 +72,6 @@ there is one, comes before the rest.
 - **An app's menu on its rail plate.** App settings, Revoke permissions
   and the Bypass all permissions mark of the client's app row, for an app
   that draws its own sidebar and so has no app row.
-- **A folder opened from a view.** `openai/files/open` refuses a folder,
-  so a view cannot show a project's folder in the system's file manager.
 - **One package type, in the client.** `app.json` at `api` 6 without
   `contributes`; `isPlugin` then goes, and the rail shows an installed app
   that has a rail surface.

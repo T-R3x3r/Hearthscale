@@ -597,7 +597,9 @@ export interface ViewExtensionMethods {
   'hearthscale/terminals/close': { uses: 'terminals'; params: { id: string }; result: Empty };
   /** Opens a file by its absolute path on the platform's machine in the
    *  surface that opens its extension, else in the system's own app when
-   *  the system shows its kind without running it; needs a click. */
+   *  the system shows its kind without running it; and shows a folder of
+   *  the app's own, one the person gave it, its data folder or a folder of
+   *  one of its projects, in the system's file manager. Needs a click. */
   'openai/files/open': { uses: 'files.open'; params: { path: string }; result: Empty };
   /** Opens a surface of this app, or of `app`, that its manifest places
    *  in the rail or a tab, beside the view's tile; `session` is a

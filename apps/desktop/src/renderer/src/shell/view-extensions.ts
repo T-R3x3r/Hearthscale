@@ -3,9 +3,10 @@
  * `openai/files/open` for the views it frames. Each view calls on a client
  * of its own, which the platform answers as the view's app on the routes
  * its app's `uses` opens; the window itself does what only it can (the
- * system's picker, a surface, a conversation or a file it opens) and tells
- * the view what moved: its app's conversations, projects, events and jobs,
- * and its own completions and terminals.
+ * system's picker, a surface, a conversation, a file, or a folder of the
+ * view's app it shows) and tells the view what moved: its app's
+ * conversations, projects, events and jobs, and its own completions and
+ * terminals.
  */
 import { connect, viewTransport, type SessionPatch } from '@hearthscale/client';
 import {
@@ -103,6 +104,18 @@ function base64Of(bytes: Uint8Array): Promise<string> {
     reader.onerror = () => reject(reader.error ?? new Error('the bytes did not read'));
     reader.readAsDataURL(new Blob([bytes as Uint8Array<ArrayBuffer>]));
   });
+}
+
+/** Whether a folder lies inside one of an app's own: one the person gave
+ *  it, its data folder, or a folder of one of its projects. */
+async function ownFolder(app: string, path: string): Promise<boolean> {
+  const [{ mounts }, projects] = await Promise.all([
+    client.apps.environment(app),
+    client.projects.list(app),
+  ]);
+  return [...mounts.map((m) => m.path), ...projects.map((p) => p.folder)].some((root) =>
+    holds(root, path),
+  );
 }
 
 /** The fields of a call that are present, among `keys`. */
@@ -412,6 +425,16 @@ export function viewExtensions(
         }
         case 'openai/files/open': {
           const path = text(params, 'path');
+          if ((await window.hearthscale.files.stat(path))?.dir) {
+            if (!(await ownFolder(view.app, path))) {
+              throw new Error(
+                'This folder is outside the folders the person gave this app and its own.',
+              );
+            }
+            const failed = await window.hearthscale.openPath(path);
+            if (failed) throw new Error(failed);
+            return {};
+          }
           const opener = await client.opens.open({ path });
           if (opener.app !== null) {
             const refused = host.openSurface(opener.app, opener.surface, view.session ?? null, {
