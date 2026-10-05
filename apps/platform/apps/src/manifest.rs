@@ -366,11 +366,6 @@ fn surface_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
         if placements.contains(&"inline") && !view {
             problems.push(format!("{place} is placed inline, which only a view is"));
         }
-        if matches!(surface, SurfaceDeclaration::Chat(_)) && m.agent.is_none() {
-            problems.push(format!(
-                "{place} is a chat, which needs the app's \"agent\""
-            ));
-        }
         let actions = surface.quick_actions();
         if !actions.is_empty() && !placements.contains(&"rail") {
             problems.push(format!(
@@ -444,7 +439,6 @@ fn surface_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
                     }
                 }
             }
-            SurfaceDeclaration::Chat(_) => {}
         }
     }
     if rail.len() > 1 {
