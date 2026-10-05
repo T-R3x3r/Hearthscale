@@ -335,18 +335,61 @@
   display: flex;
 }
 
+/* The rail, and beside it the navigation of the mode on screen. */
 .hs-side {
   flex: none;
   display: flex;
-  flex-direction: column;
   overflow: hidden;
+}
+
+/* A mode's navigation starts under the top lane row, which drags the
+   window. */
+.hs-side-nav {
+  display: flex;
+  flex-direction: column;
+  padding-top: var(--h-lane);
+  -webkit-app-region: drag;
+}
+
+.hs-side-nav > * {
+  -webkit-app-region: no-drag;
 }
 
 .hs-window-wrap {
   position: relative;
   flex: 1;
   min-width: 0;
-  padding: 0 6px 6px 4px;
+  display: flex;
+}
+
+/* A mode's window lies under the top lane row and the edge's width from
+   the window's right and bottom edges. */
+.hs-window-wrap[data-mode='true'] {
+  padding: var(--h-lane) var(--edge) var(--edge) 0;
+}
+
+.hs-window-wrap > .hs-window {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The top lane row over a mode's window drags the window. */
+.hs-mode-lane {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--h-lane);
+  -webkit-app-region: drag;
+}
+
+/* The workspace's box, which the requests and notices of the window lie
+   over. */
+.hs-window-tiles {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
 }
 
 .hs-window {
@@ -437,18 +480,6 @@
   border-radius: var(--r-ctl);
   color: var(--dim);
   cursor: pointer;
-}
-
-.hs-app-picker {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  margin: 0 -6px;
-  padding: 0 6px;
-  border-radius: var(--r-ctl);
-  user-select: none;
 }
 
 .hs-toolbar-mark {
@@ -649,18 +680,21 @@
   color: var(--dim);
 }
 
-.hs-crow {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-  display: flex;
-}
-
 .hs-main-view {
   position: relative;
   flex: 1;
   min-width: 0;
+}
+
+/* An app's tab: its conversations on the tile's own surface, a hairline,
+   and the app's chat, page or enable card. */
+.hs-app-surface {
+  display: flex;
+}
+
+.hs-app-surface > .hs-sidebar-column {
+  flex: none;
+  border-right: var(--bw) solid var(--line);
 }
 
 /* Where an app's realm draws: its page fills the slot, and the views the
@@ -4321,18 +4355,6 @@ span.hs-chip[data-tone]:hover {
   flex: none;
 }
 
-/* With no app installed, the list points to the Marketplace. */
-.hs-sidebar-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--gap-stack);
-  padding: 8px 12px;
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-  color: var(--mut);
-}
-
 .hs-sidebar-rail-scroll {
   flex: 1;
   min-height: 0;
@@ -4514,9 +4536,8 @@ span.hs-chip[data-tone]:hover {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  padding-top: var(--sidebar-hold-top);
   padding-right: 4px;
-  padding-bottom: calc(76px + var(--sidebar-hold-bottom));
+  padding-bottom: 76px;
   -webkit-mask-image: linear-gradient(
     180deg,
     #000 calc(100% - 76px),
@@ -4558,14 +4579,6 @@ span.hs-chip[data-tone]:hover {
   display: flex;
   flex-direction: column;
   padding: 2px 0 5px 6px;
-}
-
-.hs-sidebar-footer {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding-right: 4px;
 }
 
 .hs-sidebar-action {
@@ -4618,28 +4631,6 @@ span.hs-chip[data-tone]:hover {
   text-overflow: ellipsis;
 }
 
-/* The shadow under an app row lifted in the sidebar. It stands outside the
- * scroll box, which clips and masks what it paints, and covers the row's
- * screen rectangle so the shadow falls only around it. */
-.hs-sidebar-lift {
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: 1;
-  pointer-events: none;
-  border-radius: var(--r-ctl);
-  box-shadow: var(--shadow-drag);
-}
-
-.hs-utility-button {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  cursor: pointer;
-}
-
 /* The profile mark drops by half a unit to share the settings mark's top
    and bottom. */
 .hs-profile-glyph {
@@ -4682,23 +4673,6 @@ span.hs-chip[data-tone]:hover {
   font-family: var(--font-brand);
 }
 
-/* A glyph in the brand's gold: its shape masks the accent's fill. */
-.hs-gold-glyph {
-  display: inline-block;
-  flex: none;
-  background: var(--accent-grad);
-  -webkit-mask-size: contain;
-  mask-size: contain;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  -webkit-mask-position: center;
-  mask-position: center;
-}
-
-.hs-gold-glyph[data-variant='conic'] {
-  background: var(--accent-conic);
-}
-
 .hs-titlebar {
   position: relative;
   display: flex;
@@ -4708,32 +4682,10 @@ span.hs-chip[data-tone]:hover {
   box-sizing: border-box;
 }
 
-/* The system's caption buttons occupy the right of the bar; the
-   environment reports the strip left over for the page. */
-.hs-titlebar[data-overlay='true'] {
-  padding-right: calc(100% - env(titlebar-area-width, 100%));
-}
-
-.hs-titlebar-center {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-}
-
 .hs-titlebar-brand {
   display: flex;
   align-items: center;
   padding-left: 1px;
-}
-
-.hs-titlebar-divider {
-  width: 1px;
-  height: 34px;
-  background: var(--tipline);
-  opacity: 0.22;
-  margin: 0 8px 0 6px;
-  align-self: center;
 }
 
 /* A caption button a window with no system caption draws itself. The
@@ -5099,6 +5051,13 @@ span.hs-chip[data-tone]:hover {
   flex: 1;
   min-height: 0;
   flex-direction: column;
+}
+
+/* The launcher's address field, as wide as its rows. */
+.hs-launcher-address {
+  width: 100%;
+  max-width: 400px;
+  margin-bottom: var(--gap-stack);
 }
 
 .hs-panel-start-heading {

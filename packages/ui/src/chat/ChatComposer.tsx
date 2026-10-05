@@ -86,6 +86,7 @@ interface ChatComposerProps {
   /** Requests and proposals the host docks on the composer. */
   dock?: ReactNode;
   leading?: ReactNode;
+  models?: ReactNode;
   /** A level change the footer's control asked for and the platform
    *  refused, in words. */
   levelRefused?: string;
@@ -461,6 +462,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
         onFiles={take}
         {...(source.fileIcon && { fileIcon: source.fileIcon })}
         leading={p.leading}
+        models={p.models}
         dock={
           (p.dock || running > 0 || (open && (rows.length > 0 || status))) && (
             <>

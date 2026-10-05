@@ -38,11 +38,13 @@ const EXTENSION: &str = r"^\.[a-z0-9]+$";
 /// `icon.svg`, `icon.png` or a path under `assets/`, never holding `..`.
 const SERVED_PICTURE: &str = r"^(icon\.svg|icon\.png|assets/([^.]|\.[^.])*\.?)$";
 /// A relative path inside the package: no leading `/`, no drive letter, no
-/// `..` segment.
-const PACKAGE_PATH: &str = r"^(?!/)(?![a-zA-Z]:)(?!([\s\S]*/)?\.\.(/|$))[\s\S]+$";
+/// `..` segment. An empty path matches: `minLength` refuses it in words of
+/// its own.
+const PACKAGE_PATH: &str = r"^(?!/)(?![a-zA-Z]:)(?!([\s\S]*/)?\.\.(/|$))[\s\S]*$";
 /// A view's document: a `ui://` resource of one of the app's MCP servers,
-/// or a relative path inside the package.
-const VIEW_ENTRY: &str = r"^(ui://\S+|(?!/)(?![a-zA-Z]:)(?!([\s\S]*/)?\.\.(/|$))[\s\S]+)$";
+/// or a relative path inside the package. An empty entry matches:
+/// `minLength` refuses it in words of its own.
+const VIEW_ENTRY: &str = r"^(ui://\S+|(?!/)(?![a-zA-Z]:)(?!([\s\S]*/)?\.\.(/|$))[\s\S]*)$";
 
 const API_WORDS: &str =
     "must be 4; an app built for an earlier api is refused and has to be rebuilt";
@@ -111,7 +113,8 @@ pub struct Manifest {
     pub settings: Option<SettingsDeclaration>,
     /// The tool that answers the composer's `@` list with the app's items:
     /// it takes `MentionSearch` and answers `MentionResult` as its
-    /// structured result.
+    /// structured result. A consent fact: the person's `@` runs it at
+    /// every level.
     pub mentions: Option<Mentions>,
     #[schemars(length(min = 1))]
     pub mcp: Option<Vec<McpServerDeclaration>>,
@@ -148,8 +151,12 @@ pub struct SchemePair {
 /// A relative path inside the package, forward slashes, never leaving it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PackagePath(
-    #[schemars(regex(pattern = PACKAGE_PATH), extend("errorMessage" = PACKAGE_PATH_WORDS))]
-    pub  String,
+    #[schemars(
+        length(min = 1),
+        regex(pattern = PACKAGE_PATH),
+        extend("errorMessage" = { "pattern": PACKAGE_PATH_WORDS })
+    )]
+    pub String,
 );
 
 /// An entry of `environment.network`.
@@ -457,7 +464,11 @@ pub struct ViewSurface {
     pub quick_actions: Option<Vec<QuickAction>>,
     /// The view's document: a file in the package, or a `ui://` resource
     /// of one of the app's MCP servers.
-    #[schemars(regex(pattern = VIEW_ENTRY), extend("errorMessage" = VIEW_ENTRY_WORDS))]
+    #[schemars(
+        length(min = 1),
+        regex(pattern = VIEW_ENTRY),
+        extend("errorMessage" = { "pattern": VIEW_ENTRY_WORDS })
+    )]
     pub entry: String,
     /// The tool the host calls when the surface opens, with `{}`, or with
     /// the `FileInput` of the file it opens; its result is the view's first
@@ -747,7 +758,8 @@ pub struct ModelNeed {
     pub required: bool,
 }
 
-/// The schema of `models`: an object that names each kind at most once.
+/// The schema of `models`: an object that names each kind at most once, a
+/// record whose keys `propertyNames` lists.
 fn models_schema(generator: &mut SchemaGenerator) -> Schema {
     let need = generator.subschema_for::<ModelNeed>();
     let kinds = [
@@ -762,9 +774,11 @@ fn models_schema(generator: &mut SchemaGenerator) -> Schema {
         .iter()
         .map(|kind| (kind.as_str().to_string(), need.clone().to_value()))
         .collect();
+    let names: Vec<&str> = kinds.iter().map(|kind| kind.as_str()).collect();
     json_schema!({
         "type": "object",
         "properties": properties,
+        "propertyNames": { "enum": names },
         "additionalProperties": false,
     })
 }

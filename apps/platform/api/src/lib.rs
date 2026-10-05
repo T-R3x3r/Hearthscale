@@ -47,7 +47,7 @@ pub struct Platform {
     pub log: Arc<dyn Log>,
     pub authority: Arc<AuthorityLog>,
     pub attachments: Arc<Attachments>,
-    pub grants: GrantStore,
+    pub grants: Arc<GrantStore>,
     pub store: Arc<SessionStore>,
     pub events: Arc<EventBus>,
     /// What the fence proved at boot.
