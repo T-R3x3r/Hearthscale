@@ -35,6 +35,8 @@ import type {
   CompletionDelta,
   CompletionRequest,
   Entry,
+  FsListing,
+  FsRead,
   Job,
   JobInput,
   JobKind,
@@ -43,6 +45,12 @@ import type {
   Session,
   TerminalFrame,
   TerminalSnapshot,
+  VcsDiff,
+  VcsDiffQuery,
+  VcsFile,
+  VcsFileQuery,
+  VcsRefs,
+  VcsRepo,
 } from './session.ts';
 
 // ---------- Display modes ----------
@@ -66,6 +74,9 @@ export const MCP_DISPLAY_MODES: Record<DisplayMode, 'inline' | 'fullscreen'> = {
 /** The address a view reads an asset of its conversation by, with
  *  `resources/read`: this prefix and the asset's id. */
 export const VIEW_ASSET_SCHEME = 'hearthscale-asset://';
+
+/** The largest file `hearthscale/fs/raw` answers, in bytes. */
+export const VIEW_RAW_BYTES = 64 * 1024 * 1024;
 
 // ---------- Network and device capabilities ----------
 
@@ -472,6 +483,42 @@ export interface ViewExtensionMethods {
     params: { purpose: string; shape: 'folder' | 'file'; mode: 'read' | 'read-write' };
     result: { mount: Mount | null };
   };
+  /** A folder's folders and files by name, hidden ones left out. Every
+   *  path of `hearthscale/fs/*` and `hearthscale/vcs/*` is absolute on the
+   *  platform's machine and lies inside a folder or file the person gave
+   *  the app; one outside, or in a folder that holds credentials, is
+   *  refused in words. Each reads and never writes. */
+  'hearthscale/fs/list': { uses: 'roots'; params: { path: string }; result: FsListing };
+  /** A file's size, and its head as text unless it is binary. */
+  'hearthscale/fs/read': { uses: 'roots'; params: { path: string }; result: FsRead };
+  /** A whole file of at most `VIEW_RAW_BYTES`, in base64, with the media
+   *  type of its extension. */
+  'hearthscale/fs/raw': {
+    uses: 'roots';
+    params: { path: string };
+    result: { data: string; mediaType: string };
+  };
+  /** The system's icon of a file's kind, or of a folder when `folder` is
+   *  set, as a PNG `data:` address; null where the system draws none. */
+  'hearthscale/fs/icon': {
+    uses: 'roots';
+    params: { path: string; folder?: boolean };
+    result: { icon: string | null };
+  };
+  /** The repository a folder belongs to and its branch, or null where it
+   *  belongs to none. A repository that reaches past what the person gave
+   *  the app is refused, because `git` reads all of it. */
+  'hearthscale/vcs/repo': {
+    uses: 'roots';
+    params: { path: string };
+    result: { repo: VcsRepo | null };
+  };
+  /** The branches a comparison may use, and the one checked out. */
+  'hearthscale/vcs/refs': { uses: 'roots'; params: { root: string }; result: VcsRefs };
+  /** One scope's patch. */
+  'hearthscale/vcs/diff': { uses: 'roots'; params: VcsDiffQuery; result: VcsDiff };
+  /** One file whole, as the scope's new side holds it. */
+  'hearthscale/vcs/file': { uses: 'roots'; params: VcsFileQuery; result: VcsFile };
   /** One streaming completion on the app's chat card or the chat role;
    *  the frames arrive as `hearthscale/models/delta` with `stream`, and
    *  the call answers once the stream has ended. */
@@ -546,6 +593,14 @@ export const VIEW_EXTENSION_METHODS: {
   'hearthscale/store/delete': 'store',
   'hearthscale/roots/list': 'roots',
   'hearthscale/roots/request': 'roots',
+  'hearthscale/fs/list': 'roots',
+  'hearthscale/fs/read': 'roots',
+  'hearthscale/fs/raw': 'roots',
+  'hearthscale/fs/icon': 'roots',
+  'hearthscale/vcs/repo': 'roots',
+  'hearthscale/vcs/refs': 'roots',
+  'hearthscale/vcs/diff': 'roots',
+  'hearthscale/vcs/file': 'roots',
   'hearthscale/models/complete': 'models',
   'hearthscale/models/cancel': 'models',
   'hearthscale/jobs/submit': 'jobs',

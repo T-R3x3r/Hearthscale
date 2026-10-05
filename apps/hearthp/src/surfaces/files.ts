@@ -1,23 +1,29 @@
 /**
- * The panel's file browser: a listing, the head of one file, one file's
- * bytes for a preview, and the search behind the composer's mention
- * menu. A read's path follows `panelPath`.
+ * The panel's file browser, and a view's reads of its app's mounts: a
+ * listing, the head of one file, one file's bytes for a preview, and the
+ * search behind the composer's mention menu. A read's path follows
+ * `panelPath`.
  */
 import { execFile } from 'node:child_process';
 import { open, readdir, stat } from 'node:fs/promises';
 import { parse } from 'node:path';
 import { promisify } from 'node:util';
 import { Hono } from 'hono';
-import { mediaTypeOf, type FoundFiles, type FsListing, type FsRead } from '@hearthscale/contract';
+import {
+  VIEW_RAW_BYTES,
+  mediaTypeOf,
+  type FoundFiles,
+  type FsListing,
+  type FsRead,
+} from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
-import type { LevelStore } from '../authority/levels.ts';
-import { Refusal, scoped, type Variables } from '../authority/principals.ts';
+import { Refusal, scoped, surfaceOrView, type Variables } from '../authority/principals.ts';
 import type { ProjectStore } from '../projects/projects.ts';
 import { projectRoot, type Roots } from '../session/roots.ts';
 import type { SessionStore } from '../session/store/store.ts';
 import { rankMatches, walkRoot } from '../tools/walk.ts';
 import { rangedBody } from './media.ts';
-import { NOT_A_FILE, panelPath, reading } from './panel-path.ts';
+import { NOT_A_FILE, panelPath, reading, type PanelReach } from './panel-path.ts';
 import { targetOf } from './target.ts';
 
 const execFileAsync = promisify(execFile);
@@ -25,9 +31,7 @@ const execFileAsync = promisify(execFile);
 /** Only the head of a file is ever shown, so only the head is read. */
 const HEAD_BYTES = 256 * 1024;
 
-export interface FileRoutesOptions {
-  levels: LevelStore;
-  denyRead: string[];
+export interface FileRoutesOptions extends PanelReach {
   store: SessionStore;
   apps: AppCatalogue;
   projects: ProjectStore;
@@ -54,7 +58,7 @@ async function hiddenIn(dir: string): Promise<Set<string>> {
 }
 
 export function fileRoutes(options: FileRoutesOptions): Hono<{ Variables: Variables }> {
-  const { levels, denyRead } = options;
+  const { denyRead } = options;
   const app = new Hono<{ Variables: Variables }>();
 
   // The search behind the composer's mention menu: paths relative to the
@@ -83,10 +87,9 @@ export function fileRoutes(options: FileRoutesOptions): Hono<{ Variables: Variab
     return c.json(found);
   });
 
-  app.use('*', scoped('surface'));
+  app.use('*', surfaceOrView());
 
-  const readable = (c: { req: { query(name: string): string | undefined } }): string =>
-    panelPath(c, 'path', levels, denyRead);
+  const readable = (c: Parameters<typeof panelPath>[0]): string => panelPath(c, 'path', options);
 
   app.get('/list', async (c) => {
     const path = readable(c);
@@ -114,6 +117,9 @@ export function fileRoutes(options: FileRoutesOptions): Hono<{ Variables: Variab
     const path = readable(c);
     const info = await reading('file', () => stat(path));
     if (!info.isFile()) throw new Refusal('invalid', NOT_A_FILE);
+    if (c.get('caller').scope === 'realm' && info.size > VIEW_RAW_BYTES) {
+      throw new Refusal('refused', 'This file is too large to read whole here.');
+    }
     c.header('content-type', mediaTypeOf(path));
     return rangedBody(c, path, info.size);
   });

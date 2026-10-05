@@ -130,13 +130,19 @@ function wholePrefix(text: string): string {
   return hunk > 0 ? text.slice(0, hunk + 1) : text;
 }
 
-/** What `git` says about a folder: the repository it belongs to and the
- *  branch checked out there, or `null` where it is not in one. */
-export async function repoAt(path: string, signal: AbortSignal): Promise<VcsRepo | null> {
+/** The top of the repository a folder belongs to, as `git` names it, or
+ *  `null` where it belongs to none. */
+export async function topOf(path: string, signal: AbortSignal): Promise<string | null> {
   const top = await spawnGit(['rev-parse', '--show-toplevel'], path, signal);
   if (top.timedOut) throw new Error('git took longer than ten seconds to read this folder.');
   if (top.code !== 0) return null;
-  const root = top.stdout.trim();
+  return top.stdout.trim() || null;
+}
+
+/** What `git` says about a folder: the repository it belongs to and the
+ *  branch checked out there, or `null` where it is not in one. */
+export async function repoAt(path: string, signal: AbortSignal): Promise<VcsRepo | null> {
+  const root = await topOf(path, signal);
   if (!root) return null;
   // `--show-current` names the branch of a repository with no commits too,
   // where `rev-parse HEAD` has nothing to resolve.
