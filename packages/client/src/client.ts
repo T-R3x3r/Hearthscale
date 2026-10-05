@@ -7,6 +7,7 @@
 import type {
   AccountDirectory,
   AccountState,
+  AppCallResult,
   AppCards,
   AppEnvironment,
   AppLeftover,
@@ -275,6 +276,8 @@ export interface Client {
     list(path: string, app: string): Promise<FsListing>;
     /** The head of a file, for the window of an app. */
     read(path: string, app: string): Promise<FsRead>;
+    /** A whole file's bytes, for a view of an app. */
+    raw(path: string, app: string, signal: AbortSignal): Promise<Uint8Array>;
     /** Paths inside the target's primary root, best match first. */
     find(target: ComposerTarget, q: string, limit?: number): Promise<FoundFiles>;
   };
@@ -381,6 +384,15 @@ export interface Client {
     /** A file of the app's own package, such as a picture its manifest
      *  names, with its type by its extension. */
     file(id: string, name: string): Promise<{ bytes: Uint8Array; mediaType: string }>;
+    /** Every setting's value: the person's where they set one, else the
+     *  manifest's default. */
+    settings(id: string): Promise<SettingValues>;
+    /** Changes some settings, each checked against its schema, and tells
+     *  the app; the answer is every value. One refused value refuses the
+     *  whole change. */
+    setSettings(id: string, set: SettingValues): Promise<SettingValues>;
+    /** Runs the tool a button of the app's settings names. */
+    settingsTool(id: string, tool: string): Promise<AppCallResult>;
   };
   tokens: {
     /** A realm token for an app's guest, bound to this attachment. */
@@ -715,6 +727,8 @@ export function connect(
     fs: {
       list: (path, app) => call('GET', `/fs/list${query({ path, app })}`),
       read: (path, app) => call('GET', `/fs/read${query({ path, app })}`),
+      raw: async (path, app, signal) =>
+        readAll(await transport.stream('GET', `/fs/raw${query({ path, app })}`, undefined, signal)),
       find: (target, q, limit) => call('GET', `/fs/find${query({ ...target, q, limit })}`),
     },
     vcs: {
@@ -823,6 +837,10 @@ export function connect(
         const body = await transport.stream('GET', path, undefined, new AbortController().signal);
         return { bytes: await readAll(body), mediaType: mediaTypeOf(name) };
       },
+      settings: (id) => call('GET', `/apps/${id}/settings`),
+      setSettings: (id, set) => call('PATCH', `/apps/${id}/settings`, { set }),
+      settingsTool: (id, tool) =>
+        call('POST', `/apps/${id}/settings/tools/${encodeURIComponent(tool)}`),
     },
     views: {
       resource: async (app, view) => {

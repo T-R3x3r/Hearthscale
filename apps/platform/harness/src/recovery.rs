@@ -60,6 +60,7 @@ impl Harness {
                 Recovered::Nothing => {}
             }
         }
+        self.recover_programs()?;
         self.recover_commands().await?;
         Ok(resumed)
     }

@@ -60,13 +60,17 @@ sessions.tsx     the app and conversation on screen, the sidebar's lists,
                  order and selection, the row actions
 memory.ts        each conversation's draft, shelf and model, kept through
                  records.ts
-modes.ts         Settings, the documentation, the Marketplace, the account
+pages.ts         Settings, the documentation, the Marketplace and the
+                 account, each one tab of the workspace
+account/         the account page: the link, the account's computers
 panels.tsx       what the panel tabs read through, the page layer, the
                  surface executor, views, links, a realm's panel requests
 view-extensions.ts  the window's side of the views' `hearthscale/*`
                  extensions: each view's own client under `/view/<instance>`,
-                 the picker, the surfaces, conversations and files a view
-                 opens, and the notifications it hears
+                 the picker, the system's file icons, the surfaces,
+                 conversations and files a view opens, and the
+                 notifications it hears
+paths.ts         paths on the platform's machine as the window compares them
 chat.ts          the chat source, the window's view chips, the greeting
 composer.ts      each chat's model picker, its model's load, and the level
                  change with its refusal
@@ -81,13 +85,16 @@ web.tsx          an app's web surface: its page on the app's partition,
 transcriptViews.tsx  the owner of each view that renders a tool result:
                  its frame moves between its place under the result and a
                  tab of its own with `moveBefore`, which keeps its document
-slots.tsx        a view surface that fills its tab, and the chat, composer
-                 or cards the shell draws in the slots the view reserves
+slots.tsx        a view surface that fills its tab, and the chat, composer,
+                 cards or live terminal the shell draws in the slots the
+                 view reserves
+slotShells.ts    the shells of each tab's terminal slots, which end with
+                 the tab
 commands.tsx     key chips, bound keys, guest keys, hearthscale:// links
 menus.tsx        the menus and the sheets they open
-frame.ts         the mode navigation's width and the drag flags
-Side.tsx         the side column: the rail, and a mode's navigation
-InnerWindow.tsx  the inner window: a mode's window, or the workspace
+frame.ts         the Settings navigation's fold and the drag flags
+Side.tsx         the side column: the rail
+InnerWindow.tsx  the inner window: the page layer, the notices, the workspace
 rail/ladder.tsx  the rungs of the system ladder, the update's among them
 chrome/          the caption symbols, the launcher page, an app's session
                  block
@@ -111,6 +118,10 @@ onboarding/walk.tsx  the walkthrough on screen
 - A view's slot is anchored by its insets in the shell's own layout, so it
   follows a tile's resize in the same frame; a change the page makes to
   its own layout trails by one frame, until its next report.
+- A terminal slot draws the panel's own `TerminalTab` with the window's
+  authority, in a folder inside one the person gave the view's app; the
+  person's keys reach the shell from the window and never pass through
+  the view.
 
 ## The resources tree
 

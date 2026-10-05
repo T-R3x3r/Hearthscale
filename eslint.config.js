@@ -135,6 +135,36 @@ export default tseslint.config(
     },
   },
   {
+    // The JS host's isolate prelude: `common.js` and then `backend.js` or
+    // `program.js` run as one function body that receives deno_core's
+    // `core`, so the names `common.js` declares are read by the other two.
+    files: ['apps/platform/jshost/worker/js/*.js'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'script',
+      globals: { core: 'readonly' },
+    },
+    rules: {
+      'no-unused-vars': ['error', { vars: 'local' }],
+      '@typescript-eslint/no-unused-vars': ['error', { vars: 'local' }],
+    },
+  },
+  {
+    files: ['apps/platform/jshost/worker/js/{backend,program}.js'],
+    languageOptions: {
+      globals: {
+        enter: 'readonly',
+        handlers: 'readonly',
+        onEvent: 'readonly',
+        print: 'readonly',
+        receive: 'readonly',
+        rpc: 'readonly',
+        tell: 'readonly',
+        words: 'readonly',
+      },
+    },
+  },
+  {
     files: ['**/*.{ts,tsx}'],
     languageOptions: {
       ecmaVersion: 2022,

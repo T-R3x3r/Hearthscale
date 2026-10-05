@@ -321,25 +321,26 @@ export async function sendMessage(page: Page, text: string): Promise<void> {
   await page.keyboard.press('Enter');
 }
 
-/** Opens the settings mode from the rail's ladder and one page by its name. */
+/** Opens Settings from the rail's ladder, as a tab of the focused tile,
+ *  and one page by its name. */
 export async function openSettings(page: Page, pageName?: string): Promise<void> {
-  const mode = page.locator('.hs-toolbar .hs-settings-home');
-  if (!(await mode.isVisible())) {
+  const nav = page.locator('.hs-nav-column:has(input[aria-label="Search settings"])');
+  if (!(await nav.isVisible())) {
     const ladder = page.locator('.hs-ladder');
     if ((await ladder.getAttribute('data-open')) !== 'true') {
       await page.locator('.hs-ladder-button').click();
     }
     await page.locator('.hs-ladder-rung[aria-label="Settings"]').click();
   }
-  await visible(page, mode, 'the settings mode');
+  await visible(page, nav, 'the settings navigation');
   if (pageName) {
-    await page
-      .locator('.hs-nav-column .hs-navrow')
+    await nav
+      .locator('.hs-navrow')
       .filter({ has: page.getByText(pageName, { exact: true }) })
       .click();
     await visible(
       page,
-      page.locator('.hs-settings-crumb', { hasText: pageName }),
+      nav.locator('.hs-navrow[data-sel="true"]', { hasText: pageName }),
       `the ${pageName} page`,
     );
   }

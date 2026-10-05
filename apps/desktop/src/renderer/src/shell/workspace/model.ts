@@ -25,14 +25,32 @@ import { newTabId } from '@hearthscale/ui';
 
 /** What a tab shows: the launcher; an app's own surface (its chat, its
  *  page or its enable card) on one of its conversations or a new one; a
- *  panel tab of today's kinds (a browser page, files, a diff, a terminal,
- *  an app's panel, a view), read through the grants of `app`; or a
- *  result's view that moved out of its transcript. */
+ *  page of the shell's own; a panel tab of today's kinds (a browser page,
+ *  files, a diff, a terminal, an app's panel, a view), read through the
+ *  grants of `app`; or a result's view that moved out of its transcript. */
 export type TabContent =
   | { kind: 'launcher' }
   | AppContent
+  | PageContent
   | { kind: 'panel'; app: string; panel: Omit<PanelTab, 'id'> }
   | ViewContent;
+
+/** Where a page of the shell's own stands: Settings on one of its pages,
+ *  the documentation on a page and a heading of it, the Marketplace on
+ *  its browse screen or one entry, the account. */
+export type ShellPage =
+  | { kind: 'settings'; page: string }
+  | { kind: 'docs'; slug: string; hash: string | null }
+  | { kind: 'market'; id: string | null }
+  | { kind: 'account' };
+
+/** A page of the shell's own, and the name of the place it shows, which
+ *  the page gives its tab once it knows it. */
+interface PageContent {
+  kind: 'page';
+  page: ShellPage;
+  title: string | null;
+}
 
 /** A view that renders a tool result, in a tab of its own: the same view
  *  its transcript shows under the result, which its tab keeps whole. */
@@ -56,14 +74,24 @@ interface AppContent {
 export type Tab =
   | { id: string; kind: 'launcher' }
   | ({ id: string } & AppContent)
+  | ({ id: string } & PageContent)
   | { id: string; kind: 'panel'; app: string; panel: PanelTab }
   | ({ id: string } & ViewContent);
 
 /** A tab of an app's own surface. */
 export type AppTab = Extract<Tab, { kind: 'app' }>;
 
+/** A tab of a page of the shell's own. */
+export type PageTab = Extract<Tab, { kind: 'page' }>;
+
 /** A tab of a result's view. */
 export type ViewTab = Extract<Tab, { kind: 'view' }>;
+
+/** Whether the person can give a tab a title of their own: a panel tab,
+ *  or a conversation that exists. */
+export function renamable(tab: Tab | undefined): boolean {
+  return tab?.kind === 'panel' || (tab?.kind === 'app' && tab.session !== null);
+}
 
 /** The tab a content makes under an id. */
 export function tabOf(id: string, content: TabContent): Tab {
@@ -95,6 +123,15 @@ export type Rules = Pick<WorkspaceLayout, 'hasRoom' | 'neighbour' | 'readingOrde
 const MAX_TILES = 4;
 
 const nodeId = () => crypto.randomUUID().slice(0, 8);
+
+/** The tab of a page of the shell's own: each kind has at most one. */
+export function pageTab(state: WorkspaceState, kind: ShellPage['kind']): PageTab | null {
+  const tab = shownTiles(state)
+    .flatMap((t) => t.tabs)
+    .map((id) => state.tabs[id])
+    .find((t) => t?.kind === 'page' && t.page.kind === kind);
+  return tab?.kind === 'page' ? tab : null;
+}
 
 /** A tab with a fresh id; a panel tab's page takes the same id. */
 export function makeTab(content: TabContent): Tab {
@@ -432,9 +469,29 @@ function isNode(value: unknown): value is LayoutNode {
   );
 }
 
+function isPage(value: unknown): value is ShellPage {
+  if (!isObject(value)) return false;
+  switch (value.kind) {
+    case 'settings':
+      return typeof value.page === 'string';
+    case 'docs':
+      return (
+        typeof value.slug === 'string' && (value.hash === null || typeof value.hash === 'string')
+      );
+    case 'market':
+      return value.id === null || typeof value.id === 'string';
+    case 'account':
+      return true;
+  }
+  return false;
+}
+
 function isTab(value: unknown, id: string): value is Tab {
   if (!isObject(value) || value.id !== id) return false;
   if (value.kind === 'launcher') return true;
+  if (value.kind === 'page') {
+    return isPage(value.page) && (value.title === null || typeof value.title === 'string');
+  }
   if (value.kind === 'app') {
     return (
       typeof value.app === 'string' &&

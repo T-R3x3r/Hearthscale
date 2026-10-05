@@ -1,34 +1,44 @@
 /**
  * What each tab of the workspace draws and says of itself: an app's own
  * surface (the view or web page it places in the rail, or its chat, its
- * page or its enable card beside its conversations), a panel tab's body (a
- * browser page, files, a diff, a terminal, an app's panel, view or web
- * page), or the launcher; and the mark, the names and the title its lane
- * shows.
+ * page or its enable card beside its conversations), a page of the shell's
+ * own (Settings, the documentation, the Marketplace, the account), a panel
+ * tab's body (a browser page, files, a diff, a terminal, an app's panel,
+ * view or web page), a result's view in a tab of its own, or the launcher;
+ * and the mark, the names and the title its lane shows.
  */
+import type { ReactNode } from 'react';
 import type { AppRecord } from '@hearthscale/contract';
 import {
+  DocsIcon,
+  GearGlyph,
   GlobeGlyph,
+  MarketGlyph,
   PanelTabBody,
+  PersonGlyph,
   PanelTabMark,
   survives,
   UiIcon,
   type PanelHistory,
   type TabDescriptor,
 } from '@hearthscale/ui';
+import { AccountView } from '../account/AccountView.tsx';
 import { AppChat } from '../appChat.tsx';
 import { AppMark, PanelMark } from '../AppMark.tsx';
 import { Launcher } from '../chrome/Launcher.tsx';
 import { SessionBlock } from '../chrome/SessionBlock.tsx';
 import { useShell } from '../context.ts';
+import { DocsView } from '../docs/DocsView.tsx';
 import { EnableCard } from '../EnableCard.tsx';
+import { MarketView } from '../market/MarketView.tsx';
 import { dropFrom } from '../platform.ts';
 import { RealmSlot } from '../RealmSlot.tsx';
 import { realmKey } from '../realms.ts';
+import { SettingsView } from '../settings/SettingsView.tsx';
 import { ViewTab } from '../slots.tsx';
 import { KeptTab } from '../transcriptViews.tsx';
 import { WebSurface } from '../web.tsx';
-import type { AppTab, Tab } from './model.ts';
+import { shownTiles, type AppTab, type PageTab, type ShellPage, type Tab } from './model.ts';
 
 /** What a core panel tab is called in its lane. */
 const CORE_NAMES: Record<string, string> = {
@@ -36,6 +46,14 @@ const CORE_NAMES: Record<string, string> = {
   files: 'Files',
   diff: 'Diff',
   terminal: 'Terminal',
+};
+
+/** The name and the mark of each page of the shell's own. */
+const PAGES: Record<ShellPage['kind'], { name: string; mark: (size: number) => ReactNode }> = {
+  settings: { name: 'Settings', mark: (size) => <GearGlyph size={size} /> },
+  docs: { name: 'Docs', mark: (size) => <DocsIcon name="book-open-line" size={size} /> },
+  market: { name: 'Marketplace', mark: (size) => <MarketGlyph size={size} /> },
+  account: { name: 'Account', mark: (size) => <PersonGlyph size={size} /> },
 };
 
 /** The name an app goes by in the window. */
@@ -55,6 +73,10 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
         title: 'New tab',
         surface: tab.id,
       };
+    }
+    if (tab.kind === 'page') {
+      const { name, mark } = PAGES[tab.page.kind];
+      return { app: name, mark, title: tab.title ?? name, surface: tab.id };
     }
     const record = apps.find((a) => a.id === tab.app);
     if (tab.kind === 'view') {
@@ -222,6 +244,63 @@ function PageSurface({ tab, app, front }: { tab: AppTab; app: AppRecord; front: 
   );
 }
 
+/** A page of the shell's own at the place its tab names; it names that
+ *  place in its tab. `front` is whether it is in front of its tile. */
+function ShellPageSurface({ tab, front }: { tab: PageTab; front: boolean }) {
+  const { platform, pages, workspace, walk, frame, commands } = useShell();
+  const { apps, refreshApps, subscribeTurn } = platform;
+  const { page } = tab;
+  const title = (name: string) => workspace.titlePage(tab.id, name);
+  const external = (url: string) => void window.hearthscale.openExternal(url);
+  switch (page.kind) {
+    case 'settings': {
+      const focused = shownTiles(workspace.state).find((t) => t.id === workspace.focus);
+      return (
+        <SettingsView
+          page={page.page}
+          apps={apps}
+          onAppsChanged={() => void refreshApps()}
+          onMarket={(id) => pages.openMarket(id)}
+          subscribe={subscribeTurn}
+          folded={frame.collapsed}
+          keyed={focused?.active === tab.id}
+          onPage={(at) => workspace.setPage(tab.id, { kind: 'settings', page: at })}
+          onTitle={title}
+          onDocs={pages.openDocs}
+          onIntroduction={(app) => walk.setWalk({ app })}
+        />
+      );
+    }
+    case 'docs':
+      return (
+        <DocsView
+          manifest={pages.manifest}
+          onRetry={pages.readManifest}
+          slug={page.slug}
+          hash={page.hash}
+          onPage={(slug, hash) => workspace.setPage(tab.id, { kind: 'docs', slug, hash })}
+          onTitle={title}
+          onExternal={external}
+          askIn={pages.askIn}
+          onAsk={(app, text) => commands.openPrompt.current(text, app)}
+        />
+      );
+    case 'market':
+      return (
+        <MarketView
+          apps={apps}
+          openId={page.id}
+          onOpen={(id) => workspace.setPage(tab.id, { kind: 'market', id })}
+          onTitle={title}
+          onExternal={external}
+          onSettings={(at) => pages.openSettings(at)}
+        />
+      );
+    case 'account':
+      return <AccountView front={front} />;
+  }
+}
+
 /** A panel tab's body, read through the grants of the app it belongs to;
  *  what it hands to a composer goes to the conversation on screen. */
 function PanelSurface({
@@ -322,6 +401,8 @@ export function TabSurface({
         <KeptTab tab={tab} />
       ) : tab.kind === 'app' ? (
         <AppSurface tab={tab} front={front} />
+      ) : tab.kind === 'page' ? (
+        <ShellPageSurface tab={tab} front={front} />
       ) : (
         <PanelSurface tab={tab} front={front} history={history} />
       )}

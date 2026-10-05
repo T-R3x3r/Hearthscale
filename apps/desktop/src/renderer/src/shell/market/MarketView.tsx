@@ -1,11 +1,13 @@
 /**
- * The inner window in Marketplace mode. Opening it asks the daemon for a
+ * The Marketplace in a tab: its controls in a row at the top, then the
+ * browse screen or one entry's page. Opening it asks the daemon for a
  * fresh catalogue once; a machine with no network browses the copy it
  * holds, and one that holds none is told to connect. An install runs
  * through the daemon, and its phases reach the page through the event
- * stream; a theme installs through the client. Escape leaves the mode.
+ * stream; a theme installs through the client. The tab is named after the
+ * entry on screen.
  */
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   MANIFEST_API,
@@ -25,14 +27,11 @@ import {
   MarketBrowse,
   MarketControls,
   MarketDetail,
-  MarketGlyph,
   MarketMark,
-  ModeCrumbs,
   SettingsButton,
   ShellConfirm,
   Toggle,
   factLines,
-  useEscape,
   type MarketFilters,
 } from '@hearthscale/ui';
 import { problemWords } from '../words.ts';
@@ -70,15 +69,12 @@ export function MarketView(props: {
   /** The entry whose page shows; null for the browse screen. */
   openId: string | null;
   onOpen: (id: string | null) => void;
-  /** The header's press that folds the sidebar. */
-  sidebarToggle: ReactNode;
+  /** Names the entry on screen in the tab. */
+  onTitle: (title: string) => void;
   onExternal: (url: string) => void;
   /** Opens a settings page: an installed entry's own. */
   onSettings: (page: string) => void;
-  onClose: () => void;
 }) {
-  useEscape(props.onClose);
-
   const [entries, setEntries] = useState<MarketEntry[]>([]);
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
@@ -129,17 +125,12 @@ export function MarketView(props: {
 
   const open = entries.find((e) => e.id === props.openId) ?? null;
   const offline = refreshFailed && entries.length === 0;
+  const title = open?.name ?? 'Marketplace';
+  useEffect(() => props.onTitle(title), [title]);
 
   return (
-    <>
+    <div className="hs-page-main">
       <div className="hs-toolbar hs-market-toolbar">
-        {props.sidebarToggle}
-        <ModeCrumbs
-          icon={<MarketGlyph size={17} />}
-          label="Marketplace"
-          onHome={() => props.onOpen(null)}
-          crumbs={open ? [{ name: open.name }] : []}
-        />
         <MarketControls
           entries={entries}
           filters={filters}
@@ -177,7 +168,7 @@ export function MarketView(props: {
           )}
         </div>
       </div>
-    </>
+    </div>
   );
 }
 

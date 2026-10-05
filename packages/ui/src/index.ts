@@ -234,6 +234,7 @@ export type { PanelHistory } from './panel/history.js';
 export { BrowserPages, createPageHost } from './panel/BrowserPages.js';
 export { addressOf } from './panel/BrowserTab.js';
 export { LauncherRow } from './panel/LauncherRow.js';
+export { TerminalTab } from './panel/TerminalTab.js';
 export {
   instanceTab,
   newTabId,
@@ -344,5 +345,6 @@ export { ModelFit } from './ModelFit.js';
 export { ModelAvatar } from './ModelAvatar.js';
 export { ServerLog, ModelExecution, type ServerLogEntry } from './ServerDiagnostics.js';
 export { PerformanceReports } from './PerformanceReports.js';
-export { SidebarToggle, ModeCrumbs, useEscape } from './mode.js';
+export { useEscape } from './escape.js';
+export { useNarrow } from './narrow.js';
 export { MODEL_KIND_WORDS, whereWords } from './ModelPicker.js';

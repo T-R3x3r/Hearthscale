@@ -299,9 +299,14 @@ impl Catalogue {
         None
     }
 
+    /// Why an app may not run now, in words, or none when it may.
+    pub fn runnable(&self, id: &str) -> Option<String> {
+        self.runnable_in(&self.inner(), id)
+    }
+
     /// Why an app may not run, in words: it is not enabled, waits for a
     /// review, is unusable, or this machine cannot run it.
-    fn runnable(&self, inner: &Inner, id: &str) -> Option<String> {
+    fn runnable_in(&self, inner: &Inner, id: &str) -> Option<String> {
         let Some(held) = inner.held.get(id) else {
             return Some(format!("no app \"{id}\""));
         };
@@ -330,7 +335,7 @@ impl Catalogue {
     /// reason in words when the app runs none.
     pub fn agent_of(&self, id: &str, name: &str) -> Result<PinnedAgent, String> {
         let inner = self.inner();
-        if let Some(refused) = self.runnable(&inner, id) {
+        if let Some(refused) = self.runnable_in(&inner, id) {
             return Err(refused);
         }
         let held = &inner.held[id];

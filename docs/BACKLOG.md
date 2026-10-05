@@ -48,38 +48,42 @@ there is one, comes before the rest.
 
 ### Apps and the frame
 
-- **The tiling workspace.** A rail of app icons and a workspace of one to
-  four tiles, each a lane with its tabs above a panel, with Split, Maximize
-  and Restore, tabs and tiles that drag, invisible dividers, a launcher
-  behind each plus and a layout that survives a restart; Settings, Help and
-  docs, the Marketplace and Account open as tabs in a tile. The client has
-  a sidebar with the session list, one inner window and a right panel.
+- **The tiling workspace, the rest.** Two tiles that swap places through
+  the tile menu.
 - **The end of realm pages.** Realm pages, `RealmClient`, `RealmSlot` and
   the panel guests go, once every app draws its UI as views and `web`
   surfaces.
-- **Apps that ship their own UI.** Browser, Files, Diff and Terminal as
-  apps whose views live in their own repositories, and the views of Ash
-  (its sidebar beside the chat slot) and Schedules on the `main` of their
-  repositories (today on their `parity/c3` and `parity/c4` branches). The
-  client's session sidebar (`Sidebar.tsx`, `chrome/SessionBlock.tsx`),
-  `Panel`, `CORE_PANELS` and the `corePanels` wiring then go.
+- **Apps that ship their own UI.** Browser as an app whose view lives in
+  its own repository; Files, Diff and Terminal published from theirs; and
+  the views of Ash (its sidebar beside the chat slot) and Schedules on the
+  `main` of their repositories (today on their `parity/c3` and `parity/c4`
+  branches). The launcher then lists every app surface placed in `tab`,
+  and the client's session sidebar (`Sidebar.tsx`,
+  `chrome/SessionBlock.tsx`), `Panel`, `CORE_PANELS` and the `corePanels`
+  wiring go.
+- **A view names its tab.** A view sets no title and no mark of its tab,
+  so the Files tab does not name the file it shows, nor the Terminal tab
+  its shell and folder.
+- **More kinds of file opened from a view.** `openai/files/open` opens
+  only the kinds `file-kinds.ts` marks as opening, so the Files app opens
+  no archive, older Office document or source file in the system's app.
+- **The changed files of a turn in the Diff app.** The chat's card of
+  changed files opens the core diff panel narrowed to those files; the
+  Diff app reads no narrowing until a view surface takes
+  `openai/deepLink`.
 - **An app's menu on its rail plate.** App settings, Revoke permissions
   and the Bypass all permissions mark of the client's app row, for an app
   that draws its own sidebar and so has no app row.
 - **A folder opened from a view.** `openai/files/open` refuses a folder,
   so a view cannot show a project's folder in the system's file manager.
 - **One package type, in the client.** `app.json` at `api` 6 without
-  `contributes`; `isPlugin` and the "Plugins" settings group then go, and
-  the rail shows an installed app that has a rail surface.
-- **Workspace awareness in the client.** The client reports its tiles with
-  `PUT /workspace` on each change and opens what `workspace.open` asks
-  for. The daemon takes the report, gives the agent a fenced block of it
-  and has the `workspace_open` tool, but no window sends a report.
+  `contributes`; `isPlugin` then goes, and the rail shows an installed app
+  that has a rail surface.
 - **The MCP Apps host for views.** Sampling, modals, `selectFiles` and
-  `uploadFile`, under the `openai/*` and `hearthscale/*`
-  names of `packages/contract/src/view.ts`; and `ui/message` from a view
-  surface in a tab, which belongs to no conversation and only drafts text
-  in the composer.
+  `uploadFile`, under the `openai/*` and `hearthscale/*` names of
+  `packages/contract/src/view.ts`; and `ui/message` from a view surface in
+  a tab, which belongs to no conversation and only drafts text in the
+  composer.
 - **Network for views.** A view reaches the hosts its app declares, through
   a CSP header and a request filter on the view's partition, each host a
   consent fact on the enable card, with one offline switch over all of
@@ -251,8 +255,8 @@ there is one, comes before the rest.
   harness as a crate that sees the platform only through port traits, the
   TypeScript contract generated from the Rust types in place of the
   hand-written one, the Windows sandbox calling the system without a helper
-  executable, and app backends, bundled MCP servers and `exec` programs in
-  V8 isolates (`deno_core`) inside one fenced worker process.
+  executable, and bundled MCP servers in V8 isolates of the JS host's
+  fenced worker process, where app backends and `exec` programs run.
   `apps/platform` holds the session store, the authority and a `serve`
   that boots the data root. The desktop client stays TypeScript.
 - **A posix sandbox in the Rust platform.** The Rust platform's fence needs

@@ -258,7 +258,7 @@ async fn warm(State(models): State<Shared>, method: Method, uri: Uri, body: Byte
 
 /// The completion body a caller sent, checked, with only the fields a
 /// request carries; or the refusal in words.
-fn completion_of(body: &Value) -> Result<Value, String> {
+pub fn completion_of(body: &Value) -> Result<Value, String> {
     let messages = body.get("messages").and_then(Value::as_array);
     if messages.is_none_or(|m| m.is_empty()) {
         return Err("messages is required".into());

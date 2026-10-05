@@ -87,7 +87,9 @@ src/
                assets, projects, memory, skills, readers, connectors, the
                capabilities, the Marketplace, the account, the files,
                repositories and terminals a window's panel reads with the
-               path rule of those reads, the realm
+               path rule of those reads (a view reads only inside its
+               app's mounts, and only a repository whose top lies in
+               one), the realm
                documents with the design system's build and the chat a
                realm mounts, the views: an app's `ui://` resources, the
                instances a window hosts for a tool result or a view

@@ -11,7 +11,7 @@ import type { Ask, AskAnswer } from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
 import { AskPanel, serviceOf, SuggestionDrawer } from '@hearthscale/ui';
 import { client } from '../platform.ts';
-import type { ModesState } from './modes.ts';
+import type { PagesState } from './pages.ts';
 import { dropFrom, dropKey, type PlatformState } from './platform.ts';
 import type { SessionsState } from './sessions.tsx';
 import { appPage } from './settings/corePages.tsx';
@@ -49,12 +49,12 @@ export interface ChatDock {
 export function useAsks({
   platform,
   sessions,
-  modes,
+  pages: { openSettings },
   workspace,
 }: {
   platform: PlatformState;
   sessions: SessionsState;
-  modes: ModesState;
+  pages: PagesState;
   workspace: WorkspaceHook;
 }) {
   const {
@@ -72,7 +72,6 @@ export function useAsks({
     sessions: rows,
   } = platform;
   const { children, openApp } = sessions;
-  const { inMode, openSettings } = modes;
   /** The app sign-ins whose browser half this window runs. */
   const signingIn = useRef(new Set<string>());
   /** The own apps whose page placed its composer for requests to dock on. */
@@ -111,12 +110,12 @@ export function useAsks({
   // the pages that dock their app's requests, and each app's tab, the one
   // in the focused tile first.
   const { state } = workspace;
-  const tiles = inMode ? shownTiles(state) : [];
+  const tiles = shownTiles(state);
   const ordered = [
     ...tiles.filter((t) => t.id === state.focus),
     ...tiles.filter((t) => t.id !== state.focus),
   ];
-  const keyedTab = inMode ? (tiles.find((t) => t.id === state.focus)?.active ?? null) : null;
+  const keyedTab = tiles.find((t) => t.id === state.focus)?.active ?? null;
   const shownSessions = new Set<string>();
   const pageOf = new Map<string, string>();
   const tabOfApp = new Map<string, string>();

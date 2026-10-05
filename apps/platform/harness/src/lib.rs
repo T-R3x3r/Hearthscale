@@ -10,6 +10,7 @@ mod estimate;
 mod helpers;
 mod memory;
 mod processes;
+mod programs;
 mod projection;
 mod prompt;
 mod recovery;
@@ -38,6 +39,7 @@ use crate::budget::Budgets;
 use crate::compaction::Compaction;
 use crate::dispatch::Calls;
 use crate::processes::Processes;
+use crate::programs::Programs;
 use crate::roots::Roots;
 use crate::titles::Titles;
 use crate::turn::Turns;
@@ -63,6 +65,7 @@ pub struct Harness {
     budgets: Budgets,
     compaction: Compaction,
     processes: Processes,
+    programs: Programs,
     titles: Titles,
     turns: Mutex<Turns>,
     accepting: AtomicBool,
@@ -83,6 +86,7 @@ impl Harness {
             budgets: Budgets::new(ports.sessions.clone()),
             compaction: Compaction::default(),
             processes: Processes::new(config.data_root.join("processes")),
+            programs: Programs::default(),
             titles: Titles::default(),
             turns: Mutex::new(Turns::default()),
             accepting: AtomicBool::new(true),

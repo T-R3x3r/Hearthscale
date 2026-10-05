@@ -335,24 +335,11 @@
   display: flex;
 }
 
-/* The rail, and beside it the navigation of the mode on screen. */
+/* The rail. */
 .hs-side {
   flex: none;
   display: flex;
   overflow: hidden;
-}
-
-/* A mode's navigation starts under the top lane row, which drags the
-   window. */
-.hs-side-nav {
-  display: flex;
-  flex-direction: column;
-  padding-top: var(--h-lane);
-  -webkit-app-region: drag;
-}
-
-.hs-side-nav > * {
-  -webkit-app-region: no-drag;
 }
 
 .hs-window-wrap {
@@ -360,27 +347,6 @@
   flex: 1;
   min-width: 0;
   display: flex;
-}
-
-/* A mode's window lies under the top lane row and the edge's width from
-   the window's right and bottom edges. */
-.hs-window-wrap[data-mode='true'] {
-  padding: var(--h-lane) var(--edge) var(--edge) 0;
-}
-
-.hs-window-wrap > .hs-window {
-  flex: 1;
-  min-width: 0;
-}
-
-/* The top lane row over a mode's window drags the window. */
-.hs-mode-lane {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: var(--h-lane);
-  -webkit-app-region: drag;
 }
 
 /* The workspace's box, which the requests and notices of the window lie
@@ -469,17 +435,6 @@
   flex: none;
   padding: 0 12px 0 8px;
   border-bottom: var(--bw) solid var(--line);
-}
-
-.hs-toolbar-button {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--r-ctl);
-  color: var(--dim);
-  cursor: pointer;
 }
 
 .hs-toolbar-mark {
@@ -697,6 +652,35 @@
   border-right: var(--bw) solid var(--line);
 }
 
+/* A page of the shell's own in a tab: its navigation on the tile's own
+   surface, a hairline, and the page. */
+.hs-page {
+  display: flex;
+}
+
+.hs-page > :is(.hs-nav-column, .hs-nav-rail) {
+  flex: none;
+  border-right: var(--bw) solid var(--line);
+}
+
+/* On the tile's own surface the rail form marks its page as the column
+   marks its row: the frame's glass plate does not show there. */
+.hs-page .hs-nav-rail-item.hs-boxact {
+  background: var(--selection);
+  color: var(--selection-ink);
+}
+
+.hs-page-main {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.hs-page > .hs-page-main {
+  flex: 1;
+}
+
 /* Where an app's realm draws: its page fills the slot, and the views the
    shell hosts over the page's chat lie on a layer above it, cut to the
    slot. A realm kept for a later return stays laid out and unseen. */
@@ -828,7 +812,6 @@
   gap: 4px;
 }
 
-.hs-nav-rail-back,
 .hs-sidebar-rail-market {
   display: grid;
   place-items: center;
@@ -836,6 +819,7 @@
   height: 40px;
   margin-top: 4px;
   flex: none;
+  color: var(--text);
   cursor: pointer;
 }
 
@@ -859,8 +843,8 @@
   padding-right: 4px;
 }
 
-/* The documentation's chapters fade out above Back, and scroll a little
-   past their last row, the way the session sidebar does. */
+/* The documentation's chapters fade out at the column's foot, and scroll
+   a little past their last row, the way the session sidebar does. */
 .hs-docs-nav-scroll {
   padding-bottom: 76px;
   -webkit-mask-image: linear-gradient(
@@ -920,17 +904,25 @@
   border-left: var(--bw) solid var(--tipline);
 }
 
-/* The press on the documentation's toolbar that asks an app about the
-   page, at the toolbar's end. */
+/* The press that asks an app about the documentation's page, at the
+   page's top right. */
 .hs-docs-ask {
+  position: absolute;
+  top: 10px;
+  right: 20px;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   height: 26px;
-  margin: 0 8px 0 auto;
   padding: 0 10px;
   font-size: var(--fs-sm);
   cursor: pointer;
+}
+
+/* A page whose column reaches under the Ask press starts below it. */
+.hs-page-main[data-crowded='true'] > .hs-settings-scroll {
+  padding-top: 44px;
 }
 
 /* Under a page, over its pager: the date it was last changed. */
@@ -947,24 +939,6 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 12px;
-}
-
-.hs-nav-footer {
-  flex: none;
-  padding-right: 4px;
-}
-
-.hs-nav-back {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 40px;
-  padding: 0 12px;
-  font-size: var(--fs-body);
-  font-weight: var(--fw-semi);
-  cursor: pointer;
-  user-select: none;
-  margin-top: 2px;
 }
 
 .hs-search-summary {
@@ -1001,62 +975,6 @@
 
 .hs-search-result-sub {
   font-size: var(--fs-sm);
-}
-
-.hs-settings-home {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  margin: 0 -6px;
-  padding: 0 6px;
-  border-radius: var(--r-ctl);
-  cursor: pointer;
-  user-select: none;
-}
-
-.hs-settings-home-mark {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  color: var(--text);
-}
-
-.hs-settings-crumb {
-  font-size: var(--fs-lead);
-  font-weight: var(--fw-strong);
-  color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-}
-
-/* A parent in a trail that does not open its page. */
-.hs-settings-crumb[data-parent='true'] {
-  color: var(--mut);
-}
-
-/* A parent in the trail: a press that opens its page. */
-.hs-settings-crumb-link {
-  flex: none;
-  height: var(--h-ctl);
-  margin: 0 -6px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: var(--r-ctl);
-  background: transparent;
-  color: var(--mut);
-  font: inherit;
-  font-size: var(--fs-lead);
-  font-weight: var(--fw-strong);
-  white-space: nowrap;
-  cursor: pointer;
-}
-.hs-settings-crumb-link:hover {
-  background: var(--hov);
-  color: var(--text);
 }
 
 .hs-settings-scroll {
@@ -2101,9 +2019,9 @@
 }
 
 /* The parts the shell draws over the slots of a view that fills its tab:
-   each part on its slot, which the view's edges anchor. A chat fills its
-   slot; the composer and the cards lie on its bottom edge and grow
-   upward. Only the parts take the pointer. */
+   each part on its slot, which the view's edges anchor. A chat and a
+   terminal fill their slot; the composer and the cards lie on its bottom
+   edge and grow upward. Only the parts take the pointer. */
 .hs-slot-layer {
   position: absolute;
   inset: 0;
@@ -2127,6 +2045,10 @@
 .hs-slot[data-kind='chat'] > .hs-slot-part {
   top: 0;
   background: var(--win);
+}
+
+.hs-slot[data-kind='terminal'] > .hs-slot-part {
+  top: 0;
 }
 
 .hs-chat[data-layout='composer'] {
@@ -4444,10 +4366,6 @@ span.hs-chip[data-tone]:hover {
   display: grid;
   place-items: center;
   transform: translateY(-1px);
-}
-
-.hs-sidebar-rail-market {
-  color: var(--text);
 }
 
 .hs-session-row {
@@ -7259,10 +7177,6 @@ a.hs-docs-card:hover {
 }
 
 @container market (width < 1000px) {
-  .hs-market-toolbar .hs-toolbar-label {
-    display: none;
-  }
-
   .hs-market-toolbar .hs-market-search {
     width: 150px;
   }
@@ -8133,15 +8047,89 @@ a.hs-docs-card:hover {
   color: var(--mut);
 }
 
-/* The desktop's Marketplace mode. The pane is a size container, so the
-   hero can run past the column to its edges. */
+/* The desktop's Marketplace in a tab. The pane is a size container, so
+   the hero can run past the column to its edges, and the page takes the
+   narrow forms the site takes by the window's width by its tile's. */
 
 .hs-market-scroll {
   flex: 1;
   min-height: 0;
   overflow: hidden auto;
   scrollbar-gutter: stable;
-  container-type: inline-size;
+  container: market-page / inline-size;
+}
+
+@container market-page (width < 1100px) {
+  .hs-market-rows {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container market-page (width < 960px) {
+  .hs-market-title,
+  .hs-market-lead {
+    white-space: normal;
+    text-wrap: balance;
+  }
+
+  .hs-market-hero {
+    padding: 40px 16px;
+  }
+}
+
+@container market-page (width < 900px) {
+  .hs-market-about {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container market-page (width < 860px) {
+  .hs-market-tiles {
+    grid-template-columns: 1fr;
+    grid-auto-rows: 280px;
+  }
+
+  .hs-market-tile:first-child,
+  .hs-market-tile:nth-child(2):last-child {
+    grid-row: auto;
+  }
+
+  .hs-market-tile:first-child .hs-market-tile-copy strong {
+    font-size: var(--fs-market-tile);
+  }
+
+  .hs-market-tile:first-child .hs-market-tile-plate .hs-market-logo {
+    translate: 0 36px;
+    scale: 0.7;
+  }
+
+  .hs-market-shots img {
+    height: 260px;
+  }
+}
+
+@container market-page (width < 700px) {
+  .hs-market-rows,
+  .hs-market-info {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container market-page (width < 640px) {
+  .hs-market-banner-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    row-gap: 18px;
+    padding-top: 28px;
+  }
+
+  .hs-market-banner-body > .hs-market-logo {
+    grid-row: auto;
+  }
+
+  .hs-market-banner-text h1 {
+    font-size: var(--fs-market-name-narrow);
+  }
 }
 
 .hs-market-content {

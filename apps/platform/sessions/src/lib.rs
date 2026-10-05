@@ -45,6 +45,8 @@ pub struct Sessions {
     pub authority: Arc<AuthorityLog>,
     pub grants: Arc<GrantStore>,
     pub fence: Arc<Fence>,
+    /// The windows that run the sessions' surface commands.
+    pub surface: Arc<jshost::surface::Surface>,
     pub log: Arc<dyn Log>,
     pub emit: Emit,
 }

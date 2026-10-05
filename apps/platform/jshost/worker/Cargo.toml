@@ -1,0 +1,17 @@
+[package]
+name = "jshost-worker"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "hearthscale-jshost"
+path = "src/main.rs"
+
+[dependencies]
+jshost.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+deno_core = { version = "=0.412.0", features = ["include_icu_data"] }
+deno_error = "0.7.1"

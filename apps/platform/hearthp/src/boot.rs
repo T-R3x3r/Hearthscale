@@ -16,16 +16,16 @@ use std::collections::HashSet;
 use std::fs;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-use api::events::EventBus;
+use api::events::{EventBus, Subscription};
 use api::{Platform, router};
 use apps::catalogue::{Catalogue, CatalogueOptions};
 use authority::grants::GrantStore;
 use authority::levels::LevelStore;
 use authority::log::AuthorityLog;
-use authority::secrets::{check_keychain, platform_secrets, platform_service};
+use authority::secrets::{apps_secrets, check_keychain, platform_secrets, platform_service};
 use authority::tokens::Attachments;
 use axum::Router;
 use consent::Consent;
@@ -39,11 +39,19 @@ use contract::authority::{AuthorityAct, DetachReason, TokenKind};
 use contract::events::PlatformEvent;
 use contract::models::ModelEvent;
 use contract::principal::PrincipalRef;
+use contract::session::EntryBody;
 use contract::surface::DiscoveryFile;
+use fence::relay::Relay;
 use fence::{Fence, FenceOptions};
 use harness::{Config, Harness};
+use jshost::channel::Deps;
+use jshost::hosts::{Hosts, HostsOptions};
+use jshost::surface::Surface;
+use jshost::tools::AppTools;
+use jshost::worker::{Worker, WorkerOptions};
 use models::{AppCatalogue, Models, ModelsOptions};
 use ports::{Log, LogLevel, Ports};
+use serde_json::json;
 use sessions::Sessions;
 use store::assets::AssetStore;
 use store::lock::DataRootLock;
@@ -110,6 +118,9 @@ struct Started {
     eviction: Option<JoinHandle<()>>,
     fence: Option<Arc<Fence>>,
     models: Option<Arc<Models>>,
+    worker: Option<Arc<Worker>>,
+    hosts: Option<Arc<Hosts>>,
+    reactions: Option<Subscription>,
     harness: Option<Arc<Harness>>,
     listener: Option<(watch::Sender<bool>, JoinHandle<()>)>,
 }
@@ -187,7 +198,13 @@ async fn boot(
     // daemon loudly rather than running a command it should not.
     consent::judge::check_table().map_err(BootError::Failed)?;
     let detached = authority.clone();
+    // A window that ends takes the surface commands it held with it.
+    let surface: Arc<OnceLock<Arc<Surface>>> = Arc::new(OnceLock::new());
+    let executors = surface.clone();
     let attachments = Attachments::new(move |attachment, reason| {
+        if let Some(surface) = executors.get() {
+            surface.ended(&attachment.id);
+        }
         let _ = detached.append(
             PrincipalRef::Core,
             AuthorityAct::SurfaceDetached {
@@ -224,19 +241,22 @@ async fn boot(
     // listener binds before them and serves once the routes are built.
     let listener = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], port))).await?;
     let port = listener.local_addr()?.port();
+    let worker_program = std::env::current_exe()?.with_file_name(if cfg!(windows) {
+        "hearthscale-jshost.exe"
+    } else {
+        "hearthscale-jshost"
+    });
     let fence = Arc::new(Fence::new(FenceOptions {
         data_root: data_root.to_path_buf(),
         app_data_dir: data_root.join("app-data"),
         keychain_service: platform_service(data_root),
         daemon_port: port,
-        host: vec![
-            std::env::current_exe()?.to_string_lossy().into_owned(),
-            "help".into(),
-        ],
+        host: Worker::probe(&worker_program),
         deny_read: deny_read.clone(),
         log: log.clone(),
     }));
     started.fence = Some(fence.clone());
+    let relay = Arc::new(Relay::new(log.clone(), port));
 
     let emit = events.clone();
     let workspace = data_root.join("workspace");
@@ -319,15 +339,60 @@ async fn boot(
         deny_read: deny_read.clone(),
         deny_write: protected_data_root_entries(data_root),
     }));
+    let worker = Arc::new(Worker::new(WorkerOptions {
+        program: worker_program,
+        fence: fence.clone(),
+        log: log.clone(),
+    }));
+    started.worker = Some(worker.clone());
+    let started_harness: Arc<OnceLock<Arc<Harness>>> = Arc::new(OnceLock::new());
+    let emit = events.clone();
+    let surface = surface
+        .get_or_init(|| {
+            Surface::new(
+                attachments.clone(),
+                store.clone(),
+                Arc::new(move |event| emit.emit(event)),
+                log.clone(),
+            )
+        })
+        .clone();
+    let emit = events.clone();
+    let hosts = Hosts::new(HostsOptions {
+        worker: worker.clone(),
+        catalogue: catalogue.clone(),
+        grants: grants.clone(),
+        app_data_dir: data_root.join("app-data"),
+        log: log.clone(),
+        deps: Deps {
+            store: store.clone(),
+            assets: assets.clone(),
+            relay,
+            secrets: Arc::new(apps_secrets(data_root)),
+            asks: asks.clone(),
+            models: models.clone(),
+            grants: grants.clone(),
+            catalogue: catalogue.clone(),
+            surface: surface.clone(),
+            emit: Arc::new(move |event| emit.emit(event)),
+            harness: started_harness.clone(),
+        },
+    });
+    started.hosts = Some(hosts.clone());
+    started.reactions = Some(react(&events, &hosts, &catalogue, &store));
     let ports = Ports {
         log: log.clone(),
         sessions: store.clone(),
         models: models.clone(),
-        tools: catalogue.clone(),
+        tools: Arc::new(AppTools {
+            catalogue: catalogue.clone(),
+            hosts: hosts.clone(),
+        }),
         agents: catalogue.clone(),
         capabilities: catalogue.clone(),
         policy,
         sandbox: fence.clone(),
+        cells: Arc::new(jshost::cells::Programs { worker }),
         outlet: Arc::new(Outlet {
             events: events.clone(),
             assets: assets.clone(),
@@ -343,6 +408,7 @@ async fn boot(
     )
     .map_err(BootError::Failed)?;
     started.harness = Some(harness.clone());
+    let _ = started_harness.set(harness.clone());
     let resumed = harness.recover().await.map_err(BootError::Failed)?;
     // A transcript nobody reads leaves memory; one with a running turn
     // stays.
@@ -366,6 +432,7 @@ async fn boot(
             log: log.clone(),
         }))
         .nest("/models", models::routes(models.clone()))
+        .merge(jshost::surface::routes(surface.clone()))
         .merge(sessions::routes(Sessions {
             data_root: data_root.to_path_buf(),
             store: store.clone(),
@@ -376,6 +443,7 @@ async fn boot(
             authority: authority.clone(),
             grants: grants.clone(),
             fence: fence.clone(),
+            surface,
             log: log.clone(),
             emit: Arc::new(move |event| emit.emit(event)),
         }));
@@ -433,7 +501,87 @@ async fn boot(
         &format!("listening on 127.0.0.1:{port} as {instance_id}"),
     );
     harness.resume_all(resumed);
+    tokio::spawn(async move { hosts.ensure_services().await });
     Ok((port, attachments, asked))
+}
+
+/// The ids of the enabled apps, in id order.
+fn enabled_apps(catalogue: &Catalogue) -> Vec<String> {
+    catalogue
+        .records()
+        .into_iter()
+        .filter(|record| record.state == AppState::Enabled)
+        .map(|record| record.id)
+        .collect()
+}
+
+/// What the backends hear of the platform: a grant that becomes a new
+/// mount restarts the backend that lacks it; an app that becomes a
+/// service, or comes back, is started; a change of the set of enabled
+/// apps reaches every running backend; every move of a job reaches the
+/// backend of the app that owns it; and a conversation an app started
+/// tells that app when a turn of it ends. The work runs on tasks of its
+/// own, because a store emits while it holds its lock.
+fn react(
+    events: &Arc<EventBus>,
+    hosts: &Arc<Hosts>,
+    catalogue: &Arc<Catalogue>,
+    store: &Arc<SessionStore>,
+) -> Subscription {
+    let hosts = hosts.clone();
+    let catalogue = catalogue.clone();
+    let store = store.clone();
+    let enabled = Arc::new(Mutex::new(enabled_apps(&catalogue)));
+    events.subscribe(move |event| match &**event {
+        PlatformEvent::GrantChanged => {
+            let hosts = hosts.clone();
+            tokio::spawn(async move { hosts.mounts_changed().await });
+        }
+        PlatformEvent::Models(ModelEvent::JobProgress { job }) => {
+            hosts.event(&job.app, "job.progress", json!({ "job": job }));
+        }
+        PlatformEvent::AppChanged { .. } => {
+            let hosts = hosts.clone();
+            let catalogue = catalogue.clone();
+            let enabled = enabled.clone();
+            tokio::spawn(async move {
+                hosts.ensure_services().await;
+                let now = enabled_apps(&catalogue);
+                let moved = {
+                    let mut held = enabled.lock().unwrap_or_else(|e| e.into_inner());
+                    let moved = *held != now;
+                    *held = now;
+                    moved
+                };
+                if moved {
+                    hosts.event_all("apps.changed", &json!({}));
+                }
+            });
+        }
+        PlatformEvent::Entry { entry } => {
+            let EntryBody::TurnFinished {
+                turn, stop_reason, ..
+            } = &entry.body
+            else {
+                return;
+            };
+            let hosts = hosts.clone();
+            let store = store.clone();
+            let session = entry.session.clone();
+            let data = json!({ "session": session, "turn": turn, "stopReason": stop_reason });
+            tokio::spawn(async move {
+                let started_by = store
+                    .summary(&session)
+                    .ok()
+                    .flatten()
+                    .and_then(|s| s.started_by);
+                if let Some(PrincipalRef::App { id }) = started_by {
+                    hosts.event(&id, "session.finished", data);
+                }
+            });
+        }
+        _ => {}
+    })
 }
 
 /// Logs how one step of a close ended.
@@ -457,6 +605,15 @@ async fn teardown(log: &LocalLog, started: Started) {
                 &format!("the listener did not close within {LISTENER_MS} ms"),
             ),
         }
+    }
+    drop(started.reactions);
+    if let Some(hosts) = started.hosts {
+        hosts.stop_all("shutdown").await;
+        logged(log, "the app hosts", Ok(()));
+    }
+    if let Some(worker) = started.worker {
+        worker.close().await;
+        logged(log, "the JS host", Ok(()));
     }
     if let Some(models) = started.models {
         models.close().await;
@@ -507,6 +664,8 @@ impl Daemon {
                 "the running turns",
                 closed.map_err(|_| "they did not stop within the bound".to_string()),
             );
+            harness.stop_all_programs();
+            logged(&self.log, "the programs", Ok(()));
             harness.stop_all_commands().await;
             logged(&self.log, "the commands", Ok(()));
         }

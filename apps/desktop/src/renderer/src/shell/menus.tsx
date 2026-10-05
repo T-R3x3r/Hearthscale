@@ -31,7 +31,7 @@ import {
 import { client } from '../platform.ts';
 import { useShell } from './context.ts';
 import { appPage } from './settings/corePages.tsx';
-import { shownTiles } from './workspace/model.ts';
+import { renamable, shownTiles } from './workspace/model.ts';
 
 export function useMenus() {
   /** The app whose permissions are about to be revoked. */
@@ -274,7 +274,7 @@ export function SessionMenu() {
 export function AppMenu() {
   const shell = useShell();
   const { menu, menuTarget, closeMenus, setRevoking } = shell.menus;
-  const { openSettings } = shell.modes;
+  const { openSettings } = shell.pages;
   return (
     menu?.key === 'app' &&
     menuTarget && (
@@ -352,8 +352,6 @@ export function TileMenu() {
   const tile =
     menu?.key === 'tile' ? shownTiles(workspace.state).find((t) => t.id === menuTarget) : null;
   if (!menu || !tile) return null;
-  const front = workspace.state.tabs[tile.active];
-  const renamable = front?.kind === 'panel' || (front?.kind === 'app' && front.session !== null);
   const run = (action: () => void) => () => {
     closeMenus();
     action();
@@ -393,7 +391,7 @@ export function TileMenu() {
       <MItem
         icon={<PencilGlyph size={14} />}
         label="Rename tab"
-        disabled={!renamable}
+        disabled={!renamable(workspace.state.tabs[tile.active])}
         onClick={run(() => workspace.startRename(tile.active))}
       />
       <MItem

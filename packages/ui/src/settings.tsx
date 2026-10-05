@@ -43,30 +43,24 @@ export function NavRow({
 
 /** One press of the collapsed settings nav: a mark alone, whose name
  *  floats beside it on hover, over the rail that clips anything wider
- *  than itself. `back` is the glass press that leaves the settings.
- *  @category Settings */
+ *  than itself. @category Settings */
 export function NavRailItem({
   icon,
   name,
   selected = false,
-  back = false,
   onClick,
 }: {
   icon: ReactNode;
   name: string;
   selected?: boolean;
-  back?: boolean;
   onClick: () => void;
 }) {
   const { hover, tip } = useFloatingTips('right')('name', name);
-  const look = back
-    ? 'hs-glassbtn hs-hovink hs-inktext hs-nav-rail-back'
-    : `${selected ? 'hs-boxact' : 'hs-hovbox'} hs-nav-rail-item`;
   return (
     <button
       type="button"
       aria-label={name}
-      className={`hs-nav-rail-press ${look}`}
+      className={`hs-nav-rail-press ${selected ? 'hs-boxact' : 'hs-hovbox'} hs-nav-rail-item`}
       data-sel={selected ? 'true' : 'false'}
       onClick={onClick}
       {...hover}

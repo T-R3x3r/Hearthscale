@@ -10,8 +10,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppRecord, OpenedFile, Session, WorkspaceTab } from '@hearthscale/contract';
 import type { Direction, PanelTab, TabDrop, WorkspaceLayout } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
-import type { ModesState } from '../modes.ts';
 import type { PlatformState } from '../platform.ts';
+import { shellsOf } from '../slotShells.ts';
 import {
   activate,
   addTab,
@@ -22,7 +22,9 @@ import {
   makeTab,
   maximize,
   openBeside,
+  pageTab,
   parseWorkspace,
+  renamable,
   reportOf,
   resize,
   restore,
@@ -35,6 +37,7 @@ import {
   tabOf,
   type AppTab,
   type Rules,
+  type ShellPage,
   type Tab,
   type TabContent,
   type WorkspaceState,
@@ -69,9 +72,8 @@ function reported(tab: Tab, apps: AppRecord[]): WorkspaceTab | null {
 /** The conversation a tab names. */
 const sessionOf = (tab: Tab | undefined) => (tab?.kind === 'app' ? tab.session : null);
 
-export function useWorkspace({ platform, modes }: { platform: PlatformState; modes: ModesState }) {
+export function useWorkspace({ platform }: { platform: PlatformState }) {
   const { apps, appsRef, sessions, subscribeTurn, daemon } = platform;
-  const { leaveModes } = modes;
   const kept = useRef<WorkspaceState | null>(null);
   const [state, setState] = useState<WorkspaceState>(() => {
     kept.current = parseWorkspace(localStorage.getItem(KEPT) ?? '');
@@ -156,7 +158,6 @@ export function useWorkspace({ platform, modes }: { platform: PlatformState; mod
    *  open, a launcher in front takes it, and otherwise it opens as a new
    *  tab; from a maximized tile it opens as a new tile beside it. */
   const openApp = (app: string) => {
-    leaveModes();
     setState((s) => {
       const brought = bringApp(s, app);
       if (brought) return brought;
@@ -174,7 +175,6 @@ export function useWorkspace({ platform, modes }: { platform: PlatformState; mod
 
   /** Opens an app beside the focused tile by the split rules. */
   const openAppInNewTile = (app: string) => {
-    leaveModes();
     setState((s) =>
       openBeside(s, rules(s), s.focus, splitSide(rules(s), s.focus), makeTab(appContent(app))),
     );
@@ -280,11 +280,45 @@ export function useWorkspace({ platform, modes }: { platform: PlatformState; mod
     });
   }, []);
 
-  /** Ends a terminal's shell with its tab: the tab is the only way back. */
+  /** Opens a page of the shell's own at a place: its tab comes forward
+   *  there where one is open; otherwise a launcher in front of the focused
+   *  tile takes it, or it opens as a new tab there. */
+  const openPage = (page: ShellPage) =>
+    setState((s) => {
+      const open = pageTab(s, page.kind);
+      if (open) return activate(setTab(s, { ...open, page }), open.id);
+      const content: TabContent = { kind: 'page', page, title: null };
+      const here = shownTiles(s).find((t) => t.id === s.focus)!;
+      const inFront = s.tabs[here.active];
+      if (inFront?.kind === 'launcher') {
+        return activate(setTab(s, tabOf(inFront.id, content)), inFront.id);
+      }
+      return addTab(s, s.focus, makeTab(content));
+    });
+
+  /** Moves a page tab to another place of its page. */
+  const setPage = useCallback((tab: string, page: ShellPage) => {
+    setState((s) => {
+      const held = s.tabs[tab];
+      return held?.kind === 'page' ? setTab(s, { ...held, page }) : s;
+    });
+  }, []);
+
+  /** Names the place a page tab shows, as its page reads it. */
+  const titlePage = useCallback((tab: string, title: string) => {
+    setState((s) => {
+      const held = s.tabs[tab];
+      return held?.kind === 'page' && held.title !== title ? setTab(s, { ...held, title }) : s;
+    });
+  }, []);
+
+  /** Ends a terminal's shell, and the shells of a view's terminal slots,
+   *  with their tab: the tab is the only way back. */
   const endTerminal = (tab: Tab | undefined) => {
     if (tab?.kind === 'panel' && tab.panel.kind === 'terminal') {
       void client.terminals.close(tab.id).catch(() => {});
     }
+    if (tab) for (const id of shellsOf(tab.id)) void client.terminals.close(id).catch(() => {});
   };
 
   const actions = {
@@ -300,8 +334,10 @@ export function useWorkspace({ platform, modes }: { platform: PlatformState; mod
         return activate(setTab(s, tabOf(tab, content)), tab);
       }),
     /** Starts the edit in place of a tab's title, from a double press or
-     *  the tile menu. */
-    startRename: setRenaming,
+     *  the tile menu, for a tab that takes a title of its own. */
+    startRename: (tab: string) => {
+      if (renamable(stateRef.current.tabs[tab])) setRenaming(tab);
+    },
     /** Ends the edit in place: the new title, or null to keep the old. */
     endRename: (tab: string, title: string | null) => {
       setRenaming(null);
@@ -343,6 +379,9 @@ export function useWorkspace({ platform, modes }: { platform: PlatformState; mod
     openHere,
     openBy,
     patchPanel,
+    openPage,
+    setPage,
+    titlePage,
   };
 
   /** Runs a bound command of the tiles; answers whether it applied. */
@@ -502,6 +541,8 @@ export function useWorkspace({ platform, modes }: { platform: PlatformState; mod
     /** The app of the tab in front of the tile with focus; null for a tab
      *  of the shell's own. */
     activeApp: front?.kind === 'app' ? front.app : null,
+    /** The page of the shell's own in front of the tile with focus. */
+    frontPage: front?.kind === 'page' ? front.page : null,
     focus: state.focus,
     maximized: state.max !== null,
     tileCount: tilesOf(state.tree).length,
@@ -516,7 +557,9 @@ export function useWorkspace({ platform, modes }: { platform: PlatformState; mod
 function prune(state: WorkspaceState, catalogue: AppRecord[]): WorkspaceState {
   return Object.values(state.tabs).reduce(
     (s, tab) =>
-      tab.kind !== 'launcher' && !catalogue.some((a) => a.id === tab.app) ? closeTab(s, tab.id) : s,
+      (tab.kind === 'app' || tab.kind === 'panel') && !catalogue.some((a) => a.id === tab.app)
+        ? closeTab(s, tab.id)
+        : s,
     state,
   );
 }

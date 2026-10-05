@@ -75,7 +75,7 @@ impl EventBus {
     }
 
     /// Adds a listener until the subscription drops.
-    fn subscribe(
+    pub fn subscribe(
         &self,
         listener: impl Fn(&Arc<PlatformEvent>) + Send + Sync + 'static,
     ) -> Subscription {
@@ -88,7 +88,7 @@ impl EventBus {
     }
 }
 
-struct Subscription {
+pub struct Subscription {
     bus: Weak<EventBus>,
     id: u64,
 }
