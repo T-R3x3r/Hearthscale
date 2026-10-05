@@ -118,7 +118,7 @@ export interface HearthscaleHostCapability {
 export type ModelContextState = {
   updateId: string;
   /** The MCP content blocks of the update. */
-  content?: object[];
+  content?: Record<string, unknown>[];
   structuredContent?: Record<string, unknown>;
 } | null;
 
