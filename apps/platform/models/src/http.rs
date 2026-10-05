@@ -1,9 +1,10 @@
 //! The one HTTP client every provider is reached through: HTTP/1.1 with
 //! keep-alive, TLS on the platform's own verifier, no proxy, no redirect.
-//! Connections open the way the platform's former client opened them: a
-//! name resolves to every address, tried in turn, and on Windows a connect
-//! to a loopback address fails at the first refusal instead of retrying
-//! for two seconds. A failure reads in that client's words.
+//! Connections open as Node's fetch opens them: a name resolves to every
+//! address, tried in turn, and on Windows a connect to a loopback address
+//! fails at the first refusal instead of retrying for two seconds. A
+//! failure reads in Node's words, which a provider row's message and the
+//! integration suite's assertions carry.
 
 use std::error::Error;
 use std::fmt;
@@ -82,7 +83,11 @@ async fn open(uri: Uri) -> Result<TokioIo<TcpStream>, Unopened> {
         .to_string();
     let port = uri
         .port_u16()
-        .unwrap_or(if uri.scheme_str() == Some("https") { 443 } else { 80 });
+        .unwrap_or(if uri.scheme_str() == Some("https") {
+            443
+        } else {
+            80
+        });
     let unresolved = || Unopened(format!("getaddrinfo ENOTFOUND {host}"));
     let addresses: Vec<SocketAddr> = tokio::net::lookup_host((host.as_str(), port))
         .await
@@ -234,7 +239,10 @@ pub async fn request(
     let request = builder
         .body(Full::new(Bytes::from(body.unwrap_or_default())))
         .map_err(|_| "Invalid URL".to_string())?;
-    let res = http.request(request).await.map_err(|e| transport_words(&e))?;
+    let res = http
+        .request(request)
+        .await
+        .map_err(|e| transport_words(&e))?;
     Ok(Answer {
         status: res.status().as_u16(),
         content_type: res.headers().get(hyper::header::CONTENT_TYPE).cloned(),

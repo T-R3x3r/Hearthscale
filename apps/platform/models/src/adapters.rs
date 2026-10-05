@@ -15,8 +15,8 @@ use std::time::Duration;
 use contract::app::ModelKind;
 use contract::models::{CardState, ModelCard, ProviderKind};
 use contract::session::ModelLocation;
-use url::Url;
 use serde_json::{Value, json};
+use url::Url;
 
 use crate::http::{Answer, Http, request, within};
 use crate::openai::{Call, Endpoint, ModelError, body_json, refusal_of, send};

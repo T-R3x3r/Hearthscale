@@ -230,7 +230,10 @@ pub async fn send(endpoint: &Endpoint, call: Call<'_>) -> Result<Answer, ModelEr
 }
 
 /// A body read as JSON, or the words of what ended it.
-pub async fn body_json(answer: Answer, cancel: Option<&CancellationToken>) -> Result<Value, String> {
+pub async fn body_json(
+    answer: Answer,
+    cancel: Option<&CancellationToken>,
+) -> Result<Value, String> {
     let bytes = answer.bytes(cancel).await?;
     serde_json::from_slice(&bytes).map_err(|e| e.to_string())
 }
@@ -633,11 +636,13 @@ pub async fn stream_chat(
     let sent_tools = listed(request.get("tools")).is_some();
     let body = to_wire(request, model, endpoint.progress);
     let mut idle = Idle::new(hold, model);
-    let sending = request(
+    let url = format!("{}/chat/completions", endpoint.openai);
+    let headers = endpoint.headers(true);
+    let sending = crate::http::request(
         &endpoint.http,
         Method::POST,
-        &format!("{}/chat/completions", endpoint.openai),
-        &endpoint.headers(true),
+        &url,
+        &headers,
         Some(body.to_string()),
     );
     let answer = match idle.run(cancel, sending).await {
