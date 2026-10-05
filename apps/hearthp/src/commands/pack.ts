@@ -69,10 +69,28 @@ function namedFiles(manifest: Manifest): string[] {
   return [...new Set([...icons, ...views, ...servers])];
 }
 
-/** Bundles `backend.ts` and `ui.tsx` when present, otherwise mirrors the
- *  plain files. The build lands outside the project folder, always, and
- *  the folder itself stays in place across builds: a watcher on it keeps
- *  its handle. */
+/** `@hearthscale/app` holds types only: an import of it bundles as an
+ *  empty module. */
+const typesOnly = {
+  name: 'hearthscale-app-types',
+  setup(build: import('esbuild').PluginBuild) {
+    build.onResolve({ filter: /^@hearthscale\/app$/ }, () => ({
+      path: 'app',
+      namespace: 'hearthscale-types',
+    }));
+    build.onLoad({ filter: /.*/, namespace: 'hearthscale-types' }, () => ({
+      contents: 'export {};',
+      loader: 'js',
+    }));
+  },
+};
+
+/** Bundles the backend, `backend.ts` or `backend.js`, into one ES module
+ *  for a neutral platform: it runs in an isolate with no Node built-ins,
+ *  so one it imports fails the build. Bundles `ui.tsx` when present and
+ *  mirrors the plain files. The build lands outside the project folder,
+ *  always, and the folder itself stays in place across builds: a watcher
+ *  on it keeps its handle. */
 export async function buildPackage(source: string, out: string): Promise<void> {
   await mkdir(out, { recursive: true });
   for (const entry of await readdir(out)) {
@@ -87,17 +105,17 @@ export async function buildPackage(source: string, out: string): Promise<void> {
     }
   }
   const esbuild = await import('esbuild');
-  if (existsSync(join(source, 'backend.ts'))) {
+  const backend = ['backend.ts', 'backend.js'].find((name) => existsSync(join(source, name)));
+  if (backend) {
     await esbuild.build({
-      entryPoints: [join(source, 'backend.ts')],
+      entryPoints: [join(source, backend)],
       outfile: join(out, 'backend.js'),
       bundle: true,
-      platform: 'node',
-      format: 'cjs',
-      external: ['@hearthscale/app'],
+      platform: 'neutral',
+      format: 'esm',
+      mainFields: ['module', 'main'],
+      plugins: [typesOnly],
     });
-  } else if (existsSync(join(source, 'backend.js'))) {
-    await cp(join(source, 'backend.js'), join(out, 'backend.js'));
   }
   const page = ['ui.tsx', 'ui.ts'].find((name) => existsSync(join(source, name)));
   if (page) {
@@ -137,17 +155,6 @@ async function packApp(source: string, out: string): Promise<{ zip: string; tag:
   if (manifestKind(manifest) === 'connector') connectorServer(manifest);
   const zip = join(out, `${manifest.id}-${manifest.version}.zip`);
   await writeFile(zip, zipSync(files, { level: 9 }));
-  const backend = files['backend.js'];
-  if (backend) {
-    const imports = [
-      ...Buffer.from(backend)
-        .toString('utf8')
-        .matchAll(/require\(["']([^"']+)["']\)/g),
-    ]
-      .map((m) => m[1]!)
-      .filter((name) => !name.startsWith('.'));
-    console.log('imports:', [...new Set(imports)].join(', ') || '(none)');
-  }
   console.log(`packed ${Object.keys(files).length} files into ${zip}`);
   console.log(`release tag: ${manifest.version}`);
   console.log('facts the listing publishes:');

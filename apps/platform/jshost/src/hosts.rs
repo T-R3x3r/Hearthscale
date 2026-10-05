@@ -1,0 +1,604 @@
+//! The backends of the apps: one isolate per running app, started on the
+//! first call and activated with five seconds to answer, stopped after a
+//! while idle unless the app is a service, restarted when a grant becomes
+//! a new mount, and stopped with the daemon. An isolate that ends on its
+//! own is a crash, and is logged. Every call in flight is bound to the
+//! isolate that took it: one that ends mid-call leaves the call without
+//! an answer, and the next isolate cannot answer it.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
+use std::time::Duration;
+
+use apps::catalogue::Catalogue;
+use authority::grants::GrantStore;
+use contract::app::{AppState, Lifetime, Manifest};
+use contract::authority::Right;
+use contract::principal::{CallContext, PrincipalRef};
+use contract::session::{MountMode, Usage};
+use ports::{CancellationToken, Log, LogLevel};
+use serde::Serialize;
+use serde_json::{Value, json};
+use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
+
+use crate::channel::Deps;
+use crate::deadline::Deadline;
+use crate::wire::{Kind, Open};
+use crate::worker::{Isolate, Worker};
+
+const ACTIVATE_MS: u64 = 5_000;
+const TOOL_MS: u64 = 120_000;
+const CANCEL_MS: u64 = 5_000;
+/// How long a backend with no call stays up.
+const IDLE_MS: u64 = 60_000;
+/// The most bytes a backend's heap holds.
+const HEAP_BYTES: usize = 256 * 1024 * 1024;
+
+fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A folder or file a backend reaches by its handle.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Mount {
+    pub handle: String,
+    pub path: String,
+    pub mode: MountMode,
+}
+
+/// The flags a body's requests are held to.
+#[derive(Debug, Clone, Copy)]
+pub struct Flags {
+    pub mutating: bool,
+    pub outbound: bool,
+}
+
+/// A call running in a backend: a tool body.
+pub struct RunningCall {
+    pub call_id: String,
+    pub context: CallContext,
+    pub flags: Flags,
+    pub signal: CancellationToken,
+    /// Where the body's progress goes.
+    pub progress: mpsc::UnboundedSender<String>,
+    /// The body's time limit, which stands still while it waits on the
+    /// person.
+    pub deadline: Arc<Deadline>,
+    /// The window running the call's surface command ended before it
+    /// answered: the call settles unknown whatever the body says.
+    pub lost: AtomicBool,
+    /// The model tokens the body spent through `models.complete`.
+    pub usage: Mutex<Option<Usage>>,
+}
+
+/// One running backend.
+pub struct Running {
+    pub app: String,
+    pub isolate: Isolate,
+    pub manifest: Manifest,
+    pub mounts: Vec<Mount>,
+    pub network: Vec<String>,
+    calls: Mutex<HashMap<String, Arc<RunningCall>>>,
+    /// The completions in flight, by the stream id the backend chose.
+    pub(crate) streams: Mutex<HashMap<String, CancellationToken>>,
+    idle: Mutex<Option<JoinHandle<()>>>,
+    stopping: AtomicBool,
+    /// Mounts were added while calls ran: the backend restarts with them
+    /// when the last of those calls ends.
+    behind: AtomicBool,
+}
+
+impl Running {
+    pub(crate) fn streams_of(
+        &self,
+    ) -> std::sync::MutexGuard<'_, HashMap<String, CancellationToken>> {
+        locked(&self.streams)
+    }
+
+    /// The running call a request names, when it names one of this
+    /// backend's.
+    pub fn call_of(&self, call: Option<&str>) -> Option<Arc<RunningCall>> {
+        call.and_then(|id| locked(&self.calls).get(id).cloned())
+    }
+}
+
+/// One call of a tool body in an app's backend.
+pub struct BackendCall {
+    pub app: String,
+    pub tool: String,
+    /// The declared time limit; absent, the platform's.
+    pub timeout_ms: Option<u64>,
+    pub flags: Flags,
+    pub input: Value,
+    pub context: CallContext,
+    pub signal: CancellationToken,
+    pub progress: mpsc::UnboundedSender<String>,
+}
+
+/// How a call to a backend failed.
+pub enum Failure {
+    /// The backend did not start, or refused the call, in these words.
+    Refused(String),
+    /// The backend ended before it answered.
+    Lost,
+    /// The window running its surface command ended before it answered.
+    LostExecutor,
+}
+
+pub struct HostsOptions {
+    pub worker: Arc<Worker>,
+    pub catalogue: Arc<Catalogue>,
+    pub grants: Arc<GrantStore>,
+    pub app_data_dir: PathBuf,
+    pub log: Arc<dyn Log>,
+    pub deps: Deps,
+}
+
+pub struct Hosts {
+    pub(crate) options: HostsOptions,
+    running: Mutex<HashMap<String, Arc<Running>>>,
+    /// One start at a time per app.
+    starting: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    me: Weak<Hosts>,
+}
+
+/// The handle a granted folder or file is reached by.
+fn granted_handle(path: &str) -> String {
+    if toolkit::paths::is_one_file(Path::new(path)) {
+        harness::file_handle(path)
+    } else {
+        harness::folder_handle(path)
+    }
+}
+
+impl Hosts {
+    pub fn new(options: HostsOptions) -> Arc<Hosts> {
+        Arc::new_cyclic(|me| Hosts {
+            options,
+            running: Mutex::new(HashMap::new()),
+            starting: Mutex::new(HashMap::new()),
+            me: me.clone(),
+        })
+    }
+
+    fn this(&self) -> Arc<Hosts> {
+        self.me
+            .upgrade()
+            .expect("the hosts outlive their own calls")
+    }
+
+    fn log(&self, app: &str, level: LogLevel, message: &str) {
+        self.options
+            .log
+            .write(&format!("app:{app}"), level, message);
+    }
+
+    /// The mounts an app's backend gets now: its data folder and the
+    /// folders and files the person granted it.
+    pub fn mounts_of(&self, app: &str) -> Vec<Mount> {
+        let mut mounts = vec![Mount {
+            handle: "data".into(),
+            path: self
+                .options
+                .app_data_dir
+                .join(app)
+                .to_string_lossy()
+                .into_owned(),
+            mode: MountMode::ReadWrite,
+        }];
+        let mut seen: indexmap::IndexMap<String, Mount> = indexmap::IndexMap::new();
+        let principal = PrincipalRef::App { id: app.into() };
+        for grant in self.options.grants.for_principal(&principal, None) {
+            let mode = match grant.right {
+                Right::FsRead => MountMode::Read,
+                Right::FsWrite => MountMode::ReadWrite,
+                _ => continue,
+            };
+            let handle = granted_handle(&grant.subject);
+            if let Some(held) = seen.get(&handle)
+                && (held.mode == MountMode::ReadWrite || mode == MountMode::Read)
+            {
+                continue;
+            }
+            seen.insert(
+                handle.clone(),
+                Mount {
+                    handle,
+                    path: grant.subject,
+                    mode,
+                },
+            );
+        }
+        mounts.extend(seen.into_values());
+        mounts
+    }
+
+    /// The hosts an app reaches now: the ones its manifest names and the
+    /// ones the person granted it.
+    pub fn network_of(&self, app: &str) -> Vec<String> {
+        let mut hosts: Vec<String> = self
+            .options
+            .catalogue
+            .manifest(app)
+            .and_then(|m| m.environment)
+            .and_then(|e| e.network)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|entry| entry.0)
+            .collect();
+        let principal = PrincipalRef::App { id: app.into() };
+        hosts.extend(
+            self.options
+                .grants
+                .for_principal(&principal, None)
+                .into_iter()
+                .filter(|g| g.right == Right::NetHost)
+                .map(|g| g.subject),
+        );
+        hosts
+    }
+
+    /// The app's running backend, started and activated on first need.
+    async fn ensure(&self, app: &str) -> Result<Arc<Running>, String> {
+        let gate = locked(&self.starting)
+            .entry(app.to_string())
+            .or_default()
+            .clone();
+        let _one = gate.lock().await;
+        if let Some(running) = locked(&self.running).get(app).cloned()
+            && !running.stopping.load(Ordering::SeqCst)
+        {
+            return Ok(running);
+        }
+        self.start(app).await
+    }
+
+    async fn start(&self, app: &str) -> Result<Arc<Running>, String> {
+        let catalogue = &self.options.catalogue;
+        if let Some(refused) = catalogue.runnable(app) {
+            return Err(refused);
+        }
+        let (Some(manifest), Some(dir)) = (catalogue.manifest(app), catalogue.dir_of(app)) else {
+            return Err(format!("no app \"{app}\""));
+        };
+        let data = self.options.app_data_dir.join(app);
+        std::fs::create_dir_all(&data).map_err(|e| format!("{}: {e}", data.display()))?;
+        let file = dir.join("backend.js");
+        let source = std::fs::read_to_string(&file).map_err(|e| {
+            format!(
+                "{} did not start: {}",
+                manifest.name,
+                toolkit::files::node_words(&e, "open", &file)
+            )
+        })?;
+        let held: Arc<OnceLock<Weak<Running>>> = Arc::new(OnceLock::new());
+        let hosts = self.me.clone();
+        let reach = held.clone();
+        let isolate = self
+            .options
+            .worker
+            .open(
+                &format!("app:{app}"),
+                Open {
+                    kind: Kind::Backend,
+                    source,
+                    heap: HEAP_BYTES,
+                    tools: Vec::new(),
+                },
+                Arc::new(move |method, params, call| {
+                    let hosts = hosts.clone();
+                    let running = reach.get().and_then(Weak::upgrade);
+                    Box::pin(async move {
+                        let (Some(hosts), Some(running)) = (hosts.upgrade(), running) else {
+                            return Err("the app host ended".to_string());
+                        };
+                        hosts
+                            .handle(&running, &method, params, call.as_deref())
+                            .await
+                    })
+                }),
+                None,
+            )
+            .await?;
+        let mounts = self.mounts_of(app);
+        let network = self.network_of(app);
+        let running = Arc::new(Running {
+            app: app.to_string(),
+            isolate: isolate.clone(),
+            manifest: manifest.clone(),
+            mounts: mounts.clone(),
+            network: network.clone(),
+            calls: Mutex::new(HashMap::new()),
+            streams: Mutex::new(HashMap::new()),
+            idle: Mutex::new(None),
+            stopping: AtomicBool::new(false),
+            behind: AtomicBool::new(false),
+        });
+        let _ = held.set(Arc::downgrade(&running));
+        locked(&self.running).insert(app.to_string(), running.clone());
+        let watch = running.clone();
+        let hosts = self.this();
+        tokio::spawn(async move {
+            let why = watch.isolate.ended().await;
+            let current = locked(&hosts.running)
+                .get(&watch.app)
+                .is_some_and(|r| Arc::ptr_eq(r, &watch));
+            if !current {
+                return;
+            }
+            locked(&hosts.running).remove(&watch.app);
+            if let Some(idle) = locked(&watch.idle).take() {
+                idle.abort();
+            }
+            if !watch.stopping.load(Ordering::SeqCst) {
+                hosts.log(
+                    &watch.app,
+                    LogLevel::Error,
+                    &format!("the host ended: {why}"),
+                );
+            }
+        });
+
+        let uses: Vec<Value> = manifest
+            .uses
+            .iter()
+            .flatten()
+            .filter_map(|u| serde_json::to_value(u).ok())
+            .collect();
+        let params = json!({
+            "app": app,
+            "version": manifest.version,
+            "api": manifest.api,
+            "mounts": mounts,
+            "environment": { "network": network },
+            "uses": uses,
+            "tools": manifest.tools.iter().flatten().map(|t| t.name.clone()).collect::<Vec<_>>(),
+        });
+        let activation = tokio::time::timeout(
+            Duration::from_millis(ACTIVATE_MS),
+            isolate.request("activate", params),
+        )
+        .await
+        .unwrap_or_else(|_| Err(format!("activate timed out after {ACTIVATE_MS} ms")));
+        if let Err(reason) = activation {
+            self.log(
+                app,
+                LogLevel::Error,
+                &format!("activation failed: {reason}"),
+            );
+            self.stop(app, "activation failed").await;
+            return Err(format!("{} did not start: {reason}", manifest.name));
+        }
+        self.log(
+            app,
+            LogLevel::Info,
+            &format!("host started (pid {})", isolate.pid()),
+        );
+        self.arm_idle(&running);
+        Ok(running)
+    }
+
+    /// A backend that is not a service stops after a while with no call.
+    fn arm_idle(&self, running: &Arc<Running>) {
+        if let Some(idle) = locked(&running.idle).take() {
+            idle.abort();
+        }
+        let service = running
+            .manifest
+            .environment
+            .as_ref()
+            .is_some_and(|e| e.lifetime == Some(Lifetime::Service));
+        if service || !locked(&running.calls).is_empty() {
+            return;
+        }
+        let hosts = self.me.clone();
+        let app = running.app.clone();
+        *locked(&running.idle) = Some(tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(IDLE_MS)).await;
+            if let Some(hosts) = hosts.upgrade() {
+                hosts.stop(&app, "idle").await;
+            }
+        }));
+    }
+
+    /// After a call ends: a backend behind its mounts restarts once no
+    /// call runs in it, and any other waits out its idle time.
+    fn settle(&self, running: &Arc<Running>) {
+        let current = locked(&self.running)
+            .get(&running.app)
+            .is_some_and(|r| Arc::ptr_eq(r, running));
+        if !current || running.stopping.load(Ordering::SeqCst) {
+            return;
+        }
+        if running.behind.load(Ordering::SeqCst) && locked(&running.calls).is_empty() {
+            let hosts = self.this();
+            let app = running.app.clone();
+            tokio::spawn(async move { hosts.stop(&app, "mounts.changed").await });
+        } else {
+            self.arm_idle(running);
+        }
+    }
+
+    /// The executor instance a call to an app binds to, starting its
+    /// backend.
+    pub async fn instance_of(&self, app: &str) -> Result<String, String> {
+        Ok(self.ensure(app).await?.isolate.instance())
+    }
+
+    /// One tool body in the app's backend. The call's time limit covers
+    /// the whole call: past it the backend's code that runs then is ended,
+    /// and the call fails in words.
+    pub async fn execute(&self, call: BackendCall) -> Result<(Value, Option<Usage>), Failure> {
+        let BackendCall {
+            app,
+            tool,
+            timeout_ms,
+            flags,
+            input,
+            context,
+            signal,
+            progress,
+        } = call;
+        let app = app.as_str();
+        let running = self.ensure(app).await.map_err(Failure::Refused)?;
+        let call_id = context.call.clone().unwrap_or_default();
+        let call = Arc::new(RunningCall {
+            call_id: call_id.clone(),
+            context: context.clone(),
+            flags,
+            signal: signal.clone(),
+            progress,
+            deadline: Arc::new(Deadline::new(timeout_ms.unwrap_or(TOOL_MS))),
+            lost: AtomicBool::new(false),
+            usage: Mutex::new(None),
+        });
+        locked(&running.calls).insert(call_id.clone(), call.clone());
+        if let Some(idle) = locked(&running.idle).take() {
+            idle.abort();
+        }
+        let params = json!({ "callId": call_id, "name": tool, "input": input, "context": context });
+        let answer = running.isolate.request("tool.execute", params);
+        let cancel = {
+            let isolate = running.isolate.clone();
+            let signal = signal.clone();
+            let call_id = call_id.clone();
+            tokio::spawn(async move {
+                signal.cancelled().await;
+                let _ = tokio::time::timeout(
+                    Duration::from_millis(CANCEL_MS),
+                    isolate.request("tool.cancel", json!({ "callId": call_id })),
+                )
+                .await;
+            })
+        };
+        let outcome = tokio::select! {
+            answer = answer => answer,
+            () = call.deadline.expired() => {
+                running.isolate.interrupt();
+                Err(format!("tool.execute timed out after {} ms", call.deadline.ms()))
+            }
+        };
+        cancel.abort();
+        locked(&running.calls).remove(&call_id);
+        let lost = running.isolate.is_ended()
+            || running.stopping.load(Ordering::SeqCst)
+            || !locked(&self.running)
+                .get(app)
+                .is_some_and(|r| Arc::ptr_eq(r, &running));
+        self.settle(&running);
+        if call.lost.load(Ordering::SeqCst) {
+            return Err(Failure::LostExecutor);
+        }
+        match outcome {
+            Ok(value) => Ok((value, locked(&call.usage).take())),
+            Err(_) if lost => Err(Failure::Lost),
+            Err(words) => Err(Failure::Refused(words)),
+        }
+    }
+
+    /// Starts every enabled service that is not up, so its timers run
+    /// with no call; a service that fails to start is logged and tried
+    /// again at the next change.
+    pub async fn ensure_services(&self) {
+        for record in self.options.catalogue.records() {
+            if record.state != AppState::Enabled || !record.available {
+                continue;
+            }
+            let service = record
+                .manifest
+                .environment
+                .as_ref()
+                .is_some_and(|e| e.lifetime == Some(Lifetime::Service));
+            if !service || locked(&self.running).contains_key(&record.id) {
+                continue;
+            }
+            if let Err(e) = self.ensure(&record.id).await {
+                self.log(
+                    &record.id,
+                    LogLevel::Error,
+                    &format!("service did not start: {e}"),
+                );
+            }
+        }
+    }
+
+    /// Tells an app's running backend an event; a stopped one has nothing
+    /// to hear.
+    pub fn event(&self, app: &str, name: &str, data: Value) {
+        if let Some(running) = locked(&self.running).get(app) {
+            running.isolate.event(name, data);
+        }
+    }
+
+    /// Tells every running backend an event.
+    pub fn event_all(&self, name: &str, data: &Value) {
+        let running: Vec<Arc<Running>> = locked(&self.running).values().cloned().collect();
+        for one in running {
+            one.isolate.event(name, data.clone());
+        }
+    }
+
+    pub async fn stop(&self, app: &str, reason: &str) {
+        let Some(running) = locked(&self.running).get(app).cloned() else {
+            return;
+        };
+        if running.stopping.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        if let Some(idle) = locked(&running.idle).take() {
+            idle.abort();
+        }
+        let _ = tokio::time::timeout(
+            Duration::from_millis(2_000),
+            running.isolate.request("dispose", json!({})),
+        )
+        .await;
+        for stream in locked(&running.streams).values() {
+            stream.cancel();
+        }
+        running.isolate.close("the app host ended");
+        let current = locked(&self.running)
+            .get(app)
+            .is_some_and(|r| Arc::ptr_eq(r, &running));
+        if current {
+            locked(&self.running).remove(app);
+        }
+        self.log(app, LogLevel::Info, &format!("host stopped: {reason}"));
+    }
+
+    /// A grant changed: a backend whose mounts differ from the ones it was
+    /// activated with restarts, because its context holds them. A mount
+    /// that went or narrowed stops it at once, so the access ends with the
+    /// grant; mounts only added or widened wait for the calls in flight.
+    pub async fn mounts_changed(&self) {
+        let running: Vec<Arc<Running>> = locked(&self.running).values().cloned().collect();
+        for one in running {
+            let next = self.mounts_of(&one.app);
+            if next == one.mounts {
+                continue;
+            }
+            let added = one.mounts.iter().all(|m| {
+                next.iter().any(|n| {
+                    n.handle == m.handle
+                        && n.path == m.path
+                        && (n.mode == m.mode || n.mode == MountMode::ReadWrite)
+                })
+            });
+            if added && !locked(&one.calls).is_empty() {
+                one.behind.store(true, Ordering::SeqCst);
+            } else {
+                self.stop(&one.app, "mounts.changed").await;
+            }
+        }
+    }
+
+    pub async fn stop_all(&self, reason: &str) {
+        let apps: Vec<String> = locked(&self.running).keys().cloned().collect();
+        for app in apps {
+            self.stop(&app, reason).await;
+        }
+    }
+}

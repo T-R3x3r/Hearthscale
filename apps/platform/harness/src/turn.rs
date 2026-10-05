@@ -77,7 +77,7 @@ const LOOP_LIMIT: usize = 3;
 
 /// The calls that collect a command, whose answer changes while it runs,
 /// so asking again with the same arguments is no loop.
-const COLLECTING: [&str; 1] = ["bash_wait"];
+const COLLECTING: [&str; 2] = ["exec_wait", "bash_wait"];
 
 /// The tools that start and steer helpers, which a helper never gets.
 const HELPER_TOOLS: [&str; 4] = ["spawn_agent", "message_agent", "wait_agents", "stop_agent"];
@@ -795,6 +795,7 @@ impl Harness {
             .remove(session);
         self.compaction.forget(session);
         self.budgets.forget(session);
+        self.forget_programs(session);
         self.forget_commands(session).await;
     }
 
@@ -1303,6 +1304,14 @@ impl Harness {
                 .into_iter()
                 .filter(|t| names.contains(&t.definition.name))
                 .map(|t| Arc::new(Tool::remote(t))),
+        );
+        // A program's tools come last: their description names the others.
+        let carried = tools.clone();
+        tools.extend(
+            crate::tools::program::program_tools(&carried)
+                .into_iter()
+                .filter(|t| names.iter().any(|n| n == t.name()))
+                .map(Arc::new),
         );
         let roots_json = js::stringify(&serde_json::to_value(&roots).unwrap_or_default());
         let tool_names = tools.iter().map(|t| t.name()).collect::<Vec<_>>().join(",");
@@ -1869,6 +1878,8 @@ impl Harness {
             turn: turn.to_string(),
             authority_session: state.created.authority_session.clone(),
             signal: signal.clone(),
+            under: None,
+            on_hold: None,
         }
     }
 

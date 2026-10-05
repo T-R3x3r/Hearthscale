@@ -194,6 +194,12 @@ pub fn platform_secrets(data_root: &Path) -> KeychainStore {
     KeychainStore::new(platform_service(data_root))
 }
 
+/// The keychain the apps' secrets live under: an app's secrets under
+/// `app:<id>/secret/<name>`.
+pub fn apps_secrets(data_root: &Path) -> KeychainStore {
+    KeychainStore::new(format!("hearthscale-apps ({})", data_root.display()))
+}
+
 /// A keychain that answers at all, checked once at boot: a headless Linux
 /// with no Secret Service refuses to start and says so, because there is
 /// no plaintext token file.

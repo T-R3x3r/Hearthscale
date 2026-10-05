@@ -11,6 +11,7 @@ pub mod edit;
 pub mod find;
 pub mod grep;
 pub mod memory;
+pub mod program;
 pub mod read;
 pub mod write;
 

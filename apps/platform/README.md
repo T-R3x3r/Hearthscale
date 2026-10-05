@@ -11,8 +11,8 @@ contract/    the wire types (serde + schemars): the session log's Entry
              manifest and its record, what the harness sends a model and
              its routes answer; `emit` writes their JSON Schema documents
 ports/       the traits the crates reach the daemon through: the local log,
-             and the eight the harness runs on (session log, models, tools,
-             agents, capability index, policy, sandbox, outlet)
+             and the nine the harness runs on (session log, models, tools,
+             agents, capability index, policy, sandbox, cells, outlet)
 toolkit/     the helpers the tools and the platform share: atomic writes
              and Node's error words, paths, ids, JavaScript's string rules,
              JSON Schema checks, the edit match and the folder walk
@@ -49,6 +49,18 @@ fence/       the fence: the probe, each fenced command's policy and the
              `apps/srt-win` linked as a library; it builds the `srt-win`
              helper beside `hearthp`. macOS and Linux have no sandbox here
              yet, so the fence reports itself not enforced there
+jshost/      the JS host, the daemon's side: the worker process, started
+             inside the fence, and one channel per isolate in it; the app
+             backends' lifecycle (started on the first call, stopped idle
+             unless a service, restarted on a new mount); the methods a
+             backend's `ctx` reaches, each gated by `uses` and the calling
+             body's flags; the tool port that sends an app's tool calls to
+             its backend; the cells `exec` programs run in; and the surface
+             commands a backend sends the session's window
+jshost/worker/  `hearthscale-jshost`, the worker process: every V8 isolate
+             (`deno_core`) of the backends and the programs, each on a
+             thread of its own, with a heap cap, an array-buffer cap and
+             five ops; it is built beside `hearthp`
 hearthp/     the binary: `serve` boots the data root, builds the crates,
              runs the harness on the ladder and serves the api's router;
              `--dev` admits dev-links
@@ -86,6 +98,20 @@ does. A crate raises events through a callback it takes at start; boot
 wires it to `EventBus::emit`, the one funnel every stream reads.
 
 ## Traps
+
+- `deno_core` is pinned with `=`: its API moves between releases, and the
+  `v8` crate it pulls downloads a prebuilt library of about 40 MB on a
+  clean build, which `RUSTY_V8_ARCHIVE` can name instead.
+- The worker's standard output is its channel to the daemon: nothing in
+  it prints there but the writer thread, and an isolate's `console`
+  reaches the log through an op.
+- An isolate's requests wait on an async op for their answers, not on a
+  promise its own code resolves: a program's top-level await that waits
+  on nothing deno_core knows of ends with "Top-level await promise never
+  resolved".
+- A program's calls are ordered when the worker hands them over, before
+  their futures run, so calls that change something keep the order the
+  program made them in.
 
 - The fence copies `target/release/srt-win.exe`, built beside `hearthp`,
   into `%ProgramData%\hearthscale` whenever the copy there differs, and

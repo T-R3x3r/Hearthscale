@@ -15,14 +15,16 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use authority::secrets::KeychainStore;
-use contract::app::AgentDefinition;
-use contract::models::ModelCard;
-use ports::Log;
+use contract::app::{AgentDefinition, ModelKind};
+use contract::models::{CompletionDelta, EffectiveModel, Job, JobKind, ModelCard};
+use ports::{CancellationToken, Log};
+use serde_json::Value;
 use store::assets::AssetStore;
 use store::sessions::SessionStore;
+use tokio::sync::mpsc;
 
 pub use registry::Emit;
-pub use routes::routes;
+pub use routes::{completion_of, routes};
 
 use crate::jobs::Jobs;
 use crate::registry::{Registry, RegistryOptions};
@@ -117,5 +119,66 @@ impl Models {
     /// in words there is none.
     pub fn utility_card(&self) -> Result<ModelCard, String> {
         self.registry.utility_card()
+    }
+
+    /// The chat card an app's own completion runs on, or the reason in
+    /// words there is none.
+    pub fn chat_card_for(&self, app: &str) -> Result<ModelCard, String> {
+        self.registry.card_for(Some(app), ModelKind::Chat)
+    }
+
+    /// One streamed completion of a request in the wire's shape on a card:
+    /// every delta before the end goes to `out`, and a failure is answered
+    /// in words.
+    pub async fn complete_on(
+        &self,
+        card: &ModelCard,
+        request: &Value,
+        cancel: &CancellationToken,
+        out: &mpsc::Sender<CompletionDelta>,
+    ) -> Result<(), String> {
+        let model = card.id.get(card.provider.len() + 1..).unwrap_or("");
+        self.registry
+            .complete(&card.provider, model, request, cancel, out, None)
+            .await
+            .map_err(|failed| failed.message())
+    }
+
+    /// Every usable chat card, in catalogue order.
+    pub fn chat_cards(&self) -> Vec<ModelCard> {
+        self.registry.chat_cards()
+    }
+
+    /// The card a kind runs on for an app and its agent, as the wire
+    /// states it.
+    pub fn effective_for(
+        &self,
+        kind: ModelKind,
+        app: &str,
+        agent: Option<&AgentDefinition>,
+    ) -> EffectiveModel {
+        self.registry.effective_for(kind, app, agent)
+    }
+
+    /// Submits one job of an app on the card its kind runs on, charged to
+    /// a session when it runs inside one; the reason in words when no card
+    /// serves the kind.
+    pub fn submit_job(
+        &self,
+        kind: JobKind,
+        input: Value,
+        app: &str,
+        session: Option<&str>,
+    ) -> Result<Job, String> {
+        let card = self.registry.card_for(Some(app), kind.model_kind())?;
+        Ok(self.jobs.submit(kind, input, card, app, session))
+    }
+
+    pub fn job(&self, id: &str) -> Option<Job> {
+        self.jobs.get(id)
+    }
+
+    pub fn cancel_job(&self, id: &str) -> Option<Job> {
+        self.jobs.cancel(id)
     }
 }

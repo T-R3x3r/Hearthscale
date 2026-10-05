@@ -5,7 +5,8 @@ use std::collections::{HashMap, HashSet};
 
 use contract::principal::{Origin, PrincipalRef};
 use contract::session::{
-    Entry, EntryBody, ForkPoint, SessionProcess, SessionRoot, SessionStatus, SpawnPoint, StopReason,
+    Entry, EntryBody, ForkPoint, SessionCell, SessionProcess, SessionRoot, SessionStatus,
+    SpawnPoint, StopReason,
 };
 use serde::{Deserialize, Serialize};
 
@@ -123,4 +124,7 @@ pub trait SessionLog: Send + Sync {
     /// Every session whose log shows commands running in the background,
     /// with those commands.
     fn running_processes(&self) -> Result<Vec<(String, Vec<SessionProcess>)>, String>;
+    /// Every session whose log shows programs running, with those
+    /// programs.
+    fn running_cells(&self) -> Result<Vec<(String, Vec<SessionCell>)>, String>;
 }

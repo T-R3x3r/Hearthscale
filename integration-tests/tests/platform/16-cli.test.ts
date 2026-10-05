@@ -676,7 +676,7 @@ test('logs prints the log, follows it, and narrows to one app', async () => {
   }
 });
 
-test('pack writes the release zip of an app with its tag, imports and facts', async () => {
+test('pack writes the release zip of an app with its tag and facts, its backend bundled into one module', async () => {
   const source = await writeApp(
     daemon,
     {
@@ -700,7 +700,8 @@ test('pack writes the release zip of an app with its tag, imports and facts', as
     },
     {
       'backend.js':
-        "const path = require('node:path');\nconst own = require('./own.js');\nmodule.exports = { tools: { greet: () => path.sep + own } };\n",
+        "const own = require('./own.js');\nmodule.exports = { tools: { greet: () => own } };\n",
+      'own.js': "module.exports = 'hello from a second file';\n",
       'README.md': 'Not in the zip.',
     },
   );
@@ -712,7 +713,6 @@ test('pack writes the release zip of an app with its tag, imports and facts', as
   assert.deepEqual(answer, {
     code: 0,
     stdout: [
-      'imports: node:path',
       `packed 2 files into ${zip}`,
       'release tag: 1.2.0',
       'facts the listing publishes:',
@@ -727,6 +727,9 @@ test('pack writes the release zip of an app with its tag, imports and facts', as
   });
   const files = fflate.unzipSync(readFileSync(zip));
   assert.deepEqual(Object.keys(files).sort(), ['app.json', 'backend.js']);
+  const bundle = Buffer.from(files['backend.js']!).toString('utf8');
+  assert.match(bundle, /export default /, 'the backend is one ES module');
+  assert.match(bundle, /hello from a second file/, 'what it requires is bundled into it');
   assert.equal(
     Buffer.from(files['app.json']!).toString('utf8'),
     readFileSync(join(source, 'app.json'), 'utf8'),
@@ -734,7 +737,7 @@ test('pack writes the release zip of an app with its tag, imports and facts', as
   assert.deepEqual(await builds(), buildsBefore, 'the build folder in the temp folder is gone');
   assert.deepEqual(
     (await readdir(source)).sort(),
-    ['README.md', 'app.json', 'backend.js'],
+    ['README.md', 'app.json', 'backend.js', 'own.js'],
     'nothing is built inside the project folder',
   );
 });
@@ -763,7 +766,7 @@ test('pack refuses what does not pack, in words', async () => {
     (await readdir(tmpdir())).filter((n) => n.startsWith('hearthscale-pack-')).sort();
   const buildsBefore = await builds();
   // The build folders these packs may prepare, keyed by the project path.
-  for (const folder of ['old-api', 'iconless']) {
+  for (const folder of ['old-api', 'iconless', 'node-builtin']) {
     const key = createHash('sha256')
       .update(join(base, folder).toLowerCase())
       .digest('hex')
@@ -795,6 +798,16 @@ test('pack refuses what does not pack, in words', async () => {
     noIcon.stderr,
     new RegExp(`^${iconless.replace(/\\/g, '\\\\')} does not pack:\\n {2}.*icon\\.svg`),
   );
+
+  // A backend runs with no Node built-ins, so one it imports fails the
+  // build.
+  const builtin = await write('node-builtin', {
+    'app.json': app('node-builtin', '1.0.0', { environment: { kind: 'process' } }),
+    'backend.js': "const fs = require('node:fs');\nmodule.exports = { tools: {} };\n",
+  });
+  const noBuiltin = await runCli(['pack', builtin], { dataRoot: daemon.dataRoot });
+  assert.equal(noBuiltin.code, 1);
+  assert.match(noBuiltin.stderr, /Could not resolve "node:fs"/);
 
   const mixed = await write('mixed', {
     'one/app.json': app('one', '1.0.0'),

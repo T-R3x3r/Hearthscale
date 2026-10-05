@@ -103,13 +103,20 @@ impl TurnScope {
     }
 }
 
-/// The scopes of the running turns, by session.
+/// The scopes of the running turns, by session, and the calls that wait
+/// for their session's next turn.
 #[derive(Default)]
 pub struct Calls {
     scopes: Mutex<HashMap<String, Arc<TurnScope>>>,
+    awaiting: Mutex<HashMap<String, Vec<tokio::sync::oneshot::Sender<()>>>>,
 }
 
-/// One call of a turn: a root of the conversation, at its app's level.
+/// Told when a call starts and stops waiting on its consent, which may be
+/// a card the person answers.
+pub type Hold = Arc<dyn Fn(bool) + Send + Sync>;
+
+/// One call of a turn: a root of the conversation, at its app's level, or
+/// a call made under another, such as one of a program's.
 #[derive(Clone)]
 pub struct Invocation {
     pub id: String,
@@ -118,6 +125,9 @@ pub struct Invocation {
     pub turn: String,
     pub authority_session: String,
     pub signal: CancellationToken,
+    /// The call this one runs under; none for a call of the turn.
+    pub under: Option<String>,
+    pub on_hold: Option<Hold>,
 }
 
 impl Invocation {
@@ -473,6 +483,8 @@ impl ToolRun {
             turn: self.turn.clone(),
             authority_session: self.authority_session.clone(),
             signal: self.signal.clone(),
+            under: None,
+            on_hold: None,
         }
     }
 }
@@ -537,13 +549,53 @@ impl RemoteRun for ToolRun {
 }
 
 impl Harness {
-    /// A turn starts lending its scope to the calls of its session.
+    /// A turn starts lending its scope to the calls of its session, and
+    /// the calls that waited for it go on.
     pub(crate) fn enter_turn(&self, session: &str, scope: Arc<TurnScope>) {
         self.calls
             .scopes
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .insert(session.to_string(), scope);
+        let waiting = self
+            .calls
+            .awaiting
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(session);
+        for wake in waiting.into_iter().flatten() {
+            let _ = wake.send(());
+        }
+    }
+
+    /// The scope of the session's running turn, or of its next one; none
+    /// once the signal ends the wait.
+    pub(crate) async fn turn_of(
+        &self,
+        session: &str,
+        signal: &CancellationToken,
+    ) -> Option<Arc<TurnScope>> {
+        loop {
+            let woken = {
+                let scopes = self.calls.scopes.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(scope) = scopes.get(session) {
+                    return Some(scope.clone());
+                }
+                let (wake, woken) = tokio::sync::oneshot::channel();
+                self.calls
+                    .awaiting
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .entry(session.to_string())
+                    .or_default()
+                    .push(wake);
+                woken
+            };
+            tokio::select! {
+                _ = woken => {}
+                () = signal.cancelled() => return None,
+            }
+        }
     }
 
     pub(crate) fn leave_turn(&self, session: &str) {
@@ -697,6 +749,12 @@ impl Harness {
         let mut chain = invocation.chain();
         chain.extend(tool.chain.iter().cloned());
         let context = context_of(invocation, chain.clone());
+        self.prepare_under(
+            invocation,
+            &tool.definition.name,
+            arguments_text,
+            Some(&tool),
+        );
         let Some(scope) = self.scope_of(invocation) else {
             return self.settle(invocation, skipped(), None);
         };
@@ -724,6 +782,9 @@ impl Harness {
         }
 
         let roots = scope.roots();
+        if let Some(hold) = &invocation.on_hold {
+            hold(true);
+        }
         let gate = self
             .ports
             .policy
@@ -745,6 +806,9 @@ impl Harness {
                 restore: restore.clone(),
             })
             .await;
+        if let Some(hold) = &invocation.on_hold {
+            hold(false);
+        }
         self.record_decision(invocation, &gate, scope.origin);
         // The reads a batch runs together all pass their gates before the
         // first of them runs.
@@ -783,7 +847,7 @@ impl Harness {
             EntryBody::CallDispatched {
                 call_id: invocation.id.clone(),
                 turn: invocation.turn.clone(),
-                under: None,
+                under: invocation.under.clone(),
                 executor,
             },
             CORE,
@@ -878,7 +942,55 @@ impl Harness {
         self.settle(invocation, settled, Some(kept))
     }
 
-    /// Records how a call ended in the conversation's tree.
+    /// A call under another is recorded before anything else of it
+    /// happens; a call of a turn was prepared by its turn. The tool is
+    /// absent for a name that named none.
+    fn prepare_under(
+        &self,
+        invocation: &Invocation,
+        name: &str,
+        arguments_text: &str,
+        tool: Option<&Tool>,
+    ) {
+        let Some(under) = &invocation.under else {
+            return;
+        };
+        let mut chain = invocation.chain();
+        if let Some(tool) = tool {
+            chain.extend(tool.chain.iter().cloned());
+        }
+        self.append_call(
+            invocation,
+            EntryBody::CallPrepared {
+                call_id: invocation.id.clone(),
+                turn: invocation.turn.clone(),
+                under: Some(under.clone()),
+                name: name.to_string(),
+                arguments: arguments_text.to_string(),
+                context: context_of(invocation, chain),
+                pin: tool.and_then(|t| t.capability.as_ref().map(|c| c.pin.clone())),
+                label: tool.and_then(|t| t.label.clone()),
+            },
+            CORE,
+            true,
+        );
+    }
+
+    /// A call by a name that resolves to no tool the caller can call: it
+    /// is recorded with its refusal.
+    pub(crate) fn refuse_call(
+        &self,
+        invocation: &Invocation,
+        name: &str,
+        arguments_text: &str,
+        refusal: String,
+    ) -> Settled {
+        self.prepare_under(invocation, name, arguments_text, None);
+        self.settle(invocation, failed(refusal), None)
+    }
+
+    /// Records how a call ended: a call of a turn in the conversation's
+    /// tree, a call under another beside it.
     pub(crate) fn settle(
         &self,
         invocation: &Invocation,
@@ -886,6 +998,29 @@ impl Harness {
         kept: Option<Kept>,
     ) -> Settled {
         let kept = kept.unwrap_or_default();
+        if let Some(under) = &invocation.under {
+            self.append_call(
+                invocation,
+                EntryBody::ToolResult {
+                    parent: None,
+                    turn: invocation.turn.clone(),
+                    call_id: invocation.id.clone(),
+                    under: Some(under.clone()),
+                    content: settled.content.clone(),
+                    structured: settled.structured.clone(),
+                    meta: settled.meta.clone(),
+                    is_error: settled.is_error,
+                    outcome: settled.outcome,
+                    view: settled.view.clone(),
+                    wrote: (!kept.wrote.is_empty()).then_some(kept.wrote),
+                    read: (!kept.read.is_empty()).then_some(kept.read),
+                    usage: kept.usage,
+                },
+                CORE,
+                true,
+            );
+            return settled;
+        }
         let lock = self.tree_lock(&invocation.session);
         let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
         let parent = self.ports.sessions.leaf(&invocation.session).ok().flatten();

@@ -258,8 +258,8 @@ there is one, comes before the rest.
   harness as a crate that sees the platform only through port traits, the
   TypeScript contract generated from the Rust types in place of the
   hand-written one, the Windows sandbox calling the system without a helper
-  executable, and app backends, bundled MCP servers and `exec` programs in
-  V8 isolates (`deno_core`) inside one fenced worker process.
+  executable, and bundled MCP servers in V8 isolates of the JS host's
+  fenced worker process, where app backends and `exec` programs run.
   `apps/platform` holds the session store, the authority and a `serve`
   that boots the data root. The desktop client stays TypeScript.
 - **A posix sandbox in the Rust platform.** The Rust platform's fence needs
