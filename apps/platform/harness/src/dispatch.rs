@@ -746,6 +746,9 @@ impl Harness {
             })
             .await;
         self.record_decision(invocation, &gate, scope.origin);
+        // The reads a batch runs together all pass their gates before the
+        // first of them runs.
+        tokio::task::yield_now().await;
         let widen = match gate {
             Gate::Run(allowed) => allowed.widen,
             Gate::Refused(refused) => return self.settle(invocation, failed(refused.reason), None),
