@@ -28,6 +28,7 @@ import {
   surfaceRect,
   workspaceLayout,
   zoneOf,
+  type Grid,
   type Metrics,
 } from './geometry.js';
 import { SurfaceLayer } from './SurfaceLayer.js';
@@ -98,6 +99,7 @@ export function Workspace(props: WorkspaceProps) {
   const root = useRef<HTMLDivElement | null>(null);
   const probe = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  const [grid, setGrid] = useState<Grid>({ scale: 1, x: 0, y: 0 });
   const [measured, setMeasured] = useState<{ metrics: Metrics; card: number } | null>(null);
   const [held, setHeld] = useState(NO_RATIOS);
   const [resizing, setResizing] = useState<'row' | 'column' | null>(null);
@@ -110,7 +112,16 @@ export function Workspace(props: WorkspaceProps) {
   useLayoutEffect(() => {
     const el = root.current!;
     const box = probe.current!;
-    const resize = () => setSize({ width: el.clientWidth, height: el.clientHeight });
+    const resize = () => {
+      setSize({ width: el.clientWidth, height: el.clientHeight });
+      const at = el.getBoundingClientRect();
+      const scale = window.devicePixelRatio;
+      setGrid((g) =>
+        g.scale === scale && g.x === at.left && g.y === at.top
+          ? g
+          : { scale, x: at.left, y: at.top },
+      );
+    };
     const remeasure = () => setMeasured(measure(box));
     resize();
     remeasure();
@@ -119,9 +130,22 @@ export function Workspace(props: WorkspaceProps) {
     sizes.observe(el);
     const tokens = new ResizeObserver(remeasure);
     for (const child of box.children) tokens.observe(child);
+    // The device scale changes with the display and the page's zoom.
+    let scaled: MediaQueryList | null = null;
+    const watchScale = () => {
+      scaled?.removeEventListener('change', onScale);
+      scaled = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+      scaled.addEventListener('change', onScale);
+    };
+    const onScale = () => {
+      watchScale();
+      resize();
+    };
+    watchScale();
     return () => {
       sizes.disconnect();
       tokens.disconnect();
+      scaled?.removeEventListener('change', onScale);
     };
   }, []);
 
@@ -163,7 +187,7 @@ export function Workspace(props: WorkspaceProps) {
     for (const [id, r] of laid.tiles) {
       const surface = tabs[nodes.get(id)!.active]?.surface;
       if (!surface) continue;
-      placements.set(surface, surfaceRect(r, m));
+      placements.set(surface, surfaceRect(r, m, grid));
       shownBy.set(surface, id);
       if (enteringTiles.has(id)) entering.add(surface);
     }

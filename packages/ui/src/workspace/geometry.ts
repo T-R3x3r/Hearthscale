@@ -23,6 +23,14 @@ export interface Metrics {
   border: number;
 }
 
+/** The device pixels of the page: how many lie in one pixel, and where
+ *  the workspace's origin lies in the page. */
+export interface Grid {
+  scale: number;
+  x: number;
+  y: number;
+}
+
 export interface Divider {
   split: SplitNode;
   /** The split's own rectangle, which the divider shares out. */
@@ -82,14 +90,24 @@ export const atTop = (r: Rect) => r.y < 0.5;
 
 export const laneOf = (r: Rect, m: Metrics) => (atTop(r) ? m.lane : m.laneLow);
 
-/** Where a tile's surface lies: its panel, inside the panel's border. */
-export function surfaceRect(r: Rect, m: Metrics): Rect {
+/** Where a tile's surface lies: its panel, inside the panel's border, on
+ *  whole device pixels. The panel paints its edges on the device pixels
+ *  nearest them and its border a whole number of device pixels wide, at
+ *  least one; the surface takes the device pixels inside that border, so
+ *  a guest's page lies on the same pixel grid as the shell's own text. */
+export function surfaceRect(r: Rect, m: Metrics, grid: Grid): Rect {
+  const { scale, x: ox, y: oy } = grid;
   const lane = laneOf(r, m);
+  const edge = m.border > 0 ? Math.max(1, Math.floor(m.border * scale)) : 0;
+  const left = Math.round((ox + r.x) * scale) + edge;
+  const right = Math.round((ox + r.x + r.width) * scale) - edge;
+  const top = Math.round((oy + r.y + lane) * scale) + edge;
+  const bottom = Math.round((oy + r.y + r.height) * scale) - edge;
   return {
-    x: r.x + m.border,
-    y: r.y + lane + m.border,
-    width: Math.max(0, r.width - 2 * m.border),
-    height: Math.max(0, r.height - lane - 2 * m.border),
+    x: left / scale - ox,
+    y: top / scale - oy,
+    width: Math.max(0, right - left) / scale,
+    height: Math.max(0, bottom - top) / scale,
   };
 }
 
