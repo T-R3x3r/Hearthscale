@@ -104,6 +104,9 @@ struct Output {
     /// Whether an answer reported the end.
     reported: bool,
     end: Option<ProcessEnd>,
+    /// What the fence kept the command from, read from its error output
+    /// when it ended.
+    violations: Option<Violations>,
     stop_why: Option<String>,
     snapshot: bool,
 }
@@ -155,13 +158,9 @@ impl Proc {
         !std::mem::replace(&mut output.reported, true)
     }
 
-    /// What the fence kept the command from, read from its error output.
-    pub fn violations(&self, stderr: &str) -> Option<Violations> {
-        self.fenced
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-            .map(|f| f.violations(stderr))
+    /// What the fence kept the command from, once it ended under one.
+    pub fn violations(&self) -> Option<Violations> {
+        self.held().violations.clone()
     }
 
     async fn wait_ended(&self) {
@@ -484,6 +483,12 @@ impl Harness {
                 .into_owned(),
                 left_behind,
             };
+            output.violations = proc
+                .fenced
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_ref()
+                .map(|f| f.violations(&end.stderr));
             output.end = Some(end.clone());
             end
         };

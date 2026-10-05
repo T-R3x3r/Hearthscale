@@ -206,7 +206,7 @@ async fn reply(proc: &Arc<Proc>, got: Got, run: &ToolRun) -> Outcome {
     }
     let unreported = proc.report();
     let kept = if unreported && end.stopped.is_none() {
-        proc.violations(&end.stderr)
+        proc.violations()
     } else {
         None
     };
