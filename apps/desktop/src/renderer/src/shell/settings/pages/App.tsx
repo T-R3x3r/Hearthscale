@@ -1,7 +1,8 @@
 /**
  * One installed app's page: its state with the Enable or Disable press,
- * the review of facts an update added, the quarantine and its Enable, the
- * facts the person agreed to, the model of each kind it runs, its
+ * the review of facts an update added, the quarantine and its Enable, its
+ * own settings, the facts the person agreed to, the model of each kind it
+ * runs, its
  * permission level and grants, the services it signed in to, the
  * connectors and plugins attached to it, its file readers, the
  * conversations it may start in other apps, the environment it runs in,
@@ -64,6 +65,7 @@ import { client } from '../../../platform.ts';
 import { PlatformEvents, usePlatformEvent } from '../../../events.ts';
 import { AppMark, PanelMark } from '../../AppMark.tsx';
 import { listed, plural, problemWords, runningWords, shortDate } from '../../words.ts';
+import { AppSettings } from '../AppSettings.tsx';
 import { ArchiveSection } from '../ArchiveSection.tsx';
 import { ConnectorMark } from '../ConnectorMark.tsx';
 import { GrantGroups, shortPath } from '../GrantGroups.tsx';
@@ -308,6 +310,8 @@ export function AppPage({
         </SettingsCard>
       )}
       {notice && <SettingsNote tone="bad">{notice}</SettingsNote>}
+
+      {manifest.settings && <AppSettings app={app} declared={manifest.settings} />}
 
       {models && kinds.length > 0 && (
         <ModelSection app={app} models={models} kinds={kinds} onRead={readModels} />

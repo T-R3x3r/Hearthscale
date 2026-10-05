@@ -60,7 +60,7 @@ after(async () => {
   await daemon?.stop();
 });
 
-test('the nav lists the fixed pages, then the apps and the plugins', async () => {
+test('the nav lists the fixed pages, then every app under Apps', async () => {
   const page = desktop.page;
   await openSettings(page);
   const column = page.locator('.hs-nav-column');
@@ -69,15 +69,9 @@ test('the nav lists the fixed pages, then the apps and the plugins', async () =>
     'General',
     'Platform',
     'Apps',
-    'Plugins',
   ]);
-  const apps = await daemon.client.apps.list();
-  const named = (plugins: boolean) =>
-    apps
-      .filter((a) => (a.manifest.contributes?.main === undefined) === plugins)
-      .map((a) => a.manifest.name);
-  assert.deepEqual([...named(false)].sort(), ['Test atlas', 'Test journal']);
-  assert.deepEqual(named(true), ['Helper kit']);
+  const named = (await daemon.client.apps.list()).map((a) => a.manifest.name);
+  assert.deepEqual([...named].sort(), ['Helper kit', 'Test atlas', 'Test journal']);
   assert.deepEqual(await column.locator('.hs-navrow').allInnerTexts(), [
     'General',
     'Appearance',
@@ -88,8 +82,7 @@ test('the nav lists the fixed pages, then the apps and the plugins', async () =>
     'Memory',
     'Skills',
     'Privacy',
-    ...named(false),
-    ...named(true),
+    ...named,
   ]);
 });
 

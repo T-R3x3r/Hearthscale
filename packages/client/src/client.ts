@@ -7,6 +7,7 @@
 import type {
   AccountDirectory,
   AccountState,
+  AppCallResult,
   AppCards,
   AppEnvironment,
   AppLeftover,
@@ -381,6 +382,15 @@ export interface Client {
     /** A file of the app's own package, such as a picture its manifest
      *  names, with its type by its extension. */
     file(id: string, name: string): Promise<{ bytes: Uint8Array; mediaType: string }>;
+    /** Every setting's value: the person's where they set one, else the
+     *  manifest's default. */
+    settings(id: string): Promise<SettingValues>;
+    /** Changes some settings, each checked against its schema, and tells
+     *  the app; the answer is every value. One refused value refuses the
+     *  whole change. */
+    setSettings(id: string, set: SettingValues): Promise<SettingValues>;
+    /** Runs the tool a button of the app's settings names. */
+    settingsTool(id: string, tool: string): Promise<AppCallResult>;
   };
   tokens: {
     /** A realm token for an app's guest, bound to this attachment. */
@@ -823,6 +833,10 @@ export function connect(
         const body = await transport.stream('GET', path, undefined, new AbortController().signal);
         return { bytes: await readAll(body), mediaType: mediaTypeOf(name) };
       },
+      settings: (id) => call('GET', `/apps/${id}/settings`),
+      setSettings: (id, set) => call('PATCH', `/apps/${id}/settings`, { set }),
+      settingsTool: (id, tool) =>
+        call('POST', `/apps/${id}/settings/tools/${encodeURIComponent(tool)}`),
     },
     views: {
       resource: async (app, view) => {

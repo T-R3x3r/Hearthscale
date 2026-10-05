@@ -7,7 +7,13 @@
  * heading link scrolls to it, and any other link goes to the machine's
  * browser. The tab is named after the page.
  */
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
 import {
   anchorFrom,
   Button,
@@ -71,6 +77,27 @@ export function DocsView(props: {
   }, [page, tries]);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  // Where the page's column reaches under the Ask press, the page starts
+  // below the press.
+  const mainRef = useRef<HTMLDivElement | null>(null);
+  const columnRef = useRef<HTMLDivElement | null>(null);
+  const askRef = useRef<HTMLSpanElement | null>(null);
+  const [crowded, setCrowded] = useState(false);
+  const asking = page !== undefined && props.askIn.length > 0;
+  useLayoutEffect(() => {
+    const main = mainRef.current;
+    if (!main || !asking) return;
+    const measure = () => {
+      const press = askRef.current?.getBoundingClientRect();
+      const column = columnRef.current?.getBoundingClientRect();
+      setCrowded(press !== undefined && column !== undefined && press.left < column.right);
+    };
+    measure();
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(main);
+    return () => sizes.disconnect();
+  }, [asking]);
   const scrollTo = (hash: string | null) => {
     const column = scrollRef.current;
     if (!column) return;
@@ -143,12 +170,15 @@ export function DocsView(props: {
           onLink={props.onExternal}
         />
       )}
-      <div className="hs-page-main">
+      <div ref={mainRef} className="hs-page-main" data-crowded={crowded ? 'true' : undefined}>
         <div ref={scrollRef} className="hs-scroll hs-settings-scroll">
-          <div className="hs-settings-content">{content}</div>
+          <div ref={columnRef} className="hs-settings-content">
+            {content}
+          </div>
         </div>
-        {page && props.askIn.length > 0 && (
+        {asking && (
           <span
+            ref={askRef}
             className="hs-glassbtn hs-hovink hs-inktext hs-docs-ask"
             onClick={(e: ReactMouseEvent<HTMLElement>) => {
               if (props.askIn.length === 1) ask(props.askIn[0]!.id);

@@ -1,0 +1,207 @@
+/**
+ * An app's own settings on its page: the groups its manifest lays out,
+ * or one group in the schema's order, each setting drawn by its type. A
+ * change is saved at once through the platform, which checks it against
+ * the schema and tells the app; a refused change shows its words and the
+ * value goes back. A button runs the app's tool, and its answer shows in
+ * the button's tip.
+ */
+import { useCallback, useEffect, useState } from 'react';
+import type { AppRecord, SettingValue, SettingValues } from '@hearthscale/contract';
+import {
+  InfoRow,
+  SettingsActions,
+  SettingsButton,
+  SettingsCard,
+  SettingsInput,
+  SettingsNote,
+  SettingsSection,
+  SettingsSelect,
+  ToggleRow,
+  useFloatingTips,
+} from '@hearthscale/ui';
+import { client } from '../../platform.ts';
+import { usePlatformEvent } from '../../events.ts';
+import { problemWords } from '../words.ts';
+
+type Declared = NonNullable<AppRecord['manifest']['settings']>;
+type Schema = Declared['schema']['properties'][string];
+type Item = NonNullable<Declared['layout']>[number]['items'][number];
+
+export function AppSettings({ app, declared }: { app: AppRecord; declared: Declared }) {
+  const id = app.id;
+  const [values, setValues] = useState<SettingValues | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const read = useCallback(() => {
+    void client.apps.settings(id).then(setValues, (e) => setNotice(problemWords(e)));
+  }, [id]);
+  useEffect(read, [read]);
+  usePlatformEvent(['settings.changed'], read);
+
+  /** Saves one setting; answers whether the platform took it. */
+  const set = async (name: string, value: SettingValue): Promise<boolean> => {
+    setNotice(null);
+    try {
+      setValues(await client.apps.setSettings(id, { [name]: value }));
+      return true;
+    } catch (e) {
+      setNotice(problemWords(e));
+      return false;
+    }
+  };
+
+  const properties = declared.schema.properties;
+  const groups = declared.layout ?? [
+    {
+      title: 'Settings',
+      items: Object.keys(properties).map((property): Item => ({ kind: 'property', property })),
+    },
+  ];
+  if (!values) return notice ? <SettingsNote tone="bad">{notice}</SettingsNote> : null;
+  return (
+    <>
+      {groups.map((group) => (
+        <div key={group.title}>
+          <SettingsSection>{group.title}</SettingsSection>
+          <SettingsCard>
+            {group.items.map((item) =>
+              item.kind === 'property' ? (
+                <Setting
+                  key={item.property}
+                  name={item.property}
+                  schema={properties[item.property]!}
+                  value={values[item.property]!}
+                  onSet={(value) => set(item.property, value)}
+                />
+              ) : (
+                <SettingsActions key={item.tool}>
+                  <ToolButton app={id} tool={item.tool} title={item.title} />
+                </SettingsActions>
+              ),
+            )}
+          </SettingsCard>
+        </div>
+      ))}
+      {notice && <SettingsNote tone="bad">{notice}</SettingsNote>}
+    </>
+  );
+}
+
+/** One setting's row, by its type: a switch, a picker of the values it
+ *  allows, or a field. */
+function Setting({
+  name,
+  schema,
+  value,
+  onSet,
+}: {
+  name: string;
+  schema: Schema;
+  value: SettingValue;
+  onSet: (value: SettingValue) => Promise<boolean>;
+}) {
+  const help = schema.description ? { help: schema.description } : {};
+  if (schema.type === 'boolean') {
+    return (
+      <ToggleRow
+        id={name}
+        title={schema.title}
+        {...help}
+        on={value === true}
+        onFlip={() => void onSet(value !== true)}
+      />
+    );
+  }
+  const control =
+    schema.type === 'string' && schema.enum ? (
+      <SettingsSelect
+        label={schema.title}
+        value={String(value)}
+        options={schema.enum.map((option) => ({ value: option, label: option }))}
+        onPick={(option) => void onSet(option)}
+      />
+    ) : (
+      <Field schema={schema} value={value} onSet={onSet} />
+    );
+  return <InfoRow id={name} title={schema.title} {...help} value={control} />;
+}
+
+/** A field that saves what it holds when it loses the focus or takes
+ *  Enter; Escape puts the saved value back. */
+function Field({
+  schema,
+  value,
+  onSet,
+}: {
+  schema: Exclude<Schema, { type: 'boolean' }>;
+  value: SettingValue;
+  onSet: (value: SettingValue) => Promise<boolean>;
+}) {
+  const saved = String(value);
+  const [draft, setDraft] = useState(saved);
+  useEffect(() => setDraft(saved), [saved]);
+  const number = schema.type === 'number' || schema.type === 'integer';
+  const commit = () => {
+    if (draft === saved) return;
+    const next = number ? Number(draft) : draft;
+    if (number && (draft.trim() === '' || !Number.isFinite(next))) {
+      setDraft(saved);
+      return;
+    }
+    void onSet(next).then((taken) => {
+      if (!taken) setDraft(saved);
+    });
+  };
+  const range =
+    schema.type === 'number' || schema.type === 'integer'
+      ? {
+          ...(schema.minimum !== undefined && { min: schema.minimum }),
+          ...(schema.maximum !== undefined && { max: schema.maximum }),
+          step: schema.multipleOf ?? (schema.type === 'integer' ? 1 : 'any'),
+        }
+      : {};
+  return (
+    <SettingsInput
+      aria-label={schema.title}
+      type={number ? 'number' : 'text'}
+      {...range}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') commit();
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          setDraft(saved);
+        }
+      }}
+    />
+  );
+}
+
+/** A button of the app's settings: it runs the app's tool, and the words
+ *  the tool answered, or why it failed, show in its tip. */
+function ToolButton({ app, tool, title }: { app: string; tool: string; title: string }) {
+  const [answer, setAnswer] = useState<string | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const { hover, tip } = useFloatingTips('bottom')('answer', answer);
+  const run = () => {
+    setBusy(true);
+    client.apps
+      .settingsTool(app, tool)
+      .then(
+        (result) =>
+          setAnswer(
+            result.content.flatMap((part) => (part.kind === 'text' ? [part.text] : [])).join('\n'),
+          ),
+        (e) => setAnswer(problemWords(e)),
+      )
+      .finally(() => setBusy(false));
+  };
+  return (
+    <span {...hover}>
+      <SettingsButton label={title} disabled={busy} onClick={run} />
+      {tip}
+    </span>
+  );
+}
