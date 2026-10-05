@@ -7,12 +7,12 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use authority::paths::{is_inside, resolve};
 use contract::app::{Manifest, ModelRequirement, Schemed, SurfaceDeclaration};
 use sha2::{Digest, Sha256};
+use toolkit::paths::{is_inside, resolve};
 
-use crate::js;
 use crate::manifest::{CORE_TOOL_NAMES, agent_blocks, is_ui_resource, node_error};
+use toolkit::js;
 
 /// The files of one package: every path inside it with forward slashes,
 /// and a reader for one file's bytes, so a check that needs names alone

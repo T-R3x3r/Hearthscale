@@ -28,7 +28,7 @@ use tokio_util::sync::CancellationToken;
 use crate::Models;
 use crate::http::Answer;
 use crate::openai::{Call, send, truthy};
-use crate::registry::{Error, is_role};
+use crate::registry::{Error, is_role, model_of};
 
 type Shared = Arc<Models>;
 
@@ -311,14 +311,24 @@ async fn complete(State(models): State<Shared>, body: Bytes) -> Response {
     let hung_up = cancel.clone().drop_guard();
     let registry = models.registry.clone();
     tokio::spawn(async move {
-        if let Err(words) = registry.complete(&card, &request, &cancel, &tx).await {
+        let completed = registry
+            .complete(
+                &card.provider,
+                model_of(&card),
+                &request,
+                &cancel,
+                &tx,
+                None,
+            )
+            .await;
+        if let Err(failed) = completed {
             let _ = tx
                 .send(CompletionDelta::Done {
                     done: True,
                     tool_calls: None,
                     usage: None,
                     stop: CompletionStop::Error,
-                    error: Some(words),
+                    error: Some(failed.message()),
                 })
                 .await;
         }

@@ -18,10 +18,10 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use authority::paths::is_inside_any;
 use indexmap::{IndexMap, IndexSet};
 use sha2::{Digest, Sha256};
-use store::ids::random_hex;
+use toolkit::ids::random_hex;
+use toolkit::paths::is_inside_any;
 
 use crate::runs::find_bash;
 use crate::{Floor, Opened, RunPolicy, Wrapped};

@@ -28,7 +28,9 @@ use store::index::EntryPlace;
 use tokio::sync::Notify;
 use tokio::time::{Instant, Interval, MissedTickBehavior};
 
-use crate::request::{js_number, query_value};
+use toolkit::js;
+
+use crate::request::query_value;
 use crate::{Platform, Shared, bearer};
 
 /// How many frames one stream may queue before it is told to resync.
@@ -381,7 +383,7 @@ async fn stream(
     RawQuery(query): RawQuery,
 ) -> Response {
     let platform = streams.platform.clone();
-    let after = query_value(query.as_deref(), "after").map(|a| js_number(&a));
+    let after = query_value(query.as_deref(), "after").map(|a| js::number(&a));
     let follower = Arc::new(Follower {
         attachment: caller.attachment.clone(),
         token: bearer(&headers).unwrap_or_default(),

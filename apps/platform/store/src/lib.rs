@@ -4,11 +4,11 @@
 
 pub mod assets;
 pub mod clock;
-pub mod files;
 pub mod ids;
 pub mod index;
 pub mod jsonl;
 pub mod lock;
+mod log_port;
 pub mod seq;
 pub mod sessions;
 

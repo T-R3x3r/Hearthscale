@@ -1,0 +1,123 @@
+//! Model completion: the card a turn runs on, one streamed completion of
+//! a request in the OpenAI v1 dialect, and the description of a picture.
+
+use async_trait::async_trait;
+use contract::app::AgentDefinition;
+use contract::harness::CompletionRequest;
+use contract::models::CompletionStop;
+use contract::session::{ModelLocation, ToolCall, Usage};
+use tokio_util::sync::CancellationToken;
+
+/// A card a request can run on: a model with a known window.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Card {
+    /// `<provider>/<model>`.
+    pub id: String,
+    pub provider: String,
+    /// The name the model shows under.
+    pub label: String,
+    pub location: ModelLocation,
+    /// The window one request gets.
+    pub context_tokens: u64,
+    /// Whether the model reads a picture's pixels.
+    pub vision: bool,
+}
+
+/// How far the engine has read a request's prompt, in tokens: `cache` of
+/// them it found in its cache, and those count in `processed`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PromptProgress {
+    pub processed: u64,
+    pub total: u64,
+    pub cache: u64,
+}
+
+/// One frame of a completion before its end.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Frame {
+    Text { text: String, reasoning: bool },
+    Progress(PromptProgress),
+}
+
+/// How a completion ended.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Finished {
+    pub tool_calls: Vec<ToolCall>,
+    pub usage: Option<Usage>,
+    pub stop: CompletionStop,
+}
+
+/// Why a completion failed: the words, the contract's code where a
+/// provider stated one, and whether a retry before any token could
+/// reasonably succeed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ModelFailure {
+    pub message: String,
+    /// `context_overflow`, `upstream_unavailable`, `cancelled` and the
+    /// rest of the contract's codes; none for a failure before any
+    /// provider answered.
+    pub code: Option<String>,
+    pub transient: bool,
+}
+
+/// The vision model that describes a picture for a card that cannot read
+/// it, and the name it shows under.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VisionTarget {
+    pub card: String,
+    pub label: String,
+}
+
+/// Why no card serves: the card that was set for the role, where one was,
+/// and the reason in words.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NoCard {
+    pub card: Option<String>,
+    pub reason: String,
+}
+
+/// A picture's description, and what writing it used.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Described {
+    pub text: String,
+    pub usage: Option<Usage>,
+}
+
+#[async_trait]
+pub trait Models: Send + Sync {
+    /// The chat card a session's turn runs on: the session's own model,
+    /// the app's card, the role, then what the agent needs; or the reason
+    /// in words there is none.
+    fn resolve(
+        &self,
+        app: &str,
+        agent: &AgentDefinition,
+        session_model: Option<&str>,
+    ) -> Result<Card, String>;
+    /// The utility card beside a chat card: the utility model the person
+    /// set, or else the chat card itself; or the reason in words, which is
+    /// the chat card's own reason when no utility model is set.
+    fn utility(&self, chat: Result<Card, String>) -> Result<Card, NoCard>;
+    /// The vision model that describes pictures for a card: the card
+    /// itself when it sees, else this device's own vision model; none when
+    /// neither answers.
+    fn vision(&self, card: &Card) -> Option<VisionTarget>;
+    /// One description of a picture, at most `max_tokens` long.
+    async fn describe(
+        &self,
+        target: &VisionTarget,
+        bytes: &[u8],
+        media_type: &str,
+        max_tokens: u64,
+        signal: &CancellationToken,
+    ) -> Result<Described, String>;
+    /// One streamed completion: every frame before the end goes to
+    /// `frame`, and the end is the answer. The signal cancels it.
+    async fn complete(
+        &self,
+        card: &Card,
+        request: &CompletionRequest,
+        signal: &CancellationToken,
+        frame: &mut (dyn FnMut(Frame) + Send),
+    ) -> Result<Finished, ModelFailure>;
+}

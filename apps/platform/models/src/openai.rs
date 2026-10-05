@@ -19,6 +19,7 @@ use contract::schema::True;
 use contract::session::{ToolCall, Usage};
 use http_body_util::BodyExt;
 use hyper::Method;
+use ports::models::PromptProgress;
 use serde_json::{Map, Value, json};
 use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
@@ -59,6 +60,8 @@ pub struct ModelError {
     pub code: &'static str,
     pub message: String,
     pub provider: String,
+    /// Whether a retry before any token could reasonably succeed.
+    pub transient: bool,
 }
 
 impl ModelError {
@@ -67,6 +70,16 @@ impl ModelError {
             code,
             message: message.into(),
             provider: provider.to_string(),
+            transient: false,
+        }
+    }
+
+    /// A provider that did not answer the connection or broke it off, which
+    /// a retry may find back.
+    fn unreachable(message: impl Into<String>, provider: &str) -> ModelError {
+        ModelError {
+            transient: true,
+            ..ModelError::new("upstream_unavailable", message, provider)
         }
     }
 
@@ -220,11 +233,7 @@ pub async fn send(endpoint: &Endpoint, call: Call<'_>) -> Result<Answer, ModelEr
     let sending = request(&endpoint.http, call.method, &url, &headers, body);
     match within(deadline, call.cancel, sending).await {
         Err(_) => Err(ModelError::cancelled(&endpoint.provider)),
-        Ok(Err(words)) => Err(ModelError::new(
-            "upstream_unavailable",
-            words,
-            &endpoint.provider,
-        )),
+        Ok(Err(words)) => Err(ModelError::unreachable(words, &endpoint.provider)),
         Ok(Ok(answer)) => Ok(answer.under(deadline)),
     }
 }
@@ -274,7 +283,13 @@ async fn refusal(answer: Answer, provider: &str, sent_tools: bool) -> ModelError
         s if s >= 500 => "upstream_unavailable",
         _ => "engine_failed",
     });
-    ModelError::new(code, message, provider)
+    ModelError {
+        transient: matches!(
+            code,
+            "upstream_unavailable" | "upstream_rate_limit" | "no_capacity" | "engine_failed"
+        ),
+        ..ModelError::new(code, message, provider)
+    }
 }
 
 /// What the idle deadline weighs beside a stream's own frames: a Server
@@ -621,9 +636,13 @@ fn whole(value: Option<&Value>) -> u64 {
     value.and_then(Value::as_f64).map_or(0, |n| n as u64)
 }
 
+/// How far the engine has read a request's prompt, as it reports it.
+pub type Progress<'a> = &'a (dyn Fn(PromptProgress) + Send + Sync);
+
 /// Streams one completion of a checked request into `out`, ending with
-/// the `done` frame. The idle deadline is off while the hold is held, and
-/// waits on while another stream on the same model receives frames.
+/// the `done` frame, and how far the engine has read its prompt into
+/// `progress`. The idle deadline is off while the hold is held, and waits
+/// on while another stream on the same model receives frames.
 pub async fn stream_chat(
     endpoint: &Endpoint,
     request: &Value,
@@ -631,6 +650,7 @@ pub async fn stream_chat(
     cancel: &CancellationToken,
     hold: &Hold,
     out: &mpsc::Sender<CompletionDelta>,
+    progress: Option<Progress<'_>>,
 ) -> Result<(), ModelError> {
     let provider = endpoint.provider.as_str();
     let sent_tools = listed(request.get("tools")).is_some();
@@ -647,7 +667,7 @@ pub async fn stream_chat(
     );
     let answer = match idle.run(cancel, sending).await {
         Err(why) => return Err(ended(why, provider)),
-        Ok(Err(words)) => return Err(ModelError::new("upstream_unavailable", words, provider)),
+        Ok(Err(words)) => return Err(ModelError::unreachable(words, provider)),
         Ok(Ok(answer)) => answer,
     };
     if !answer.ok() {
@@ -663,13 +683,7 @@ pub async fn stream_chat(
         let chunk = match idle.run(cancel, body.frame()).await {
             Err(why) => return Err(ended(why, provider)),
             Ok(None) => break,
-            Ok(Some(Err(e))) => {
-                return Err(ModelError::new(
-                    "upstream_unavailable",
-                    transport_words(&e),
-                    provider,
-                ));
-            }
+            Ok(Some(Err(e))) => return Err(ModelError::unreachable(transport_words(&e), provider)),
             Ok(Some(Ok(frame))) => match frame.into_data() {
                 Ok(chunk) => chunk,
                 Err(_) => continue,
@@ -681,6 +695,13 @@ pub async fn stream_chat(
         for frame in parsed {
             hold.beat(model);
             idle.arm();
+            if let (Some(progress), Some(read)) = (progress, frame.get("prompt_progress")) {
+                progress(PromptProgress {
+                    processed: whole(read.get("processed")),
+                    total: whole(read.get("total")),
+                    cache: whole(read.get("cache")),
+                });
+            }
             if let Some(stated) = frame.get("usage").filter(|u| truthy(Some(u))) {
                 usage = Some(Usage {
                     input: whole(stated.get("prompt_tokens")),

@@ -1,18 +1,22 @@
 //! The daemon's start sequence and its close. Start: the data root and its
 //! format, the lock, the local log, the keychain and the bootstrap token,
-//! the authority log, the grants and the levels, the session store and the
-//! assets, the listener's port and the fence, the app catalogue and the
-//! asks, the model registry, the listener, the fence's probe, and last the
-//! discovery file. Close: the attachments end, the
-//! discovery file goes, everything is torn down in the reverse order of
-//! start, and the lock goes last; each step is logged and runs whatever the
-//! step before it did. A boot that fails tears down what already started.
+//! the judge's table, the authority log, the grants and the levels, the
+//! session store and the assets, the listener's port and the fence, the app
+//! catalogue and the asks, the model registry and the levels' routes, the
+//! ladder and the agent harness with the recovery of the turns the log
+//! holds open, the listener, the fence's probe, the discovery file, and
+//! last the turns that resume. Close: nothing new starts, the running
+//! turns drain under a bound and what is left is stopped, the commands
+//! end, the attachments end, the discovery file goes, everything is torn
+//! down in the reverse order of start, and the lock goes last; each step is
+//! logged and runs whatever the step before it did. A boot that fails
+//! tears down what already started.
 
 use std::collections::HashSet;
 use std::fs;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use api::events::EventBus;
@@ -24,28 +28,36 @@ use authority::log::AuthorityLog;
 use authority::secrets::{check_keychain, platform_secrets, platform_service};
 use authority::tokens::Attachments;
 use axum::Router;
-use consent::asks::Asks;
+use consent::Consent;
+use consent::asks::{Asks, AsksOptions};
+use consent::ladder::{Ladder, LadderOptions};
+use consent::levels::{Levels, LevelsOptions};
+use consent::reviewer::Reviewer;
 use contract::PLATFORM_API;
 use contract::app::{AgentDefinition, AppState};
 use contract::authority::{AuthorityAct, DetachReason, TokenKind};
 use contract::events::PlatformEvent;
+use contract::models::ModelEvent;
 use contract::principal::PrincipalRef;
 use contract::surface::DiscoveryFile;
 use fence::{Fence, FenceOptions};
+use harness::{Config, Harness};
 use models::{AppCatalogue, Models, ModelsOptions};
-use ports::{Log, LogLevel};
+use ports::{Log, LogLevel, Ports};
+use sessions::Sessions;
 use store::assets::AssetStore;
-use store::ids::random_hex;
 use store::lock::DataRootLock;
 use store::sessions::SessionStore;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
+use toolkit::ids::random_hex;
 use uuid::Uuid;
 
 use crate::discovery::{describe_holder, remove_discovery, write_discovery};
 use crate::format::ensure_format;
 use crate::log::LocalLog;
-use crate::paths::deny_read_roots;
+use crate::outlet::Outlet;
+use crate::paths::{deny_read_roots, protected_data_root_entries};
 
 /// How long the listener may take to drop its connections before the next
 /// step runs.
@@ -53,6 +65,12 @@ const LISTENER_MS: u64 = 2_000;
 
 /// How often transcripts nobody reads leave memory.
 const EVICTION: Duration = Duration::from_secs(30);
+
+/// The whole close's bound, the share of it the teardown keeps after the
+/// running turns drain, and the share the exit keeps after the teardown.
+const SHUTDOWN_MS: u64 = 30_000;
+const TEARDOWN_MS: u64 = 5_000;
+const EXIT_MS: u64 = 1_000;
 
 /// The apps as the model registry reads them from the catalogue.
 struct CatalogueApps(Arc<Catalogue>);
@@ -92,6 +110,7 @@ struct Started {
     eviction: Option<JoinHandle<()>>,
     fence: Option<Arc<Fence>>,
     models: Option<Arc<Models>>,
+    harness: Option<Arc<Harness>>,
     listener: Option<(watch::Sender<bool>, JoinHandle<()>)>,
 }
 
@@ -164,6 +183,9 @@ async fn boot(
             token
         }
     };
+    // The judge's table is checked at every boot; a wrong rule stops the
+    // daemon loudly rather than running a command it should not.
+    consent::judge::check_table().map_err(BootError::Failed)?;
     let detached = authority.clone();
     let attachments = Attachments::new(move |attachment, reason| {
         let _ = detached.append(
@@ -180,8 +202,8 @@ async fn boot(
         GrantStore::load(&data_root.join("grants.json"), deny_read.clone(), data_root)
             .map_err(BootError::Failed)?,
     );
-    // Reading the levels at boot refuses a levels.json that does not parse.
-    LevelStore::load(&data_root.join("levels.json")).map_err(BootError::Failed)?;
+    let levels =
+        Arc::new(LevelStore::load(&data_root.join("levels.json")).map_err(BootError::Failed)?);
 
     for dir in ["sessions", "prompt", "workspace", "app-data"] {
         fs::create_dir_all(data_root.join(dir))?;
@@ -197,15 +219,6 @@ async fn boot(
     let assets = Arc::new(AssetStore::open(data_root)?);
     assets.init()?;
     started.assets = Some(assets.clone());
-    // A transcript nobody reads leaves memory.
-    let resident = store.clone();
-    started.eviction = Some(tokio::spawn(async move {
-        let mut every = tokio::time::interval_at(tokio::time::Instant::now() + EVICTION, EVICTION);
-        loop {
-            every.tick().await;
-            resident.evict_idle(&HashSet::new());
-        }
-    }));
 
     // The fence's proxy and its probe refuse the daemon's own port, so the
     // listener binds before them and serves once the routes are built.
@@ -220,7 +233,7 @@ async fn boot(
             std::env::current_exe()?.to_string_lossy().into_owned(),
             "help".into(),
         ],
-        deny_read,
+        deny_read: deny_read.clone(),
         log: log.clone(),
     }));
     started.fence = Some(fence.clone());
@@ -245,27 +258,127 @@ async fn boot(
         }),
     }));
     catalogue.init().map_err(BootError::Failed)?;
-    let changed = events.clone();
-    let asks = Arc::new(Asks::new(authority.clone(), move || {
-        changed.emit(PlatformEvent::AskChanged)
-    }));
     let emit = events.clone();
+    let windows = attachments.clone();
+    let asks = Asks::new(AsksOptions {
+        store: store.clone(),
+        grants: grants.clone(),
+        authority: authority.clone(),
+        emit: Arc::new(move |event| emit.emit(event)),
+        log: log.clone(),
+        windows: Box::new(move || windows.list().iter().filter(|a| a.commands).count()),
+    });
+    // Auto's availability moves with the providers, so the levels hear of
+    // each provider change once they exist.
+    let level_state: Arc<OnceLock<Arc<Levels>>> = Arc::new(OnceLock::new());
+    let emit = events.clone();
+    let told = level_state.clone();
     let models = Models::start(ModelsOptions {
         data_root: data_root.to_path_buf(),
         secrets: secrets.clone(),
-        assets,
+        assets: assets.clone(),
         store: store.clone(),
         apps: Arc::new(CatalogueApps(catalogue.clone())),
         log: log.clone(),
-        emit: Arc::new(move |event| emit.emit(PlatformEvent::Models(event))),
+        emit: Arc::new(move |event| {
+            let provider = matches!(event, ModelEvent::ProviderChanged { .. });
+            emit.emit(PlatformEvent::Models(event));
+            if let Some(levels) = told.get().filter(|_| provider) {
+                levels.provider_changed();
+            }
+        }),
     })
     .await
     .map_err(BootError::Failed)?;
     started.models = Some(models.clone());
+    let emit = events.clone();
+    let utility = models.clone();
+    let manifests = catalogue.clone();
+    let level_store = levels.clone();
+    let levels = level_state.get_or_init(|| {
+        Levels::new(LevelsOptions {
+            store: levels,
+            authority: authority.clone(),
+            emit: Arc::new(move |event| emit.emit(event)),
+            utility: Box::new(move || utility.utility_card().err()),
+            manifest: Box::new(move |id| manifests.manifest(id)),
+        })
+    });
+
+    let policy = Arc::new(Ladder::new(LadderOptions {
+        levels: level_store,
+        grants: grants.clone(),
+        fence: fence.clone(),
+        asks: asks.clone(),
+        reviewer: Reviewer {
+            store: store.clone(),
+            agents: catalogue.clone(),
+            models: models.clone(),
+            log: log.clone(),
+        },
+        deny_read: deny_read.clone(),
+        deny_write: protected_data_root_entries(data_root),
+    }));
+    let ports = Ports {
+        log: log.clone(),
+        sessions: store.clone(),
+        models: models.clone(),
+        tools: catalogue.clone(),
+        agents: catalogue.clone(),
+        capabilities: catalogue.clone(),
+        policy,
+        sandbox: fence.clone(),
+        outlet: Arc::new(Outlet {
+            events: events.clone(),
+            assets: assets.clone(),
+        }),
+    };
+    let harness = Harness::start(
+        ports,
+        Config {
+            data_root: data_root.to_path_buf(),
+            deny_read,
+            instance_id: instance_id.clone(),
+        },
+    )
+    .map_err(BootError::Failed)?;
+    started.harness = Some(harness.clone());
+    let resumed = harness.recover().await.map_err(BootError::Failed)?;
+    // A transcript nobody reads leaves memory; one with a running turn
+    // stays.
+    let resident = store.clone();
+    let turns = harness.clone();
+    started.eviction = Some(tokio::spawn(async move {
+        let mut every = tokio::time::interval_at(tokio::time::Instant::now() + EVICTION, EVICTION);
+        loop {
+            every.tick().await;
+            resident.evict_idle(&turns.running().into_iter().collect::<HashSet<_>>());
+        }
+    }));
+
+    let emit = events.clone();
     let modules = Router::new()
-        .nest("/apps", apps::routes(catalogue, asks.clone()))
-        .merge(consent::routes(asks, log.clone()))
-        .nest("/models", models::routes(models));
+        .nest("/apps", apps::routes(catalogue.clone(), asks.clone()))
+        .merge(consent::routes(Consent {
+            asks,
+            levels: levels.clone(),
+            grants: grants.clone(),
+            log: log.clone(),
+        }))
+        .nest("/models", models::routes(models.clone()))
+        .merge(sessions::routes(Sessions {
+            data_root: data_root.to_path_buf(),
+            store: store.clone(),
+            harness: harness.clone(),
+            catalogue,
+            models,
+            assets,
+            authority: authority.clone(),
+            grants: grants.clone(),
+            fence: fence.clone(),
+            log: log.clone(),
+            emit: Arc::new(move |event| emit.emit(event)),
+        }));
 
     let (closing, closed) = watch::channel(false);
     let (shutdown, asked) = mpsc::channel(1);
@@ -279,6 +392,10 @@ async fn boot(
         store,
         events,
         fence: fence.clone(),
+        running: {
+            let turns = harness.clone();
+            Box::new(move || turns.running())
+        },
         closing: closed.clone(),
         shutdown,
     });
@@ -315,6 +432,7 @@ async fn boot(
         LogLevel::Info,
         &format!("listening on 127.0.0.1:{port} as {instance_id}"),
     );
+    harness.resume_all(resumed);
     Ok((port, attachments, asked))
 }
 
@@ -363,10 +481,35 @@ async fn teardown(log: &LocalLog, started: Started) {
 }
 
 impl Daemon {
-    /// The one shutdown path: the attachments end with the restart, the
-    /// discovery file goes, then the teardown and the lock.
+    /// The one shutdown path: nothing new starts, the running turns finish
+    /// under the drain's share of the bound, what the drain cut is stopped
+    /// and awaited until it stopped writing, and the commands end; then the
+    /// attachments end with the restart, the discovery file goes, then the
+    /// teardown and the lock.
     pub async fn close(self) {
         self.log.write("boot", LogLevel::Info, "closing");
+        if let Some(harness) = &self.started.harness {
+            harness.stop_accepting();
+            let still = harness
+                .drain(Duration::from_millis(SHUTDOWN_MS - TEARDOWN_MS))
+                .await;
+            if still > 0 {
+                self.log.write(
+                    "boot",
+                    LogLevel::Warn,
+                    &format!("{still} turns were cut by the drain"),
+                );
+            }
+            let bound = Duration::from_millis(TEARDOWN_MS - EXIT_MS);
+            let closed = tokio::time::timeout(bound, harness.close_all()).await;
+            logged(
+                &self.log,
+                "the running turns",
+                closed.map_err(|_| "they did not stop within the bound".to_string()),
+            );
+            harness.stop_all_commands().await;
+            logged(&self.log, "the commands", Ok(()));
+        }
         self.attachments.end_all(DetachReason::Restart);
         logged(&self.log, "the attachments", Ok(()));
         logged(

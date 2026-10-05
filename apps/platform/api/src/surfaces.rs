@@ -19,7 +19,9 @@ use hmac::{Hmac, KeyInit, Mac};
 use serde_json::{Value, json};
 use sha2::Sha256;
 
-use crate::request::{body_of, js_number, query_value};
+use toolkit::js;
+
+use crate::request::{body_of, query_value};
 use crate::{Failure, Shared, bearer, refused};
 
 pub fn routes() -> Router<Shared> {
@@ -63,8 +65,7 @@ pub async fn hello(
         hello,
         seq: platform.store.current_seq(),
         attachments: platform.attachments.list(),
-        // No turn runs in this daemon.
-        running: Vec::new(),
+        running: (platform.running)(),
         sandbox: platform.fence.status(),
         environments: vec![EnvironmentReport {
             kind: EnvironmentKind::Process,
@@ -126,7 +127,7 @@ async fn authority_log(
     State(platform): State<Shared>,
     RawQuery(query): RawQuery,
 ) -> Json<Vec<Value>> {
-    let after = query_value(query.as_deref(), "after").map_or(0.0, |a| js_number(&a));
+    let after = query_value(query.as_deref(), "after").map_or(0.0, |a| js::number(&a));
     let after = if after.is_finite() {
         after.max(0.0) as u64
     } else {

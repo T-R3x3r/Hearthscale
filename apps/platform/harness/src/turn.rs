@@ -1,0 +1,2465 @@
+//! The turn runtime: one session's turn from the message that starts it to
+//! `turn.finished`. The card, the prompt and the tool set are resolved at
+//! the turn boundary and never mid-stream; `turn.started` is durable
+//! before the first token; streamed text is snapshotted as `agent.part` so
+//! a crash keeps it; steers queued while the turn runs are drained before
+//! each model call and late ones become follow-up rounds; an interrupt
+//! keeps the streamed text; transient failures before any token and empty
+//! replies are retried with backoff and then end the turn visibly.
+//!
+//! A round that proposes calls persists every `call.prepared` before any
+//! runs, climbs the ladder per call, writes `call.dispatched` before a body
+//! sees the call and `tool.result` before the client is told. Calls that
+//! only read run concurrently with the reads next to them; a call that
+//! changes something or reaches out runs on its own in call order, and a
+//! batch whose writer touches a path another call touches runs one at a
+//! time. Three calls in a row with one name and one set of arguments are
+//! refused. A turn the log holds open after a restart resumes at its batch
+//! when every dispatched call has a result.
+
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use chrono::{SecondsFormat, Utc};
+use futures_util::future::join_all;
+use ports::agents::AgentOf;
+use ports::capabilities::Callable;
+use ports::contract::app::{AgentDefinition, Budget, JsonSchemaObject, Sampling};
+use ports::contract::events::PlatformEvent;
+use ports::contract::harness::{
+    ChatContent, ChatMessage, ChatRole, CompactResult, CompletionRequest, ContextEstimate,
+    FoundTools, HarnessView, SkillRow, SpentTokens,
+};
+use ports::contract::models::CompletionStop;
+use ports::contract::principal::{Origin, PrincipalRef};
+use ports::contract::schema::True;
+use ports::contract::session::{
+    AgentPart, AgentStop, Ask, DescriptionFailure, Entry, EntryBody, ModelLocation, SessionRoot,
+    StopReason, Structured, ToolCall, ToolOutcome, Usage, UserPart,
+};
+use ports::models::{Card, Frame};
+use ports::policy::Target;
+use ports::sessions::{AppendOptions, SessionState};
+use ports::{CancellationToken, LogLevel};
+use serde_json::Value;
+use tokio::sync::{oneshot, watch};
+use toolkit::ids::short_id;
+use toolkit::js;
+use toolkit::kinds::is_image;
+
+use crate::Harness;
+use crate::compaction::{FoldOptions, Thresholds, fold_of, thresholds_of};
+use crate::dispatch::{Invocation, TurnScope, context_of, failed, path_key, skipped};
+use crate::prompt::{Prefix, PrefixInput, build_prefix, date_fact, sha256, turn_block};
+use crate::roots::{project_root, root_words};
+use crate::skills::{SkillOrigin, merge_skills, scan_skills, skill_roots, skills_index};
+use crate::tools::{Args, Tool};
+use crate::view::{ViewOptions, descriptions_of, messages_of, pixel_entries, reply_text};
+
+/// How often and how much streamed text accrues before a durable
+/// `agent.part` snapshot is written.
+const PART_SNAPSHOT: Duration = Duration::from_millis(2000);
+const PART_SNAPSHOT_CHARS: usize = 512;
+
+/// The tokens a prompt must leave the engine to read, past what it found in
+/// its cache, before the person is shown the read: a shorter one ends
+/// before its words could be read.
+const READ_SHOWN_FROM: u64 = 2048;
+
+/// The backoff before a retried request, with jitter added.
+const BACKOFF_MS: [u64; 3] = [1000, 2000, 4000];
+const MAX_RETRIES: u32 = 3;
+
+/// The same call this many times in a row is refused.
+const LOOP_LIMIT: usize = 3;
+
+/// The calls that collect a command, whose answer changes while it runs,
+/// so asking again with the same arguments is no loop.
+const COLLECTING: [&str; 1] = ["bash_wait"];
+
+/// The tools that start and steer helpers, which a helper never gets.
+const HELPER_TOOLS: [&str; 4] = ["spawn_agent", "message_agent", "wait_agents", "stop_agent"];
+
+/// How many overflows one turn recovers from before it ends: a clearing,
+/// then a forced fold, then the retry itself.
+const OVERFLOW_STEPS: u32 = 2;
+/// The tokens short of the window at which a `length` stop counts as a
+/// full window.
+const FULL_WINDOW_SLACK: u64 = 16;
+
+/// A message posted to a session, with who posted it and where it came from.
+#[derive(Debug, Clone)]
+pub struct StartMessage {
+    pub parts: Vec<UserPart>,
+    pub by: PrincipalRef,
+    pub origin: Origin,
+}
+
+/// What a post did: started a turn, or joined the running one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Posted {
+    Started,
+    Queued,
+}
+
+/// What a turn ended with, for a waiter.
+#[derive(Debug, Clone)]
+pub struct TurnEnd {
+    pub turn: String,
+    pub stop_reason: StopReason,
+    /// The last reply's text.
+    pub text: String,
+    /// The result the turn answered through `finish`.
+    pub result: Option<Structured>,
+}
+
+/// A turn that runs now.
+struct ActiveTurn {
+    signal: CancellationToken,
+    /// The messages posted while the turn runs.
+    queue: Mutex<VecDeque<StartMessage>>,
+    done: watch::Sender<bool>,
+    /// The turn the body runs, once it has chosen its id.
+    id: Mutex<Option<String>>,
+}
+
+impl ActiveTurn {
+    fn new() -> Arc<ActiveTurn> {
+        Arc::new(ActiveTurn {
+            signal: CancellationToken::new(),
+            queue: Mutex::new(VecDeque::new()),
+            done: watch::channel(false).0,
+            id: Mutex::new(None),
+        })
+    }
+
+    fn queue(&self) -> std::sync::MutexGuard<'_, VecDeque<StartMessage>> {
+        self.queue.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn id(&self) -> Option<String> {
+        self.id.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Ends the turn and drops what it holds queued.
+    fn abort(&self) {
+        self.queue().clear();
+        self.signal.cancel();
+    }
+
+    async fn ended(&self) {
+        let mut done = self.done.subscribe();
+        let _ = done.wait_for(|d| *d).await;
+    }
+}
+
+/// One session's prefix, kept while its definition and roots hold.
+pub struct HeldPrefix {
+    revision: String,
+    model: String,
+    context_tokens: u64,
+    roots_key: String,
+    /// A hash of the memory index the prefix carries.
+    memory_key: String,
+    /// A hash of the deferred listing the prefix carries.
+    listing_key: String,
+    /// The bridge tools the app could call when the prefix was built.
+    bridge: Vec<Callable>,
+    prefix: Prefix,
+    tools: Vec<Arc<Tool>>,
+    roots: Vec<SessionRoot>,
+    /// The skills the agent carried when the prefix was built.
+    skills: Vec<SkillRow>,
+}
+
+impl HeldPrefix {
+    fn tool(&self, name: &str) -> Option<Arc<Tool>> {
+        self.tools.iter().find(|t| t.name() == name).cloned()
+    }
+}
+
+type Waiter = oneshot::Sender<Result<TurnEnd, String>>;
+
+#[derive(Default)]
+pub struct Turns {
+    active: HashMap<String, Arc<ActiveTurn>>,
+    prefixes: HashMap<String, Arc<HeldPrefix>>,
+    waiters: HashMap<String, Vec<Waiter>>,
+    /// The newest turn of a session that failed where its loop does not
+    /// catch it, until the session's next turn starts.
+    failures: HashMap<String, String>,
+}
+
+/// How a turn's first body starts.
+enum Start {
+    Fresh(Origin),
+    Resume {
+        turn: String,
+        origin: Origin,
+    },
+    Next {
+        message: StartMessage,
+        rest: Vec<StartMessage>,
+    },
+}
+
+/// A call of the running batch.
+struct Pending {
+    call_id: String,
+    name: String,
+    arguments: String,
+    args: Args,
+    tool: Option<Arc<Tool>>,
+    /// Why a call of a resumed turn never runs: the bridge refuses its name.
+    refusal: Option<String>,
+    /// The ask the log holds open for the call, on a resumed turn.
+    ask: Option<Ask>,
+    /// A call through the bridge, whose tool is looked up again when it
+    /// runs.
+    deferred: bool,
+}
+
+/// A dispatched call whose executor ended without an answer: the turn
+/// stops for explicit follow-up, never a replay.
+struct Interrupted;
+
+struct RoundOutcome {
+    text: String,
+    reasoning: String,
+    tool_calls: Vec<ToolCall>,
+    usage: Option<Usage>,
+    stop: AgentStop,
+    error: Option<String>,
+    /// The runtime refused the request as larger than its window.
+    overflow: bool,
+}
+
+impl RoundOutcome {
+    fn ended(text: String, reasoning: String, stop: AgentStop) -> RoundOutcome {
+        RoundOutcome {
+            text,
+            reasoning,
+            tool_calls: Vec::new(),
+            usage: None,
+            stop,
+            error: None,
+            overflow: false,
+        }
+    }
+}
+
+/// A proposed call after the bridge's expansion.
+struct Proposed {
+    id: String,
+    name: String,
+    arguments: String,
+    deferred: bool,
+}
+
+/// The result schema a session answers through `finish`: its agent's,
+/// when a helper's parent or an app started it. A person's own
+/// conversation with the agent is asked for none.
+fn result_asked<'a>(
+    state: &SessionState,
+    agent: &'a AgentDefinition,
+) -> Option<&'a JsonSchemaObject> {
+    let started = state.created.spawned_by.is_some()
+        || matches!(state.created.started_by, Some(PrincipalRef::App { .. }));
+    if started { agent.result.as_ref() } else { None }
+}
+
+/// The result a turn answered, if any; a later one replaces an earlier.
+fn result_of(entries: &[Entry], turn: &str) -> Option<Structured> {
+    entries.iter().rev().find_map(|e| match &e.body {
+        EntryBody::SessionResult { turn: t, result } if t == turn => Some(result.clone()),
+        _ => None,
+    })
+}
+
+/// How a turn ended, with the newest reply's text and the result the turn
+/// answered.
+fn end_of(entries: &[Entry], turn: &str, stop_reason: StopReason) -> TurnEnd {
+    let text = entries
+        .iter()
+        .rev()
+        .find_map(|e| match &e.body {
+            EntryBody::AgentMessage { parts, .. } => Some(reply_text(parts)),
+            _ => None,
+        })
+        .unwrap_or_default();
+    TurnEnd {
+        turn: turn.to_string(),
+        stop_reason,
+        text,
+        result: result_of(entries, turn),
+    }
+}
+
+/// What a fold's summary must keep: the agent's own focus, then the one
+/// the person gave for this fold.
+fn fold_focus(agent: &AgentDefinition, person: Option<&str>) -> Option<String> {
+    let focus = [agent.compaction.as_ref().map(|c| c.focus.as_str()), person]
+        .into_iter()
+        .flatten()
+        .filter(|f| !f.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n");
+    (!focus.is_empty()).then_some(focus)
+}
+
+/// How a helper's turn ended, in the words its parent reads.
+fn helper_end(reason: StopReason) -> Option<&'static str> {
+    match reason {
+        StopReason::NoResult => Some("ended without a result"),
+        StopReason::Cancelled => Some("was stopped"),
+        StopReason::Error => Some("failed"),
+        StopReason::Budget => Some("reached its budget"),
+        _ => None,
+    }
+}
+
+/// A stop reason as its log writes it.
+fn stop_words(reason: StopReason) -> String {
+    serde_json::to_value(reason)
+        .ok()
+        .and_then(|v| v.as_str().map(String::from))
+        .unwrap_or_default()
+}
+
+/// What changed among the bridge tools since the previous turn, one line
+/// per source: what became callable with its signatures, what changed and
+/// waits for the person to accept it, and what can no longer be called;
+/// one plain line for a change of the listing alone.
+fn bridge_changes(
+    before: &[Callable],
+    now: &[Callable],
+    waiting: impl Fn(&str) -> bool,
+) -> Vec<String> {
+    let gained: Vec<&Callable> = now
+        .iter()
+        .filter(|t| !before.iter().any(|b| b.name == t.name))
+        .collect();
+    let gone: Vec<&Callable> = before
+        .iter()
+        .filter(|t| !now.iter().any(|n| n.name == t.name))
+        .collect();
+    let held: Vec<&Callable> = gone.iter().copied().filter(|t| waiting(&t.name)).collect();
+    let lost: Vec<&Callable> = gone.iter().copied().filter(|t| !waiting(&t.name)).collect();
+    let sources = |tools: &[&Callable]| {
+        let mut out: Vec<String> = Vec::new();
+        for t in tools {
+            if !out.contains(&t.source) {
+                out.push(t.source.clone());
+            }
+        }
+        out
+    };
+    let mut lines = Vec::new();
+    for source in sources(&gained) {
+        let tools: Vec<&&Callable> = gained.iter().filter(|t| t.source == source).collect();
+        lines.push(format!(
+            "{} is now {}: {}",
+            tools[0].source_name,
+            if tools[0].connector {
+                "attached"
+            } else {
+                "enabled"
+            },
+            tools
+                .iter()
+                .map(|t| t.signature.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    for source in sources(&held) {
+        let tools: Vec<&&Callable> = held.iter().filter(|t| t.source == source).collect();
+        lines.push(format!(
+            "{} changed {}, which waits for the person to accept the change",
+            tools[0].source_name,
+            tools
+                .iter()
+                .map(|t| t.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    for source in sources(&lost) {
+        let tools: Vec<&&Callable> = lost.iter().filter(|t| t.source == source).collect();
+        lines.push(format!(
+            "{} can no longer be called: {}",
+            tools[0].source_name,
+            tools
+                .iter()
+                .map(|t| t.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    if lines.is_empty() {
+        lines.push(
+            "The tools you can find through the bridge changed since your previous turn.".into(),
+        );
+    }
+    lines
+}
+
+/// The tools a session's searches found, from the `tool_search` answers in
+/// its log, each once, in the order found.
+fn found_tools(entries: &[Entry]) -> Vec<String> {
+    let mut searches = HashSet::new();
+    let mut found: Vec<String> = Vec::new();
+    for entry in entries {
+        match &entry.body {
+            EntryBody::CallPrepared { call_id, name, .. } if name == "tool_search" => {
+                searches.insert(call_id.clone());
+            }
+            EntryBody::ToolResult {
+                call_id,
+                structured: Some(structured),
+                ..
+            } if searches.contains(call_id) => {
+                for name in structured
+                    .get("found")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                {
+                    if !found.iter().any(|f| f == name) {
+                        found.push(name.to_string());
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
+/// The pictures a person's message, the context a view attached to it, or
+/// a tool's result carries: each asset, its media type and its name.
+fn pictures_of(entry: &Entry) -> Vec<(String, String, String)> {
+    let mut out = Vec::new();
+    let mut add = |asset: &str, media_type: &str, name: Option<&str>| {
+        if is_image(media_type) {
+            out.push((
+                asset.to_string(),
+                media_type.to_string(),
+                name.unwrap_or(asset).to_string(),
+            ));
+        }
+    };
+    match &entry.body {
+        EntryBody::UserMessage { parts, .. } => {
+            for part in parts {
+                match part {
+                    UserPart::Asset {
+                        asset,
+                        name,
+                        media_type,
+                    } => add(asset, media_type, Some(name)),
+                    UserPart::Context {
+                        content:
+                            ports::contract::session::Content::Asset {
+                                asset,
+                                media_type,
+                                name,
+                            },
+                        ..
+                    } => add(asset, media_type, name.as_deref()),
+                    _ => {}
+                }
+            }
+        }
+        EntryBody::ToolResult { content, .. } => {
+            for part in content {
+                if let ports::contract::session::Content::Asset {
+                    asset,
+                    media_type,
+                    name,
+                } = part
+                {
+                    add(asset, media_type, name.as_deref());
+                }
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
+/// The share of the usable window one message's images may take together,
+/// and the smallest description worth asking for.
+const DESCRIPTION_SHARE: f64 = 0.25;
+const DESCRIPTION_MIN_TOKENS: u64 = 64;
+
+fn core_options(origin: Origin, fsync: bool) -> AppendOptions {
+    AppendOptions {
+        by: PrincipalRef::Core,
+        origin,
+        fsync,
+    }
+}
+
+impl Harness {
+    fn turns(&self) -> std::sync::MutexGuard<'_, Turns> {
+        self.turns.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The sessions with a turn running now.
+    pub fn running(&self) -> Vec<String> {
+        self.turns().active.keys().cloned().collect()
+    }
+
+    pub fn is_running(&self, session: &str) -> bool {
+        self.turns().active.contains_key(session)
+    }
+
+    /// Nothing new starts after this; running turns keep going.
+    pub fn stop_accepting(&self) {
+        self.accepting.store(false, Ordering::SeqCst);
+    }
+
+    fn accepting(&self) -> bool {
+        self.accepting.load(Ordering::SeqCst)
+    }
+
+    /// Posts a message: a running turn takes it as a steer, an idle session
+    /// starts a turn on it.
+    pub fn post(&self, session: &str, message: StartMessage) -> Result<Posted, String> {
+        if !self.accepting() {
+            return Err("shutting-down".into());
+        }
+        if let Some(running) = self.turns().active.get(session) {
+            running.queue().push_back(message);
+            return Ok(Posted::Queued);
+        }
+        if self.ports.sessions.open(session)?.is_none() {
+            return Err(format!("no session {session}"));
+        }
+        self.end_failed(session)?;
+        self.append_message(session, &message, message.origin)?;
+        self.begin(session, Start::Fresh(message.origin));
+        Ok(Posted::Started)
+    }
+
+    /// Continues a turn the log holds open: its batch runs on from the
+    /// calls without a result, with the open cards kept under their ids.
+    pub fn resume(&self, session: &str, turn: &str, origin: Origin) {
+        self.begin(
+            session,
+            Start::Resume {
+                turn: turn.to_string(),
+                origin,
+            },
+        );
+    }
+
+    /// Runs a turn's body. A message the body left queued, because the turn
+    /// ended first, starts the next turn as a message to an idle session
+    /// does, with the rest queued in that turn. While shutting down, it is
+    /// only appended. A body or an append that fails, such as on a full disk,
+    /// is logged and ends the turn as `failed` says.
+    fn begin(&self, session: &str, start: Start) {
+        let turn = ActiveTurn::new();
+        self.turns()
+            .active
+            .insert(session.to_string(), turn.clone());
+        let harness = self.this();
+        let session = session.to_string();
+        tokio::spawn(async move { harness.drive(session, turn, start).await });
+    }
+
+    async fn drive(&self, session: String, first: Arc<ActiveTurn>, start: Start) {
+        let mut turn = first;
+        let mut start = start;
+        loop {
+            let ran = match start {
+                Start::Fresh(origin) => self.run(&session, &turn, origin, None).await,
+                Start::Resume { turn: id, origin } => {
+                    self.run(&session, &turn, origin, Some(id)).await
+                }
+                Start::Next { message, rest } => {
+                    turn.queue().extend(rest);
+                    let opened = self
+                        .end_failed(&session)
+                        .and_then(|_| self.append_message(&session, &message, message.origin));
+                    match opened {
+                        Ok(()) => self.run(&session, &turn, message.origin, None).await,
+                        Err(e) => Err(e),
+                    }
+                }
+            };
+            if let Err(e) = ran {
+                self.failed(&session, turn.id(), &e);
+            }
+            // Whoever began to wait after the turn wrote its end hears the
+            // end it wrote.
+            let late = self.turns().waiters.remove(&session);
+            for waiter in late.into_iter().flatten() {
+                let _ = waiter.send(self.last_end(&session));
+            }
+            let mut queued: Vec<StartMessage> = turn.queue().drain(..).collect();
+            if !queued.is_empty() && self.accepting() {
+                let message = queued.remove(0);
+                let following = ActiveTurn::new();
+                self.turns()
+                    .active
+                    .insert(session.clone(), following.clone());
+                self.ports.outlet.emit(PlatformEvent::SessionChanged {
+                    session: session.clone(),
+                });
+                let _ = turn.done.send(true);
+                turn = following;
+                start = Start::Next {
+                    message,
+                    rest: queued,
+                };
+                continue;
+            }
+            self.turns().active.remove(&session);
+            for message in &queued {
+                if let Err(e) = self.append_message(&session, message, message.origin) {
+                    self.failed(&session, None, &e);
+                    break;
+                }
+            }
+            self.ports.outlet.emit(PlatformEvent::SessionChanged {
+                session: session.clone(),
+            });
+            let _ = turn.done.send(true);
+            return;
+        }
+    }
+
+    /// A turn that failed where its loop does not catch it: the reason goes
+    /// to the log, and the turn ends with `error`, in the log where it takes
+    /// the end, so the session stops running; whoever waits on the turn
+    /// gets that end. A failure before any turn began ends the waits with
+    /// the reason.
+    fn failed(&self, session: &str, turn: Option<String>, message: &str) {
+        self.log("turn", LogLevel::Error, &format!("{session}: {message}"));
+        if let Some(turn) = &turn {
+            self.turns()
+                .failures
+                .insert(session.to_string(), turn.clone());
+            if let Err(reason) = self.end_failed(session) {
+                self.log(
+                    "turn",
+                    LogLevel::Error,
+                    &format!(
+                        "{session}: the end of turn {turn} waits for the log to take it: {reason}"
+                    ),
+                );
+            }
+        }
+        let Some(waiters) = self.turns().waiters.remove(session) else {
+            return;
+        };
+        let state = turn
+            .as_ref()
+            .and_then(|_| self.ports.sessions.open(session).ok().flatten());
+        for waiter in waiters {
+            let _ = waiter.send(match (&turn, &state) {
+                (Some(turn), Some(state)) => Ok(end_of(&state.entries, turn, StopReason::Error)),
+                _ => Err(format!("the turn failed: {message}")),
+            });
+        }
+    }
+
+    /// Writes the end of the session's failed turn while its log still
+    /// holds that turn open; answers whether it wrote one.
+    pub fn end_failed(&self, session: &str) -> Result<bool, String> {
+        let Some(turn) = self.turns().failures.get(session).cloned() else {
+            return Ok(false);
+        };
+        let open = self.ports.sessions.open(session)?.and_then(|s| s.open_turn);
+        if open.as_deref() != Some(turn.as_str()) {
+            return Ok(false);
+        }
+        let entry = self.ports.sessions.append(
+            session,
+            EntryBody::TurnFinished {
+                turn,
+                stop_reason: StopReason::Error,
+            },
+            core_options(Origin::User, true),
+        )?;
+        self.emit_entry(entry);
+        Ok(true)
+    }
+
+    /// Appends a message at the leaf.
+    fn append_message(
+        &self,
+        session: &str,
+        message: &StartMessage,
+        origin: Origin,
+    ) -> Result<(), String> {
+        let lock = self.tree_lock(session);
+        let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
+        let parent = self.ports.sessions.leaf(session)?;
+        let entry = self.ports.sessions.append(
+            session,
+            EntryBody::UserMessage {
+                parent,
+                parts: message.parts.clone(),
+            },
+            AppendOptions {
+                by: message.by.clone(),
+                origin,
+                fsync: true,
+            },
+        )?;
+        self.emit_entry(entry);
+        Ok(())
+    }
+
+    /// Resolves when the session's running turn ends; a session with no
+    /// running turn answers its last turn at once.
+    pub async fn wait(&self, session: &str) -> Result<TurnEnd, String> {
+        let receiver = {
+            let mut turns = self.turns();
+            if turns.active.contains_key(session) {
+                let (sender, receiver) = oneshot::channel();
+                turns
+                    .waiters
+                    .entry(session.to_string())
+                    .or_default()
+                    .push(sender);
+                Some(receiver)
+            } else {
+                None
+            }
+        };
+        match receiver {
+            Some(receiver) => receiver
+                .await
+                .unwrap_or_else(|_| Err("the turn ended without its end".into())),
+            None => self.last_end(session),
+        }
+    }
+
+    /// The end of a session's last turn, while no turn of it runs.
+    fn last_end(&self, session: &str) -> Result<TurnEnd, String> {
+        let state = self.ports.sessions.open(session)?;
+        let failed = self.turns().failures.get(session).cloned();
+        match (state, failed) {
+            (Some(state), Some(failed)) => Ok(end_of(&state.entries, &failed, StopReason::Error)),
+            (Some(state), None) => match &state.last_turn {
+                Some(last) => Ok(end_of(&state.entries, &last.id, last.stop_reason)),
+                None => Err("this session has not run a turn".into()),
+            },
+            (None, _) => Err("this session has not run a turn".into()),
+        }
+    }
+
+    /// Ends the running turn; the streamed text is kept.
+    pub fn interrupt(&self, session: &str) -> bool {
+        match self.turns().active.get(session) {
+            Some(turn) => {
+                turn.abort();
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Aborts a session's turn, with its queued messages, and waits for the
+    /// session to stop writing, so a delete that follows never races an
+    /// append into the store.
+    pub async fn stop(&self, session: &str) {
+        loop {
+            let Some(turn) = self.turns().active.get(session).cloned() else {
+                return;
+            };
+            turn.abort();
+            turn.ended().await;
+        }
+    }
+
+    /// Drops what the harness holds for a deleted session: its prefix, its
+    /// tree lock, its measured history, its turn's budget and its commands.
+    pub async fn forget(&self, session: &str) {
+        {
+            let mut turns = self.turns();
+            turns.failures.remove(session);
+            turns.prefixes.remove(session);
+        }
+        self.tree
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(session);
+        self.compaction.forget(session);
+        self.budgets.forget(session);
+        self.forget_commands(session).await;
+    }
+
+    /// A turn waiting on a card is left as it is at shutdown: the log holds
+    /// the open card, and the next boot restores it with its id.
+    fn parked(&self, session: &str) -> bool {
+        self.ports
+            .sessions
+            .summary(session)
+            .ok()
+            .flatten()
+            .is_some_and(|s| s.status == ports::contract::session::SessionStatus::RequiresAction)
+    }
+
+    fn unparked(&self) -> Vec<Arc<ActiveTurn>> {
+        let active: Vec<(String, Arc<ActiveTurn>)> = self
+            .turns()
+            .active
+            .iter()
+            .map(|(id, t)| (id.clone(), t.clone()))
+            .collect();
+        active
+            .into_iter()
+            .filter(|(id, _)| !self.parked(id))
+            .map(|(_, t)| t)
+            .collect()
+    }
+
+    /// Waits for the running turns, or for the bound, whichever comes
+    /// first; answers how many are still running.
+    pub async fn drain(&self, bound: Duration) -> usize {
+        let running = self.unparked();
+        if running.is_empty() {
+            return 0;
+        }
+        let _ = tokio::time::timeout(bound, join_all(running.iter().map(|t| t.ended()))).await;
+        self.unparked().len()
+    }
+
+    /// The one abort on the shutdown path: what the drain's bound left.
+    pub async fn close_all(&self) {
+        let running = self.unparked();
+        for turn in &running {
+            turn.signal.cancel();
+        }
+        join_all(running.iter().map(|t| t.ended())).await;
+    }
+
+    /// The agent a session runs and the card its turns run on, or the
+    /// reason in words that either is missing.
+    fn definition_of(&self, state: &SessionState) -> Result<(AgentOf, Card), String> {
+        let agent = self
+            .ports
+            .agents
+            .agent_of(&state.created.app, &state.created.agent)?;
+        let card =
+            self.ports
+                .models
+                .resolve(&state.created.app, &agent.agent, state.model.as_deref())?;
+        Ok((agent, card))
+    }
+
+    /// The model's view of a session's branch after both tiers, and the
+    /// tokens its history takes.
+    fn view_of(
+        &self,
+        session: &str,
+        state: &SessionState,
+        card: &Card,
+        held: &HeldPrefix,
+        t: &Thresholds,
+        block: &str,
+    ) -> Result<(Vec<Entry>, Vec<ChatMessage>, u64), String> {
+        let path = self.ports.sessions.leaf_path(session)?;
+        let fold = fold_of(state);
+        let projection = self.project(state, fold.as_ref(), &path, t.usable);
+        let descriptions = descriptions_of(state);
+        let messages = messages_of(
+            &projection.path,
+            block,
+            &ViewOptions {
+                vision: card.vision,
+                descriptions: &descriptions,
+                summary: projection.summary.as_deref(),
+                roots: &held.roots,
+                skills: &held.skills,
+            },
+        );
+        let history = self.estimate(session, state, &projection, &messages, t.prompt);
+        Ok((path, messages, history))
+    }
+
+    /// The prompt a session sends next, for the harness view.
+    pub async fn harness_view(&self, session: &str) -> Result<HarnessView, String> {
+        let state = self
+            .ports
+            .sessions
+            .open(session)?
+            .ok_or_else(|| format!("no session {session}"))?;
+        let (agent, card) = self.definition_of(&state)?;
+        let held = self.readable(session, &state, &agent, &card, false)?;
+        let mut facts = turn_facts(&state);
+        facts.extend(self.helper_ends(session, &state));
+        let block = turn_block(&facts);
+        let t = thresholds_of(card.context_tokens, held.prefix.tokens());
+        let (_, _, history) = self.view_of(session, &state, &card, &held, &t, &block)?;
+        Ok(HarnessView {
+            model: card.id.clone(),
+            context_tokens: card.context_tokens,
+            layers: held.prefix.layers.clone(),
+            tools: held.prefix.tool_costs.clone(),
+            deferred: FoundTools {
+                found: found_tools(&state.entries),
+            },
+            turn_block: block,
+            prefix_hash: held.prefix.hash.clone(),
+            estimate: ContextEstimate {
+                prompt: t.prompt,
+                history,
+                reserve: t.reserve,
+                fold: t.fold,
+            },
+            spent: SpentTokens {
+                tokens: state.spent.tokens,
+                rounds: state.spent.rounds,
+            },
+            roots: held.roots.clone(),
+        })
+    }
+
+    /// Has the vision model read one picture of the leaf path again; the
+    /// newest description is the one the next turn carries. Refused with
+    /// `turn-running` while a turn runs.
+    pub async fn redescribe(
+        &self,
+        session: &str,
+        asset: &str,
+        signal: &CancellationToken,
+    ) -> Result<(), String> {
+        let state = self
+            .ports
+            .sessions
+            .open(session)?
+            .ok_or_else(|| format!("no session {session}"))?;
+        if self.is_running(session) {
+            return Err("turn-running".into());
+        }
+        let (agent, card) = self.definition_of(&state)?;
+        let held = self.hold(session, &state, &agent, &card, false)?;
+        self.describe_images(session, &state, &card, &held, signal, Some(asset))
+            .await
+    }
+
+    /// Describes the pictures on the leaf path that have no description
+    /// yet, the person's and the ones tools answered, or only the picture
+    /// `again` names, and records each as an `asset.described` entry. A
+    /// message's or a result's pictures share a quarter of the usable
+    /// window; the vision model is this device's own, and its absence is
+    /// recorded so nothing reaches the model undeclared. Descriptions are
+    /// made one at a time, because the vision model shares the device with
+    /// the chat model.
+    async fn describe_images(
+        &self,
+        session: &str,
+        state: &SessionState,
+        card: &Card,
+        held: &HeldPrefix,
+        signal: &CancellationToken,
+        again: Option<&str>,
+    ) -> Result<(), String> {
+        let path = self.ports.sessions.leaf_path(session)?;
+        let usable = thresholds_of(card.context_tokens, held.prefix.tokens()).usable;
+        // A card that sees gets these pictures' pixels; each is described
+        // once it leaves that window, which is when its words are first
+        // read.
+        let pixelled = if card.vision {
+            pixel_entries(&path)
+        } else {
+            HashSet::new()
+        };
+        for entry in &path {
+            if again.is_none() && pixelled.contains(&entry.id) {
+                continue;
+            }
+            let images = pictures_of(entry);
+            let wanted: Vec<&(String, String, String)> = images
+                .iter()
+                .filter(|(asset, _, _)| match again {
+                    None => !state.descriptions.contains_key(asset),
+                    Some(again) => asset == again,
+                })
+                .collect();
+            if wanted.is_empty() {
+                continue;
+            }
+            let max_tokens =
+                (usable as f64 * DESCRIPTION_SHARE / images.len() as f64).floor() as u64;
+            for (asset, media_type, name) in wanted {
+                if signal.is_cancelled() {
+                    return Ok(());
+                }
+                let target = self.ports.models.vision(card);
+                let body = match target {
+                    None => EntryBody::AssetDescribed {
+                        asset: asset.clone(),
+                        model: None,
+                        label: None,
+                        text: None,
+                        reason: Some(DescriptionFailure::VisionModelAbsent),
+                        usage: None,
+                    },
+                    Some(target) if max_tokens < DESCRIPTION_MIN_TOKENS => {
+                        EntryBody::AssetDescribed {
+                            asset: asset.clone(),
+                            model: Some(target.card),
+                            label: None,
+                            text: None,
+                            reason: Some(DescriptionFailure::OverBudget),
+                            usage: None,
+                        }
+                    }
+                    Some(target) => {
+                        let described = match self.ports.outlet.read(asset) {
+                            Ok(bytes) => {
+                                self.ports
+                                    .models
+                                    .describe(&target, &bytes, media_type, max_tokens, signal)
+                                    .await
+                            }
+                            Err(e) => Err(e),
+                        };
+                        match described {
+                            Ok(described) => EntryBody::AssetDescribed {
+                                asset: asset.clone(),
+                                model: Some(target.card),
+                                label: Some(target.label),
+                                text: Some(described.text),
+                                reason: None,
+                                usage: described.usage,
+                            },
+                            Err(_) if signal.is_cancelled() => return Ok(()),
+                            Err(e) => {
+                                self.log(
+                                    "vision",
+                                    LogLevel::Warn,
+                                    &format!("{session}: {name}: {e}"),
+                                );
+                                EntryBody::AssetDescribed {
+                                    asset: asset.clone(),
+                                    model: Some(target.card),
+                                    label: None,
+                                    text: None,
+                                    reason: Some(DescriptionFailure::EngineFailed),
+                                    usage: None,
+                                }
+                            }
+                        }
+                    }
+                };
+                let entry =
+                    self.ports
+                        .sessions
+                        .append(session, body, core_options(Origin::User, false))?;
+                self.emit_entry(entry);
+            }
+        }
+        Ok(())
+    }
+
+    /// The project a session is filed in, when it still exists.
+    fn project_of(&self, state: &SessionState) -> Option<ports::agents::Project> {
+        self.ports.agents.project(state.project.as_deref()?)
+    }
+
+    /// The skills an app's agent carries: the app's folders first, then the
+    /// person's own, then those other enabled apps offer to it, each where
+    /// the name is still free.
+    pub fn skills_of(&self, app: &str, agent: &AgentDefinition) -> Vec<SkillRow> {
+        let on = |rows: Vec<SkillRow>| -> Vec<SkillRow> {
+            rows.into_iter()
+                .map(|row| self.switches.mark(row))
+                .filter(|row| row.enabled)
+                .collect()
+        };
+        let mut lists = Vec::new();
+        if let Some(dir) = self.ports.agents.dir(app) {
+            for folder in agent.skills.iter().flatten() {
+                lists.push(on(scan_skills(
+                    &dir.join(&folder.0),
+                    &SkillOrigin::App(app.to_string()),
+                )));
+            }
+        }
+        lists.push(on(scan_skills(
+            &self.config.data_root.join("skills"),
+            &SkillOrigin::User,
+        )));
+        for (offerer, folder) in self.ports.agents.offered_skills(app) {
+            lists.push(on(scan_skills(&folder, &SkillOrigin::App(offerer))));
+        }
+        merge_skills(lists).skills
+    }
+
+    /// The roots a session reaches now: the well-known and granted ones,
+    /// the project's folder, the memory store and the skill folders.
+    fn roots_of(
+        &self,
+        state: &SessionState,
+        agent: &AgentDefinition,
+        skills: &[SkillRow],
+    ) -> Result<Vec<SessionRoot>, String> {
+        let project = self.project_of(state);
+        let memory = self.memory.root_for(
+            &state.created.app,
+            agent,
+            project.as_ref().map(|p| p.id.as_str()),
+        )?;
+        let grants = self.ports.policy.grants(
+            &PrincipalRef::App {
+                id: state.created.app.clone(),
+            },
+            Some(&state.created.authority_session),
+        );
+        let mut roots = self
+            .roots
+            .roots_for(&state.created.app, agent, &state.roots, &grants);
+        if let Some(project) = &project {
+            roots.push(project_root(&project.folder));
+        }
+        roots.extend(memory);
+        roots.extend(skill_roots(skills));
+        Ok(roots)
+    }
+
+    /// The roots and the skills a session reaches now, as its next turn
+    /// sees them, or the reason in words its agent cannot run.
+    pub fn reach_of(&self, session: &str) -> Result<(Vec<SessionRoot>, Vec<SkillRow>), String> {
+        let state = self
+            .ports
+            .sessions
+            .open(session)?
+            .ok_or_else(|| format!("no session {session}"))?;
+        let agent = self
+            .ports
+            .agents
+            .agent_of(&state.created.app, &state.created.agent)?;
+        let skills = self.skills_of(&state.created.app, &agent.agent);
+        let roots = self.roots_of(&state, &agent.agent, &skills)?;
+        Ok((roots, skills))
+    }
+
+    /// Gives the fence the folders the session's next command reaches,
+    /// ahead of that command and in the background, when its agent runs
+    /// commands.
+    pub fn ready_commands(&self, session: &str) {
+        if !self.ports.sandbox.enforced() {
+            return;
+        }
+        let harness = self.this();
+        let session = session.to_string();
+        tokio::spawn(async move {
+            let readied = harness.ready_now(&session);
+            if let Err(e) = readied {
+                harness.log(
+                    "fence",
+                    LogLevel::Warn,
+                    &format!("the folders of {session} were not given ahead: {e}"),
+                );
+            }
+        });
+    }
+
+    fn ready_now(&self, session: &str) -> Result<(), String> {
+        let Some(state) = self.ports.sessions.open(session)? else {
+            return Ok(());
+        };
+        let Ok(agent) = self
+            .ports
+            .agents
+            .agent_of(&state.created.app, &state.created.agent)
+        else {
+            return Ok(());
+        };
+        if !agent.agent.tools.iter().flatten().any(|t| t == "bash") {
+            return Ok(());
+        }
+        let (roots, _) = self.reach_of(session)?;
+        self.ports.sandbox.ready(
+            &crate::tools::bash::command_label(&state.created.app),
+            crate::tools::bash::command_policy(
+                &*self.ports.sandbox,
+                &state.created.app,
+                &state.created.authority_session,
+                &roots,
+                None,
+            ),
+        );
+        Ok(())
+    }
+
+    /// The project's instructions and the AGENTS.md at the project folder's
+    /// root, or at the workspace root when the session has no project.
+    fn project_text(&self, state: &SessionState) -> String {
+        let project = self.project_of(state);
+        let folder = project.as_ref().map_or_else(
+            || self.roots.workspace_dir(&state.created.app),
+            |p| p.folder.clone().into(),
+        );
+        let agents = std::fs::read_to_string(folder.join("AGENTS.md")).unwrap_or_default();
+        [
+            project
+                .as_ref()
+                .map(|p| js::trim(&p.instructions).to_string())
+                .unwrap_or_default(),
+            js::trim(&agents).to_string(),
+        ]
+        .into_iter()
+        .filter(|t| !t.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n")
+    }
+
+    /// The prefix, or the words for an app whose files could not be read,
+    /// such as a prompt file that is gone.
+    fn readable(
+        &self,
+        session: &str,
+        state: &SessionState,
+        agent: &AgentOf,
+        card: &Card,
+        keep: bool,
+    ) -> Result<Arc<HeldPrefix>, String> {
+        self.hold(session, state, agent, card, keep)
+            .map_err(|e| format!("the app's files could not be read: {e}"))
+    }
+
+    /// The prefix for a definition, rebuilt when the revision, the card,
+    /// its window or the roots differ from the one held. A turn keeps what
+    /// it builds, so the next turn compares against what it sent; a look at
+    /// the prefix from outside a turn does not.
+    fn hold(
+        &self,
+        session: &str,
+        state: &SessionState,
+        agent: &AgentOf,
+        card: &Card,
+        keep: bool,
+    ) -> Result<Arc<HeldPrefix>, String> {
+        let app = &state.created.app;
+        let skills = self.skills_of(app, &agent.agent);
+        let roots = self.roots_of(state, &agent.agent, &skills)?;
+        let project = self.project_text(state);
+        let memory_root = roots
+            .iter()
+            .find(|r| r.kind == ports::contract::session::RootKind::Memory);
+        let memory = memory_root
+            .and_then(|r| self.memory.index(&r.path))
+            .unwrap_or_default();
+        let memory_key = sha256(&memory);
+        // A helper starts no helpers of its own.
+        let names: Vec<String> = agent
+            .agent
+            .tools
+            .iter()
+            .flatten()
+            .filter(|name| {
+                state.created.spawned_by.is_none() || !HELPER_TOOLS.contains(&name.as_str())
+            })
+            .cloned()
+            .collect();
+        // The listing exists only for an agent that names the bridge.
+        let bridged = names.iter().any(|n| n == "tool_search");
+        let listing = if bridged {
+            self.ports.capabilities.listing(app, card.context_tokens)
+        } else {
+            String::new()
+        };
+        let bridge = if bridged {
+            self.ports.capabilities.callable(app)
+        } else {
+            Vec::new()
+        };
+        let listing_key = sha256(&listing);
+        let agents = self
+            .ports
+            .agents
+            .manifest(app)
+            .and_then(|m| m.agents)
+            .unwrap_or_default();
+        let mut tools: Vec<Arc<Tool>> = Vec::new();
+        if let Some(schema) = result_asked(state, &agent.agent) {
+            tools.push(Arc::new(crate::helpers::finish_tool(schema.clone())));
+        }
+        if memory_root.is_some_and(|r| r.mode == ports::contract::session::MountMode::ReadWrite) {
+            tools.push(Arc::new(crate::tools::memory::memory_tool()));
+        }
+        tools.extend(
+            crate::tools::core_tools(&names, &*self.ports.sandbox, &agents)
+                .into_iter()
+                .map(Arc::new),
+        );
+        tools.extend(
+            self.ports
+                .tools
+                .own(app)
+                .into_iter()
+                .filter(|t| names.contains(&t.definition.name))
+                .map(|t| Arc::new(Tool::remote(t))),
+        );
+        let roots_json = js::stringify(&serde_json::to_value(&roots).unwrap_or_default());
+        let tool_names = tools.iter().map(|t| t.name()).collect::<Vec<_>>().join(",");
+        let roots_key = sha256(&format!(
+            "{roots_json}{tool_names}{project}{memory_key}{listing_key}"
+        ));
+        if let Some(held) = self.turns().prefixes.get(session)
+            && held.revision == agent.revision
+            && held.model == card.id
+            && held.context_tokens == card.context_tokens
+            && held.roots_key == roots_key
+        {
+            return Ok(held.clone());
+        }
+        let app_dir = self.ports.agents.dir(app).unwrap_or_default();
+        let prefix = build_prefix(PrefixInput {
+            agent: &agent.agent,
+            app_dir: &app_dir,
+            person_dir: &self.config.data_root.join("prompt"),
+            context_tokens: card.context_tokens,
+            tools: tools.iter().map(|t| t.definition.clone()).collect(),
+            roots: root_words(&roots),
+            skills: skills_index(&skills, (card.context_tokens as f64 * 0.05).floor() as u64),
+            deferred: listing,
+            project,
+            memory,
+        })?;
+        let fresh = Arc::new(HeldPrefix {
+            revision: agent.revision.clone(),
+            model: card.id.clone(),
+            context_tokens: card.context_tokens,
+            roots_key,
+            memory_key,
+            listing_key,
+            bridge,
+            prefix,
+            tools,
+            roots,
+            skills,
+        });
+        if keep {
+            self.turns()
+                .prefixes
+                .insert(session.to_string(), fresh.clone());
+        }
+        Ok(fresh)
+    }
+
+    /// One line per helper that ended while its parent had no turn running,
+    /// since the parent's previous turn ended.
+    fn helper_ends(&self, session: &str, state: &SessionState) -> Vec<String> {
+        let Some(previous) = state
+            .entries
+            .iter()
+            .rev()
+            .find(|e| matches!(e.body, EntryBody::TurnFinished { .. }))
+        else {
+            return Vec::new();
+        };
+        let mut lines = Vec::new();
+        for helper in self.ports.sessions.helpers(session).unwrap_or_default() {
+            if self.is_running(&helper.id) {
+                continue;
+            }
+            let Ok(Some(helper_state)) = self.ports.sessions.open(&helper.id) else {
+                continue;
+            };
+            let end = helper_state
+                .entries
+                .iter()
+                .rev()
+                .find_map(|e| match &e.body {
+                    EntryBody::TurnFinished { turn, stop_reason } => {
+                        Some((e.at.clone(), turn.clone(), *stop_reason))
+                    }
+                    _ => None,
+                });
+            let Some((at, turn, reason)) = end else {
+                continue;
+            };
+            if at <= previous.at {
+                continue;
+            }
+            let how = match reason {
+                StopReason::EndTurn if result_of(&helper_state.entries, &turn).is_some() => {
+                    "finished with a result".to_string()
+                }
+                StopReason::EndTurn => "finished".to_string(),
+                other => helper_end(other)
+                    .map(String::from)
+                    .unwrap_or_else(|| format!("ended: {}", stop_words(other))),
+            };
+            lines.push(format!(
+                "Your helper {} (\"{}\") {how} since your previous turn; read it with wait_agents.",
+                helper.id, helper.title
+            ));
+        }
+        lines
+    }
+
+    async fn run(
+        &self,
+        session: &str,
+        turn: &Arc<ActiveTurn>,
+        origin: Origin,
+        resume: Option<String>,
+    ) -> Result<(), String> {
+        let signal = turn.signal.clone();
+        let turn_id = resume.clone().unwrap_or_else(short_id);
+        *turn.id.lock().unwrap_or_else(|e| e.into_inner()) = Some(turn_id.clone());
+        self.turns().failures.remove(session);
+        let Some(state) = self.ports.sessions.open(session)? else {
+            return Ok(());
+        };
+        let app = state.created.app.clone();
+
+        let (agent, card) = match self.definition_of(&state) {
+            Ok(chosen) => chosen,
+            Err(words) => return self.refuse(session, &turn_id, origin, &words),
+        };
+        self.budgets.begin(
+            session,
+            agent.agent.budget.clone().unwrap_or(Budget {
+                tokens: None,
+                rounds: None,
+            }),
+        );
+
+        let held_before = self.turns().prefixes.get(session).cloned();
+        let mut held = match self.readable(session, &state, &agent, &card, true) {
+            Ok(held) => held,
+            Err(words) => return self.refuse(session, &turn_id, origin, &words),
+        };
+        let mut facts = turn_facts(&state);
+        facts.extend(self.helper_ends(session, &state));
+        if let Some(before) = &held_before {
+            if before.memory_key != held.memory_key {
+                facts.push("Your memory index changed since your previous turn.".into());
+            }
+            if before.listing_key != held.listing_key {
+                let waiting = |name: &str| {
+                    self.ports
+                        .capabilities
+                        .resolve(&app, name)
+                        .is_some_and(|e| {
+                            e.state == ports::contract::harness::CapabilityState::Pending
+                        })
+                };
+                facts.extend(bridge_changes(&before.bridge, &held.bridge, waiting));
+            }
+        }
+        let mut batch: Option<Vec<Pending>> = None;
+        match &resume {
+            None => {
+                let entry = self.ports.sessions.append(
+                    session,
+                    EntryBody::TurnStarted {
+                        turn: turn_id.clone(),
+                        model: card.id.clone(),
+                        provider: card.provider.clone(),
+                        location: card.location,
+                        revision: held.revision.clone(),
+                    },
+                    core_options(origin, true),
+                )?;
+                self.emit_entry(entry);
+                // The session's summary reads as running from this entry
+                // on, for the lists that show a session's state without
+                // reading its log.
+                self.ports.outlet.emit(PlatformEvent::SessionChanged {
+                    session: session.to_string(),
+                });
+            }
+            Some(_) => batch = Some(self.open_batch(session, &state, &turn_id, &held, &signal)),
+        }
+
+        let scope = Arc::new(TurnScope::new(
+            turn_id.clone(),
+            origin,
+            card.context_tokens,
+            held.roots.clone(),
+            state.read_paths.clone(),
+        ));
+        self.enter_turn(session, scope.clone());
+        let asked = result_asked(&state, &agent.agent).is_some();
+        let mut stop = StopReason::EndTurn;
+        let mut reminded = false;
+        let mut recent: Vec<String> = Vec::new();
+        let mut overflows = 0;
+        // A fold that failed is not tried again in the same turn: tier 1
+        // stays in force and the card stays on screen.
+        let mut fold_failed = false;
+        let looped: Result<(), String> = async {
+            loop {
+                if let Some(pending) = batch.take().filter(|b| !b.is_empty()) {
+                    match self
+                        .run_batch(session, &turn_id, &scope, pending, &signal)
+                        .await
+                    {
+                        Err(Interrupted) => {
+                            stop = StopReason::Interrupted;
+                            return Ok(());
+                        }
+                        Ok(true) => {
+                            stop = StopReason::Cancelled;
+                            return Ok(());
+                        }
+                        Ok(false) => {}
+                    }
+                    let entries = self
+                        .ports
+                        .sessions
+                        .open(session)?
+                        .map(|s| s.entries)
+                        .unwrap_or_default();
+                    if result_of(&entries, &turn_id).is_some() {
+                        return Ok(());
+                    }
+                }
+                // A reply cut at its length limit ends the turn once its
+                // calls are answered: a model that ran out of room is often
+                // repeating itself, and another round would run to the
+                // limit again.
+                if stop == StopReason::Length {
+                    return Ok(());
+                }
+                if signal.is_cancelled() {
+                    stop = StopReason::Cancelled;
+                    return Ok(());
+                }
+                self.drain_steers(session, turn)?;
+                let state = self
+                    .ports
+                    .sessions
+                    .open(session)?
+                    .ok_or_else(|| format!("no session {session}"))?;
+                // Roots granted mid-turn change the prefix for the next
+                // round.
+                held = self.hold(session, &state, &agent, &card, true)?;
+                scope.set_roots(held.roots.clone());
+                self.describe_images(session, &state, &card, &held, &signal, None)
+                    .await?;
+                // The history is measured before every model call; past the
+                // first threshold old output is cleared, past the second the
+                // span that leaves the view is folded, and the view is built
+                // again.
+                let t = thresholds_of(card.context_tokens, held.prefix.tokens());
+                let block = turn_block(&facts);
+                let fresh = |s: &str| -> Result<SessionState, String> {
+                    self.ports
+                        .sessions
+                        .open(s)?
+                        .ok_or_else(|| format!("no session {s}"))
+                };
+                let mut state = fresh(session)?;
+                let mut built = self.view_of(session, &state, &card, &held, &t, &block)?;
+                if built.2 >= t.fold && !fold_failed {
+                    let result = self
+                        .fold(
+                            session,
+                            &card,
+                            &t,
+                            &signal,
+                            FoldOptions {
+                                minimum: false,
+                                focus: fold_focus(&agent.agent, None),
+                                history: built.2,
+                            },
+                        )
+                        .await?;
+                    fold_failed = !result.folded();
+                    state = fresh(session)?;
+                    built = self.view_of(session, &state, &card, &held, &t, &block)?;
+                }
+                if self.clear_if_due(session, &state, &built.0, built.2, &t)? {
+                    state = fresh(session)?;
+                    built = self.view_of(session, &state, &card, &held, &t, &block)?;
+                }
+                if signal.is_cancelled() {
+                    stop = StopReason::Cancelled;
+                    return Ok(());
+                }
+                let (path, messages, history) = built;
+                // The longest reply the request reserves below. A runtime
+                // on a machine the person runs is also given it as its
+                // limit, so a model that repeats itself stops there; a cloud
+                // service keeps its own limit, because the services name
+                // that field differently.
+                let declared = agent.agent.model.sampling.clone();
+                let longest = declared
+                    .as_ref()
+                    .and_then(|s| s.max_tokens)
+                    .unwrap_or(t.reserve);
+                let sampling = if card.location == ModelLocation::Cloud {
+                    declared
+                } else {
+                    let mut s = declared.unwrap_or(Sampling {
+                        temperature: None,
+                        top_p: None,
+                        max_tokens: None,
+                    });
+                    s.max_tokens = Some(longest);
+                    Some(s)
+                };
+                let mut all = vec![ChatMessage {
+                    role: ChatRole::System,
+                    content: ChatContent::Text(held.prefix.system.clone()),
+                    tool_calls: None,
+                    tool_call_id: None,
+                }];
+                all.extend(messages);
+                let request = CompletionRequest {
+                    messages: all,
+                    tools: (!held.prefix.tools.is_empty()).then(|| held.prefix.tools.clone()),
+                    format: None,
+                    sampling,
+                    reasoning: agent.agent.model.reasoning,
+                };
+                let request_leaf_seq = path.last().map_or(0, |e| e.seq);
+
+                // The request reserves its input and its longest reply on
+                // every limit above it, and one round; a tree that cannot
+                // hold it ends the turn here, and one whose room is reserved
+                // by another request waits its turn.
+                let reservation = match self
+                    .budgets
+                    .reserve(session, history + t.prompt + longest, 1, &signal)
+                    .await
+                {
+                    Ok(reservation) => reservation,
+                    Err(_) if signal.is_cancelled() => {
+                        stop = StopReason::Cancelled;
+                        return Ok(());
+                    }
+                    Err(what) => {
+                        self.append_tree(session, origin, |parent| EntryBody::BudgetReached {
+                            parent,
+                            turn: turn_id.clone(),
+                            what,
+                        })?;
+                        stop = StopReason::Budget;
+                        return Ok(());
+                    }
+                };
+                let outcome = self
+                    .round(session, &turn_id, &card, &request, &signal)
+                    .await;
+                self.budgets.settle(reservation);
+                // A reply cut off because the window filled up is an
+                // overflow too.
+                let filled = outcome.stop == AgentStop::Length
+                    && outcome.usage.as_ref().is_some_and(|u| {
+                        u.estimated.is_none()
+                            && u.input + u.output + FULL_WINDOW_SLACK >= card.context_tokens
+                    });
+                if (outcome.overflow || filled) && overflows < OVERFLOW_STEPS {
+                    // The runtime's window is smaller than the estimate
+                    // said: first the clearing keeps only the newest round's
+                    // output, then a forced fold keeps only the newest round,
+                    // then the retry.
+                    overflows += 1;
+                    if overflows == 1 {
+                        self.clear_at(session, &path, 1)?;
+                    } else {
+                        self.fold(
+                            session,
+                            &card,
+                            &t,
+                            &signal,
+                            FoldOptions {
+                                minimum: true,
+                                focus: fold_focus(&agent.agent, None),
+                                history,
+                            },
+                        )
+                        .await?;
+                    }
+                    continue;
+                }
+                let state = fresh(session)?;
+                self.measured(session, &state, request_leaf_seq, outcome.usage.as_ref());
+                let expanded = self.expand(&app, &held, &outcome.tool_calls);
+                let tool_calls: Vec<ToolCall> = expanded
+                    .iter()
+                    .map(|c| ToolCall {
+                        id: c.id.clone(),
+                        name: c.name.clone(),
+                        arguments: c.arguments.clone(),
+                    })
+                    .collect();
+                let mut parts = Vec::new();
+                if !js::trim(&outcome.reasoning).is_empty() {
+                    parts.push(AgentPart::Reasoning {
+                        text: outcome.reasoning.clone(),
+                    });
+                }
+                if !outcome.text.is_empty() {
+                    parts.push(AgentPart::Text {
+                        text: outcome.text.clone(),
+                    });
+                }
+                self.append_tree(session, origin, |parent| EntryBody::AgentMessage {
+                    parent,
+                    turn: turn_id.clone(),
+                    parts,
+                    tool_calls: (!tool_calls.is_empty()).then(|| tool_calls.clone()),
+                    usage: outcome.usage.clone(),
+                    stop: outcome.stop,
+                    model: card.id.clone(),
+                    provider: card.provider.clone(),
+                    error: outcome.error.clone(),
+                })?;
+                match outcome.stop {
+                    AgentStop::Cancelled => {
+                        stop = StopReason::Cancelled;
+                        return Ok(());
+                    }
+                    AgentStop::Error => {
+                        stop = StopReason::Error;
+                        return Ok(());
+                    }
+                    AgentStop::Length => stop = StopReason::Length,
+                    _ => {}
+                }
+                if !expanded.is_empty() {
+                    batch = Some(
+                        self.prepare(
+                            session,
+                            &turn_id,
+                            origin,
+                            &app,
+                            &state,
+                            &held,
+                            expanded,
+                            &mut recent,
+                            &signal,
+                        )
+                        .await?,
+                    );
+                    continue;
+                }
+                recent.clear();
+                if signal.is_cancelled() {
+                    return Ok(());
+                }
+                // A session asked for a result is reminded once to answer it
+                // with finish; a second end without it has none, and a reply
+                // cut at its length ends the turn unreminded.
+                let entries = fresh(session)?.entries;
+                if turn.queue().is_empty() && asked && result_of(&entries, &turn_id).is_none() {
+                    if reminded {
+                        stop = StopReason::NoResult;
+                        return Ok(());
+                    }
+                    if stop == StopReason::Length {
+                        return Ok(());
+                    }
+                    reminded = true;
+                    turn.queue().push_back(StartMessage {
+                        parts: vec![UserPart::Text {
+                            text: "Call finish now with your result.".into(),
+                        }],
+                        by: PrincipalRef::Core,
+                        origin: Origin::Steer,
+                    });
+                    continue;
+                }
+                if turn.queue().is_empty() {
+                    return Ok(());
+                }
+            }
+        }
+        .await;
+        if let Err(e) = looped {
+            stop = StopReason::Error;
+            self.log("turn", LogLevel::Error, &format!("{session}: {e}"));
+        }
+        self.leave_turn(session);
+        self.finish(session, &turn_id, origin, stop)
+    }
+
+    /// Appends a tree entry whose parent is the session's leaf as the
+    /// append takes it.
+    fn append_tree(
+        &self,
+        session: &str,
+        origin: Origin,
+        body: impl FnOnce(Option<String>) -> EntryBody,
+    ) -> Result<(), String> {
+        let lock = self.tree_lock(session);
+        let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
+        let parent = self.ports.sessions.leaf(session)?;
+        let entry =
+            self.ports
+                .sessions
+                .append(session, body(parent), core_options(origin, false))?;
+        self.emit_entry(entry);
+        Ok(())
+    }
+
+    /// Ends a turn in the log, and answers whoever waits on it.
+    fn finish(
+        &self,
+        session: &str,
+        turn: &str,
+        origin: Origin,
+        stop: StopReason,
+    ) -> Result<(), String> {
+        let entry = self.ports.sessions.append(
+            session,
+            EntryBody::TurnFinished {
+                turn: turn.to_string(),
+                stop_reason: stop,
+            },
+            core_options(origin, true),
+        )?;
+        self.emit_entry(entry);
+        let waiters = self.turns().waiters.remove(session);
+        if let Some(waiters) = waiters {
+            let entries = self
+                .ports
+                .sessions
+                .open(session)?
+                .map(|s| s.entries)
+                .unwrap_or_default();
+            let end = end_of(&entries, turn, stop);
+            for waiter in waiters {
+                let _ = waiter.send(Ok(end.clone()));
+            }
+        }
+        Ok(())
+    }
+
+    /// A turn whose agent or card cannot be had: a refused reply, then its
+    /// end.
+    fn refuse(&self, session: &str, turn: &str, origin: Origin, error: &str) -> Result<(), String> {
+        self.append_tree(session, origin, |parent| EntryBody::AgentMessage {
+            parent,
+            turn: turn.to_string(),
+            parts: Vec::new(),
+            tool_calls: None,
+            usage: None,
+            stop: AgentStop::Refused,
+            model: String::new(),
+            provider: String::new(),
+            error: Some(error.to_string()),
+        })?;
+        self.finish(session, turn, origin, StopReason::Refused)
+    }
+
+    /// A call of a turn as the dispatcher runs it.
+    fn invocation_of(
+        &self,
+        session: &str,
+        state: &SessionState,
+        turn: &str,
+        call: &str,
+        signal: &CancellationToken,
+    ) -> Invocation {
+        Invocation {
+            id: call.to_string(),
+            app: state.created.app.clone(),
+            session: session.to_string(),
+            turn: turn.to_string(),
+            authority_session: state.created.authority_session.clone(),
+            signal: signal.clone(),
+        }
+    }
+
+    /// A reply's calls as the turn runs them: a `tool_call` proposal is
+    /// expanded into calls on the underlying tools, so the ladder, the
+    /// cards and the transcript see the real names.
+    fn expand(&self, app: &str, held: &HeldPrefix, calls: &[ToolCall]) -> Vec<Proposed> {
+        let bridged = held.tool("tool_call").is_some();
+        let mut out = Vec::new();
+        for call in calls {
+            let own = Proposed {
+                id: short_id(),
+                name: call.name.clone(),
+                arguments: call.arguments.clone(),
+                deferred: false,
+            };
+            if call.name != "tool_call" || !bridged {
+                // A deferred tool called by its own name is a call through
+                // the bridge.
+                let deferred = bridged
+                    && held.tool(&call.name).is_none()
+                    && self.ports.capabilities.resolve(app, &call.name).is_some();
+                out.push(Proposed { deferred, ..own });
+                continue;
+            }
+            let calls = serde_json::from_str::<Value>(&call.arguments)
+                .ok()
+                .and_then(|v| v.get("calls").cloned());
+            match calls {
+                Some(Value::Array(items)) if !items.is_empty() => {
+                    for c in items {
+                        let name = c
+                            .get("name")
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .to_string();
+                        let arguments = match c.get("arguments") {
+                            Some(a @ (Value::Object(_) | Value::Array(_))) => js::stringify(a),
+                            _ => "{}".to_string(),
+                        };
+                        out.push(Proposed {
+                            id: short_id(),
+                            name,
+                            arguments,
+                            deferred: true,
+                        });
+                    }
+                }
+                _ => out.push(own),
+            }
+        }
+        out
+    }
+
+    /// Every prepared call is durable before any runs. A call that repeats
+    /// an earlier call of the same message is a model loop inside one reply
+    /// and never runs. A refused call is answered right after it is
+    /// prepared, so a resumed turn finds its result.
+    #[allow(clippy::too_many_arguments)]
+    async fn prepare(
+        &self,
+        session: &str,
+        turn: &str,
+        origin: Origin,
+        app: &str,
+        state: &SessionState,
+        held: &HeldPrefix,
+        expanded: Vec<Proposed>,
+        recent: &mut Vec<String>,
+        signal: &CancellationToken,
+    ) -> Result<Vec<Pending>, String> {
+        let mut batch = Vec::new();
+        let mut seen = HashSet::new();
+        for call in expanded {
+            let key = format!("{}\0{}", call.name, call.arguments);
+            if recent.len() >= LOOP_LIMIT {
+                recent.remove(0);
+            }
+            recent.push(key.clone());
+            let looping = (recent.len() >= LOOP_LIMIT
+                && recent.iter().all(|k| *k == key)
+                && !COLLECTING.contains(&call.name.as_str()))
+                || seen.contains(&key);
+            seen.insert(key);
+            let mut args = Args::new();
+            let mut parse_error = None;
+            if js::trim(&call.arguments).is_empty() {
+            } else {
+                match serde_json::from_str::<Value>(&call.arguments) {
+                    Ok(Value::Object(map)) => args = map,
+                    Ok(_) => parse_error = Some("the arguments are not a JSON object"),
+                    Err(_) => parse_error = Some("the arguments are not valid JSON"),
+                }
+            }
+            let invocation = self.invocation_of(session, state, turn, &call.id, signal);
+            let mut tool = held.tool(&call.name);
+            let mut deferred_refusal = None;
+            if call.deferred {
+                match self.resolve_deferred(&invocation, &call.name) {
+                    Ok(found) => tool = Some(found),
+                    Err(refusal) => deferred_refusal = Some(refusal),
+                }
+            }
+            let mut chain = vec![PrincipalRef::App {
+                id: app.to_string(),
+            }];
+            if let Some(tool) = &tool {
+                chain.extend(tool.chain.iter().cloned());
+            }
+            let entry = self.ports.sessions.append(
+                session,
+                EntryBody::CallPrepared {
+                    call_id: call.id.clone(),
+                    turn: turn.to_string(),
+                    under: None,
+                    name: call.name.clone(),
+                    arguments: call.arguments.clone(),
+                    context: context_of(&invocation, chain),
+                    pin: tool
+                        .as_ref()
+                        .and_then(|t| t.capability.as_ref().map(|c| c.pin.clone())),
+                    label: tool.as_ref().and_then(|t| t.label.clone()),
+                },
+                core_options(origin, true),
+            )?;
+            self.emit_entry(entry);
+            let refusal = if looping {
+                Some(format!(
+                    "refused: the same call {LOOP_LIMIT} times in a row"
+                ))
+            } else if let Some(error) = parse_error {
+                Some(format!("refused: {error}"))
+            } else if let Some(refusal) = deferred_refusal {
+                Some(refusal)
+            } else if tool.is_none() {
+                Some(format!("refused: there is no tool named \"{}\"", call.name))
+            } else {
+                None
+            };
+            if let Some(refusal) = refusal {
+                self.settle(&invocation, failed(refusal), None);
+                continue;
+            }
+            batch.push(Pending {
+                call_id: call.id,
+                name: call.name,
+                arguments: call.arguments,
+                args,
+                tool,
+                refusal: None,
+                ask: None,
+                deferred: call.deferred,
+            });
+        }
+        Ok(batch)
+    }
+
+    /// The root calls of a resumed turn that still need a result, with the
+    /// ask the log holds open for each; a call through the bridge is looked
+    /// up in the catalogue as it is now.
+    fn open_batch(
+        &self,
+        session: &str,
+        state: &SessionState,
+        turn: &str,
+        held: &HeldPrefix,
+        signal: &CancellationToken,
+    ) -> Vec<Pending> {
+        let mut results = HashSet::new();
+        let mut asks: Vec<(String, Ask)> = Vec::new();
+        for entry in &state.entries {
+            match &entry.body {
+                EntryBody::ToolResult {
+                    turn: t, call_id, ..
+                } if t == turn => {
+                    results.insert(call_id.clone());
+                }
+                EntryBody::AskOpened { ask } if ask.turn.as_deref() == Some(turn) => {
+                    if let Some(call) = &ask.call_id {
+                        asks.retain(|(c, _)| c != call);
+                        asks.push((call.clone(), (**ask).clone()));
+                    }
+                }
+                EntryBody::AskClosed { ask, .. } => asks.retain(|(_, a)| &a.id != ask),
+                _ => {}
+            }
+        }
+        let bridged = held.tool("tool_call").is_some();
+        let mut batch = Vec::new();
+        for entry in &state.entries {
+            let EntryBody::CallPrepared {
+                call_id,
+                turn: t,
+                under: None,
+                name,
+                arguments,
+                ..
+            } = &entry.body
+            else {
+                continue;
+            };
+            if t != turn || results.contains(call_id) {
+                continue;
+            }
+            let args = match serde_json::from_str::<Value>(arguments) {
+                Ok(Value::Object(map)) => map,
+                _ => Args::new(),
+            };
+            let own = held.tool(name);
+            let invocation = self.invocation_of(session, state, turn, call_id, signal);
+            let found = if own.is_some() || !bridged {
+                None
+            } else {
+                Some(self.resolve_deferred(&invocation, name))
+            };
+            let (tool, refusal) = match (own, &found) {
+                (Some(own), _) => (Some(own), None),
+                (None, Some(Ok(found))) => (Some(found.clone()), None),
+                (None, Some(Err(refusal))) => (None, Some(refusal.clone())),
+                (None, None) => (None, None),
+            };
+            batch.push(Pending {
+                call_id: call_id.clone(),
+                name: name.clone(),
+                arguments: arguments.clone(),
+                args,
+                tool,
+                refusal,
+                ask: asks
+                    .iter()
+                    .find(|(c, _)| c == call_id)
+                    .map(|(_, a)| a.clone()),
+                deferred: found.is_some(),
+            });
+        }
+        batch
+    }
+
+    /// Runs one batch: the readers together, the writers one at a time in
+    /// call order, all of them one at a time when a writer's path is one
+    /// another call touches. Answers whether the turn was aborted before
+    /// every call settled.
+    async fn run_batch(
+        &self,
+        session: &str,
+        turn: &str,
+        scope: &TurnScope,
+        batch: Vec<Pending>,
+        signal: &CancellationToken,
+    ) -> Result<bool, Interrupted> {
+        let state = match self.ports.sessions.open(session) {
+            Ok(Some(state)) => state,
+            _ => return Ok(signal.is_cancelled()),
+        };
+        let roots = scope.roots();
+        let paths: Vec<Option<String>> = batch
+            .iter()
+            .map(
+                |call| match call.tool.as_ref().map(|t| t.target(&call.args, &roots)) {
+                    Some(Target::Inside { path, .. }) | Some(Target::Outside(path)) => {
+                        Some(path_key(&path))
+                    }
+                    _ => None,
+                },
+            )
+            .collect();
+        let is_writer =
+            |call: &Pending| call.tool.as_ref().is_none_or(|t| t.mutating || t.outbound);
+        let conflicts = batch.iter().enumerate().any(|(i, call)| {
+            is_writer(call)
+                && paths[i].is_some()
+                && paths
+                    .iter()
+                    .enumerate()
+                    .any(|(k, p)| k != i && p == &paths[i])
+        });
+        let state = &state;
+        if conflicts {
+            for call in &batch {
+                self.run_call(session, state, turn, call, signal).await?;
+            }
+            return Ok(signal.is_cancelled());
+        }
+        // Reads next to each other run together; a writer waits for the
+        // calls before it, and the calls after it wait for the writer.
+        let mut readers: Vec<&Pending> = Vec::new();
+        for call in &batch {
+            if !is_writer(call) {
+                readers.push(call);
+                continue;
+            }
+            let together = readers
+                .drain(..)
+                .map(|reader| self.run_call(session, state, turn, reader, signal));
+            for settled in join_all(together).await {
+                settled?;
+            }
+            self.run_call(session, state, turn, call, signal).await?;
+        }
+        let together = readers
+            .into_iter()
+            .map(|reader| self.run_call(session, state, turn, reader, signal));
+        for settled in join_all(together).await {
+            settled?;
+        }
+        Ok(signal.is_cancelled())
+    }
+
+    /// One call of the batch through the dispatcher. A call through the
+    /// bridge is looked up again, so an app enabled since the call was
+    /// prepared counts, and the dispatcher checks it against the schema as
+    /// it is now. A call whose executor ended without an answer ends the
+    /// turn.
+    async fn run_call(
+        &self,
+        session: &str,
+        state: &SessionState,
+        turn: &str,
+        call: &Pending,
+        signal: &CancellationToken,
+    ) -> Result<(), Interrupted> {
+        let invocation = self.invocation_of(session, state, turn, &call.call_id, signal);
+        if signal.is_cancelled() {
+            self.settle(&invocation, skipped(), None);
+            return Ok(());
+        }
+        let Some(mut tool) = call.tool.clone().filter(|_| call.refusal.is_none()) else {
+            self.settle(
+                &invocation,
+                failed(call.refusal.clone().unwrap_or_else(|| "refused".into())),
+                None,
+            );
+            return Ok(());
+        };
+        if call.deferred {
+            match self.resolve_deferred(&invocation, &call.name) {
+                Ok(now) => tool = now,
+                Err(refusal) => {
+                    self.settle(&invocation, failed(refusal), None);
+                    return Ok(());
+                }
+            }
+        }
+        let settled = self
+            .call(
+                &invocation,
+                tool,
+                call.args.clone(),
+                &call.arguments,
+                call.ask.clone(),
+            )
+            .await;
+        if settled.outcome == ToolOutcome::Unknown {
+            return Err(Interrupted);
+        }
+        Ok(())
+    }
+
+    /// Appends the queued messages as tree entries before a model call; the
+    /// person's own is a steer, and any other keeps its origin.
+    fn drain_steers(&self, session: &str, turn: &ActiveTurn) -> Result<(), String> {
+        let queued: Vec<StartMessage> = turn.queue().drain(..).collect();
+        for message in queued {
+            let origin = if message.origin == Origin::User {
+                Origin::Steer
+            } else {
+                message.origin
+            };
+            self.append_message(session, &message, origin)?;
+        }
+        Ok(())
+    }
+
+    /// Folds everything before the newest round now, on a person's request,
+    /// with an optional focus for the summariser; none while a turn runs.
+    pub async fn compact(
+        &self,
+        session: &str,
+        focus: Option<&str>,
+        signal: &CancellationToken,
+    ) -> Result<Option<CompactResult>, String> {
+        let refused = |reason: String| Ok(Some(CompactResult::kept(reason)));
+        let Some(state) = self.ports.sessions.open(session)? else {
+            return refused(format!("no session {session}"));
+        };
+        if self.is_running(session) {
+            return Ok(None);
+        }
+        let (agent, card) = match self.definition_of(&state) {
+            Ok(chosen) => chosen,
+            Err(words) => return refused(words),
+        };
+        let held = match self.readable(session, &state, &agent, &card, false) {
+            Ok(held) => held,
+            Err(words) => return refused(words),
+        };
+        let t = thresholds_of(card.context_tokens, held.prefix.tokens());
+        let (_, _, history) = self.view_of(session, &state, &card, &held, &t, "")?;
+        self.fold(
+            session,
+            &card,
+            &t,
+            signal,
+            FoldOptions {
+                minimum: true,
+                focus: fold_focus(&agent.agent, focus),
+                history,
+            },
+        )
+        .await
+        .map(Some)
+    }
+
+    /// One model call with its retries. A transient failure before any
+    /// token and an empty reply are each retried up to three times with
+    /// backoff; after that the round ends visibly. Streamed text is
+    /// snapshotted as it grows and kept on a cancel or an error.
+    async fn round(
+        &self,
+        session: &str,
+        turn: &str,
+        card: &Card,
+        request: &CompletionRequest,
+        signal: &CancellationToken,
+    ) -> RoundOutcome {
+        let mut transient_retries = 0;
+        let mut empty_retries = 0;
+        loop {
+            let part_id = short_id();
+            let mut text = String::new();
+            let mut reasoning = String::new();
+            let mut written_at: Option<Instant> = None;
+            let mut written_len = 0usize;
+            let completed = self
+                .ports
+                .models
+                .complete(card, request, signal, &mut |frame| match frame {
+                    Frame::Text {
+                        text: words,
+                        reasoning: true,
+                    } => {
+                        reasoning.push_str(&words);
+                        self.ports.outlet.emit(PlatformEvent::TextDelta {
+                            session: session.to_string(),
+                            turn: turn.to_string(),
+                            part_id: part_id.clone(),
+                            delta: words,
+                            reasoning: Some(True),
+                        });
+                    }
+                    Frame::Text { text: words, .. } => {
+                        text.push_str(&words);
+                        self.ports.outlet.emit(PlatformEvent::TextDelta {
+                            session: session.to_string(),
+                            turn: turn.to_string(),
+                            part_id: part_id.clone(),
+                            delta: words,
+                            reasoning: None,
+                        });
+                        let length = js::length(&text);
+                        let due = written_at.is_none_or(|at| at.elapsed() >= PART_SNAPSHOT)
+                            || length - written_len >= PART_SNAPSHOT_CHARS;
+                        if due {
+                            written_at = Some(Instant::now());
+                            written_len = length;
+                            if let Ok(entry) = self.ports.sessions.append(
+                                session,
+                                EntryBody::AgentPart {
+                                    turn: turn.to_string(),
+                                    part_id: part_id.clone(),
+                                    text: text.clone(),
+                                },
+                                core_options(Origin::User, false),
+                            ) {
+                                self.emit_entry(entry);
+                            }
+                        }
+                    }
+                    Frame::Progress(progress) => {
+                        let unread = progress.total.saturating_sub(progress.cache);
+                        if unread >= READ_SHOWN_FROM {
+                            self.ports.outlet.emit(PlatformEvent::PromptProgress {
+                                session: session.to_string(),
+                                turn: turn.to_string(),
+                                processed: progress.processed.saturating_sub(progress.cache),
+                                total: unread,
+                            });
+                        }
+                    }
+                })
+                .await;
+            let finished = match completed {
+                Ok(finished) => finished,
+                Err(_) if signal.is_cancelled() => {
+                    return RoundOutcome::ended(text, reasoning, AgentStop::Cancelled);
+                }
+                Err(e) => {
+                    if e.transient && text.is_empty() && transient_retries < MAX_RETRIES {
+                        backoff(transient_retries, signal).await;
+                        transient_retries += 1;
+                        if signal.is_cancelled() {
+                            return RoundOutcome::ended(text, reasoning, AgentStop::Cancelled);
+                        }
+                        continue;
+                    }
+                    return RoundOutcome {
+                        error: Some(e.message),
+                        overflow: e.code.as_deref() == Some("context_overflow"),
+                        ..RoundOutcome::ended(text, reasoning, AgentStop::Error)
+                    };
+                }
+            };
+            let calls = finished.tool_calls;
+            // Reasoning alone answers the person nothing; a reply cut at its
+            // limit is not tried again, because it would run to the limit
+            // again.
+            if text.is_empty() && calls.is_empty() && finished.stop != CompletionStop::Length {
+                if empty_retries < MAX_RETRIES {
+                    backoff(empty_retries, signal).await;
+                    empty_retries += 1;
+                    if signal.is_cancelled() {
+                        return RoundOutcome::ended(text, reasoning, AgentStop::Cancelled);
+                    }
+                    continue;
+                }
+                return RoundOutcome {
+                    usage: finished.usage,
+                    error: Some("the model answered nothing four times in a row".into()),
+                    ..RoundOutcome::ended(text, reasoning, AgentStop::Error)
+                };
+            }
+            let stop = if finished.stop == CompletionStop::Length {
+                AgentStop::Length
+            } else if !calls.is_empty() {
+                AgentStop::ToolCalls
+            } else {
+                AgentStop::EndTurn
+            };
+            return RoundOutcome {
+                tool_calls: calls.into_iter().filter(|c| !c.name.is_empty()).collect(),
+                usage: finished.usage,
+                stop,
+                error: None,
+                overflow: false,
+                text,
+                reasoning,
+            };
+        }
+    }
+}
+
+/// The facts the turn block carries: the date when it changed since the
+/// previous turn; the first turn always carries it.
+fn turn_facts(state: &SessionState) -> Vec<String> {
+    let now = Utc::now();
+    let today = now.to_rfc3339_opts(SecondsFormat::Millis, true);
+    let previous = state
+        .entries
+        .iter()
+        .rev()
+        .find(|e| matches!(e.body, EntryBody::TurnStarted { .. }));
+    match previous {
+        Some(previous) if previous.at.get(..10) == today.get(..10) => Vec::new(),
+        _ => vec![date_fact(now)],
+    }
+}
+
+async fn backoff(attempt: u32, signal: &CancellationToken) {
+    let base = BACKOFF_MS[(attempt as usize).min(BACKOFF_MS.len() - 1)];
+    let mut random = [0u8; 4];
+    let _ = getrandom::fill(&mut random);
+    let jitter = (u32::from_le_bytes(random) as f64 / u32::MAX as f64 * base as f64 * 0.5) as u64;
+    tokio::select! {
+        _ = tokio::time::sleep(Duration::from_millis(base + jitter)) => {}
+        _ = signal.cancelled() => {}
+    }
+}
+
+impl Harness {
+    /// The facts a helper's tools read of a session: whether it was closed
+    /// by its parent.
+    pub(crate) fn closed(&self, session: &str) -> bool {
+        self.ports
+            .sessions
+            .open(session)
+            .ok()
+            .flatten()
+            .is_some_and(|s| {
+                s.entries
+                    .iter()
+                    .any(|e| matches!(e.body, EntryBody::SessionClosed))
+            })
+    }
+}

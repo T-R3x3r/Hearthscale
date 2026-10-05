@@ -13,7 +13,12 @@ use serde_json::Value;
 use crate::app::{AppRecord, Manifest};
 use crate::asset::Asset;
 use crate::authority::AuthorityEntry;
+use crate::consent::LevelState;
 use crate::events::{AttachedHello, PlatformEvent};
+use crate::harness::{
+    CapabilityEntry, CompactResult, CompletionRequest, HarnessView, MemoryState, SkillDetail,
+    SkillIndex,
+};
 use crate::models::{CompletionDelta, Job, ModelEvent, ModelsAnswer};
 use crate::relay::{Conn, FetchAnswer, FetchParams, NetEvent};
 use crate::session::{Entry, SessionCell, SessionProcess, SessionStatus};
@@ -222,5 +227,13 @@ pub fn documents() -> Vec<(&'static str, Schema)> {
         ("fetch-answer", written::<FetchAnswer>()),
         ("conn", written::<Conn>()),
         ("net-event", written::<NetEvent>()),
+        ("completion-request", written::<CompletionRequest>()),
+        ("capability-entry", written::<CapabilityEntry>()),
+        ("harness-view", written::<HarnessView>()),
+        ("compact-result", written::<CompactResult>()),
+        ("skill-index", written::<SkillIndex>()),
+        ("skill-detail", written::<SkillDetail>()),
+        ("memory-state", written::<MemoryState>()),
+        ("level-state", written::<LevelState>()),
     ]
 }

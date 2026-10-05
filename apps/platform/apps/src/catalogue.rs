@@ -11,7 +11,6 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use authority::grants::GrantStore;
 use authority::log::AuthorityLog;
-use authority::paths::resolve;
 use contract::app::{
     AgentDefinition, AppRecord, AppState, Enforcement, EnvironmentKind, MANIFEST_API, Manifest,
     Uses,
@@ -25,13 +24,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use serde_with::skip_serializing_none;
 use store::clock::now_iso;
-use store::files::atomic_write;
+use toolkit::files::atomic_write;
+use toolkit::paths::resolve;
 
-use crate::js;
 use crate::manifest::{is_plugin, read_manifest};
 use crate::package::{
     Signature, consent_facts, folder_files, folder_signatures, named_code, package_problems,
 };
+use toolkit::js;
 
 /// Where a dev-link's folder is, and how many changes it went through.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -225,6 +225,22 @@ impl Catalogue {
 
     pub fn record(&self, id: &str) -> Option<AppRecord> {
         self.record_in(&self.inner(), id)
+    }
+
+    /// The folder an app's package lies in: a dev-link's own folder, or
+    /// its folder under the apps folder.
+    pub fn dir_of(&self, id: &str) -> Option<PathBuf> {
+        let inner = self.inner();
+        let held = inner.held.get(id)?;
+        Some(match &held.dev {
+            Some(dev) => PathBuf::from(&dev.path),
+            None => self.options.apps_dir.join(id),
+        })
+    }
+
+    /// The manifest of an installed app.
+    pub fn manifest(&self, id: &str) -> Option<Manifest> {
+        self.inner().held.get(id).map(|held| held.manifest.clone())
     }
 
     fn record_in(&self, inner: &Inner, id: &str) -> Option<AppRecord> {

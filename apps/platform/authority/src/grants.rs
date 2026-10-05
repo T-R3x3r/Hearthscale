@@ -12,10 +12,10 @@ use std::sync::{Mutex, MutexGuard};
 use contract::authority::{Grant, Right};
 use contract::principal::PrincipalRef;
 use serde_json::Value;
-use store::files::atomic_write;
+use toolkit::files::atomic_write;
 
-use crate::paths::{is_inside, is_inside_any, link_target};
 use crate::{Error, save_failure};
+use toolkit::paths::{is_inside, is_inside_any, link_target};
 
 /// The key a grant is compared by.
 pub struct GrantKey<'a> {

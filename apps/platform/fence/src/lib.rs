@@ -22,9 +22,11 @@
 //! outside the fence.
 
 pub mod hosts;
+mod port;
 pub mod proxy;
 pub mod relay;
 pub mod runs;
+mod started;
 #[cfg(not(windows))]
 mod unsupported;
 #[cfg(windows)]
@@ -36,13 +38,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
-use authority::paths::{is_inside_any, resolve};
 use contract::app::Enforcement;
 use contract::events::{FenceTry, NodeTry, SandboxReport, SandboxTries};
 use indexmap::IndexSet;
 use ports::{Log, LogLevel};
 use regex::Regex;
 use tokio::sync::OnceCell;
+use toolkit::paths::{is_inside_any, resolve};
 
 use crate::proxy::{EveryHost, FenceProxy, ProxyPass};
 use crate::runs::{find_bash, run, shell_quote};

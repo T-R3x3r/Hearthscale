@@ -28,10 +28,10 @@ use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use indexmap::IndexSet;
-use store::ids::random_hex;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, copy_bidirectional};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
+use toolkit::ids::random_hex;
 
 use crate::hosts::{allows, bare, host_port, lookup_host, on_this_computer, private_refusal};
 

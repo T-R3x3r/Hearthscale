@@ -9,42 +9,28 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use contract::principal::{Origin, PrincipalRef};
+use contract::principal::PrincipalRef;
 use contract::schema::JsNumber;
 use contract::session::{
-    Entry, EntryBody, ForkPoint, SessionCell, SessionProcess, SessionRoot, SessionStatus,
-    SpawnPoint, UserPart,
+    Entry, EntryBody, SessionCell, SessionProcess, SessionRoot, SessionStatus, UserPart,
 };
+use ports::sessions::{AppendOptions, CreateOptions, Created, LastTurn, Spent};
 use ports::{Log, LogLevel};
 use serde::Serialize;
 use serde_json::value::RawValue;
 use serde_with::skip_serializing_none;
 
 use crate::clock::{millis_of, now_iso};
-use crate::ids::{short_id, uuidv7};
-use crate::index::{
-    EntryPlace, EntryRow, LastTurn, ListOptions, SessionIndex, SessionRow, SpawnedBy, Spent,
-};
+use toolkit::ids::short_id;
+
+use crate::ids::uuidv7;
+use crate::index::{EntryPlace, EntryRow, ListOptions, SessionIndex, SessionRow, SpawnedBy};
 use crate::jsonl::{append_line, create_log, open_log, read_entry_at, session_file_path};
 use crate::seq::Sequence;
 use crate::{Error, Result};
 
 /// How long a transcript stays resident after its last read or append.
 const SESSION_IDLE: Duration = Duration::from_secs(120);
-
-/// The facts of a session's `session.created` entry.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Created {
-    pub at: String,
-    pub app: String,
-    pub app_version: String,
-    pub agent: String,
-    pub authority_session: String,
-    pub project: Option<String>,
-    pub forked_from: Option<ForkPoint>,
-    pub spawned_by: Option<SpawnPoint>,
-    pub started_by: Option<PrincipalRef>,
-}
 
 /// The filing a `session.filing` entry wrote.
 #[derive(Debug, Clone, PartialEq)]
@@ -96,28 +82,6 @@ impl Loaded {
     pub fn entry(&self, id: &str) -> Option<&Entry> {
         self.by_id.get(id).map(|&i| &self.entries[i])
     }
-}
-
-pub struct AppendOptions {
-    pub by: PrincipalRef,
-    pub origin: Origin,
-    /// Fsync the line before answering: the write order of turns and calls
-    /// needs it before anything the line promises runs.
-    pub fsync: bool,
-}
-
-pub struct CreateOptions {
-    pub app: String,
-    pub app_version: String,
-    pub agent: String,
-    pub project: Option<String>,
-    pub started_by: Option<PrincipalRef>,
-    pub forked_from: Option<ForkPoint>,
-    /// A helper: the session and the `spawn_agent` call that started it.
-    pub spawned_by: Option<SpawnPoint>,
-    pub authority_session: Option<String>,
-    pub by: PrincipalRef,
-    pub origin: Origin,
 }
 
 /// A session as the log and the index know it; the routes add what the

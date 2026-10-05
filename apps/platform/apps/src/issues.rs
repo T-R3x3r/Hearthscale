@@ -16,8 +16,8 @@ use jsonschema::paths::LocationSegment;
 use jsonschema::{Validator, draft7};
 use serde_json::Value;
 
-use crate::js::number_words;
 use crate::manifest::reachable_url;
+use toolkit::js::number_words;
 
 /// The largest whole number JavaScript holds exactly.
 const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;

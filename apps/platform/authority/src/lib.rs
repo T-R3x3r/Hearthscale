@@ -5,7 +5,6 @@
 pub mod grants;
 pub mod levels;
 pub mod log;
-pub mod paths;
 pub mod principals;
 pub mod secrets;
 pub mod tokens;
