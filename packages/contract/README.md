@@ -131,8 +131,12 @@ chip that rides the next message as a `ContextPart`), `ui/message` with
 sandbox permissions and the CSP of `environment.network`, and the
 `hearthscale/ui/*` methods: modal, widget state, file picks and uploads.
 `hearthscale/*` names only what OpenAI's extensions have no name for. The
-`hearthscale/*` extensions (`VIEW_EXTENSIONS`) and `openai/files/open`
-answer only views whose app names them in `uses`. A view is `inline` or a
+`hearthscale/*` extensions (`VIEW_EXTENSIONS`; each method's entry in
+`VIEW_EXTENSION_METHODS`) and `openai/files/open` answer only views whose
+app names them in `uses`. A view acts as its app: it reads and changes its
+app's own conversations, projects, store and terminals, and its terminal
+lines go at the app's level. An act that sends the person's words,
+deletes, or opens something on screen needs a click inside the view. A view is `inline` or a
 `tab`; a tab is the MCP Apps `fullscreen`, and the host offers no `pip`.
 
 ## Workspace

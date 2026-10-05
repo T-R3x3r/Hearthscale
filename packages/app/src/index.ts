@@ -350,3 +350,5 @@ export interface Backend {
   tools?: Record<string, ToolBody>;
   invoke?: Record<string, (params: unknown, ctx: AppContext) => Promise<unknown> | unknown>;
 }
+
+export type * from './view.ts';

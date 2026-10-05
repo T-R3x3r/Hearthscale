@@ -102,7 +102,7 @@ const AGENT_ROOTS = ['home', 'workspace', 'memory'] as const;
 export type AgentRoot = (typeof AGENT_ROOTS)[number];
 
 /** The namespaces `uses` may name: the backend's channel namespaces, the
- *  view extensions `VIEW_EXTENSIONS` lists, and `files.open`. A backend
+ *  view extensions `VIEW_EXTENSIONS` lists, `files.open` and `peers`. A backend
  *  and a view reach `store`, `events`, `models` and `jobs` alike, each
  *  only when its app names it here. An agent's core tools need no
  *  namespace here. */
