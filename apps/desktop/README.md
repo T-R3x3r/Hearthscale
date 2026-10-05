@@ -58,8 +58,9 @@ sessions.tsx     the app and conversation on screen, the sidebar's lists,
                  order and selection, the row actions
 memory.ts        each conversation's draft, shelf and model, kept through
                  records.ts
-pages.ts         Settings, the documentation and the Marketplace, each one
-                 tab of the workspace; the account page
+pages.ts         Settings, the documentation, the Marketplace and the
+                 account, each one tab of the workspace
+account/         the account page: the link, the account's computers
 panels.tsx       what the panel tabs read through, the page layer, the
                  surface executor, views, links, a realm's panel requests
 view-extensions.ts  the window's side of the views' `hearthscale/*`

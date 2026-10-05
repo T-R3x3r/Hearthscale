@@ -1,12 +1,10 @@
 /**
- * The pages of the shell's own: Settings, the documentation and the
- * Marketplace each open as a tab in the focused tile, one tab of each,
- * which comes forward where it is open. The documentation's manifest is
- * read here for its tab, and the account page opens from here too.
+ * The pages of the shell's own: Settings, the documentation, the
+ * Marketplace and the account each open as a tab in the focused tile, one
+ * tab of each, which comes forward where it is open. The documentation's
+ * manifest is read here for its tab.
  */
 import { useEffect, useRef, useState } from 'react';
-import { client } from '../platform.ts';
-import { problemWords } from './words.ts';
 import { fetchManifest, type DocsManifest } from './docs/manifest.ts';
 import { helpTarget, marketHelp, type DocsTarget } from './docs/targets.ts';
 import type { PlatformState } from './platform.ts';
@@ -55,19 +53,7 @@ export function usePages({
     if (settingsTab) workspace.closeTab(settingsTab.id);
   };
 
-  /** The account page when this computer is linked; else the link in
-   *  flight, or a link started now. */
-  const openAccount = async () => {
-    try {
-      const state = await client.account.state();
-      const url = state.linked
-        ? `${state.origin}/account`
-        : (state.linking ?? (await client.account.link()).linking);
-      await window.hearthscale.openExternal(url);
-    } catch (e) {
-      window.hearthscale.notify({ title: 'Hearthscale account', body: problemWords(e) });
-    }
-  };
+  const openAccount = () => workspace.openPage({ kind: 'account' });
 
   const readManifest = () => {
     setManifest(null);

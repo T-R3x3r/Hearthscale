@@ -14,12 +14,14 @@ import {
   GlobeGlyph,
   MarketGlyph,
   PanelTabBody,
+  PersonGlyph,
   PanelTabMark,
   survives,
   UiIcon,
   type PanelHistory,
   type TabDescriptor,
 } from '@hearthscale/ui';
+import { AccountView } from '../account/AccountView.tsx';
 import { AppChat } from '../appChat.tsx';
 import { AppMark, PanelMark } from '../AppMark.tsx';
 import { Launcher } from '../chrome/Launcher.tsx';
@@ -48,6 +50,7 @@ const PAGES: Record<ShellPage['kind'], { name: string; mark: (size: number) => R
   settings: { name: 'Settings', mark: (size) => <GearGlyph size={size} /> },
   docs: { name: 'Docs', mark: (size) => <DocsIcon name="book-open-line" size={size} /> },
   market: { name: 'Marketplace', mark: (size) => <MarketGlyph size={size} /> },
+  account: { name: 'Account', mark: (size) => <PersonGlyph size={size} /> },
 };
 
 /** The name an app goes by in the window. */
@@ -206,8 +209,8 @@ function PageSurface({ tab, app, front }: { tab: AppTab; app: AppRecord; front: 
 }
 
 /** A page of the shell's own at the place its tab names; it names that
- *  place in its tab. */
-function ShellPageSurface({ tab }: { tab: PageTab }) {
+ *  place in its tab. `front` is whether it is in front of its tile. */
+function ShellPageSurface({ tab, front }: { tab: PageTab; front: boolean }) {
   const { platform, pages, workspace, walk, frame, commands } = useShell();
   const { apps, refreshApps, subscribeTurn } = platform;
   const { page } = tab;
@@ -257,6 +260,8 @@ function ShellPageSurface({ tab }: { tab: PageTab }) {
           onSettings={(at) => pages.openSettings(at)}
         />
       );
+    case 'account':
+      return <AccountView front={front} />;
   }
 }
 
@@ -354,7 +359,7 @@ export function TabSurface({
       ) : tab.kind === 'app' ? (
         <AppSurface tab={tab} front={front} />
       ) : tab.kind === 'page' ? (
-        <ShellPageSurface tab={tab} />
+        <ShellPageSurface tab={tab} front={front} />
       ) : (
         <PanelSurface tab={tab} front={front} history={history} />
       )}
