@@ -147,8 +147,9 @@ picks and uploads.
 app names them in `uses`. A view acts as its app: it reads and changes its
 app's own conversations, projects, store and terminals, and its terminal
 lines go at the app's level. An act that sends the person's words,
-deletes, or opens something on screen needs a click inside the view. A view is `inline` or a
-`tab`; a tab is the MCP Apps `fullscreen`, and the host offers no `pip`.
+deletes, or opens something on screen needs a click inside the view. A view is `inline`, a
+`tab` or a `modal`; a tab and a modal are the MCP Apps `fullscreen`, and the
+host offers no `pip`.
 
 ## Workspace
 
