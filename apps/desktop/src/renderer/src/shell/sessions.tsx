@@ -1,7 +1,8 @@
 /**
  * The conversations of the window: the app and the conversation on
- * screen, the sidebar's lists, their order and the rows selected, and
- * what a row, a project, a drop or a menu item does to them.
+ * screen, which the workspace's tabs decide, the sidebar's lists, their
+ * order and the rows selected, and what a row, a project, a drop or a
+ * menu item does to them.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@hearthscale/contract';
@@ -11,15 +12,18 @@ import type { DropTarget, ShellApp } from './Sidebar.tsx';
 import type { MenusState } from './menus.tsx';
 import type { ModesState } from './modes.ts';
 import { dropFrom, sortSessions, windowApps, type PlatformState } from './platform.ts';
+import type { WorkspaceHook } from './workspace/useWorkspace.ts';
 
 export function useSessions({
   platform,
   modes,
   menus,
+  workspace,
 }: {
   platform: PlatformState;
   modes: ModesState;
   menus: MenusState;
+  workspace: WorkspaceHook;
 }) {
   const { apps, sessions, setSessions, levels, projects, setUnread, refreshSessions } = platform;
   const { leaveModes } = modes;
@@ -38,10 +42,16 @@ export function useSessions({
       return {};
     }
   });
-  /** The project a session started from the sidebar is born into. */
-  const [pendingProject, setPendingProject] = useState<string | null>(null);
-  const [selAppId, setSelAppId] = useState<string | null>(null);
-  const [selSession, setSelSession] = useState<string | null>(null);
+  // The app and the conversation on screen are those of the workspace's
+  // app tab the person is at; a new conversation's project rides its tab.
+  const { current } = workspace;
+  const selAppId = current?.app ?? null;
+  const selSession = current?.session ?? null;
+  const pendingProject = (!selSession && current?.project) || null;
+  /** Shows another conversation of the app on screen in its tab. */
+  const setSelSession = (id: string | null) => {
+    if (current) workspace.showSession(current.id, id);
+  };
   const [appOrder, setAppOrder] = useState<string[]>(() => {
     try {
       return JSON.parse(localStorage.getItem('shell:appOrder') ?? '[]') as string[];
@@ -98,14 +108,10 @@ export function useSessions({
     [apps, appOrder, levels],
   );
 
-  // The selection follows the catalogue: an app that arrives while none is
-  // selected is selected, and one that leaves hands over to the first.
+  // The list of the app on screen stands open.
   useEffect(() => {
-    if (selAppId && shellApps.some((p) => p.id === selAppId)) return;
-    const next = shellApps[0]?.id ?? null;
-    setSelAppId(next);
-    if (next) setOpenLists((m) => ({ ...m, [next]: true }));
-  }, [shellApps, selAppId]);
+    if (selAppId) setOpenLists((m) => (m[selAppId] ? m : { ...m, [selAppId]: true }));
+  }, [selAppId]);
 
   const session = sessions.find((s) => s.id === selSession) ?? null;
   const family = session?.spawnedBy ?? selSession;
@@ -152,17 +158,16 @@ export function useSessions({
     selApp.manifest.contributes?.main?.kind === 'own';
   const showEnable = selApp !== null && !showChat && !showOwn;
 
-  /** The session an own app's page shows: the shell selects it while the
-   *  app is on screen, and refuses a session of another app. */
-  const realmSession = (app: string, id: string | null) => {
-    if (selAppId !== app) return;
+  /** The session an own app's page in a tab shows: the tab takes it, and
+   *  refuses a session of another app. */
+  const realmSession = (tab: string, app: string, id: string | null) => {
     if (id === null) {
-      setSelSession(null);
+      workspace.showSession(tab, null);
       return;
     }
     const known = sessions.find((s) => s.id === id);
     if (known) {
-      if (known.app === app) setSelSession(id);
+      if (known.app === app) workspace.showSession(tab, id);
       return;
     }
     void client.sessions
@@ -172,21 +177,20 @@ export function useSessions({
         setSessions((rows) =>
           rows.some((r) => r.id === id) ? rows : sortSessions([summary, ...rows]),
         );
-        setSelSession(id);
+        workspace.showSession(tab, id);
       })
       .catch(() => {});
   };
 
   /** Opens a conversation. One the session list does not hold yet, such
    *  as a helper, a fork or one another app started, is read and added
-   *  first; the window switches to its app. */
+   *  first; the workspace brings it forward in a tab of its app. */
   const openSession = (id: string) => {
     const known = sessions.find((x) => x.id === id);
     const show = (summary: Session) => {
       leaveModes();
-      setSelSession(id);
+      workspace.showConversation(summary.app, id);
       setUnread((set) => dropFrom(set, id));
-      setSelAppId(summary.app);
     };
     if (known) {
       show(known);
@@ -343,22 +347,16 @@ export function useSessions({
 
   const openApp = (appId: string) => {
     closeMenus();
-    leaveModes();
-    setSelAppId(appId);
-    setPendingProject(null);
+    workspace.openApp(appId);
     setOpenLists((m) => ({ ...m, [appId]: true }));
-    const list = sessions.filter((s) => s.app === appId);
-    setSelSession(list.length ? list[0]!.id : null);
-    selectOnly(list.length ? list[0]!.id : null);
+    selectOnly(sessions.find((s) => s.app === appId)?.id ?? null);
   };
 
   // Starting a session is an intent, not a record: nothing is written
   // until the first message, so an abandoned one leaves no trace.
   const newSession = (appId: string, project: string | null = null) => {
     leaveModes();
-    setSelAppId(appId);
-    setSelSession(null);
-    setPendingProject(project);
+    workspace.showConversation(appId, null, project ?? undefined);
     setOpenLists((m) => ({ ...m, [appId]: true }));
     if (project) setOpenProjects((m) => ({ ...m, [project]: true }));
   };
@@ -389,7 +387,6 @@ export function useSessions({
     setOpenProjects,
     pendingProject,
     selAppId,
-    setSelAppId,
     selSession,
     setSelSession,
     selSessionRef,

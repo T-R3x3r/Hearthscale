@@ -84,8 +84,6 @@ export {
   CheckGlyph,
   SideWideGlyph,
   SideNarrowGlyph,
-  PanelClosedGlyph,
-  PanelOpenGlyph,
   MarketGlyph,
   AppsGlyph,
   FolderGlyph,
@@ -217,12 +215,12 @@ export { SystemIcon, type FileIconSource } from './panel/fileIcons.js';
 export { ViewFrame, type ViewMode, type ViewSource, type ViewTarget } from './view/ViewFrame.js';
 export { ViewSheet, type ViewSheetProps } from './view/ViewSheet.js';
 export type { ViewPlacement } from './view/ViewSlot.js';
-export { Panel, type PanelProps } from './panel/Panel.js';
+export { PanelTabBody, PanelTabMark, type PanelTabBodyProps } from './panel/TabBody.js';
+export type { PanelHistory } from './panel/history.js';
 export { BrowserPages, createPageHost } from './panel/BrowserPages.js';
 export { addressOf } from './panel/BrowserTab.js';
 export { LauncherRow } from './panel/LauncherRow.js';
 export {
-  PANEL_DEFAULT,
   instanceTab,
   newTabId,
   type AppPanel,
@@ -230,11 +228,9 @@ export {
   type CorePanel,
   type DiffSource,
   type PageHost,
-  type PanelChange,
   type PanelKind,
   type PanelRefusal,
   type PanelSource,
-  type PanelState,
   type PanelTab,
 } from './panel/types.js';
 /* The frame: the rail, and the workspace of tiles over one stable layer of

@@ -3,8 +3,8 @@
  * sessions, projects, models, levels and open requests, the daemon's and
  * the Server's states, and the one event stream every part feeds from.
  * `usePlatform` holds the data and its readers; `usePlatformStream` reads
- * the stream and the first catalogue, which also move the selection and
- * each conversation's memory.
+ * the stream and the first catalogue, which also move the workspace's
+ * tabs and each conversation's memory.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
@@ -22,6 +22,7 @@ import { dropRecord } from './records.ts';
 import type { MemoryState } from './memory.ts';
 import type { PanelsState } from './panels.tsx';
 import type { SessionsState } from './sessions.tsx';
+import type { WorkspaceHook } from './workspace/useWorkspace.ts';
 
 export function dropFrom(set: Set<string>, id: string): Set<string> {
   if (!set.has(id)) return set;
@@ -269,11 +270,13 @@ export function usePlatformStream({
   sessions,
   memory,
   panels,
+  workspace,
 }: {
   platform: PlatformState;
   sessions: SessionsState;
   memory: MemoryState;
   panels: PanelsState;
+  workspace: WorkspaceHook;
 }): void {
   const {
     daemon,
@@ -296,18 +299,13 @@ export function usePlatformStream({
     refreshRunning,
     refreshAsks,
   } = platform;
-  const {
-    selSessionRef,
-    familyRef,
-    setChildren,
-    refreshChildren,
-    setSelSession,
-    appOrder,
-    setSelAppId,
-    setOpenLists,
-  } = sessions;
+  const { selSessionRef, familyRef, setChildren, refreshChildren, appOrder, setOpenLists } =
+    sessions;
   const { setMemory } = memory;
   const { archivePages } = panels;
+  const { boot, forgetSession } = workspace;
+  const forget = useRef(forgetSession);
+  forget.current = forgetSession;
 
   // One subscription per daemon instance; the chat listens through the
   // fan-out. Session rows update from the stream's own events; a resync
@@ -367,7 +365,7 @@ export function usePlatformStream({
                   return sortSessions(summary.archived ? rest : [summary, ...rest]);
                 });
                 if (summary.archived) {
-                  setSelSession((cur) => (cur === summary.id ? null : cur));
+                  forget.current(summary.id);
                   setUnread((s) => dropFrom(s, summary.id));
                 }
               })
@@ -378,6 +376,7 @@ export function usePlatformStream({
             setUnread((s) => dropFrom(s, event.id));
             setMemory((m) => dropKey(m, event.id));
             dropRecord(event.id);
+            forget.current(event.id);
             break;
           case 'app.changed':
             // An app's models are part of the models answer.
@@ -476,12 +475,11 @@ export function usePlatformStream({
           await refreshLevels();
           await refreshProjects();
           setUnread((s) => new Set([...s].filter((id) => list.some((row) => row.id === id))));
-          // The sidebar's first app opens, on its first session.
+          // A first start opens the sidebar's first app, on its first
+          // session; a kept workspace opens as it was left.
           const first = windowApps(catalogue, appOrder)[0]?.id ?? null;
-          setSelAppId(first);
           setOpenLists(first ? { [first]: true } : {});
-          const own = list.filter((s) => s.app === first);
-          if (own.length) setSelSession(own[0]!.id);
+          boot(catalogue, first, list);
           break;
         } catch {
           if (attempt >= 4) break;

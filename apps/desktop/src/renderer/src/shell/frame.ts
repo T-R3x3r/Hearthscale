@@ -8,13 +8,12 @@ export function useFrame() {
   const [collapsed, setCollapsed] = useState(
     () => localStorage.getItem('shell:collapsed') === 'true',
   );
+  /** A sidebar row or a rail plate is being dragged. */
   const [sdrag, setSdrag] = useState(false);
-  /** The panel's edge is being dragged. */
-  const [rdrag, setRdrag] = useState(false);
   useEffect(() => {
     localStorage.setItem('shell:collapsed', String(collapsed));
   }, [collapsed]);
-  return { collapsed, setCollapsed, sdrag, setSdrag, rdrag, setRdrag };
+  return { collapsed, setCollapsed, sdrag, setSdrag };
 }
 
 export type FrameState = ReturnType<typeof useFrame>;

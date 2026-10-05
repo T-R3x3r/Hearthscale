@@ -379,10 +379,10 @@ uppercase` and no letter-spacing on labels; headers are in sentence case.
   `color-scheme` on their root element, so native controls and scrollbars
   paint in the scheme the window shows. The renderer resolves the scheme in
   one place, `<ThemeRoot>`, and reads it with `useScheme()`.
-- **The frame has two rows.** `.hs-shell-frame` has exactly two in-flow
-  children, the title bar and the frame body. Every other layer is absolute
-  or fixed, or lives inside the inner window, so nothing can push the layout
-  down. A stopped platform is told by a `<Card variant="gate">` over the
+- **The frame has one row.** `.hs-shell-frame` has exactly one in-flow
+  child, the frame body: the rail and the tiles, whose top lanes are the
+  window's title row. Every other layer is absolute or fixed, or lives inside
+  the inner window, so nothing can push the layout down. A stopped platform is told by a `<Card variant="gate">` over the
   inner window, never by a bar across the frame.
 - **Caption symbols are the system's, drawn by us.** On Windows the window
   controls are the OS's — that is what Snap Layouts reads — but the overlay
@@ -429,9 +429,9 @@ lighter mark reads better. 125 roles:
 `globe`, `project-open`, `project-closed`, `project-open-empty`,
 `project-closed-empty`, `stop`, `ask`, `attach`, `skill`, `comment`,
 `terminal-lines`, `command`, `file-add`, `folder-add`, `side-wide`,
-`side-narrow`, `panel-closed`, `panel-open`.
+`side-narrow`.
 
-The last four are the shell's own rectangles rather than Remix marks. The
+The last two are the shell's own rectangles rather than Remix marks. The
 window's caption glyphs, the session status mark and the brand are not icons
 and carry no role. `UiIcon` sits over this table and names the topics the
 interface talks about — `general`, `appearance`, `keybindings`, `providers`,

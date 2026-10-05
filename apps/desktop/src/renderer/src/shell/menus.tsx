@@ -1,7 +1,7 @@
 /**
  * The window's menus and the sheets their items open: the menu open and
- * what it acts on, the row or the tab being renamed or made, the
- * confirmations of a delete or a revoke, and a project's instructions.
+ * what it acts on, the row being renamed or made, the confirmations of a
+ * delete or a revoke, and a project's instructions.
  */
 import { useCallback, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import {
@@ -48,8 +48,6 @@ export function useMenus() {
    *  files. */
   const [menuTarget, setMenuTarget] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
-  /** The tab whose title its lane edits in place. */
-  const [renamingTab, setRenamingTab] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string[] | null>(null);
   const [deletingProject, setDeletingProject] = useState<string | null>(null);
 
@@ -86,8 +84,6 @@ export function useMenus() {
     openMenu,
     renaming,
     setRenaming,
-    renamingTab,
-    setRenamingTab,
     renamingProject,
     setRenamingProject,
     creatingProject,
@@ -350,7 +346,7 @@ const SPLITS: { direction: Direction; label: string }[] = [
  *  Restore, the in-place rename of the tab in front, and the tile's close. */
 export function TileMenu() {
   const shell = useShell();
-  const { menu, menuTarget, closeMenus, setRenamingTab } = shell.menus;
+  const { menu, menuTarget, closeMenus } = shell.menus;
   const { keyChip } = shell.keys;
   const { workspace } = shell;
   const tile =
@@ -398,7 +394,7 @@ export function TileMenu() {
         icon={<PencilGlyph size={14} />}
         label="Rename tab"
         disabled={!renamable}
-        onClick={run(() => setRenamingTab(tile.active))}
+        onClick={run(() => workspace.startRename(tile.active))}
       />
       <MItem
         icon={<CloseGlyph size={14} />}

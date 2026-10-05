@@ -94,49 +94,34 @@
     --chat-size: 15px;
     --chat-lh: 1.65;
     --bg: #0b0b0c;
+    /* The six colour blobs behind the shell: the size and place of each
+       here, and its colour stops from the centre out in `--fade-1` to
+       `--fade-6`, which a colourway sets. */
     --fadeL:
-      radial-gradient(
-        460px 360px at 2% 0%,
-        rgba(94, 150, 196, 0.16) 0%,
-        rgba(94, 150, 196, 0.1) 35%,
-        rgba(94, 150, 196, 0.05) 60%,
-        rgba(94, 150, 196, 0) 85%
-      ),
-      radial-gradient(
-        480px 600px at 9% 50%,
-        rgba(60, 150, 135, 0.1) 0%,
-        rgba(60, 150, 135, 0.07) 35%,
-        rgba(60, 150, 135, 0.03) 60%,
-        rgba(60, 150, 135, 0) 85%
-      ),
-      radial-gradient(
-        560px 200px at 62% 0%,
-        rgba(94, 150, 196, 0.13) 0%,
-        rgba(94, 150, 196, 0.09) 35%,
-        rgba(94, 150, 196, 0.04) 60%,
-        rgba(94, 150, 196, 0) 85%
-      ),
-      radial-gradient(
-        420px 460px at 2% 102%,
-        rgba(215, 206, 190, 0.12) 0%,
-        rgba(215, 206, 190, 0.08) 35%,
-        rgba(215, 206, 190, 0.04) 60%,
-        rgba(215, 206, 190, 0) 85%
-      ),
-      radial-gradient(
-        600px 230px at 45% -8%,
-        rgba(140, 110, 220, 0.11) 0%,
-        rgba(140, 110, 220, 0.07) 35%,
-        rgba(140, 110, 220, 0.04) 60%,
-        rgba(140, 110, 220, 0) 85%
-      ),
-      radial-gradient(
-        520px 210px at 88% -6%,
-        rgba(94, 150, 196, 0.1) 0%,
-        rgba(94, 150, 196, 0.07) 35%,
-        rgba(94, 150, 196, 0.03) 60%,
-        rgba(94, 150, 196, 0) 85%
-      );
+      radial-gradient(460px 360px at 2% 0%, var(--fade-1)),
+      radial-gradient(480px 600px at 9% 50%, var(--fade-2)),
+      radial-gradient(560px 200px at 62% 0%, var(--fade-3)),
+      radial-gradient(420px 460px at 2% 102%, var(--fade-4)),
+      radial-gradient(600px 230px at 45% -8%, var(--fade-5)),
+      radial-gradient(520px 210px at 88% -6%, var(--fade-6));
+    --fade-1:
+      rgba(94, 150, 196, 0.16) 0%, rgba(94, 150, 196, 0.1) 35%, rgba(94, 150, 196, 0.05) 60%,
+      rgba(94, 150, 196, 0) 85%;
+    --fade-2:
+      rgba(60, 150, 135, 0.1) 0%, rgba(60, 150, 135, 0.07) 35%, rgba(60, 150, 135, 0.03) 60%,
+      rgba(60, 150, 135, 0) 85%;
+    --fade-3:
+      rgba(94, 150, 196, 0.13) 0%, rgba(94, 150, 196, 0.09) 35%, rgba(94, 150, 196, 0.04) 60%,
+      rgba(94, 150, 196, 0) 85%;
+    --fade-4:
+      rgba(215, 206, 190, 0.12) 0%, rgba(215, 206, 190, 0.08) 35%, rgba(215, 206, 190, 0.04) 60%,
+      rgba(215, 206, 190, 0) 85%;
+    --fade-5:
+      rgba(140, 110, 220, 0.11) 0%, rgba(140, 110, 220, 0.07) 35%, rgba(140, 110, 220, 0.04) 60%,
+      rgba(140, 110, 220, 0) 85%;
+    --fade-6:
+      rgba(94, 150, 196, 0.1) 0%, rgba(94, 150, 196, 0.07) 35%, rgba(94, 150, 196, 0.03) 60%,
+      rgba(94, 150, 196, 0) 85%;
     --glassrgb: 19 19 21;
     --glassa: 0.42;
     --glass: rgb(
@@ -153,12 +138,11 @@
     --pane: rgb(
       var(--panergb) / calc(0.13 * (1 + min(0, var(--gs)) * 0.6) + max(0, var(--gs)) * 0.3)
     );
-    --gloss: linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.07),
-      rgba(255, 255, 255, 0.02) 140px,
-      rgba(255, 255, 255, 0) 45%
-    );
+    /* The sheen down the frame's top: its colour at the edge and 140px
+       below, which a colourway sets. */
+    --gloss: linear-gradient(180deg, var(--gloss-hi), var(--gloss-lo) 140px, transparent 45%);
+    --gloss-hi: rgba(255, 255, 255, 0.07);
+    --gloss-lo: rgba(255, 255, 255, 0.02);
     --glossline: rgba(255, 255, 255, 0.1);
     --text: #ebedf2;
     --mut: #9aa0ae;
@@ -185,8 +169,6 @@
     --subagent-row-height: 27px;
     --project-row-height: 31px;
     --selection-bar-height: 28px;
-    /* The room a dragged app row's closing blocks give up, set on the list
-       while the drag runs. */
     /* The composer's height, set on the transcript as the chat measures
        it. */
     --compose-height: 0px;
@@ -225,10 +207,14 @@
       #91601f 100%
     );
     --accent-ink: #241505;
-    --accent-glow: 0 12px 32px rgba(240, 138, 18, 0.3);
+    /* The glow under a primary button and the accent fill's own drop
+       shadow, each cast in a colour a colourway sets. */
+    --accent-glow: 0 12px 32px var(--accent-glow-tint);
+    --accent-glow-tint: rgba(240, 138, 18, 0.3);
     --accent-shadow:
       inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.6),
-      0 2px 8px rgba(240, 138, 18, 0.35);
+      0 2px 8px var(--accent-shadow-tint);
+    --accent-shadow-tint: rgba(240, 138, 18, 0.35);
     --bubu: #f4f5f6;
     --bubut: #101115;
     --tiprgb: 26 26 30;
@@ -246,7 +232,11 @@
     --sline: #26262c;
     --glimmer: rgba(255, 255, 255, 0.45);
     --barbg: rgba(13, 13, 17, 0.3);
-    --wshadow: 0 2px 8px rgba(0, 0, 0, 0.2), 0 10px 28px rgba(0, 0, 0, 0.22);
+    /* The inner window's shadow: a near and a far layer, each cast in a
+       colour a colourway sets. */
+    --wshadow: 0 2px 8px var(--wshadow-near), 0 10px 28px var(--wshadow-far);
+    --wshadow-near: rgba(0, 0, 0, 0.2);
+    --wshadow-far: rgba(0, 0, 0, 0.22);
     /* Shape: one corner for every rounded box, read through three roles
        a theme may set apart: a control (buttons, inputs, rows, rail
        plates), a card (cards, menus, tips, blocks, pictures) and a tile
@@ -465,61 +455,32 @@
   .hs-shell[data-theme='light'],
   [data-theme='light'] .hs-shell:not([data-theme='dark']) {
     --bg: #eef0f2;
-    --fadeL:
-      radial-gradient(
-        460px 360px at 2% 0%,
-        rgba(150, 192, 228, 0.65) 0%,
-        rgba(150, 192, 228, 0.43) 35%,
-        rgba(150, 192, 228, 0.22) 60%,
-        rgba(150, 192, 228, 0) 85%
-      ),
-      radial-gradient(
-        480px 600px at 9% 50%,
-        rgba(178, 214, 200, 0.42) 0%,
-        rgba(178, 214, 200, 0.28) 35%,
-        rgba(178, 214, 200, 0.14) 60%,
-        rgba(178, 214, 200, 0) 85%
-      ),
-      radial-gradient(
-        560px 200px at 62% 0%,
-        rgba(242, 211, 184, 0.38) 0%,
-        rgba(242, 211, 184, 0.25) 35%,
-        rgba(242, 211, 184, 0.13) 60%,
-        rgba(242, 211, 184, 0) 85%
-      ),
-      radial-gradient(
-        420px 460px at 2% 102%,
-        rgba(233, 222, 200, 0.5) 0%,
-        rgba(233, 222, 200, 0.33) 35%,
-        rgba(233, 222, 200, 0.16) 60%,
-        rgba(233, 222, 200, 0) 85%
-      ),
-      radial-gradient(
-        600px 230px at 45% -8%,
-        rgba(200, 186, 238, 0.45) 0%,
-        rgba(200, 186, 238, 0.3) 35%,
-        rgba(200, 186, 238, 0.15) 60%,
-        rgba(200, 186, 238, 0) 85%
-      ),
-      radial-gradient(
-        520px 210px at 88% -6%,
-        rgba(150, 192, 228, 0.4) 0%,
-        rgba(150, 192, 228, 0.27) 35%,
-        rgba(150, 192, 228, 0.13) 60%,
-        rgba(150, 192, 228, 0) 85%
-      );
+    --fade-1:
+      rgba(150, 192, 228, 0.65) 0%, rgba(150, 192, 228, 0.43) 35%, rgba(150, 192, 228, 0.22) 60%,
+      rgba(150, 192, 228, 0) 85%;
+    --fade-2:
+      rgba(178, 214, 200, 0.42) 0%, rgba(178, 214, 200, 0.28) 35%, rgba(178, 214, 200, 0.14) 60%,
+      rgba(178, 214, 200, 0) 85%;
+    --fade-3:
+      rgba(242, 211, 184, 0.38) 0%, rgba(242, 211, 184, 0.25) 35%, rgba(242, 211, 184, 0.13) 60%,
+      rgba(242, 211, 184, 0) 85%;
+    --fade-4:
+      rgba(233, 222, 200, 0.5) 0%, rgba(233, 222, 200, 0.33) 35%, rgba(233, 222, 200, 0.16) 60%,
+      rgba(233, 222, 200, 0) 85%;
+    --fade-5:
+      rgba(200, 186, 238, 0.45) 0%, rgba(200, 186, 238, 0.3) 35%, rgba(200, 186, 238, 0.15) 60%,
+      rgba(200, 186, 238, 0) 85%;
+    --fade-6:
+      rgba(150, 192, 228, 0.4) 0%, rgba(150, 192, 228, 0.27) 35%, rgba(150, 192, 228, 0.13) 60%,
+      rgba(150, 192, 228, 0) 85%;
     --glassrgb: 250 251 252;
     --glassa: 0.4;
     --panergb: 120 127 145;
     --pane: rgb(
       var(--panergb) / calc(0.12 * (1 + min(0, var(--gs)) * 0.6) + max(0, var(--gs)) * 0.3)
     );
-    --gloss: linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.55),
-      rgba(255, 255, 255, 0.18) 140px,
-      rgba(255, 255, 255, 0) 45%
-    );
+    --gloss-hi: rgba(255, 255, 255, 0.55);
+    --gloss-lo: rgba(255, 255, 255, 0.18);
     --glossline: rgba(255, 255, 255, 0.75);
     --text: #15181f;
     --mut: #4c5260;
@@ -553,7 +514,9 @@
     --sline: rgba(30, 30, 40, 0.11);
     --glimmer: rgba(255, 255, 255, 0.95);
     --barbg: rgba(215, 212, 206, 0.3);
-    --wshadow: 0 2px 8px rgba(95, 72, 40, 0.08), -8px 10px 48px rgba(95, 72, 40, 0.12);
+    --wshadow: 0 2px 8px var(--wshadow-near), -8px 10px 48px var(--wshadow-far);
+    --wshadow-near: rgba(95, 72, 40, 0.08);
+    --wshadow-far: rgba(95, 72, 40, 0.12);
   }
 
   /* Shell structural rules — hover surfaces, popups, animation grammar. No rule
@@ -1015,26 +978,11 @@
     overflow-y: auto;
   }
 
-  .hs-rpanel {
-    transition: width var(--dur-slow) var(--ease);
-  }
-  .hs-shell-frame[data-rdrag='true'] .hs-rpanel,
-  .hs-shell-frame[data-vswitch='true'] .hs-rpanel {
-    transition: none;
-  }
-  /* A shell drag — a sidebar row or the panel edge — keeps the pointer
-     out of every guest page and framed view, which would otherwise
-     swallow it. */
-  .hs-shell-frame[data-rdrag='true'] :is(webview, iframe),
+  /* A shell drag — a sidebar row or a rail plate — keeps the pointer out
+     of every guest page and framed view, which would otherwise swallow
+     it. */
   .hs-shell-frame[data-sdrag='true'] :is(webview, iframe) {
     pointer-events: none;
-  }
-  /* The panel edge's drag holds its cursor over the whole frame and
-     selects no text on the way. */
-  .hs-shell-frame[data-rdrag='true'],
-  .hs-shell-frame[data-rdrag='true'] * {
-    cursor: ew-resize;
-    user-select: none;
   }
   /* The insertion line a sidebar drag shows between two rows. */
   .hs-sessrow[data-ins]::before {

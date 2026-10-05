@@ -38,13 +38,13 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-pinned`                                                                                | the pin mark on a pinned session row                                                                        |
 | `hs-spin`                                                                                  | the turning arc of a session status mark                                                                    |
 | `hs-profile-glyph`                                                                         | the account mark on the ladder                                                                              |
-| `hs-model-picker`, `hs-model-trigger`, `hs-model-trigger-name`, `hs-model-trigger-chevron` | the header's models, one trigger per kind, its name and chevron                                             |
+| `hs-model-picker`, `hs-model-trigger`, `hs-model-trigger-name`, `hs-model-trigger-chevron` | the composer's models, one trigger per kind, its name and chevron                                           |
 | `hs-picker`, `hs-picker-rail`, `hs-picker-rail-item`, `hs-picker-main`, `hs-picker-search` | the model picker, its provider rail, one provider (`data-active`), the list side, the search                |
 | `hs-picker-list`, `hs-picker-section`, `hs-picker-heading`, `hs-picker-empty`              | the models, one provider's section, its heading, "No model matches."                                        |
 | `hs-picker-row`, `hs-picker-row-text`, `hs-picker-row-name`, `hs-picker-row-sub`           | one model (`data-state` is `ready`, `absent` or `unavailable`), its name and where it runs                  |
 | `hs-provider-mark`                                                                         | a provider's place or cloud mark                                                                            |
-| `hs-rpanel`, `hs-rview`, `hs-ptab`, `hs-tabscroll`                                         | the right panel, a panel view, a panel tab, the tab strip                                                   |
-| `hs-crow`                                                                                  | the content row: the inner window beside the right panel                                                    |
+| `hs-rview`, `hs-ptab`, `hs-tabscroll`                                                      | a panel tab's view, a tab of a strip, the tab strip                                                         |
+| `hs-app-surface`                                                                           | an app's tab: its conversations, a hairline, and its chat, page or enable card                              |
 | `hs-window-notice`, `hs-window-notice-text`                                                | a stopped platform's card over the inner window, and its sentence                                           |
 | `hs-side-nav`                                                                              | a mode's navigation beside the rail, under the top lane row                                                 |
 | `hs-window-wrap`                                                                           | the inner window's box beside the side column; `data-mode` while a mode is on screen                        |
@@ -344,7 +344,7 @@ value beside a slider, `hs-size-step` a step of a size stepper,
 `hs-push-end` an element pushed to the end of its row.
 Prefer these hooks to selectors coupled to child order or inline styles.
 
-Hooks outside the families: `hs-main-view` is the inner window's view, and
+Hooks outside the families: `hs-main-view` is an app's own surface in a tile, and
 `hs-empty-view` with `hs-empty-view-title` the view of a window with no app;
 `hs-breadcrumb-separator` the mark
 between two places of a trail; `hs-flex-spacer` the room that pushes what
@@ -425,11 +425,10 @@ the controls below a 470px card width without changing other settings layouts.
 - `.hs-realm-guest` — the realm page's guest inside the slot.
 - `.hs-realm-views`, `.hs-realm-view` — the layer over the page that holds the
   views of its chat, and one view's guest cut to the part on screen.
-- `.hs-panel-app` — an app's own panel inside the right panel: a view tab's frame, or
-  the layer that holds one realm slot per app for all of that app's panel tabs;
-  `data-shown` is `false` on the layer while no app tab is on screen.
-- `.hs-panel-view-slot` — one tab's body in the right panel; `data-shown` is `false`
-  while another tab is on screen.
+- `.hs-panel-app` — a panel tab's frame in its tile: a view, or the realm slot of an
+  app's own panel.
+- `.hs-panel-view-slot` — one panel tab's body (a browser, files, a diff, a terminal) in
+  its tile.
 - `.hs-panel-start-heading` — the launcher's heading over the panels of the plugins
 - `.hs-launcher-address` — the launcher's address field, as wide as its rows
   attached to the window's app ("From other apps").
@@ -438,14 +437,13 @@ the controls below a 470px card width without changing other settings layouts.
 - `.hs-tab-dot` — the mark on a panel tab an agent drives.
 - `.hs-panel-favicon` — a browser tab's page icon in the tab strip.
 - `.hs-browser-pages` — the layer over the inner window that holds one page per browser
-  tab, above the panel and under the window's toolbar; `.hs-browser-page` is one tab's
+  tab, above the tiles and under the window's toolbar; `.hs-browser-page` is one tab's
   page in it, and `data-placed` is `true` while it lies over its tab's
-  `.hs-browser-page-slot`, the place a browser tab keeps for it in the panel, which also
+  `.hs-browser-page-slot`, the place a browser tab keeps for it in its tile, which also
   holds its stop in the Tab order and hands the focus to the page. A page not placed is
-  unseen. Every popover or tip of the panel that can lie over a page is drawn in the
-  popup root (`MenuSurface`, `useFloatingTips`).
-- `.hs-panel-edge` — a box of the panel's width over the page layer that holds the
-  panel's resize grip, `.hs-panel-resize`.
+  unseen, and no page takes the pointer while the workspace drags. Every popover or tip
+  of a tab that can lie over a page is drawn in the popup root (`MenuSurface`,
+  `useFloatingTips`).
 - `.hs-settings-plate` — the 52px plate beside an app's name on its settings page.
 - `.hs-connector-unattached` — the words on a connector's row while no app has it attached.
 - `.hs-skill-text` — a skill's own text on its settings page.
@@ -474,6 +472,7 @@ Removed or renamed classes, with what replaces them:
 | `hs-utilbtn`, `hs-utility-button`                                                         | `hs-ladder-rung`                                                                   |
 | `hs-titlebar-center`, `hs-titlebar-divider`, `data-overlay` on `hs-titlebar`              | `hs-rail-top`; nothing; `hs-lane` with `data-caption`                              |
 | `hs-app-picker`                                                                           | `hs-lane-crumb`                                                                    |
+| `hs-crow`                                                                                 | `hs-window-tiles`                                                                  |
 | `hs-sidebar-empty`                                                                        | `hs-empty-view`                                                                    |
 | `hs-sidebar-footer`, `hs-sidebar-lift`, `data-slide` and `data-lifted` on `hs-app-block`  | `hs-sidebar-rail-market`; nothing; nothing                                         |
 | `hs-artifact-card`                                                                        | nothing                                                                            |

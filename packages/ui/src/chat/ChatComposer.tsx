@@ -66,6 +66,8 @@ interface ChatComposerProps {
   answerText?(text: string): void;
   draft: JSONContent | null;
   onDraftChange(draft: JSONContent): void;
+  /** The editor never takes the keyboard focus by itself. */
+  quiet?: boolean;
   shelf: ShelfItem[];
   onShelfChange(items: ShelfItem[]): void;
   /** The conversation's prompts, oldest first. */
@@ -84,6 +86,7 @@ interface ChatComposerProps {
   /** Requests and proposals the host docks on the composer. */
   dock?: ReactNode;
   leading?: ReactNode;
+  models?: ReactNode;
   /** A level change the footer's control asked for and the platform
    *  refused, in words. */
   levelRefused?: string;
@@ -435,6 +438,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
       <Composer
         ref={editor}
         draft={p.draft}
+        {...(p.quiet && { quiet: true })}
         onDraftChange={(draft, isEmpty) => {
           setEmpty(isEmpty);
           if (!isEmpty && Date.now() - warmedAt.current > WARM_EVERY_MS) {
@@ -458,6 +462,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
         onFiles={take}
         {...(source.fileIcon && { fileIcon: source.fileIcon })}
         leading={p.leading}
+        models={p.models}
         dock={
           (p.dock || running > 0 || (open && (rows.length > 0 || status))) && (
             <>

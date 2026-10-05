@@ -4,7 +4,10 @@
  * a fixed lightness with a saturation that is a fixed share of the accent's,
  * so a seed plus that ladder reproduces one. The output is the same three
  * files a hand-authored colourway holds — `manifest.json`, `light.css` and
- * `dark.css` — on the same selector and token set.
+ * `dark.css` — on the same selector and token set. A sheet sets colours
+ * only: the alphas, shadows, grain and gradient geometry are the theme's,
+ * which reads the tints of its blobs, gloss and shadows from the colour
+ * inputs set here.
  */
 
 export interface Hsl {
@@ -117,32 +120,23 @@ function rgba(c: Hsl, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-/** The blob stack behind the shell: the accent hue at six sizes, faint. */
-function blobs(seed: Hsl, scheme: 'light' | 'dark'): string {
+/** The colour stops of the six blobs behind the shell, `--fade-1` to
+ *  `--fade-6`: the accent hue in three tints, faint. */
+function blobs(seed: Hsl, scheme: 'light' | 'dark'): string[] {
   const strong = scheme === 'light' ? 1 : 0.32;
-  const layer = (
-    size: string,
-    at: string,
-    tint: Hsl,
-    peak: number,
-    mid: number,
-  ) => `    radial-gradient(
-      ${size} at ${at},
-      ${rgba(tint, +(peak * strong).toFixed(3))} 0%,
-      ${rgba(tint, +(mid * strong).toFixed(3))} 40%,
-      ${rgba(tint, 0)} 85%
-    )`;
+  const stops = (tint: Hsl, peak: number, mid: number) =>
+    `${rgba(tint, +(peak * strong).toFixed(3))} 0%, ${rgba(tint, +(mid * strong).toFixed(3))} 40%, ${rgba(tint, 0)} 85%`;
   const light = { ...seed, l: scheme === 'light' ? 68 : 60, s: Math.min(100, seed.s + 15) };
   const warm = { ...seed, h: seed.h - 8, l: scheme === 'light' ? 60 : 54 };
   const pale = { ...seed, h: seed.h + 10, l: scheme === 'light' ? 72 : 62 };
   return [
-    layer('460px 360px', '2% 0%', light, 0.55, 0.3),
-    layer('480px 600px', '9% 50%', warm, 0.3, 0.16),
-    layer('560px 200px', '62% 0%', pale, 0.4, 0.2),
-    layer('420px 460px', '2% 102%', light, 0.3, 0.14),
-    layer('600px 230px', '45% -8%', warm, 0.32, 0.16),
-    layer('520px 210px', '88% -6%', light, 0.34, 0.18),
-  ].join(',\n');
+    stops(light, 0.55, 0.3),
+    stops(warm, 0.3, 0.16),
+    stops(pale, 0.4, 0.2),
+    stops(light, 0.3, 0.14),
+    stops(warm, 0.32, 0.16),
+    stops(light, 0.34, 0.18),
+  ];
 }
 
 const ACCENT_OFFSETS = ['0%', '22%', '48%', '72%', '100%'];
@@ -181,7 +175,8 @@ function accentConic(seed: Hsl): string {
   )`;
 }
 
-function sheet(seed: Hsl, scheme: 'light' | 'dark', name: string): string {
+function sheet(accentHex: string, scheme: 'light' | 'dark', name: string): string {
+  const seed = parseHex(accentHex);
   const step = LADDER[scheme];
   const at = (token: string): Hsl => ({
     h: seed.h,
@@ -205,10 +200,10 @@ function sheet(seed: Hsl, scheme: 'light' | 'dark', name: string): string {
 
   const lines = [
     `--bg: ${hex(at('bg'))};`,
-    `--fadeL:\n${blobs(seed, scheme)};`,
+    ...blobs(seed, scheme).map((stops, i) => `--fade-${i + 1}: ${stops};`),
     `--glassrgb: ${triplet(glass)};`,
-    `--glassa: ${light ? 0.42 : 0.44};`,
-    `--gloss: linear-gradient(\n    180deg,\n    ${rgba(light ? white : ink, light ? 0.55 : 0.08)},\n    ${rgba(light ? white : ink, light ? 0.2 : 0.02)} 140px,\n    ${rgba(light ? white : ink, 0)} 45%\n  );`,
+    `--gloss-hi: ${rgba(light ? white : ink, light ? 0.55 : 0.08)};`,
+    `--gloss-lo: ${rgba(light ? white : ink, light ? 0.2 : 0.02)};`,
     `--glossline: ${rgba(light ? white : ink, light ? 0.75 : 0.12)};`,
     `--text: ${hex(at('text'))};`,
     `--mut: ${hex(at('mut'))};`,
@@ -232,25 +227,22 @@ function sheet(seed: Hsl, scheme: 'light' | 'dark', name: string): string {
     `--accent-grad: ${accentGradient(seed, false)};`,
     `--accent-grad-off: ${accentGradient(seed, true)};`,
     `--accent-conic: ${accentConic(seed)};`,
-    `--accent-shadow:\n    inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.6),\n    0 2px 8px ${rgba(accent, 0.35)};`,
     `--accent-ink: ${hex(accentInk)};`,
-    `--accent-glow: 0 12px 32px ${rgba(accent, 0.3)};`,
+    `--accent-glow-tint: ${rgba(accent, 0.3)};`,
+    `--accent-shadow-tint: ${rgba(accent, 0.35)};`,
     `--mark-hi: ${hex(accentStops(seed)[1]!)};`,
     `--mark-lo: ${hex(accentStops(seed)[3]!)};`,
     `--bubu: ${hex({ ...seed, s: seed.s * 0.45, l: light ? 11 : 96 })};`,
     `--bubut: ${hex({ ...seed, s: seed.s * 0.4, l: light ? 97 : 7 })};`,
     `--tiprgb: ${triplet(tip)};`,
-    `--tipa: ${light ? 0.86 : 0.32};`,
     `--tipline: ${rgba(ink, light ? 0.12 : 0.16)};`,
-    `--grain: ${light ? '0.01' : '0.02'};`,
     `--glimmer: ${rgba(light ? white : ink, light ? 0.95 : 0.5)};`,
     `--barbg: ${rgba(light ? at('capt') : at('bg'), light ? 0.3 : 0.32)};`,
-    light
-      ? `--wshadow: 0 2px 8px ${rgba(ink, 0.08)}, -8px 10px 48px ${rgba(ink, 0.12)};`
-      : '--wshadow: 0 2px 8px rgba(0, 0, 0, 0.4), 0 10px 28px rgba(0, 0, 0, 0.45);',
+    `--wshadow-near: ${light ? rgba(ink, 0.08) : 'rgba(0, 0, 0, 0.4)'};`,
+    `--wshadow-far: ${light ? rgba(ink, 0.12) : 'rgba(0, 0, 0, 0.45)'};`,
   ];
 
-  return `/* ${name}, ${scheme}: generated from one accent. Token values only. */
+  return `/* ${name}, ${scheme}: generated from ${accentHex}. Colours only. */
 .hs-shell {
 ${lines.map((l) => `  ${l}`).join('\n')}
 }
@@ -278,8 +270,8 @@ export function generateColourway(
   };
   return {
     manifest: `${JSON.stringify(manifest, null, 0)}\n`,
-    light: sheet(parseHex(lightAccent), 'light', name),
-    dark: sheet(parseHex(darkAccent), 'dark', name),
+    light: sheet(lightAccent, 'light', name),
+    dark: sheet(darkAccent, 'dark', name),
   };
 }
 

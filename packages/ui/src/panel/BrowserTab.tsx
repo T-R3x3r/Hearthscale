@@ -28,7 +28,7 @@ import {
   type MenuAnchor,
 } from '../ShellMenu.js';
 import { usePanelHistory } from './history.js';
-import { StripButton } from './Panel.js';
+import { StripButton } from './StripButton.js';
 import type { BrowserPage, PanelSource, PanelTab } from './types.js';
 
 /** The zoom ladder a browser offers, so the steps land on round numbers

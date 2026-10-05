@@ -22,15 +22,16 @@ import {
   type CorePanel,
   type PanelTab,
 } from '@hearthscale/ui';
+import { PanelMark } from '../AppMark.tsx';
 import { useShell } from '../context.ts';
 
 export function Launcher({ tab }: { tab: string }) {
-  const { workspace, sessions, panels, keys, modes } = useShell();
+  const { platform, workspace, sessions, panels, keys, modes } = useShell();
   const [address, setAddress] = useState('');
   const [more, setMore] = useState(false);
   const app = sessions.selAppId;
 
-  if (!app) {
+  if (sessions.shellApps.length === 0) {
     return (
       <div className="hs-empty-view">
         <UiIcon name="app" size={30} />
@@ -42,42 +43,57 @@ export function Launcher({ tab }: { tab: string }) {
       </div>
     );
   }
+  if (!app) return null;
 
   const open = (panel: Omit<PanelTab, 'id'>) => workspace.fill(tab, { kind: 'panel', app, panel });
+  /** A one-instance panel open in any tile comes forward in place of
+   *  this tab. */
   const openApp = (panel: AppPanel) => {
-    const shown = panel.instances === 'one' ? panels.findPanelTab(panel.app, panel.id) : null;
-    if (shown) workspace.activate(shown);
-    else open({ kind: 'app', title: panel.title, app: { app: panel.app, panel: panel.id } });
+    const shown =
+      panel.instances === 'one'
+        ? panels.findPanelTab(
+            (p) => p.kind === 'app' && p.app?.app === panel.app && p.app.panel === panel.id,
+          )
+        : null;
+    if (shown) {
+      workspace.closeTab(tab);
+      workspace.activate(shown);
+    } else open({ kind: 'app', title: panel.title, app: { app: panel.app, panel: panel.id } });
   };
   const offers = (kind: CorePanel) => panels.corePanels.includes(kind);
-  const panelRow = (panel: AppPanel) => (
-    <LauncherRow
-      key={`${panel.app}/${panel.id}`}
-      icon={panels.panelSource.panelMark(panel, 16)}
-      label={panel.title}
-      onClick={() => openApp(panel)}
-    />
-  );
+  const panelRow = (panel: AppPanel) => {
+    const owner = platform.apps.find((a) => a.id === panel.app);
+    return (
+      <LauncherRow
+        key={`${panel.app}/${panel.id}`}
+        icon={owner && <PanelMark app={owner} panel={panel.id} size={16} />}
+        label={panel.title}
+        onClick={() => openApp(panel)}
+      />
+    );
+  };
   const own = panels.appPanels.filter((p) => !p.plugin);
   const others = panels.appPanels.filter((p) => p.plugin);
   const hasMore = offers('diff') || panels.appPanels.length > 0;
 
   return (
     <div className="hs-panel-start">
-      <form
-        className="hs-launcher-address"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const typed = address.trim();
-          if (typed) open({ kind: 'browser', title: 'New tab', url: addressOf(typed) });
-        }}
-      >
-        <SettingsSearch
-          value={address}
-          placeholder="Search or enter an address"
-          onChange={setAddress}
-        />
-      </form>
+      {offers('browser') && (
+        <form
+          className="hs-launcher-address"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const typed = address.trim();
+            if (typed) open({ kind: 'browser', title: 'New tab', url: addressOf(typed) });
+          }}
+        >
+          <SettingsSearch
+            value={address}
+            placeholder="Search or enter an address"
+            onChange={setAddress}
+          />
+        </form>
+      )}
       {offers('files') && (
         <LauncherRow
           icon={<FolderGlyph className="hs-panel-muted-icon" size={16} />}
@@ -94,12 +110,14 @@ export function Launcher({ tab }: { tab: string }) {
           onClick={() => open({ kind: 'terminal', title: 'Terminal' })}
         />
       )}
-      <LauncherRow
-        icon={<GlobeGlyph className="hs-panel-muted-icon" size={16} />}
-        label="New page"
-        keys={keys.keyChip('tab.new')}
-        onClick={() => open({ kind: 'browser', title: 'New tab' })}
-      />
+      {offers('browser') && (
+        <LauncherRow
+          icon={<GlobeGlyph className="hs-panel-muted-icon" size={16} />}
+          label="New page"
+          keys={keys.keyChip('tab.new')}
+          onClick={() => open({ kind: 'browser', title: 'New tab' })}
+        />
+      )}
       {hasMore && (
         <LauncherRow
           icon={<DotsGlyph className="hs-panel-muted-icon" size={16} />}
