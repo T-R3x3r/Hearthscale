@@ -21,6 +21,7 @@ import { MANIFEST_API, chatApp, writeApp } from '../../lib/fixtures.ts';
 import { requireFrom } from '../../lib/repo.ts';
 import { authorityFile, discoveryFile, exited } from '../../lib/attach.ts';
 import { runCli, startCli, type CliResult } from '../../lib/cli.ts';
+import { connectorApp } from '../../lib/mcp.ts';
 import { until } from '../../lib/sessions.ts';
 import {
   PLATFORM_API,
@@ -774,7 +775,7 @@ test('pack refuses what does not pack, in words', async () => {
   assert.deepEqual(await runCli(['pack', empty], { dataRoot: daemon.dataRoot }), {
     code: 1,
     stdout: '',
-    stderr: `${empty} holds no app.json, no manifest.json, no connector.json, and no folder with one\n`,
+    stderr: `${empty} holds no app.json, no manifest.json, and no folder with one\n`,
   });
 
   const oldApi = await write('old-api', { 'app.json': app('old-api', '1.0.0', { api: 2 }) });
@@ -824,18 +825,20 @@ test('pack refuses what does not pack, in words', async () => {
   });
 
   const connector = await write('lost-entry', {
-    'connector.json': JSON.stringify({
-      id: 'lost-entry',
-      name: 'Lost',
-      description: 'Its entry is missing.',
-      version: '1.0.0',
-      entry: 'server.mjs',
-    }),
+    'app.json': JSON.stringify(
+      connectorApp({
+        id: 'lost-entry',
+        name: 'Lost',
+        description: 'Its entry is missing.',
+        version: '1.0.0',
+        entry: 'server.mjs',
+      }),
+    ),
   });
   assert.deepEqual(await runCli(['pack', connector], { dataRoot: daemon.dataRoot }), {
     code: 1,
     stdout: '',
-    stderr: `${connector} names the entry server.mjs, which is not there\n`,
+    stderr: `${connector} does not pack:\n  "mcp" names server.mjs, which is not in the package\n`,
   });
   const zips = (await readdir(base, { recursive: true })).filter((n) => String(n).endsWith('.zip'));
   assert.deepEqual(zips, [], 'a refused pack writes no zip');
@@ -871,14 +874,16 @@ test('pack packs a theme, a connector and a folder of packages under one tag', a
   );
 
   await put(
-    'repo/connectors/finder/connector.json',
-    JSON.stringify({
-      id: 'finder',
-      name: 'Finder',
-      description: 'Finds things.',
-      version: '3.0.0',
-      entry: 'server.mjs',
-    }),
+    'repo/connectors/finder/app.json',
+    JSON.stringify(
+      connectorApp({
+        id: 'finder',
+        name: 'Finder',
+        description: 'Finds things.',
+        version: '3.0.0',
+        entry: 'server.mjs',
+      }),
+    ),
   );
   await put('repo/connectors/finder/server.mjs', 'export {};\n');
   await put('repo/connectors/finder/node_modules/dep/index.js', 'module.exports = 1;\n');
@@ -903,7 +908,7 @@ test('pack packs a theme, a connector and a folder of packages under one tag', a
   assert.equal(many.stdout.match(/release tag: 3\.0\.0\n/g)?.length, 2);
   assert.deepEqual(
     Object.keys(fflate.unzipSync(readFileSync(join(repo, 'finder-3.0.0.zip')))).sort(),
-    ['connector.json', 'server.mjs'],
+    ['app.json', 'server.mjs'],
     'a connector zip leaves node_modules out',
   );
   assert.deepEqual(

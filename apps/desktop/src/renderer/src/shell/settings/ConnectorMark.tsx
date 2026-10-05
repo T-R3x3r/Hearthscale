@@ -1,5 +1,5 @@
 /**
- * A connector's mark: the icon its `connector.json` declares, in the
+ * A connector's mark: the icon its `app.json` declares, in the
  * scheme on screen, or the plug for one that declares none.
  */
 import type { ConnectorInfo } from '@hearthscale/contract';

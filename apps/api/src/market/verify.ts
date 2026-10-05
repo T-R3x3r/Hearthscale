@@ -47,7 +47,7 @@ const outcomePath = (id: string, tag: string) => `/contents/results/${id}-${tag}
 export async function dispatchVerify(row: EntryRow): Promise<void> {
   if (!canVerify() || !row.sourceRepo) return;
   const entry = row.entry as MarketEntry | null;
-  if (!entry || !('version' in entry) || row.verifyTag === entry.version) return;
+  if (!entry || row.verifyTag === entry.version) return;
   const [owner, name] = row.sourceRepo.split('/');
   const earlier = await verifyApi(outcomePath(row.id, entry.version));
   if (earlier.status === 200) {
@@ -100,9 +100,9 @@ async function outcomeOf(id: string, tag: string): Promise<Outcome | null> {
 /** The entry with its verified mark taken off: a build that did not
  *  match, or a source no longer linked, leaves the release scanned only. */
 export function unverified(entry: MarketEntry | null): MarketEntry | null {
-  if (!entry || !('source' in entry) || !('verified' in entry.source)) return entry;
+  if (!entry?.source.verified) return entry;
   const { verified: _verified, ...source } = entry.source;
-  return { ...entry, source } as MarketEntry;
+  return { ...entry, source };
 }
 
 /** Reads the outcome of every run in flight: a match becomes the entry's
@@ -124,7 +124,7 @@ export async function readVerifications(): Promise<void> {
       const outcome = await outcomeOf(row.id, tag);
       if (!outcome) continue;
       const entry = row.entry as MarketEntry | null;
-      if (outcome.verified && entry && 'source' in entry && 'version' in entry) {
+      if (outcome.verified && entry) {
         if (entry.version === tag) {
           const found = await repository(source);
           const isPublic = found.status === 200 && found.body?.private === false;

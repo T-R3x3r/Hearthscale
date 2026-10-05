@@ -104,7 +104,7 @@ export async function packageFolders(repo: string, ref: string): Promise<Map<str
       (node) =>
         node.type === 'blob' &&
         (node.size ?? 0) <= MANIFEST_BYTES &&
-        /(^|\/)(app\.json|manifest\.json|connector\.json)$/.test(node.path) &&
+        /(^|\/)(app\.json|manifest\.json)$/.test(node.path) &&
         !/(^|\/)(node_modules|\.[^/]+)\//.test(node.path),
     )
     .slice(0, 20);

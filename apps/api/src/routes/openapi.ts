@@ -10,31 +10,49 @@ import { ORIGIN } from './site.js';
 const ENTRY = {
   type: 'object',
   description:
-    'One catalogue entry: an app, a plugin, a theme or a connector. `kind` decides which fields are present.',
-  required: ['kind', 'id', 'name', 'description', 'source'],
+    'One catalogue entry: an app, a headless app, a connector or a theme, each one release of a package. `kind` comes from what the package holds and decides which fields are present.',
+  required: [
+    'kind',
+    'id',
+    'name',
+    'version',
+    'description',
+    'payment',
+    'author',
+    'homepage',
+    'license',
+    'url',
+    'sha256',
+    'bytes',
+    'icon',
+    'screenshots',
+    'readme',
+    'source',
+    'publishedAt',
+    'updatedAt',
+  ],
   properties: {
-    kind: { type: 'string', enum: ['app', 'plugin', 'theme', 'connector'] },
+    kind: {
+      type: 'string',
+      enum: ['app', 'headless', 'connector', 'theme'],
+      description:
+        'An app shows surfaces; a headless app shows none; a connector holds one MCP server and nothing else; a theme holds sheets.',
+    },
     id: {
       type: 'string',
-      description: 'Global across the catalogue; the address is /marketplace/<kind>s/<id>.',
+      description:
+        'Global across the catalogue; the address is /marketplace/apps/<id> for an app or a headless app, /marketplace/connectors/<id> or /marketplace/themes/<id>.',
     },
     name: { type: 'string' },
     description: { type: 'string' },
-    version: { type: 'string', description: 'Absent on a connector.' },
-    author: { type: 'string', description: 'Absent on a connector.' },
+    version: { type: 'string' },
+    author: { type: 'string' },
     api: {
       type: 'integer',
-      description: 'The major of the app manifest format. Apps and plugins only.',
+      description: 'The major of the app manifest format. Absent on a theme.',
     },
-    payment: {
-      type: 'string',
-      enum: ['free', 'optional', 'paid'],
-      description: 'Absent on a connector.',
-    },
-    license: {
-      type: 'string',
-      description: 'The SPDX id GitHub reads, or "Other". Absent on a connector.',
-    },
+    payment: { type: 'string', enum: ['free', 'optional', 'paid'] },
+    license: { type: 'string', description: 'The SPDX id GitHub reads, or "Other".' },
     homepage: { type: 'string', format: 'uri' },
     icon: {
       description: 'An https: address, or one picture per colour scheme.',
@@ -45,16 +63,17 @@ const ENTRY = {
     },
     screenshots: { type: 'array', items: { type: 'string', format: 'uri' }, maxItems: 10 },
     readme: { type: 'string', format: 'uri', description: 'The README at the release tag.' },
-    categories: { type: 'array', items: { type: 'string' }, description: 'Apps and plugins only.' },
+    categories: { type: 'array', items: { type: 'string' }, description: 'Absent on a theme.' },
     facts: {
       type: 'array',
       items: { type: 'string' },
-      description: 'The consent facts the install shows: what the package accesses and requires.',
+      description:
+        'The consent facts the install shows: what the package accesses and requires, its network hosts and device permissions among them. Absent on a theme.',
     },
     capabilities: {
       type: 'object',
       description:
-        'What the package offers other apps, as the scan summarised it. Apps and plugins only.',
+        'What the package offers other apps, as the scan summarised it. Absent on a theme.',
       properties: {
         tools: {
           type: 'array',
@@ -89,47 +108,12 @@ const ENTRY = {
         font: { type: 'boolean' },
       },
     },
-    http: {
-      type: 'object',
-      description: 'A connector reached at an address. A connector carries `http` or `artifact`.',
-      required: ['url'],
-      properties: {
-        url: { type: 'string', format: 'uri' },
-        headers: { type: 'object', additionalProperties: { type: 'string' } },
-        scope: { type: 'string', description: 'The OAuth scope the connector asks for.' },
-        clientId: { type: 'string' },
-      },
-    },
-    artifact: {
-      type: 'object',
-      description:
-        'A connector delivered as a release asset and run on the machine. A connector carries `http` or `artifact`.',
-      required: ['version', 'url', 'sha256', 'bytes', 'license', 'entry'],
-      properties: {
-        version: { type: 'string' },
-        url: { type: 'string', format: 'uri' },
-        sha256: { type: 'string' },
-        bytes: { type: 'integer' },
-        license: { type: 'string' },
-        entry: { type: 'string', description: 'The JavaScript file the machine runs.' },
-        endpoints: {
-          type: 'array',
-          items: { type: 'string' },
-          description: 'The only hosts the connector reaches.',
-        },
-        env: {
-          type: 'array',
-          items: { type: 'string' },
-          description: 'The secrets the person supplies, one environment variable each.',
-        },
-      },
-    },
     url: { type: 'string', format: 'uri', description: 'The release asset.' },
     sha256: { type: 'string' },
     bytes: { type: 'integer' },
     source: {
       type: 'object',
-      required: ['publisher'],
+      required: ['repo', 'publisher', 'firstPublished'],
       properties: {
         publisher: { type: 'string' },
         repo: { type: 'string', description: 'owner/name on GitHub.' },
@@ -154,7 +138,7 @@ const DOCUMENT = {
     title: 'Hearthscale Marketplace',
     version: '1',
     description:
-      'The public catalogue of the Hearthscale Marketplace: apps, plugins, connectors and themes, each listed from its publisher’s own GitHub releases. Every page of the store is also Markdown at its address with `.md` appended.',
+      'The public catalogue of the Hearthscale Marketplace: apps, connectors and themes, each listed from its publisher’s own GitHub releases. Every page of the store is also Markdown at its address with `.md` appended.',
   },
   servers: [{ url: ORIGIN }],
   paths: {

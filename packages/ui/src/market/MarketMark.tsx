@@ -6,18 +6,13 @@ import { UiIcon, type UiIconName } from '../ui-icons.js';
 /**
  * An entry's picture, in full colour: the icon the listing carries, drawn
  * as an image so an SVG runs no script; a connector's is the mark of the
- * service it reaches, and an entry with no picture wears its kind's mark.
+ * service it reaches where that service has one, and an entry with no
+ * picture wears its kind's mark.
  * @category Market
  */
 export function MarketMark({ entry, size }: { entry: MarketEntry; size: number }) {
   const role: UiIconName =
-    entry.kind === 'connector'
-      ? 'connectors'
-      : entry.kind === 'plugin'
-        ? 'plugin'
-        : entry.kind === 'theme'
-          ? 'appearance'
-          : 'app';
+    entry.kind === 'connector' ? 'connectors' : entry.kind === 'theme' ? 'appearance' : 'app';
   const { brand, icon } = pictureOf(entry);
   return (
     <span className="hs-market-logo" style={{ width: size, height: size }}>
@@ -32,19 +27,21 @@ export function MarketMark({ entry, size }: { entry: MarketEntry; size: number }
   );
 }
 
-/** The service mark a connector wears, and the listing icon any other
- *  entry does; null where there is none. */
+/** The service mark a connector wears, by its id or the address of its
+ *  remote MCP server, and the listing icon every entry carries; null
+ *  where there is none. */
 export function pictureOf(entry: MarketEntry): { brand: Brand | null; icon: Schemed | null } {
-  const brand =
+  const remote =
     entry.kind === 'connector'
-      ? brandOfService(entry.id, 'http' in entry ? entry.http.url : undefined)
-      : null;
-  const icon = entry.icon ? drawable(entry.icon) : null;
+      ? entry.facts.find((fact) => fact.startsWith('mcp:'))?.slice('mcp:'.length)
+      : undefined;
+  const brand = entry.kind === 'connector' ? brandOfService(entry.id, remote) : null;
+  const icon = drawable(entry.icon);
   return { brand, icon };
 }
 
 /** The icon where every picture of it is one of the three sources a card
- *  draws, and null for any other address and for an entry that names none. */
+ *  draws, and null for any other address. */
 function drawable(icon: Schemed): Schemed | null {
   const { light, dark } = perScheme(icon);
   return [light, dark].every(

@@ -4,7 +4,6 @@ import {
   type CoreToolName,
   type EnvironmentKind,
   type Manifest,
-  type MarketEntry,
   type MarketPackageEntry,
   type Uses,
   type ViewPermission,
@@ -253,9 +252,4 @@ export function absoluteReadme(markdown: string, readmeUrl: string): string {
     /(!?\[[^\]]*\]\()(?!(?:[a-z]+:|#|\/))([^)\s]+)/g,
     (_match, open: string, path: string) => `${open}${base}${path}`,
   );
-}
-
-/** The entry's date fields, absent on a connector. */
-export function datesOf(entry: MarketEntry): { published: string; updated: string } | null {
-  return 'publishedAt' in entry ? { published: entry.publishedAt, updated: entry.updatedAt } : null;
 }

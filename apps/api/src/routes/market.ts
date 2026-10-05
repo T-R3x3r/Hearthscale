@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { Router, type Response } from 'express';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { marketEntry, marketScan, type MarketState } from '@hearthscale/db';
-import type { MarketConnectorEntry, MarketEntry } from '@hearthscale/contract';
+import type { MarketEntry } from '@hearthscale/contract';
 import { getDb } from '../db/client.js';
 import { requireAdmin } from '../auth/admin.js';
 import { resolveUserId } from '../auth/session.js';
@@ -192,8 +192,6 @@ marketRouter.post('/market/:id/rescan', (req, res) =>
 marketRouter.post('/market/:id/source', async (req, res) => {
   const { status, error, row } = await ownRow(req, String(req.params.id));
   if (!row) return res.status(status).json({ ok: false, error });
-  if (row.kind === 'connector')
-    return res.status(400).json({ ok: false, error: 'A connector is not built from a source' });
   if (!canVerify())
     return res.status(503).json({ ok: false, error: 'Verification is not offered' });
   const given = (req.body as { repo?: unknown })?.repo;
@@ -262,59 +260,6 @@ marketRouter.get('/market/:id/versions', async (req, res) => {
 });
 
 // ---- The admin's rows ---------------------------------------------------
-
-const ID = /^[a-z0-9][a-z0-9-]*$/;
-
-/** Writes an http connector row from the named fields of the body; the
- *  row's own `featured` flag stays, and so does its published date unless
- *  the body names one. */
-marketRouter.put('/admin/market/connector', requireAdmin, async (req, res) => {
-  const db = getDb()!;
-  const given = req.body as MarketConnectorEntry;
-  if (
-    given?.kind !== 'connector' ||
-    typeof given.id !== 'string' ||
-    !ID.test(given.id) ||
-    typeof given.name !== 'string' ||
-    typeof given.description !== 'string' ||
-    typeof given.homepage !== 'string' ||
-    !('http' in given) ||
-    typeof given.http?.url !== 'string' ||
-    typeof given.source?.publisher !== 'string'
-  ) {
-    return res.status(400).json({ ok: false, error: 'Malformed connector entry' });
-  }
-  const [existing] = await db
-    .select({ kind: marketEntry.kind, featured: marketEntry.featured, entry: marketEntry.entry })
-    .from(marketEntry)
-    .where(eq(marketEntry.id, given.id))
-    .limit(1);
-  if (existing && existing.kind !== 'connector') {
-    return res.status(409).json({ ok: false, error: `${given.id} is a ${existing.kind}` });
-  }
-  const now = new Date().toISOString();
-  const entry: MarketConnectorEntry = {
-    kind: 'connector',
-    id: given.id,
-    name: given.name,
-    description: given.description,
-    homepage: given.homepage,
-    http: given.http,
-    source: { publisher: given.source.publisher },
-    publishedAt:
-      given.publishedAt ?? (existing?.entry as MarketConnectorEntry | null)?.publishedAt ?? now,
-    updatedAt: now,
-    ...(existing?.featured && { featured: true }),
-  };
-  await db
-    .insert(marketEntry)
-    .values({ id: entry.id, kind: 'connector', state: 'listed', entry })
-    .onConflictDoUpdate({
-      target: marketEntry.id,
-      set: { entry, state: 'listed', updatedAt: new Date() },
-    });
-  return res.json({ ok: true });
-});
 
 /** Marks an entry as drawn large above the grid, or not. */
 marketRouter.put('/admin/market/:id/featured', requireAdmin, async (req, res) => {

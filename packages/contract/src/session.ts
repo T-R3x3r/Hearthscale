@@ -509,12 +509,12 @@ export interface AppSignIn {
 
 // ---------- Connectors ----------
 
-/** One connector as `<data>/connectors.json` records it and as a
- *  Marketplace connector entry templates it. */
+/** One connector as `<data>/connectors.json` records it: written from the
+ *  one MCP server of a connector's `app.json`, or by the person. */
 export interface ConnectorConfig {
   id: string;
-  /** The name people see: the one its `connector.json` or its Marketplace
-   *  listing declares, or the one the person gave it. */
+  /** The name people see: the one its `app.json` declares, or the one the
+   *  person gave it. */
   name: string;
   transport:
     /** A JavaScript entry inside `<data>/connectors/<id>/`, run by the
@@ -535,7 +535,7 @@ export interface ConnectorConfig {
   clientId?: string;
   /** The space-separated scope every authorization request for this
    *  connector asks for. It wins over the scope a `WWW-Authenticate`
-   *  challenge names, and only a registry entry authors it. */
+   *  challenge names. */
   scope?: string;
 }
 
@@ -579,10 +579,10 @@ export interface ConnectorInfo {
   tools: ConnectorTool[];
   /** The apps the connector is attached to. */
   bindings: ConnectorBinding[];
-  /** Set while the catalogue entry this connector was installed from
-   *  differs from the configuration on disk; the page offers a re-install. */
+  /** Set while the catalogue lists another version of the package this
+   *  connector was installed from; the page offers a re-install. */
   registryChanged?: boolean;
-  /** The icon its `connector.json` declares, as a data URL per scheme. */
+  /** The icon its `app.json` declares, as a data URL per scheme. */
   icon?: { light: string; dark: string };
 }
 

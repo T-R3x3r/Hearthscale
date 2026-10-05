@@ -3,10 +3,12 @@
  * one MCP server the daemon owns for the whole install and the person
  * alone removes: `<data>/connectors.json` holds the configurations,
  * `<data>/connector-grants.json` the attachments, the pinned tool set and
- * the tools switched off. A stdio connector's folder under
- * `<data>/connectors/<id>/` holds its entry, run in an environment of its
- * own with the endpoints it declares as its only network; an http
- * connector reaches its server with the OAuth token the relay holds.
+ * the tools switched off. A connector's folder under
+ * `<data>/connectors/<id>/` holds the package it was installed from, an
+ * `app.json` with one MCP server: a stdio connector runs its entry there,
+ * in an environment of its own with the hosts the package declares as its
+ * only network; an http connector reaches its server with the OAuth token
+ * the relay holds.
  *
  * Every connector tool is outbound and reaches an agent only through the
  * bridge, only for an app the person attached the connector to. Each
@@ -27,13 +29,13 @@ import { fileURLToPath } from 'node:url';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { ReadResourceResult } from '@modelcontextprotocol/sdk/types.js';
-import { mediaTypeOf, parseConnectorManifest, perScheme } from '@hearthscale/contract';
+import { connectorServer, mediaTypeOf, parseManifest, perScheme } from '@hearthscale/contract';
 import type {
   ConnectorBinding,
   ConnectorConfig,
   ConnectorInfo,
-  ConnectorManifest,
   ConnectorState,
+  Manifest,
   ConnectorTool,
   PlatformEvent,
   PrincipalRef,
@@ -125,18 +127,22 @@ async function packageDir(from: string, name: string): Promise<string | null> {
 
 type StoredConfig = Omit<ConnectorConfig, 'id'>;
 
-/** A stdio connector's configuration as its `connector.json` declares it:
- *  its entry, its endpoints, and a keychain reference under its own
- *  prefix for each secret it names. */
-export function stdioConfig(manifest: ConnectorManifest): ConnectorConfig {
+/** A connector's configuration as its `app.json` declares it: the
+ *  address of a remote server; or a bundled server's entry, the hosts its
+ *  environment reaches, and a keychain reference under the connector's
+ *  own prefix for each secret it names. Throws for a manifest that names
+ *  more than one server. */
+export function connectorConfig(manifest: Manifest): ConnectorConfig {
+  const server = connectorServer(manifest);
+  const named = { id: manifest.id, name: manifest.name, enabled: true };
+  if ('url' in server) return { ...named, transport: { kind: 'http', url: server.url } };
+  const network = manifest.environment?.network;
   return {
-    id: manifest.id,
-    name: manifest.name,
-    transport: { kind: 'stdio', entry: manifest.entry },
-    enabled: true,
-    ...(manifest.endpoints && { endpoints: manifest.endpoints }),
-    ...(manifest.env && {
-      envSecrets: Object.fromEntries(manifest.env.map((n) => [n, `connector:${manifest.id}/${n}`])),
+    ...named,
+    transport: { kind: 'stdio', entry: server.entry },
+    ...(network && { endpoints: network }),
+    ...(server.env && {
+      envSecrets: Object.fromEntries(server.env.map((n) => [n, `connector:${manifest.id}/${n}`])),
     }),
   };
 }
@@ -155,7 +161,15 @@ interface Runtime {
   server: McpServer;
   /** The apps a changed-tools decision is open for, one at a time. */
   deciding: Set<string>;
-  /** The icon its `connector.json` declares, as data URLs. */
+  /** The package its folder holds, absent for a connector the person
+   *  configured by address. */
+  package?: HeldPackage;
+}
+
+/** The version of the package a connector's folder holds, and its icon as
+ *  data URLs. */
+interface HeldPackage {
+  version: string;
   icon?: { light: string; dark: string };
 }
 
@@ -175,8 +189,9 @@ interface ConnectorSupervisorOptions {
   /** The connector host script. */
   hostPath: string;
   emit(event: PlatformEvent): void;
-  /** Whether the catalogue entry a connector came from differs from it. */
-  registryChanged(config: ConnectorConfig): boolean;
+  /** Whether the catalogue lists another version of the package a
+   *  connector was installed from. */
+  registryChanged(id: string, version: string): boolean;
   /** Drops a removed connector from what this machine took from the
    *  catalogue, so no fetch updates it. */
   removed(id: string): Promise<void>;
@@ -233,15 +248,15 @@ export class ConnectorSupervisor {
       }
       const r = this.freshRuntime({ ...stored, id });
       this.runtimes.set(id, r);
-      const icon = await this.iconOf(r.config).catch((e: unknown) => {
+      const held = await this.packageOf(id).catch((e: unknown) => {
         void this.options.log.write(
           `connector:${id}`,
           'error',
-          `the icon could not be read: ${e instanceof Error ? e.message : String(e)}`,
+          `the package could not be read: ${e instanceof Error ? e.message : String(e)}`,
         );
-        return undefined;
+        return null;
       });
-      if (icon) r.icon = icon;
+      if (held) r.package = held;
     }
     // Connections happen after the boot returns; a slow or broken server
     // must not hold the listener.
@@ -267,17 +282,19 @@ export class ConnectorSupervisor {
     }
   }
 
-  /** The icon a stdio connector's `connector.json` declares, read out
-   *  of its folder; none for an http connector or a manifest without one. */
-  private async iconOf(
-    config: ConnectorConfig,
-  ): Promise<{ light: string; dark: string } | undefined> {
-    if (config.transport.kind !== 'stdio') return undefined;
-    const folder = this.folderOf(config.id);
-    const manifest = parseConnectorManifest(
-      JSON.parse(await readFile(join(folder, 'connector.json'), 'utf8')),
-    );
-    if (!manifest.icon) return undefined;
+  /** The package a connector's folder holds; null for a folder with no
+   *  `app.json`, as a connector configured by address has. */
+  private async packageOf(id: string): Promise<HeldPackage | null> {
+    const folder = this.folderOf(id);
+    let text: string;
+    try {
+      text = await readFile(join(folder, 'app.json'), 'utf8');
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw e;
+    }
+    const manifest = parseManifest(JSON.parse(text));
+    if (!manifest.icon) return { version: manifest.version };
     const dataUrl = async (name: string) => {
       const type = mediaTypeOf(name);
       if (!type.startsWith('image/')) throw new Error(`the icon ${name} is not a picture`);
@@ -285,7 +302,10 @@ export class ConnectorSupervisor {
       return `data:${type};base64,${bytes.toString('base64')}`;
     };
     const { light, dark } = perScheme(manifest.icon);
-    return { light: await dataUrl(light), dark: await dataUrl(dark) };
+    return {
+      version: manifest.version,
+      icon: { light: await dataUrl(light), dark: await dataUrl(dark) },
+    };
   }
 
   private freshRuntime(config: ConnectorConfig): Runtime {
@@ -345,8 +365,9 @@ export class ConnectorSupervisor {
       ...(r.server.error && { error: r.server.error }),
       tools,
       bindings: this.bindingsOf(r.config.id),
-      ...(this.options.registryChanged(r.config) && { registryChanged: true }),
-      ...(r.icon && { icon: r.icon }),
+      ...(r.package &&
+        this.options.registryChanged(id, r.package.version) && { registryChanged: true }),
+      ...(r.package?.icon && { icon: r.package.icon }),
     };
   }
 
@@ -358,7 +379,7 @@ export class ConnectorSupervisor {
     by: PrincipalRef,
     secretValues?: Record<string, string>,
   ): Promise<void> {
-    const icon = await this.iconOf(config);
+    const held = await this.packageOf(config.id);
     if (config.transport.kind === 'http') {
       const authorization = Object.keys(config.transport.headers ?? {}).find(
         (name) => name.toLowerCase() === 'authorization',
@@ -397,8 +418,8 @@ export class ConnectorSupervisor {
     await this.saveRegistry();
     await mkdir(this.folderOf(config.id), { recursive: true });
     const r = this.runtimes.get(config.id)!;
-    if (icon) r.icon = icon;
-    else delete r.icon;
+    if (held) r.package = held;
+    else delete r.package;
     if (config.enabled) void this.connect(config.id);
     else this.setState(config.id, 'disabled');
   }

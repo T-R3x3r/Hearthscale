@@ -2,12 +2,14 @@
  * The Marketplace client against a catalogue served on loopback, with
  * packages built by the CLI's own `pack`: the listing before and after a
  * fetch, the conditional GET with its ETag and a catalogue that fails or
- * is down, an install with recommends (an app, a stdio connector from an
- * artifact, an http connector already installed), `enable: false` landing
- * on the enable card, the `market.install` events, the installed app
- * running a turn, every refusal of an artifact that does not match its
- * listing, an update the next fetch installs, one that asks for more
- * access, and the listing in hand after a restart with the catalogue down.
+ * is down, an install with recommends (an app, a connector with a bundled
+ * server, a connector with a remote server already installed), the install
+ * forked by the kind the listing names and the package confirms,
+ * `enable: false` landing on the enable card, the `market.install` events,
+ * the installed app running a turn, every refusal of an artifact that does
+ * not match its listing, an update the next fetch installs, one that asks
+ * for more access, and the listing in hand after a restart with the
+ * catalogue down.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,15 +20,14 @@ import { join } from 'node:path';
 import { startDaemon, startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
 import { MANIFEST_API, chatApp } from '../../lib/fixtures.ts';
-import { ECHO_SERVER, ECHO_TOOLS, HttpMcpServer, writeConnectorFolder } from '../../lib/mcp.ts';
 import {
-  CatalogueServer,
-  connectorArtifactEntry,
-  connectorHttpEntry,
-  pack,
-  packageEntry,
-  type Packed,
-} from '../../lib/market.ts';
+  ECHO_SERVER,
+  ECHO_TOOLS,
+  HttpMcpServer,
+  connectorApp,
+  writeConnectorFolder,
+} from '../../lib/mcp.ts';
+import { CatalogueServer, pack, packageEntry, type Packed } from '../../lib/market.ts';
 import { dataFile, localLog, runSession, until } from '../../lib/extensions.ts';
 import { refused } from '../../lib/sessions.ts';
 import { isRefusal } from '../../lib/workspace.ts';
@@ -72,6 +73,7 @@ function chatManifest(
       prompt: ['prompt/main.md'],
     },
     contributes: { main: { kind: 'chat', title: name } },
+    surfaces: [{ id: 'chat', kind: 'chat', title: name, placements: ['rail'] }],
     ...extra,
   };
 }
@@ -189,7 +191,7 @@ before(async () => {
   packed.set('notes', await packApp('v1', notes));
   listApp(notes, packed.get('notes')!);
 
-  const echoManifest = {
+  const echoFields = {
     id: 'echo',
     name: 'Echo server',
     description: 'An echo server from the Marketplace.',
@@ -198,30 +200,34 @@ before(async () => {
   };
   const echoDir = await writeConnectorFolder(
     join(daemon.scratch, 'pkgs', 'connectors', 'echo'),
-    echoManifest,
+    connectorApp(echoFields),
   );
   packed.set('echo', await pack(echoDir));
-  entries.set(
-    'echo',
-    connectorArtifactEntry(
-      echoManifest,
-      packed.get('echo')!,
-      serve('echo-1.0.0.zip', packed.get('echo')!.bytes),
-    ),
-  );
-  const renamed = connectorArtifactEntry(
-    { ...echoManifest, id: 'echo-renamed' },
+  const echo = packageEntry(
+    echoFields,
     packed.get('echo')!,
-    catalogue.artifactUrl('echo-1.0.0.zip'),
+    serve('echo-1.0.0.zip', packed.get('echo')!.bytes),
+    { kind: 'connector' },
   );
-  entries.set('echo-renamed', renamed);
-  const otherEntry = connectorArtifactEntry(
-    { ...echoManifest, entry: 'other.mjs' },
-    packed.get('echo')!,
-    catalogue.artifactUrl('echo-1.0.0.zip'),
-  );
-  entries.set('echo-entry', { ...otherEntry, id: 'echo' });
-  entries.set('web', connectorHttpEntry('web', 'Web tools', { url: web.url }));
+  entries.set('echo', echo);
+  entries.set('echo-renamed', { ...echo, id: 'echo-renamed' });
+  entries.set('echo-network', { ...echo, facts: [...echo.facts, 'network:api.example.com'] });
+  for (const version of ['1.0.0', '1.1.0']) {
+    const fields = { id: 'web', name: 'Web tools', description: 'Web tools.', version };
+    const dir = join(daemon.scratch, 'pkgs', `web-${version}`, 'web');
+    await mkdir(dir, { recursive: true });
+    await writeFile(
+      join(dir, 'app.json'),
+      JSON.stringify({ api: MANIFEST_API, ...fields, mcp: [{ url: web.url }] }, null, 2),
+    );
+    const zip = await pack(dir);
+    packed.set(`web-${version}`, zip);
+    entries.set(
+      `web-${version}`,
+      packageEntry(fields, zip, serve(`web-${version}.zip`, zip.bytes), { kind: 'connector' }),
+    );
+  }
+  entries.set('web', entries.get('web-1.0.0')!);
 
   const w = packed.get('writer')!;
   const base = entries.get('writer') as ReturnType<typeof packageEntry>;
@@ -256,10 +262,10 @@ before(async () => {
     sha256: sha256(escape),
     bytes: escape.byteLength,
   });
-  entries.set('writer-as-plugin', {
+  entries.set('writer-as-headless', {
     ...base,
     id: 'writer',
-    kind: 'plugin',
+    kind: 'headless',
     url: serve('writer-1.0.0.zip', w.bytes),
   });
   entries.set('a-theme', themeEntry('a-theme'));
@@ -320,7 +326,8 @@ test('pack prints the tag and the consent facts the listing publishes', async ()
   ]);
   assert.match(writer.zip, /writer-1\.0\.0\.zip$/);
   assert.equal(packed.get('echo')!.tag, '1.0.0');
-  assert.deepEqual(packed.get('echo')!.facts, []);
+  assert.deepEqual(packed.get('echo')!.facts, ['environment:process']);
+  assert.deepEqual(packed.get('web-1.0.0')!.facts, [`mcp:${web.url}`]);
 });
 
 test('refresh fetches the catalogue into market.json, and the next one sends the ETag and gets 304', async () => {
@@ -382,12 +389,15 @@ test('a catalogue that fails, answers no entries, or is down is refused and the 
   assert.deepEqual(await listing(), held);
 });
 
-test('an http connector installs from its listing as a configuration', async () => {
+test('a connector with a remote server installs from its package as a configuration', async () => {
   let events: PlatformEvent[] = [];
   events = await daemon.collectEvents(async () => {
     await daemon.client.market.install('web');
   });
-  assert.deepEqual(installs(events, 'web'), [{ phase: 'installed' }]);
+  assert.deepEqual(
+    installs(events, 'web').map((e) => e.phase),
+    ['downloading', 'verifying', 'unpacking', 'installed'],
+  );
   const info = await until('web connects', async () =>
     (await daemon.client.connectors.list()).find(
       (c) => c.config.id === 'web' && c.state === 'connected',
@@ -401,6 +411,7 @@ test('an http connector installs from its listing as a configuration', async () 
   });
   assert.deepEqual(info.bindings, []);
   assert.equal(info.registryChanged, undefined);
+  assert.ok(existsSync(join(daemon.dataRoot, 'connectors', 'web', 'app.json')));
   assert.deepEqual((await listing()).installed, ['web']);
 });
 
@@ -575,7 +586,7 @@ test('a package whose facts or kind differ from its listing is refused, and an a
     catalogue.list(catalogue.listed.map((e) => (e.id === 'writer' ? entries.get('writer')! : e)));
   }
   catalogue.list(
-    catalogue.listed.map((e) => (e.id === 'writer' ? entries.get('writer-as-plugin')! : e)),
+    catalogue.listed.map((e) => (e.id === 'writer' ? entries.get('writer-as-headless')! : e)),
   );
   await daemon.client.market.refresh();
   try {
@@ -583,7 +594,7 @@ test('a package whose facts or kind differ from its listing is refused, and an a
       daemon.client.market.install('writer'),
       403,
       'refused',
-      'market.mismatch: the package is an app, listed as a plugin',
+      'market.mismatch: the package is an app, listed as a headless app',
     );
   } finally {
     catalogue.list(catalogue.listed.map((e) => (e.id === 'writer' ? entries.get('writer')! : e)));
@@ -637,7 +648,7 @@ test('a package whose facts or kind differ from its listing is refused, and an a
   assert.equal((await daemon.client.apps.get('devlinked')).dev, true, 'the dev-link stays');
 });
 
-test('a connector artifact whose folder disagrees with its listing is refused', async () => {
+test('a connector package that disagrees with its listing is refused', async () => {
   catalogue.list([
     ...catalogue.listed.filter((e) => e.id !== 'echo-renamed'),
     entries.get('echo-renamed')!,
@@ -647,20 +658,20 @@ test('a connector artifact whose folder disagrees with its listing is refused', 
     daemon.client.market.install('echo-renamed'),
     403,
     'refused',
-    'market.mismatch: the folder is not echo-renamed',
+    'market.mismatch: the package is not echo-renamed',
   );
   assert.equal(
     (await daemon.client.connectors.list()).some((c) => c.config.id === 'echo-renamed'),
     false,
   );
-  catalogue.list(catalogue.listed.map((e) => (e.id === 'echo' ? entries.get('echo-entry')! : e)));
+  catalogue.list(catalogue.listed.map((e) => (e.id === 'echo' ? entries.get('echo-network')! : e)));
   await daemon.client.market.refresh();
   try {
     await refused(
       daemon.client.market.install('echo'),
       403,
       'refused',
-      'market.mismatch: the folder names another entry than the listing',
+      'market.mismatch: the package’s consent facts are not the ones the listing published',
     );
     const echo = (await daemon.client.connectors.list()).find((c) => c.config.id === 'echo');
     assert.equal(echo?.config.transport.kind, 'stdio');
@@ -684,12 +695,8 @@ test('a second install of the same package while one runs is refused as busy', a
   assert.equal((await daemon.client.apps.get('slow')).state, 'enabled');
 });
 
-test('a listing whose connector entry changed is flagged on the installed connector', async () => {
-  catalogue.list(
-    catalogue.listed.map((e) =>
-      e.id === 'web' ? connectorHttpEntry('web', 'Web tools', { url: `${web.url}/v2` }) : e,
-    ),
-  );
+test('a listing of another version of a connector is flagged on the installed connector', async () => {
+  catalogue.list(catalogue.listed.map((e) => (e.id === 'web' ? entries.get('web-1.1.0')! : e)));
   await daemon.client.market.refresh();
   const web1 = (await daemon.client.connectors.list()).find((c) => c.config.id === 'web')!;
   assert.equal(web1.registryChanged, true);

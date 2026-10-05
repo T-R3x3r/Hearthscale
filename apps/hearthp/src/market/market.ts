@@ -2,15 +2,19 @@
  * The catalogue: the conditional GET that replaces it wholesale, and
  * `<data>/market.json`, which holds the copy in force. A machine that has
  * never fetched it holds no entries, and the periodic fetch runs only
- * while something here came from the catalogue. An install enables what
- * it installed: the store asked the person with every consent fact before
- * the call, and the installer refuses an entry whose facts disagree with
- * the manifest. A package's `recommends` are installed beside it when the
- * person ticked them on the install confirm, and a connector already
- * installed is reused and attached. A fetched catalogue that lists
- * another version of something installed from it installs that version
- * and enables nothing: an app the person switched off or never enabled
- * stays that way. A theme is the client's to install and is refused here.
+ * while something here came from the catalogue. Every install fetches,
+ * checks and unpacks a package the same way and forks only at the end,
+ * by the kind the listing names and the package's `app.json` confirms: an
+ * app or a headless app is adopted into `<data>/apps` and enabled, and a
+ * connector becomes a configuration of the connector supervisor. The
+ * store asked the person with every consent fact before the call, and
+ * the installer refuses an entry whose facts disagree with the manifest.
+ * A package's `recommends` are installed beside it when the person ticked
+ * them on the install confirm, and a connector already installed is
+ * reused and attached. A fetched catalogue that lists another version of
+ * an app installed from it installs that version and enables nothing: an
+ * app the person switched off or never enabled stays that way. A theme is
+ * the client's to install and is refused here.
  */
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -23,13 +27,12 @@ import {
   consentFacts,
   assetAllowed,
   isLoopbackUrl,
-  isPlugin,
+  manifestKind,
   packageProblems,
-  parseConnectorManifest,
   parseManifest,
   recommendsOf,
-  type ConnectorConfig,
-  type MarketConnectorEntry,
+  type Manifest,
+  type ManifestKind,
   type MarketEntry,
   type MarketListing,
   type MarketPackageEntry,
@@ -38,7 +41,7 @@ import {
   type PrincipalRef,
 } from '@hearthscale/contract';
 import { folderFiles } from '../apps/catalogue.ts';
-import { stdioConfig, type ConnectorSupervisor } from '../connectors/connectors.ts';
+import { connectorConfig, type ConnectorSupervisor } from '../connectors/connectors.ts';
 import { safeFetch } from '../connectors/oauth.ts';
 import { atomicWrite, serialQueue } from '../tools/write.ts';
 
@@ -175,50 +178,17 @@ export class Market {
     this.options.emit({ type: 'market.install', id, phase: 'installed' });
   }
 
-  /** A connector entry: an http address becomes a configuration; an
-   *  artifact is fetched, verified and unpacked into the connector's
-   *  folder, whose `connector.json` becomes the configuration. */
-  private async installConnector(entry: MarketConnectorEntry, by: PrincipalRef): Promise<void> {
-    await this.run(entry.id, `the connector ${entry.id}`, async () => {
-      if ('http' in entry) {
-        await this.options.connectors.upsert(
-          {
-            id: entry.id,
-            name: entry.name,
-            transport: {
-              kind: 'http',
-              url: entry.http.url,
-              ...(entry.http.headers && { headers: entry.http.headers }),
-            },
-            enabled: true,
-            ...(entry.http.scope && { scope: entry.http.scope }),
-            ...(entry.http.clientId && { clientId: entry.http.clientId }),
-          },
-          by,
-        );
-        return;
-      }
+  /** A connector: its package unpacked into the connector's folder, and
+   *  its one MCP server written as the connector's configuration. */
+  private async installConnector(entry: MarketPackageEntry, by: PrincipalRef): Promise<void> {
+    refuseApi(entry);
+    await this.run(entry.id, `the connector ${entry.id} ${entry.version}`, async () => {
       const wasOn = this.options.connectors.configOf(entry.id)?.enabled === true;
-      const manifest = await this.stageAndSwap(
+      const config = await this.stageAndSwap(
         entry.id,
-        entry.artifact,
+        entry,
         this.options.connectors.folderOf(entry.id),
-        async (unpacked) => {
-          const manifest = parseConnectorManifest(
-            JSON.parse(await readFile(join(unpacked, 'connector.json'), 'utf8')),
-          );
-          if (manifest.id !== entry.id)
-            throw new Error(`market.mismatch: the folder is not ${entry.id}`);
-          if (manifest.version !== entry.artifact.version) {
-            throw new Error(
-              `market.mismatch: the folder is version ${manifest.version}, not the ${entry.artifact.version} the catalogue lists`,
-            );
-          }
-          if (manifest.entry !== entry.artifact.entry) {
-            throw new Error('market.mismatch: the folder names another entry than the listing');
-          }
-          return manifest;
-        },
+        async (unpacked) => connectorConfig(await checked(unpacked, entry)),
         () => this.options.connectors.disconnect(entry.id),
       ).catch(async (e: unknown) => {
         // A swap that failed after the connector was switched off puts its
@@ -228,13 +198,12 @@ export class Market {
         }
         throw e;
       });
-      await this.options.connectors.upsert(stdioConfig(manifest), by);
+      await this.options.connectors.upsert(config, by);
     });
   }
 
-  /** An app or plugin entry: fetched, weighed, hashed and unpacked in
-   *  staging, moved into `<data>/apps/<id>` only when whole and matching,
-   *  and adopted. */
+  /** An app or a headless app: moved into `<data>/apps/<id>` and
+   *  adopted. */
   private async installArtifact(
     entry: MarketPackageEntry,
     by: PrincipalRef,
@@ -242,49 +211,13 @@ export class Market {
   ): Promise<void> {
     const id = entry.id;
     if (this.options.devLinked(id)) throw new Error(`${id} is a dev-link on this machine`);
-    if (entry.api !== MANIFEST_API) {
-      throw new Error(
-        entry.api > MANIFEST_API
-          ? `api.mismatch: ${entry.name} needs a newer Hearthscale`
-          : `api.mismatch: ${entry.name} was built for an older Hearthscale`,
-      );
-    }
+    refuseApi(entry);
     await this.run(id, `${id} ${entry.version}`, async () => {
       await this.stageAndSwap(
         id,
         entry,
         join(this.options.dataRoot, 'apps', id),
-        async (unpacked) => {
-          const manifest = parseManifest(
-            JSON.parse(await readFile(join(unpacked, 'app.json'), 'utf8')),
-          );
-          if (manifest.id !== id) throw new Error(`market.mismatch: the package is not ${id}`);
-          if (manifest.version !== entry.version) {
-            throw new Error(
-              `market.mismatch: the package is version ${manifest.version}, not the ${entry.version} the catalogue lists`,
-            );
-          }
-          if (manifest.api !== entry.api) {
-            throw new Error(`market.mismatch: the package is built for api ${manifest.api}`);
-          }
-          const files = await folderFiles(unpacked);
-          const problems = packageProblems(manifest, files);
-          if (problems.length > 0) {
-            throw new Error(`market.mismatch: the package is incomplete: ${problems.join('; ')}`);
-          }
-          const facts = await consentFacts(manifest, files);
-          if (facts.join('\n') !== entry.facts.join('\n')) {
-            throw new Error(
-              'market.mismatch: the package’s consent facts are not the ones the listing published',
-            );
-          }
-          const kind = isPlugin(manifest) ? 'plugin' : 'app';
-          if (kind !== entry.kind) {
-            throw new Error(
-              `market.mismatch: the package is ${article(kind)}, listed as ${article(entry.kind)}`,
-            );
-          }
-        },
+        (unpacked) => checked(unpacked, entry),
         () => this.options.stopForUpdate(id),
       );
       await this.options.adopt(id, by, enable);
@@ -297,7 +230,7 @@ export class Market {
   private async applyUpdates(): Promise<void> {
     for (const id of this.cache.installed) {
       const entry = this.entry(id);
-      if (!entry || (entry.kind !== 'app' && entry.kind !== 'plugin')) continue;
+      if (!entry || (entry.kind !== 'app' && entry.kind !== 'headless')) continue;
       const installed = this.options.installedVersion(id);
       if (installed === null || installed === entry.version || this.installing.has(id)) continue;
       this.options.log(`${id} ${installed} is installed and the catalogue lists ${entry.version}`);
@@ -447,24 +380,13 @@ export class Market {
     await rm(aside, { recursive: true, force: true });
   }
 
-  /** Whether the catalogue's entry for an installed connector differs
-   *  from the configuration on disk: the catalogue never rewrites what is
+  /** Whether the catalogue lists another version of an installed
+   *  connector than its folder holds: the catalogue never rewrites what is
    *  configured, so a difference is a line on the connector's page. */
-  connectorChanged(config: ConnectorConfig): boolean {
-    if (!this.cache.installed.includes(config.id)) return false;
-    const entry = this.entry(config.id);
-    if (entry?.kind !== 'connector') return false;
-    if ('http' in entry) {
-      return (
-        config.transport.kind !== 'http' ||
-        entry.http.url !== config.transport.url ||
-        JSON.stringify(entry.http.headers ?? {}) !==
-          JSON.stringify(config.transport.headers ?? {}) ||
-        entry.http.scope !== config.scope ||
-        entry.http.clientId !== config.clientId
-      );
-    }
-    return config.transport.kind !== 'stdio' || entry.artifact.entry !== config.transport.entry;
+  connectorChanged(id: string, version: string): boolean {
+    if (!this.cache.installed.includes(id)) return false;
+    const entry = this.entry(id);
+    return entry?.kind === 'connector' && entry.version !== version;
   }
 
   private async markInstalled(id: string): Promise<void> {
@@ -556,9 +478,56 @@ export class Market {
   }
 }
 
-/** A package kind with its article: "an app", "a plugin". */
-function article(kind: 'app' | 'plugin'): string {
-  return kind === 'app' ? 'an app' : 'a plugin';
+/** A package kind with its article: "an app", "a connector". */
+const ARTICLE: Record<ManifestKind, string> = {
+  app: 'an app',
+  headless: 'a headless app',
+  connector: 'a connector',
+};
+
+/** Refuses a listing built for another manifest major before anything is
+ *  downloaded. */
+function refuseApi(entry: MarketPackageEntry): void {
+  if (entry.api === MANIFEST_API) return;
+  throw new Error(
+    entry.api > MANIFEST_API
+      ? `api.mismatch: ${entry.name} needs a newer Hearthscale`
+      : `api.mismatch: ${entry.name} was built for an older Hearthscale`,
+  );
+}
+
+/** The manifest of an unpacked package, once it matches its listing: the
+ *  id, the version, the api, every file it names, the consent facts byte
+ *  for byte, and the kind. */
+async function checked(unpacked: string, entry: MarketPackageEntry): Promise<Manifest> {
+  const manifest = parseManifest(JSON.parse(await readFile(join(unpacked, 'app.json'), 'utf8')));
+  if (manifest.id !== entry.id) throw new Error(`market.mismatch: the package is not ${entry.id}`);
+  if (manifest.version !== entry.version) {
+    throw new Error(
+      `market.mismatch: the package is version ${manifest.version}, not the ${entry.version} the catalogue lists`,
+    );
+  }
+  if (manifest.api !== entry.api) {
+    throw new Error(`market.mismatch: the package is built for api ${manifest.api}`);
+  }
+  const files = await folderFiles(unpacked);
+  const problems = packageProblems(manifest, files);
+  if (problems.length > 0) {
+    throw new Error(`market.mismatch: the package is incomplete: ${problems.join('; ')}`);
+  }
+  const facts = await consentFacts(manifest, files);
+  if (facts.join('\n') !== entry.facts.join('\n')) {
+    throw new Error(
+      'market.mismatch: the package’s consent facts are not the ones the listing published',
+    );
+  }
+  const kind = manifestKind(manifest);
+  if (kind !== entry.kind) {
+    throw new Error(
+      `market.mismatch: the package is ${ARTICLE[kind]}, listed as ${ARTICLE[entry.kind]}`,
+    );
+  }
+  return manifest;
 }
 
 /** A full disk is one refusal, wherever the write was. */

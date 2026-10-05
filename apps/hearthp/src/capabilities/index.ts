@@ -251,7 +251,7 @@ export class Capabilities {
       });
     }
     for (const entry of this.options.listed()) {
-      if (entry.kind !== 'app' && entry.kind !== 'plugin') continue;
+      if (entry.kind === 'theme') continue;
       if (installed.has(entry.id)) continue;
       for (const tool of entry.capabilities?.tools ?? []) {
         out.push({

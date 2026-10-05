@@ -134,6 +134,13 @@
       "when": 1790784760268,
       "tag": "0018_performance_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1791206121472,
+      "tag": "0019_market_kinds",
+      "breakpoints": true
     }
   ]
 }
