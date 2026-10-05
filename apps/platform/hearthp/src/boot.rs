@@ -1,8 +1,9 @@
 //! The daemon's start sequence and its close. Start: the data root and its
 //! format, the lock, the local log, the keychain and the bootstrap token,
 //! the authority log, the grants and the levels, the session store and the
-//! assets, the app catalogue and the asks, the model registry, the
-//! listener, and last the discovery file. Close: the attachments end, the
+//! assets, the listener's port and the fence, the app catalogue and the
+//! asks, the model registry, the listener, the fence's probe, and last the
+//! discovery file. Close: the attachments end, the
 //! discovery file goes, everything is torn down in the reverse order of
 //! start, and the lock goes last; each step is logged and runs whatever the
 //! step before it did. A boot that fails tears down what already started.
@@ -20,16 +21,17 @@ use apps::catalogue::{Catalogue, CatalogueOptions};
 use authority::grants::GrantStore;
 use authority::levels::LevelStore;
 use authority::log::AuthorityLog;
-use authority::secrets::{check_keychain, platform_secrets};
+use authority::secrets::{check_keychain, platform_secrets, platform_service};
 use authority::tokens::Attachments;
 use axum::Router;
 use consent::asks::Asks;
 use contract::PLATFORM_API;
-use contract::app::{AgentDefinition, AppState, Enforcement};
+use contract::app::{AgentDefinition, AppState};
 use contract::authority::{AuthorityAct, DetachReason, TokenKind};
-use contract::events::{FenceTry, NodeTry, PlatformEvent, SandboxReport, SandboxTries};
+use contract::events::PlatformEvent;
 use contract::principal::PrincipalRef;
 use contract::surface::DiscoveryFile;
+use fence::{Fence, FenceOptions};
 use models::{AppCatalogue, Models, ModelsOptions};
 use ports::{Log, LogLevel};
 use store::assets::AssetStore;
@@ -88,6 +90,7 @@ struct Started {
     store: Option<Arc<SessionStore>>,
     assets: Option<Arc<AssetStore>>,
     eviction: Option<JoinHandle<()>>,
+    fence: Option<Arc<Fence>>,
     models: Option<Arc<Models>>,
     listener: Option<(watch::Sender<bool>, JoinHandle<()>)>,
 }
@@ -174,7 +177,7 @@ async fn boot(
 
     let deny_read = deny_read_roots(data_root);
     let grants = Arc::new(
-        GrantStore::load(&data_root.join("grants.json"), deny_read, data_root)
+        GrantStore::load(&data_root.join("grants.json"), deny_read.clone(), data_root)
             .map_err(BootError::Failed)?,
     );
     // Reading the levels at boot refuses a levels.json that does not parse.
@@ -204,6 +207,24 @@ async fn boot(
         }
     }));
 
+    // The fence's proxy and its probe refuse the daemon's own port, so the
+    // listener binds before them and serves once the routes are built.
+    let listener = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], port))).await?;
+    let port = listener.local_addr()?.port();
+    let fence = Arc::new(Fence::new(FenceOptions {
+        data_root: data_root.to_path_buf(),
+        app_data_dir: data_root.join("app-data"),
+        keychain_service: platform_service(data_root),
+        daemon_port: port,
+        host: vec![
+            std::env::current_exe()?.to_string_lossy().into_owned(),
+            "help".into(),
+        ],
+        deny_read,
+        log: log.clone(),
+    }));
+    started.fence = Some(fence.clone());
+
     let emit = events.clone();
     let workspace = data_root.join("workspace");
     let catalogue = Arc::new(Catalogue::new(CatalogueOptions {
@@ -215,7 +236,10 @@ async fn boot(
         authority: authority.clone(),
         grants: grants.clone(),
         emit: Box::new(move |event| emit.emit(event)),
-        enforces: Box::new(process_enforces),
+        enforces: {
+            let fence = fence.clone();
+            Box::new(move || fence.enforcement())
+        },
         on_enabled: Box::new(move |id| {
             fs::create_dir_all(workspace.join(id)).map_err(|e| e.to_string())
         }),
@@ -243,8 +267,6 @@ async fn boot(
         .merge(consent::routes(asks, log.clone()))
         .nest("/models", models::routes(models));
 
-    let listener = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], port))).await?;
-    let port = listener.local_addr()?.port();
     let (closing, closed) = watch::channel(false);
     let (shutdown, asked) = mpsc::channel(1);
     let platform = Arc::new(Platform {
@@ -256,8 +278,7 @@ async fn boot(
         grants,
         store,
         events,
-        sandbox: unfenced(),
-        environments: Vec::new(),
+        fence: fence.clone(),
         closing: closed.clone(),
         shutdown,
     });
@@ -270,6 +291,15 @@ async fn boot(
             .await;
     });
     started.listener = Some((closing, serving));
+    // The probe needs the listener, because a fenced run must fail to
+    // reach the daemon's port.
+    let report = fence.probe().await;
+    let level = if report.enforced {
+        LogLevel::Info
+    } else {
+        LogLevel::Warn
+    };
+    log.write("fence", level, &report.status);
 
     write_discovery(
         data_root,
@@ -286,32 +316,6 @@ async fn boot(
         &format!("listening on 127.0.0.1:{port} as {instance_id}"),
     );
     Ok((port, attachments, asked))
-}
-
-/// What the process environment enforces with no fence: an app that needs
-/// the network cannot run as its manifest needs.
-fn process_enforces() -> Enforcement {
-    Enforcement {
-        files: true,
-        network: false,
-        listen: false,
-        children: true,
-        reason: Some("no fence is enforced on this machine".into()),
-    }
-}
-
-/// The fence report of a daemon that runs no fence: no try ran, and
-/// nothing is enforced.
-fn unfenced() -> SandboxReport {
-    SandboxReport {
-        enforced: false,
-        status: "The fence has not been probed.".into(),
-        tries: SandboxTries {
-            keychain: FenceTry::Untested,
-            port: FenceTry::Untested,
-            node: NodeTry::Untested,
-        },
-    }
 }
 
 /// Logs how one step of a close ended.
@@ -339,6 +343,10 @@ async fn teardown(log: &LocalLog, started: Started) {
     if let Some(models) = started.models {
         models.close().await;
         logged(log, "the model registry", Ok(()));
+    }
+    if let Some(fence) = started.fence {
+        fence.close();
+        logged(log, "the fence", Ok(()));
     }
     if let Some(eviction) = started.eviction {
         eviction.abort();

@@ -30,7 +30,6 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use contract::events::{EnvironmentReport, SandboxReport};
 use contract::surface::ErrorCode;
 use ports::{Log, LogLevel};
 use serde_json::json;
@@ -50,10 +49,9 @@ pub struct Platform {
     pub grants: Arc<GrantStore>,
     pub store: Arc<SessionStore>,
     pub events: Arc<EventBus>,
-    /// What the fence proved at boot.
-    pub sandbox: SandboxReport,
-    /// Every environment kind this daemon runs, with what it enforces.
-    pub environments: Vec<EnvironmentReport>,
+    /// The fence: what its probe proved, and what the process
+    /// environment enforces through it.
+    pub fence: Arc<fence::Fence>,
     /// Set once the daemon closes: every open stream ends.
     pub closing: watch::Receiver<bool>,
     /// Asks the daemon to close, as `POST /shutdown` does.
