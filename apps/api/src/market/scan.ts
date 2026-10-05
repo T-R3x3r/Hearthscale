@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { builtinModules } from 'node:module';
+import { parse } from 'acorn';
 import { unzipSync } from 'fflate';
 import {
   archiveFilter,
@@ -381,136 +382,228 @@ function readTheme(f: Findings, json: string, tag: string): ThemeManifest | null
 /** Node's own modules, with and without the `node:` prefix. */
 const NODE_MODULES = new Set(builtinModules.flatMap((m) => [m, `node:${m}`]));
 
-/** Every module an ES module names: `import … from`, `export … from` and
- *  a bare `import '…'`, each with the index it stands at. */
-function esImports(code: string): { name: string; index: number }[] {
-  const imports =
-    /\b(?:import|export)\b[^'";]*?\bfrom\s*(['"])([^'"]+)\1|\bimport\s*(['"])([^'"]+)\3/g;
-  return [...code.matchAll(imports)].map((m) => ({ name: m[2] ?? m[4]!, index: m.index }));
+/** One node of an ESTree syntax tree, as acorn answers it. */
+interface Syntax {
+  type: string;
+  start: number;
+  [key: string]: unknown;
+}
+
+/** What one bundle's syntax holds, read with a parser, so that comments
+ *  and the text of strings never count: the modules it names in an
+ *  `import`, an `export … from` or a `require` of a literal, and its
+ *  dynamic code. */
+interface CodeFacts {
+  imports: { name: string; index: number; form: 'import' | 'require' }[];
+  dynamic: { what: string; index: number }[];
+}
+
+const isNode = (value: unknown): value is Syntax =>
+  typeof value === 'object' && value !== null && typeof (value as Syntax).type === 'string';
+
+const isName = (node: unknown, name: string) =>
+  isNode(node) && node.type === 'Identifier' && node.name === name;
+
+/** The text of a literal string, or null for any other node. */
+const literalText = (node: unknown) =>
+  isNode(node) && node.type === 'Literal' && typeof node.value === 'string' ? node.value : null;
+
+/** Whether a callee is `eval`, by its name or as a member of a global
+ *  object. */
+const callsEval = (callee: Syntax) =>
+  isName(callee, 'eval') ||
+  (callee.type === 'MemberExpression' &&
+    !callee.computed &&
+    isName(callee.property, 'eval') &&
+    ['globalThis', 'global', 'window', 'self'].some((name) => isName(callee.object, name)));
+
+/** The facts of one bundle, or null with an error where it does not parse
+ *  as a module or as a script. */
+function readCode(f: Findings, code: string, file: string): CodeFacts | null {
+  let program: Syntax;
+  try {
+    program = parse(code, { ecmaVersion: 'latest', sourceType: 'module' }) as unknown as Syntax;
+  } catch {
+    try {
+      program = parse(code, {
+        ecmaVersion: 'latest',
+        sourceType: 'script',
+        allowReturnOutsideFunction: true,
+      }) as unknown as Syntax;
+    } catch (e) {
+      f.error('code', `does not parse as JavaScript: ${(e as Error).message}`, file);
+      return null;
+    }
+  }
+  const facts: CodeFacts = { imports: [], dynamic: [] };
+  // A stack, not recursion: a long chain of operators nests deeper than
+  // the call stack goes.
+  const stack: unknown[] = [program];
+  while (stack.length > 0) {
+    const value = stack.pop();
+    if (Array.isArray(value)) {
+      for (const item of value) stack.push(item);
+      continue;
+    }
+    if (!isNode(value)) continue;
+    const node = value;
+    if (
+      node.type === 'ImportDeclaration' ||
+      node.type === 'ExportNamedDeclaration' ||
+      node.type === 'ExportAllDeclaration'
+    ) {
+      const name = literalText(node.source);
+      if (name !== null) facts.imports.push({ name, index: node.start, form: 'import' });
+    } else if (node.type === 'ImportExpression') {
+      facts.dynamic.push({ what: 'imports at run time', index: node.start });
+    } else if (node.type === 'CallExpression' || node.type === 'NewExpression') {
+      const callee = node.callee as Syntax;
+      const first = (node.arguments as unknown[])[0];
+      if (node.type === 'CallExpression' && isName(callee, 'require')) {
+        const name = literalText(first);
+        if (name === null) {
+          facts.dynamic.push({ what: 'requires a computed name', index: node.start });
+        } else {
+          facts.imports.push({ name, index: node.start, form: 'require' });
+          if (name === 'vm' || name === 'node:vm') {
+            facts.dynamic.push({ what: 'requires the vm module', index: node.start });
+          }
+        }
+      } else if (node.type === 'CallExpression' && callsEval(callee)) {
+        facts.dynamic.push({ what: 'calls eval', index: node.start });
+      } else if (isName(callee, 'Function')) {
+        facts.dynamic.push({ what: 'builds a function from a string', index: node.start });
+      }
+    }
+    for (const child of Object.values(node)) {
+      if (typeof child === 'object' && child !== null) stack.push(child);
+    }
+  }
+  facts.imports.sort((a, b) => a.index - b.index);
+  facts.dynamic.sort((a, b) => a.index - b.index);
+  return facts;
+}
+
+/** An error for each piece of dynamic code, which an app's backend and
+ *  page may not hold. */
+function refuseDynamic(f: Findings, code: string, file: string, facts: CodeFacts): void {
+  for (const { what, index } of facts.dynamic) {
+    f.error(
+      'code',
+      `${what}; code that runs is the code that was scanned`,
+      file,
+      lineAt(code, index),
+    );
+  }
 }
 
 /** What `backend.js` may require: the app SDK and Node's own modules. */
 function checkBackend(f: Findings, code: string, network: string[]): string[] {
   const file = 'backend.js';
-  let outside = 0;
-  for (const m of code.matchAll(/\brequire\(\s*(['"])([^'"]+)\1\s*\)/g)) {
-    const name = m[2]!;
-    if (name.startsWith('.') || name === '@hearthscale/app' || NODE_MODULES.has(name)) continue;
-    outside += 1;
-    f.error(
-      'imports',
-      `requires "${name}"; a backend may require @hearthscale/app and Node's own modules`,
-      file,
-      lineAt(code, m.index),
-    );
+  const facts = readCode(f, code, file);
+  if (facts) {
+    let outside = 0;
+    for (const { name, index, form } of facts.imports) {
+      if (name.startsWith('.') || name === '@hearthscale/app' || NODE_MODULES.has(name)) continue;
+      outside += 1;
+      f.error(
+        'imports',
+        `${form === 'require' ? 'requires' : 'imports'} "${name}"; a backend may require @hearthscale/app and Node's own modules`,
+        file,
+        lineAt(code, index),
+      );
+    }
+    if (outside === 0) f.pass('imports', 'backend.js requires only @hearthscale/app and Node');
+    refuseDynamic(f, code, file, facts);
   }
-  if (outside === 0) f.pass('imports', 'backend.js requires only @hearthscale/app and Node');
   return checkCodeAgainst(f, code, file, network);
 }
 
 /** What `ui.js` may import: nothing outside the archive. */
 function checkUi(f: Findings, code: string, network: string[]): string[] {
   const file = 'ui.js';
-  for (const { name, index } of esImports(code)) {
-    if (!name.startsWith('.') && !name.startsWith('/')) {
-      f.error(
-        'imports',
-        `imports "${name}"; a page bundles what it uses`,
-        file,
-        lineAt(code, index),
-      );
+  const facts = readCode(f, code, file);
+  if (facts) {
+    for (const { name, index } of facts.imports) {
+      if (!name.startsWith('.') && !name.startsWith('/')) {
+        f.error(
+          'imports',
+          `imports "${name}"; a page bundles what it uses`,
+          file,
+          lineAt(code, index),
+        );
+      }
     }
+    refuseDynamic(f, code, file, facts);
   }
   return checkCodeAgainst(f, code, file, network);
 }
 
 /** A view's entry: one module the platform runs in a sandboxed frame,
- *  which imports nothing but the MCP Apps SDK, reaches only the hosts
- *  `environment.network` declares, and never needs `'unsafe-eval'`. */
+ *  which imports nothing but the MCP Apps SDK and reaches only the hosts
+ *  `environment.network` declares. Its dynamic code passes: the view's
+ *  policy allows no `'unsafe-eval'` and loads scripts only from the
+ *  platform. */
 function checkView(f: Findings, code: string, file: string, network: string[]): string[] {
-  let outside = 0;
-  for (const { name, index } of esImports(code)) {
-    if (name === VIEW_SDK) continue;
-    outside += 1;
-    f.error(
-      'imports',
-      `imports "${name}"; a view is one module that bundles what it uses and imports only ${VIEW_SDK}`,
-      file,
-      lineAt(code, index),
-    );
-  }
-  if (outside === 0) f.pass('imports', `${file} imports only ${VIEW_SDK}`);
-  for (const m of code.matchAll(/'unsafe-eval'/g)) {
-    f.error(
-      'code',
-      "names 'unsafe-eval', which a view's policy never allows",
-      file,
-      lineAt(code, m.index),
-    );
+  const facts = readCode(f, code, file);
+  if (facts) {
+    let outside = 0;
+    for (const { name, index } of facts.imports) {
+      if (name === VIEW_SDK) continue;
+      outside += 1;
+      f.error(
+        'imports',
+        `imports "${name}"; a view is one module that bundles what it uses and imports only ${VIEW_SDK}`,
+        file,
+        lineAt(code, index),
+      );
+    }
+    if (outside === 0) f.pass('imports', `${file} imports only ${VIEW_SDK}`);
   }
   return checkCodeAgainst(f, code, file, network);
 }
 
 /** A bundled MCP server: one JavaScript file the platform runs on its own
  *  Node in the app's environment, which imports only the MCP SDK, zod and
- *  Node's own modules and starts no program. */
+ *  Node's own modules and starts no program. Its dynamic code passes: the
+ *  fence keeps it to its package, its data folder and the hosts the
+ *  manifest declares. */
 function checkMcpServer(f: Findings, code: string, file: string, network: string[]): string[] {
   const allowed = (name: string) =>
     name.startsWith('@modelcontextprotocol/sdk') ||
     name === 'zod' ||
     name.startsWith('zod/') ||
     NODE_MODULES.has(name);
-  const named = [
-    ...esImports(code),
-    ...[...code.matchAll(/\brequire\(\s*(['"])([^'"]+)\1\s*\)/g)].map((m) => ({
-      name: m[2]!,
-      index: m.index,
-    })),
-  ];
-  let outside = 0;
-  for (const { name, index } of named) {
-    if (allowed(name)) continue;
-    outside += 1;
-    f.error(
-      'imports',
-      `imports "${name}"; a bundled MCP server is one file, and may import @modelcontextprotocol/sdk, zod and Node's own modules`,
-      file,
-      lineAt(code, index),
-    );
-  }
-  if (outside === 0) f.pass('imports', `${file} imports only the MCP SDK, zod and Node`);
-  for (const m of code.matchAll(/\b(child_process|npx|uvx)\b/g)) {
-    f.error(
-      'code',
-      `names ${m[1]}; a bundled MCP server runs as the platform's own program and starts none`,
-      file,
-      lineAt(code, m.index),
-    );
+  const facts = readCode(f, code, file);
+  if (facts) {
+    let outside = 0;
+    for (const { name, index } of facts.imports) {
+      if (name === 'child_process' || name === 'node:child_process') {
+        f.error(
+          'code',
+          `imports ${name}; a bundled MCP server runs as the platform's own program and starts none`,
+          file,
+          lineAt(code, index),
+        );
+      } else if (!allowed(name)) {
+        outside += 1;
+        f.error(
+          'imports',
+          `imports "${name}"; a bundled MCP server is one file, and may import @modelcontextprotocol/sdk, zod and Node's own modules`,
+          file,
+          lineAt(code, index),
+        );
+      }
+    }
+    if (outside === 0) f.pass('imports', `${file} imports only the MCP SDK, zod and Node`);
   }
   return checkCodeAgainst(f, code, file, network);
 }
 
-/** Dynamic code, the network, and concealment, over one bundle: a host
- *  the bundle reaches must be one `environment.network` declares. Answers
- *  every host the bundle names, in code or in text. */
+/** Concealment and the network, over one bundle: a host the bundle
+ *  reaches must be one `environment.network` declares. Answers every host
+ *  the bundle names, in code or in text. */
 function checkCodeAgainst(f: Findings, code: string, file: string, network: string[]): string[] {
-  const dynamic: [RegExp, string][] = [
-    [/\beval\s*\(/g, 'calls eval'],
-    [/\bnew\s+Function\s*\(/g, 'builds a function from a string'],
-    [/\brequire\(\s*(['"])(?:node:)?vm\1\s*\)/g, 'requires the vm module'],
-    [/\brequire\(\s*[^'")\s]/g, 'requires a computed name'],
-    [/\bimport\(/g, 'imports at run time'],
-  ];
-  for (const [find, what] of dynamic) {
-    for (const m of code.matchAll(find)) {
-      f.error(
-        'code',
-        `${what}; code that runs is the code that was scanned`,
-        file,
-        lineAt(code, m.index),
-      );
-    }
-  }
   const concealed: [RegExp, string][] = [
     [/\bString\.fromCharCode\s*\((?:\s*\d+\s*,){20,}/g, 'assembles text from character codes'],
     [/(?:\\x[0-9a-f]{2}){24,}/gi, 'hides text behind hexadecimal escapes'],

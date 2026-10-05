@@ -16,6 +16,7 @@ import type {
   Direction,
   LayoutNode,
   PanelTab,
+  SplitNode,
   TabDrop,
   TileNode,
   ViewTarget,
@@ -426,6 +427,39 @@ export function resize(state: WorkspaceState, split: string, ratio: number): Wor
         ? { ...node, ratio }
         : { ...node, a: set(node.a), b: set(node.b) };
   return { ...state, tree: set(state.tree) };
+}
+
+/** The split that holds a tile as one of its two parts. */
+function splitOf(node: LayoutNode, tile: string): SplitNode | null {
+  if (node.kind === 'tile') return null;
+  if ([node.a, node.b].some((part) => part.kind === 'tile' && part.id === tile)) return node;
+  return splitOf(node.a, tile) ?? splitOf(node.b, tile);
+}
+
+/** A tile and the tile across `side` of it, as the split rules find that
+ *  one, change places with their tabs and the tab in front. The two parts
+ *  of one split take each other's share of it; two tiles of different
+ *  splits each take the size of the place it moves into, so no other tile
+ *  changes size. Nothing changes while a tile is maximized. */
+export function swap(
+  state: WorkspaceState,
+  rules: Rules,
+  tile: string,
+  side: Direction,
+): WorkspaceState {
+  const other = state.max ? null : rules.neighbour(tile, side);
+  const tiles = tilesOf(state.tree);
+  const here = tiles.find((t) => t.id === tile);
+  const there = tiles.find((t) => t.id === other);
+  if (!here || !there) return state;
+  const placed: WorkspaceState = {
+    ...state,
+    tree: mapTiles(state.tree, (t) => (t === here ? there : t === there ? here : t))!,
+  };
+  const split = splitOf(state.tree, tile);
+  return split && (split.a === there || split.b === there)
+    ? resize(placed, split.id, 1 - split.ratio)
+    : placed;
 }
 
 /** Fills the workspace with one tile: its own tabs, then the tabs of every

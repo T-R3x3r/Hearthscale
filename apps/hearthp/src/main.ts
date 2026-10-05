@@ -17,6 +17,7 @@
  *   hearthscale logs [app]                               follow the daemon's local log
  *   hearthscale pack [dir]                               the release zips, the tag and the consent facts
  *   hearthscale publish [dir]                            pack, tag, push and create the GitHub release
+ *   hearthscale import <dir>                             the app.json of an OpenAI plugin folder
  *   hearthscale sandbox status|setup                     the fence's probe; the one elevated step
  *   hearthscale fsck                                     check and repair a data root, alone
  */
@@ -31,6 +32,7 @@ import { connectorLogin } from './commands/connector.ts';
 import { withDaemon } from './commands/daemon.ts';
 import { dev } from './commands/dev.ts';
 import { doctor } from './commands/doctor.ts';
+import { importPlugin } from './commands/import.ts';
 import { level } from './commands/level.ts';
 import { logs } from './commands/logs.ts';
 import { modelRole } from './commands/model.ts';
@@ -40,7 +42,7 @@ import { sandbox } from './commands/sandbox.ts';
 import { fsck } from './commands/fsck.ts';
 
 const USAGE =
-  'usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | model role <kind> [card] | level [app] [level] [--confirm] | account [link|unlink|cancel] | connector login <id> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | sandbox status|setup | fsck>';
+  'usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | model role <kind> [card] | level [app] [level] [--confirm] | account [link|unlink|cancel] | connector login <id> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | import <dir> | sandbox status|setup | fsck>';
 
 /** The switches that take no value. */
 const SWITCHES = new Set(['dev', 'confirm']);
@@ -180,6 +182,10 @@ async function run(command: string, rest: string[]): Promise<void> {
       break;
     case 'publish':
       await publish(resolve(rest[0] ?? '.'));
+      break;
+    case 'import':
+      if (rest.length !== 1) throw new Error('usage: hearthscale import <dir>');
+      await importPlugin(resolve(rest[0]!));
       break;
     case 'sandbox':
       await sandbox(platformDataRoot(), rest[0]);

@@ -24,6 +24,7 @@ import {
   ShellConfirm,
   ShellTextSheet,
   SplitGlyph,
+  SwapGlyph,
   TrashGlyph,
   type Direction,
   type MenuAnchor,
@@ -342,8 +343,16 @@ const SPLITS: { direction: Direction; label: string }[] = [
   { direction: 'down', label: 'Split down' },
 ];
 
-/** The menu of a tile, from its lane: the four splits, Maximize or
- *  Restore, the in-place rename of the tab in front, and the tile's close. */
+const SWAPS: { direction: Direction; label: string }[] = [
+  { direction: 'left', label: 'Swap left' },
+  { direction: 'right', label: 'Swap right' },
+  { direction: 'up', label: 'Swap up' },
+  { direction: 'down', label: 'Swap down' },
+];
+
+/** The menu of a tile, from its lane: the four splits, a swap toward each
+ *  side where a tile lies, Maximize or Restore, the in-place rename of the
+ *  tab in front, and the tile's close. */
 export function TileMenu() {
   const shell = useShell();
   const { menu, menuTarget, closeMenus } = shell.menus;
@@ -371,6 +380,16 @@ export function TileMenu() {
           onClick={run(() => workspace.split(tile.id, direction))}
         />
       ))}
+      {SWAPS.filter(({ direction }) => workspace.neighbour(tile.id, direction)).map(
+        ({ direction, label }) => (
+          <MItem
+            key={direction}
+            icon={<SwapGlyph size={14} />}
+            label={label}
+            onClick={run(() => workspace.swap(tile.id, direction))}
+          />
+        ),
+      )}
       {workspace.maximized ? (
         <MItem
           icon={<RestoreGlyph size={14} />}
