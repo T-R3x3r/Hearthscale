@@ -261,6 +261,14 @@ export type ResourceWrite = { uri: string; ifMatch?: string } & (
   | { blob: string }
 );
 
+/** What a view's `resources/read` answers: each content of the resource,
+ *  as text or as base64. */
+export type ViewResourceRead = {
+  contents: ({ uri: string; mimeType?: string; _meta?: Record<string, unknown> } & (
+    { text: string } | { blob: string }
+  ))[];
+};
+
 export type ResourceWriteResult =
   | { outcome: 'saved'; etag: string }
   /** Nothing was written; `etag` is the version on disk. */

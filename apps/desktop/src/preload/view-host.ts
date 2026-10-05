@@ -3,15 +3,16 @@
  * page in a `<webview>` guest over a realm, under the Chromium sandbox:
  * the view it was bound to, the platform's view routes on the window's
  * attachment through the main process, and the shell that draws the
- * guest, which sends the appearance, what the view's chips hold and its
- * app's settings, and hears the height the view takes and the text it
- * drafts.
+ * guest, which sends the appearance, what the view's chips hold, its
+ * app's settings and the changes of the files it watches, and hears the
+ * height the view takes and the text it drafts.
  */
 import { contextBridge, ipcRenderer } from 'electron';
 import type {
   Content,
   ModelContextState,
   RealmAppearance,
+  ResourceWrite,
   SettingValues,
 } from '@hearthscale/contract';
 import type { ViewDownload, ViewInstance, ViewMessage, ViewTarget } from '@hearthscale/ui';
@@ -52,8 +53,23 @@ contextBridge.exposeInMainWorld('hearthscale', {
     activation: { label?: string } | null,
   ): Promise<{ content: Content[]; isError: boolean }> =>
     ipcRenderer.invoke('hs:view:call', instance, name, input, activation),
-  read: (instance: string, uri: string): Promise<unknown> =>
-    ipcRenderer.invoke('hs:view:read', instance, uri),
+  read: (instance: string, uri: string, meta?: Record<string, unknown>): Promise<unknown> =>
+    ipcRenderer.invoke('hs:view:read', instance, uri, meta),
+  write: (instance: string, write: ResourceWrite): Promise<unknown> =>
+    ipcRenderer.invoke('hs:view:write', instance, write),
+  subscribe: (instance: string, uri: string): Promise<void> =>
+    ipcRenderer.invoke('hs:view:subscribe', instance, uri),
+  unsubscribe: (instance: string, uri: string): Promise<void> =>
+    ipcRenderer.invoke('hs:view:unsubscribe', instance, uri),
+  onResourceUpdated: (instance: string, fn: (uri: string) => void): (() => void) => {
+    const listener = (_event: unknown, from: unknown, uri: string) => {
+      if (from === instance) fn(uri);
+    };
+    ipcRenderer.on('hs:view:resource-updated', listener);
+    return () => {
+      ipcRenderer.off('hs:view:resource-updated', listener);
+    };
+  },
   context: (instance: string, update: unknown): Promise<unknown> =>
     ipcRenderer.invoke('hs:view:context', instance, update),
   onContext: (instance: string, fn: (state: ModelContextState) => void): (() => void) => {

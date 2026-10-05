@@ -4147,6 +4147,15 @@ span.hs-chip[data-tone]:hover {
   pointer-events: none;
 }
 
+/* A view whose server draws its own edge: no plate and no border. */
+.hs-view-frame[data-border='false'] {
+  background: transparent;
+}
+
+.hs-view-frame[data-border='false']::after {
+  content: none;
+}
+
 .hs-view-iframe {
   display: block;
   flex: 1;

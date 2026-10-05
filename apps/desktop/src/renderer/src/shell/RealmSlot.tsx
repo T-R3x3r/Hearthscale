@@ -385,8 +385,9 @@ function ViewGuest({
     if (hello.current) void ref.current?.send('hs:view:appearance', appearance);
   }, [appearance]);
 
-  // What the chips of the window's views hold, and the settings of every
-  // app; the guest keeps the changes of the view it frames.
+  // What the chips of the window's views hold, the settings of every app,
+  // and the changes of watched files; the guest keeps the changes of the
+  // view it frames.
   useEffect(
     () =>
       subscribe((event) => {
@@ -395,6 +396,8 @@ function ViewGuest({
           void ref.current?.send('hs:view:context', event.instance, event.state);
         } else if (event.type === 'settings.changed') {
           void ref.current?.send('hs:view:settings', event.app, event.values);
+        } else if (event.type === 'view.resource.updated') {
+          void ref.current?.send('hs:view:resource-updated', event.instance, event.uri);
         }
       }),
     [subscribe],

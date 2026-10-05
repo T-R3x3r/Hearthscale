@@ -360,7 +360,14 @@ export function usePanels({
         }),
       call: (instance, name, input, activation) =>
         client.views.call(instance, name, input, activation),
-      read: (instance, uri) => client.views.read(instance, uri),
+      read: (instance, uri, meta) => client.views.read(instance, uri, meta),
+      write: (instance, write) => client.views.write(instance, write),
+      subscribe: (instance, uri) => client.views.subscribe(instance, uri),
+      unsubscribe: (instance, uri) => client.views.unsubscribe(instance, uri),
+      onResourceUpdated: (instance, fn) =>
+        subscribeTurn((event) => {
+          if (event.type === 'view.resource.updated' && event.instance === instance) fn(event.uri);
+        }),
       context: (instance, update) => client.views.context(instance, update),
       onContext: (instance, fn) =>
         subscribeTurn((event) => {

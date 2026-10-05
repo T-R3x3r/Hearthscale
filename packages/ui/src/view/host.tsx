@@ -5,7 +5,8 @@
  * does. Its bridge, served by the shell's preload, names the view it was
  * bound to, reaches the platform on the window's behalf, tells the shell
  * the height the view takes and the text it drafts, and hears what the
- * view's chips hold and its app's settings.
+ * view's chips hold, its app's settings and the changes of the files it
+ * watches.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -22,6 +23,10 @@ interface ViewHostBridge {
   instance: ViewSource['instance'];
   call: ViewSource['call'];
   read: ViewSource['read'];
+  write: ViewSource['write'];
+  subscribe: ViewSource['subscribe'];
+  unsubscribe: ViewSource['unsubscribe'];
+  onResourceUpdated(instance: string, fn: (uri: string) => void): () => void;
   context: ViewSource['context'];
   onContext(instance: string, fn: (state: ModelContextState) => void): () => void;
   onSettings(app: string, fn: (values: SettingValues) => void): () => void;
@@ -64,6 +69,10 @@ function HostPage() {
         instance: bridge.instance,
         call: bridge.call,
         read: bridge.read,
+        write: bridge.write,
+        subscribe: bridge.subscribe,
+        unsubscribe: bridge.unsubscribe,
+        onResourceUpdated: bridge.onResourceUpdated,
         context: bridge.context,
         onContext: bridge.onContext,
         onSettings: bridge.onSettings,

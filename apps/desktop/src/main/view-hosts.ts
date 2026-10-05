@@ -171,10 +171,44 @@ export class ViewHosts {
         );
       },
     );
-    ipcMain.handle('hs:view:read', (event, instance: unknown, uri: unknown) => {
+    ipcMain.handle('hs:view:read', (event, instance: unknown, uri: unknown, meta: unknown) => {
       if (typeof uri !== 'string') throw new Error('a read names a resource');
-      return this.client().views.read(this.instanceOf(event.sender, instance), uri);
+      return this.client().views.read(
+        this.instanceOf(event.sender, instance),
+        uri,
+        typeof meta === 'object' && meta !== null && !Array.isArray(meta)
+          ? (meta as Record<string, unknown>)
+          : undefined,
+      );
     });
+    ipcMain.handle('hs:view:write', (event, instance: unknown, write: unknown) => {
+      const raw = (write ?? {}) as Partial<{
+        uri: unknown;
+        ifMatch: unknown;
+        text: unknown;
+        blob: unknown;
+      }>;
+      if (typeof raw.uri !== 'string') throw new Error('a write names a file');
+      const version = typeof raw.ifMatch === 'string' ? { ifMatch: raw.ifMatch } : {};
+      const bytes =
+        typeof raw.text === 'string'
+          ? { text: raw.text }
+          : typeof raw.blob === 'string'
+            ? { blob: raw.blob }
+            : null;
+      if (!bytes) throw new Error('a write holds its text or its blob');
+      return this.client().views.write(this.instanceOf(event.sender, instance), {
+        uri: raw.uri,
+        ...version,
+        ...bytes,
+      });
+    });
+    for (const verb of ['subscribe', 'unsubscribe'] as const) {
+      ipcMain.handle(`hs:view:${verb}`, (event, instance: unknown, uri: unknown) => {
+        if (typeof uri !== 'string') throw new Error('a watch names a file');
+        return this.client().views[verb](this.instanceOf(event.sender, instance), uri);
+      });
+    }
     ipcMain.handle('hs:view:context', (event, instance: unknown, update: unknown) => {
       const raw = (update ?? {}) as { content?: unknown; structuredContent?: unknown };
       if (!Array.isArray(raw.content)) throw new Error('an update holds its content blocks');

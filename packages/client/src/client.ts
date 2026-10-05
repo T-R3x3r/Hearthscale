@@ -53,6 +53,8 @@ import type {
   ProjectRecord,
   MemoryState,
   ModelContextState,
+  ResourceWrite,
+  ResourceWriteResult,
   ReaderClaim,
   SkillDetail,
   SkillIndex,
@@ -69,6 +71,7 @@ import type {
   TerminalSnapshot,
   UserPart,
   ViewPolicy,
+  ViewResourceRead,
   ViewSize,
   VcsDiff,
   VcsDiffQuery,
@@ -382,14 +385,16 @@ export interface Client {
     resource(app: string, view: string): Promise<string>;
     /** Registers a view this window hosts for one tool result of one
      *  session; the answer is the instance the window names it by, the
-     *  placements the view declares, its title, what it may reach, and
-     *  its app's settings when the app declares any. */
+     *  placements the view declares, its title, what it may reach, its
+     *  app's settings when the app declares any, and whether a `ui://`
+     *  view's server asks for the host's border. */
     instance(body: { app: string; view: string; session: string; call: string }): Promise<{
       instance: string;
       sizes: ViewSize[];
       title: string;
       policy: ViewPolicy;
       settings?: SettingValues;
+      prefersBorder?: boolean;
     }>;
     /** What a view may reach, for the host that frames it. */
     policy(app: string, view: string): Promise<ViewPolicy>;
@@ -403,11 +408,16 @@ export interface Client {
       activation: { label?: string } | null,
     ): Promise<{ content: Content[]; structured?: Structured; isError: boolean }>;
     /** A resource a hosted view reads: an asset the owning session
-     *  references, by `VIEW_ASSET_SCHEME`. */
-    read(
-      instance: string,
-      uri: string,
-    ): Promise<{ contents: { uri: string; mimeType: string; blob: string }[] }>;
+     *  references, by `VIEW_ASSET_SCHEME`, or an address its source
+     *  serves, with the request's `_meta`. */
+    read(instance: string, uri: string, meta?: Record<string, unknown>): Promise<ViewResourceRead>;
+    /** A hosted view's `openai/resources/write` of a file opened in its
+     *  app. */
+    write(instance: string, write: ResourceWrite): Promise<ResourceWriteResult>;
+    /** A hosted view watches a file opened in its app, or stops; each
+     *  change is `view.resource.updated`. */
+    subscribe(instance: string, uri: string): Promise<void>;
+    unsubscribe(instance: string, uri: string): Promise<void>;
     /** A hosted view's `ui/update-model-context`: its blocks become chips
      *  of this window, in place of the ones it pushed before. */
     context(
@@ -787,7 +797,15 @@ export function connect(
         call('GET', `/views/policy/${encodeURIComponent(app)}/${encodeURIComponent(view)}`),
       call: (instance, name, input, activation) =>
         call('POST', '/views/calls', { instance, name, input, activation }),
-      read: (instance, uri) => call('POST', '/views/resources/read', { instance, uri }),
+      read: (instance, uri, meta) =>
+        call('POST', '/views/resources/read', { instance, uri, ...(meta && { meta }) }),
+      write: (instance, write) => call('POST', '/views/resources/write', { instance, ...write }),
+      subscribe: async (instance, uri) => {
+        await call('POST', '/views/resources/subscribe', { instance, uri });
+      },
+      unsubscribe: async (instance, uri) => {
+        await call('POST', '/views/resources/unsubscribe', { instance, uri });
+      },
       context: (instance, update) => call('POST', '/views/context', { instance, ...update }),
       message: (instance, message) => call('POST', '/views/messages', { instance, ...message }),
     },

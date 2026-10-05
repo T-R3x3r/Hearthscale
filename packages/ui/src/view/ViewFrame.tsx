@@ -1,15 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppBridge } from '@modelcontextprotocol/ext-apps/app-bridge';
 import { PostMessageTransport } from '@modelcontextprotocol/ext-apps';
+import type { Protocol } from '@modelcontextprotocol/sdk/shared/protocol.js';
+import type { Notification, Request, Result } from '@modelcontextprotocol/sdk/types.js';
 import {
   VIEW_ASSET_SCHEME,
   type Content,
   type ModelContextState,
   type RealmAppearance,
+  type ResourceWrite,
+  type ResourceWriteResult,
   type SettingValues,
   type Structured,
   type ViewPermission,
   type ViewPolicy,
+  type ViewResourceRead,
   type ViewSize,
 } from '@hearthscale/contract';
 import { IconButton } from '../Button.js';
@@ -34,13 +39,15 @@ interface ViewResult {
 
 /** A hosted view as the platform registered it: the instance the host
  *  names it by, the placements its app declares for it, its title, what
- *  it may reach, and its app's settings when the app declares any. */
+ *  it may reach, its app's settings when the app declares any, and
+ *  whether a `ui://` view's server asks for the host's border. */
 export interface ViewInstance {
   instance: string;
   sizes: ViewSize[];
   title: string;
   policy: ViewPolicy;
   settings?: SettingValues;
+  prefersBorder?: boolean;
 }
 
 /** A message a view asks the host to send: its content blocks, the
@@ -73,11 +80,16 @@ export interface ViewSource {
     input: Record<string, unknown>,
     activation: { label?: string } | null,
   ): Promise<ViewResult>;
-  /** A resource the view reads, through the platform. */
-  read(
-    instance: string,
-    uri: string,
-  ): Promise<{ contents: { uri: string; mimeType: string; blob: string }[] }>;
+  /** A resource the view reads, through the platform, with the
+   *  request's `_meta`. */
+  read(instance: string, uri: string, meta?: Record<string, unknown>): Promise<ViewResourceRead>;
+  /** Writes a file opened in the view's app. */
+  write(instance: string, write: ResourceWrite): Promise<ResourceWriteResult>;
+  /** Watches a file opened in the view's app, or stops. */
+  subscribe(instance: string, uri: string): Promise<void>;
+  unsubscribe(instance: string, uri: string): Promise<void>;
+  /** Hears each change of a file the view watches. */
+  onResourceUpdated(instance: string, fn: (uri: string) => void): () => void;
   /** The view's context: its blocks become chips of the window. */
   context(
     instance: string,
@@ -124,6 +136,12 @@ const APPEARANCE_MARKER = '<!--hearthscale:appearance-->';
  *  surface of the tab whose transcript shows it, which lies over its
  *  tile's panel. */
 const STAGE = '.hs-surface';
+
+/** The bridge as the SDK's `Protocol` it extends: the bridge's
+ *  declaration names that base by a path a `NodeNext` build cannot
+ *  resolve, so its own type lacks the base's members. */
+const protocolOf = (bridge: AppBridge) =>
+  bridge as unknown as Protocol<Request, Notification, Result>;
 
 /** What the SDK carries to a view as its host context. */
 type HostContext = Parameters<AppBridge['setHostContext']>[0];
@@ -450,7 +468,30 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
       );
       return mcpResult(answer);
     };
-    bridge.onreadresource = (params) => latest.current.source.read(instance, params.uri);
+    bridge.onreadresource = (params, extra) =>
+      latest.current.source.read(
+        instance,
+        params.uri,
+        extra._meta as Record<string, unknown> | undefined,
+      );
+    // The file resources of a view's app: a watch, its end, and a write.
+    protocolOf(bridge).fallbackRequestHandler = async (request) => {
+      const params = (request.params ?? {}) as Record<string, unknown>;
+      const { source: live } = latest.current;
+      switch (request.method) {
+        case 'resources/subscribe':
+        case 'resources/unsubscribe':
+          if (typeof params.uri !== 'string') throw new Error('a watch names a resource');
+          await (request.method === 'resources/subscribe' ? live.subscribe : live.unsubscribe)(
+            instance,
+            params.uri,
+          );
+          return {};
+        case 'openai/resources/write':
+          return live.write(instance, params as unknown as ResourceWrite);
+      }
+      throw new Error(`the host answers no ${request.method}`);
+    };
     bridge.onupdatemodelcontext = async (params) => {
       const answer = await latest.current.source.context(instance, {
         content: (params.content ?? []) as object[],
@@ -502,6 +543,13 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
     const unhearContext = latest.current.source.onContext(instance, (state) => {
       if (!disposed) setModelContext(state);
     });
+    const unhearResources = latest.current.source.onResourceUpdated(instance, (uri) => {
+      if (!disposed) {
+        void protocolOf(bridge)
+          .notification({ method: 'notifications/resources/updated', params: { uri } })
+          .catch(() => undefined);
+      }
+    });
     const unhearSettings = minted.settings
       ? latest.current.source.onSettings(target.app, (values) => {
           if (!disposed) setSettings(values);
@@ -512,6 +560,7 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
     return () => {
       disposed = true;
       unhearContext();
+      unhearResources();
       unhearSettings();
       bridgeRef.current = null;
       const done = bridge.teardownResource({}).catch(() => undefined);
@@ -566,6 +615,7 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
       ref={rootRef}
       className="hs-view-frame"
       data-mode={covering ? 'fullscreen' : 'inline'}
+      data-border={minted?.prefersBorder === false ? 'false' : undefined}
       style={{ height }}
     >
       {failure ? (
