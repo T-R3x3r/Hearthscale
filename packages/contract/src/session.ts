@@ -625,9 +625,10 @@ export interface CapabilityEntry {
   /** Whether the calling app may call it: always for an app's tool, the
    *  person's attachment for a connector's. */
   attached: boolean;
-  /** Who may call an MCP tool, as its server's `_meta.ui.visibility`
-   *  names them: `model`, an agent; `app`, the source's own screens. Absent,
-   *  both. The catalogue an agent reads holds only tools with `model`. */
+  /** Who may call the tool, as its server's `_meta.ui.visibility` or its
+   *  manifest's `visibility` names them: `model`, an agent; `app`, the
+   *  source's own screens. Absent, both. The catalogue an agent reads
+   *  holds only tools with `model`. */
   visibility?: ('model' | 'app')[];
 }
 

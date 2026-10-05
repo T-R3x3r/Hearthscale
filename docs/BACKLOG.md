@@ -62,9 +62,8 @@ there is one, comes before the rest.
   a `web` surface for the sites an app declares. Realm pages,
   `RealmClient`, `RealmSlot` and the panel guests then go.
 - **Apps that ship their own UI.** Ash's sessions and projects sidebar and
-  its toggle as a view in the Ash repository, and Browser, Files, Diff,
-  Terminal and Schedules as apps whose views live in their own
-  repositories. The client's session sidebar, `Panel`, `CORE_PANELS` and
+  its toggle as a view in the Ash repository, and Browser, Files, Diff
+  and Terminal as apps whose views live in their own repositories. The client's session sidebar, `Panel`, `CORE_PANELS` and
   the `corePanels` wiring then go.
 - **One package type, in the client.** `app.json` at `api` 6 without
   `contributes`; `isPlugin` and the "Plugins" settings group then go, and
