@@ -1,9 +1,16 @@
-//! Consent: the cards that ask the person, and their answers.
+//! Consent: the ladder every call of a turn climbs, the cards that ask the
+//! person and their answers, the lasting grants a yes mints, the levels,
+//! and the Auto review's judge and reviewer.
 
 pub mod asks;
+pub mod judge;
+pub mod ladder;
+pub mod levels;
+pub mod reviewer;
 
 use std::sync::Arc;
 
+use authority::grants::GrantStore;
 use authority::principals::{Caller, Refusal};
 use axum::body::Bytes;
 use axum::extract::{Path, State};
@@ -11,24 +18,41 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
+use chrono::{SecondsFormat, Utc};
+use contract::authority::{Grant, PermissionLevel, Right};
+use contract::principal::PrincipalRef;
 use contract::surface::ErrorCode;
 use ports::{Log, LogLevel};
 use serde_json::{Value, json};
+use toolkit::js;
 
 use crate::asks::{Answer, AnswerError, Asks};
+use crate::levels::Levels;
 
-struct Consent {
-    asks: Arc<Asks>,
-    log: Arc<dyn Log>,
+/// What the consent routes reach.
+pub struct Consent {
+    pub asks: Arc<Asks>,
+    pub levels: Arc<Levels>,
+    pub grants: Arc<GrantStore>,
+    pub log: Arc<dyn Log>,
 }
 
-/// The routes of the open asks and their answers, for a surface.
-pub fn routes(asks: Arc<Asks>, log: Arc<dyn Log>) -> Router {
+/// The words of the rights a grant may hold.
+const RIGHTS: &str =
+    "fs.read, fs.write, net.host, connector, capability, sessions.create, terminal, reader";
+
+/// The routes of the open asks and their answers, the grants a surface
+/// adds, and the levels, for a surface.
+pub fn routes(consent: Consent) -> Router {
     Router::new()
         .route("/asks", get(list))
         .route("/asks/{id}", post(answer))
-        .with_state(Arc::new(Consent { asks, log }))
+        .route("/grants", post(add_grant))
+        .route("/levels", get(levels).put(set_level))
+        .with_state(Arc::new(consent))
 }
+
+type Shared = Arc<Consent>;
 
 fn refused(refusal: Refusal) -> Response {
     let status =
@@ -36,64 +60,175 @@ fn refused(refusal: Refusal) -> Response {
     (status, Json(refusal.body())).into_response()
 }
 
-async fn list(State(consent): State<Arc<Consent>>) -> Response {
+fn invalid(message: impl Into<String>) -> Response {
+    refused(Refusal::new(ErrorCode::Invalid, message))
+}
+
+/// A fault no refusal foresaw: logged with the route, answered 500.
+fn failed(consent: &Consent, route: &str, message: String) -> Response {
+    consent
+        .log
+        .write("http", LogLevel::Error, &format!("{route}: {message}"));
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        Json(json!({ "error": "refused", "message": message })),
+    )
+        .into_response()
+}
+
+fn authority_failure(consent: &Consent, route: &str, e: authority::Error) -> Response {
+    match e {
+        authority::Error::Refused(refusal) => refused(refusal),
+        authority::Error::Failed(message) => failed(consent, route, message),
+    }
+}
+
+/// A request's JSON body; one that does not parse reads as `{}`.
+fn body_of(body: &Bytes) -> Value {
+    serde_json::from_slice(body).unwrap_or_else(|_| json!({}))
+}
+
+async fn list(State(consent): State<Shared>) -> Response {
     Json(consent.asks.list()).into_response()
 }
 
-/// The text field `name` of a body: absent, or a string.
-fn text_field(body: &Value, name: &str) -> Result<Option<String>, Refusal> {
+/// The text field `name` of a body: absent, or a string; else the
+/// refusal's words.
+fn text_field(body: &Value, name: &str) -> Result<Option<String>, String> {
     match body.get(name) {
         None => Ok(None),
         Some(Value::String(text)) => Ok(Some(text.clone())),
-        Some(_) => Err(Refusal::new(
-            ErrorCode::Invalid,
-            format!("{name} is a string"),
-        )),
+        Some(_) => Err(format!("{name} is a string")),
     }
 }
 
 async fn answer(
-    State(consent): State<Arc<Consent>>,
+    State(consent): State<Shared>,
     Extension(caller): Extension<Caller>,
     Path(id): Path<String>,
     body: Bytes,
 ) -> Response {
-    let body: Value = serde_json::from_slice(&body).unwrap_or_else(|_| json!({}));
+    let body = body_of(&body);
     let Some(allow) = body.get("allow").and_then(Value::as_bool) else {
-        return refused(Refusal::new(ErrorCode::Invalid, "allow is a boolean"));
+        return invalid("allow is a boolean");
     };
-    let fields = (
-        text_field(&body, "option"),
-        text_field(&body, "path"),
-        text_field(&body, "text"),
-    );
-    let (option, path) = match fields {
-        (Ok(option), Ok(path), Ok(_)) => (option, path),
-        (Err(r), _, _) | (_, Err(r), _) | (_, _, Err(r)) => return refused(r),
+    let read = || -> Result<Answer, String> {
+        let option = text_field(&body, "option")?;
+        let path = text_field(&body, "path")?;
+        let text = text_field(&body, "text")?;
+        let content = match body.get("content") {
+            None => None,
+            Some(Value::Object(content)) => Some(content.clone()),
+            Some(_) => return Err("content is an object".into()),
+        };
+        Ok(Answer {
+            allow,
+            option,
+            path,
+            text,
+            content,
+        })
     };
-    let answer = Answer {
-        allow,
-        option,
-        path,
+    let answer = match read() {
+        Ok(answer) => answer,
+        Err(words) => return invalid(words),
     };
-    match consent.asks.answer(&id, &answer, caller.principal) {
+    match consent.asks.answer(&id, answer, caller.principal) {
         Ok(true) => Json(json!({ "answered": true })).into_response(),
         Ok(false) => refused(Refusal::new(
             ErrorCode::NotFound,
             "no open ask with this id and option",
         )),
         Err(AnswerError::Refused(refusal)) => refused(refusal),
-        Err(AnswerError::Failed(message)) => {
-            consent.log.write(
-                "http",
-                LogLevel::Error,
-                &format!("POST /asks/{id}: {message}"),
-            );
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(json!({ "error": "refused", "message": message })),
-            )
-                .into_response()
-        }
+        Err(AnswerError::Failed(message)) => failed(&consent, &format!("POST /asks/{id}"), message),
+    }
+}
+
+/// A grant a surface adds by hand.
+async fn add_grant(
+    State(consent): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    body: Bytes,
+) -> Response {
+    let body = body_of(&body);
+    let app = body
+        .get("principal")
+        .filter(|p| p.get("kind").and_then(Value::as_str) == Some("app"))
+        .and_then(|p| p.get("id"))
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty());
+    let Some(app) = app else {
+        return invalid("principal is { kind: \"app\", id }");
+    };
+    let principal = PrincipalRef::App { id: app.into() };
+    let right = body
+        .get("right")
+        .filter(|r| r.is_string())
+        .and_then(|r| serde_json::from_value::<Right>(r.clone()).ok());
+    let Some(right) = right else {
+        return invalid(format!("right is one of {RIGHTS}"));
+    };
+    let subject = match body.get("subject") {
+        Some(Value::String(subject)) if !js::trim(subject).is_empty() => subject.clone(),
+        _ => return invalid("subject is required"),
+    };
+    if matches!(right, Right::FsRead | Right::FsWrite)
+        && let Some(refusal) = consent.grants.file_refusal(&subject)
+    {
+        return refused(Refusal::new(ErrorCode::Refused, refusal));
+    }
+    let named = body
+        .get("label")
+        .and_then(Value::as_str)
+        .map(js::trim)
+        .filter(|label| !label.is_empty());
+    let right_words = serde_json::to_value(right)
+        .ok()
+        .and_then(|r| r.as_str().map(String::from))
+        .unwrap_or_default();
+    let grant = Grant {
+        label: named.map_or_else(
+            || format!("{} {right_words} {subject}", principal.words()),
+            String::from,
+        ),
+        principal,
+        right,
+        subject,
+        created_at: Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
+        pin: None,
+        session: None,
+    };
+    match consent.asks.mint(grant.clone(), caller.principal) {
+        Ok(_) => (StatusCode::CREATED, Json(grant)).into_response(),
+        Err(e) => authority_failure(&consent, "POST /grants", e),
+    }
+}
+
+async fn levels(State(consent): State<Shared>) -> Response {
+    Json(consent.levels.state()).into_response()
+}
+
+async fn set_level(
+    State(consent): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    body: Bytes,
+) -> Response {
+    let body = body_of(&body);
+    let app = match body.get("app") {
+        None => None,
+        Some(Value::String(app)) if !app.is_empty() => Some(app.clone()),
+        Some(_) => return invalid("app is a string"),
+    };
+    let level = match body.get("level") {
+        Some(Value::Null) => None,
+        Some(level) => match serde_json::from_value::<PermissionLevel>(level.clone()) {
+            Ok(level) => Some(level),
+            Err(_) => return invalid("level is manual, auto, skip, bypass, or null for an app"),
+        },
+        None => return invalid("level is manual, auto, skip, bypass, or null for an app"),
+    };
+    match consent.levels.set(app.as_deref(), level, caller.principal) {
+        Ok(state) => Json(state).into_response(),
+        Err(e) => authority_failure(&consent, "PUT /levels", e),
     }
 }

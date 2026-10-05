@@ -16,6 +16,7 @@ use std::sync::Arc;
 
 use authority::secrets::KeychainStore;
 use contract::app::AgentDefinition;
+use contract::models::ModelCard;
 use ports::Log;
 use store::assets::AssetStore;
 use store::sessions::SessionStore;
@@ -110,5 +111,11 @@ impl Models {
     /// Whether the catalogue lists a card, in any state.
     pub fn lists(&self, id: &str) -> bool {
         self.registry.lists(id)
+    }
+
+    /// The card the utility role runs on for no app at all, or the reason
+    /// in words there is none.
+    pub fn utility_card(&self) -> Result<ModelCard, String> {
+        self.registry.utility_card()
     }
 }

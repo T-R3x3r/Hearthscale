@@ -40,7 +40,7 @@ impl ports::models::Models for Models {
     }
 
     fn utility(&self, chat: Result<Card, String>) -> Result<Card, NoCard> {
-        match self.registry.utility_card() {
+        match self.registry.utility_role() {
             None => chat.map_err(|reason| NoCard { card: None, reason }),
             Some(Ok(card)) => card_of(card).map_err(|reason| NoCard { card: None, reason }),
             Some(Err((card, reason))) => Err(NoCard {

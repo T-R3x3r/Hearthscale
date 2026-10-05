@@ -34,6 +34,7 @@ import type * as GCO from '../target/contract/compact-result.ts';
 import type * as GSI from '../target/contract/skill-index.ts';
 import type * as GSD from '../target/contract/skill-detail.ts';
 import type * as GMS from '../target/contract/memory-state.ts';
+import type * as GLS from '../target/contract/level-state.ts';
 
 type Eq<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 type Keys<A, B> = keyof A | keyof B;
@@ -98,6 +99,7 @@ export type D_AuthorityEntry_types = Eq<H.AuthorityEntry['type'], GA.AuthorityEn
 export type D_AuthorityEntry_variants = VariantDiff<H.AuthorityEntry, GA.AuthorityEntry>;
 export type A_AuthorityEntry = Both<H.AuthorityEntry, GA.AuthorityEntry>;
 export type D_PermissionLevel = Eq<H.PermissionLevel, GA.PermissionLevel>;
+export type D_LevelState = DiffKeys<H.LevelState, GLS.LevelState>;
 
 export type D_Hello = DiffKeys<H.Hello, GH.Hello>;
 export type D_AttachedHello = DiffKeys<H.AttachedHello, GAH.AttachedHello>;

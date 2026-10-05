@@ -1080,6 +1080,13 @@ impl Registry {
         self.lock().card(id).is_some()
     }
 
+    /// The card the utility role runs on for no app at all.
+    pub fn utility_card(&self) -> Result<ModelCard, String> {
+        self.lock()
+            .choose(None, Context::default())
+            .map(|(card, _)| card)
+    }
+
     /// The chat card a session's turn runs on: the session's own model, the
     /// app's card, the role, then what the agent needs.
     pub fn resolve(
@@ -1471,7 +1478,7 @@ impl Registry {
 
     /// The card the utility role names, when the person set one: usable,
     /// or the role's card and the reason in words it is not.
-    pub fn utility_card(&self) -> Option<Result<ModelCard, (String, String)>> {
+    pub fn utility_role(&self) -> Option<Result<ModelCard, (String, String)>> {
         let inner = self.lock();
         let set = inner.file.roles.get(UTILITY)?.clone();
         Some(inner.usable_chat(&set).map_err(|reason| {

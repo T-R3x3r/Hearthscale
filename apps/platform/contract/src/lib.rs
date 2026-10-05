@@ -5,6 +5,7 @@
 pub mod app;
 pub mod asset;
 pub mod authority;
+pub mod consent;
 pub mod events;
 pub mod harness;
 pub mod manifest;
