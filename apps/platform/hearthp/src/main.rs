@@ -6,6 +6,7 @@ mod boot;
 mod discovery;
 mod format;
 mod log;
+mod outlet;
 mod paths;
 
 use std::collections::HashMap;

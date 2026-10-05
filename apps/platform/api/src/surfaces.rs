@@ -65,8 +65,7 @@ pub async fn hello(
         hello,
         seq: platform.store.current_seq(),
         attachments: platform.attachments.list(),
-        // No turn runs in this daemon.
-        running: Vec::new(),
+        running: (platform.running)(),
         sandbox: platform.fence.status(),
         environments: vec![EnvironmentReport {
             kind: EnvironmentKind::Process,

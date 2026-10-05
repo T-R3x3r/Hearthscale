@@ -8,9 +8,18 @@ same session API for the parts it holds.
 contract/    the wire types (serde + schemars): the session log's Entry
              union, the authority log, grants, levels, the attachment,
              /hello, the discovery file, the error shape, assets, the app
-             manifest and its record; `emit` writes their JSON Schema
-             documents
-ports/       the traits the crates reach the daemon through: the local log
+             manifest and its record, what the harness sends a model and
+             its routes answer; `emit` writes their JSON Schema documents
+ports/       the traits the crates reach the daemon through: the local log,
+             and the eight the harness runs on (session log, models, tools,
+             agents, capability index, policy, sandbox, outlet)
+toolkit/     the helpers the tools and the platform share: atomic writes
+             and Node's error words, paths, ids, JavaScript's string rules,
+             JSON Schema checks, the edit match and the folder walk
+harness/     the agent loop behind the ports only: turns, the prompt and
+             its fences, compaction, budgets, skills, memory, helpers,
+             recovery, commands, and the core tools
+sessions/    the routes under /sessions, /assets, /memory and /skills
 store/       the JSONL session store and its SQLite index, the global
              sequence, the content-addressed assets, the data-root lock,
              atomic writes
@@ -40,8 +49,9 @@ fence/       the fence: the probe, each fenced command's policy and the
              `apps/srt-win` linked as a library; it builds the `srt-win`
              helper beside `hearthp`. macOS and Linux have no sandbox here
              yet, so the fence reports itself not enforced there
-hearthp/     the binary: `serve` boots the data root, builds the crates
-             and serves the api's router; `--dev` admits dev-links
+hearthp/     the binary: `serve` boots the data root, builds the crates,
+             runs the harness on the ladder and serves the api's router;
+             `--dev` admits dev-links
 scripts/     the contract pipeline's Node half (its own npm package)
 ```
 
@@ -119,3 +129,12 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   code point above U+FFFF whose low 16 bits are white space, where the
   TypeScript daemon's wasm build does not. The judge then abstains where
   the TypeScript judge may clear the command, never the other way round.
+- The harness counts, cuts and sorts text as JavaScript does: lengths and
+  slices in UTF-16 code units, `localeCompare` as ICU's root collation,
+  `trim` with JavaScript's white space, and a file error in Node's words
+  (`ENOENT: no such file or directory, open '<path>'`), because the
+  prompt, the tool results and the suite's assertions carry them
+  (`toolkit/src/js.rs`, `toolkit/src/files.rs`).
+- The harness depends on `ports`, `toolkit` and plain libraries only; a
+  platform crate reaches a turn through `Harness`'s methods, never the
+  other way round.

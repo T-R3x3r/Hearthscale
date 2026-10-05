@@ -19,7 +19,7 @@ impl Agents for Catalogue {
     }
 
     fn manifest(&self, app: &str) -> Option<Manifest> {
-        self.record(app).map(|record| record.manifest)
+        Catalogue::manifest(self, app)
     }
 
     fn dir(&self, app: &str) -> Option<PathBuf> {

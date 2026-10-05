@@ -52,6 +52,8 @@ pub struct Platform {
     /// The fence: what its probe proved, and what the process
     /// environment enforces through it.
     pub fence: Arc<fence::Fence>,
+    /// The sessions with a turn running now.
+    pub running: Box<dyn Fn() -> Vec<String> + Send + Sync>,
     /// Set once the daemon closes: every open stream ends.
     pub closing: watch::Receiver<bool>,
     /// Asks the daemon to close, as `POST /shutdown` does.

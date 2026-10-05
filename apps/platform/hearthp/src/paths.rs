@@ -38,7 +38,7 @@ pub fn platform_data_root() -> Result<PathBuf, String> {
 /// platform's own state and the person's own prompt and skills, which no
 /// tool reads or writes below Bypass all permissions. Agents work in the
 /// workspace, and the memory tool keeps its notes under `roots`.
-fn protected_data_root_entries(data_root: &Path) -> Vec<PathBuf> {
+pub fn protected_data_root_entries(data_root: &Path) -> Vec<PathBuf> {
     [
         "sessions",
         "apps",
