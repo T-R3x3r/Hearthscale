@@ -15,6 +15,7 @@ import type {
   ModelKind,
   SettingValues,
 } from './manifest.ts';
+import type { OpenedFile } from './view.ts';
 
 /** The session API major. */
 export const PLATFORM_API = 3;
@@ -1137,6 +1138,7 @@ export type CellOutcome = 'finished' | 'failed' | 'stopped' | 'lost';
 
 /** A part of a user message. */
 export type UserPart =
+  | MentionPart
   | { kind: 'text'; text: string }
   | { kind: 'asset'; asset: string; name: string; mediaType: string }
   /** A file or a folder the person named, by a root the session reaches and
@@ -1201,6 +1203,41 @@ export interface MentionGroup {
  *  does. */
 export interface SettingsPatch {
   set: SettingValues;
+}
+
+/** What a call the shell makes of an app's own tool answers a window: a
+ *  quick action of its rail button, `POST /apps/:id/quick-actions/:index`,
+ *  or a button of its settings, `POST /apps/:id/settings/tools/:tool`.
+ *  `view` names the view that renders the result. A failed call is
+ *  refused with its words. */
+export interface AppCallResult {
+  content: Content[];
+  structured?: Structured;
+  view?: { app: string; id: string };
+}
+
+/** The body of `POST /opens`: a file by its absolute path on the
+ *  platform's machine, and the app to open it in when several enabled
+ *  apps open its extension. */
+export interface FileOpenRequest {
+  path: string;
+  app?: string;
+}
+
+/** What `POST /opens` answers: the view surface that opens the file, in a
+ *  tab, and the file as that view receives it in `FileInput`; or no app,
+ *  when no enabled app opens the file's extension, and the window opens a
+ *  copy in the system's own app. */
+export type FileOpen = { app: string; surface: string; file: OpenedFile } | { app: null };
+
+/** What `POST /opens/link` answers for a link
+ *  `hearthscale://open?app=<id>&surface=<id>&path=<address>`: the surface
+ *  the window opens in its focused tile, and the app-relative address it
+ *  opens on, which the view reads as `openai/deepLink`. */
+export interface LinkOpen {
+  app: string;
+  surface: string;
+  path?: string;
 }
 
 /** Where the composer's menus look: a session, or before a conversation's

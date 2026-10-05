@@ -294,6 +294,13 @@ pub enum UserPart {
     Skill {
         name: String,
     },
+    /// An item the person picked from the composer's `@` list. The model
+    /// reads the app, the name and the address, and reaches the item
+    /// through the app's tools.
+    Mention {
+        app: String,
+        item: MentionItem,
+    },
     /// One context chip the person kept: one block a view of `app`
     /// pushed with `ui/update-model-context`, labelled by its title.
     Context {
@@ -301,6 +308,19 @@ pub enum UserPart {
         title: Option<String>,
         content: Content,
     },
+}
+
+/// One item of the composer's `@` list, as an MCP resource link: the
+/// address the app resolves it by, its name, and the words the list shows
+/// in place of the name.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MentionItem {
+    pub uri: String,
+    pub name: String,
+    pub title: Option<String>,
+    pub mime_type: Option<String>,
 }
 
 /// A part of an agent message.

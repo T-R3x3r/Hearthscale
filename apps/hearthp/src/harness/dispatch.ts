@@ -86,6 +86,10 @@ export interface Invocation {
   /** A click inside a view, with the label of the control the view
    *  reported. */
   activation?: { label?: string };
+  /** The consent fact the person accepted on the app's enable card that
+   *  covers this call, which then runs at every level. A call made inside
+   *  it does not inherit it. */
+  given?: string;
 }
 
 /** What a running turn lends the calls made in it. */
@@ -657,9 +661,10 @@ export class Dispatcher {
 
   /**
    * The consent of a call outside a running turn, at the level of the app
-   * it runs for. A call that neither changes nor reaches out runs, as does
-   * one the app holds a pinned grant for. Otherwise Bypass all
-   * permissions and Full access run it; Auto runs a click inside a view,
+   * it runs for. A call that neither changes nor reaches out runs, as do
+   * one the app holds a pinned grant for and one that a consent fact the
+   * person accepted covers. Otherwise Bypass all permissions and Full
+   * access run it; Auto runs a click inside a view,
    * which is the person's act, and sends any other call to the reviewer;
    * Supervised raises a card outside any conversation, whose "always"
    * mints the pinned grant. An app without an agent has no level, and
@@ -673,6 +678,7 @@ export class Dispatcher {
   ): Promise<GateResult> {
     const { grants, catalogue, ladder, asks } = this.options;
     if (!tool.mutating && !tool.outbound) return { run: true, decidedBy: 'silent' };
+    if (invocation.given) return { run: true, decidedBy: 'grant' };
     const principal: PrincipalRef = { kind: 'app', id: invocation.app };
     const capability = tool.capability;
     const granted =

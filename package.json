@@ -12,7 +12,7 @@
     "start": "node apps/api/dist/server.js",
     "typecheck": "pnpm -r run typecheck",
     "dev:session": "pnpm --filter @hearthscale/api dev:session",
-    "lint": "eslint . && stylelint \"packages/ui/src/*.css\"",
+    "lint": "eslint . && stylelint \"packages/ui/src/**/*.css\"",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

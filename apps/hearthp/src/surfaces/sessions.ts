@@ -28,6 +28,7 @@ import type { ProjectStore } from '../projects/projects.ts';
 import type { Surface } from '../surface/surface.ts';
 import { Refusal, ownApp, refusing, scoped, type Variables } from '../authority/principals.ts';
 import { STORAGE_FLOOR_BYTES, freeBytes } from '../boot/storage.ts';
+import { mentionItemOf } from './mentions.ts';
 import type { ModelRegistry } from '../models/registry.ts';
 import type { EventBus } from '../session/bus.ts';
 import type { SessionRecord, SessionStore } from '../session/store/store.ts';
@@ -58,8 +59,14 @@ export interface SessionRoutesOptions {
 }
 
 /** The parts of a posted message, checked: text, attachments the
- *  session holds a reference to, and the files and skills it names. */
-function checkParts(value: unknown, session: string, assets: AssetStore): UserPart[] {
+ *  session holds a reference to, the files and skills it names, and the
+ *  items it mentions from installed apps that declare `mentions`. */
+function checkParts(
+  value: unknown,
+  session: string,
+  assets: AssetStore,
+  apps: AppCatalogue,
+): UserPart[] {
   if (!Array.isArray(value) || value.length === 0)
     throw new Refusal('invalid', 'parts is required');
   const parts: UserPart[] = [];
@@ -70,7 +77,19 @@ function checkParts(value: unknown, session: string, assets: AssetStore): UserPa
     name?: unknown;
     root?: unknown;
     path?: unknown;
+    app?: unknown;
+    item?: unknown;
   }[]) {
+    if (part?.kind === 'mention') {
+      const item = mentionItemOf(part.item);
+      if (typeof part.app !== 'string' || !apps.manifest(part.app)?.mentions) {
+        throw new Refusal('invalid', `"${String(part.app)}" is no installed app with mentions`);
+      }
+      if (!item)
+        throw new Refusal('invalid', 'a mentioned item is { uri, name, title?, mimeType? }');
+      parts.push({ kind: 'mention', app: part.app, item });
+      continue;
+    }
     if (part?.kind === 'text' && typeof part.text === 'string') {
       parts.push({ kind: 'text', text: part.text });
       continue;
@@ -98,7 +117,7 @@ function checkParts(value: unknown, session: string, assets: AssetStore): UserPa
     }
     throw new Refusal(
       'invalid',
-      'a part is { kind: "text", text }, { kind: "asset", asset, name }, { kind: "file", root, path } or { kind: "skill", name }',
+      'a part is { kind: "text", text }, { kind: "asset", asset, name }, { kind: "file", root, path }, { kind: "skill", name } or { kind: "mention", app, item }',
     );
   }
   if (!parts.some((p) => p.kind !== 'text' || p.text.trim())) {
@@ -264,7 +283,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     let parts: UserPart[] | null = null;
     if (body.message !== undefined) {
       try {
-        parts = checkParts((body.message as { parts?: unknown })?.parts, id, options.assets);
+        parts = checkParts((body.message as { parts?: unknown })?.parts, id, options.assets, apps);
         await checkNamed(id, parts);
       } catch (e) {
         await removeSession(id, by);
@@ -382,7 +401,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     }
     if (event.type !== 'user.message')
       throw new Refusal('invalid', 'the event is user.message or user.interrupt');
-    const parts = checkParts(event.parts, id, options.assets);
+    const parts = checkParts(event.parts, id, options.assets, apps);
     await checkNamed(id, parts);
     const agent = apps.agentOf(summary.app, summary.agent);
     if (typeof agent === 'string') throw new Refusal('refused', agent);

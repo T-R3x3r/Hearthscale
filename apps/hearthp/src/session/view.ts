@@ -10,9 +10,11 @@
  * cannot see reads the description in place of every picture, fenced as
  * untrusted with a nonce of its own, or a one-line placeholder that says
  * why there is none. The files a person named reach the model as one
- * block of root handles and paths to open with the read tool, and a skill
- * named for the turn as the root to read its SKILL.md from. The context
- * a view pushed reaches the model fenced as untrusted text from its app.
+ * block of root handles and paths to open with the read tool, a skill
+ * named for the turn as the root to read its SKILL.md from, and the items
+ * mentioned from apps as one fenced block of names, apps and addresses.
+ * The context a view pushed reaches the model fenced as untrusted text
+ * from its app.
  */
 import { statSync } from 'node:fs';
 import type {
@@ -21,6 +23,7 @@ import type {
   ChatMessage,
   ContextPart,
   Entry,
+  MentionPart,
   SessionRoot,
   SkillRow,
   UserPart,
@@ -106,8 +109,9 @@ function isFolder(part: Extract<UserPart, { kind: 'file' }>, roots: SessionRoot[
   }
 }
 
-/** The words a message's named files and skills become: one block for
- *  the files, then one line per skill. Empty when it names none. */
+/** The words a message's named files, skills and mentioned items become:
+ *  one block for the files, one line per skill, then one fenced block for
+ *  the items. Empty when it names none. */
 function namedWords(parts: UserPart[], roots: SessionRoot[], skills: SkillRow[]): string {
   const lines: string[] = [];
   const files = parts.filter((p): p is Extract<UserPart, { kind: 'file' }> => p.kind === 'file');
@@ -128,7 +132,22 @@ function namedWords(parts: UserPart[], roots: SessionRoot[], skills: SkillRow[])
         : `The person named the skill ${part.name}, which you no longer carry.`,
     );
   }
+  const mentions = parts.filter((p): p is MentionPart => p.kind === 'mention');
+  if (mentions.length > 0) {
+    lines.push(
+      'Items the person mentioned, each to reach through the tools of its app:',
+      fenced('mentions', mentions.map(mentionLine).join('\n')),
+    );
+  }
   return lines.join('\n');
+}
+
+/** One mentioned item as the model reads it: its name, its title and
+ *  media type when the app gave them, its app and its address. */
+function mentionLine({ app, item }: MentionPart): string {
+  const title = item.title ? ` "${item.title}"` : '';
+  const type = item.mimeType ? ` (${item.mimeType})` : '';
+  return `- ${item.name}${title}${type}, from the app ${app}: ${item.uri}`;
 }
 
 /** The words a picture becomes for a model that does not get its pixels. */
@@ -213,6 +232,7 @@ ${fenced('summary of earlier messages', options.summary)}`,
         const pixels = pixelled.has(entry.id);
         const parts: ChatContentPart[] = [];
         for (const p of entry.parts) {
+          if (p.kind === 'mention') continue;
           if (p.kind === 'file' || p.kind === 'skill') continue;
           if (p.kind === 'context') {
             parts.push(...contextOf(p, pixels, options.descriptions));

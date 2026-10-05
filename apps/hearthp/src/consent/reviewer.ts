@@ -137,9 +137,11 @@ function textOf(entry: Entry): string {
             ? `(attached the file ${p.path} in the root ${p.root})`
             : p.kind === 'skill'
               ? `(named the skill ${p.name})`
-              : p.kind === 'context'
-                ? `(attached context from the ${p.app} app)`
-                : '',
+              : p.kind === 'mention'
+                ? `(mentioned the item ${p.item.name} of the app ${p.app})`
+                : p.kind === 'context'
+                  ? `(attached context from the ${p.app} app)`
+                  : '',
       )
       .join(' ')
       .trim();
