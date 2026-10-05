@@ -16,7 +16,6 @@ import {
   type RailRung,
 } from '@hearthscale/ui';
 import { useShell } from '../context.ts';
-import { helpTarget, marketHelp } from '../docs/targets.ts';
 import { bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
 import { useUpdates, type Updates } from '../updates.tsx';
 
@@ -62,8 +61,9 @@ function updateRung(updates: Updates): RailRung | null {
 }
 
 export function useLadder() {
-  const { modes } = useShell();
-  const { market, settings, openDocs, openAccount, leaveModes, openSettings } = modes;
+  const { pages, workspace } = useShell();
+  const { openHelp, openAccount, openSettings, closeSettings } = pages;
+  const inSettings = workspace.frontPage?.kind === 'settings';
   const updates = useUpdates();
   const settingsCombo = bindingOf('settings.open', useKeybindingOverrides());
   const update = updateRung(updates);
@@ -84,7 +84,7 @@ export function useLadder() {
       id: 'help',
       label: 'Help and docs',
       icon: <HelpGlyph size={20} />,
-      onPress: () => openDocs(market ? marketHelp() : helpTarget(settings?.page ?? null)),
+      onPress: openHelp,
     },
     {
       id: 'account',
@@ -96,9 +96,9 @@ export function useLadder() {
       id: 'settings',
       label: 'Settings',
       icon: <GearGlyph size={18} />,
-      active: settings !== null,
+      active: inSettings,
       ...(settingsCombo && { keys: displayCombo(settingsCombo) }),
-      onPress: () => (settings ? leaveModes() : openSettings()),
+      onPress: () => (inSettings ? closeSettings() : openSettings()),
     },
   ];
   return { rungs, notice: update !== null, sheet: updates.confirm };

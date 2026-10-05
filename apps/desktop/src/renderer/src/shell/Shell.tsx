@@ -33,8 +33,8 @@ import {
   TileMenu,
   useMenus,
 } from './menus.tsx';
-import { useModes } from './modes.ts';
 import { useWalk, Walk } from './onboarding/walk.tsx';
+import { usePages } from './pages.ts';
 import { usePanels } from './panels.tsx';
 import { usePlatform, usePlatformStream } from './platform.ts';
 import { QuitSheet } from './QuitSheet.tsx';
@@ -48,17 +48,17 @@ export function Shell() {
   const walk = useWalk(platform.apps);
   const frame = useFrame();
   const menus = useMenus();
-  const modes = useModes({ platform, frame });
-  const workspace = useWorkspace({ platform, modes });
-  const sessions = useSessions({ platform, modes, menus, workspace });
+  const workspace = useWorkspace({ platform });
+  const pages = usePages({ platform, workspace });
+  const sessions = useSessions({ platform, menus, workspace });
   const memory = useMemory({ platform, sessions, workspace });
-  const keys = useKeyChips(frame);
+  const keys = useKeyChips();
   const composer = useComposer({ platform, sessions, memory });
   const realms = useRealms({ platform, composer });
-  const panels = usePanels({ platform, sessions, modes, memory, keys, workspace });
+  const panels = usePanels({ platform, sessions, pages, memory, keys, workspace });
   const chat = useChat({ platform, sessions, panels });
-  const asks = useAsks({ platform, sessions, modes, workspace });
-  const commands = useCommands({ frame, modes, sessions, memory, panels, workspace });
+  const asks = useAsks({ platform, sessions, pages, workspace });
+  const commands = useCommands({ frame, pages, sessions, memory, panels, workspace });
   usePlatformStream({ platform, sessions, memory, panels, workspace });
 
   const { sdrag } = frame;
@@ -70,8 +70,8 @@ export function Shell() {
           walk,
           frame,
           menus,
-          modes,
           workspace,
+          pages,
           sessions,
           memory,
           keys,

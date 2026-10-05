@@ -1,17 +1,15 @@
 /**
- * The sidebar in documentation mode: a search field, the picker between
- * the roots, the chapters of the root on screen, and Back at the foot.
- * The rail keeps only Back: a chapter has no icon to stand for it.
+ * The documentation's navigation: a search field, the picker between the
+ * roots, and the chapters of the root on screen. It has no rail form: a
+ * chapter has no icon to stand for it.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  BackGlyph,
   ChevronDownGlyph,
   DocsIcon,
   MenuSurface,
   MItem,
   NavHeader,
-  NavRailItem,
   SettingsSearch,
   anchorFrom,
   type MenuAnchor,
@@ -19,24 +17,13 @@ import {
 import { rootOf, type DocsManifest, type DocsNode, type DocsRoot } from './manifest.ts';
 
 export function DocsNav(props: {
-  collapsed: boolean;
   manifest: DocsManifest | null;
   slug: string;
   query: string;
   onQuery: (query: string) => void;
   onPage: (slug: string, hash: string | null) => void;
   onLink: (href: string) => void;
-  onBack: () => void;
 }) {
-  if (props.collapsed) {
-    return (
-      <div className="hs-nav-rail">
-        <div className="hs-scroll hs-nav-rail-scroll" />
-        <NavRailItem back icon={<BackGlyph size={16} />} name="Back" onClick={props.onBack} />
-      </div>
-    );
-  }
-
   const root = props.manifest ? rootOf(props.manifest, props.slug) : undefined;
   const query = props.query.trim().toLowerCase();
 
@@ -105,12 +92,6 @@ export function DocsNav(props: {
             <Tree nodes={root.tree} slug={props.slug} onPage={props.onPage} onLink={props.onLink} />
           </>
         ) : null}
-      </div>
-      <div className="hs-nav-footer">
-        <div className="hs-glassbtn hs-hovink hs-inktext hs-nav-back" onClick={props.onBack}>
-          <BackGlyph size={16} />
-          Back
-        </div>
       </div>
     </div>
   );

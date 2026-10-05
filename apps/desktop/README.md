@@ -58,7 +58,8 @@ sessions.tsx     the app and conversation on screen, the sidebar's lists,
                  order and selection, the row actions
 memory.ts        each conversation's draft, shelf and model, kept through
                  records.ts
-modes.ts         Settings, the documentation, the Marketplace, the account
+pages.ts         Settings, the documentation and the Marketplace, each one
+                 tab of the workspace; the account page
 panels.tsx       what the panel tabs read through, the page layer, the
                  surface executor, views, links, a realm's panel requests
 view-extensions.ts  the window's side of the views' `hearthscale/*`
@@ -78,9 +79,9 @@ slots.tsx        a view surface that fills its tab, and the chat, composer
                  or cards the shell draws in the slots the view reserves
 commands.tsx     key chips, bound keys, guest keys, hearthscale:// links
 menus.tsx        the menus and the sheets they open
-frame.ts         the mode navigation's width and the drag flags
-Side.tsx         the side column: the rail, and a mode's navigation
-InnerWindow.tsx  the inner window: a mode's window, or the workspace
+frame.ts         the Settings navigation's fold and the drag flags
+Side.tsx         the side column: the rail
+InnerWindow.tsx  the inner window: the page layer, the notices, the workspace
 rail/ladder.tsx  the rungs of the system ladder, the update's among them
 chrome/          the caption symbols, the launcher page, an app's session
                  block

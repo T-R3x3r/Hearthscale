@@ -1,6 +1,6 @@
 /**
- * The frame's own state: a mode's navigation at full width or as a rail,
- * and the drags in flight that the frame marks.
+ * The frame's own state: the Settings navigation folded to its rail by
+ * the person in every tile, and the drags in flight that the frame marks.
  */
 import { useEffect, useState } from 'react';
 

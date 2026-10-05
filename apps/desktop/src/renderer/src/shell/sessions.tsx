@@ -10,23 +10,19 @@ import { client } from '../platform.ts';
 import { AppMark } from './AppMark.tsx';
 import type { DropTarget, ShellApp } from './Sidebar.tsx';
 import type { MenusState } from './menus.tsx';
-import type { ModesState } from './modes.ts';
 import { dropFrom, sortSessions, windowApps, type PlatformState } from './platform.ts';
 import type { WorkspaceHook } from './workspace/useWorkspace.ts';
 
 export function useSessions({
   platform,
-  modes,
   menus,
   workspace,
 }: {
   platform: PlatformState;
-  modes: ModesState;
   menus: MenusState;
   workspace: WorkspaceHook;
 }) {
   const { apps, sessions, setSessions, levels, projects, setUnread, refreshSessions } = platform;
-  const { leaveModes } = modes;
   const { closeMenus } = menus;
   /** The helpers the selected conversation started, whose requests name
    *  the helper they were raised in. */
@@ -188,7 +184,6 @@ export function useSessions({
   const openSession = (id: string) => {
     const known = sessions.find((x) => x.id === id);
     const show = (summary: Session) => {
-      leaveModes();
       workspace.showConversation(summary.app, id);
       setUnread((set) => dropFrom(set, id));
     };
@@ -355,7 +350,6 @@ export function useSessions({
   // Starting a session is an intent, not a record: nothing is written
   // until the first message, so an abandoned one leaves no trace.
   const newSession = (appId: string, project: string | null = null) => {
-    leaveModes();
     workspace.showConversation(appId, null, project ?? undefined);
     setOpenLists((m) => ({ ...m, [appId]: true }));
     if (project) setOpenProjects((m) => ({ ...m, [project]: true }));
@@ -366,7 +360,6 @@ export function useSessions({
     const forked = await client.sessions.fork(id).catch(() => null);
     if (!forked) return;
     await refreshSessions();
-    leaveModes();
     setSelSession(forked.id);
     selectOnly(forked.id);
   };

@@ -24,7 +24,7 @@ import { viewProxyUrl } from '../../../shared/view-host.ts';
 import type { KeyChips } from './commands.tsx';
 import { TERMINAL_KEYS } from './keybindings.ts';
 import type { MemoryState } from './memory.ts';
-import type { ModesState } from './modes.ts';
+import type { PagesState } from './pages.ts';
 import { dropKey, type PlatformState } from './platform.ts';
 import { writeComposer } from './records.ts';
 import type { SessionsState } from './sessions.tsx';
@@ -67,14 +67,14 @@ export async function reposOf(paths: string[], app: string): Promise<Map<string,
 export function usePanels({
   platform,
   sessions,
-  modes,
+  pages,
   memory: kept,
   keys,
   workspace,
 }: {
   platform: PlatformState;
   sessions: SessionsState;
-  modes: ModesState;
+  pages: PagesState;
   memory: MemoryState;
   keys: KeyChips;
   workspace: WorkspaceHook;
@@ -83,7 +83,7 @@ export function usePanels({
   const { selAppId, selApp, openSession } = sessions;
   const openSessionRef = useRef(openSession);
   openSessionRef.current = openSession;
-  const { openSettings } = modes;
+  const { openSettings } = pages;
   const { draftRef } = kept;
   const { keyChip, keyOverrides } = keys;
   /** The window's browser pages, which live in its page layer. */
