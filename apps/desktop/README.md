@@ -78,6 +78,9 @@ appChat.tsx      the shell's chat of one conversation, in a chat tab or a
                  slot
 web.tsx          an app's web surface: its page on the app's partition,
                  registered for the commands of the app's tools
+transcriptViews.tsx  the owner of each view that renders a tool result:
+                 its frame moves between its place under the result and a
+                 tab of its own with `moveBefore`, which keeps its document
 slots.tsx        a view surface that fills its tab, and the chat, composer
                  or cards the shell draws in the slots the view reserves
 commands.tsx     key chips, bound keys, guest keys, hearthscale:// links

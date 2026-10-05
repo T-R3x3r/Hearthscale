@@ -36,15 +36,17 @@ packaged view's document links the kit from the daemon: `ui.css` with
 the tokens and `hs-*` classes, and `remixicon/remixicon.css` with the
 Remix Icon font, which the build copies from the `remixicon` package. The view's document wears the
 host's appearance from its first paint (the daemon leaves a marker in its
-head that `ViewFrame` fills) and follows it through the host context. A
+head that `ViewFrame` fills) and follows it through the host context. The
+desktop's chat draws the place the host keeps for a view (`ViewHost` of
+kind `kept`), and the host moves the same frame into a tab of its own and
+back when the view asks for `fullscreen` or `inline` (`DisplayHost`). A
 chat whose own document cannot frame a view, one inside a realm, draws a
 `ViewSlot` instead: a box that reports where it lies and what part of it is
 on screen, so a host outside the document draws the view over it;
 `ViewCovers` names what the chat lays over its transcript, which such a
 host must not paint over. `src/view/host.tsx` is that host's page, bundled
 to `dist/view-host/host.js` beside `host.html` and the proxy, loaded by the
-desktop in a guest over a realm. `ViewSheet` shows a view over the inner
-window.
+desktop in a guest over a realm.
 
 The workspace lays each surface on the device pixels inside its panel's
 border (`surfaceRect`), and `BrowserPages` lays each page on the device

@@ -4205,13 +4205,15 @@ span.hs-chip[data-tone]:hover {
   pointer-events: none;
 }
 
-/* A view whose server draws its own edge: no plate and no border. */
-/* A view surface fills its tab, under the tile's own corner. */
-.hs-view-frame[data-mode='tab'] {
+/* A view surface, or a result's view moved into a tab of its own, fills
+   its tab under the tile's own corner. */
+.hs-view-frame:is([data-mode='tab'], [data-mode='fullscreen']) {
   position: absolute;
   inset: 0;
   border-radius: 0;
 }
+
+/* A view whose server draws its own edge: no plate and no border. */
 
 .hs-view-frame[data-border='false'] {
   background: transparent;
@@ -4230,11 +4232,7 @@ span.hs-chip[data-tone]:hover {
   background: transparent;
 }
 
-/* The plate a view's frame sits on: it fills the view's box in the
-   transcript, and covers the surface of its tab, a bar naming the view
-   above the frame, while the view asks for the whole of it. The frame
-   never leaves the plate, so the view keeps its state. The requests and
-   the platform notice stay above it. */
+/* The plate a view's frame sits on: it fills the view's box. */
 .hs-view-sheet {
   position: absolute;
   inset: 0;
@@ -4242,28 +4240,10 @@ span.hs-chip[data-tone]:hover {
   flex-direction: column;
 }
 
-.hs-view-frame[data-mode='fullscreen'] > .hs-view-sheet {
-  position: fixed;
-  inset: auto;
-  z-index: 25;
-  border-radius: calc(var(--r-tile) - var(--bw));
-  overflow: hidden;
-  background: var(--win);
-}
-
-.hs-view-sheet-bar {
-  display: flex;
-  align-items: center;
-  gap: var(--gap-inline);
-  padding: var(--pad-row-y) var(--pad-row-x);
-  border-bottom: var(--bw) solid var(--line);
-}
-
-.hs-view-sheet-title {
-  flex: 1;
-  font-size: var(--fs-md);
-  font-weight: var(--fw-semi);
-  color: var(--text);
+/* A result's view that shows in a tab of its own leaves no row under its
+   result. */
+.hs-view-row:has(> .hs-view-place[data-away='true']) {
+  display: none;
 }
 
 .hs-view-failure {

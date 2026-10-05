@@ -54,13 +54,9 @@ there is one, comes before the rest.
   behind each plus and a layout that survives a restart; Settings, Help and
   docs, the Marketplace and Account open as tabs in a tile. The client has
   a sidebar with the session list, one inner window and a right panel.
-- **The surface runtime.** One layer that places every app surface over its
-  tile by rectangle and never gives a guest another parent element, so no
-  guest reloads; live, warm and discarded states with saved widget state;
-  the bridge extensions of `packages/contract/src/view.ts` (the
-  `hearthscale/*` ones and `openai/files/open`), each gated by `uses`; and
-  a `web` surface for the sites an app declares. Realm pages,
-  `RealmClient`, `RealmSlot` and the panel guests then go.
+- **The end of realm pages.** Realm pages, `RealmClient`, `RealmSlot` and
+  the panel guests go, once every app draws its UI as views and `web`
+  surfaces.
 - **Apps that ship their own UI.** Browser, Files, Diff and Terminal as
   apps whose views live in their own repositories, and the views of Ash
   (its sidebar beside the chat slot) and Schedules on the `main` of their
@@ -70,9 +66,6 @@ there is one, comes before the rest.
 - **An app's menu on its rail plate.** App settings, Revoke permissions
   and the Bypass all permissions mark of the client's app row, for an app
   that draws its own sidebar and so has no app row.
-- **A view hears the pointer leave for a slot.** A pointer that moves from
-  a view straight onto a slot the shell draws over it sends the view no
-  leave, so the view's hover marks stay until the pointer comes back.
 - **A folder opened from a view.** `openai/files/open` refuses a folder,
   so a view cannot show a project's folder in the system's file manager.
 - **One package type, in the client.** `app.json` at `api` 6 without
@@ -82,8 +75,8 @@ there is one, comes before the rest.
   `PUT /workspace` on each change and opens what `workspace.open` asks
   for. The daemon takes the report, gives the agent a fenced block of it
   and has the `workspace_open` tool, but no window sends a report.
-- **The MCP Apps host for views.** Sampling, modals, widget state,
-  `selectFiles` and `uploadFile`, under the `openai/*` and `hearthscale/*`
+- **The MCP Apps host for views.** Sampling, modals, `selectFiles` and
+  `uploadFile`, under the `openai/*` and `hearthscale/*`
   names of `packages/contract/src/view.ts`; and `ui/message` from a view
   surface in a tab, which belongs to no conversation and only drafts text
   in the composer.

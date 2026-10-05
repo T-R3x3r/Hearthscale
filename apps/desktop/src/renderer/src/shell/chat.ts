@@ -13,6 +13,7 @@ import { attachHeld, pickFiles, takeFiles } from './attach.ts';
 import { reposOf, type PanelsState } from './panels.tsx';
 import type { PlatformState } from './platform.ts';
 import type { SessionsState } from './sessions.tsx';
+import { keptPlace } from './transcriptViews.tsx';
 
 /** The empty screen's headline. One is drawn per session, so a new
  *  session rarely repeats the last one's words. */
@@ -40,7 +41,7 @@ export function useChat({
 }) {
   const { subscribeTurn } = platform;
   const { selSession } = sessions;
-  const { views, showsDiff, chatLive } = panels;
+  const { showsDiff, chatLive } = panels;
   const source = useMemo<ChatSource>(
     () => ({
       children: (session) => client.sessions.list({ spawnedBy: session }),
@@ -83,7 +84,7 @@ export function useChat({
         }
         return counts;
       },
-      views: { kind: 'frame', source: views },
+      views: { kind: 'kept', place: keptPlace },
       entries: (id, path) => client.sessions.entries(id, path === 'leaf' ? { path: 'leaf' } : {}),
       events: subscribeTurn,
       post: async (id, event) => {
@@ -143,7 +144,7 @@ export function useChat({
       setConnector: (id, on) => client.connectors.setDisabled(id, chatLive.current.app ?? '', !on),
       manageConnectors: () => chatLive.current.openSettings('connectors'),
     }),
-    [subscribeTurn, views, showsDiff],
+    [subscribeTurn, showsDiff],
   );
   const greeting = useMemo(
     () => GREETINGS[Math.floor(Math.random() * GREETINGS.length)]!,

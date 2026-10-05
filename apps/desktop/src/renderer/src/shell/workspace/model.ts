@@ -18,16 +18,29 @@ import type {
   PanelTab,
   TabDrop,
   TileNode,
+  ViewTarget,
   WorkspaceLayout,
 } from '@hearthscale/ui';
 import { newTabId } from '@hearthscale/ui';
 
 /** What a tab shows: the launcher; an app's own surface (its chat, its
- *  page or its enable card) on one of its conversations or a new one; or
- *  a panel tab of today's kinds (a browser page, files, a diff, a
- *  terminal, an app's panel, a view), read through the grants of `app`. */
+ *  page or its enable card) on one of its conversations or a new one; a
+ *  panel tab of today's kinds (a browser page, files, a diff, a terminal,
+ *  an app's panel, a view), read through the grants of `app`; or a
+ *  result's view that moved out of its transcript. */
 export type TabContent =
-  { kind: 'launcher' } | AppContent | { kind: 'panel'; app: string; panel: Omit<PanelTab, 'id'> };
+  | { kind: 'launcher' }
+  | AppContent
+  | { kind: 'panel'; app: string; panel: Omit<PanelTab, 'id'> }
+  | ViewContent;
+
+/** A view that renders a tool result, in a tab of its own: the same view
+ *  its transcript shows under the result, which its tab keeps whole. */
+interface ViewContent {
+  kind: 'view';
+  app: string;
+  target: ViewTarget;
+}
 
 /** An app's own surface on one of its conversations, or on a new one. */
 interface AppContent {
@@ -43,10 +56,14 @@ interface AppContent {
 export type Tab =
   | { id: string; kind: 'launcher' }
   | ({ id: string } & AppContent)
-  | { id: string; kind: 'panel'; app: string; panel: PanelTab };
+  | { id: string; kind: 'panel'; app: string; panel: PanelTab }
+  | ({ id: string } & ViewContent);
 
 /** A tab of an app's own surface. */
 export type AppTab = Extract<Tab, { kind: 'app' }>;
+
+/** A tab of a result's view. */
+export type ViewTab = Extract<Tab, { kind: 'view' }>;
 
 /** The tab a content makes under an id. */
 export function tabOf(id: string, content: TabContent): Tab {
@@ -423,6 +440,19 @@ function isTab(value: unknown, id: string): value is Tab {
       typeof value.app === 'string' &&
       (value.session === null || typeof value.session === 'string') &&
       (value.project === undefined || typeof value.project === 'string')
+    );
+  }
+  if (value.kind === 'view') {
+    const target = value.target;
+    return (
+      typeof value.app === 'string' &&
+      isObject(target) &&
+      target.app === value.app &&
+      typeof target.view === 'string' &&
+      typeof target.session === 'string' &&
+      typeof target.call === 'string' &&
+      isObject(target.arguments) &&
+      isObject(target.result)
     );
   }
   return (

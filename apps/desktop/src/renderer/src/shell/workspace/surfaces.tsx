@@ -26,6 +26,7 @@ import { dropFrom } from '../platform.ts';
 import { RealmSlot } from '../RealmSlot.tsx';
 import { realmKey } from '../realms.ts';
 import { ViewTab } from '../slots.tsx';
+import { KeptTab } from '../transcriptViews.tsx';
 import { WebSurface } from '../web.tsx';
 import type { AppTab, Tab } from './model.ts';
 
@@ -56,6 +57,18 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
       };
     }
     const record = apps.find((a) => a.id === tab.app);
+    if (tab.kind === 'view') {
+      const name = record ? appName(record) : tab.app;
+      return {
+        app: name,
+        mark: (size) =>
+          record ? <AppMark app={record} size={size} /> : <UiIcon name="app" size={size} />,
+        title:
+          record?.manifest.capabilities?.views?.find((v) => v.id === tab.target.view)?.title ??
+          name,
+        surface: tab.id,
+      };
+    }
     if (tab.kind === 'app') {
       const name = record ? appName(record) : tab.app;
       const session = tab.session ? sessions.find((s) => s.id === tab.session) : undefined;
@@ -105,6 +118,7 @@ function surfaceOf(app: AppRecord | undefined, placement: 'rail' | 'tab', id?: s
 export function reloadable(tab: Tab, apps: AppRecord[]): boolean {
   const usable = (id: string | undefined) =>
     apps.find((a) => a.id === id && a.state === 'enabled' && a.available);
+  if (tab.kind === 'view') return usable(tab.app) !== undefined;
   if (tab.kind === 'app') return surfaceOf(usable(tab.app), 'rail') !== null;
   if (tab.kind !== 'panel' || tab.panel.kind !== 'app' || !tab.panel.app) return false;
   const { app, panel } = tab.panel.app;
@@ -304,6 +318,8 @@ export function TabSurface({
     <>
       {tab.kind === 'launcher' ? (
         <Launcher tab={tab.id} />
+      ) : tab.kind === 'view' ? (
+        <KeptTab tab={tab} />
       ) : tab.kind === 'app' ? (
         <AppSurface tab={tab} front={front} />
       ) : (

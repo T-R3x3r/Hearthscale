@@ -22,9 +22,7 @@ import {
   type ViewResourceRead,
   type ViewSize,
 } from '@hearthscale/contract';
-import { IconButton } from '../Button.js';
 import { readSlots, type SlotHost } from '../chat/slots.js';
-import { CloseGlyph } from '../shell-icons.js';
 
 /** One tool result a view renders, and where it came from. */
 export interface ViewTarget {
@@ -187,10 +185,17 @@ const APPEARANCE_MARKER = '<!--hearthscale:appearance-->';
  *  feature `BlockingFocusWithoutUserActivation`. */
 const NO_FOCUS_THEFT = "focus-without-user-activation 'none'";
 
-/** What a frame covers when its view asks for the whole of its tab: the
- *  surface of the tab whose transcript shows it, which lies over its
- *  tile's panel. */
-const STAGE = '.hs-surface';
+/** Where a view that renders a tool result is drawn: under the result,
+ *  or filling a tab of its own. */
+export type DisplayPlace = 'inline' | 'fullscreen';
+
+/** The host that moves a view between its result and a tab of its own:
+ *  where the view is drawn, and the move the view asks for, which answers
+ *  where the view is drawn after it. */
+export interface DisplayHost {
+  mode: DisplayPlace;
+  request(mode: DisplayPlace): DisplayPlace;
+}
 
 /** The most a view's saved state may take, as JSON text. */
 const WIDGET_STATE_MAX = 64 * 1024;
@@ -278,13 +283,14 @@ function dressed(html: string, a: RealmAppearance): string {
     .replace(APPEARANCE_MARKER, () => `<style id="hs-appearance">${appearanceSheet(a)}</style>`);
 }
 
-/** What the view follows besides the look: whether it fills a tab,
- *  whether it covers the inner window and whether it may, what its chips
- *  hold, its app's settings, and the state it saved before it loaded. */
+/** What the view follows besides the look: whether it is a surface that
+ *  fills a tab, where a result's view is drawn and whether it may move,
+ *  what its chips hold, its app's settings, and the state it saved before
+ *  it loaded. */
 interface ViewState {
   tab: boolean;
-  expanded: boolean;
-  expandable: boolean;
+  mode: DisplayPlace;
+  movable: boolean;
   modelContext: ModelContextState;
   settings: SettingValues | undefined;
   widgetState: unknown;
@@ -302,12 +308,12 @@ function hostContext(a: RealmAppearance, element: Element, state: ViewState): Ho
   }
   return {
     theme: a.scheme,
-    displayMode: state.tab || state.expanded ? 'fullscreen' : 'inline',
+    displayMode: state.tab ? 'fullscreen' : state.mode,
     availableDisplayModes: state.tab
       ? ['fullscreen']
-      : state.expandable
+      : state.movable
         ? ['inline', 'fullscreen']
-        : ['inline'],
+        : [state.mode],
     styles: { variables, css: { fonts: a.fontFaces } },
     'hearthscale/appearance': appearanceSheet(a),
     'openai/modelContext': state.modelContext,
@@ -426,10 +432,10 @@ function downloadOf(content: unknown): ViewDownload {
  * its app names in `uses`. A call that changes something or reaches out,
  * a message that is sent, a file that is saved and an extension call that
  * sends, deletes or opens need a click inside the view, which the proxy
- * reports from its own user activation. Asked for the whole of its tab,
- * the same frame covers the tab's surface, never a copy, and returns on
- * Escape or its close control. A view surface that fills a tab renders
- * no result and fills its box.
+ * reports from its own user activation. A view that renders a result
+ * asks its display host to move it into a tab of its own and back; the
+ * host moves this same frame, never a copy, and the frame fills the tab.
+ * A view surface that fills a tab renders no result and fills its box.
  * The view wears the host's look from its first paint and follows each
  * change.
  * @category Chat
@@ -439,6 +445,7 @@ export function ViewFrame({
   source,
   slots,
   widgetState,
+  display,
 }: {
   target: ViewTarget | TabViewTarget;
   source: ViewSource;
@@ -448,21 +455,23 @@ export function ViewFrame({
   /** Where the view's saved state is kept; without it the view saves
    *  none. */
   widgetState?: WidgetStateHost;
+  /** What moves a result's view into a tab of its own and back; without
+   *  it the view stays under its result. */
+  display?: DisplayHost;
 }) {
   /** The tool result the view renders; null for a view that fills a tab. */
   const rendered = 'call' in target ? target : null;
-  const rootRef = useRef<HTMLDivElement | null>(null);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const bridgeRef = useRef<AppBridge | null>(null);
   const [height, setHeight] = useState(START_HEIGHT);
   const [failure, setFailure] = useState<string | null>(null);
   const [minted, setMinted] = useState<ViewInstance | null>(null);
-  const [expanded, setExpanded] = useState(false);
-  const [stage, setStage] = useState<DOMRect | null>(null);
   const [modelContext, setModelContext] = useState<ModelContextState>(null);
   const [settings, setSettings] = useState<SettingValues | undefined>(undefined);
-  const latest = useRef({ source, expanded, slots, widgetState });
-  latest.current = { source, expanded, slots, widgetState };
+  /** Where a result's view is drawn now. */
+  const mode: DisplayPlace = display?.mode ?? 'inline';
+  const latest = useRef({ source, mode, slots, widgetState, display });
+  latest.current = { source, mode, slots, widgetState, display };
   /** The state the view saved before this document loaded. */
   const started = useRef<unknown>(null);
 
@@ -487,11 +496,9 @@ export function ViewFrame({
     };
   }, [rendered?.session, rendered?.call, target.app, target.view]);
 
-  /** Whether the frame sits in a tab it can cover. */
-  const expandable = (frame: Element) =>
-    rendered !== null &&
-    minted?.sizes.includes('fullscreen') === true &&
-    frame.closest(STAGE) !== null;
+  /** Whether a result's view may move between its result and a tab. */
+  const movable =
+    rendered !== null && display !== undefined && minted?.sizes.includes('fullscreen') === true;
 
   useEffect(() => {
     const frame = frameRef.current;
@@ -539,8 +546,8 @@ export function ViewFrame({
       {
         hostContext: hostContext(latest.current.source.appearance, frame, {
           tab: rendered === null,
-          expanded: false,
-          expandable: expandable(frame),
+          mode: latest.current.mode,
+          movable,
           modelContext: null,
           settings: minted.settings,
           widgetState: started.current,
@@ -587,7 +594,7 @@ export function ViewFrame({
       })();
     };
     bridge.onsizechange = (params) => {
-      if (typeof params.height === 'number' && rendered && !latest.current.expanded) {
+      if (typeof params.height === 'number' && rendered && latest.current.mode === 'inline') {
         setHeight(viewHeight(params.height));
       }
     };
@@ -703,16 +710,17 @@ export function ViewFrame({
       latest.current.source.openLink(params.url);
       return { isError: false };
     };
-    // The same frame covers its tab and comes back: a mode the frame
-    // cannot take answers the mode it is in.
+    // A result's view moves between its result and a tab of its own; a
+    // mode it cannot take answers the mode it is in.
     bridge.onrequestdisplaymode = async (params) => {
       if (!rendered) return { mode: 'fullscreen' };
-      const want = params.mode === 'fullscreen';
-      if (params.mode !== 'inline' && !(want && expandable(frame))) {
-        return { mode: latest.current.expanded ? 'fullscreen' : 'inline' };
+      const { display: host, mode: now } = latest.current;
+      const want =
+        params.mode === 'fullscreen' ? 'fullscreen' : params.mode === 'inline' ? 'inline' : null;
+      if (!host || !want || (want === 'fullscreen' && !minted.sizes.includes('fullscreen'))) {
+        return { mode: now };
       }
-      setExpanded(want);
-      return { mode: want ? 'fullscreen' : 'inline' };
+      return { mode: host.request(want) };
     };
     const unhearContext = latest.current.source.onContext(instance, (state) => {
       if (!disposed) setModelContext(state);
@@ -762,69 +770,27 @@ export function ViewFrame({
     bridgeRef.current?.setHostContext(
       hostContext(source.appearance, frame, {
         tab: rendered === null,
-        expanded,
-        expandable: expandable(frame),
+        mode,
+        movable,
         modelContext,
         settings,
         widgetState: started.current,
       }),
     );
-  }, [source.appearance, expanded, modelContext, settings, minted]);
+  }, [source.appearance, mode, movable, modelContext, settings, minted]);
 
-  // Covering its tab, the frame follows the tab's size, and Escape brings
-  // it back under its result.
-  useEffect(() => {
-    const box = expanded ? rootRef.current?.closest(STAGE) : null;
-    if (!box) {
-      setStage(null);
-      return;
-    }
-    const place = () => setStage(box.getBoundingClientRect());
-    place();
-    const sizes = new ResizeObserver(place);
-    sizes.observe(box);
-    window.addEventListener('resize', place);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setExpanded(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      sizes.disconnect();
-      window.removeEventListener('resize', place);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [expanded]);
-
-  const covering = expanded && stage;
   return (
     <div
-      ref={rootRef}
       className="hs-view-frame"
-      data-mode={rendered ? (covering ? 'fullscreen' : 'inline') : 'tab'}
+      data-mode={rendered ? mode : 'tab'}
       data-border={minted?.prefersBorder === false ? 'false' : undefined}
-      style={rendered ? { height } : undefined}
+      style={rendered && mode === 'inline' ? { height } : undefined}
     >
       {failure ? (
         <div className="hs-view-failure">{failure}</div>
       ) : (
         minted && (
-          <div
-            className="hs-view-sheet"
-            style={
-              covering
-                ? { left: stage.left, top: stage.top, width: stage.width, height: stage.height }
-                : undefined
-            }
-            {...(covering && { role: 'dialog', 'aria-label': minted.title })}
-          >
-            {covering && (
-              <div className="hs-view-sheet-bar">
-                <span className="hs-view-sheet-title">{minted.title}</span>
-                <IconButton aria-label="Close" size="sm" onClick={() => setExpanded(false)}>
-                  <CloseGlyph />
-                </IconButton>
-              </div>
-            )}
+          <div className="hs-view-sheet">
             <iframe
               ref={frameRef}
               className="hs-view-iframe"

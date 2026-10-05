@@ -8,6 +8,7 @@
 import { useEffect, useRef } from 'react';
 import { Workspace, type LaneControl, type PanelHistory } from '@hearthscale/ui';
 import { useShell } from '../context.ts';
+import { TranscriptViews } from '../transcriptViews.tsx';
 import { useDiscarded } from './lifecycle.ts';
 import { shownTiles } from './model.ts';
 import { usePictures } from './previews.ts';
@@ -100,29 +101,31 @@ export function WorkspaceView() {
         ? keys.keyChip('tile.maximize')
         : undefined;
   return (
-    <Workspace
-      tree={tree}
-      tabs={tabs}
-      surfaces={surfaces}
-      maximized={workspace.maximized}
-      shortcut={shortcut}
-      onActivate={(_tile, tab) => workspace.activate(tab)}
-      onClose={(_tile, tab) => workspace.closeTab(tab)}
-      renaming={workspace.renaming}
-      onRenameStart={(_tile, tab) => workspace.startRename(tab)}
-      onRename={(_tile, tab, title) => workspace.endRename(tab, title)}
-      onPlus={workspace.plus}
-      onSplit={workspace.split}
-      onMaximize={workspace.maximize}
-      onRestore={workspace.restore}
-      onMenu={(tile, e) => menus.openMenu('tile', tile, e)}
-      onResize={workspace.resize}
-      onDrop={workspace.drop}
-      onFocus={workspace.focusTile}
-      onLayout={(layout) => {
-        workspace.laidOut(layout);
-        panels.pageHost.lay();
-      }}
-    />
+    <TranscriptViews>
+      <Workspace
+        tree={tree}
+        tabs={tabs}
+        surfaces={surfaces}
+        maximized={workspace.maximized}
+        shortcut={shortcut}
+        onActivate={(_tile, tab) => workspace.activate(tab)}
+        onClose={(_tile, tab) => workspace.closeTab(tab)}
+        renaming={workspace.renaming}
+        onRenameStart={(_tile, tab) => workspace.startRename(tab)}
+        onRename={(_tile, tab, title) => workspace.endRename(tab, title)}
+        onPlus={workspace.plus}
+        onSplit={workspace.split}
+        onMaximize={workspace.maximize}
+        onRestore={workspace.restore}
+        onMenu={(tile, e) => menus.openMenu('tile', tile, e)}
+        onResize={workspace.resize}
+        onDrop={workspace.drop}
+        onFocus={workspace.focusTile}
+        onLayout={(layout) => {
+          workspace.laidOut(layout);
+          panels.pageHost.lay();
+        }}
+      />
+    </TranscriptViews>
   );
 }
