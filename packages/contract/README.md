@@ -61,11 +61,12 @@ the difference.
 
 ## Apps: surfaces, settings, MCP servers
 
-- An app's UI is its `surfaces`: a `chat` (the transcript and composer the
-  shell draws for the app's own agent), a `view` (a package file or a
-  `ui://` resource of one of its `mcp` servers) or a `web` page. Its
+- An app's UI is its `surfaces`: a `view` (a package file or a `ui://`
+  resource of one of its `mcp` servers), which may reserve slots for the
+  chat the shell draws for the app's own agent, or a `web` page. Its
   `placements` say where it shows: `rail` (one surface per app), `tab`
-  (the launcher) and `inline` (a view under the tool result it renders).
+  (the launcher), `inline` (a view under the tool result it renders) and
+  `modal` (a view over its app's tile, which a view of the app opens).
   The manifest names no sidebar; an app draws its own inside its panel.
 - `opens` makes a view the opener of file extensions. The view gets
   `FileInput` and reads, watches and writes the file through
@@ -143,15 +144,17 @@ host adds context chips (`ui/update-model-context`, each block a removable
 chip that rides the next message as a `ContextPart`), `ui/message` with
 `openai/message` (`target`, `send`), `sampling`, `ui/download-file`,
 sandbox permissions and the CSP of `environment.network`, and the
-`hearthscale/ui/*` methods: modal, widget state, file picks and uploads.
+`hearthscale/ui/*` methods: modal, widget state, the tab's name, file
+picks and uploads.
 `hearthscale/*` names only what OpenAI's extensions have no name for. The
 `hearthscale/*` extensions (`VIEW_EXTENSIONS`; each method's entry in
 `VIEW_EXTENSION_METHODS`) and `openai/files/open` answer only views whose
 app names them in `uses`. A view acts as its app: it reads and changes its
 app's own conversations, projects, store and terminals, and its terminal
 lines go at the app's level. An act that sends the person's words,
-deletes, or opens something on screen needs a click inside the view. A view is `inline` or a
-`tab`; a tab is the MCP Apps `fullscreen`, and the host offers no `pip`.
+deletes, or opens something on screen needs a click inside the view. A view is `inline`, a
+`tab` or a `modal`; a tab and a modal are the MCP Apps `fullscreen`, and the
+host offers no `pip`.
 
 ## Workspace
 

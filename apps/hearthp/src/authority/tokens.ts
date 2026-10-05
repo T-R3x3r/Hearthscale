@@ -37,14 +37,16 @@ interface Live {
 
 /** One view a window hosts: the app whose view it is, the app whose
  *  session hosts it, that session, and the tool result it renders; a view
- *  surface that fills a tab is its own app's and renders no result. The
- *  instance id is known to the window alone and ends with the attachment. */
+ *  outside any conversation is its own app's, renders no result, and keeps
+ *  the tool input it opened with as JSON. The instance id is known to the
+ *  window alone and ends with the attachment. */
 export interface ViewInstance {
   instance: string;
   app: string;
   host: string;
   session?: string;
   call?: string;
+  input?: string;
   attachment: string;
 }
 

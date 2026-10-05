@@ -76,7 +76,7 @@ function tabOfResult(tabs: Record<string, Tab>, result: string): string | null {
 }
 
 export function TranscriptViews({ children }: { children: ReactNode }) {
-  const { workspace, panels, platform } = useShell();
+  const { workspace, panels, platform, modals } = useShell();
   const [kept, setKept] = useState<Kept[]>([]);
   const keptRef = useRef(kept);
   const places = useRef(new Map<string, { el: HTMLElement; result: string; away: boolean }>());
@@ -245,6 +245,14 @@ export function TranscriptViews({ children }: { children: ReactNode }) {
             display={{
               mode: k.home.kind === 'tab' ? 'fullscreen' : 'inline',
               request: (want) => request(k.id, want),
+            }}
+            modal={{
+              open: (view, input) => {
+                const tab = k.sheet.closest<HTMLElement>('.hs-surface')?.dataset.surface;
+                return tab
+                  ? modals.openSurface(tab, k.target.app, view, input)
+                  : 'the view lies in no tile';
+              },
             }}
           />,
           k.sheet,

@@ -58,10 +58,16 @@ export function registerFiles(win: BrowserWindow, daemon: Daemon): void {
   });
 
   // The picker is the person's choice; the window may ask for the small
-  // picture of any of the files it attaches.
-  ipcMain.handle('hs:pick-files', async () => {
+  // picture of any of the files it attaches. A view's pick names the
+  // extensions the dialog lists and whether it takes more than one file.
+  ipcMain.handle('hs:pick-files', async (_event, only: unknown) => {
+    const asked = (only ?? {}) as { extensions?: unknown; multiple?: unknown };
+    const extensions = Array.isArray(asked.extensions)
+      ? asked.extensions.filter((e): e is string => typeof e === 'string')
+      : null;
     const picked = await dialog.showOpenDialog(win, {
-      properties: ['openFile', 'multiSelections'],
+      properties: asked.multiple === false ? ['openFile'] : ['openFile', 'multiSelections'],
+      ...(extensions && { filters: [{ name: extensions.join(', '), extensions }] }),
     });
     return picked.canceled ? [] : picked.filePaths;
   });

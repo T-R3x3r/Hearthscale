@@ -132,8 +132,9 @@ export type Uses = (typeof USES)[number];
 /** Where a surface appears: `rail` gives the app its rail button, which
  *  opens the surface in the focused tile; `tab` lists it in the launcher
  *  as a tab of a tile; `inline` draws it in a transcript, under the tool
- *  result it renders. */
-export const PLACEMENTS = ['rail', 'tab', 'inline'] as const;
+ *  result it renders; `modal` draws it over a tile of its app when a view
+ *  of the app opens it with `hearthscale/ui/open-modal`. */
+export const PLACEMENTS = ['rail', 'tab', 'inline', 'modal'] as const;
 
 export type Placement = (typeof PLACEMENTS)[number];
 
@@ -729,6 +730,9 @@ function surfaceChecks(m: Manifest, own: Set<string>): string[] {
     if (surface.placements.includes('rail')) rail.push(surface.id);
     if (surface.placements.includes('inline') && surface.kind !== 'view') {
       problems.push(`${where} is placed inline, which only a view is`);
+    }
+    if (surface.placements.includes('modal') && surface.kind !== 'view') {
+      problems.push(`${where} is placed in a modal, which only a view is`);
     }
     if (surface.quickActions && !surface.placements.includes('rail')) {
       problems.push(`${where} has quick actions and no "rail" placement to offer them in`);

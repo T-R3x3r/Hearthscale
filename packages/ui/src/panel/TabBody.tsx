@@ -3,7 +3,7 @@
  * a folder, a diff or a terminal) and its mark. The host keeps the tab's
  * state and hears each change the body reports.
  */
-import { useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { BranchGlyph, GlobeGlyph, TerminalGlyph } from '../shell-icons.js';
 import { BrowserTab } from './BrowserTab.js';
 import { DiffTab } from './DiffTab.js';
@@ -86,6 +86,32 @@ export function PanelTabBody({
   );
 }
 
+/** A tab's own picture, `size` pixels square: a page's favicon or the
+ *  mark a view gave its tab, and `fallback` while it fails to load. */
+export function TabPicture({
+  src,
+  size,
+  fallback,
+}: {
+  src: string;
+  size: number;
+  fallback: ReactNode;
+}) {
+  const [dead, setDead] = useState<string | null>(null);
+  return src !== dead ? (
+    <img
+      className="hs-panel-favicon"
+      src={src}
+      alt=""
+      width={size}
+      height={size}
+      onError={() => setDead(src)}
+    />
+  ) : (
+    fallback
+  );
+}
+
 /** A panel tab's mark, `size` pixels square: a page's favicon, or the
  *  globe while it has none or its picture fails; the branch, the terminal,
  *  or the files tab's system icon. */
@@ -98,17 +124,9 @@ export function PanelTabMark({
   source: PanelSource;
   size: number;
 }) {
-  const [dead, setDead] = useState<string | null>(null);
   if (tab.kind === 'browser') {
-    return tab.icon && tab.icon !== dead ? (
-      <img
-        className="hs-panel-favicon"
-        src={tab.icon}
-        alt=""
-        width={size}
-        height={size}
-        onError={() => setDead(tab.icon!)}
-      />
+    return tab.icon ? (
+      <TabPicture src={tab.icon} size={size} fallback={<GlobeGlyph size={size} />} />
     ) : (
       <GlobeGlyph size={size} />
     );

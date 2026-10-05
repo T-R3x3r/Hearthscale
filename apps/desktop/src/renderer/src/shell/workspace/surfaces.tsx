@@ -18,6 +18,7 @@ import {
   PersonGlyph,
   PanelTabMark,
   survives,
+  TabPicture,
   UiIcon,
   type PanelHistory,
   type TabDescriptor,
@@ -31,6 +32,7 @@ import { useShell } from '../context.ts';
 import { DocsView } from '../docs/DocsView.tsx';
 import { EnableCard } from '../EnableCard.tsx';
 import { MarketView } from '../market/MarketView.tsx';
+import { TabModal } from '../modals.tsx';
 import { appTitle } from '../platform.ts';
 import { SettingsView } from '../settings/SettingsView.tsx';
 import { ViewTab } from '../slots.tsx';
@@ -88,11 +90,13 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
       const name = record ? appTitle(record) : tab.app;
       const session = tab.session ? sessions.find((s) => s.id === tab.session) : undefined;
       const chat = record?.manifest.agent !== undefined && !surfaceOf(record, 'rail');
+      const own = (size: number) =>
+        record ? <AppMark app={record} size={size} /> : <UiIcon name="app" size={size} />;
       return {
         app: name,
         mark: (size) =>
-          record ? <AppMark app={record} size={size} /> : <UiIcon name="app" size={size} />,
-        title: session?.title ?? (chat ? 'New session' : name),
+          tab.icon ? <TabPicture src={tab.icon} size={size} fallback={own(size)} /> : own(size),
+        title: tab.title ?? session?.title ?? (chat ? 'New session' : name),
         surface: tab.id,
       };
     }
@@ -100,11 +104,17 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
     const owner = panel.kind === 'app' ? panel.app?.app : null;
     const ownerRecord = owner ? apps.find((a) => a.id === owner) : undefined;
     const target = panel.app;
-    const mark = (size: number) =>
+    const own = (size: number) =>
       panel.kind === 'app' && target && ownerRecord ? (
         <PanelMark app={ownerRecord} panel={target.panel} size={size} />
       ) : (
         <PanelTabMark tab={panel} source={panels.sourceFor(tab.app)} size={size} />
+      );
+    const mark = (size: number) =>
+      panel.kind === 'app' && panel.icon ? (
+        <TabPicture src={panel.icon} size={size} fallback={own(size)} />
+      ) : (
+        own(size)
       );
     return {
       app: CORE_NAMES[panel.kind] ?? (ownerRecord ? appTitle(ownerRecord) : (owner ?? tab.app)),
@@ -150,7 +160,7 @@ function AppSurface({ tab, front }: { tab: AppTab; front: boolean }) {
   const usable = record.state === 'enabled' && record.available;
   const rail = surfaceOf(record, 'rail');
   if (usable && rail?.kind === 'view') {
-    return <ViewTab tab={tab.id} app={record} surface={rail.id} front={front} />;
+    return <ViewTab tab={tab.id} app={record} surface={rail.id} front={front} path={tab.path} />;
   }
   if (usable && rail?.kind === 'web') {
     return <WebSurface tab={tab.id} app={record.id} entry={rail.entry} panel={false} />;
@@ -268,7 +278,16 @@ function PanelSurface({
     const owner = apps.find((a) => a.id === target?.app && a.state === 'enabled' && a.available);
     const surface = target && surfaceOf(owner, 'tab', target.panel);
     if (owner && surface?.kind === 'view') {
-      return <ViewTab tab={tab.id} app={owner} surface={surface.id} front={front} />;
+      return (
+        <ViewTab
+          tab={tab.id}
+          app={owner}
+          surface={surface.id}
+          front={front}
+          file={target?.file}
+          path={target?.path}
+        />
+      );
     }
     if (owner && surface?.kind === 'web') {
       return <WebSurface tab={tab.id} app={owner.id} entry={surface.entry} panel />;
@@ -309,8 +328,9 @@ function PanelSurface({
   );
 }
 
-/** What a tab draws, and over it the requests that float over its tile:
- *  `front` is whether it is in front of its tile. */
+/** What a tab draws, over it the modal it holds, and over both the
+ *  requests that float over its tile: `front` is whether it is in front of
+ *  its tile. */
 export function TabSurface({
   tab,
   front,
@@ -334,6 +354,7 @@ export function TabSurface({
       ) : (
         <PanelSurface tab={tab} front={front} history={history} />
       )}
+      <TabModal tab={tab.id} />
       {front && asks.floatOver(tab.id)}
     </>
   );

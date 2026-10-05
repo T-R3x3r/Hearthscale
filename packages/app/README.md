@@ -29,6 +29,17 @@ A view keeps a JSON value for its next load with
 reads it back from the host context as `hearthscale/widgetState`, null
 before the first save. The host loads a view in a tab again when the tab
 comes back after the window discarded its surface, and after a restart.
+A view that fills a tab names it with `hearthscale/ui/set-tab`
+(`{ title?, icon? }`, the icon a picture as a `data:` address); null gives
+back the surface's own title or mark, and the tab keeps the name through a
+restart.
+
+A view whose app names `models` in `uses` asks the model with MCP's
+`sampling/createMessage` (text only, on the app's chat card).
+`hearthscale/ui/select-files` (`{ accept?, multiple? }`, on a click) answers
+the files the person picked, which the view reads with `resources/read`;
+`hearthscale/ui/upload-file` (`{ name, mediaType, blob }`) keeps bytes as an
+asset the view reads back as `hearthscale-asset://<asset>`.
 
 ## Traps
 

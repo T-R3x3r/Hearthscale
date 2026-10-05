@@ -3,8 +3,9 @@
  * or one group in the schema's order, each setting drawn by its type. A
  * change is saved at once through the platform, which checks it against
  * the schema and tells the app; a refused change shows its words and the
- * value goes back. A button runs the app's tool, and its answer shows in
- * the button's tip.
+ * value goes back. A button runs the app's tool: a result that names a
+ * view opens that view in a modal over the settings, and any other answer
+ * shows in the button's tip.
  */
 import { useCallback, useEffect, useState } from 'react';
 import type { AppRecord, SettingValue, SettingValues } from '@hearthscale/contract';
@@ -22,7 +23,9 @@ import {
 } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
 import { usePlatformEvent } from '../../events.ts';
+import { useShell } from '../context.ts';
 import { problemWords } from '../words.ts';
+import { pageTab } from '../workspace/model.ts';
 
 type Declared = NonNullable<AppRecord['manifest']['settings']>;
 type Schema = Declared['schema']['properties'][string];
@@ -179,9 +182,11 @@ function Field({
   );
 }
 
-/** A button of the app's settings: it runs the app's tool, and the words
- *  the tool answered, or why it failed, show in its tip. */
+/** A button of the app's settings: it runs the app's tool. A result that
+ *  names a view shows in that view, in a modal over the settings; the
+ *  words of any other, or why it failed, show in its tip. */
 function ToolButton({ app, tool, title }: { app: string; tool: string; title: string }) {
+  const { modals, workspace } = useShell();
   const [answer, setAnswer] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const { hover, tip } = useFloatingTips('bottom')('answer', answer);
@@ -190,10 +195,26 @@ function ToolButton({ app, tool, title }: { app: string; tool: string; title: st
     client.apps
       .settingsTool(app, tool)
       .then(
-        (result) =>
+        (result) => {
+          const settings = pageTab(workspace.state, 'settings');
+          if (result.view && settings) {
+            setAnswer(undefined);
+            modals.open(settings.id, {
+              app: result.view.app,
+              view: result.view.id,
+              arguments: {},
+              result: {
+                content: result.content,
+                ...(result.structured && { structured: result.structured }),
+                isError: false,
+              },
+            });
+            return;
+          }
           setAnswer(
             result.content.flatMap((part) => (part.kind === 'text' ? [part.text] : [])).join('\n'),
-          ),
+          );
+        },
         (e) => setAnswer(problemWords(e)),
       )
       .finally(() => setBusy(false));

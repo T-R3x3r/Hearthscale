@@ -3,12 +3,14 @@
  * `openai/files/open` for the views it frames. Each view calls on a client
  * of its own, which the platform answers as the view's app on the routes
  * its app's `uses` opens; the window itself does what only it can (the
- * system's picker, a surface, a conversation or a file it opens) and tells
- * the view what moved: its app's conversations, projects, events and jobs,
- * and its own completions and terminals.
+ * system's picker, a surface, a conversation, a file, or a folder of the
+ * view's app it shows) and tells the view what moved: its app's
+ * conversations, projects, events and jobs, and its own completions and
+ * terminals.
  */
 import { connect, viewTransport, type SessionPatch } from '@hearthscale/client';
 import {
+  extensionsFor,
   mediaTypeOf,
   openingExtension,
   type CompletionRequest,
@@ -103,6 +105,18 @@ function base64Of(bytes: Uint8Array): Promise<string> {
     reader.onerror = () => reject(reader.error ?? new Error('the bytes did not read'));
     reader.readAsDataURL(new Blob([bytes as Uint8Array<ArrayBuffer>]));
   });
+}
+
+/** Whether a folder lies inside one of an app's own: one the person gave
+ *  it, its data folder, or a folder of one of its projects. */
+async function ownFolder(app: string, path: string): Promise<boolean> {
+  const [{ mounts }, projects] = await Promise.all([
+    client.apps.environment(app),
+    client.projects.list(app),
+  ]);
+  return [...mounts.map((m) => m.path), ...projects.map((p) => p.folder)].some((root) =>
+    holds(root, path),
+  );
 }
 
 /** The fields of a call that are present, among `keys`. */
@@ -412,6 +426,16 @@ export function viewExtensions(
         }
         case 'openai/files/open': {
           const path = text(params, 'path');
+          if ((await window.hearthscale.files.stat(path))?.dir) {
+            if (!(await ownFolder(view.app, path))) {
+              throw new Error(
+                'This folder is outside the folders the person gave this app and its own.',
+              );
+            }
+            const failed = await window.hearthscale.openPath(path);
+            if (failed) throw new Error(failed);
+            return {};
+          }
           const opener = await client.opens.open({ path });
           if (opener.app !== null) {
             const refused = host.openSurface(opener.app, opener.surface, view.session ?? null, {
@@ -430,8 +454,71 @@ export function viewExtensions(
       }
     };
 
+    /** One message on the app's chat card, its text whole: the card the
+     *  app's chat runs on is read first, so a card that cannot run is
+     *  refused with its reason. */
+    const sample: ViewExtensions['sample'] = async (request) => {
+      if (!names('models')) throw new Error('the app does not name "models" in "uses"');
+      const models = await client.models.list();
+      const chosen = models.appEffective[view.app]?.chat ?? models.effective.chat;
+      if (chosen.card === null) throw new Error(chosen.reason);
+      const controller = new AbortController();
+      const key = `sampling:${crypto.randomUUID()}`;
+      completions.set(key, controller);
+      let text = '';
+      try {
+        for await (const delta of own.models.complete(
+          {
+            messages: [
+              ...(request.system ? [{ role: 'system' as const, content: request.system }] : []),
+              ...request.messages.map((m) => ({ role: m.role, content: m.text })),
+            ],
+            sampling: {
+              maxTokens: request.maxTokens,
+              ...(request.temperature !== undefined && { temperature: request.temperature }),
+            },
+          },
+          controller.signal,
+        )) {
+          if ('text' in delta) {
+            if (!delta.reasoning) text += delta.text;
+            continue;
+          }
+          if (delta.stop === 'error' || delta.stop === 'cancelled')
+            throw new Error(delta.error ?? `the completion ended: ${delta.stop}`);
+          return {
+            text,
+            model: chosen.card,
+            stop: delta.stop === 'length' ? 'maxTokens' : 'endTurn',
+          };
+        }
+      } finally {
+        completions.delete(key);
+      }
+      throw new Error('the completion ended without its last frame');
+    };
+
+    /** The files the person picks for the view's app, a handoff that
+     *  shows at every level. */
+    const selectFiles: ViewExtensions['selectFiles'] = async ({ accept, multiple }) => {
+      const extensions = accept ? extensionsFor(accept) : undefined;
+      if (extensions?.length === 0) {
+        throw new Error(`the host knows no file of the kinds ${accept!.join(', ')}`);
+      }
+      const paths = await window.hearthscale.pickFiles({
+        ...(extensions && { extensions }),
+        multiple,
+      });
+      return paths.length ? client.opens.picked({ app: view.app, paths }) : [];
+    };
+    const upload: ViewExtensions['upload'] = async (file) =>
+      (await client.views.upload(view.instance, file)).asset;
+
     return {
       call,
+      sample,
+      selectFiles,
+      upload,
       close: () => {
         closed = true;
         unsubscribe();

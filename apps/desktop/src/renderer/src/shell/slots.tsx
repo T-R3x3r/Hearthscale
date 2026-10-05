@@ -26,17 +26,21 @@ import {
   type AppRecord,
   type HostSlot,
   type HostSlotNotification,
+  type OpenedFile,
 } from '@hearthscale/contract';
 import {
   TerminalTab,
+  textDraft,
   ViewFrame,
   type PanelTab,
   type SlotHost,
   type TabViewTarget,
+  type ViewMessage,
 } from '@hearthscale/ui';
 import { client } from '../platform.ts';
 import { AppChat } from './appChat.tsx';
 import { useShell } from './context.ts';
+import { keyOf } from './memory.ts';
 import { holds } from './paths.ts';
 import { slotShell } from './slotShells.ts';
 import { widgetStateOf } from './workspace/widgetState.ts';
@@ -161,6 +165,15 @@ function SlotBox({
   );
 }
 
+/** The chat a view's messages go to: the conversation its first `chat`
+ *  or `composer` slot shows, null for a new one, the project a new one is
+ *  born in, and the move of that slot to another conversation. */
+interface Talk {
+  session: string | null;
+  project?: string;
+  move(session: string): void;
+}
+
 /** The parts the shell draws over one view's slots. */
 function SlotLayer({
   tab,
@@ -169,6 +182,7 @@ function SlotLayer({
   front,
   tell,
   layer,
+  talk,
 }: {
   tab: string;
   app: AppRecord;
@@ -176,6 +190,7 @@ function SlotLayer({
   front: boolean;
   tell: (note: HostSlotNotification) => void;
   layer: RefObject<HTMLDivElement | null>;
+  talk: RefObject<Talk | null>;
 }) {
   const { asks, workspace, sessions } = useShell();
   const [box, setBox] = useState({ width: 0, height: 0 });
@@ -249,6 +264,14 @@ function SlotLayer({
   });
   const shownWords = shown.join(' ');
   const docks = drawn.some((slot) => slot.kind !== 'terminal');
+  const talking = drawn.find((slot) => slot.kind === 'chat' || slot.kind === 'composer');
+  talk.current = talking
+    ? {
+        session: sessionOf(talking),
+        ...(talking.project && { project: talking.project }),
+        move: (session) => moveTo(talking, session),
+      }
+    : null;
   useEffect(() => {
     asks.reportPage(tab, { app: app.id, sessions: shown, docks });
   }, [tab, app.id, shownWords, docks]);
@@ -326,22 +349,62 @@ function SlotLayer({
 
 /** A view surface that fills its tab: one frame over the whole panel, and
  *  over it the parts the shell draws in the view's slots. The view keeps
- *  its saved state under its tab. */
+ *  its saved state and the name it gives its tab under its tab, and its
+ *  messages go to the conversation of its slots. */
 export function ViewTab({
   tab,
   app,
   surface,
   front,
+  file,
+  path,
 }: {
   tab: string;
   app: AppRecord;
   surface: string;
   front: boolean;
+  /** The file the surface opened, its tool input. */
+  file?: OpenedFile | undefined;
+  /** The app-relative address a link opened the surface on. */
+  path?: string | undefined;
 }) {
-  const { panels } = useShell();
+  const { panels, memory, workspace, modals } = useShell();
   const [slots, setSlots] = useState<HostSlot[]>([]);
   const listeners = useRef(new Set<(note: HostSlotNotification) => void>());
   const layer = useRef<HTMLDivElement | null>(null);
+  const talk = useRef<Talk | null>(null);
+  const live = useRef({ tab, app, memory, workspace, views: panels.views });
+  live.current = { tab, app, memory, workspace, views: panels.views };
+  /** A message of the view: drafted in the composer of its slot's
+   *  conversation, else of the conversation on screen; sent, on a click
+   *  in the view, to its slot's conversation, or to a new one of its app
+   *  that the slot then shows. */
+  const message = async (instance: string, said: ViewMessage) => {
+    const { app: record, memory: kept, views } = live.current;
+    const chat = talk.current;
+    if (said.send === false) {
+      const answer = await client.views.message(instance, said);
+      const draft = 'draft' in answer ? answer.draft : '';
+      if (!draft) return;
+      if (chat) kept.setDraftOf(keyOf({ app: record.id, session: chat.session }), textDraft(draft));
+      else views.draft(draft);
+      return;
+    }
+    const name = record.manifest.name;
+    if (!said.activation)
+      throw new Error(`${name} sends a message only on a click inside the view`);
+    if (!chat) throw new Error(`${name} shows no chat here to send a message to`);
+    const session =
+      said.target === 'new' || chat.session === null
+        ? await kept.createSession(record.id, chat.project)
+        : chat.session;
+    if (session !== chat.session) chat.move(session);
+    await client.views.message(instance, {
+      content: said.content,
+      activation: true,
+      session,
+    });
+  };
   const host = useMemo<SlotHost>(
     () => ({
       place: (next) =>
@@ -354,15 +417,25 @@ export function ViewTab({
         listeners.current.add(send);
         return () => listeners.current.delete(send);
       },
+      message: (instance, said) => message(instance, said),
+      name: (change) => live.current.workspace.nameView(live.current.tab, change),
     }),
     [],
   );
   const tell = useCallback((note: HostSlotNotification) => {
     for (const send of listeners.current) send(note);
   }, []);
+  const declared = app.manifest.surfaces?.find((s) => s.id === surface);
+  const tool = declared?.kind === 'view' ? declared.tool : undefined;
   const target = useMemo<TabViewTarget>(
-    () => ({ app: app.id, view: surface, arguments: {} }),
-    [app.id, surface],
+    () => ({
+      app: app.id,
+      view: surface,
+      arguments: file ? { file } : {},
+      ...(tool && { tool }),
+      ...(path !== undefined && { path }),
+    }),
+    [app.id, surface, tool, file?.resourceUri, path],
   );
   return (
     <div className="hs-main-view">
@@ -371,8 +444,17 @@ export function ViewTab({
         source={panels.views}
         slots={host}
         widgetState={widgetStateOf(`tab:${tab}`)}
+        modal={{ open: (view, input) => modals.openSurface(tab, app.id, view, input) }}
       />
-      <SlotLayer tab={tab} app={app} slots={slots} front={front} tell={tell} layer={layer} />
+      <SlotLayer
+        tab={tab}
+        app={app}
+        slots={slots}
+        front={front}
+        tell={tell}
+        layer={layer}
+        talk={talk}
+      />
     </div>
   );
 }
