@@ -258,7 +258,7 @@ function Installed({ onSettings }: { onSettings: () => void }) {
 /** The daemon's install control. A package asks first: the confirm says
  *  what the package and each entry it recommends may do, in the lines its
  *  settings page says, with a switch per recommended entry, and the ones
- *  left on install in the same call. A connector installs on the press. */
+ *  left on install in the same call. */
 function Install({
   entry,
   entries,
@@ -376,8 +376,11 @@ function Install({
                 {recommended.length > 0 && (
                   <span>
                     {entry.name} installs these{' '}
-                    {recommended.every((r) => r.kind === 'plugin') ? 'plugins' : 'extensions'}.
-                    Disable any you do not want to install. This may limit what {entry.name} can do.
+                    {recommended.every((r) => r.kind === 'app' || r.kind === 'headless')
+                      ? 'apps'
+                      : 'extensions'}
+                    . Disable any you do not want to install. This may limit what {entry.name} can
+                    do.
                   </span>
                 )}
                 {recommended.map((rec) => {

@@ -13,6 +13,7 @@ import {
   factLines,
   filtersAt,
   kindLabel,
+  listingKind,
   renderToString,
 } from '@hearthscale/ui/server';
 import { PAYMENT_LABELS, perScheme, recommendsOf, type MarketEntry } from '@hearthscale/contract';
@@ -127,7 +128,7 @@ export function marketSiteRouter(dist: string): Router {
     const title =
       kind.id === 'all' ? 'Marketplace - Hearthscale' : `${kind.label} - Hearthscale Marketplace`;
     const description =
-      'Apps, plugins, connectors and themes for Hearthscale, each from its publisher’s own repository.';
+      'Apps, connectors and themes for Hearthscale, each from its publisher’s own repository.';
     res.setHeader('Vary', 'Accept');
     if (req.path.endsWith('.md') || prefersMarkdown(req.get('accept'))) {
       res.type('text/markdown');
@@ -147,7 +148,9 @@ export function marketSiteRouter(dist: string): Router {
     res.setHeader('Link', markdownLink(`${ORIGIN}${path}.md`));
     res.type('html');
     const listed =
-      filters.kind === 'all' ? entries : entries.filter((e) => e.kind === filters.kind);
+      filters.kind === 'all'
+        ? entries
+        : entries.filter((e) => listingKind(e.kind) === filters.kind);
     res.send(
       fill(
         frames.browse,
@@ -192,10 +195,10 @@ export function marketSiteRouter(dist: string): Router {
       const at = entryAt(req.path.replace(/\.md$/, ''));
       if (!at) return next();
       const entry = await listedEntry(at.id);
-      if (!entry || entry.kind !== at.kind) return next();
+      if (!entry || listingKind(entry.kind) !== at.kind) return next();
       const [entries, text, versions] = await Promise.all([
         listedEntries(),
-        'readme' in entry ? readme(entry.readme) : Promise.resolve(''),
+        readme(entry.readme),
         listedVersions(entry.id),
       ]);
       res.setHeader('Vary', 'Accept');
@@ -223,11 +226,11 @@ export function marketSiteRouter(dist: string): Router {
             title: `${entry.name} - Hearthscale Marketplace`,
             description: entry.description,
             path: entryHref(entry),
-            ...('screenshots' in entry && entry.screenshots[0] && { image: entry.screenshots[0] }),
+            ...(entry.screenshots[0] && { image: entry.screenshots[0] }),
           },
           slot,
           { entries, entry, readme: text, versions },
-          [breadcrumbs(entry), structured(entry)].filter(Boolean),
+          [breadcrumbs(entry), structured(entry)],
         ),
       );
     })().catch(next);
@@ -248,7 +251,7 @@ export function marketSiteRouter(dist: string): Router {
         .join('\n');
       res.type('text/plain');
       res.send(
-        `${llms.trimEnd()}\n\n## API\n\n- [OpenAPI description](${ORIGIN}/openapi.json): the public catalogue routes, \`GET /api/market\` and \`GET /api/market/{id}\`.\n\n## Marketplace\n\nEvery page below is also plain Markdown at its address with \`.md\` appended.\n\n- [Marketplace - Hearthscale](${ORIGIN}/marketplace): Apps, plugins, connectors and themes for Hearthscale.\n${kinds}\n\n### Entries\n\n${rows}\n`,
+        `${llms.trimEnd()}\n\n## API\n\n- [OpenAPI description](${ORIGIN}/openapi.json): the public catalogue routes, \`GET /api/market\` and \`GET /api/market/{id}\`.\n\n## Marketplace\n\nEvery page below is also plain Markdown at its address with \`.md\` appended.\n\n- [Marketplace - Hearthscale](${ORIGIN}/marketplace): Apps, connectors and themes for Hearthscale.\n${kinds}\n\n### Entries\n\n${rows}\n`,
       );
     })().catch(next);
   });
@@ -262,9 +265,7 @@ export function marketSiteRouter(dist: string): Router {
         ...KIND_SEGMENTS.map((k) => `<url><loc>${ORIGIN}/marketplace/${k}</loc></url>`),
         ...entries.map(
           (e) =>
-            `<url><loc>${ORIGIN}${entryHref(e)}</loc>${
-              'updatedAt' in e ? `<lastmod>${e.updatedAt.slice(0, 10)}</lastmod>` : ''
-            }</url>`,
+            `<url><loc>${ORIGIN}${entryHref(e)}</loc><lastmod>${e.updatedAt.slice(0, 10)}</lastmod></url>`,
         ),
       ].join('\n  ');
       res.type('application/xml');
@@ -277,7 +278,7 @@ export function marketSiteRouter(dist: string): Router {
 
 /** The way to an entry's page, as schema.org sees it. */
 function breadcrumbs(entry: MarketEntry): unknown {
-  const kind = MARKET_KINDS.find((k) => k.id === entry.kind)!;
+  const kind = MARKET_KINDS.find((k) => k.id === listingKind(entry.kind))!;
   return {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
@@ -296,15 +297,19 @@ function breadcrumbs(entry: MarketEntry): unknown {
 
 /** One line of a listing in Markdown. */
 function line(e: MarketEntry): string {
-  const facts = [kindLabel(e.kind), `by ${e.source.publisher}`];
-  if ('version' in e) facts.push(e.version, PAYMENT_LABELS[e.payment]);
+  const facts = [
+    kindLabel(e.kind),
+    `by ${e.source.publisher}`,
+    e.version,
+    PAYMENT_LABELS[e.payment],
+  ];
   return `- [${e.name}](${ORIGIN}${entryHref(e)}): ${e.description} (${facts.join(', ')})`;
 }
 
 /** The browse screen or a kind's list as Markdown. */
 function browseMarkdown(
   entries: MarketEntry[],
-  kind: MarketEntry['kind'] | 'all',
+  kind: (typeof MARKET_KINDS)[number]['id'],
   title: string,
   description: string,
 ): string {
@@ -312,12 +317,12 @@ function browseMarkdown(
     kind === 'all'
       ? MARKET_KINDS.slice(1).map((k) => ({
           label: k.label,
-          rows: entries.filter((e) => e.kind === k.id),
+          rows: entries.filter((e) => listingKind(e.kind) === k.id),
         }))
       : [
           {
             label: MARKET_KINDS.find((k) => k.id === kind)!.label,
-            rows: entries.filter((e) => e.kind === kind),
+            rows: entries.filter((e) => listingKind(e.kind) === kind),
           },
         ];
   return [
@@ -346,7 +351,7 @@ function entryMarkdown(
     `Install: [Open in Hearthscale](hearthscale://install?id=${entry.id}) or [Get Hearthscale](${ORIGIN}/download)`,
     '',
   );
-  if ('screenshots' in entry && entry.screenshots.length > 0) {
+  if (entry.screenshots.length > 0) {
     out.push('## Screenshots', '', ...entry.screenshots.map((s, i) => `${i + 1}. ${s}`), '');
   }
   if (text) {
@@ -366,15 +371,13 @@ function entryMarkdown(
   for (const row of entryInformation(entry)) {
     out.push(`- ${row.label}: ${row.href ? `[${row.value}](${row.href})` : row.value}`);
   }
-  if ('publishedAt' in entry) {
-    out.push(
-      `- Build: ${
-        entry.source.verified
-          ? `verified from ${entry.source.verified.repo ?? 'a private repository'} on ${entry.source.verified.at.slice(0, 10)}`
-          : `scanned on ${entry.updatedAt.slice(0, 10)}`
-      }`,
-    );
-  }
+  out.push(
+    `- Build: ${
+      entry.source.verified
+        ? `verified from ${entry.source.verified.repo ?? 'a private repository'} on ${entry.source.verified.at.slice(0, 10)}`
+        : `scanned on ${entry.updatedAt.slice(0, 10)}`
+    }`,
+  );
   out.push('');
   if (versions.length > 0) {
     out.push(
@@ -402,7 +405,6 @@ function entryMarkdown(
 
 /** One entry as schema.org sees it. */
 function structured(entry: MarketEntry): unknown {
-  if (entry.kind === 'connector') return null;
   const icon = perScheme(entry.icon).light;
   return {
     '@context': 'https://schema.org',

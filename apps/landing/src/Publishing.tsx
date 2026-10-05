@@ -17,7 +17,7 @@ interface Finding {
 
 interface Owned {
   id: string;
-  kind: string;
+  kind: MarketEntry['kind'];
   repo: string;
   sourceRepo: string | null;
   /** The version a verify run is in flight for, null while none is. */
@@ -35,6 +35,14 @@ const STATE: Record<Owned['state'], string> = {
   withheld: 'Not listed yet',
   archived: 'Archived',
   removed: 'Removed',
+};
+
+/** A kind as the publisher reads it. */
+const KIND: Record<Owned['kind'], string> = {
+  app: 'app',
+  headless: 'headless app',
+  connector: 'connector',
+  theme: 'theme',
 };
 
 const SECTION = {
@@ -124,7 +132,7 @@ export function Publishing() {
       <section className="site-wrap site-publishing">
         <h1 className="site-h2">Publishing</h1>
         <p className="site-tier-lead">
-          Log in to list an app, a plugin or a theme on the Marketplace.
+          Log in to list an app, a connector or a theme on the Marketplace.
         </p>
         <a href="/account" className="site-glass-link">
           Log in
@@ -135,7 +143,7 @@ export function Publishing() {
 
   if (current) {
     const listed = current.entry;
-    const version = listed && 'version' in listed ? listed.version : null;
+    const version = listed?.version ?? null;
     const grouped = new Map<Finding['section'], Finding[]>();
     for (const f of current.scan?.findings ?? []) {
       grouped.set(f.section, [...(grouped.get(f.section) ?? []), f]);
@@ -148,7 +156,7 @@ export function Publishing() {
         <h1 className="site-h2">{listed?.name ?? current.id}</h1>
         <p className="site-tier-lead">
           {STATE[current.state]}
-          {version && `, version ${version}`}, {current.kind} from{' '}
+          {version && `, version ${version}`}, {KIND[current.kind]} from{' '}
           <a href={`https://github.com/${current.repo}`}>{current.repo}</a>
         </p>
         <div className="site-publishing-facts">
@@ -197,7 +205,7 @@ export function Publishing() {
           )}
         </div>
         {error && <p className="site-form-error">{error}</p>}
-        {appInstall && current.kind !== 'connector' && (
+        {appInstall && (
           <div className="site-publishing-source">
             <h2 className="site-plan-name">Verified source</h2>
             {current.sourceRepo ? (
@@ -361,7 +369,7 @@ export function Publishing() {
                   <strong>{listed?.name ?? e.id}</strong>
                   <span>
                     {STATE[e.state]}
-                    {listed && 'version' in listed && `, version ${listed.version}`}, {e.kind}
+                    {listed && `, version ${listed.version}`}, {KIND[e.kind]}
                     {e.scan && !e.scan.passed && `. The scan of ${e.scan.version} found errors.`}
                   </span>
                 </span>

@@ -52,7 +52,7 @@ const PAGES = [
     page: 'publishing',
     file: 'account-publishing',
     path: '/account/publishing',
-    description: 'List an app, a plugin or a theme on the Hearthscale Marketplace.',
+    description: 'List an app, a connector or a theme on the Hearthscale Marketplace.',
     index: false,
   },
   // The two frames the api fills on every request from the live catalogue:
@@ -61,7 +61,7 @@ const PAGES = [
     page: 'marketplace',
     file: 'marketplace',
     path: '/marketplace',
-    description: 'Apps, plugins, connectors and themes for Hearthscale.',
+    description: 'Apps, connectors and themes for Hearthscale.',
     frame: true,
   },
   {

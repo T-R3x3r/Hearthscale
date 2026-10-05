@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { account, marketEntry, marketScan, user, type ScanFinding } from '@hearthscale/db';
 import { MANIFEST_API, type MarketEntry } from '@hearthscale/contract';
 import { hasMail } from '../config.js';
@@ -141,7 +141,7 @@ export async function submit(userId: string, repoInput: string): Promise<Submiss
  *  row claims, inserts the row and records the scan; the id of the row
  *  made, or null. */
 async function listPackage(
-  ownerUserId: string | null,
+  ownerUserId: string,
   repo: GitHubRepo,
   release: GitHubRelease,
   etag: string | null,
@@ -153,7 +153,7 @@ async function listPackage(
   const scan = await scanAsset({ repo, release, asset, folder, firstPublished });
   if (!scan.named) return { id: null, findings: scan.findings };
   const [claimed] = await db
-    .select({ repo: marketEntry.repo, kind: marketEntry.kind })
+    .select({ repo: marketEntry.repo })
     .from(marketEntry)
     .where(eq(marketEntry.id, scan.named.id))
     .limit(1);
@@ -161,9 +161,7 @@ async function listPackage(
     scan.findings.push({
       section: 'manifest',
       level: 'error',
-      message: claimed.repo
-        ? `the id "${scan.named.id}" is already claimed by ${claimed.repo}`
-        : `the id "${scan.named.id}" is a ${claimed.kind} Hearthscale lists itself`,
+      message: `the id "${scan.named.id}" is already claimed by ${claimed.repo}`,
     });
     return { id: null, findings: scan.findings };
   }
@@ -179,9 +177,7 @@ async function listPackage(
     updatedAt: new Date(firstPublished),
   });
   await recordScan(scan.named.id, release.tag_name, scan.findings, scan.passed);
-  if (!scan.passed && ownerUserId) {
-    await tell(ownerUserId, scan.named.id, release.tag_name, scan.findings);
-  }
+  if (!scan.passed) await tell(ownerUserId, scan.named.id, release.tag_name, scan.findings);
   return { id: scan.named.id, findings: scan.findings };
 }
 
@@ -272,15 +268,14 @@ async function scanAndRecord(
       })
       .where(eq(marketEntry.id, row.id));
     await dispatchVerify({ ...row, entry, verifyTag: null });
-  } else if (row.ownerUserId) {
+  } else {
     await tell(row.ownerUserId, row.id, release.tag_name, scan.findings);
   }
 }
 
 /** The version a row lists, or null. */
 function listedVersion(row: EntryRow): string | null {
-  const listed = row.entry as MarketEntry | null;
-  return listed && 'version' in listed ? listed.version : null;
+  return (row.entry as MarketEntry | null)?.version ?? null;
 }
 
 /** Whether a row's listed version already is this release's, with the
@@ -288,8 +283,7 @@ function listedVersion(row: EntryRow): string | null {
  *  hash follows the bytes GitHub serves. */
 function current(row: EntryRow, release: GitHubRelease, asset: Asset | undefined): boolean {
   const listed = row.entry as MarketEntry | null;
-  if (!listed || !('version' in listed)) return false;
-  if (listed.version !== release.tag_name) return false;
+  if (!listed || listed.version !== release.tag_name) return false;
   return asset === undefined || asset.size === listed.bytes;
 }
 
@@ -302,7 +296,7 @@ function current(row: EntryRow, release: GitHubRelease, asset: Asset | undefined
  */
 function checkRepository(rows: EntryRow[]): Promise<Outcome> {
   const first = rows[0];
-  if (!first?.repo) return Promise.resolve('none');
+  if (!first) return Promise.resolve('none');
   const name = first.repo;
   return oneAtATime(name, async () => {
     const db = getDb()!;
@@ -367,7 +361,6 @@ async function rowsOf(repoName: string): Promise<EntryRow[]> {
 
 /** The dashboard's read of one row's repository, now. */
 export async function checkRelease(row: EntryRow): Promise<Outcome> {
-  if (!row.repo) return 'none';
   const rows = await rowsOf(row.repo);
   return checkRepository(rows.length > 0 ? rows : [row]);
 }
@@ -375,7 +368,6 @@ export async function checkRelease(row: EntryRow): Promise<Outcome> {
 /** Scans the release the row's latest scan read, again. */
 export function rescan(row: EntryRow): Promise<boolean> {
   const name = row.repo;
-  if (!name) return Promise.resolve(false);
   return oneAtATime(name, async () => {
     const last = await latestScan(row.id);
     const answer = last ? await releaseByTag(name, last.version) : await latestRelease(name);
@@ -399,9 +391,9 @@ async function pollAll(): Promise<void> {
   const rows = await db
     .select()
     .from(marketEntry)
-    .where(and(isNotNull(marketEntry.repo), inArray(marketEntry.state, ['listed', 'withheld'])));
+    .where(inArray(marketEntry.state, ['listed', 'withheld']));
   const byRepo = new Map<string, EntryRow[]>();
-  for (const row of rows) byRepo.set(row.repo!, [...(byRepo.get(row.repo!) ?? []), row]);
+  for (const row of rows) byRepo.set(row.repo, [...(byRepo.get(row.repo) ?? []), row]);
   for (const [name, group] of byRepo) {
     try {
       await checkRepository(group);
@@ -411,13 +403,12 @@ async function pollAll(): Promise<void> {
   }
 }
 
-/** Withholds an app or a plugin built for an older manifest major, with
- *  a notice, and answers whether it did: the installer compares facts
- *  byte for byte, and facts of another major never match. */
+/** Withholds a package with an `app.json` built for an older manifest
+ *  major, with a notice, and answers whether it did: the installer
+ *  compares facts byte for byte, and facts of another major never match. */
 export async function withheldForOlderMajor(row: EntryRow): Promise<boolean> {
   const entry = row.entry as MarketEntry | null;
-  if (!entry || entry.kind === 'connector' || entry.kind === 'theme' || entry.api === MANIFEST_API)
-    return false;
+  if (!entry || entry.kind === 'theme' || entry.api === MANIFEST_API) return false;
   await getDb()!
     .update(marketEntry)
     .set({ state: 'withheld', updatedAt: new Date() })
@@ -445,7 +436,12 @@ async function withholdOlderMajor(): Promise<void> {
   const rows = await db
     .select()
     .from(marketEntry)
-    .where(and(inArray(marketEntry.kind, ['app', 'plugin']), eq(marketEntry.state, 'listed')));
+    .where(
+      and(
+        inArray(marketEntry.kind, ['app', 'headless', 'connector']),
+        eq(marketEntry.state, 'listed'),
+      ),
+    );
   for (const row of rows) await withheldForOlderMajor(row);
 }
 

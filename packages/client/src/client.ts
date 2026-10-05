@@ -185,8 +185,9 @@ export interface Client {
     list(): Promise<ConnectorInfo[]>;
     /** An http connector by configuration; the secrets ride once. */
     add(config: ConnectorConfig, secrets?: Record<string, string>): Promise<ConnectorInfo>;
-    /** A stdio connector from a folder that holds a `connector.json`; the
-     *  secrets ride once, keyed by the variable names its `env` declares. */
+    /** A connector from a folder that holds its `app.json`; the secrets
+     *  ride once, keyed by the variable names its MCP server's `env`
+     *  declares. */
     addFolder(path: string, secrets?: Record<string, string>): Promise<ConnectorInfo>;
     /** Removes the connector and signs it out as `logout` does; the
      *  answer is the same words, or null. */

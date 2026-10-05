@@ -365,7 +365,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       fence,
       hostPath: connectorHostPath(),
       emit: (event) => bus.emit(event),
-      registryChanged: (config) => market.connectorChanged(config),
+      registryChanged: (id, version) => market.connectorChanged(id, version),
       removed: (id) => market.dropInstalled(id),
     });
     started.push({ name: 'the connectors', stop: () => connectors.closeAll() });

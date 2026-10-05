@@ -872,29 +872,6 @@ function mcpChecks(m: Manifest): string[] {
   return [...problems, ...twice(keys, '"mcp"')];
 }
 
-/** `connector.json`: what a stdio connector's folder declares. The
- *  entry is a JavaScript file the platform runs on its own Node; the
- *  endpoints are the only hosts its environment reaches; `env` names
- *  the secrets the person supplies, one environment variable each. */
-const connectorManifestSchema = z.strictObject({
-  id: z.string().regex(APP_ID_PATTERN),
-  name: z.string().min(1),
-  description: z.string().min(1),
-  version: z.string().min(1),
-  entry: packagePath.refine((p) => /\.(c?js|mjs)$/.test(p), 'is a JavaScript file'),
-  endpoints: z.array(z.string().regex(NETWORK_HOST_PATTERN, 'is not a host[:port]')).optional(),
-  env: z.array(z.string().regex(/^[A-Z][A-Z0-9_]*$/)).optional(),
-  homepage: z.string().url().optional(),
-  license: z.string().min(1).optional(),
-  icon: schemedSchema.optional(),
-});
-
-export type ConnectorManifest = z.infer<typeof connectorManifestSchema>;
-
-export function parseConnectorManifest(value: unknown): ConnectorManifest {
-  return parsed(connectorManifestSchema, 'connector.json', value);
-}
-
 /** Parses and validates a manifest object; throws with every problem it
  *  finds, so a developer fixes them in one pass. */
 export function parseManifest(value: unknown): Manifest {
@@ -909,21 +886,51 @@ export function isPlugin(manifest: Manifest): boolean {
   return manifest.contributes?.main === undefined;
 }
 
+/** The fields a connector's `app.json` holds beside `mcp`: the ones that
+ *  name and list the package, and the environment its bundled server runs
+ *  in. */
+const CONNECTOR_FIELDS = new Set<string>([
+  '$schema',
+  'id',
+  'name',
+  'version',
+  'api',
+  'description',
+  'icon',
+  'license',
+  'categories',
+  'payment',
+  'author',
+  'environment',
+  'mcp',
+]);
+
 /** What an `app.json` makes: an app, which has surfaces; a connector,
- *  which brings MCP servers and nothing that runs or shows beside them;
- *  every other package is a headless app, whose tools, skills and agents
- *  serve other apps. A theme has a manifest of its own. */
+ *  which holds MCP servers and nothing else; every other package is a
+ *  headless app, whose tools, skills and agents serve other apps. A theme
+ *  has a manifest of its own. */
 export type ManifestKind = 'app' | 'headless' | 'connector';
 
 export function manifestKind(manifest: Manifest): ManifestKind {
   if (manifest.surfaces !== undefined) return 'app';
-  const more =
-    manifest.tools ??
-    manifest.agent ??
-    manifest.agents ??
-    manifest.capabilities ??
-    manifest.contributes;
-  return manifest.mcp !== undefined && more === undefined ? 'connector' : 'headless';
+  const held = Object.entries(manifest).flatMap(([key, value]) =>
+    value === undefined ? [] : [key],
+  );
+  return manifest.mcp !== undefined && held.every((key) => CONNECTOR_FIELDS.has(key))
+    ? 'connector'
+    : 'headless';
+}
+
+/** The MCP server a connector brings: a connector is one server, which
+ *  the person attaches to apps. Throws for a connector that names more. */
+export function connectorServer(manifest: Manifest): McpServerDeclaration {
+  const servers = manifest.mcp ?? [];
+  if (servers.length !== 1) {
+    throw new Error(
+      `app.json: a connector brings one MCP server, and "mcp" names ${servers.length}`,
+    );
+  }
+  return servers[0]!;
 }
 
 /** The files of one package: every path inside it with forward slashes,

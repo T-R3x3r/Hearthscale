@@ -12,7 +12,6 @@ import type { AddressInfo } from 'node:net';
 import { hearthpLaunch, repo } from './repo.ts';
 import {
   MANIFEST_API,
-  type MarketConnectorEntry,
   type MarketEntry,
   type MarketPackageEntry,
 } from '../../packages/contract/src/index.ts';
@@ -110,7 +109,7 @@ export interface Packed {
   sha256: string;
   size: number;
   tag: string;
-  /** The consent facts `pack` printed; none for a connector. */
+  /** The consent facts `pack` printed; none for a theme. */
   facts: string[];
   output: string;
 }
@@ -158,7 +157,8 @@ export async function pack(dir: string): Promise<Packed> {
 
 const LISTED_AT = '2026-09-01T00:00:00.000Z';
 
-/** A listing of an app or a plugin for a packed folder. */
+/** A listing of a packed folder with an `app.json`, an app unless
+ *  `extra` names another kind. */
 export function packageEntry(
   manifest: { id: string; name: string; version: string; description: string },
   packed: Packed,
@@ -188,50 +188,5 @@ export function packageEntry(
     categories: ['utilities'],
     facts: packed.facts,
     ...extra,
-  };
-}
-
-/** A listing of a stdio connector delivered as a packed folder. */
-export function connectorArtifactEntry(
-  manifest: { id: string; name: string; version: string; description: string; entry: string },
-  packed: Packed,
-  url: string,
-): MarketConnectorEntry {
-  return {
-    kind: 'connector',
-    id: manifest.id,
-    name: manifest.name,
-    description: manifest.description,
-    homepage: `https://example.invalid/${manifest.id}`,
-    source: { publisher: 'tests', repo: `tests/${manifest.id}` },
-    publishedAt: LISTED_AT,
-    updatedAt: LISTED_AT,
-    artifact: {
-      version: manifest.version,
-      url,
-      sha256: packed.sha256,
-      bytes: packed.size,
-      license: 'MIT',
-      entry: manifest.entry,
-    },
-  };
-}
-
-/** A listing of an http connector by address. */
-export function connectorHttpEntry(
-  id: string,
-  name: string,
-  http: { url: string; headers?: Record<string, string>; scope?: string; clientId?: string },
-): MarketConnectorEntry {
-  return {
-    kind: 'connector',
-    id,
-    name,
-    description: `The ${name} connector.`,
-    homepage: `https://example.invalid/${id}`,
-    source: { publisher: 'tests' },
-    publishedAt: LISTED_AT,
-    updatedAt: LISTED_AT,
-    http,
   };
 }

@@ -22,6 +22,7 @@ import {
   ECHO_TOOLS,
   HttpMcpServer,
   OAuthServer,
+  connectorApp,
   writeConnectorFolder,
 } from '../../lib/mcp.ts';
 import {
@@ -48,7 +49,7 @@ import type {
 let daemon: Daemon;
 let model: ScriptedModel;
 const SECRET = `tok-${randomBytes(8).toString('hex')}`;
-const ECHO_MANIFEST = {
+const ECHO_FIELDS = {
   id: 'echo',
   name: 'Echo server',
   description: 'An echo server for the tests.',
@@ -56,6 +57,7 @@ const ECHO_MANIFEST = {
   entry: 'server.mjs',
   env: ['ECHO_TOKEN'],
 };
+const ECHO_MANIFEST = connectorApp(ECHO_FIELDS);
 const ECHO_DESCRIPTIONS: Record<string, string> = {
   echo: 'Answers the given text back unchanged.',
   secret: 'Tells what the ECHO_TOKEN variable holds.',
@@ -170,27 +172,47 @@ test('a folder or a configuration that makes no connector is refused, and nothin
   isRefusal(await folder({ path: nowhere }), 400, 'invalid', `${nowhere} is not a folder`);
   const empty = join(daemon.scratch, 'empty-connector');
   await mkdir(empty, { recursive: true });
-  isRefusal(await folder({ path: empty }), 400, 'invalid', /connector\.json/);
-  const badId = await writeConnectorFolder(join(daemon.scratch, 'bad-id'), {
-    ...ECHO_MANIFEST,
-    id: 'Echo_1',
-  });
-  isRefusal(await folder({ path: badId }), 400, 'invalid', /^connector\.json: "id" /);
-  const python = await writeConnectorFolder(join(daemon.scratch, 'python'), {
-    ...ECHO_MANIFEST,
-    entry: 'server.py',
-  });
+  isRefusal(await folder({ path: empty }), 400, 'invalid', /app\.json/);
+  const badId = await writeConnectorFolder(
+    join(daemon.scratch, 'bad-id'),
+    connectorApp({ ...ECHO_FIELDS, id: 'Echo_1' }),
+  );
+  isRefusal(await folder({ path: badId }), 400, 'invalid', /^app\.json: "id" /);
+  const python = await writeConnectorFolder(
+    join(daemon.scratch, 'python'),
+    connectorApp({ ...ECHO_FIELDS, entry: 'server.py' }),
+  );
   isRefusal(
     await folder({ path: python }),
     400,
     'invalid',
-    /^connector\.json: "entry" is a JavaScript file/,
+    'app.json: "mcp" names server.py, which is not a JavaScript file in the package',
   );
   const command = await writeConnectorFolder(join(daemon.scratch, 'command'), {
     ...ECHO_MANIFEST,
     command: 'node server.mjs',
   });
-  isRefusal(await folder({ path: command }), 400, 'invalid', /^connector\.json: .*command/);
+  isRefusal(await folder({ path: command }), 400, 'invalid', /^app\.json: .*command/);
+  const twice = await writeConnectorFolder(join(daemon.scratch, 'two-servers'), {
+    ...ECHO_MANIFEST,
+    mcp: [{ entry: 'server.mjs' }, { entry: 'other.mjs' }],
+  });
+  isRefusal(
+    await folder({ path: twice }),
+    400,
+    'invalid',
+    'app.json: a connector brings one MCP server, and "mcp" names 2',
+  );
+  const app = await writeConnectorFolder(join(daemon.scratch, 'more-than-mcp'), {
+    ...ECHO_MANIFEST,
+    examples: ['Echo this.'],
+  });
+  isRefusal(
+    await folder({ path: app }),
+    400,
+    'invalid',
+    'Echo server is not a connector: its app.json holds more than MCP servers',
+  );
   const echo = await writeConnectorFolder(join(daemon.scratch, 'echo-undeclared'), ECHO_MANIFEST);
   isRefusal(
     await folder({ path: echo, secrets: { OTHER_TOKEN: 'x' } }),
@@ -198,8 +220,8 @@ test('a folder or a configuration that makes no connector is refused, and nothin
     'invalid',
     'Echo server asks for no secret named OTHER_TOKEN; it asks for ECHO_TOKEN',
   );
-  const { env: _none, ...plain } = ECHO_MANIFEST;
-  const noEnv = await writeConnectorFolder(join(daemon.scratch, 'no-env'), plain);
+  const { env: _none, ...plain } = ECHO_FIELDS;
+  const noEnv = await writeConnectorFolder(join(daemon.scratch, 'no-env'), connectorApp(plain));
   isRefusal(
     await folder({ path: noEnv, secrets: { ECHO_TOKEN: 'x' } }),
     400,
@@ -340,10 +362,7 @@ test('a stdio connector installs from a folder: copied, its secret in the keycha
   assert.deepEqual(info.bindings, []);
 
   const folder = join(daemon.dataRoot, 'connectors', 'echo');
-  assert.deepEqual(
-    JSON.parse(await readFile(join(folder, 'connector.json'), 'utf8')),
-    ECHO_MANIFEST,
-  );
+  assert.deepEqual(JSON.parse(await readFile(join(folder, 'app.json'), 'utf8')), ECHO_MANIFEST);
   assert.equal(await readFile(join(folder, 'server.mjs'), 'utf8'), ECHO_SERVER);
   const sdk = join(daemon.dataRoot, 'connectors', '.sdk');
   const version = await readFile(join(sdk, 'version'), 'utf8');
@@ -1155,13 +1174,13 @@ const BROKEN_SOURCE = () => join(daemon.scratch, 'broken-src');
 test('an entry that fails to start ends failed after three quick starts, with its reason', async () => {
   const broken = await writeConnectorFolder(
     BROKEN_SOURCE(),
-    {
+    connectorApp({
       id: 'broken',
       name: 'Broken server',
       description: 'Never starts.',
       version: '1.0.0',
       entry: 'server.mjs',
-    },
+    }),
     { 'server.mjs': "throw new Error('the broken server refuses to start');\n" },
   );
   await daemon.client.connectors.addFolder(broken);

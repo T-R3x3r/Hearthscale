@@ -115,8 +115,14 @@ the difference.
 - `environment.network` covers the backend, the views and the web
   surfaces; `*` alone covers every host. Every host, every `permissions`
   entry and every remote `mcp` address is a consent fact.
-- `manifestKind`: surfaces make an app; MCP servers and nothing else make
-  a connector; the rest is a headless app.
+- `manifestKind`: surfaces make an app; MCP servers and nothing else
+  (beside the fields that name and list the package and its
+  `environment`) make a connector; the rest is a headless app. A
+  connector brings one server (`connectorServer`). The kind is the
+  Marketplace listing's `kind`, which the installer checks against the
+  package, and it decides the install: an app or a headless app goes to
+  the apps, a connector to the connector supervisor. A theme keeps its
+  own `manifest.json`.
 
 ## Views
 

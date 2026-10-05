@@ -1,9 +1,10 @@
 /**
- * The marketplace: one catalogue of four kinds — an app, a plugin, a
- * connector and a theme — and the theme manifest with the lint every theme
- * sheet must pass. The api writes the catalogue, the daemon and the client
- * read it, and the packer, the scanner and the client all validate a theme
- * through the one parser and the one lint here.
+ * The marketplace: one catalogue of the packages publishers release — an
+ * app, a headless app, a connector and a theme — and the theme manifest
+ * with the lint every theme sheet must pass. The api writes the catalogue,
+ * the daemon and the client read it, and the packer, the scanner and the
+ * client all validate a theme through the one parser and the one lint
+ * here.
  */
 
 import { z } from 'zod';
@@ -12,6 +13,7 @@ import {
   parsed,
   paymentSchema,
   type Category,
+  type ManifestKind,
   type PaymentKind,
   type Schemed,
 } from './manifest.ts';
@@ -76,12 +78,13 @@ interface MarketArtifactBase {
   featured?: true;
 }
 
-/** An app or a plugin: one release artifact, and every consent fact the
- *  enable card would ask for. `kind` is computed from the manifest, and
- *  `facts` is `consentFacts` of it, so the browse card cannot promise
- *  less than the installer enables. */
+/** A package with an `app.json`: one release artifact, and every consent
+ *  fact the enable card would ask for. `kind` is `manifestKind` of the
+ *  manifest, which also decides how the daemon installs it, and `facts`
+ *  is `consentFacts` of it, so the browse card cannot promise less than
+ *  the installer enables. */
 export interface MarketPackageEntry extends MarketArtifactBase {
-  kind: 'app' | 'plugin';
+  kind: ManifestKind;
   api: number;
   categories: Category[];
   facts: string[];
@@ -104,46 +107,8 @@ export interface MarketThemeEntry extends MarketArtifactBase {
   theme: { shape: boolean; light: boolean; dark: boolean; icons: boolean; font: boolean };
 }
 
-/** A connector: an http server by address with its OAuth scope, written
- *  by an admin, or a stdio server delivered as an artifact from a
- *  repository's `connectors/<id>/` folder. The Install click is the
- *  consent; nothing is written until then. A connector is always free. */
-export type MarketConnectorEntry = {
-  kind: 'connector';
-  id: string;
-  name: string;
-  description: string;
-  homepage: string;
-  icon?: Schemed;
-  source: { publisher: string; repo?: string; verified?: { repo?: string; at: string } };
-  publishedAt: string;
-  updatedAt: string;
-  featured?: true;
-} & (
-  | {
-      http: {
-        url: string;
-        headers?: Record<string, string>;
-        scope?: string;
-        clientId?: string;
-      };
-    }
-  | {
-      artifact: {
-        version: string;
-        url: string;
-        sha256: string;
-        bytes: number;
-        license: string;
-        entry: string;
-        endpoints?: string[];
-        env?: string[];
-      };
-    }
-);
-
-/** One row of the catalogue. Ids are global across the four kinds. */
-export type MarketEntry = MarketPackageEntry | MarketThemeEntry | MarketConnectorEntry;
+/** One row of the catalogue. Ids are global across the kinds. */
+export type MarketEntry = MarketPackageEntry | MarketThemeEntry;
 
 /** The ids an entry recommends, read out of the facts its listing carries. */
 export function recommendsOf(entry: MarketEntry): string[] {

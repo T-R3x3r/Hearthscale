@@ -1,6 +1,7 @@
 /**
  * The connector routes: the list with each connector's attachments, an
- * install by configuration or from a folder that holds a `connector.json`,
+ * install by configuration or from a folder that holds a connector's
+ * `app.json`,
  * the attach, the detach and the switch per app, the tool switches, the
  * connection controls, and the OAuth relay's two halves for the surface
  * that owns the browser.
@@ -10,12 +11,13 @@ import { cp, readFile, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import {
   APP_ID_PATTERN,
-  parseConnectorManifest,
+  manifestKind,
+  parseManifest,
   type ConnectorConfig,
 } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import { Refusal, refusing, scoped, type Variables } from '../authority/principals.ts';
-import { stdioConfig, type ConnectorSupervisor } from '../connectors/connectors.ts';
+import { connectorConfig, type ConnectorSupervisor } from '../connectors/connectors.ts';
 
 export interface ConnectorRoutesOptions {
   connectors: ConnectorSupervisor;
@@ -65,10 +67,10 @@ export function connectorRoutes(options: ConnectorRoutesOptions): Hono<{ Variabl
     );
   });
 
-  /** A stdio connector from a folder on this machine that holds a
-   *  `connector.json`: copied into the connectors folder and run from
-   *  there. Its secrets ride once, keyed by the variable names the
-   *  `connector.json` declares in `env`. */
+  /** A connector from a folder on this machine that holds its
+   *  `app.json`: copied into the connectors folder and run from there.
+   *  Its secrets ride once, keyed by the variable names its MCP server
+   *  declares in `env`. */
   app.post('/folder', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as {
       path?: unknown;
@@ -80,9 +82,16 @@ export function connectorRoutes(options: ConnectorRoutesOptions): Hono<{ Variabl
     const info = await stat(source).catch(() => null);
     if (!info?.isDirectory()) throw new Refusal('invalid', `${source} is not a folder`);
     const manifest = await refusing('invalid', async () =>
-      parseConnectorManifest(JSON.parse(await readFile(join(source, 'connector.json'), 'utf8'))),
+      parseManifest(JSON.parse(await readFile(join(source, 'app.json'), 'utf8'))),
     );
-    const env = manifest.env ?? [];
+    if (manifestKind(manifest) !== 'connector') {
+      throw new Refusal(
+        'invalid',
+        `${manifest.name} is not a connector: its app.json holds more than MCP servers`,
+      );
+    }
+    const config = await refusing('invalid', async () => connectorConfig(manifest));
+    const env = config.envSecrets ? Object.keys(config.envSecrets) : [];
     const secrets: Record<string, string> = {};
     for (const [name, value] of Object.entries(body.secrets ?? {})) {
       if (!env.includes(name))
@@ -95,7 +104,6 @@ export function connectorRoutes(options: ConnectorRoutesOptions): Hono<{ Variabl
       if (typeof value !== 'string') throw new Refusal('invalid', `the secret ${name} is text`);
       secrets[`connector:${manifest.id}/${name}`] = value;
     }
-    const config = stdioConfig(manifest);
     const target = connectors.folderOf(manifest.id);
     if (resolve(target) !== source) await cp(source, target, { recursive: true });
     await refusing('invalid', () => connectors.upsert(config, c.get('caller').principal, secrets));
