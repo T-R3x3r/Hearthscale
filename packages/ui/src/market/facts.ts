@@ -153,7 +153,9 @@ export function factLines(
     lines.push(`${required ? 'Needs' : 'Uses'} ${article(kind)} ${kind} model`);
   }
   lines.push(...inOrder(USES_WORDS, values('uses')));
-  if (values('mentions').length > 0) lines.push('Looks things up for you when you type @');
+  for (const name of values('mentions')) {
+    lines.push(`Runs its tool ${quoted([titles.tools[name] ?? name])} when you type @`);
+  }
 
   const tools = values('tool')
     .filter((f) => !Object.hasOwn(CORE_TOOL_WORDS, coreName(f)))

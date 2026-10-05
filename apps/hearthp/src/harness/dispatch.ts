@@ -662,9 +662,9 @@ export class Dispatcher {
   /**
    * The consent of a call outside a running turn, at the level of the app
    * it runs for. A call that neither changes nor reaches out runs, as do
-   * one the app holds a pinned grant for and one a consent fact the
-   * person accepted covers. Otherwise Bypass all
-   * permissions and Full access run it; Auto runs a click inside a view,
+   * one the app holds a pinned grant for and one that a consent fact the
+   * person accepted covers. Otherwise Bypass all permissions and Full
+   * access run it; Auto runs a click inside a view,
    * which is the person's act, and sends any other call to the reviewer;
    * Supervised raises a card outside any conversation, whose "always"
    * mints the pinned grant. An app without an agent has no level, and

@@ -30,10 +30,10 @@ export class AppCalls {
   constructor(private readonly options: AppCallsOptions) {}
 
   /** Runs one of an app's tools as the person's act, labelled by the
-   *  control that started it, and refused while the app cannot run: a
-   *  tool of its backend, or else the tool the catalogue names
-   *  `<app>_<tool>` for the app. A consent fact `given` that the person
-   *  accepted for the app lets the call run at every level. */
+   *  control that started it; refused while the app cannot run, or when
+   *  the tool is one an MCP server of the app serves. A consent fact
+   *  `given` that the person accepted for the app lets the call run at
+   *  every level. */
   async call(
     app: string,
     tool: string,
@@ -44,14 +44,19 @@ export class AppCalls {
     const refused = apps.runnable(app);
     if (refused) throw new Refusal('refused', refused);
     const manifest = apps.manifest(app)!;
+    const declared = manifest.tools?.find((t) => t.name === tool);
+    if (!declared) {
+      throw new Refusal(
+        'unavailable',
+        `${manifest.name} serves "${tool}" from an MCP server, which this platform does not run`,
+      );
+    }
     const given = act.given;
     const invocation = {
       ...dispatcher.root(app, 'surface', act.signal),
       activation: { label: act.label },
       ...(given && apps.record(app)?.facts?.includes(given) && { given }),
     };
-    const declared = manifest.tools?.find((t) => t.name === tool);
-    if (!declared) return dispatcher.callNamed(invocation, `${app}_${tool}`, input);
     return dispatcher.call(
       invocation,
       appTool({ id: app, name: manifest.name }, declared, hosts),
