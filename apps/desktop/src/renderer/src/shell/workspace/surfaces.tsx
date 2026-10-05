@@ -1,9 +1,10 @@
 /**
  * What each tab of the workspace draws and says of itself: an app's own
- * surface (the view it places in the rail, or its chat, its page or its
- * enable card beside its conversations), a panel tab's body (a browser
- * page, files, a diff, a terminal, an app's panel or view), or the
- * launcher; and the mark, the names and the title its lane shows.
+ * surface (the view or web page it places in the rail, or its chat, its
+ * page or its enable card beside its conversations), a panel tab's body (a
+ * browser page, files, a diff, a terminal, an app's panel, view or web
+ * page), or the launcher; and the mark, the names and the title its lane
+ * shows.
  */
 import type { AppRecord } from '@hearthscale/contract';
 import {
@@ -25,6 +26,7 @@ import { dropFrom } from '../platform.ts';
 import { RealmSlot } from '../RealmSlot.tsx';
 import { realmKey } from '../realms.ts';
 import { ViewTab } from '../slots.tsx';
+import { WebSurface } from '../web.tsx';
 import type { AppTab, Tab } from './model.ts';
 
 /** What a core panel tab is called in its lane. */
@@ -58,7 +60,7 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
       const name = record ? appName(record) : tab.app;
       const session = tab.session ? sessions.find((s) => s.id === tab.session) : undefined;
       const chat =
-        record?.manifest.contributes?.main?.kind === 'chat' && !viewSurface(record, 'rail');
+        record?.manifest.contributes?.main?.kind === 'chat' && !surfaceOf(record, 'rail');
       return {
         app: name,
         mark: (size) =>
@@ -87,28 +89,32 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
   };
 }
 
-/** The view surface of an app by its id, where the app places it. */
-function viewSurface(app: AppRecord | undefined, placement: 'rail' | 'tab', id?: string) {
-  const surface = app?.manifest.surfaces?.find(
-    (s) => s.placements.includes(placement) && (id === undefined || s.id === id),
+/** The surface of an app, a view or a web page, by its id, where the app
+ *  places it. */
+function surfaceOf(app: AppRecord | undefined, placement: 'rail' | 'tab', id?: string) {
+  return (
+    app?.manifest.surfaces?.find(
+      (s) => s.placements.includes(placement) && (id === undefined || s.id === id),
+    ) ?? null
   );
-  return surface?.kind === 'view' ? surface : null;
 }
 
 /** Whether a tab's surface loads again with its state: a view of a usable
- *  app, which keeps the state it saved. */
+ *  app, which keeps the state it saved, or its web page, which keeps its
+ *  address. */
 export function reloadable(tab: Tab, apps: AppRecord[]): boolean {
   const usable = (id: string | undefined) =>
     apps.find((a) => a.id === id && a.state === 'enabled' && a.available);
-  if (tab.kind === 'app') return viewSurface(usable(tab.app), 'rail') !== null;
+  if (tab.kind === 'app') return surfaceOf(usable(tab.app), 'rail') !== null;
   if (tab.kind !== 'panel' || tab.panel.kind !== 'app' || !tab.panel.app) return false;
   const { app, panel } = tab.panel.app;
-  return viewSurface(usable(app), 'tab', panel) !== null;
+  return surfaceOf(usable(app), 'tab', panel) !== null;
 }
 
-/** An app's own surface in a tab: the view it places in the rail, which
- *  draws all of the tab; or, beside the app's conversations, its chat, its
- *  page in a realm guest, or its enable card until it is usable. */
+/** An app's own surface in a tab: the view or web page it places in the
+ *  rail, which draws all of the tab; or, beside the app's conversations,
+ *  its chat, its page in a realm guest, or its enable card until it is
+ *  usable. */
 function AppSurface({ tab, front }: { tab: AppTab; front: boolean }) {
   const shell = useShell();
   const { apps, refreshApps } = shell.platform;
@@ -116,8 +122,13 @@ function AppSurface({ tab, front }: { tab: AppTab; front: boolean }) {
   if (!record) return null;
   const usable = record.state === 'enabled' && record.available;
   const kind = record.manifest.contributes?.main?.kind;
-  const rail = viewSurface(record, 'rail');
-  if (usable && rail) return <ViewTab tab={tab.id} app={record} surface={rail.id} front={front} />;
+  const rail = surfaceOf(record, 'rail');
+  if (usable && rail?.kind === 'view') {
+    return <ViewTab tab={tab.id} app={record} surface={rail.id} front={front} />;
+  }
+  if (usable && rail?.kind === 'web') {
+    return <WebSurface tab={tab.id} app={record.id} entry={rail.entry} panel={false} />;
+  }
   return (
     <div className="hs-app-surface">
       <SessionBlock app={tab.app} tab={tab.id} />
@@ -214,8 +225,13 @@ function PanelSurface({
   if (panel.kind === 'app') {
     const target = panel.app;
     const owner = apps.find((a) => a.id === target?.app && a.state === 'enabled' && a.available);
-    const view = target && viewSurface(owner, 'tab', target.panel);
-    if (owner && view) return <ViewTab tab={tab.id} app={owner} surface={view.id} front={front} />;
+    const surface = target && surfaceOf(owner, 'tab', target.panel);
+    if (owner && surface?.kind === 'view') {
+      return <ViewTab tab={tab.id} app={owner} surface={surface.id} front={front} />;
+    }
+    if (owner && surface?.kind === 'web') {
+      return <WebSurface tab={tab.id} app={owner.id} entry={surface.entry} panel />;
+    }
     const placed = apps
       .find((a) => a.id === target?.app && a.state === 'enabled' && a.available)
       ?.manifest.contributes?.panels?.some((p) => p.id === target?.panel);

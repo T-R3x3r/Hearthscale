@@ -119,6 +119,7 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-divider`                                                | the invisible divider of a split; `data-axis` is `row` or `column`                                  |
 | `hs-tile-drop`                                              | where a dragged tab would land                                                                      |
 | `hs-surfaces`, `hs-surface`                                 | the stable layer (`data-drag`), one surface (`data-surface`; `data-state` is `live` or `warm`)      |
+| `hs-web-page`                                               | an app's web surface: its page, which fills its surface                                             |
 
 ## Shell interaction states
 

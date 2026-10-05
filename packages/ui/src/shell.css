@@ -5268,6 +5268,13 @@ span.hs-chip[data-tone]:hover {
   pointer-events: auto;
 }
 
+/* An app's web surface: its page fills its surface in the stable layer.
+   The page keeps its own display, which sizes its inner frame. */
+.hs-web-page {
+  border: 0;
+  background: var(--win);
+}
+
 /* No page takes the pointer while the workspace drags a divider or a tab:
    it would swallow the drag's moves. */
 .hs-shell-frame:has(.hs-surfaces[data-drag='true']) .hs-browser-page {

@@ -76,6 +76,8 @@ asks.tsx         where a request shows: docked on every tile in front that
                  over its app's tile, or over the workspace
 appChat.tsx      the shell's chat of one conversation, in a chat tab or a
                  slot
+web.tsx          an app's web surface: its page on the app's partition,
+                 registered for the commands of the app's tools
 slots.tsx        a view surface that fills its tab, and the chat, composer
                  or cards the shell draws in the slots the view reserves
 commands.tsx     key chips, bound keys, guest keys, hearthscale:// links
@@ -189,6 +191,18 @@ divider or a tab. The surface executor (`src/renderer/src/shell/surfaceExecutor.
 drives the same page for an agent's commands, and a turn keeps the pages
 it drives running at full speed and drawing out of sight until it ends
 (`hs:browser-awake`).
+
+## Web surfaces
+
+An app's `web` surface is one `<webview>` guest on the app's own
+partition, `persist:web-<app>`, with no preload, drawn by its tab in the
+stable layer (`src/renderer/src/shell/web.tsx`). The main process holds
+the partition to the hosts the app declares in `environment.network`
+(`src/main/web-surfaces.ts`): every request, the top document's
+included, to another host is refused before it leaves the machine, and a
+page gets only the device capabilities the manifest declares. The page
+opens on the address its tab kept last. The commands of the app's tools
+drive this page, not a browser tab.
 
 ## Rules
 

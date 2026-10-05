@@ -39,6 +39,7 @@ import { registerFiles } from './files.ts';
 import { Realms } from './realms.ts';
 import { ViewHosts } from './view-hosts.ts';
 import { ViewNetwork } from './view-network.ts';
+import { WebSurfaces } from './web-surfaces.ts';
 
 // Pictures the platform keeps as assets draw from their own scheme, so a
 // renderer never holds the attachment token: the main process fetches the
@@ -308,6 +309,7 @@ async function start(): Promise<void> {
   await daemon.addWindow(win.webContents);
   const realms = new Realms(win, daemon);
   const viewHosts = new ViewHosts(win, daemon);
+  const webSurfaces = new WebSurfaces({ daemon, window: win });
   // The sandbox proxy serves the shell's own view frames and the view
   // hosts, each view under its app's policy.
   const viewNetwork = new ViewNetwork({ daemon, window: win, pages: VIEW_HOST, dataDir });
@@ -382,13 +384,14 @@ async function start(): Promise<void> {
     (contents, permission) => !tabRefused(contents, permission),
   );
 
-  // The shell's window admits four kinds of `<webview>` guest, each told
+  // The shell's window admits five kinds of `<webview>` guest, each told
   // by the partition and address the shell gave it, and sets their
   // preferences itself: an app's page on the app's partition with the
   // realm preload, a view host on its own partition with the view-host
-  // preload, a browser tab on the default session with no preload, and
-  // the Files tab's preview of a file it names. Every other request
-  // is refused; no guest may ask for a preload or hold guests of its own.
+  // preload, a browser tab on the default session with no preload, an
+  // app's web surface on its web partition with no preload, and the Files
+  // tab's preview of a file it names. Every other request is refused; no
+  // guest may ask for a preload or hold guests of its own.
   const previews = registerPreviews(win, daemon);
   const realmPartitions = new Map<Electron.Session, string>();
   win.webContents.on('will-attach-webview', (event, preferences, params) => {
@@ -396,21 +399,26 @@ async function start(): Promise<void> {
     const src = params.src ?? '';
     const state = daemon.current();
     const realm = /^persist:app-([a-z0-9][a-z0-9-]*)$/.exec(partition)?.[1];
+    const web = webSurfaces.appOf(partition);
     const kind = realm
       ? state.kind === 'running' && src === `${state.url}/realm/${realm}`
         ? 'realm'
         : null
-      : partition === VIEW_HOST_PARTITION
-        ? src === VIEW_HOST_URL
-          ? 'view-host'
+      : web
+        ? /^https?:\/\//i.test(src)
+          ? 'web'
           : null
-        : partition === PREVIEW_PARTITION
-          ? previews.admit(src)
-            ? 'preview'
+        : partition === VIEW_HOST_PARTITION
+          ? src === VIEW_HOST_URL
+            ? 'view-host'
             : null
-          : partition === '' && (src === 'about:blank' || /^https?:\/\//i.test(src))
-            ? 'browser'
-            : null;
+          : partition === PREVIEW_PARTITION
+            ? previews.admit(src)
+              ? 'preview'
+              : null
+            : partition === '' && (src === 'about:blank' || /^https?:\/\//i.test(src))
+              ? 'browser'
+              : null;
     if (!kind || params.preload || quitting) {
       event.preventDefault();
       return;
@@ -426,6 +434,8 @@ async function start(): Promise<void> {
       realmPartitions.set(session.fromPartition(partition), realm!);
     } else if (kind === 'view-host') {
       preferences.preload = join(import.meta.dirname, '../preload/view-host.cjs');
+    } else if (kind === 'web') {
+      webSurfaces.serve(partition, web!);
     } else {
       preferences.plugins = true;
     }
@@ -444,8 +454,11 @@ async function start(): Promise<void> {
       if (button === 'back' || button === 'forward') win.webContents.send('hs:panel-step', button);
     });
     // Every guest but a browser tab keeps the document it was admitted
-    // with and opens no window.
-    if (contents.session !== session.defaultSession) {
+    // with and opens no window; a web surface's page navigates within the
+    // hosts its app declares, and opens no window either.
+    if (webSurfaces.holds(contents.session)) {
+      contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    } else if (contents.session !== session.defaultSession) {
       contents.on('will-navigate', (event) => event.preventDefault());
       contents.setWindowOpenHandler(() => ({ action: 'deny' }));
     }
@@ -561,13 +574,14 @@ async function start(): Promise<void> {
     loopbacks.get(redirectUri)?.close();
   });
 
-  /** A browser tab's page by its id: a guest of this window on the default
-   *  session, which only a browser tab is. */
+  /** A browser tab's page or a web surface's page by its id: a guest of
+   *  this window on the default session, which only a browser tab is, or
+   *  on an app's web partition. */
   const browserPage = (id: unknown): WebContents | null => {
     const contents = webContents.fromId(Number(id));
     return contents?.getType() === 'webview' &&
       contents.hostWebContents === win.webContents &&
-      contents.session === session.defaultSession
+      (contents.session === session.defaultSession || webSurfaces.holds(contents.session))
       ? contents
       : null;
   };
