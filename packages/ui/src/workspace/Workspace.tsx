@@ -153,10 +153,8 @@ export function Workspace(props: WorkspaceProps) {
   });
 
   useEffect(() => {
-    if (laid && m && size && resizing === null) {
-      latest.current.onLayout(workspaceLayout(laid.tiles, m, size));
-    }
-  }, [laid, m, size, resizing]);
+    if (laid && m && resizing === null) latest.current.onLayout(workspaceLayout(laid.tiles, m));
+  }, [laid, m, resizing]);
 
   const placements = new Map<string, Rect>();
   const entering = new Set<string>();

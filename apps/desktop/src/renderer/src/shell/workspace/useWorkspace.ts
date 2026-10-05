@@ -100,7 +100,6 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
         hasRoom: () => false,
         neighbour: () => null,
         readingOrder: () => shownTiles(s).map((t) => t.id),
-        fit: (tree) => tree,
       },
     [],
   );

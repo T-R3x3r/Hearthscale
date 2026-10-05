@@ -82,9 +82,6 @@ export interface WorkspaceLayout {
   neighbour: (tile: string, side: Direction) => string | null;
   /** The tiles left to right, then top to bottom. */
   readingOrder: () => string[];
-  /** `tree` with the share of each split `splits` names moved the least
-   *  that keeps both its parts at their least size in this workspace. */
-  fit: (tree: LayoutNode, splits: readonly string[]) => LayoutNode;
 }
 
 /** Where a dragged tab was let go: into a tile's strip before the `index`th
