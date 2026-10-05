@@ -65,6 +65,22 @@ const extensionOf = (name: string) => {
   return dot > slash + 1 ? name.slice(dot).toLowerCase() : '';
 };
 
+/** The extensions, without their dot, of the kinds an `accept` list
+ *  names: an extension with its dot, a media type, or a family of them
+ *  such as `image/*`. */
+export function extensionsFor(accept: string[]): string[] {
+  const named = accept.map((entry) => entry.trim().toLowerCase());
+  const typed = Object.entries(KINDS)
+    .filter(([, { type }]) =>
+      named.some((entry) =>
+        entry.endsWith('/*') ? type.startsWith(entry.slice(0, -1)) : entry === type,
+      ),
+    )
+    .map(([extension]) => extension);
+  const listed = named.filter((entry) => /^\.[a-z0-9]+$/.test(entry));
+  return [...new Set([...listed, ...typed])].map((extension) => extension.slice(1));
+}
+
 /** The media type of a file by its name or its path. */
 export function mediaTypeOf(name: string): string {
   return KINDS[extensionOf(name)]?.type ?? 'application/octet-stream';

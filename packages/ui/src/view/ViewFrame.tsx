@@ -10,6 +10,7 @@ import {
   type Content,
   type HearthscaleHostCapability,
   type ModelContextState,
+  type OpenedFile,
   type RealmAppearance,
   type ResourceWrite,
   type ResourceWriteResult,
@@ -80,6 +81,23 @@ export interface ExtensionView {
   uses: Uses[];
 }
 
+/** What a view's `sampling/createMessage` asks the model to write on:
+ *  the conversation so far, as text, the system prompt, and the most
+ *  tokens and the temperature. */
+export interface SampleRequest {
+  messages: { role: 'user' | 'assistant'; text: string }[];
+  system?: string;
+  maxTokens: number;
+  temperature?: number;
+}
+
+/** The message the model wrote, the card it ran on, and why it stopped. */
+export interface SampledMessage {
+  text: string;
+  model: string;
+  stop: 'endTurn' | 'maxTokens';
+}
+
 /** The extensions of one hosted view, as its host serves them. */
 export interface ViewExtensions {
   /** One call whose `uses` entry the view's app names, and that a click
@@ -89,6 +107,16 @@ export interface ViewExtensions {
     method: ViewExtensionMethod,
     params: Record<string, unknown>,
   ): Promise<Record<string, unknown>>;
+  /** One message the model writes for a view whose app names `models`
+   *  in `uses`, on its app's chat card. */
+  sample(request: SampleRequest): Promise<SampledMessage>;
+  /** The files the person picks in the system's dialog, of the kinds
+   *  `accept` names, as files the view's app opened; none when the person
+   *  cancels. */
+  selectFiles(options: { accept?: string[]; multiple: boolean }): Promise<OpenedFile[]>;
+  /** Keeps bytes the view hands over as an asset of its conversation,
+   *  else of its app; answers the asset's id. */
+  upload(file: { name: string; mediaType: string; blob: string }): Promise<string>;
   /** Ends the view's completions, terminal streams and notifications. */
   close(): void;
 }
@@ -550,6 +578,7 @@ export function ViewFrame({
         updateModelContext: { ...blocks, structuredContent: {} },
         serverTools: { listChanged: false },
         serverResources: {},
+        ...(uses.includes('models') && { sampling: {} }),
         sandbox: {
           csp: {
             connectDomains: policy.connectDomains,
@@ -629,6 +658,33 @@ export function ViewFrame({
         }
       })();
     };
+    if (uses.includes('models')) {
+      bridge.oncreatesamplingmessage = async (params) => {
+        if (params.tools?.length) throw new Error('the host samples no tool calls');
+        const textOf = (content: unknown): string => {
+          const blocks = Array.isArray(content) ? content : [content];
+          return blocks
+            .map((block: { type?: unknown; text?: unknown }) => {
+              if (block.type !== 'text' || typeof block.text !== 'string')
+                throw new Error('a sampled message holds text only');
+              return block.text;
+            })
+            .join('');
+        };
+        const answer = await served.sample({
+          messages: params.messages.map((m) => ({ role: m.role, text: textOf(m.content) })),
+          ...(params.systemPrompt && { system: params.systemPrompt }),
+          maxTokens: params.maxTokens,
+          ...(params.temperature !== undefined && { temperature: params.temperature }),
+        });
+        return {
+          role: 'assistant',
+          content: { type: 'text', text: answer.text },
+          model: answer.model,
+          stopReason: answer.stop,
+        };
+      };
+    }
     bridge.onsizechange = (params) => {
       if (typeof params.height === 'number' && rendered && latest.current.mode === 'inline') {
         setHeight(viewHeight(params.height));
@@ -699,6 +755,28 @@ export function ViewFrame({
           if (!latest.current.modal?.close) throw new Error('this view is in no modal');
           latest.current.modal.close();
           return {};
+        case 'hearthscale/ui/select-files': {
+          if (!clicked(params._meta))
+            throw new Error('the picker opens on a click inside the view');
+          const accept = params.accept;
+          if (
+            accept !== undefined &&
+            (!Array.isArray(accept) || !accept.every((a) => typeof a === 'string'))
+          )
+            throw new Error('accept is a list of extensions and media types');
+          return {
+            files: await served.selectFiles({
+              ...(accept && { accept: accept as string[] }),
+              multiple: params.multiple === true,
+            }),
+          };
+        }
+        case 'hearthscale/ui/upload-file': {
+          const { name, mediaType, blob } = params;
+          if (typeof name !== 'string' || typeof mediaType !== 'string' || typeof blob !== 'string')
+            throw new Error('the body is { name, mediaType, blob }');
+          return { asset: await served.upload({ name, mediaType, blob }) };
+        }
         case 'hearthscale/ui/set-widget-state': {
           const keep = latest.current.widgetState;
           if (!keep) throw new Error('this host keeps no state for the view');

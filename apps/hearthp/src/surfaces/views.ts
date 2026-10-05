@@ -34,6 +34,7 @@ import {
   type ViewPolicy,
   type ViewSize,
   VIEW_ASSET_SCHEME,
+  VIEW_RAW_BYTES,
 } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { AppSettings } from '../apps/settings.ts';
@@ -581,6 +582,13 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     return c.json({ instance: minted.instance, ...framed }, 201);
   });
 
+  /** Whose assets a view reads and uploads: the conversation it belongs
+   *  to, else its app's. */
+  const ownerOf = (view: ViewInstance) =>
+    view.session
+      ? { kind: 'session' as const, id: view.session }
+      : { kind: 'app' as const, id: view.app };
+
   /** The instance a window names, or a refusal for one it does not host. */
   const instanceOf = (c: { get(key: 'caller'): Variables['caller'] }, raw: unknown) => {
     const caller = c.get('caller');
@@ -710,12 +718,35 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     }
     const id = uri.slice(VIEW_ASSET_SCHEME.length);
     const held = assets.get(id);
-    if (!held || !view.session || !assets.held(id, { kind: 'session', id: view.session }))
-      throw new Refusal('not-found', 'the session references no such asset');
+    if (!held || !assets.held(id, ownerOf(view)))
+      throw new Refusal(
+        'not-found',
+        `${view.session ? 'the session' : view.app} holds no such asset`,
+      );
     const bytes = await readFile(assets.path(id));
     return c.json({
       contents: [{ uri, mimeType: held.mediaType, blob: bytes.toString('base64') }],
     });
+  });
+
+  /** A hosted view's `hearthscale/ui/upload-file`: its bytes become an
+   *  asset of the conversation it belongs to, else of its app. */
+  app.post('/views/assets', scoped('surface'), async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      instance?: unknown;
+      name?: unknown;
+      mediaType?: unknown;
+      blob?: unknown;
+    };
+    const view = instanceOf(c, body.instance);
+    const { name, mediaType, blob } = body;
+    if (typeof name !== 'string' || typeof mediaType !== 'string' || typeof blob !== 'string')
+      throw new Refusal('invalid', 'the body is { instance, name, mediaType, blob }');
+    const bytes = Buffer.from(blob, 'base64');
+    if (bytes.length > VIEW_RAW_BYTES)
+      throw new Refusal('invalid', `a view uploads at most ${VIEW_RAW_BYTES} bytes`);
+    const asset = await assets.publish(bytes, mediaType, ownerOf(view), name);
+    return c.json({ asset: asset.id }, 201);
   });
 
   /** A hosted view's `ui/update-model-context`: its blocks become chips

@@ -14,6 +14,7 @@ import type {
   ModelContextState,
   RealmAppearance,
   ResourceWrite,
+  OpenedFile,
   SettingValues,
 } from '@hearthscale/contract';
 import type {
@@ -21,6 +22,7 @@ import type {
   ViewDownload,
   ViewExtensions,
   ViewInstance,
+  SampledMessage,
   ViewMessage,
   ViewTarget,
 } from '@hearthscale/ui';
@@ -138,16 +140,19 @@ contextBridge.exposeInMainWorld('hearthscale', {
       instance: view.instance,
       uses: view.uses,
     });
+    /** One request to the shell, answered by its call number. */
+    const ask = <T>(channel: string, ...args: unknown[]) =>
+      new Promise<T>((resolve, reject) => {
+        calls += 1;
+        answers.set(calls, { resolve: (value) => resolve(value as T), reject });
+        ipcRenderer.sendToHost(channel, id, calls, ...args);
+      });
     return {
       call: (method, params) =>
-        new Promise((resolve, reject) => {
-          calls += 1;
-          answers.set(calls, {
-            resolve: (value) => resolve(value as Record<string, unknown>),
-            reject,
-          });
-          ipcRenderer.sendToHost('hs:view:extension-call', id, calls, method, params);
-        }),
+        ask<Record<string, unknown>>('hs:view:extension-call', method, params),
+      sample: (request) => ask<SampledMessage>('hs:view:extension-own', 'sample', request),
+      selectFiles: (options) => ask<OpenedFile[]>('hs:view:extension-own', 'selectFiles', options),
+      upload: (file) => ask<string>('hs:view:extension-own', 'upload', file),
       close: () => {
         ipcRenderer.off('hs:view:extension', listener);
         ipcRenderer.sendToHost('hs:view:extensions-close', id);

@@ -411,6 +411,30 @@ function ViewGuest({
           );
           break;
         }
+        case 'hs:view:extension-own': {
+          const [id, call, name, arg] = args as [
+            string,
+            number,
+            'sample' | 'selectFiles' | 'upload',
+            unknown,
+          ];
+          const view = served.get(id);
+          if (!view) break;
+          const asked =
+            name === 'sample'
+              ? view.sample(arg as Parameters<ViewExtensions['sample']>[0])
+              : name === 'selectFiles'
+                ? view.selectFiles(arg as Parameters<ViewExtensions['selectFiles']>[0])
+                : view.upload(arg as Parameters<ViewExtensions['upload']>[0]);
+          asked.then(
+            (value) => void guest.send('hs:view:extension-answer', call, { value }),
+            (e: unknown) =>
+              void guest.send('hs:view:extension-answer', call, {
+                error: e instanceof Error ? e.message : String(e),
+              }),
+          );
+          break;
+        }
         case 'hs:view:extensions-close':
           served.get(args[0] as string)?.close();
           served.delete(args[0] as string);

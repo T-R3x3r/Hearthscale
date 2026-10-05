@@ -219,6 +219,8 @@ export {
   type DisplayPlace,
   type ExtensionView,
   type ModalHost,
+  type SampledMessage,
+  type SampleRequest,
   type TabViewTarget,
   type ViewDownload,
   type ViewExtensions,

@@ -406,16 +406,19 @@ export interface ViewHostMethods {
    *  `hearthscale/widgetState`; it never reaches a model. The value takes
    *  at most 64 KiB as JSON text. */
   'hearthscale/ui/set-widget-state': { params: { state: unknown }; result: Empty };
-  /** Lets the person pick files with the system's dialog, filtered by
-   *  extension or media type; the files read through `resources/read`.
-   *  A cancelled dialog answers none. */
+  /** Lets the person pick files with the system's dialog, on a click
+   *  inside the view and at every level, filtered by extension (`.png`),
+   *  media type (`image/png`) or a family of types (`image/*`); the files
+   *  read through `resources/read`, as files the app opened. A cancelled
+   *  dialog answers none. */
   'hearthscale/ui/select-files': {
     params: { accept?: string[]; multiple?: boolean };
     result: { files: OpenedFile[] };
   };
-  /** Stores `blob`, base64, as an asset of the conversation the view
-   *  belongs to, else of its app; the view reads it back as
-   *  `hearthscale-asset://<asset>` and hands `asset` to its tools. */
+  /** Stores `blob`, base64 of at most `VIEW_RAW_BYTES` bytes, as an
+   *  asset of the conversation the view belongs to, else of its app; the
+   *  view reads it back as `hearthscale-asset://<asset>` and hands `asset`
+   *  to its tools. */
   'hearthscale/ui/upload-file': {
     params: { name: string; mediaType: string; blob: string };
     result: { asset: string };

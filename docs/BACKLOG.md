@@ -75,9 +75,9 @@ there is one, comes before the rest.
 - **One package type, in the client.** `app.json` at `api` 6 without
   `contributes`; `isPlugin` then goes, and the rail shows an installed app
   that has a rail surface.
-- **The MCP Apps host for views.** Sampling, `selectFiles` and
-  `uploadFile`, under the `openai/*` and `hearthscale/*` names of
-  `packages/contract/src/view.ts`.
+- **Camera and microphone in a view.** A view whose app declares `camera`
+  or `microphone` gets `SecurityError` from `getUserMedia`, though the
+  frames' policy allows them; `clipboard-write` and `geolocation` work.
 - **Network for views.** A view reaches the hosts its app declares, through
   a CSP header and a request filter on the view's partition, each host a
   consent fact on the enable card, with one offline switch over all of

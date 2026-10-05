@@ -10,6 +10,7 @@
  */
 import { connect, viewTransport, type SessionPatch } from '@hearthscale/client';
 import {
+  extensionsFor,
   mediaTypeOf,
   openingExtension,
   type CompletionRequest,
@@ -453,8 +454,71 @@ export function viewExtensions(
       }
     };
 
+    /** One message on the app's chat card, its text whole: the card the
+     *  app's chat runs on is read first, so a card that cannot run is
+     *  refused with its reason. */
+    const sample: ViewExtensions['sample'] = async (request) => {
+      if (!names('models')) throw new Error('the app does not name "models" in "uses"');
+      const models = await client.models.list();
+      const chosen = models.appEffective[view.app]?.chat ?? models.effective.chat;
+      if (chosen.card === null) throw new Error(chosen.reason);
+      const controller = new AbortController();
+      const key = `sampling:${crypto.randomUUID()}`;
+      completions.set(key, controller);
+      let text = '';
+      try {
+        for await (const delta of own.models.complete(
+          {
+            messages: [
+              ...(request.system ? [{ role: 'system' as const, content: request.system }] : []),
+              ...request.messages.map((m) => ({ role: m.role, content: m.text })),
+            ],
+            sampling: {
+              maxTokens: request.maxTokens,
+              ...(request.temperature !== undefined && { temperature: request.temperature }),
+            },
+          },
+          controller.signal,
+        )) {
+          if ('text' in delta) {
+            if (!delta.reasoning) text += delta.text;
+            continue;
+          }
+          if (delta.stop === 'error' || delta.stop === 'cancelled')
+            throw new Error(delta.error ?? `the completion ended: ${delta.stop}`);
+          return {
+            text,
+            model: chosen.card,
+            stop: delta.stop === 'length' ? 'maxTokens' : 'endTurn',
+          };
+        }
+      } finally {
+        completions.delete(key);
+      }
+      throw new Error('the completion ended without its last frame');
+    };
+
+    /** The files the person picks for the view's app, a handoff that
+     *  shows at every level. */
+    const selectFiles: ViewExtensions['selectFiles'] = async ({ accept, multiple }) => {
+      const extensions = accept ? extensionsFor(accept) : undefined;
+      if (extensions?.length === 0) {
+        throw new Error(`the host knows no file of the kinds ${accept!.join(', ')}`);
+      }
+      const paths = await window.hearthscale.pickFiles({
+        ...(extensions && { extensions }),
+        multiple,
+      });
+      return paths.length ? client.opens.picked({ app: view.app, paths }) : [];
+    };
+    const upload: ViewExtensions['upload'] = async (file) =>
+      (await client.views.upload(view.instance, file)).asset;
+
     return {
       call,
+      sample,
+      selectFiles,
+      upload,
       close: () => {
         closed = true;
         unsubscribe();

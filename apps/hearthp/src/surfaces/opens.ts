@@ -5,8 +5,9 @@
  * that view as an `OpenedFile`, whose address only the host resolves,
  * through `Opens.fileOf`. `POST /opens/link` checks a link
  * `hearthscale://open?app=<id>&surface=<id>&path=<address>` and answers
- * the surface it opens. A path in the deny-read set opens in no app below
- * Bypass all permissions.
+ * the surface it opens. `POST /opens/picked` gives an app the files the
+ * person picked for it in the system's dialog. A path in the deny-read set
+ * opens in no app below Bypass all permissions.
  */
 import { randomUUID } from 'node:crypto';
 import { stat } from 'node:fs/promises';
@@ -95,6 +96,33 @@ export class Opens {
     return { app: opener.app, surface: opener.surface, file };
   }
 
+  /** Files the person picked for an app, each as a file opened in that
+   *  app; a path in the deny-read set is refused below Bypass all
+   *  permissions. */
+  async picked(body: unknown): Promise<OpenedFile[]> {
+    const { apps, levels, denyRead } = this.options;
+    if (
+      !isObject(body) ||
+      typeof body.app !== 'string' ||
+      !Array.isArray(body.paths) ||
+      !body.paths.every((p): p is string => typeof p === 'string' && isAbsolute(p))
+    ) {
+      throw new Refusal('invalid', 'the body is { app, paths } with absolute paths');
+    }
+    const app = body.app;
+    const refused = apps.runnable(app);
+    if (refused) throw new Refusal('refused', refused);
+    const files: OpenedFile[] = [];
+    for (const raw of body.paths) {
+      const path = resolve(raw);
+      refuseDenied(path, deniedFor(app, levels, denyRead));
+      const info = await reading('file', () => stat(path));
+      if (!info.isFile()) throw new Refusal('invalid', NOT_A_FILE);
+      files.push({ name: basename(path), resourceUri: this.addressOf(app, path) });
+    }
+    return files;
+  }
+
   /** The surface a `hearthscale://open` link opens, checked against the
    *  apps that may run. */
   link(body: unknown): LinkOpen {
@@ -140,5 +168,8 @@ export function openRoutes(opens: Opens): Hono<{ Variables: Variables }> {
   app.use('*', scoped('surface'));
   app.post('/', async (c) => c.json(await opens.open(await c.req.json().catch(() => null))));
   app.post('/link', async (c) => c.json(opens.link(await c.req.json().catch(() => null))));
+  app.post('/picked', async (c) =>
+    c.json(await opens.picked(await c.req.json().catch(() => null))),
+  );
   return app;
 }

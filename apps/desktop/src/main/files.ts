@@ -62,11 +62,17 @@ export function registerFiles(win: BrowserWindow, daemon: Daemon): void {
 
   // The picker is the person's choice. A guest may ask for the small
   // picture of a file only when its own picker returned it; the window
-  // may ask for any of the files it attaches.
+  // may ask for any of the files it attaches. A view's pick names the
+  // extensions the dialog lists and whether it takes more than one file.
   const chosen = new WeakMap<Electron.WebContents, Set<string>>();
-  ipcMain.handle('hs:pick-files', async (event) => {
+  ipcMain.handle('hs:pick-files', async (event, only: unknown) => {
+    const asked = (only ?? {}) as { extensions?: unknown; multiple?: unknown };
+    const extensions = Array.isArray(asked.extensions)
+      ? asked.extensions.filter((e): e is string => typeof e === 'string')
+      : null;
     const picked = await dialog.showOpenDialog(win, {
-      properties: ['openFile', 'multiSelections'],
+      properties: asked.multiple === false ? ['openFile'] : ['openFile', 'multiSelections'],
+      ...(extensions && { filters: [{ name: extensions.join(', '), extensions }] }),
     });
     if (picked.canceled) return [];
     const held = chosen.get(event.sender) ?? new Set<string>();

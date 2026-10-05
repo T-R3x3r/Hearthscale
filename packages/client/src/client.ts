@@ -36,6 +36,8 @@ import type {
   FileOpen,
   FileOpenRequest,
   LinkOpen,
+  OpenedFile,
+  PickedFiles,
   Grant,
   HarnessView,
   Hello,
@@ -473,6 +475,12 @@ export interface Client {
         session?: string;
       },
     ): Promise<{ session: string } | { draft: string }>;
+    /** A hosted view's `hearthscale/ui/upload-file`: the asset its bytes
+     *  became. */
+    upload(
+      instance: string,
+      file: { name: string; mediaType: string; blob: string },
+    ): Promise<{ asset: string }>;
   };
   mentions: {
     /** The composer's `@` list: the items of every app that offers a
@@ -499,6 +507,8 @@ export interface Client {
     /** The surface a `hearthscale://open` link opens, and the address it
      *  opens it on. */
     link(url: string): Promise<LinkOpen>;
+    /** The files the person picked for an app, as files opened in it. */
+    picked(body: PickedFiles): Promise<OpenedFile[]>;
   };
   /**
    * The event stream from `after`, following the daemon across drops. A
@@ -876,6 +886,7 @@ export function connect(
         await call('DELETE', `/views/context/${encodeURIComponent(id)}`);
       },
       message: (instance, message) => call('POST', '/views/messages', { instance, ...message }),
+      upload: (instance, file) => call('POST', '/views/assets', { instance, ...file }),
     },
     tokens: {
       realm: async (app) => (await call<{ token: string }>('POST', '/tokens', { app })).token,
@@ -902,6 +913,7 @@ export function connect(
     opens: {
       open: (request) => call('POST', '/opens', request),
       link: (url) => call('POST', '/opens/link', { url }),
+      picked: (body) => call('POST', '/opens/picked', body),
     },
     events: (after, signal) => follow(transport, after, signal),
   };

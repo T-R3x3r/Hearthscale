@@ -34,6 +34,13 @@ A view that fills a tab names it with `hearthscale/ui/set-tab`
 back the surface's own title or mark, and the tab keeps the name through a
 restart.
 
+A view whose app names `models` in `uses` asks the model with MCP's
+`sampling/createMessage` (text only, on the app's chat card).
+`hearthscale/ui/select-files` (`{ accept?, multiple? }`, on a click) answers
+the files the person picked, which the view reads with `resources/read`;
+`hearthscale/ui/upload-file` (`{ name, mediaType, blob }`) keeps bytes as an
+asset the view reads back as `hearthscale-asset://<asset>`.
+
 ## Traps
 
 - The channel carries JSON only. Bytes cross as base64 inside the host;
