@@ -181,6 +181,12 @@ export function viewHeight(asked: number): number {
  *  for the host's look. */
 const APPEARANCE_MARKER = '<!--hearthscale:appearance-->';
 
+/** The frame takes the keyboard focus only right after the person's own
+ *  click or key press in it, so a view cannot take the keys typed into the
+ *  shell or another tile. The client turns the policy on with the Blink
+ *  feature `BlockingFocusWithoutUserActivation`. */
+const NO_FOCUS_THEFT = "focus-without-user-activation 'none'";
+
 /** What a frame covers when its view asks for the whole of its tab: the
  *  surface of the tab whose transcript shows it, which lies over its
  *  tile's panel. */
@@ -824,7 +830,7 @@ export function ViewFrame({
               className="hs-view-iframe"
               src={source.proxyUrl(target.app, target.view)}
               sandbox="allow-scripts"
-              allow={minted.policy.permissions.join('; ') || undefined}
+              allow={[NO_FOCUS_THEFT, ...minted.policy.permissions].join('; ')}
               title={minted.title}
               aria-label={minted.title}
             />

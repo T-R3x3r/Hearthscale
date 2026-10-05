@@ -970,6 +970,13 @@ function linkIn(argv: string[]): string | null {
 // installer gives its shortcut, and a development build has none.
 if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId(build.appId);
 
+// The permissions policy `focus-without-user-activation`, which every
+// view's frame sets to 'none': the frame takes the keyboard focus only
+// right after the person's own click or key press in it, so a view that
+// calls focus() on its own cannot take the keys typed into the shell or
+// another tile.
+app.commandLine.appendSwitch('enable-blink-features', 'BlockingFocusWithoutUserActivation');
+
 // One client per user: a second start hands off to the running one, which
 // brings its window forward. A start that fails says why and ends, so no
 // process without a window keeps the lock.
