@@ -13,6 +13,10 @@
    still win. */
 @import '@xterm/xterm/css/xterm.css' layer(hs.base);
 @import './shell.css' layer(hs.base);
+@import './rail/rail.css' layer(hs.base);
+@import './tile/tile.css' layer(hs.base);
+@import './tabs/tabs.css' layer(hs.base);
+@import './workspace/workspace.css' layer(hs.base);
 
 /* Tailwind declares `theme, base, components, utilities` first, so these four
  * follow them: our rules sit in `hs.base`, a theme's sheet in `hs.theme`, a
