@@ -46,6 +46,14 @@ to `dist/view-host/host.js` beside `host.html` and the proxy, loaded by the
 desktop in a guest over a realm. `ViewSheet` shows a view over the inner
 window.
 
+The workspace lays each surface on the device pixels inside its panel's
+border (`surfaceRect`), and `BrowserPages` lays each page on the device
+pixels of its slot: the compositor draws a frame's document from a whole
+device pixel, so a frame on half a pixel shows all its text half a pixel
+off the shell's own. Layout keeps lengths in 1/64 pixel, so at a device
+scale of 1.5 only every third device pixel is exact, and a few glyph
+edges in a view still differ from the same text in the shell.
+
 ## Sign-in surfaces
 
 `SignInMethod` draws the shared email/social sign-in control. The server entry
