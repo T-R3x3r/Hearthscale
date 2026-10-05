@@ -429,9 +429,9 @@ lighter mark reads better. 125 roles:
 `globe`, `project-open`, `project-closed`, `project-open-empty`,
 `project-closed-empty`, `stop`, `ask`, `attach`, `skill`, `comment`,
 `terminal-lines`, `command`, `file-add`, `folder-add`, `side-wide`,
-`side-narrow`, `panel-closed`, `panel-open`.
+`side-narrow`.
 
-The last four are the shell's own rectangles rather than Remix marks. The
+The last two are the shell's own rectangles rather than Remix marks. The
 window's caption glyphs, the session status mark and the brand are not icons
 and carry no role. `UiIcon` sits over this table and names the topics the
 interface talks about — `general`, `appearance`, `keybindings`, `providers`,

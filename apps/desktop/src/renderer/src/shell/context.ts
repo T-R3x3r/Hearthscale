@@ -16,6 +16,7 @@ import type { PanelsState } from './panels.tsx';
 import type { PlatformState } from './platform.ts';
 import type { RealmsState } from './realms.ts';
 import type { SessionsState } from './sessions.tsx';
+import type { WorkspaceHook } from './workspace/useWorkspace.ts';
 
 export interface ShellState {
   platform: PlatformState;
@@ -23,6 +24,7 @@ export interface ShellState {
   frame: FrameState;
   menus: MenusState;
   modes: ModesState;
+  workspace: WorkspaceHook;
   sessions: SessionsState;
   memory: MemoryState;
   keys: KeyChips;

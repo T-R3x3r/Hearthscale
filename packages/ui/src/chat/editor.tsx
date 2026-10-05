@@ -60,10 +60,13 @@ export interface PromptEditorHandle {
 
 interface PromptEditorProps {
   /** The draft. One the editor did not report itself replaces what it
-   *  holds, the caret at its end. */
+   *  holds, the caret at its end, and takes the keyboard focus unless the
+   *  editor is `quiet`. */
   draft: JSONContent | null;
   placeholder: string;
   disabled: boolean;
+  /** The editor never takes the keyboard focus by itself. */
+  quiet?: boolean;
   onChange(draft: JSONContent, empty: boolean): void;
   onTrigger(trigger: EditorTrigger | null): void;
   /** Every key goes to the host first; true when it took the key. */
@@ -250,7 +253,7 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(
       reported.current = props.draft;
       editor.commands.setContent(props.draft ?? '', { emitUpdate: false });
       setEmpty(editor.isEmpty);
-      editor.commands.focus('end');
+      if (!latest.current.quiet) editor.commands.focus('end');
     }, [editor, props.draft]);
 
     useImperativeHandle(

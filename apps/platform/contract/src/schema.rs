@@ -14,6 +14,7 @@ use crate::app::{AppRecord, Manifest};
 use crate::asset::Asset;
 use crate::authority::AuthorityEntry;
 use crate::events::{AttachedHello, PlatformEvent};
+use crate::models::{CompletionDelta, Job, ModelEvent, ModelsAnswer};
 use crate::session::{Entry, SessionCell, SessionProcess, SessionStatus};
 use crate::surface::{DiscoveryFile, ErrorBody, Hello, SurfaceAttachment};
 
@@ -212,5 +213,9 @@ pub fn documents() -> Vec<(&'static str, Schema)> {
         ("session-status", written::<SessionStatus>()),
         ("app", written::<Manifest>()),
         ("app-record", written::<AppRecord>()),
+        ("models-answer", written::<ModelsAnswer>()),
+        ("job", written::<Job>()),
+        ("completion-delta", written::<CompletionDelta>()),
+        ("model-event", written::<ModelEvent>()),
     ]
 }

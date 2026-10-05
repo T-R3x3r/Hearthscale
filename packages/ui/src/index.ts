@@ -84,8 +84,6 @@ export {
   CheckGlyph,
   SideWideGlyph,
   SideNarrowGlyph,
-  PanelClosedGlyph,
-  PanelOpenGlyph,
   MarketGlyph,
   AppsGlyph,
   FolderGlyph,
@@ -133,6 +131,9 @@ export {
   MenuGlyph,
   CompactGlyph,
   GlobeGlyph,
+  SplitGlyph,
+  MaximizeGlyph,
+  RestoreGlyph,
   LevelManualGlyph,
   LevelAutoGlyph,
   LevelSkipGlyph,
@@ -215,10 +216,10 @@ export { SystemIcon, type FileIconSource } from './panel/fileIcons.js';
 export { ViewFrame, type ViewMode, type ViewSource, type ViewTarget } from './view/ViewFrame.js';
 export { ViewSheet, type ViewSheetProps } from './view/ViewSheet.js';
 export type { ViewPlacement } from './view/ViewSlot.js';
-export { Panel, type PanelProps } from './panel/Panel.js';
+export { PanelTabBody, PanelTabMark, type PanelTabBodyProps } from './panel/TabBody.js';
+export type { PanelHistory } from './panel/history.js';
 export { BrowserPages, createPageHost } from './panel/BrowserPages.js';
 export {
-  PANEL_DEFAULT,
   instanceTab,
   newTabId,
   type AppPanel,
@@ -226,13 +227,29 @@ export {
   type CorePanel,
   type DiffSource,
   type PageHost,
-  type PanelChange,
   type PanelKind,
   type PanelRefusal,
   type PanelSource,
-  type PanelState,
   type PanelTab,
 } from './panel/types.js';
+/* The frame: the rail, and the workspace of tiles over one stable layer of
+   surfaces. */
+export { Workspace } from './workspace/Workspace.js';
+export { Rail } from './rail/Rail.js';
+export type {
+  Direction,
+  LaneControl,
+  LayoutNode,
+  Rect,
+  SplitNode,
+  SurfaceDescriptor,
+  TabDescriptor,
+  TabDrop,
+  TileNode,
+  WorkspaceLayout,
+  WorkspaceProps,
+} from './workspace/types.js';
+export type { RailApp, RailProps, RailRung } from './rail/types.js';
 export { Markdown } from './chat/markdown.js';
 export {
   SettingsTabs,

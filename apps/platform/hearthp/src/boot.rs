@@ -1,11 +1,11 @@
 //! The daemon's start sequence and its close. Start: the data root and its
 //! format, the lock, the local log, the keychain and the bootstrap token,
 //! the authority log, the grants and the levels, the session store and the
-//! assets, the app catalogue and the asks, the listener, and last the
-//! discovery file. Close: the attachments end, the discovery file goes,
-//! everything is torn down in the reverse order of start, and the lock goes
-//! last; each step is logged and runs whatever the step before it did. A
-//! boot that fails tears down what already started.
+//! assets, the app catalogue and the asks, the model registry, the
+//! listener, and last the discovery file. Close: the attachments end, the
+//! discovery file goes, everything is torn down in the reverse order of
+//! start, and the lock goes last; each step is logged and runs whatever the
+//! step before it did. A boot that fails tears down what already started.
 
 use std::collections::HashSet;
 use std::fs;
@@ -25,11 +25,12 @@ use authority::tokens::Attachments;
 use axum::Router;
 use consent::asks::Asks;
 use contract::PLATFORM_API;
-use contract::app::Enforcement;
+use contract::app::{AgentDefinition, AppState, Enforcement};
 use contract::authority::{AuthorityAct, DetachReason, TokenKind};
 use contract::events::{FenceTry, NodeTry, PlatformEvent, SandboxReport, SandboxTries};
 use contract::principal::PrincipalRef;
 use contract::surface::DiscoveryFile;
+use models::{AppCatalogue, Models, ModelsOptions};
 use ports::{Log, LogLevel};
 use store::assets::AssetStore;
 use store::ids::random_hex;
@@ -51,6 +52,24 @@ const LISTENER_MS: u64 = 2_000;
 /// How often transcripts nobody reads leave memory.
 const EVICTION: Duration = Duration::from_secs(30);
 
+/// The apps as the model registry reads them from the catalogue.
+struct CatalogueApps(Arc<Catalogue>);
+
+impl AppCatalogue for CatalogueApps {
+    fn enabled(&self) -> Vec<(String, Option<AgentDefinition>)> {
+        self.0
+            .records()
+            .into_iter()
+            .filter(|record| record.state == AppState::Enabled)
+            .map(|record| (record.id, record.manifest.agent))
+            .collect()
+    }
+
+    fn agent_of(&self, app: &str, agent: &str) -> Result<AgentDefinition, String> {
+        self.0.agent_of(app, agent).map(|pinned| pinned.agent)
+    }
+}
+
 pub enum BootError {
     /// Another process holds the data root; the words say who.
     Busy(String),
@@ -67,8 +86,9 @@ impl<E: std::fmt::Display> From<E> for BootError {
 #[derive(Default)]
 struct Started {
     store: Option<Arc<SessionStore>>,
-    assets: Option<AssetStore>,
+    assets: Option<Arc<AssetStore>>,
     eviction: Option<JoinHandle<()>>,
+    models: Option<Arc<Models>>,
     listener: Option<(watch::Sender<bool>, JoinHandle<()>)>,
 }
 
@@ -118,7 +138,7 @@ async fn boot(
     started: &mut Started,
 ) -> Result<Booted, BootError> {
     let instance_id = Uuid::new_v4().to_string();
-    let secrets = platform_secrets(data_root);
+    let secrets = Arc::new(platform_secrets(data_root));
     check_keychain(&secrets).map_err(BootError::Failed)?;
     let events = EventBus::new();
     let announce = events.clone();
@@ -171,9 +191,9 @@ async fn boot(
     )?);
     started.store = Some(store.clone());
     store.init()?;
-    let assets = AssetStore::open(data_root)?;
+    let assets = Arc::new(AssetStore::open(data_root)?);
     assets.init()?;
-    started.assets = Some(assets);
+    started.assets = Some(assets.clone());
     // A transcript nobody reads leaves memory.
     let resident = store.clone();
     started.eviction = Some(tokio::spawn(async move {
@@ -205,9 +225,23 @@ async fn boot(
     let asks = Arc::new(Asks::new(authority.clone(), move || {
         changed.emit(PlatformEvent::AskChanged)
     }));
+    let emit = events.clone();
+    let models = Models::start(ModelsOptions {
+        data_root: data_root.to_path_buf(),
+        secrets: secrets.clone(),
+        assets,
+        store: store.clone(),
+        apps: Arc::new(CatalogueApps(catalogue.clone())),
+        log: log.clone(),
+        emit: Arc::new(move |event| emit.emit(PlatformEvent::Models(event))),
+    })
+    .await
+    .map_err(BootError::Failed)?;
+    started.models = Some(models.clone());
     let modules = Router::new()
         .nest("/apps", apps::routes(catalogue, asks.clone()))
-        .merge(consent::routes(asks, log.clone()));
+        .merge(consent::routes(asks, log.clone()))
+        .nest("/models", models::routes(models));
 
     let listener = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], port))).await?;
     let port = listener.local_addr()?.port();
@@ -301,6 +335,10 @@ async fn teardown(log: &LocalLog, started: Started) {
                 &format!("the listener did not close within {LISTENER_MS} ms"),
             ),
         }
+    }
+    if let Some(models) = started.models {
+        models.close().await;
+        logged(log, "the model registry", Ok(()));
     }
     if let Some(eviction) = started.eviction {
         eviction.abort();

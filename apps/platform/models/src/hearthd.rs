@@ -1,0 +1,439 @@
+//! The Server adapter: a `hearthd` reached over its inference contract,
+//! this device's own on loopback or a paired one over the iroh dialer's
+//! proxy. Its catalogue is read once at connect and then kept current by
+//! the engine's own event stream; each row of the catalogue becomes one
+//! card per kind with the publisher the Server resolved for it, and a
+//! `vision` row raises no card because it is the core's image describer.
+//! Every connect starts with the contract's handshake: a Server of another
+//! major serves nothing here and is not dialled again.
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use authority::secrets::KeychainStore;
+use contract::app::ModelKind;
+use contract::models::{
+    CardState, CatalogModelState, DownloadProgressBytes, ModelCard, ModelIdentity,
+};
+use contract::schema::JsNumber;
+use contract::session::ModelLocation;
+use http_body_util::BodyExt;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tokio_util::sync::CancellationToken;
+
+use crate::http::{Answer, transport_words};
+use crate::openai::{Call, Endpoint, ModelError, SseFrames, body_json, send};
+
+/// The inference contract this platform speaks.
+pub const CONTRACT_VERSION: &str = "5.0.0";
+
+/// The ALPN of the inference contract served over iroh streams.
+pub const IROH_ALPN: &str = "hearthscale/contract/5";
+
+/// The well-known loopback port of this device's Server.
+pub const LOOPBACK_PORT: u16 = 7283;
+
+/// How long a dropped event stream waits before it dials again.
+const RECONNECT: Duration = Duration::from_secs(2);
+
+/// The install's one inference token: the keychain where the OS has one,
+/// and an owner-only file on the headless shape that has no Secret Service
+/// to answer.
+pub fn read_inference_token(inference_root: &Path) -> Result<String, String> {
+    if cfg!(target_os = "linux") {
+        return std::fs::read_to_string(inference_root.join("token"))
+            .map(|t| t.trim().to_string())
+            .map_err(|e| e.to_string());
+    }
+    match KeychainStore::new("hearthscale".into()).get("inference-token") {
+        Ok(Some(token)) if !token.is_empty() => Ok(token),
+        Ok(_) => Err("the inference engine has minted no token on this computer".into()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Capabilities {
+    pub vision: bool,
+    pub tools: bool,
+}
+
+/// One row of a Server's library, as far as the platform reads it.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogModel {
+    pub id: String,
+    pub name: String,
+    pub identity: ModelIdentity,
+    pub role: String,
+    pub format: String,
+    pub quantization: String,
+    pub params: Option<u64>,
+    pub context_tokens: Option<u64>,
+    pub capabilities: Capabilities,
+    pub state: CatalogModelState,
+    pub load: Option<JsNumber>,
+    pub curated: bool,
+}
+
+/// `GET /control/models`, as far as the platform reads it.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ModelCatalog {
+    pub models: Vec<CatalogModel>,
+}
+
+/// A `model/residency` frame of the Server's event stream.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Residency {
+    pub model_id: String,
+    pub state: CatalogModelState,
+    pub progress: Option<DownloadProgressBytes>,
+    pub load: Option<JsNumber>,
+    pub waiting: Option<String>,
+}
+
+/// The kind of card a catalogue role serves.
+fn card_kind(role: &str) -> Option<ModelKind> {
+    match role {
+        "chat" | "utility" => Some(ModelKind::Chat),
+        "image" => Some(ModelKind::Image),
+        "embedding" => Some(ModelKind::Embedding),
+        "transcription" => Some(ModelKind::Transcription),
+        "speech" => Some(ModelKind::Speech),
+        "music" => Some(ModelKind::Music),
+        _ => None,
+    }
+}
+
+/// The name each row of a Server's library shows under: a curated row's own
+/// name; a hub download's repository name without a trailing segment that
+/// names its file format, words split on dashes and underscores, with its
+/// quantization beside it when the library holds the repository in more
+/// than one file.
+fn label_of(row: &CatalogModel, held: &HashMap<&str, usize>) -> String {
+    if row.curated {
+        return row.name.clone();
+    }
+    let suffix = format!("-{}", row.format).to_lowercase();
+    let bare: String = if row.name.to_lowercase().ends_with(&suffix) {
+        let keep = row.name.chars().count() - suffix.chars().count();
+        row.name.chars().take(keep).collect()
+    } else {
+        row.name.clone()
+    };
+    let mut name = String::with_capacity(bare.len());
+    let mut joined = false;
+    for c in bare.chars() {
+        if c == '-' || c == '_' {
+            if !joined {
+                name.push(' ');
+                joined = true;
+            }
+        } else {
+            name.push(c);
+            joined = false;
+        }
+    }
+    let name = name.trim().to_string();
+    if held.get(row.name.as_str()).copied().unwrap_or(0) > 1 && !row.quantization.is_empty() {
+        format!("{name} {}", row.quantization)
+    } else {
+        name
+    }
+}
+
+/// The cards one Server's catalogue serves.
+pub fn cards_of(provider: &str, location: ModelLocation, catalog: &ModelCatalog) -> Vec<ModelCard> {
+    let mut held: HashMap<&str, usize> = HashMap::new();
+    for row in catalog.models.iter().filter(|row| !row.curated) {
+        *held.entry(row.name.as_str()).or_default() += 1;
+    }
+    let mut cards = Vec::new();
+    for row in &catalog.models {
+        let Some(kind) = card_kind(&row.role) else {
+            continue;
+        };
+        let present = !matches!(
+            row.state,
+            CatalogModelState::Absent | CatalogModelState::Unavailable | CatalogModelState::Failed
+        );
+        cards.push(ModelCard {
+            id: format!("{provider}/{}", row.id),
+            kind,
+            provider: provider.to_string(),
+            label: label_of(row, &held),
+            context_tokens: row.context_tokens,
+            params: row.params,
+            vision: Some(row.capabilities.vision),
+            tools: Some(row.capabilities.tools),
+            location,
+            state: if row.state == CatalogModelState::Absent {
+                CardState::Absent
+            } else if present {
+                CardState::Ready
+            } else {
+                CardState::Unavailable
+            },
+            identity: Some(row.identity.clone()),
+        });
+    }
+    cards
+}
+
+/// Why a connect to a Server did not hold: the Server speaks another major
+/// of the contract, which no retry changes, or any other failure in words.
+pub enum LinkError {
+    Refused(String),
+    Other(String),
+}
+
+impl From<ModelError> for LinkError {
+    fn from(e: ModelError) -> Self {
+        LinkError::Other(e.message)
+    }
+}
+
+/// `POST /hello`: refused when the Server calls this computer outdated or
+/// states another major. The refusal is worded here: the Server's own
+/// sentence always tells the requester to update, also when the Server is
+/// the older side.
+pub async fn hello(endpoint: &Endpoint) -> Result<(), LinkError> {
+    let body = json!({ "contractVersion": CONTRACT_VERSION });
+    let res = send(endpoint, Call::post("/hello", Some(&body))).await?;
+    if !res.ok() {
+        return Err(LinkError::Other(format!(
+            "the engine answered HTTP {}",
+            res.status
+        )));
+    }
+    let answer = body_json(res, None).await.map_err(LinkError::Other)?;
+    let version = answer
+        .get("contractVersion")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let major = |v: &str| v.split('.').next().unwrap_or("").to_string();
+    let outdated = crate::openai::truthy(answer.get("outdated"));
+    if outdated || major(version) != major(CONTRACT_VERSION) {
+        return Err(LinkError::Refused(format!(
+            "The Server speaks contract {version} and this computer speaks {CONTRACT_VERSION}. Update the older of the two."
+        )));
+    }
+    Ok(())
+}
+
+/// This Server's iroh endpoint id, read from its own control route.
+pub async fn endpoint_id_of(endpoint: &Endpoint) -> Option<String> {
+    let res = send(endpoint, Call::get("/control/endpoint")).await.ok()?;
+    if !res.ok() {
+        return None;
+    }
+    let body = body_json(res, None).await.ok()?;
+    body.get("endpointId")
+        .and_then(Value::as_str)
+        .map(String::from)
+}
+
+/// What one Server's link reports to the registry.
+pub trait LinkEvents: Send + Sync + 'static {
+    fn catalog(&self, catalog: &ModelCatalog);
+    fn lost(&self, message: String);
+    /// The Server refused this computer's contract; the link has ended.
+    fn refused(&self, message: String);
+    fn residency(&self, frame: Residency);
+}
+
+/// One Server's catalogue, kept current by the engine's event stream for as
+/// long as the daemon runs. Closing it aborts the open stream and the
+/// reconnect wait.
+#[derive(Default)]
+pub struct EngineLink {
+    closed: CancellationToken,
+}
+
+impl EngineLink {
+    pub fn close(&self) {
+        self.closed.cancel();
+    }
+
+    /// One connect at boot, so the first catalogue read reports a real
+    /// state, then the subscription that keeps it current.
+    pub fn start(
+        &self,
+        endpoint: Endpoint,
+        sink: Arc<dyn LinkEvents>,
+    ) -> impl std::future::Future<Output = ()> + Send + use<> {
+        let link = Arc::new(Link {
+            endpoint,
+            sink,
+            closed: self.closed.clone(),
+            states: Mutex::new(HashMap::new()),
+        });
+        async move {
+            let stream = match link.connect().await {
+                Ok(stream) => Some(stream),
+                Err(LinkError::Refused(message)) => {
+                    link.closed.cancel();
+                    link.sink.refused(message);
+                    return;
+                }
+                Err(LinkError::Other(message)) => {
+                    link.sink.lost(message);
+                    None
+                }
+            };
+            tokio::spawn(link.pump(stream));
+        }
+    }
+}
+
+struct Link {
+    endpoint: Endpoint,
+    sink: Arc<dyn LinkEvents>,
+    closed: CancellationToken,
+    /// Each row's state as the last residency frame said.
+    states: Mutex<HashMap<String, CatalogModelState>>,
+}
+
+impl Link {
+    /// Greets the Server, opens the event stream, then reads the catalogue:
+    /// a document fetched after the stream is live cannot miss a change the
+    /// stream announced.
+    async fn connect(self: &Arc<Self>) -> Result<Answer, LinkError> {
+        hello(&self.endpoint).await?;
+        let res = send(
+            &self.endpoint,
+            Call::get("/control/events").cancel(&self.closed),
+        )
+        .await?;
+        if !res.ok() {
+            return Err(LinkError::Other(format!(
+                "the engine answered HTTP {}",
+                res.status
+            )));
+        }
+        let catalog = self.refresh().await?;
+        for row in catalog.models {
+            self.states
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(row.id.clone(), row.state);
+            self.sink.residency(Residency {
+                model_id: row.id,
+                state: row.state,
+                progress: None,
+                load: row.load,
+                waiting: None,
+            });
+        }
+        Ok(res)
+    }
+
+    /// Consumes the stream, dialling again after a short wait when it ends;
+    /// a catalogue read on every connect makes a missed frame harmless.
+    async fn pump(self: Arc<Self>, mut stream: Option<Answer>) {
+        loop {
+            let mut lost = "the inference engine is not reachable".to_string();
+            let open = match stream.take() {
+                Some(stream) => Ok(stream),
+                None => self.connect().await,
+            };
+            match open {
+                Err(LinkError::Refused(message)) => {
+                    self.closed.cancel();
+                    self.sink.refused(message);
+                    return;
+                }
+                Err(LinkError::Other(message)) => lost = message,
+                Ok(res) => {
+                    if let Err(message) = self.consume(res).await {
+                        lost = message;
+                    }
+                }
+            }
+            if self.closed.is_cancelled() {
+                return;
+            }
+            self.sink.lost(lost);
+            tokio::select! {
+                () = tokio::time::sleep(RECONNECT) => {}
+                () = self.closed.cancelled() => return,
+            }
+        }
+    }
+
+    async fn consume(self: &Arc<Self>, res: Answer) -> Result<(), String> {
+        let mut frames = SseFrames::default();
+        let mut body = res.body;
+        while !frames.done() {
+            let chunk = tokio::select! {
+                chunk = body.frame() => chunk,
+                () = self.closed.cancelled() => return Ok(()),
+            };
+            match chunk {
+                None => return Ok(()),
+                Some(Err(e)) => return Err(transport_words(&e)),
+                Some(Ok(chunk)) => {
+                    let Ok(chunk) = chunk.into_data() else {
+                        continue;
+                    };
+                    for frame in frames.feed(&chunk)? {
+                        self.notice(&frame);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn notice(self: &Arc<Self>, event: &Value) {
+        match event.get("type").and_then(Value::as_str) {
+            Some("catalog/changed") => self.refresh_later(),
+            Some("model/residency") => {
+                let Ok(frame) = serde_json::from_value::<Residency>(event.clone()) else {
+                    return;
+                };
+                let state = frame.state;
+                let model = frame.model_id.clone();
+                self.sink.residency(frame);
+                // A residency change moves the row's state and, on a load,
+                // the window the engine allocated; download and load
+                // progress move neither.
+                let before = self
+                    .states
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert(model, state);
+                if before != Some(state) && state != CatalogModelState::Downloading {
+                    self.refresh_later();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn refresh_later(self: &Arc<Self>) {
+        let link = self.clone();
+        tokio::spawn(async move {
+            let _ = link.refresh().await;
+        });
+    }
+
+    async fn refresh(&self) -> Result<ModelCatalog, LinkError> {
+        let res = send(&self.endpoint, Call::get("/control/models")).await?;
+        if !res.ok() {
+            return Err(LinkError::Other(format!(
+                "the engine answered HTTP {}",
+                res.status
+            )));
+        }
+        let body = body_json(res, None).await.map_err(LinkError::Other)?;
+        let catalog: ModelCatalog =
+            serde_json::from_value(body).map_err(|e| LinkError::Other(e.to_string()))?;
+        self.sink.catalog(&catalog);
+        Ok(catalog)
+    }
+}

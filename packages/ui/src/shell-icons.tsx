@@ -207,13 +207,6 @@ export const CheckGlyph = remix('check', 'check-fill');
 export const SideWideGlyph = glyph('side-wide', 'M3 3.5h14v13H3v-13Zm5.2 1.7v9.6h7.1V5.2H8.2Z');
 /** Sidebar collapsed. @category Icons */
 export const SideNarrowGlyph = glyph('side-narrow', 'M3 3.5h14v13H3v-13Zm3.2 1.7v9.6h9.1V5.2H6.2Z');
-/** Right panel closed. @category Icons */
-export const PanelClosedGlyph = glyph(
-  'panel-closed',
-  'M3 3.5h14v13H3v-13Zm1.7 1.7v9.6h9.1V5.2H4.7Z',
-);
-/** Right panel open. @category Icons */
-export const PanelOpenGlyph = glyph('panel-open', 'M3 3.5h14v13H3v-13Zm1.7 1.7v9.6h7.1V5.2H4.7Z');
 /** Community marketplace. @category Icons */
 export const MarketGlyph = remix('market', 'apps-fill');
 /** Every one of a kind, such as every provider on the model picker's rail. @category Icons */
@@ -399,6 +392,16 @@ export const MenuGlyph = remix('menu', 'menu-line');
 export const CompactGlyph = remix('compact', 'collapse-diagonal-line');
 /** Browser globe. @category Icons */
 export const GlobeGlyph = remix('globe', 'global-line');
+/** Split a tile. @category Icons */
+export const SplitGlyph = remix('split', 'split-cells-horizontal');
+/** Maximize a tile over the workspace. @category Icons */
+export const MaximizeGlyph = remix('maximize', 'expand-diagonal-line');
+/** Restore a maximized tile. @category Icons */
+export const RestoreGlyph = remix('restore', 'collapse-diagonal-line');
+/** Unfold the system ladder. @category Icons */
+export const LadderOpenGlyph = remix('ladder-open', 'arrow-up-double-line');
+/** Fold the system ladder. @category Icons */
+export const LadderCloseGlyph = remix('ladder-close', 'arrow-down-double-line');
 
 const PROJECT = {
   open: remix('project-open', 'folder-open-fill'),

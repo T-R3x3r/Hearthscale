@@ -1,0 +1,105 @@
+/* A lane's strip: today's panel tabs, sharing the lane's width. A pointer
+   on a tab widens it, and its close mark shows on it and on the tab on
+   screen. */
+.hs-lane .hs-lane-tabs {
+  flex: 1 1 auto;
+  align-items: center;
+  padding-top: 0;
+}
+
+.hs-lane .hs-lane-tab {
+  flex: 1 1 0;
+  min-width: min-content;
+  transition:
+    flex-grow var(--dur) var(--ease-out),
+    background var(--dur-fast);
+}
+
+.hs-lane .hs-lane-tab[data-hover='true'] {
+  flex-grow: var(--tab-grow-hover);
+}
+
+.hs-lane-tab-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+/* The title takes what the tab leaves, and gives it up before the mark. */
+.hs-lane-tab > .hs-tab-label {
+  flex: 1 1 0;
+  min-width: 0;
+  contain: inline-size;
+}
+
+.hs-lane-tab > .hs-tab-close {
+  display: none;
+}
+
+.hs-lane-tab:is([data-sel='true'], [data-hover='true']) > .hs-tab-close {
+  display: grid;
+}
+
+/* The hover card, directly under the hovered tab: it glides from tab to
+   tab at one size. */
+.hs-tab-card {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-stack);
+  width: var(--tabcard-w);
+  box-sizing: border-box;
+  margin-top: var(--gap-tile);
+  padding: var(--gap-stack);
+  border-radius: var(--r-card);
+  background: var(--tipbg);
+  border: var(--bw) solid var(--tipline);
+  box-shadow:
+    inset 0 1px 0 var(--glossline),
+    var(--shadow-pop);
+  backdrop-filter: var(--blur-overlay);
+  -webkit-backdrop-filter: var(--blur-overlay);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform var(--dur) var(--ease-out),
+    opacity var(--dur-fast);
+}
+
+.hs-tab-card[data-glide='off'] {
+  transition: opacity var(--dur-fast);
+}
+
+.hs-tab-card[data-open='true'] {
+  opacity: 1;
+}
+
+.hs-tab-card-title {
+  padding: 0 var(--grab-inset);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semi);
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hs-tab-card-preview {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--r-sm);
+  background: var(--card);
+  overflow: hidden;
+}
+
+.hs-tab-card-preview > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+}

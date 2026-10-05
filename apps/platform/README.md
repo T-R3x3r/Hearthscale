@@ -26,6 +26,10 @@ apps/        the manifest read and checked against the generated schema
              and the checks that are code, the consent facts, the
              catalogue of installed folders and dev-links, and the routes
              under /apps that read it and link a folder
+models/      the model registry (providers.json, this device's Server, a
+             paired Server dialled over iroh, Ollama and LM Studio found on
+             their ports, OpenAI-compatible records), roles and app cards,
+             the OpenAI v1 client, jobs, and the routes under /models
 hearthp/     the binary: `serve` boots the data root, builds the crates
              and serves the api's router; `--dev` admits dev-links
 scripts/     the contract pipeline's Node half (its own npm package)
@@ -77,6 +81,12 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   `structured` keep their key order through a read and a write.
 - A replayed entry is sent as its file holds it, never parsed and written
   again.
+- A transport failure of a provider reads in the words of Node's fetch
+  (`connect ECONNREFUSED <ip>:<port>`, `getaddrinfo ENOTFOUND <host>`),
+  because a row's message and the suite's assertions carry them.
+- A paired Server is reached through a loopback proxy that pipes each
+  socket through one iroh bi-stream, so the one HTTP client serves every
+  provider. The dial waits until this machine's endpoint reaches its relay.
 - A manifest is read as `JSON.parse` reads it before it is checked:
   integer-like keys first, whole numbers without a fraction. A refusal
   words each problem as the TypeScript parser does and in its order, so a

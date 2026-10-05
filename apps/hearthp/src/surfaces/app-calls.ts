@@ -31,12 +31,14 @@ export class AppCalls {
 
   /** Runs one of an app's tools as the person's act, labelled by the
    *  control that started it; refused while the app cannot run, or when
-   *  the tool is one an MCP server of the app serves. */
+   *  the tool is one an MCP server of the app serves. A consent fact
+   *  `given` that the person accepted for the app lets the call run at
+   *  every level. */
   async call(
     app: string,
     tool: string,
     input: Record<string, unknown>,
-    act: { label: string; signal: AbortSignal },
+    act: { label: string; signal: AbortSignal; given?: string },
   ): Promise<Settled> {
     const { apps, hosts, dispatcher } = this.options;
     const refused = apps.runnable(app);
@@ -49,9 +51,11 @@ export class AppCalls {
         `${manifest.name} serves "${tool}" from an MCP server, which this platform does not run`,
       );
     }
+    const given = act.given;
     const invocation = {
       ...dispatcher.root(app, 'surface', act.signal),
       activation: { label: act.label },
+      ...(given && apps.record(app)?.facts?.includes(given) && { given }),
     };
     return dispatcher.call(
       invocation,

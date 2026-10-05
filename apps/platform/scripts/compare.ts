@@ -17,8 +17,12 @@ import type * as GT from '../target/contract/asset.ts';
 import type * as GC from '../target/contract/session-cell.ts';
 import type * as GP from '../target/contract/session-process.ts';
 import type * as GQ from '../target/contract/session-status.ts';
-import type * as GM from '../target/contract/app.ts';
+import type * as GN from '../target/contract/app.ts';
 import type * as GR from '../target/contract/app-record.ts';
+import type * as GM from '../target/contract/models-answer.ts';
+import type * as GJ from '../target/contract/job.ts';
+import type * as GL from '../target/contract/completion-delta.ts';
+import type * as GV from '../target/contract/model-event.ts';
 
 type Eq<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 type Keys<A, B> = keyof A | keyof B;
@@ -108,13 +112,36 @@ export type D_SessionCell = DiffKeys<H.SessionCell, GC.SessionCell>;
 export type D_SessionProcess = DiffKeys<H.SessionProcess, GP.SessionProcess>;
 export type D_SessionStatus = Eq<H.SessionStatus, GQ.SessionStatus>;
 
-export type D_Manifest = DiffKeys<H.Manifest, GM.HearthscaleAppManifest>;
-export type A_Manifest = Both<H.Manifest, GM.HearthscaleAppManifest>;
-export type D_AgentDefinition = DiffKeys<H.AgentDefinition, GM.AgentDefinition>;
-export type D_ToolDeclaration = DiffKeys<H.ToolDeclaration, GM.ToolDeclaration>;
-export type D_SurfaceDeclaration = Eq<H.SurfaceDeclaration, GM.SurfaceDeclaration>;
-export type D_SettingsDeclaration = Eq<H.SettingsDeclaration, GM.SettingsDeclaration>;
-export type D_McpServerDeclaration = Eq<H.McpServerDeclaration, GM.McpServerDeclaration>;
+export type D_Manifest = DiffKeys<H.Manifest, GN.HearthscaleAppManifest>;
+export type A_Manifest = Both<H.Manifest, GN.HearthscaleAppManifest>;
+export type D_AgentDefinition = DiffKeys<H.AgentDefinition, GN.AgentDefinition>;
+export type D_ToolDeclaration = DiffKeys<H.ToolDeclaration, GN.ToolDeclaration>;
+export type D_SurfaceDeclaration = Eq<H.SurfaceDeclaration, GN.SurfaceDeclaration>;
+export type D_SettingsDeclaration = Eq<H.SettingsDeclaration, GN.SettingsDeclaration>;
+export type D_McpServerDeclaration = Eq<H.McpServerDeclaration, GN.McpServerDeclaration>;
 export type D_AppRecord = DiffKeys<H.AppRecord, GR.AppRecord>;
 export type A_AppRecord = Both<H.AppRecord, GR.AppRecord>;
 export type D_AppState = Eq<H.AppState, GR.AppState>;
+type ModelEventOf<E> = Extract<
+  E,
+  { type: 'provider.changed' | 'job.progress' | 'model.residency' }
+>;
+
+export type D_ModelsAnswer = DiffKeys<H.ModelsAnswer, GM.ModelsAnswer>;
+export type A_ModelsAnswer = Both<H.ModelsAnswer, GM.ModelsAnswer>;
+export type D_ProviderSummary = DiffKeys<H.ProviderSummary, GM.ProviderSummary>;
+export type D_ModelCard = DiffKeys<H.ModelCard, GM.ModelCard>;
+export type D_ModelIdentity = DiffKeys<H.ModelIdentity, GM.ModelIdentity>;
+export type D_ProviderKind = Eq<H.ProviderKind, GM.ProviderKind>;
+export type D_ModelKind = Eq<H.ModelKind, GM.ModelKind>;
+export type D_ModelSource = Eq<H.ModelSource, GM.ModelSource>;
+export type D_Roles = DiffKeys<H.Roles, GM.Roles>;
+export type D_AppCards = DiffKeys<H.AppCards, GM.AppCards>;
+export type A_EffectiveModel = Both<H.EffectiveModel, GM.EffectiveModel>;
+export type A_AppEffectiveModel = Both<H.AppEffectiveModel, GM.AppEffectiveModel>;
+export type D_Job = DiffKeys<H.Job, GJ.Job>;
+export type A_Job = Both<H.Job, GJ.Job>;
+export type A_CompletionDelta = Both<H.CompletionDelta, GL.CompletionDelta>;
+export type D_ModelEvent_types = Eq<ModelEventOf<H.PlatformEvent>['type'], GV.ModelEvent['type']>;
+export type D_ModelEvent_variants = VariantDiff<ModelEventOf<H.PlatformEvent>, GV.ModelEvent>;
+export type A_ModelEvent = Both<ModelEventOf<H.PlatformEvent>, GV.ModelEvent>;
