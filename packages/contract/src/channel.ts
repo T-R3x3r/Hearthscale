@@ -6,7 +6,7 @@
  * call it runs under, when it runs under one, so the core can hold the
  * call's flags against what the body asks for.
  */
-import type { ModelKind } from './manifest.ts';
+import type { ModelKind, SettingValues } from './manifest.ts';
 import type {
   CallContext,
   CompletionDelta,
@@ -287,6 +287,9 @@ export interface ChannelToCore {
     result: { content: Content[]; structured?: Structured };
   };
   'capabilities.cancel': { params: { id: string }; result: null };
+  /** Every setting the manifest declares, with the value the person chose
+   *  or its default; refused for an app that declares no settings. */
+  'settings.get': { params: Record<never, never>; result: SettingValues };
 }
 
 /** The methods the core calls on a host. */
@@ -335,6 +338,8 @@ export type ChannelEvent =
   | { name: 'session.deleted'; data: { id: string } }
   /** The set of enabled apps changed. */
   | { name: 'apps.changed'; data: Record<never, never> }
+  /** The person changed the app's settings; `values` holds every setting. */
+  | { name: 'settings.changed'; data: { values: SettingValues } }
   | {
       name: 'session.finished';
       data: { session: string; turn: string; stopReason: string };

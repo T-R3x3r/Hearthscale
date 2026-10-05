@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { IROH_ALPN, PLATFORM_API, SHUTDOWN_MS, type ReviewRecord } from '@hearthscale/contract';
 import { AppCatalogue } from '../apps/catalogue.ts';
 import { channelHandlers } from '../apps/channel.ts';
+import { AppSettings } from '../apps/settings.ts';
 import { HostSupervisor } from '../apps/hosts.ts';
 import { AppLogins } from '../apps/logins.ts';
 import { GrantStore } from '../authority/grants.ts';
@@ -46,6 +47,7 @@ import { ConnectorSupervisor } from '../connectors/connectors.ts';
 import { McpSources } from '../connectors/sources.ts';
 import { Capabilities } from '../capabilities/index.ts';
 import { Surface } from '../surface/surface.ts';
+import { Opens } from '../surfaces/opens.ts';
 import { Workspaces } from '../surfaces/workspace.ts';
 import { Market } from '../market/market.ts';
 import { Dispatcher } from '../harness/dispatch.ts';
@@ -318,6 +320,13 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     });
     started.push({ name: 'the app hosts', stop: () => hosts.stopAll('shutdown') });
     await apps.init();
+    const settings = new AppSettings({
+      file: join(dataRoot, 'app-settings.json'),
+      catalogue: apps,
+      emit: (event) => bus.emit(event),
+    });
+    await settings.load();
+    const opens = new Opens({ apps, levels, denyRead });
     const readers = new Readers({
       catalogue: apps,
       grants,
@@ -475,6 +484,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       readers,
       capabilities,
       dispatcher,
+      settings,
       denyRead,
     });
     // A grant that becomes a new mount restarts the host that lacks it;
@@ -594,6 +604,8 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       market,
       surface,
       workspaces,
+      settings,
+      opens,
       denyRead,
       shutdown: () => void close().then(() => process.exit(0)),
     });

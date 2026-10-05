@@ -19,7 +19,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Kbd } from '../Kbd.js';
-import { useFloatingTips } from '../ShellMenu.js';
+import { DrivenDot } from '../tabs/DrivenDot.js';
 import {
   BranchGlyph,
   CloseGlyph,
@@ -73,8 +73,6 @@ const CORE_PANELS: Record<
   terminal: { label: 'Terminal', tab: 'Terminal', mark: TerminalGlyph, command: 'terminal.open' },
 };
 
-const DRIVEN_TIP = 'An agent is driving this tab';
-
 export function StripButton({
   onClick,
   children,
@@ -112,16 +110,6 @@ function LauncherRow({
       <span className="hs-flex-spacer" />
       {keys && <Kbd>{keys}</Kbd>}
     </div>
-  );
-}
-
-/** The mark on a tab an agent drives, with its tip. */
-function DrivenDot() {
-  const { hover, tip } = useFloatingTips()('driven', DRIVEN_TIP);
-  return (
-    <span className="hs-tab-dot" aria-label={DRIVEN_TIP} {...hover}>
-      {tip}
-    </span>
   );
 }
 

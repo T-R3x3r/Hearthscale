@@ -65,6 +65,11 @@ import { memoryRoutes } from './memory.ts';
 import { skillRoutes } from './skills.ts';
 import { readerRoutes } from './readers.ts';
 import { workspaceRoutes, type Workspaces } from './workspace.ts';
+import { AppCalls, appCallRoutes } from './app-calls.ts';
+import { mentionRoutes } from './mentions.ts';
+import { openRoutes, type Opens } from './opens.ts';
+import { settingsRoutes } from './settings.ts';
+import type { AppSettings } from '../apps/settings.ts';
 import type { ProjectStore } from '../projects/projects.ts';
 import type { Memory } from '../session/memory.ts';
 import type { Readers } from '../readers/readers.ts';
@@ -128,6 +133,8 @@ export interface ServerOptions {
   market: Market;
   surface: Surface;
   workspaces: Workspaces;
+  settings: AppSettings;
+  opens: Opens;
   /** The MCP Apps SDK's browser build, for the view documents. */
   sdkPath: string;
   /** `<data>/skills`, the person's own skills. */
@@ -498,8 +505,18 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     authority: options.authority,
     dispatcher: options.dispatcher,
     appDataDir: options.appDataDir,
+    settings: options.settings,
   };
   app.route('/apps', appRoutes(appRouteOptions));
+  const calls = new AppCalls({
+    apps: options.apps,
+    hosts: options.hosts,
+    dispatcher: options.dispatcher,
+  });
+  app.route('/apps', settingsRoutes({ apps: options.apps, settings: options.settings, calls }));
+  app.route('/apps', appCallRoutes(calls, options.apps));
+  app.route('/mentions', mentionRoutes({ apps: options.apps, calls, log }));
+  app.route('/opens', openRoutes(options.opens));
   app.route('/tokens', tokenRoutes(appRouteOptions));
   app.route(
     '/',

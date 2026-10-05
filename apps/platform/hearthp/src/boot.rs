@@ -1,43 +1,47 @@
 //! The daemon's start sequence and its close. Start: the data root and its
 //! format, the lock, the local log, the keychain and the bootstrap token,
 //! the authority log, the grants and the levels, the session store and the
-//! assets, the listener, and last the discovery file. Close: the
-//! attachments end, the discovery file goes, everything is torn down in
-//! the reverse order of start, and the lock goes last; each step is logged
-//! and runs whatever the step before it did. A boot that fails tears down
-//! what already started.
+//! assets, the model registry, the listener, and last the discovery file.
+//! Close: the attachments end, the discovery file goes, everything is torn
+//! down in the reverse order of start, and the lock goes last; each step is
+//! logged and runs whatever the step before it did. A boot that fails tears
+//! down what already started.
 
 use std::collections::HashSet;
 use std::fs;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
+use api::events::EventBus;
+use api::{Platform, router};
 use authority::grants::GrantStore;
 use authority::levels::LevelStore;
 use authority::log::AuthorityLog;
 use authority::secrets::{check_keychain, platform_secrets};
 use authority::tokens::Attachments;
+use axum::Router;
 use contract::PLATFORM_API;
+use contract::app::AgentDefinition;
 use contract::authority::{AuthorityAct, DetachReason, TokenKind};
+use contract::events::{FenceTry, NodeTry, PlatformEvent, SandboxReport, SandboxTries};
 use contract::principal::PrincipalRef;
 use contract::surface::DiscoveryFile;
+use models::{AppCatalogue, Models, ModelsOptions};
 use ports::{Log, LogLevel};
 use store::assets::AssetStore;
 use store::ids::random_hex;
 use store::lock::DataRootLock;
 use store::sessions::SessionStore;
-use tokio::sync::{broadcast, mpsc, watch};
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 use crate::discovery::{describe_holder, remove_discovery, write_discovery};
-use crate::events::{Frame, STREAM_QUEUE_MAX};
 use crate::format::ensure_format;
 use crate::log::LocalLog;
 use crate::paths::deny_read_roots;
-use crate::server::{Platform, router};
 
 /// How long the listener may take to drop its connections before the next
 /// step runs.
@@ -45,6 +49,20 @@ const LISTENER_MS: u64 = 2_000;
 
 /// How often transcripts nobody reads leave memory.
 const EVICTION: Duration = Duration::from_secs(30);
+
+/// The apps as this daemon holds them: it runs no app catalogue, so no app
+/// is enabled and no app's agent is found.
+struct NoApps;
+
+impl AppCatalogue for NoApps {
+    fn enabled(&self) -> Vec<(String, Option<AgentDefinition>)> {
+        Vec::new()
+    }
+
+    fn agent_of(&self, app: &str, _agent: &str) -> Result<AgentDefinition, String> {
+        Err(format!("no app \"{app}\""))
+    }
+}
 
 pub enum BootError {
     /// Another process holds the data root; the words say who.
@@ -62,8 +80,9 @@ impl<E: std::fmt::Display> From<E> for BootError {
 #[derive(Default)]
 struct Started {
     store: Option<Arc<SessionStore>>,
-    assets: Option<AssetStore>,
+    assets: Option<Arc<AssetStore>>,
     eviction: Option<JoinHandle<()>>,
+    models: Option<Arc<Models>>,
     listener: Option<(watch::Sender<bool>, JoinHandle<()>)>,
 }
 
@@ -112,15 +131,13 @@ async fn boot(
     started: &mut Started,
 ) -> Result<Booted, BootError> {
     let instance_id = Uuid::new_v4().to_string();
-    let secrets = platform_secrets(data_root);
+    let secrets = Arc::new(platform_secrets(data_root));
     check_keychain(&secrets).map_err(BootError::Failed)?;
-    let (bus, _) = broadcast::channel::<Frame>(STREAM_QUEUE_MAX);
-    let emit = bus.clone();
+    let events = EventBus::new();
+    let announce = events.clone();
     let authority = Arc::new(AuthorityLog::open(
         &data_root.join("authority.jsonl"),
-        move |seq| {
-            let _ = emit.send(Frame::AuthorityAppended { seq });
-        },
+        move |seq| announce.emit(PlatformEvent::AuthorityAppended { seq }),
     ));
     let bootstrap = match secrets.get("bootstrap")? {
         Some(token) => token,
@@ -165,9 +182,9 @@ async fn boot(
     )?);
     started.store = Some(store.clone());
     store.init()?;
-    let assets = AssetStore::open(data_root)?;
+    let assets = Arc::new(AssetStore::open(data_root)?);
     assets.init()?;
-    started.assets = Some(assets);
+    started.assets = Some(assets.clone());
     // A transcript nobody reads leaves memory.
     let resident = store.clone();
     started.eviction = Some(tokio::spawn(async move {
@@ -177,6 +194,20 @@ async fn boot(
             resident.evict_idle(&HashSet::new());
         }
     }));
+
+    let emit = events.clone();
+    let models = Models::start(ModelsOptions {
+        data_root: data_root.to_path_buf(),
+        secrets: secrets.clone(),
+        assets,
+        store: store.clone(),
+        apps: Arc::new(NoApps),
+        log: log.clone(),
+        emit: Arc::new(move |event| emit.emit(PlatformEvent::Models(event))),
+    })
+    .await
+    .map_err(BootError::Failed)?;
+    started.models = Some(models.clone());
 
     let listener = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], port))).await?;
     let port = listener.local_addr()?.port();
@@ -190,14 +221,16 @@ async fn boot(
         attachments: attachments.clone(),
         grants,
         store,
-        bus,
+        events,
+        sandbox: unfenced(),
+        environments: Vec::new(),
         closing: closed.clone(),
         shutdown,
-        refused: Mutex::new(HashSet::new()),
     });
     let mut until = closed;
     let serving = tokio::spawn(async move {
-        let _ = axum::serve(listener, router(platform))
+        let modules = Router::new().nest("/models", models::routes(models));
+        let _ = axum::serve(listener, router(platform, modules))
             .with_graceful_shutdown(async move {
                 let _ = until.wait_for(|closing| *closing).await;
             })
@@ -222,6 +255,20 @@ async fn boot(
     Ok((port, attachments, asked))
 }
 
+/// The fence report of a daemon that runs no fence: no try ran, and
+/// nothing is enforced.
+fn unfenced() -> SandboxReport {
+    SandboxReport {
+        enforced: false,
+        status: "The fence has not been probed.".into(),
+        tries: SandboxTries {
+            keychain: FenceTry::Untested,
+            port: FenceTry::Untested,
+            node: NodeTry::Untested,
+        },
+    }
+}
+
 /// Logs how one step of a close ended.
 fn logged(log: &LocalLog, name: &str, outcome: Result<(), String>) {
     match outcome {
@@ -243,6 +290,10 @@ async fn teardown(log: &LocalLog, started: Started) {
                 &format!("the listener did not close within {LISTENER_MS} ms"),
             ),
         }
+    }
+    if let Some(models) = started.models {
+        models.close().await;
+        logged(log, "the model registry", Ok(()));
     }
     if let Some(eviction) = started.eviction {
         eviction.abort();
