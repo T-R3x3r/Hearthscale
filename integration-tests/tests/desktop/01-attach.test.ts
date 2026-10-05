@@ -142,10 +142,12 @@ test('the shell draws every linked app with a window, and no plugin', async () =
     'Ask anything, @ to add a file, / for a command or a skill',
   );
 
-  // The other app opens on a press of its plate, on its own empty chat.
+  // The other app opens on a press of its plate, as a tab beside the
+  // first, on its own empty chat.
   await page.locator('.hs-rail-plate[aria-label="beta"]').click();
+  const shown = page.locator('.hs-surface[data-state="live"] .hs-app-row');
   await until(page, 'beta on screen', async () =>
-    (await crumb.innerText()) === 'beta' ? true : null,
+    (await shown.innerText()) === 'beta' ? true : null,
   );
 });
 
@@ -167,8 +169,10 @@ test('a session started elsewhere shows under its app', async () => {
   const row = page.locator('.hs-session-row', { hasText: 'Planned elsewhere' });
   await visible(page, row, 'the session row');
   await row.click();
+  // The lane is a strip by now: the tab in front carries the title.
+  const title = page.locator('.hs-lane-tab[data-sel="true"] .hs-tab-label');
   await until(page, 'the session title in the lane', async () =>
-    (await page.locator('.hs-lane-crumb-title').innerText()) === 'Planned elsewhere' ? true : null,
+    (await title.innerText()) === 'Planned elsewhere' ? true : null,
   );
   assert.equal((await daemon.client.sessions.get(session.id)).app, 'alpha');
 });
