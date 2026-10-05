@@ -500,7 +500,6 @@ test('dev builds a folder outside it, links it after the terminal yes, and rebui
       version: '1.0.0',
       description: 'An app linked by the dev command.',
       agent: { name: 'Dev agent', model: { kind: 'chat' }, prompt: ['prompt/system.md'] },
-      contributes: { main: { kind: 'chat', title: 'Dev app' } },
     },
     { 'prompt/system.md': 'The first prompt.', 'notes.txt': 'not part of the package' },
   );
@@ -619,7 +618,6 @@ test('dev ends when the terminal answers no', async () => {
       name: 'Dev no',
       version: '1.0.0',
       description: 'An app the person does not link.',
-      contributes: { main: { kind: 'own', title: 'Dev no' } },
     },
     { 'ui.js': 'export {};' },
   );
@@ -758,7 +756,6 @@ test('pack refuses what does not pack, in words', async () => {
       version,
       api: MANIFEST_API,
       description: `The ${id} app.`,
-      contributes: { main: { kind: 'own', title: id } },
       ...extra,
     });
 
@@ -908,7 +905,6 @@ test('pack packs a theme, a connector and a folder of packages under one tag', a
       version: '3.0.0',
       api: MANIFEST_API,
       description: 'Notes.',
-      contributes: { main: { kind: 'own', title: 'Notes' } },
     }),
   );
   await put('repo/notes/ui.js', 'export {};\n');
@@ -950,7 +946,6 @@ test('publish refuses without the GitHub CLI, outside a repository, with changes
       name: 'Pub app',
       version: '1.0.0',
       description: 'An app to publish.',
-      contributes: { main: { kind: 'own', title: 'Pub app' } },
     },
     { 'ui.js': 'export {};\n' },
   );

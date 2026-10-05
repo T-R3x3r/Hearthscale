@@ -1,8 +1,8 @@
 /**
  * A client transport over the main process's relay, which holds the
  * token: a request or an upload answered whole, and a streamed answer
- * that arrives as frames under an id the page picks. The shell's renderer
- * and a realm's preload each build one over their own way to main.
+ * that arrives as frames under an id the page picks, which the shell's
+ * renderer builds over its way to main.
  */
 import { ClientError, type Answer, type ErrorCode, type Transport } from '@hearthscale/client';
 import type { StreamFrame, StreamOpened } from '../main/daemon.ts';

@@ -6,7 +6,7 @@
  * and event stream stay in this process. The Server starts first, beside
  * the daemon, and the process ends through one bounded quit.
  */
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { existsSync, unwatchFile, watch, watchFile, type FSWatcher } from 'node:fs';
 import { freemem } from 'node:os';
 import { join } from 'node:path';
@@ -34,12 +34,10 @@ import { BUILT_IN, themeColor } from '../shared/palette.ts';
 import { readAppearance } from '../shared/preference.ts';
 import { PREVIEW_PARTITION } from '../shared/preview.ts';
 import { readTheme } from '../shared/theme.ts';
-import { VIEW_HOST_PARTITION, VIEW_HOST_URL } from '../shared/view-host.ts';
 import { Daemon } from './daemon.ts';
 import { registerFiles } from './files.ts';
-import { Realms } from './realms.ts';
-import { ViewHosts } from './view-hosts.ts';
 import { ViewNetwork } from './view-network.ts';
+import { registerViews } from './views.ts';
 import { WebCredentials } from './web-credentials.ts';
 import { WebSurfaces } from './web-surfaces.ts';
 
@@ -51,12 +49,9 @@ protocol.registerSchemesAsPrivileged([
     scheme: 'hs-asset',
     privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
   },
-  // The view host's sandbox proxy: a document on an origin of its own,
-  // distinct from the shell's and from every realm's.
+  // The views' sandbox proxy: a document on an origin of its own,
+  // distinct from the shell's.
   { scheme: 'hs-view', privileges: { standard: true, secure: true } },
-  // The view-host page drawn over a realm: another origin of its own,
-  // distinct from the proxy's.
-  { scheme: 'hs-view-host', privileges: { standard: true, secure: true } },
   // The Files tab's preview of one file, handled on the preview's
   // partition alone.
   {
@@ -95,8 +90,9 @@ const RESOURCES = app.isPackaged
 const HEARTHP = app.isPackaged
   ? join(RESOURCES, 'app.asar.unpacked', 'hearthp')
   : join(RESOURCES, 'hearthp');
-/** The view host's pages, in the design system's build beside the daemon. */
-const VIEW_HOST = join(HEARTHP, 'ui', 'view-host');
+/** The views' sandbox proxy page, in the design system's build beside the
+ *  daemon. */
+const VIEW_PROXY = join(HEARTHP, 'ui', 'view-host');
 
 /** The engine is the Server app's to hold, on every machine. Tauri's
  *  bundler names its output per platform: an executable on Windows and
@@ -199,15 +195,6 @@ async function start(): Promise<void> {
   protocol.handle('hs-asset', (request) =>
     daemon.assetResponse(new URL(request.url).hostname, request.headers.get('range')),
   );
-  // The view-host page is served on the view hosts' partition only.
-  const viewHostSession = session.fromPartition(VIEW_HOST_PARTITION);
-  viewHostSession.protocol.handle('hs-view-host', async (request) => {
-    const name = new URL(request.url).pathname.replace(/^\/+/, '');
-    const type = name === 'host.html' ? 'text/html' : name === 'host.js' ? 'text/javascript' : null;
-    if (!type) return new Response('not here', { status: 404 });
-    const body = await readFile(join(VIEW_HOST, name));
-    return new Response(body, { headers: { 'content-type': type, 'cache-control': 'no-store' } });
-  });
   try {
     await daemon.start();
   } catch (e) {
@@ -283,8 +270,8 @@ async function start(): Promise<void> {
       : { titleBarOverlay: captionOverlay(symbol) }),
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.cjs'),
-      // App pages, the views over them and the right panel's browser tabs
-      // are <webview> guests, each admitted below.
+      // Browser tabs, web surfaces and file previews are <webview>
+      // guests, each admitted below.
       webviewTag: true,
       // The shell's preload reads theme folders and the keybindings file
       // with Node's own modules, which the sandbox has none of; context
@@ -313,24 +300,14 @@ async function start(): Promise<void> {
   });
 
   await daemon.addWindow(win.webContents);
-  const realms = new Realms(win, daemon);
-  const viewHosts = new ViewHosts(win, daemon);
   const webSurfaces = new WebSurfaces({ daemon, window: win });
   const credentials = new WebCredentials({ window: win, profile: app.getPath('userData') });
-  // The sandbox proxy serves the shell's own view frames and the view
-  // hosts, each view under its app's policy.
-  const viewNetwork = new ViewNetwork({ daemon, window: win, pages: VIEW_HOST, dataDir });
+  // The sandbox proxy serves the shell's own view frames, each view under
+  // its app's policy.
+  const viewNetwork = new ViewNetwork({ daemon, window: win, pages: VIEW_PROXY, dataDir });
   viewNetwork.serve(session.defaultSession);
-  viewNetwork.serve(viewHostSession);
   registerFiles(win, daemon);
-  // The renderer reads the catalogue; the realms need the names for their
-  // own facts.
-  ipcMain.on(
-    'hs:realm:catalogue',
-    (event, entries: { id: string; name: string; version: string }[]) => {
-      if (event.sender === win.webContents) realms.setCatalogue(entries);
-    },
-  );
+  registerViews(win, daemon);
 
   // Keys pressed while a guest page has the focus fire the shell's
   // bindings too: this process reads each guest's input before the page
@@ -358,13 +335,6 @@ async function start(): Promise<void> {
     });
   };
 
-  // The realm and view-host guests, each with the name its capture takes
-  // in the verification hook. The quit closes them first.
-  const pages = new Map<WebContents, string>();
-  halts.push(() => {
-    for (const page of pages.keys()) if (!page.isDestroyed()) page.close();
-  });
-
   // A site in a browser tab gets no device, location, notification or
   // clipboard read, which nothing asks the person about; the shell and the
   // other guests keep Electron's answers.
@@ -391,41 +361,28 @@ async function start(): Promise<void> {
     (contents, permission) => !tabRefused(contents, permission),
   );
 
-  // The shell's window admits five kinds of `<webview>` guest, each told
+  // The shell's window admits three kinds of `<webview>` guest, each told
   // by the partition and address the shell gave it, and sets their
-  // preferences itself: an app's page on the app's partition with the
-  // realm preload, a view host on its own partition with the view-host
-  // preload, a browser tab on the default session with no preload, an
-  // app's web page on its web partition with no preload, and the Files
-  // tab's preview of a file it names. Every other request is refused; no
-  // guest may ask for a preload or hold guests of its own.
+  // preferences itself: a browser tab on the default session, an app's web
+  // page on its web partition, and the Files tab's preview of a file it
+  // names, none with a preload of their own. Every other request is
+  // refused; no guest may ask for a preload or hold guests of its own.
   const previews = registerPreviews(win, daemon);
-  const realmPartitions = new Map<Electron.Session, string>();
   win.webContents.on('will-attach-webview', (event, preferences, params) => {
     const partition = params.partition ?? '';
     const src = params.src ?? '';
-    const state = daemon.current();
-    const realm = /^persist:app-([a-z0-9][a-z0-9-]*)$/.exec(partition)?.[1];
     const web = webSurfaces.appOf(partition);
-    const kind = realm
-      ? state.kind === 'running' && src === `${state.url}/realm/${realm}`
-        ? 'realm'
+    const kind = web
+      ? src === 'about:blank' || /^https?:\/\//i.test(src)
+        ? 'web'
         : null
-      : web
-        ? src === 'about:blank' || /^https?:\/\//i.test(src)
-          ? 'web'
+      : partition === PREVIEW_PARTITION
+        ? previews.admit(src)
+          ? 'preview'
           : null
-        : partition === VIEW_HOST_PARTITION
-          ? src === VIEW_HOST_URL
-            ? 'view-host'
-            : null
-          : partition === PREVIEW_PARTITION
-            ? previews.admit(src)
-              ? 'preview'
-              : null
-            : partition === '' && (src === 'about:blank' || /^https?:\/\//i.test(src))
-              ? 'browser'
-              : null;
+        : partition === '' && (src === 'about:blank' || /^https?:\/\//i.test(src))
+          ? 'browser'
+          : null;
     if (!kind || params.preload || quitting) {
       event.preventDefault();
       return;
@@ -436,12 +393,7 @@ async function start(): Promise<void> {
     preferences.nodeIntegrationInSubFrames = false;
     preferences.webviewTag = false;
     delete preferences.preload;
-    if (kind === 'realm') {
-      preferences.preload = join(import.meta.dirname, '../preload/realm.cjs');
-      realmPartitions.set(session.fromPartition(partition), realm!);
-    } else if (kind === 'view-host') {
-      preferences.preload = join(import.meta.dirname, '../preload/view-host.cjs');
-    } else if (kind === 'web') {
+    if (kind === 'web') {
       webSurfaces.serve(partition, web!);
     } else {
       preferences.plugins = true;
@@ -476,15 +428,6 @@ async function start(): Promise<void> {
       contents.setWindowOpenHandler(() => ({ action: 'deny' }));
     }
     if (contents.session === previews.session) previews.attach(contents);
-    const realm = realmPartitions.get(contents.session);
-    if (realm) {
-      realms.attach(contents, realm);
-      pages.set(contents, `realm-${realm}`);
-    } else if (contents.session === viewHostSession) {
-      viewHosts.attach(contents);
-      pages.set(contents, `view-${contents.id}`);
-    }
-    contents.once('destroyed', () => pages.delete(contents));
   });
   // An OS notification an app asked for, prefixed with the app's name.
   ipcMain.on('hs:notify', (event, notice: Notice) => {
@@ -1025,14 +968,11 @@ async function start(): Promise<void> {
   });
 
   // Headless verification hook: capture the window to the given PNG every
-  // few seconds, and each realm and view host beside it as
-  // `<name>.realm-<app>.png` and `<name>.view-<id>.png`, which the window's
-  // own capture leaves blank; the renderer, the realms and the view hosts
-  // print to the terminal; so a build can be checked and driven without
-  // eyes on the screen. A packaged build never reads it.
+  // few seconds, and the renderer prints to the terminal; so a build can be
+  // checked and driven without eyes on the screen. A packaged build never
+  // reads it.
   if (!app.isPackaged && process.env.HEARTHSCALE_SHOT) {
     const shot = process.env.HEARTHSCALE_SHOT;
-    const pageShot = (name: string) => `${shot.replace(/\.png$/i, '')}.${name}.png`;
     win.webContents.on('console-message', (event) => {
       console.log(`[renderer:${event.level}] ${event.message}`);
     });
@@ -1040,21 +980,7 @@ async function start(): Promise<void> {
     // surface to capture; the frames it paints regardless keep the file
     // current.
     win.webContents.setBackgroundThrottling(false);
-    win.webContents.on('did-attach-webview', (_event, contents) => {
-      const name = pages.get(contents);
-      if (!name) return;
-      const realm = realmPartitions.get(contents.session);
-      const tag = realm ? `realm:${realm}` : 'view';
-      contents.on('console-message', (event) => {
-        console.log(`[${tag}:${event.level}] ${event.message}`);
-      });
-      contents.on('did-fail-load', (_e, code, description, url) => {
-        console.log(`[${tag}] load failed ${code} ${description} ${url}`);
-      });
-      contents.setBackgroundThrottling(false);
-      contents.once('destroyed', () => void rm(pageShot(name), { force: true }));
-    });
-    const capture = async (target: BrowserWindow | WebContents, file: string) => {
+    const capture = async (target: BrowserWindow, file: string) => {
       try {
         const image = await target.capturePage();
         await writeFile(file, image.toPNG());
@@ -1064,7 +990,6 @@ async function start(): Promise<void> {
     };
     const shots = setInterval(() => {
       void capture(win, shot);
-      for (const [contents, name] of pages) void capture(contents, pageShot(name));
     }, 2500);
     halts.push(() => clearInterval(shots));
   }

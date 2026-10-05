@@ -1,6 +1,6 @@
 /**
  * The settings mode shows the daemon's state and writes through it: the
- * nav lists the fixed pages and every installed app and plugin under its
+ * nav lists the fixed pages and every installed app under its
  * group; Providers draws each provider the daemon holds with its status
  * and model count, the scripted provider's address and switches, the
  * Server supervision's own words for this device, and the role the chat
@@ -12,7 +12,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ENGINE_PORT, startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
-import { chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
+import { linkApp, railChatApp, writeApp } from '../../lib/fixtures.ts';
 import {
   composer,
   launchDesktop,
@@ -39,15 +39,15 @@ const STATUS_WORDS: Record<ProviderSummary['status'], string> = {
 
 before(async () => {
   ({ daemon, model, card } = await startWithModel());
-  await chatApp(daemon, 'journal');
-  await chatApp(daemon, 'atlas');
+  await railChatApp(daemon, 'journal');
+  await railChatApp(daemon, 'atlas');
   await linkApp(
     daemon,
     await writeApp(daemon, {
       id: 'helper-kit',
       name: 'Helper kit',
       version: '2.1.0',
-      description: 'A plugin that brings nothing but its name.',
+      description: 'A headless app that brings nothing but its name.',
     }),
   );
   scripted = (await daemon.client.providers.list()).find((p) => p.label === 'Scripted')!;
@@ -212,16 +212,16 @@ test('an app’s page shows its facts, and Disable and Enable reach the daemon',
   );
 });
 
-test('a plugin’s page names it a plugin', async () => {
+test('a headless app’s page names its kind', async () => {
   const page = desktop.page;
   await page.locator('.hs-nav-column .hs-navrow', { hasText: 'Helper kit' }).click();
-  await until(page, 'the plugin’s page', async () =>
+  await until(page, 'the headless app’s page', async () =>
     (await page.locator('.hs-page .hs-sethead .hs-settings-name').innerText()) === 'Helper kit'
       ? true
       : null,
   );
   const kind = page.locator('.hs-page .hs-fact-row', { hasText: 'Kind' });
-  assert.equal((await kind.locator('.hs-fact-value').innerText()).trim(), 'Plugin');
+  assert.equal((await kind.locator('.hs-fact-value').innerText()).trim(), 'Headless app');
   const version = page.locator('.hs-page .hs-fact-row', { hasText: 'Version' });
   assert.equal((await version.locator('.hs-fact-value').innerText()).trim(), '2.1.0');
 });

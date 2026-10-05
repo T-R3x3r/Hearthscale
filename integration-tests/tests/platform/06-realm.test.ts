@@ -185,7 +185,6 @@ before(async () => {
       icon: 'icon.svg',
       environment: { kind: 'process' },
       uses: ['store', 'events'],
-      contributes: { main: { kind: 'own', title: 'Pages' } },
     },
     {
       'backend.js': PAGES_BACKEND,
@@ -209,7 +208,6 @@ before(async () => {
         name: 'Shy',
         version: '1.0.0',
         description: 'A page with no backend.',
-        contributes: { main: { kind: 'own', title: 'Shy' } },
       },
       { 'ui.js': PAGE },
     ),
@@ -780,7 +778,6 @@ test("an app's declared tool runs in its own host, and its result lands in the l
         environment: { kind: 'process' },
         agent: { name: 'Greeter', model: { kind: 'chat', tools: true }, tools: ['greet'] },
         tools: [GREET_TOOL],
-        contributes: { main: { kind: 'chat', title: 'Greeter' } },
       },
       {
         'backend.js': `'use strict';
@@ -938,7 +935,6 @@ test('a declared tool with no body, or a body with no declaration, fails the act
           environment: { kind: 'process' },
           agent: { name: c.name, model: { kind: 'chat', tools: true }, tools: ['wave'] },
           tools: c.declared.map(tool),
-          contributes: { main: { kind: 'chat', title: c.name } },
         },
         {
           'backend.js': `module.exports = { tools: { ${c.exported.map((n) => `${n}() { return '${n}'; }`).join(', ')} } };\n`,
@@ -981,7 +977,6 @@ test('uses decides the namespaces a backend reaches, and a tool body is held to 
             mutating: true,
           },
         ],
-        contributes: { main: { kind: 'chat', title: 'Narrow' } },
       },
       {
         'backend.js': `'use strict';
@@ -1178,7 +1173,6 @@ module.exports = {
         version: '1.0.0',
         description: 'An app whose agent calls the viewer through the bridge.',
         agent: { name: 'Inbox', model: { kind: 'chat', tools: true }, tools: BRIDGE },
-        contributes: { main: { kind: 'chat', title: 'Inbox' } },
       },
       {},
     ),
@@ -1567,7 +1561,6 @@ test("an app's own tool renders through the view it names in its own conversatio
         capabilities: {
           views: [{ id: 'grid', title: 'Grid', entry: 'views/grid.js', sizes: ['inline'] }],
         },
-        contributes: { main: { kind: 'chat', title: 'Gallery' } },
       },
       {
         'views/grid.js': 'export {};\n',
@@ -1597,13 +1590,11 @@ test('an app reads the formats it claims for every app once the person promotes 
         description: 'Reads note files for the read tool.',
         environment: { kind: 'process' },
         uses: ['readers'],
-        contributes: {
-          formats: [
-            { id: 'note', extensions: ['.note', '.pdf'] },
-            { id: 'bad', extensions: ['.bad'] },
-            { id: 'idle', extensions: ['.idle'] },
-          ],
-        },
+        formats: [
+          { id: 'note', extensions: ['.note', '.pdf'] },
+          { id: 'bad', extensions: ['.bad'] },
+          { id: 'idle', extensions: ['.idle'] },
+        ],
       },
       {
         'backend.js': `'use strict';

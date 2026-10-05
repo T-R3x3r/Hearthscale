@@ -188,7 +188,6 @@ test('only the default agent may declare projects: such a manifest is refused at
       description: 'An app whose named agent declares projects.',
       agent: { name: 'Main', model: { kind: 'chat' } },
       agents: { side: { name: 'Side', model: { kind: 'chat' }, projects: true } },
-      contributes: { main: { kind: 'chat', title: 'Wrong' } },
     },
     {},
   );

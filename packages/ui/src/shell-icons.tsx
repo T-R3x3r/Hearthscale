@@ -387,6 +387,8 @@ export const CompactGlyph = remix('compact', 'collapse-diagonal-line');
 export const GlobeGlyph = remix('globe', 'global-line');
 /** Split a tile. @category Icons */
 export const SplitGlyph = remix('split', 'split-cells-horizontal');
+/** Swap two tiles. @category Icons */
+export const SwapGlyph = remix('swap', 'swap-box-line');
 /** Maximize a tile over the workspace. @category Icons */
 export const MaximizeGlyph = remix('maximize', 'expand-diagonal-line');
 /** Restore a maximized tile. @category Icons */

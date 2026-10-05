@@ -1,8 +1,7 @@
-// The two self-contained pages of the package, beside the library build:
-// the chat a realm mounts, served by the daemon as `/ui/realm/chat.js`
-// with the chunks its lazy pieces split into, and the view host the
-// desktop lays over a realm, served on an origin of its own with the
-// sandbox proxy beside it.
+// The self-contained pages of the package, beside the library build: the
+// chat a realm mounts, served by the daemon as `/ui/realm/chat.js` with the
+// chunks its lazy pieces split into, and the sandbox proxy the desktop
+// serves every view in, on an origin of its own.
 import { cpSync, mkdirSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -31,11 +30,6 @@ await build({
   chunkNames: 'chunk-[hash]',
 });
 
+rmSync(`${dist}view-host`, { recursive: true, force: true });
 mkdirSync(`${dist}view-host`, { recursive: true });
-await build({
-  ...shared,
-  entryPoints: [`${src}view/host.tsx`],
-  outfile: `${dist}view-host/host.js`,
-});
-cpSync(`${src}view/host.html`, `${dist}view-host/host.html`);
 cpSync(`${src}view/sandbox.html`, `${dist}view-host/sandbox.html`);

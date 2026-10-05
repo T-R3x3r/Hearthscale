@@ -120,7 +120,6 @@ const SURFACER = {
     prompt: ['prompt.md'],
     tools: ['show_tab', 'ping'],
   },
-  contributes: { main: { kind: 'chat', title: 'Surfacer' } },
 };
 
 const SURFACER_BACKEND = `let ctx;

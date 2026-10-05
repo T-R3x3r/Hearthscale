@@ -88,7 +88,7 @@ Some questions are input only the person can give, so they are asked at every le
 
 - **A folder or a file.** `ctx.roots.request` raises a card with the picker; see [Ask for a folder](#ask-for-a-folder).
 - **A sign-in.** `ctx.oauth.login` raises a card that names the service and the scopes; see [Sign in to a service](/docs/developers/apps/sign-in).
-- **Your own questions.** Declare a kind under `contributes.asks`, then call `ctx.ask({ kind, text })` from inside a tool body. The card shows your text and a **Done** button; it widens nothing. Use it for a handoff, such as a step the person completes in your page.
+- **Your own questions.** Declare a kind under `asks`, then call `ctx.ask({ kind, text })` from inside a tool body. The card shows your text and a **Done** button; it widens nothing. Use it for a handoff, such as a step the person completes in your page.
 - **The agent's questions.** An agent that names `ask` puts a question on a card, with up to four choices, and the person answers with one or in their own words. It grants nothing and never expires. See [Questions](/docs/developers/apps/agent#questions).
 
 ## Respect the decision

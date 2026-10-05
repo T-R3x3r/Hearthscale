@@ -174,7 +174,9 @@ export class AppCatalogue {
       ...(held.dev && { devPath: held.dev.path }),
       attachedTo: headless(held.manifest)
         ? [...this.held]
-            .filter(([app, h]) => h.enabled && h.manifest.agent && this.attached(id, app))
+            .filter(
+              ([app, h]) => app !== id && h.enabled && h.manifest.agent && this.attached(id, app),
+            )
             .map(([app]) => app)
         : [],
     };
