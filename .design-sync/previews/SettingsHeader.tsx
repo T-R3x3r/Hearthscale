@@ -11,7 +11,7 @@ const stage: React.CSSProperties = {
   border: '1px solid var(--winb)',
 };
 
-const plate = (size: number, name: 'app' | 'plugin') => (
+const plate = (size: number, name: 'app' | 'headless') => (
   <span
     style={{
       display: 'grid',
@@ -42,7 +42,7 @@ export function WithSub() {
   return (
     <div className="hs-shell" style={stage}>
       <SettingsHeader
-        plate={plate(40, 'plugin')}
+        plate={plate(40, 'headless')}
         name="filesystem"
         sub={<span style={{ color: 'var(--ok)' }}>connected</span>}
       />

@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { fetchManifest, type DocsManifest } from './docs/manifest.ts';
 import { helpTarget, marketHelp, type DocsTarget } from './docs/targets.ts';
-import type { PlatformState } from './platform.ts';
+import { appTitle, type PlatformState } from './platform.ts';
 import { pageTab } from './workspace/model.ts';
 import type { WorkspaceHook } from './workspace/useWorkspace.ts';
 
@@ -68,11 +68,8 @@ export function usePages({
 
   /** The installed apps a documentation page can be asked about. */
   const askIn = apps.flatMap((a) =>
-    a.state === 'enabled' &&
-    a.available &&
-    a.manifest.agent &&
-    a.manifest.contributes?.main?.kind === 'chat'
-      ? [{ id: a.id, name: a.manifest.contributes.main.title ?? a.manifest.name }]
+    a.state === 'enabled' && a.available && a.manifest.agent
+      ? [{ id: a.id, name: appTitle(a) }]
       : [],
   );
   return {

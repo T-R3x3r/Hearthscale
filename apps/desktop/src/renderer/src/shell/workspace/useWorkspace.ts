@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppRecord, OpenedFile, Session, WorkspaceTab } from '@hearthscale/contract';
 import type { Direction, PanelTab, TabDrop, WorkspaceLayout } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
-import type { PlatformState } from '../platform.ts';
+import { onRail, type PlatformState } from '../platform.ts';
 import { shellsOf } from '../slotShells.ts';
 import {
   activate,
@@ -432,8 +432,8 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
   }, []);
 
   // A catalogue that changes lets go of the tabs of an app that left; the
-  // first app that arrives in a window with no app opens in a launcher in
-  // front of the focused tile.
+  // first app the rail shows that arrives in a window with no app opens in
+  // a launcher in front of the focused tile.
   useEffect(() => {
     if (!booted.current) return;
     setState((s) => {
@@ -441,7 +441,7 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
       const anyApp = Object.values(next.tabs).some((t) => t.kind === 'app');
       const here = shownTiles(next).find((t) => t.id === next.focus)!;
       const inFront = next.tabs[here.active];
-      const arrived = apps.find((a) => a.manifest.contributes?.main);
+      const arrived = apps.find(onRail);
       if (anyApp || !arrived || inFront?.kind !== 'launcher') return next;
       return setTab(next, { id: inFront.id, kind: 'app', app: arrived.id, session: null });
     });

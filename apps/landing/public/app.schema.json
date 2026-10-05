@@ -21,7 +21,7 @@
     },
     "api": {
       "type": "number",
-      "const": 4
+      "const": 6
     },
     "description": {
       "type": "string",
@@ -621,121 +621,51 @@
       },
       "additionalProperties": false
     },
-    "contributes": {
-      "type": "object",
-      "properties": {
-        "main": {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "enum": [
-                "chat",
-                "own"
-              ]
-            },
-            "title": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "required": [
-            "kind",
-            "title"
-          ],
-          "additionalProperties": false
-        },
-        "panels": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string",
-                "pattern": "^[a-z0-9][a-z0-9-]*$"
-              },
-              "title": {
-                "type": "string",
-                "minLength": 1
-              },
-              "icon": {
-                "type": "string"
-              },
-              "instances": {
-                "type": "string",
-                "enum": [
-                  "one",
-                  "many"
-                ]
-              }
-            },
-            "required": [
-              "id",
-              "title"
-            ],
-            "additionalProperties": false
-          }
-        },
-        "corePanels": {
-          "type": "array",
-          "items": {
+    "asks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
             "type": "string",
-            "enum": [
-              "browser",
-              "files",
-              "diff",
-              "terminal"
-            ]
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
           }
         },
-        "asks": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "pattern": "^[a-z0-9][a-z0-9-]*$"
-              },
-              "title": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "required": [
-              "kind",
-              "title"
-            ],
-            "additionalProperties": false
+        "required": [
+          "kind",
+          "title"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "formats": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "extensions": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^\\.[a-z0-9]+$"
+            }
           }
         },
-        "formats": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string",
-                "pattern": "^[a-z0-9][a-z0-9-]*$"
-              },
-              "extensions": {
-                "minItems": 1,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "pattern": "^\\.[a-z0-9]+$"
-                }
-              }
-            },
-            "required": [
-              "id",
-              "extensions"
-            ],
-            "additionalProperties": false
-          }
-        }
-      },
-      "additionalProperties": false
+        "required": [
+          "id",
+          "extensions"
+        ],
+        "additionalProperties": false
+      }
     },
     "uses": {
       "type": "array",

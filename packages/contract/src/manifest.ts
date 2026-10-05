@@ -13,7 +13,7 @@ import { z } from 'zod';
 import { schemaError, schemaProblem } from './schemas.ts';
 
 /** The major of the app manifest format. */
-export const MANIFEST_API = 4;
+export const MANIFEST_API = 6;
 
 /** An app id, a connector id: lowercase kebab-case, never an underscore,
  *  because the model-visible tool name `<id>_<tool>` splits at the first
@@ -177,8 +177,8 @@ export const CHAT_ICON_NAMES = [
 
 export type ChatIconRole = (typeof CHAT_ICON_NAMES)[number];
 
-/** What an app or a plugin is for: one to three per listing, from this
- *  list and no other. */
+/** What a package is for: one to three per listing, from this list and
+ *  no other. */
 export const CATEGORIES = {
   chat: 'Chat and assistants',
   writing: 'Writing',
@@ -548,32 +548,20 @@ export const manifestSchema = z.strictObject({
       skills: z.array(packagePath).optional(),
     })
     .optional(),
-  contributes: z
-    .strictObject({
-      main: z.strictObject({ kind: z.enum(['chat', 'own']), title: z.string().min(1) }).optional(),
-      panels: z
-        .array(
-          z.strictObject({
-            id: z.string().regex(APP_ID_PATTERN),
-            title: z.string().min(1),
-            icon: servedPicture.optional(),
-            instances: z.enum(['one', 'many']).optional(),
-          }),
-        )
-        .optional(),
-      corePanels: z.array(z.enum(['browser', 'files', 'diff', 'terminal'])).optional(),
-      asks: z
-        .array(z.strictObject({ kind: z.string().regex(APP_ID_PATTERN), title: z.string().min(1) }))
-        .optional(),
-      formats: z
-        .array(
-          z.strictObject({
-            id: z.string().regex(APP_ID_PATTERN),
-            extensions: z.array(z.string().regex(/^\.[a-z0-9]+$/)).min(1),
-          }),
-        )
-        .optional(),
-    })
+  /** The questions the app's backend raises from inside a tool call, by
+   *  kind, each with the title its card shows: a sign-in, a handoff. */
+  asks: z
+    .array(z.strictObject({ kind: z.string().regex(APP_ID_PATTERN), title: z.string().min(1) }))
+    .optional(),
+  /** The file formats the app's backend turns into text for the read
+   *  tool, each an id and the extensions it claims. */
+  formats: z
+    .array(
+      z.strictObject({
+        id: z.string().regex(APP_ID_PATTERN),
+        extensions: z.array(z.string().regex(EXTENSION_PATTERN)).min(1),
+      }),
+    )
     .optional(),
   uses: z.array(z.enum(USES)).optional(),
   recommends: z.array(z.string().regex(APP_ID_PATTERN)).optional(),
@@ -880,11 +868,6 @@ export function parseManifest(value: unknown): Manifest {
   return manifest;
 }
 
-/** A plugin is a package with no window of its own. */
-export function isPlugin(manifest: Manifest): boolean {
-  return manifest.contributes?.main === undefined;
-}
-
 /** The fields a connector's `app.json` holds beside `mcp`: the ones that
  *  name and list the package, and the environment its bundled server runs
  *  in. */
@@ -1121,10 +1104,10 @@ export function declaredFacts(manifest: Manifest): string[] {
   for (const view of manifest.capabilities?.views ?? []) facts.push(`capability:view:${view.id}`);
   if ((manifest.capabilities?.skills ?? []).length > 0) facts.push('capability:skills');
   for (const id of manifest.recommends ?? []) facts.push(`recommends:${id}`);
-  for (const format of manifest.contributes?.formats ?? []) {
+  for (const format of manifest.formats ?? []) {
     for (const extension of format.extensions) facts.push(`format:${extension}`);
   }
-  for (const ask of manifest.contributes?.asks ?? []) facts.push(`ask:${ask.kind}`);
+  for (const ask of manifest.asks ?? []) facts.push(`ask:${ask.kind}`);
   for (const permission of manifest.permissions ?? []) facts.push(`permission:${permission}`);
   for (const server of manifest.mcp ?? []) {
     if ('url' in server) facts.push(`mcp:${server.url}`);

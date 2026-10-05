@@ -1,10 +1,10 @@
 /**
  * The words the shell builds its sentences from: a list, a count, a date,
- * whether an app's backend runs, and the words a failed request is shown
- * in. A missing connection and an engine still starting say so plainly,
+ * whether an app's backend runs, the kind of a package, and the words a
+ * failed request is shown in. A missing connection and an engine still starting say so plainly,
  * and every other failure keeps the platform's own sentence.
  */
-import type { AppEnvironment } from '@hearthscale/contract';
+import { manifestKind, type AppEnvironment, type Manifest } from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
 import { remoteMessage } from '../../../shared/remote-error.ts';
 
@@ -24,6 +24,11 @@ export function plural(n: number, one: string, many = `${one}s`): string {
 /** A date as its day and its month. */
 export const shortDate = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+
+/** The kind of a package as its page names it. */
+export function kindWords(manifest: Manifest): string {
+  return { app: 'App', headless: 'Headless app', connector: 'Connector' }[manifestKind(manifest)];
+}
 
 /** Whether an app's backend runs, and since what time of day. */
 export function runningWords(environment: AppEnvironment | null): string {

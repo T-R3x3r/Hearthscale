@@ -27,7 +27,7 @@ use store::clock::now_iso;
 use toolkit::files::atomic_write;
 use toolkit::paths::resolve;
 
-use crate::manifest::{is_plugin, read_manifest};
+use crate::manifest::{is_headless, read_manifest};
 use crate::package::{
     Signature, consent_facts, folder_files, folder_signatures, named_code, package_problems,
 };
@@ -246,7 +246,7 @@ impl Catalogue {
     fn record_in(&self, inner: &Inner, id: &str) -> Option<AppRecord> {
         let held = inner.held.get(id)?;
         let unavailable = self.unavailable_reason(&held.manifest);
-        let attached_to = if is_plugin(&held.manifest) {
+        let attached_to = if is_headless(&held.manifest) {
             inner
                 .held
                 .iter()
