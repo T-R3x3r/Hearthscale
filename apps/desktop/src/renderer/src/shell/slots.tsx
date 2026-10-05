@@ -175,20 +175,24 @@ function SlotLayer({
   useEffect(() => () => asks.reportPage(tab, null), [tab]);
 
   // The conversation of the page's first chat and its tab's follow each
-  // other: the shell opening one moves the chat, and the person moving the
-  // chat in the focused tile moves the tab's crumb.
+  // other: the first chat the page draws opens on the tab's conversation,
+  // the shell opening one moves the chat, and the person moving the chat
+  // in the focused tile moves the tab's crumb.
   const tabRow = workspace.state.tabs[tab];
   const tabSession = tabRow?.kind === 'app' ? tabRow.session : undefined;
   const chatSlot = drawn.find((s) => s.kind === 'chat');
   const chatSession = chatSlot ? sessionOf(chatSlot) : undefined;
   const seen = useRef({ tab: tabSession, chat: chatSession });
+  const opened = useRef(false);
   const focused = workspace.current?.id === tab && front;
   useEffect(() => {
     const was = seen.current;
     seen.current = { tab: tabSession, chat: chatSession };
     if (tabSession === undefined || chatSlot === undefined || chatSession === undefined) return;
+    const first = !opened.current;
+    opened.current = true;
     if (tabSession === chatSession) return;
-    if (tabSession !== was.tab && tabSession !== null) moveTo(chatSlot, tabSession);
+    if ((first || tabSession !== was.tab) && tabSession !== null) moveTo(chatSlot, tabSession);
     else if (chatSession !== was.chat && focused) workspace.showSession(tab, chatSession);
   }, [tabSession, chatSession]);
 

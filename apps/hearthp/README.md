@@ -90,10 +90,13 @@ src/
                path rule of those reads, the realm
                documents with the design system's build and the chat a
                realm mounts, the views: an app's `ui://` resources, the
-               instances a window hosts, and the calls a hosted view makes,
-               a view's own calls under `/view/<instance>`, where the
-               window's attachment calls the routes of the extensions its
-               app's `uses` names as that app's realm (`view-caller.ts`),
+               instances a window hosts for a tool result or a view
+               surface in a tab, the calls a hosted view makes, a view's
+               own calls under `/view/<instance>`, where the window's
+               attachment calls the routes of the extensions its app's
+               `uses` names as that app's realm (`view-caller.ts`), and
+               the chips of their context, which a view whose chip the
+               person removed adds again only after a click in it,
                and the workspace: the report each window sends with
                `PUT /workspace`, kept per attachment and framed as
                `workspace.changed`, whose words a turn reads as a fenced

@@ -1,7 +1,7 @@
 /**
  * The composer's editor: plain paragraphs and line breaks, and one inline
- * chip per file, folder or skill the person picked, which the caret steps
- * over as one unit. It reports the trigger the caret sits in (`/` at a
+ * chip per file, folder, skill or app item the person picked, which the
+ * caret steps over as one unit. It reports the trigger the caret sits in (`/` at a
  * line start, `@` at a token start), hands every key to the host first,
  * and reads back as the text of a message with the parts its chips name.
  */
@@ -24,14 +24,17 @@ import {
   type NodeViewProps,
 } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import type { UserPart } from '@hearthscale/contract';
+import type { MentionItem, UserPart } from '@hearthscale/contract';
 import { SystemIcon, type FileIconSource } from '../panel/fileIcons.js';
-import { DocGlyph, FolderGlyph, SkillGlyph } from '../shell-icons.js';
+import { AppsGlyph, DocGlyph, FolderGlyph, SkillGlyph } from '../shell-icons.js';
 import { baseName } from './tool-words.js';
 
-/** What one chip names. */
+/** What one chip names: a file or a folder, a skill, or an item of an
+ *  app's `@` search. */
 type ChipAttrs =
-  { kind: 'file'; root: string; path: string; dir: boolean } | { kind: 'skill'; name: string };
+  | { kind: 'file'; root: string; path: string; dir: boolean }
+  | { kind: 'skill'; name: string }
+  | { kind: 'mention'; app: string; item: MentionItem };
 
 /** The token the caret sits in and the range a pick replaces. */
 export interface EditorTrigger {
@@ -45,7 +48,7 @@ export interface EditorTrigger {
  *  name, once each. */
 interface EditorMessage {
   text: string;
-  parts: Extract<UserPart, { kind: 'file' | 'skill' }>[];
+  parts: Extract<UserPart, { kind: 'file' | 'skill' | 'mention' }>[];
 }
 
 export interface PromptEditorHandle {
@@ -89,21 +92,76 @@ export function textDraft(text: string): JSONContent {
 
 /** The text a chip reads as inside a message. */
 export function chipText(chip: ChipAttrs): string {
+  if (chip.kind === 'mention') return `@${chip.item.title ?? chip.item.name}`;
   return chip.kind === 'skill' ? `/${chip.name}` : `@${baseName(chip.path)}`;
 }
 
 const IconSource = createContext<FileIconSource | undefined>(undefined);
 
 function attrsOf(node: PmNode): ChipAttrs {
-  const a = node.attrs as { kind: string; root: string; path: string; dir: boolean; name: string };
+  const a = node.attrs as {
+    kind: string;
+    root: string;
+    path: string;
+    dir: boolean;
+    name: string;
+    app: string;
+    uri: string;
+    title: string;
+    mimeType: string;
+  };
+  if (a.kind === 'mention') {
+    return {
+      kind: 'mention',
+      app: a.app,
+      item: {
+        uri: a.uri,
+        name: a.name,
+        ...(a.title && { title: a.title }),
+        ...(a.mimeType && { mimeType: a.mimeType }),
+      },
+    };
+  }
   return a.kind === 'skill'
     ? { kind: 'skill', name: a.name }
     : { kind: 'file', root: a.root, path: a.path, dir: a.dir };
 }
 
+/** A chip as the attributes the document keeps. */
+function nodeAttrs(chip: ChipAttrs): Record<string, unknown> {
+  if (chip.kind === 'mention') {
+    return {
+      kind: 'mention',
+      app: chip.app,
+      uri: chip.item.uri,
+      name: chip.item.name,
+      title: chip.item.title ?? '',
+      mimeType: chip.item.mimeType ?? '',
+    };
+  }
+  return chip.kind === 'skill'
+    ? { kind: 'skill', name: chip.name }
+    : { kind: 'file', root: chip.root, path: chip.path, dir: chip.dir };
+}
+
 function ChipView({ node }: NodeViewProps) {
   const source = useContext(IconSource);
   const chip = attrsOf(node);
+  if (chip.kind === 'mention') {
+    return (
+      <NodeViewWrapper
+        as="span"
+        className="hs-inline-chip"
+        data-kind="mention"
+        title={chip.item.name}
+      >
+        <span className="hs-inline-chip-mark">
+          <AppsGlyph size={12} />
+        </span>
+        {chip.item.title ?? chip.item.name}
+      </NodeViewWrapper>
+    );
+  }
   return (
     <NodeViewWrapper
       as="span"
@@ -143,6 +201,10 @@ const Chip = Node.create({
       path: { default: '' },
       dir: { default: false },
       name: { default: '' },
+      app: { default: '' },
+      uri: { default: '' },
+      title: { default: '' },
+      mimeType: { default: '' },
     };
   },
   parseHTML() {
@@ -271,13 +333,7 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(
             .chain()
             .focus()
             .insertContentAt(range, [
-              {
-                type: 'chip',
-                attrs:
-                  chip.kind === 'skill'
-                    ? { kind: 'skill', name: chip.name }
-                    : { kind: 'file', root: chip.root, path: chip.path, dir: chip.dir },
-              },
+              { type: 'chip', attrs: nodeAttrs(chip) },
               { type: 'text', text: ' ' },
             ])
             .run();
@@ -324,13 +380,20 @@ function readMessage(doc: PmNode): EditorMessage {
       else if (node.type.name === 'chip') {
         const chip = attrsOf(node);
         line += chipText(chip);
-        const key = chip.kind === 'skill' ? `skill:${chip.name}` : `file:${chip.root}:${chip.path}`;
+        const key =
+          chip.kind === 'mention'
+            ? `mention:${chip.app}:${chip.item.uri}`
+            : chip.kind === 'skill'
+              ? `skill:${chip.name}`
+              : `file:${chip.root}:${chip.path}`;
         if (seen.has(key)) return;
         seen.add(key);
         parts.push(
-          chip.kind === 'skill'
-            ? { kind: 'skill', name: chip.name }
-            : { kind: 'file', root: chip.root, path: chip.path },
+          chip.kind === 'mention'
+            ? { kind: 'mention', app: chip.app, item: chip.item }
+            : chip.kind === 'skill'
+              ? { kind: 'skill', name: chip.name }
+              : { kind: 'file', root: chip.root, path: chip.path },
         );
       }
     });

@@ -190,6 +190,7 @@ export {
 export {
   Chat,
   type AssetUrl,
+  type ChatContext,
   type ChatProps,
   type ChatRecord,
   type ChatRecords,

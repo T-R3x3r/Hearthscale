@@ -1406,6 +1406,16 @@
   padding: 4px 8px 8px 6px;
 }
 
+/* A narrow composer keeps its presses whole: the model's name gives way,
+   and the level shows its mark alone. */
+.hs-composer[data-narrow='true'] .hs-composer-footer > :not(.hs-composer-fill, .hs-model-picker) {
+  flex: none;
+}
+
+.hs-composer[data-narrow='true'] .hs-level-name {
+  display: none;
+}
+
 .hs-composer-fill {
   flex: 1;
 }
@@ -1688,6 +1698,10 @@
 
 .hs-shelf-chip[data-kind='terminal'] {
   background: var(--chip-terminal);
+}
+
+.hs-shelf-chip[data-kind='context'] {
+  background: var(--chip-file);
 }
 
 .hs-shelf-chip-note {
@@ -2037,6 +2051,16 @@
   display: flex;
   gap: 4px;
   margin-right: auto;
+}
+
+/* A narrow card keeps its answers whole: the key hints go, and the
+   answers wrap. */
+.hs-ask[data-narrow='true'] .hs-ask-keys {
+  display: none;
+}
+
+.hs-ask[data-narrow='true'] .hs-ask-actions {
+  flex-wrap: wrap;
 }
 
 .hs-ask-options {

@@ -11,6 +11,7 @@ import type { LightboxItem } from '../Lightbox.js';
 import { SystemIcon } from '../panel/fileIcons.js';
 import { useFloatingTips } from '../ShellMenu.js';
 import {
+  AppsGlyph,
   CommentGlyph,
   SkillGlyph,
   TerminalLinesGlyph,
@@ -202,10 +203,10 @@ export function promptPieces(text: string): { blocks: string[]; words: string } 
 
 type Piece = { text: string } | { chip: ReactNode; key: string };
 
-type Token = { text: string; part: Extract<UserPart, { kind: 'file' | 'skill' }> };
+type Token = { text: string; part: Extract<UserPart, { kind: 'file' | 'skill' | 'mention' }> };
 
 /** A prompt's text as the bubble draws it: its blocks as chips, and the
- *  files and skills it names as inline chips. A chip that shortens what
+ *  files, skills and app items it names as inline chips. A chip that shortens what
  *  it names shows the whole of it in one of `tips`. */
 function piecesOf(
   text: string,
@@ -248,7 +249,9 @@ function piecesOf(
       ? [{ text: chipText({ kind: 'file', root: p.root, path: p.path, dir: false }), part: p }]
       : p.kind === 'skill'
         ? [{ text: chipText({ kind: 'skill', name: p.name }), part: p }]
-        : [],
+        : p.kind === 'mention'
+          ? [{ text: chipText(p), part: p }]
+          : [],
   );
   const body: Piece[] = [];
   let at = 0;
@@ -283,6 +286,13 @@ function piecesOf(
             </span>
             {baseName(part.path)}
             {tip}
+          </span>
+        ) : part.kind === 'mention' ? (
+          <span className="hs-inline-chip" data-kind="mention">
+            <span className="hs-inline-chip-mark">
+              <AppsGlyph size={12} />
+            </span>
+            {part.item.title ?? part.item.name}
           </span>
         ) : null,
     });

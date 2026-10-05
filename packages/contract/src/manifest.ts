@@ -366,7 +366,6 @@ const surfaceFields = {
 };
 
 const surfaceSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('chat'), ...surfaceFields }),
   z.strictObject({
     kind: z.literal('view'),
     ...surfaceFields,
@@ -401,9 +400,9 @@ const surfaceSchema = z.discriminatedUnion('kind', [
 
 export type SurfaceDeclaration = z.infer<typeof surfaceSchema>;
 
-/** What a surface is: `chat`, the transcript and composer the shell draws
- *  for the app's own agent; `view`, an MCP Apps document in a sandboxed
- *  frame; `web`, a web page on the app's own partition. */
+/** What a surface is: `view`, an MCP Apps document in a sandboxed frame,
+ *  which may reserve slots for the chat the shell draws for the app's own
+ *  agent; `web`, a web page on the app's own partition. */
 export type SurfaceKind = SurfaceDeclaration['kind'];
 
 /** The words of one setting: its label, and the tooltip of its row. */
@@ -742,9 +741,6 @@ function surfaceChecks(m: Manifest, own: Set<string>): string[] {
     if (surface.placements.includes('rail')) rail.push(surface.id);
     if (surface.placements.includes('inline') && surface.kind !== 'view') {
       problems.push(`${where} is placed inline, which only a view is`);
-    }
-    if (surface.kind === 'chat' && !m.agent) {
-      problems.push(`${where} is a chat, which needs the app's "agent"`);
     }
     if (surface.quickActions && !surface.placements.includes('rail')) {
       problems.push(`${where} has quick actions and no "rail" placement to offer them in`);

@@ -19,6 +19,7 @@ import {
 import type { JSONContent } from '@tiptap/core';
 import type {
   ComposerTarget,
+  ContextChip,
   Session,
   SessionRoot,
   SkillRow,
@@ -27,6 +28,7 @@ import type {
 import { SystemIcon } from '../panel/fileIcons.js';
 import { reviewBlock } from '../panel/review.js';
 import {
+  AppsGlyph,
   AttachPlusGlyph,
   CommandGlyph,
   DocGlyph,
@@ -90,6 +92,9 @@ interface ChatComposerProps {
   /** What the platform refused the composer besides a file, in words: a
    *  level change the footer's control asked for, a message. */
   refused?: string[];
+  /** What the window's views add to the model's context, which rides the
+   *  next message unless the person removes it. */
+  context?: ChatContext;
   /** Posts a message: the words shown at once, and the parts built once
    *  the conversation exists; false when it was refused. */
   send(shown: string, build: (session: string) => Promise<UserPart[]>): Promise<boolean>;
@@ -115,6 +120,12 @@ const parentOf = (path: string) => {
   const cut = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
   return cut > 0 ? path.slice(0, cut) : '';
 };
+
+/** The chips of the window's views, and how the person removes one. */
+export interface ChatContext {
+  chips: ContextChip[];
+  remove(chip: string): void;
+}
 
 /** What the chat hands the composer: files dropped anywhere on it. */
 export interface ChatComposerHandle {
@@ -245,37 +256,48 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
       }
       setStatus('Searching files…');
       const timer = setTimeout(() => {
-        void source.findFiles(p.target, trigger.query).then(
-          (found) => {
-            if (!live) return;
-            setRows(
-              found.entries.slice(0, FIND_LIMIT).map((entry) => ({
-                key: `file:${entry.path}`,
-                icon: entry.dir ? (
-                  <FolderGlyph size={14} />
-                ) : (
-                  <SystemIcon
-                    path={entry.path}
-                    size={16}
-                    source={source.fileIcon}
-                    fallback={<DocGlyph size={14} />}
-                  />
-                ),
-                label: baseName(entry.path),
-                sub: parentOf(entry.path),
-                run: () =>
-                  editor.current?.insertChip(range, {
-                    kind: 'file',
-                    root: found.root,
-                    path: entry.path,
-                    dir: entry.dir,
-                  }),
-              })),
-            );
-            setStatus(found.entries.length === 0 ? 'No matching files.' : null);
-          },
-          () => live && setStatus('No matching files.'),
-        );
+        // Files and the items of the apps' searches, asked at once; either
+        // that fails lists nothing of its own.
+        const files = source.findFiles(p.target, trigger.query).catch(() => null);
+        const groups = source.mentions?.(trigger.query).catch(() => []) ?? Promise.resolve([]);
+        void Promise.all([files, groups]).then(([found, offered]) => {
+          if (!live) return;
+          const fileRows: MenuRow[] = (found?.entries ?? []).slice(0, FIND_LIMIT).map((entry) => ({
+            key: `file:${entry.path}`,
+            icon: entry.dir ? (
+              <FolderGlyph size={14} />
+            ) : (
+              <SystemIcon
+                path={entry.path}
+                size={16}
+                source={source.fileIcon}
+                fallback={<DocGlyph size={14} />}
+              />
+            ),
+            label: baseName(entry.path),
+            sub: parentOf(entry.path),
+            run: () =>
+              found &&
+              editor.current?.insertChip(range, {
+                kind: 'file',
+                root: found.root,
+                path: entry.path,
+                dir: entry.dir,
+              }),
+          }));
+          const itemRows: MenuRow[] = offered.flatMap((group) =>
+            group.items.map((item) => ({
+              key: `mention:${group.app}:${item.uri}`,
+              icon: <AppsGlyph size={14} />,
+              label: item.title ?? item.name,
+              sub: source.appName(group.app) ?? group.app,
+              run: () =>
+                editor.current?.insertChip(range, { kind: 'mention', app: group.app, item }),
+            })),
+          );
+          setRows([...fileRows, ...itemRows]);
+          setStatus(fileRows.length + itemRows.length === 0 ? 'No matching files.' : null);
+        });
       }, FIND_DELAY_MS);
       return () => {
         live = false;
@@ -486,10 +508,12 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
           <Shelf
             items={p.shelf}
             folders={shelfRoots}
+            context={p.context?.chips ?? []}
             refused={p.refused ? [...refused, ...p.refused] : refused}
             onRemove={(item) =>
               p.onShelfChange(p.shelf.filter((i) => shelfKey(i) !== shelfKey(item)))
             }
+            onRemoveContext={(chip) => p.context?.remove(chip)}
           />
         }
         tools={

@@ -65,10 +65,17 @@ view-extensions.ts  the window's side of the views' `hearthscale/*`
                  extensions: each view's own client under `/view/<instance>`,
                  the picker, the surfaces and files a view opens, and the
                  notifications it hears
-chat.ts          the chat source of the conversation on screen
-composer.ts      the model picker and the level change with its refusal
+chat.ts          the chat source, the window's view chips, the greeting
+composer.ts      each chat's model picker, its model's load, and the level
+                 change with its refusal
 realms.ts        each realm guest's host
-asks.tsx         where a request shows: docked, anchored or floating
+asks.tsx         where a request shows: docked on every tile in front that
+                 shows its conversation, in its app's page slots, floating
+                 over its app's tile, or over the workspace
+appChat.tsx      the shell's chat of one conversation, in a chat tab or a
+                 slot
+slots.tsx        a view surface that fills its tab, and the chat, composer
+                 or cards the shell draws in the slots the view reserves
 commands.tsx     key chips, bound keys, guest keys, hearthscale:// links
 menus.tsx        the menus and the sheets they open
 frame.ts         the mode navigation's width and the drag flags
@@ -94,6 +101,9 @@ onboarding/walk.tsx  the walkthrough on screen
   on top.
 - A change of the conversation on screen sets `data-vswitch` on the frame
   for 80 ms, which holds back the mount animations.
+- A view's slot is anchored by its insets in the shell's own layout, so it
+  follows a tile's resize in the same frame; a change the page makes to
+  its own layout trails by one frame, until its next report.
 
 ## The resources tree
 
