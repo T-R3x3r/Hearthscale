@@ -23,8 +23,8 @@ there is one, comes before the rest.
   `darwin-arm64` whisper.cpp row; a Mac has speech but no transcription.
 - **The GitHub connector.** The OAuth device authorization grant is written;
   it needs a registered GitHub App with the device flow and the repository,
-  issue and pull-request permissions, and a Marketplace connector entry that
-  carries its client id.
+  issue and pull-request permissions, and a connector package whose `mcp`
+  address entry carries its client id.
 - **Linux verification by hand.** Built from Windows and checked under WSL2,
   which has no Vulkan device and no AppArmor: the Vulkan engine verdict, the
   AppArmor unprivileged-userns trap on Ubuntu 24.04, the Linux hardware
@@ -71,14 +71,9 @@ there is one, comes before the rest.
   Terminal and Schedules as apps whose views live in their own
   repositories. The client's session sidebar, `Panel`, `CORE_PANELS` and
   the `corePanels` wiring then go.
-- **One package type.** A package's kind derived from what it contains (an
-  app, a headless app, a connector or a theme) and read by the scan, the
-  catalogue and the client; one submission flow that derives the kind and
-  scans view code; and `app.json` at `api` 6 without `contributes`. The
-  manifest declares surfaces, settings, mentions, `mcp` entries, view
-  permissions and examples, and `manifestKind` has no reader.
-  `connector.json`, `isPlugin`, the "Plugins" settings group and the
-  `plugin` market kind then go.
+- **One package type, in the client.** `app.json` at `api` 6 without
+  `contributes`; `isPlugin` and the "Plugins" settings group then go, and
+  the rail shows an installed app that has a rail surface.
 - **Workspace awareness in the client.** The client reports its tiles with
   `PUT /workspace` on each change and opens what `workspace.open` asks
   for. The daemon takes the report, gives the agent a fenced block of it
