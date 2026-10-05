@@ -433,23 +433,6 @@ pub enum Placement {
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ChatSurface {
-    #[schemars(regex(pattern = APP_ID))]
-    pub id: String,
-    #[schemars(length(min = 1))]
-    pub title: String,
-    /// The mark of the surface's tab and launcher row; absent, they show
-    /// the app's icon.
-    pub icon: Option<Schemed>,
-    #[schemars(length(min = 1))]
-    pub placements: Vec<Placement>,
-    #[schemars(length(min = 1))]
-    pub quick_actions: Option<Vec<QuickAction>>,
-}
-
-#[skip_serializing_none]
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ViewSurface {
     #[schemars(regex(pattern = APP_ID))]
     pub id: String,
@@ -501,13 +484,12 @@ pub struct WebSurface {
     pub entry: String,
 }
 
-/// What a surface is: `chat`, the transcript and composer the shell draws
-/// for the app's own agent; `view`, an MCP Apps document in a sandboxed
-/// frame; `web`, a web page on the app's own partition.
+/// What a surface is: `view`, an MCP Apps document in a sandboxed frame,
+/// which may reserve slots for the chat the shell draws for the app's own
+/// agent; `web`, a web page on the app's own partition.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum SurfaceDeclaration {
-    Chat(ChatSurface),
     View(ViewSurface),
     Web(WebSurface),
 }
@@ -515,7 +497,6 @@ pub enum SurfaceDeclaration {
 impl SurfaceDeclaration {
     pub fn id(&self) -> &str {
         match self {
-            SurfaceDeclaration::Chat(s) => &s.id,
             SurfaceDeclaration::View(s) => &s.id,
             SurfaceDeclaration::Web(s) => &s.id,
         }
@@ -523,7 +504,6 @@ impl SurfaceDeclaration {
 
     pub fn icon(&self) -> Option<&Schemed> {
         match self {
-            SurfaceDeclaration::Chat(s) => s.icon.as_ref(),
             SurfaceDeclaration::View(s) => s.icon.as_ref(),
             SurfaceDeclaration::Web(s) => s.icon.as_ref(),
         }
@@ -531,7 +511,6 @@ impl SurfaceDeclaration {
 
     pub fn placements(&self) -> &[Placement] {
         match self {
-            SurfaceDeclaration::Chat(s) => &s.placements,
             SurfaceDeclaration::View(s) => &s.placements,
             SurfaceDeclaration::Web(s) => &s.placements,
         }
@@ -539,7 +518,6 @@ impl SurfaceDeclaration {
 
     pub fn quick_actions(&self) -> &[QuickAction] {
         match self {
-            SurfaceDeclaration::Chat(s) => s.quick_actions.as_deref(),
             SurfaceDeclaration::View(s) => s.quick_actions.as_deref(),
             SurfaceDeclaration::Web(s) => s.quick_actions.as_deref(),
         }
