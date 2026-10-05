@@ -15,6 +15,7 @@ use crate::asset::Asset;
 use crate::authority::AuthorityEntry;
 use crate::events::{AttachedHello, PlatformEvent};
 use crate::models::{CompletionDelta, Job, ModelEvent, ModelsAnswer};
+use crate::relay::{Conn, FetchAnswer, FetchParams, NetEvent};
 use crate::session::{Entry, SessionCell, SessionProcess, SessionStatus};
 use crate::surface::{DiscoveryFile, ErrorBody, Hello, SurfaceAttachment};
 
@@ -217,5 +218,9 @@ pub fn documents() -> Vec<(&'static str, Schema)> {
         ("job", written::<Job>()),
         ("completion-delta", written::<CompletionDelta>()),
         ("model-event", written::<ModelEvent>()),
+        ("fetch-params", written::<FetchParams>()),
+        ("fetch-answer", written::<FetchAnswer>()),
+        ("conn", written::<Conn>()),
+        ("net-event", written::<NetEvent>()),
     ]
 }

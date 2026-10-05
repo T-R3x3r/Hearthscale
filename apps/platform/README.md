@@ -30,6 +30,13 @@ models/      the model registry (providers.json, this device's Server, a
              paired Server dialled over iroh, Ollama and LM Studio found on
              their ports, OpenAI-compatible records), roles and app cards,
              the OpenAI v1 client, jobs, and the routes under /models
+fence/       the fence: the probe, each fenced command's policy and the
+             refusals it read, the approvals of a scope, the proxy (HTTP
+             and SOCKS5) every fenced process reaches the network through,
+             the relay an app's backend reaches it through, and on Windows
+             `apps/srt-win` linked as a library; it builds the `srt-win`
+             helper beside `hearthp`. macOS and Linux have no sandbox here
+             yet, so the fence reports itself not enforced there
 hearthp/     the binary: `serve` boots the data root, builds the crates
              and serves the api's router; `--dev` admits dev-links
 scripts/     the contract pipeline's Node half (its own npm package)
@@ -67,6 +74,11 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
 
 ## Traps
 
+- The fence copies `target/release/srt-win.exe`, built beside `hearthp`,
+  into `%ProgramData%\hearthscale` whenever the copy there differs, and
+  every fenced command starts through that copy; the grants are kept in
+  the daemon's own process. Its checks run only from a shell outside
+  Claude Code's sandbox, in a folder the run is given.
 - The keychain crates are the ones `@napi-rs/keyring` 2 links
   (keyring-core 1, windows-native-keyring-store 1.1), so a token one
   daemon writes is the token the other and the tests read: the Windows

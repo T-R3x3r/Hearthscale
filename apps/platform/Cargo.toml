@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["contract", "ports", "store", "authority", "hearthp", "api", "models", "consent", "apps"]
+members = ["contract", "ports", "store", "authority", "hearthp", "api", "models", "consent", "apps", "fence"]
 
 [workspace.package]
 version = "0.1.0"
@@ -33,6 +33,7 @@ futures-util = "0.3.34"
 dunce = "1.0.5"
 consent = { path = "consent" }
 apps = { path = "apps" }
+fence = { path = "fence" }
 jsonschema = { version = "0.58.3", default-features = false }
 referencing = "0.58.3"
 url = "2.5.8"

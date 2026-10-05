@@ -169,24 +169,6 @@ struct KeepInput {
     holders: Vec<crate::keep::Request>,
 }
 
-/// Whether the install is complete: the marker at this version, the
-/// account in the group, and its credential readable.
-fn provisioned() -> bool {
-    use crate::{install, sam, sid, user};
-    let marker_ok = install::read_setup()
-        .ok()
-        .flatten()
-        .is_some_and(|s| s.marker_version == install::SETUP_VERSION);
-    let in_group = || match (
-        sid::lookup_account_sid(user::SANDBOX_ACCOUNT),
-        sid::lookup_account_sid(user::SANDBOX_GROUP),
-    ) {
-        (Ok(account), Ok(group)) => sam::is_member_of(&group, &account).unwrap_or(false),
-        _ => false,
-    };
-    marker_ok && in_group() && install::cred_present(user::SANDBOX_ACCOUNT)
-}
-
 /// The account's SID, or exit 15 when it is not provisioned.
 fn account_sid_or_exit(what: &str) -> String {
     use crate::{install, user};
@@ -272,7 +254,7 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
                     .as_deref()
                     .map(|g| install::ambient_complete(g, &ambient_targets))
                     .unwrap_or(false);
-                if provisioned()
+                if install::provisioned()
                     && ambient_ok
                     && let Some(g) = &group_sid
                 {
@@ -416,7 +398,7 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
             println!(
                 "{}",
                 json!({
-                    "provisioned": provisioned(),
+                    "provisioned": crate::install::provisioned(),
                     "wfp": st,
                     "ambient": ambient_status_json()?,
                     "proxyPortRange": [lo, hi],
@@ -471,19 +453,8 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
             let sid = account_sid_or_exit("keep");
             let input: KeepInput = serde_json::from_reader(std::io::stdin().lock())
                 .context("read the holders from stdin")?;
-            let mut failed = Vec::new();
-            for req in &input.holders {
-                match crate::keep::keep(req, &sid) {
-                    Ok(skipped) => {
-                        for line in skipped {
-                            eprintln!("srt-win: {line} (best-effort, skipped)");
-                        }
-                    }
-                    Err(e) => failed.push(format!("{}: {e:#}", req.name)),
-                }
-            }
-            if !failed.is_empty() {
-                return Err(anyhow!("{}", failed.join("\n")));
+            for line in crate::keep::keep_all(&input.holders, &sid)? {
+                eprintln!("srt-win: {line} (best-effort, skipped)");
             }
         }
 

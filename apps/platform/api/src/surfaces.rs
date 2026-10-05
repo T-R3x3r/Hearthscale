@@ -10,8 +10,9 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Extension, Json, Router};
 use contract::PLATFORM_API;
+use contract::app::EnvironmentKind;
 use contract::authority::{AuthorityAct, DetachReason};
-use contract::events::AttachedHello;
+use contract::events::{AttachedHello, EnvironmentReport};
 use contract::principal::PrincipalRef;
 use contract::surface::{ErrorCode, Hello};
 use hmac::{Hmac, KeyInit, Mac};
@@ -64,8 +65,11 @@ pub async fn hello(
         attachments: platform.attachments.list(),
         // No turn runs in this daemon.
         running: Vec::new(),
-        sandbox: platform.sandbox.clone(),
-        environments: platform.environments.clone(),
+        sandbox: platform.fence.status(),
+        environments: vec![EnvironmentReport {
+            kind: EnvironmentKind::Process,
+            enforces: platform.fence.enforcement(),
+        }],
     })
     .into_response()
 }

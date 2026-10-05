@@ -1,7 +1,10 @@
 # srt-win — the Windows sandbox helper
 
 The fence of `hearthp` on Windows (`apps/hearthp/src/env/fence-windows.ts`)
-runs every fenced command through this helper. Its own Cargo workspace,
+runs every fenced command through this helper. The Rust platform's fence
+(`apps/platform/fence`) links the crate as a library: `status`, `keep` and
+`forget` run in its own process, and every command still starts through
+`exec` of the helper it builds from the same library. Its own Cargo workspace,
 derived from srt-win of Anthropic's sandbox-runtime under Apache-2.0
 (`LICENSE`); every source file keeps its derived-from header.
 
