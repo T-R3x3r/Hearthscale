@@ -234,8 +234,8 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
   const network = manifest.environment?.network ?? [];
   // Every host the package's code names, against which each host it
   // declares is weighed.
-  const reached = new Set<string>();
-  const scanned = (hosts: string[]) => hosts.forEach((host) => reached.add(host));
+  const mentioned = new Set<string>();
+  const scanned = (hosts: string[]) => hosts.forEach((host) => mentioned.add(host));
   if (files['backend.js']) scanned(checkBackend(f, text('backend.js'), network));
   if (files['ui.js']) scanned(checkUi(f, text('ui.js'), network));
   for (const view of packagedViews(manifest)) {
@@ -249,10 +249,10 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
     }
   }
   for (const surface of manifest.surfaces ?? []) {
-    if (surface.kind === 'web') reached.add(new URL(surface.entry).hostname);
+    if (surface.kind === 'web') mentioned.add(new URL(surface.entry).hostname);
   }
   for (const pattern of network) {
-    if (pattern !== '*' && ![...reached].some((host) => discloses([pattern], host))) {
+    if (pattern !== '*' && ![...mentioned].some((host) => discloses([pattern], host))) {
       f.warning(
         'network',
         `"environment.network" allows ${pattern}, which no code of the package names`,
@@ -490,9 +490,9 @@ function checkMcpServer(f: Findings, code: string, file: string, network: string
   return checkCodeAgainst(f, code, file, network);
 }
 
-/** Dynamic code, the network, and concealment, over one bundle, against
- *  the hosts `environment.network` declares; answers the hosts the bundle
- *  names. */
+/** Dynamic code, the network, and concealment, over one bundle: a host
+ *  the bundle reaches must be one `environment.network` declares. Answers
+ *  every host the bundle names, in code or in text. */
 function checkCodeAgainst(f: Findings, code: string, file: string, network: string[]): string[] {
   const dynamic: [RegExp, string][] = [
     [/\beval\s*\(/g, 'calls eval'],
@@ -522,21 +522,51 @@ function checkCodeAgainst(f: Findings, code: string, file: string, network: stri
     }
   }
 
-  const named = new Map<string, number>();
+  const named = new Set<string>();
+  const reached = new Map<string, number>();
   for (const m of code.matchAll(/\b(?:https?|wss?):\/\/([a-z0-9.-]+)(?::\d+)?/gi)) {
     const host = m[1]!.toLowerCase();
-    if (NOT_NETWORK.has(host) || named.has(host)) continue;
-    named.set(host, lineAt(code, m.index));
+    if (NOT_NETWORK.has(host)) continue;
+    named.add(host);
+    if (!reached.has(host) && reaches(code, m.index)) reached.set(host, lineAt(code, m.index));
   }
-  for (const [host, line] of named) {
+  for (const [host, line] of reached) {
     if (!discloses(network, host)) {
-      f.error('network', `names ${host}, which "environment.network" does not list`, file, line);
+      f.error('network', `reaches ${host}, which "environment.network" does not list`, file, line);
     }
   }
-  if (named.size > 0 && ![...named.keys()].some((h) => !discloses(network, h))) {
-    f.pass('network', `${file} names ${[...named.keys()].join(', ')}, all declared`);
+  if (reached.size > 0 && ![...reached.keys()].some((h) => !discloses(network, h))) {
+    f.pass('network', `${file} reaches ${[...reached.keys()].join(', ')}, all declared`);
   }
-  return [...named.keys()];
+  return [...named];
+}
+
+/** The code before an address where the code loads or sends to it: the
+ *  address of `fetch`, of an `XMLHttpRequest`'s `open`, of a `WebSocket`,
+ *  an `EventSource`, `sendBeacon`, a dynamic `import()` and Node's `http`
+ *  and `https` requests; a `src`, as an HTML attribute or a DOM property;
+ *  a link element's `href`; and a CSS `url()` or `@import`. An address
+ *  anywhere else, as in an error message, a comment or a page link, is
+ *  text, which reaches nothing. */
+const REACHES: RegExp[] = [
+  /\bfetch\s*\(\s*$/,
+  /\.open\s*\(\s*(["'`])[A-Za-z]+\1\s*,\s*$/,
+  /\bnew\s+(?:WebSocket|EventSource)\s*\(\s*$/,
+  /\bsendBeacon\s*\(\s*$/,
+  /\bimport\s*\(\s*$/,
+  /\bhttps?\.(?:get|request)\s*\(\s*$/,
+  /\bsrc(?:set)?\s*=\s*$/,
+  /<link\b[^<>]*\bhref\s*=\s*$/i,
+  /\burl\(\s*$/,
+  /@import\s+(?:url\(\s*)?$/,
+];
+
+/** Whether the code loads or sends to the address that starts at
+ *  `index`: the text before it, without the quote that opens the address,
+ *  ends in one of `REACHES`. */
+function reaches(code: string, index: number): boolean {
+  const before = code.slice(Math.max(0, index - 300), index).replace(/["'`]$/, '');
+  return REACHES.some((reach) => reach.test(before));
 }
 
 /** Whether an entry of `environment.network` — `*`, a host with an

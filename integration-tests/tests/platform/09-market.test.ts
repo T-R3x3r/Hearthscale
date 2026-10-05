@@ -73,7 +73,6 @@ function chatManifest(
       prompt: ['prompt/main.md'],
     },
     contributes: { main: { kind: 'chat', title: name } },
-    surfaces: [{ id: 'chat', kind: 'chat', title: name, placements: ['rail'] }],
     ...extra,
   };
 }
@@ -92,7 +91,8 @@ function serve(name: string, bytes: Uint8Array, delayMs?: number): string {
   return catalogue.artifactUrl(name);
 }
 
-/** A listing for a packed app, served under its zip's name. */
+/** A listing for a packed chat app, served under its zip's name: an app
+ *  with an agent and no surface is a headless app. */
 function listApp(
   manifest: ReturnType<typeof chatManifest>,
   zip: Packed,
@@ -102,7 +102,7 @@ function listApp(
     manifest,
     zip,
     serve(`${manifest.id}-${manifest.version}.zip`, zip.bytes),
-    extra,
+    { kind: 'headless', ...extra },
   );
   entries.set(entry.id, entry);
   return entry;
@@ -184,6 +184,7 @@ before(async () => {
       manifest,
       zip,
       serve(`${id}-1.0.0.zip`, zip.bytes, id === 'slow' ? 3_000 : undefined),
+      { kind: 'headless' },
     );
     entries.set(id, entry);
   }
@@ -262,10 +263,10 @@ before(async () => {
     sha256: sha256(escape),
     bytes: escape.byteLength,
   });
-  entries.set('writer-as-headless', {
+  entries.set('writer-as-app', {
     ...base,
     id: 'writer',
-    kind: 'headless',
+    kind: 'app',
     url: serve('writer-1.0.0.zip', w.bytes),
   });
   entries.set('a-theme', themeEntry('a-theme'));
@@ -586,7 +587,7 @@ test('a package whose facts or kind differ from its listing is refused, and an a
     catalogue.list(catalogue.listed.map((e) => (e.id === 'writer' ? entries.get('writer')! : e)));
   }
   catalogue.list(
-    catalogue.listed.map((e) => (e.id === 'writer' ? entries.get('writer-as-headless')! : e)),
+    catalogue.listed.map((e) => (e.id === 'writer' ? entries.get('writer-as-app')! : e)),
   );
   await daemon.client.market.refresh();
   try {
@@ -594,7 +595,7 @@ test('a package whose facts or kind differ from its listing is refused, and an a
       daemon.client.market.install('writer'),
       403,
       'refused',
-      'market.mismatch: the package is an app, listed as a headless app',
+      'market.mismatch: the package is a headless app, listed as an app',
     );
   } finally {
     catalogue.list(catalogue.listed.map((e) => (e.id === 'writer' ? entries.get('writer')! : e)));
