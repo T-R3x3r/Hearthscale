@@ -657,15 +657,18 @@ export function Chat(props: ChatProps) {
     place();
   }, [rows, place, restored]);
 
-  // Late content, a picture arriving or a view growing, moves the end.
+  // Late content, a picture arriving or a view growing, moves the end, and
+  // so does a viewport that grows or shrinks.
   useEffect(() => {
     const content = contentRef.current;
-    if (!content) return;
+    const vp = viewportRef.current;
+    if (!content || !vp) return;
     const observer = new ResizeObserver(() => {
       if (restored()) return;
       if (mode.current !== 'free') place();
     });
     observer.observe(content);
+    observer.observe(vp);
     return () => observer.disconnect();
   }, [place, restored]);
 
