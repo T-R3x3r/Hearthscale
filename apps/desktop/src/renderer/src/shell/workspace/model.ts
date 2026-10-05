@@ -35,11 +35,12 @@ export type TabContent =
 
 /** Where a page of the shell's own stands: Settings on one of its pages,
  *  the documentation on a page and a heading of it, the Marketplace on
- *  its browse screen or one entry. */
+ *  its browse screen or one entry, the account. */
 export type ShellPage =
   | { kind: 'settings'; page: string }
   | { kind: 'docs'; slug: string; hash: string | null }
-  | { kind: 'market'; id: string | null };
+  | { kind: 'market'; id: string | null }
+  | { kind: 'account' };
 
 /** A page of the shell's own, and the name of the place it shows, which
  *  the page gives its tab once it knows it. */
@@ -465,6 +466,8 @@ function isPage(value: unknown): value is ShellPage {
       );
     case 'market':
       return value.id === null || typeof value.id === 'string';
+    case 'account':
+      return true;
   }
   return false;
 }

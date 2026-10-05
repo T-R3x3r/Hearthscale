@@ -90,7 +90,7 @@ export function useLadder() {
       id: 'account',
       label: 'Account',
       icon: <PersonGlyph size={19} className="hs-profile-glyph" />,
-      onPress: () => void openAccount(),
+      onPress: openAccount,
     },
     {
       id: 'settings',

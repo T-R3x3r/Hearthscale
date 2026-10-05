@@ -49,7 +49,7 @@ there is one, comes before the rest.
 ### Apps and the frame
 
 - **The tiling workspace, the rest.** Two tiles that swap places through
-  the tile menu, and Account as a tab in a tile.
+  the tile menu.
 - **The surface runtime.** One layer that places every app surface over its
   tile by rectangle and never gives a guest another parent element, so no
   guest reloads; live, warm and discarded states with saved widget state;
