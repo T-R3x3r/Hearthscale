@@ -17,9 +17,11 @@ import {
   type OpenedFile,
   type PlatformEvent,
   type Session,
+  type VcsDiffQuery,
 } from '@hearthscale/contract';
 import type { ExtensionView, ViewExtensions } from '@hearthscale/ui';
 import { client, transport } from '../platform.ts';
+import { holds } from './paths.ts';
 
 /** What the window lends the extensions: its event stream, a surface it
  *  opens beside the tile that shows a conversation, and a conversation it
@@ -76,6 +78,31 @@ function count(params: Record<string, unknown>, key: string): number {
   const value = params[key];
   if (!Number.isInteger(value) || (value as number) < 1) throw new Error(`"${key}" is a count`);
   return value as number;
+}
+
+/** The scope of a repository read a call names. */
+function scopeOf(params: Record<string, unknown>): VcsDiffQuery['scope'] {
+  const scope = params.scope;
+  if (scope !== 'working' && scope !== 'staged' && scope !== 'branch') {
+    throw new Error('"scope" is working, staged or branch');
+  }
+  return scope;
+}
+
+/** A path's last segment. */
+const baseNameOf = (path: string) => path.split(/[\\/]/).pop() ?? '';
+
+/** Bytes as base64. */
+function base64Of(bytes: Uint8Array): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = reader.result as string;
+      resolve(url.slice(url.indexOf(',') + 1));
+    };
+    reader.onerror = () => reject(reader.error ?? new Error('the bytes did not read'));
+    reader.readAsDataURL(new Blob([bytes as Uint8Array<ArrayBuffer>]));
+  });
 }
 
 /** The fields of a call that are present, among `keys`. */
@@ -239,6 +266,59 @@ export function viewExtensions(
               params.shape as 'folder' | 'file',
               params.mode as 'read' | 'read-write',
             ),
+          };
+        case 'hearthscale/fs/list':
+          return { ...(await own.fs.list(text(params, 'path'), view.app)) };
+        case 'hearthscale/fs/read':
+          return { ...(await own.fs.read(text(params, 'path'), view.app)) };
+        case 'hearthscale/fs/raw': {
+          const path = text(params, 'path');
+          const bytes = await own.fs.raw(path, view.app, new AbortController().signal);
+          return { data: await base64Of(bytes), mediaType: mediaTypeOf(path) };
+        }
+        case 'hearthscale/fs/icon': {
+          const path = text(params, 'path');
+          if (params.folder !== true) {
+            // A file's icon is its kind's, read from its name alone.
+            return { icon: await window.hearthscale.files.icon(baseNameOf(path)) };
+          }
+          const { mounts } = await own.apps.environment(view.app);
+          if (!mounts.some((mount) => holds(mount.path, path))) {
+            throw new Error('This path is outside the folders and files the person gave this app.');
+          }
+          return { icon: await window.hearthscale.files.folderIcon(path) };
+        }
+        case 'hearthscale/vcs/repo':
+          return { repo: await own.vcs.repo(text(params, 'path'), view.app) };
+        case 'hearthscale/vcs/refs':
+          return { ...(await own.vcs.refs(text(params, 'root'), view.app)) };
+        case 'hearthscale/vcs/diff': {
+          const base = maybeText(params, 'base');
+          const paths = params.paths;
+          if (
+            paths !== undefined &&
+            (!Array.isArray(paths) || paths.some((p) => typeof p !== 'string'))
+          ) {
+            throw new Error('"paths" is a list of text');
+          }
+          return {
+            ...(await own.vcs.diff(
+              {
+                root: text(params, 'root'),
+                scope: scopeOf(params),
+                ...(base !== undefined && { base }),
+                ...(paths !== undefined && { paths: paths as string[] }),
+              },
+              view.app,
+            )),
+          };
+        }
+        case 'hearthscale/vcs/file':
+          return {
+            ...(await own.vcs.file(
+              { root: text(params, 'root'), scope: scopeOf(params), path: text(params, 'path') },
+              view.app,
+            )),
           };
         case 'hearthscale/models/complete': {
           const stream = text(params, 'stream');

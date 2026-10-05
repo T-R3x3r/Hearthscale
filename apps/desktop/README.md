@@ -64,8 +64,10 @@ panels.tsx       what the panel tabs read through, the page layer, the
                  surface executor, views, links, a realm's panel requests
 view-extensions.ts  the window's side of the views' `hearthscale/*`
                  extensions: each view's own client under `/view/<instance>`,
-                 the picker, the surfaces, conversations and files a view
-                 opens, and the notifications it hears
+                 the picker, the system's file icons, the surfaces,
+                 conversations and files a view opens, and the
+                 notifications it hears
+paths.ts         paths on the platform's machine as the window compares them
 chat.ts          the chat source, the window's view chips, the greeting
 composer.ts      each chat's model picker, its model's load, and the level
                  change with its refusal
@@ -75,8 +77,11 @@ asks.tsx         where a request shows: docked on every tile in front that
                  over its app's tile, or over the workspace
 appChat.tsx      the shell's chat of one conversation, in a chat tab or a
                  slot
-slots.tsx        a view surface that fills its tab, and the chat, composer
-                 or cards the shell draws in the slots the view reserves
+slots.tsx        a view surface that fills its tab, and the chat, composer,
+                 cards or live terminal the shell draws in the slots the
+                 view reserves
+slotShells.ts    the shells of each tab's terminal slots, which end with
+                 the tab
 commands.tsx     key chips, bound keys, guest keys, hearthscale:// links
 menus.tsx        the menus and the sheets they open
 frame.ts         the Settings navigation's fold and the drag flags
@@ -105,6 +110,10 @@ onboarding/walk.tsx  the walkthrough on screen
 - A view's slot is anchored by its insets in the shell's own layout, so it
   follows a tile's resize in the same frame; a change the page makes to
   its own layout trails by one frame, until its next report.
+- A terminal slot draws the panel's own `TerminalTab` with the window's
+  authority, in a folder inside one the person gave the view's app; the
+  person's keys reach the shell from the window and never pass through
+  the view.
 
 ## The resources tree
 

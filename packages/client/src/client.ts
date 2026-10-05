@@ -276,6 +276,8 @@ export interface Client {
     list(path: string, app: string): Promise<FsListing>;
     /** The head of a file, for the window of an app. */
     read(path: string, app: string): Promise<FsRead>;
+    /** A whole file's bytes, for a view of an app. */
+    raw(path: string, app: string, signal: AbortSignal): Promise<Uint8Array>;
     /** Paths inside the target's primary root, best match first. */
     find(target: ComposerTarget, q: string, limit?: number): Promise<FoundFiles>;
   };
@@ -725,6 +727,8 @@ export function connect(
     fs: {
       list: (path, app) => call('GET', `/fs/list${query({ path, app })}`),
       read: (path, app) => call('GET', `/fs/read${query({ path, app })}`),
+      raw: async (path, app, signal) =>
+        readAll(await transport.stream('GET', `/fs/raw${query({ path, app })}`, undefined, signal)),
       find: (target, q, limit) => call('GET', `/fs/find${query({ ...target, q, limit })}`),
     },
     vcs: {

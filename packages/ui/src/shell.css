@@ -2019,9 +2019,9 @@
 }
 
 /* The parts the shell draws over the slots of a view that fills its tab:
-   each part on its slot, which the view's edges anchor. A chat fills its
-   slot; the composer and the cards lie on its bottom edge and grow
-   upward. Only the parts take the pointer. */
+   each part on its slot, which the view's edges anchor. A chat and a
+   terminal fill their slot; the composer and the cards lie on its bottom
+   edge and grow upward. Only the parts take the pointer. */
 .hs-slot-layer {
   position: absolute;
   inset: 0;
@@ -2045,6 +2045,10 @@
 .hs-slot[data-kind='chat'] > .hs-slot-part {
   top: 0;
   background: var(--win);
+}
+
+.hs-slot[data-kind='terminal'] > .hs-slot-part {
+  top: 0;
 }
 
 .hs-chat[data-layout='composer'] {

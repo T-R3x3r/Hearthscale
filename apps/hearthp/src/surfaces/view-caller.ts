@@ -3,9 +3,10 @@
  * its behalf under `/view/<instance>`, with its own attachment; the view
  * never holds a token. Behind the prefix the view acts as its app's realm
  * in that window: the routes it reaches answer its app's own sessions,
- * projects, store, folders, models, jobs and terminals, a terminal line it
- * types goes at its app's level, and the log names the app. It reaches
- * only the routes of the extensions its app names in `uses`.
+ * projects, store, folders, files, repositories, models, jobs and
+ * terminals, a terminal line it types goes at its app's level, and the
+ * log names the app. It reaches only the routes of the extensions its app
+ * names in `uses`.
  */
 import type { MiddlewareHandler } from 'hono';
 import type { Uses } from '@hearthscale/contract';
@@ -36,6 +37,8 @@ const VIEW_ROUTES: [method: string, path: RegExp, uses: Uses][] = [
   ['PUT', new RegExp(`^/apps/${ID}/store/${ID}$`), 'store'],
   ['DELETE', new RegExp(`^/apps/${ID}/store/${ID}$`), 'store'],
   ['GET', new RegExp(`^/apps/${ID}/environment$`), 'roots'],
+  ['GET', /^\/fs\/(list|read|raw)$/, 'roots'],
+  ['GET', /^\/vcs\/(repo|refs|diff|file)$/, 'roots'],
   ['POST', /^\/models\/complete$/, 'models'],
   ['POST', /^\/models\/jobs$/, 'jobs'],
   ['GET', new RegExp(`^/models/jobs/${ID}$`), 'jobs'],

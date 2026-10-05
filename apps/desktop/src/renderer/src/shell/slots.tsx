@@ -1,13 +1,14 @@
 /**
  * A view surface that fills its tab, and the slots it reserves: what the
  * shell draws over the view in each, the chat or the composer alone on a
- * conversation of the view's app, or the app's requests alone. Each part
- * lies on its slot, anchored to the view's edges by the slot's insets, so
- * it follows its tile in the same frame; the composer and the cards lie
- * on the slot's bottom edge and grow upward, and the view hears their
- * height. A slot below the least size, or one that names a conversation
- * of another app, stays empty, and the requests it would dock go
- * elsewhere.
+ * conversation of the view's app, the app's requests alone, or the
+ * person's own live shell. Each part lies on its slot, anchored to the
+ * view's edges by the slot's insets, so it follows its tile in the same
+ * frame; the composer and the cards lie on the slot's bottom edge and grow
+ * upward, and the view hears their height. A slot below the least size,
+ * one that names a conversation of another app, or a shell in a folder
+ * outside the ones the person gave the app, stays empty, and the requests
+ * it would dock go elsewhere.
  */
 import {
   useCallback,
@@ -26,17 +27,80 @@ import {
   type HostSlot,
   type HostSlotNotification,
 } from '@hearthscale/contract';
-import { ViewFrame, type SlotHost, type TabViewTarget } from '@hearthscale/ui';
+import {
+  TerminalTab,
+  ViewFrame,
+  type PanelTab,
+  type SlotHost,
+  type TabViewTarget,
+} from '@hearthscale/ui';
 import { client } from '../platform.ts';
 import { AppChat } from './appChat.tsx';
 import { useShell } from './context.ts';
+import { holds } from './paths.ts';
+import { slotShell } from './slotShells.ts';
 
 /** Whether a slot has the least size the shell draws it at, in a box of
  *  this size. */
 function fits(slot: HostSlot, box: { width: number; height: number }): boolean {
   const width = box.width - slot.insets.left - slot.insets.right;
   const height = box.height - slot.insets.top - slot.insets.bottom;
-  return width >= SLOT_MIN_WIDTH && (slot.kind !== 'chat' || height >= SLOT_MIN_HEIGHT);
+  const tall = slot.kind === 'chat' || slot.kind === 'terminal';
+  return width >= SLOT_MIN_WIDTH && (!tall || height >= SLOT_MIN_HEIGHT);
+}
+
+/** The folders and files the person gave an app, read again as its grants
+ *  change; null until read. */
+function useGiven(app: string): string[] | null {
+  const { subscribeTurn } = useShell().platform;
+  const [given, setGiven] = useState<string[] | null>(null);
+  const [asked, setAsked] = useState(0);
+  useEffect(() => {
+    const off = subscribeTurn((event) => {
+      if (event.type === 'grant.changed') setAsked((n) => n + 1);
+    });
+    return () => {
+      off();
+    };
+  }, [subscribeTurn]);
+  useEffect(() => {
+    let live = true;
+    void client.apps.environment(app).then(
+      (environment) => live && setGiven(environment.mounts.map((m) => m.path)),
+      () => live && setGiven([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, [app, asked]);
+  return given;
+}
+
+/** The person's own live shell on a terminal slot: the window opens it
+ *  with its own authority in the slot's folder, once that folder lies
+ *  inside one the person gave the view's app, and the person's keys reach
+ *  it from the window, never through the view. */
+function SlotTerminal({ tab, app, slot }: { tab: string; app: string; slot: HostSlot }) {
+  const { panels, memory } = useShell();
+  const given = useGiven(app);
+  const cwd = slot.cwd!;
+  const id = useMemo(() => slotShell(tab, slot.id), [tab, slot.id]);
+  const terminal = useMemo<PanelTab>(
+    () => ({ id, kind: 'terminal', title: '', term: { cwd } }),
+    [id, cwd],
+  );
+  if (!given?.some((root) => holds(root, cwd))) return null;
+  return (
+    <TerminalTab
+      key={id}
+      tab={terminal}
+      source={panels.sourceFor(app)}
+      onPatch={() => {}}
+      onQuote={(shell, text) =>
+        memory.addToShelf([{ kind: 'selection', id: crypto.randomUUID(), shell, text }])
+      }
+    />
+  );
 }
 
 /** The app of each conversation the slots name: the session list's, else
@@ -73,7 +137,7 @@ function SlotBox({
   const { id, kind } = slot;
   useLayoutEffect(() => {
     const el = part.current;
-    if (!el || kind === 'chat') return;
+    if (!el || kind === 'chat' || kind === 'terminal') return;
     let last = -1;
     const report = () => {
       const height = Math.round(el.getBoundingClientRect().height);
@@ -164,25 +228,29 @@ function SlotLayer({
     return (id: string) => moves.current.get(id)?.at ?? 0;
   }, [slots]);
 
+  /** The conversation a chat or composer slot shows. */
+  const chatOf = (slot: HostSlot) =>
+    slot.kind === 'chat' || slot.kind === 'composer' ? sessionOf(slot) : null;
   const appOf = useSessionApps(
     slots.flatMap((slot) => {
-      const session = slot.kind === 'cards' ? null : sessionOf(slot);
+      const session = chatOf(slot);
       return session ? [session] : [];
     }),
   );
   const drawn = slots.filter((slot) => {
     if (!fits(slot, box)) return false;
-    const session = slot.kind === 'cards' ? null : sessionOf(slot);
+    const session = chatOf(slot);
     return session === null || appOf(session) === app.id;
   });
   const shown = drawn.flatMap((slot) => {
-    const session = slot.kind === 'cards' ? null : sessionOf(slot);
+    const session = chatOf(slot);
     return session ? [session] : [];
   });
   const shownWords = shown.join(' ');
+  const docks = drawn.some((slot) => slot.kind !== 'terminal');
   useEffect(() => {
-    asks.reportPage(tab, { app: app.id, sessions: shown, docks: drawn.length > 0 });
-  }, [tab, app.id, shownWords, drawn.length > 0]);
+    asks.reportPage(tab, { app: app.id, sessions: shown, docks });
+  }, [tab, app.id, shownWords, docks]);
   useEffect(() => () => asks.reportPage(tab, null), [tab]);
 
   // The conversation of the page's first chat and its tab's follow each
@@ -221,6 +289,13 @@ function SlotLayer({
           return (
             <SlotBox key={slot.id} slot={slot} tell={tell}>
               {asks.dockOf(tab, null, extra, movedAt(slot.id)).dock}
+            </SlotBox>
+          );
+        }
+        if (slot.kind === 'terminal') {
+          return (
+            <SlotBox key={slot.id} slot={slot} tell={tell}>
+              <SlotTerminal tab={tab} app={app.id} slot={slot} />
             </SlotBox>
           );
         }

@@ -231,6 +231,7 @@ export type { PanelHistory } from './panel/history.js';
 export { BrowserPages, createPageHost } from './panel/BrowserPages.js';
 export { addressOf } from './panel/BrowserTab.js';
 export { LauncherRow } from './panel/LauncherRow.js';
+export { TerminalTab } from './panel/TerminalTab.js';
 export {
   instanceTab,
   newTabId,

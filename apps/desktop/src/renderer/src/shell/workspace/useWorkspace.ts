@@ -11,6 +11,7 @@ import type { AppRecord, OpenedFile, Session, WorkspaceTab } from '@hearthscale/
 import type { Direction, PanelTab, TabDrop, WorkspaceLayout } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
 import type { PlatformState } from '../platform.ts';
+import { shellsOf } from '../slotShells.ts';
 import {
   activate,
   addTab,
@@ -311,11 +312,13 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     });
   }, []);
 
-  /** Ends a terminal's shell with its tab: the tab is the only way back. */
+  /** Ends a terminal's shell, and the shells of a view's terminal slots,
+   *  with their tab: the tab is the only way back. */
   const endTerminal = (tab: Tab | undefined) => {
     if (tab?.kind === 'panel' && tab.panel.kind === 'terminal') {
       void client.terminals.close(tab.id).catch(() => {});
     }
+    if (tab) for (const id of shellsOf(tab.id)) void client.terminals.close(id).catch(() => {});
   };
 
   const actions = {

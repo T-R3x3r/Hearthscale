@@ -540,18 +540,21 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     }),
   );
   app.route('/assets', assetRoutes({ assets: options.assets, store, turns: options.turns }));
-  app.route(
-    '/fs',
-    fileRoutes({
-      levels: options.levels,
-      denyRead: options.denyRead,
-      store,
-      apps: options.apps,
-      projects: options.projects,
-      roots: options.roots,
-    }),
-  );
-  app.route('/vcs', vcsRoutes({ levels: options.levels, denyRead: options.denyRead }));
+  const reach = {
+    levels: options.levels,
+    denyRead: options.denyRead,
+    mountsOf: (id: string) => options.hosts.mountsOf(id),
+  };
+  const files = fileRoutes({
+    ...reach,
+    store,
+    apps: options.apps,
+    projects: options.projects,
+    roots: options.roots,
+  });
+  app.route('/fs', files);
+  const vcs = vcsRoutes(reach);
+  app.route('/vcs', vcs);
   const terminals = terminalRoutes({
     terminals: options.terminals,
     catalogue: options.apps,
@@ -572,6 +575,8 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     ['/apps', apps],
     ['/models', models],
     ['/terminals', terminals],
+    ['/fs', files],
+    ['/vcs', vcs],
   ] as const) {
     app.route(`${VIEW_PREFIX}${path}`, routes);
   }
