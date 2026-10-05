@@ -663,6 +663,13 @@
   border-right: var(--bw) solid var(--line);
 }
 
+/* On the tile's own surface the rail form marks its page as the column
+   marks its row: the frame's glass plate does not show there. */
+.hs-page .hs-nav-rail-item.hs-boxact {
+  background: var(--selection);
+  color: var(--selection-ink);
+}
+
 .hs-page-main {
   position: relative;
   min-width: 0;

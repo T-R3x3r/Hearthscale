@@ -280,12 +280,19 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
   }, []);
 
   /** Opens a page of the shell's own at a place: its tab comes forward
-   *  there where one is open, and otherwise opens in the focused tile. */
+   *  there where one is open; otherwise a launcher in front of the focused
+   *  tile takes it, or it opens as a new tab there. */
   const openPage = (page: ShellPage) =>
     setState((s) => {
       const open = pageTab(s, page.kind);
       if (open) return activate(setTab(s, { ...open, page }), open.id);
-      return addTab(s, s.focus, makeTab({ kind: 'page', page, title: null }));
+      const content: TabContent = { kind: 'page', page, title: null };
+      const here = shownTiles(s).find((t) => t.id === s.focus)!;
+      const inFront = s.tabs[here.active];
+      if (inFront?.kind === 'launcher') {
+        return activate(setTab(s, tabOf(inFront.id, content)), inFront.id);
+      }
+      return addTab(s, s.focus, makeTab(content));
     });
 
   /** Moves a page tab to another place of its page. */

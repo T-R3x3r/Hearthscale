@@ -175,14 +175,14 @@ test('a switch flipped on Providers changes the provider in the daemon', async (
 test('an app’s page shows its facts, and Disable and Enable reach the daemon', async () => {
   const page = desktop.page;
   await page.locator('.hs-nav-column .hs-navrow', { hasText: 'Test atlas' }).click();
-  const head = page.locator('.hs-sethead');
+  const head = page.locator('.hs-settings-content .hs-sethead');
   await visible(page, head, 'the app’s page');
   assert.equal(await head.locator('.hs-settings-name').innerText(), 'Test atlas');
   assert.equal(await head.locator('.hs-settings-sub').innerText(), 'A test chat app named atlas.');
   const record = await daemon.client.apps.get('atlas');
   const facts = Object.fromEntries(
     await page
-      .locator('.hs-fact-row')
+      .locator('.hs-settings-content .hs-fact-row')
       .evaluateAll((rows) =>
         rows.map((r) => [
           r.querySelector('.hs-fact-label')?.textContent ?? '',
@@ -200,7 +200,9 @@ test('an app’s page shows its facts, and Disable and Enable reach the daemon',
     (await daemon.client.apps.get('atlas')).state === 'disabled' ? true : null,
   );
   await until(page, 'the page to say it is switched off', async () =>
-    (await page.locator('.hs-fact-row', { hasText: 'State' }).innerText()).includes('Switched off')
+    (
+      await page.locator('.hs-settings-content .hs-fact-row', { hasText: 'State' }).innerText()
+    ).includes('Switched off')
       ? true
       : null,
   );
@@ -214,12 +216,13 @@ test('a plugin’s page names it a plugin', async () => {
   const page = desktop.page;
   await page.locator('.hs-nav-column .hs-navrow', { hasText: 'Helper kit' }).click();
   await until(page, 'the plugin’s page', async () =>
-    (await page.locator('.hs-sethead .hs-settings-name').innerText()) === 'Helper kit'
+    (await page.locator('.hs-settings-content .hs-sethead .hs-settings-name').innerText()) ===
+    'Helper kit'
       ? true
       : null,
   );
-  const kind = page.locator('.hs-fact-row', { hasText: 'Kind' });
+  const kind = page.locator('.hs-settings-content .hs-fact-row', { hasText: 'Kind' });
   assert.equal((await kind.locator('.hs-fact-value').innerText()).trim(), 'Plugin');
-  const version = page.locator('.hs-fact-row', { hasText: 'Version' });
+  const version = page.locator('.hs-settings-content .hs-fact-row', { hasText: 'Version' });
   assert.equal((await version.locator('.hs-fact-value').innerText()).trim(), '2.1.0');
 });
