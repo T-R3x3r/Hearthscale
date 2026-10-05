@@ -15,10 +15,10 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use consent::asks::Asks;
 use contract::app::{Manifest, ModelKind, Schemed, Uses};
-use contract::models::{CompletionDelta, CompletionStop, JobKind};
 use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::authority::{Grant, Right};
 use contract::events::PlatformEvent;
+use contract::models::{CompletionDelta, CompletionStop, JobKind};
 use contract::principal::{Origin, PrincipalRef};
 use contract::relay::FetchParams;
 use contract::session::{
@@ -28,15 +28,16 @@ use fence::relay::Relay;
 use harness::{Harness, StartMessage};
 use models::Models;
 use ports::LogLevel;
+use ports::capabilities::CapabilityIndex;
 use ports::policy::OpenAsk;
 use ports::sessions::{AppendOptions, CreateOptions};
 use serde_json::{Map, Value, json};
-use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
 use store::assets::AssetStore;
 use store::clock::now_iso;
 use store::index::SpawnedBy;
 use store::sessions::SessionStore;
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
 use toolkit::edit_match::{
     Edit, apply_edits, detect_line_ending, normalize_to_lf, restore_line_endings, strip_bom,
 };
@@ -457,6 +458,21 @@ impl Hosts {
                 serde_json::to_value(self.mounts_of(app)).map_err(|e| e.to_string())
             }
             "roots.request" => self.roots_request(running, &params, call).await,
+            "capabilities.search" => {
+                needs(manifest, Uses::Catalogue)?;
+                let queries: Vec<String> = params
+                    .get("queries")
+                    .and_then(Value::as_array)
+                    .map(|q| q.iter().filter_map(Value::as_str).map(str::to_string).collect())
+                    .unwrap_or_default();
+                if queries.is_empty() {
+                    return Err("\"queries\" names at least one query".into());
+                }
+                let limit = params.get("limit").and_then(Value::as_f64);
+                Ok(Value::String(
+                    CapabilityIndex::search(&*deps.catalogue, app, &queries, limit).text,
+                ))
+            }
             "models.complete" => self.models_complete(running, &params, call).await,
             "models.cancel" => {
                 needs(manifest, Uses::Models)?;
@@ -985,12 +1001,15 @@ impl Hosts {
         }
         let card = deps.models.chat_card_for(&running.app)?;
         let cancel = CancellationToken::new();
-        running
-            .streams_of()
-            .insert(stream.clone(), cancel.clone());
+        running.streams_of().insert(stream.clone(), cancel.clone());
         let (out, mut frames) = mpsc::channel::<CompletionDelta>(64);
         let tell = |delta: &CompletionDelta| {
-            if let (Some(call), CompletionDelta::Done { usage: Some(spent), .. }) = (call, delta)
+            if let (
+                Some(call),
+                CompletionDelta::Done {
+                    usage: Some(spent), ..
+                },
+            ) = (call, delta)
             {
                 let mut usage = call.usage.lock().unwrap_or_else(|e| e.into_inner());
                 let total = usage.get_or_insert(contract::session::Usage {

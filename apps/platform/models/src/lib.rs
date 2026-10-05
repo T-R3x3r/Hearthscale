@@ -19,9 +19,9 @@ use contract::app::{AgentDefinition, ModelKind};
 use contract::models::{CompletionDelta, EffectiveModel, Job, JobKind, ModelCard};
 use ports::{CancellationToken, Log};
 use serde_json::Value;
-use tokio::sync::mpsc;
 use store::assets::AssetStore;
 use store::sessions::SessionStore;
+use tokio::sync::mpsc;
 
 pub use registry::Emit;
 pub use routes::{completion_of, routes};
