@@ -11,7 +11,7 @@ import { shownTiles } from './model.ts';
 import { TabSurface, useDescriptor } from './surfaces.tsx';
 
 export function WorkspaceView() {
-  const { workspace, keys, panels } = useShell();
+  const { workspace, keys, panels, menus } = useShell();
   const describe = useDescriptor();
   const { state } = workspace;
 
@@ -94,7 +94,7 @@ export function WorkspaceView() {
       onSplit={workspace.split}
       onMaximize={workspace.maximize}
       onRestore={workspace.restore}
-      onMenu={() => {}}
+      onMenu={(tile, e) => menus.openMenu('tile', tile, e)}
       onResize={workspace.resize}
       onDrop={workspace.drop}
       onFocus={workspace.focusTile}

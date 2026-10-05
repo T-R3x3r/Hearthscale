@@ -91,6 +91,9 @@ export interface ChatProps {
   /** The draft and the shelf, which the host keeps per conversation. */
   draft: JSONContent | null;
   onDraftChange: (draft: JSONContent) => void;
+  /** The composer never takes the keyboard focus by itself: the host
+   *  shows the chat where the person does not work now. */
+  quiet?: boolean;
   shelf: ShelfItem[];
   onShelfChange: (items: ShelfItem[]) => void;
   /** What leads the composer's footer: the level control. */
@@ -1190,6 +1193,7 @@ export function Chat(props: ChatProps) {
                       answering={props.answering ?? false}
                       {...(props.answerText && { answerText: props.answerText })}
                       draft={props.draft}
+                      {...(props.quiet && { quiet: true })}
                       onDraftChange={props.onDraftChange}
                       shelf={props.shelf}
                       onShelfChange={props.onShelfChange}

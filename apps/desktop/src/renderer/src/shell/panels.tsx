@@ -10,6 +10,7 @@ import type { VcsRepo } from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
 import {
   createPageHost,
+  instanceTab,
   textDraft,
   useScheme,
   type AppPanel,
@@ -332,22 +333,29 @@ export function usePanels({
   useEffect(
     () =>
       window.hearthscale.realm.onPanel((request) => {
-        const declared = apps
-          .find((a) => a.id === request.app && a.state === 'enabled' && a.available)
-          ?.manifest.contributes?.panels?.find((p) => p.id === request.id);
-        const ofPanel = (panel: PanelTab) =>
-          panel.kind === 'app' &&
-          panel.app?.app === request.app &&
-          panel.app.panel === request.id &&
-          (request.action === 'close' ||
-            (declared?.instances ?? 'one') === 'one' ||
-            (request.key !== undefined && panel.app.key === request.key));
-        const open = findPanelTab(ofPanel);
         if (request.action === 'close') {
+          const open = findPanelTab(
+            (p) =>
+              p.kind === 'app' &&
+              p.app?.app === request.app &&
+              p.app.panel === request.id &&
+              (p.app.key ?? '') === (request.key ?? ''),
+          );
           if (open) workspaceRef.current.closeTab(open);
           return;
         }
+        const declared = apps
+          .find((a) => a.id === request.app && a.state === 'enabled' && a.available)
+          ?.manifest.contributes?.panels?.find((p) => p.id === request.id);
         if (!declared) return;
+        const panelTabs = Object.values(workspaceRef.current.state.tabs).flatMap((t) =>
+          t.kind === 'panel' ? [t.panel] : [],
+        );
+        const open = instanceTab(
+          panelTabs,
+          { app: request.app, id: request.id, instances: declared.instances ?? 'one' },
+          request.key,
+        )?.id;
         if (open) {
           if (request.title) workspaceRef.current.patchPanel(open, { title: request.title });
           workspaceRef.current.front(open);

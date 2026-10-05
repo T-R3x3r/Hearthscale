@@ -135,6 +135,7 @@ function ChatSurface({ tab, app }: { tab: AppTab; app: AppRecord }) {
         {...(project && { project, ...(destination && { destination }) })}
         draft={held.draft ?? null}
         onDraftChange={(draft) => memory.setDraftOf(key, draft)}
+        quiet={!current}
         shelf={held.shelf ?? []}
         onShelfChange={(items) => memory.patchShelfOf(key, () => items)}
         {...(current && { dock: asks.chatDock })}
@@ -168,7 +169,8 @@ function ChatSurface({ tab, app }: { tab: AppTab; app: AppRecord }) {
 }
 
 /** An own app's page in a realm guest, on the conversation its tab shows
- *  while the tab is in front. */
+ *  while the tab is in front; only then does a conversation the page
+ *  opens move the tab. */
 function PageSurface({ tab, app, front }: { tab: AppTab; app: AppRecord; front: boolean }) {
   const { platform, sessions, realms, panels, asks, workspace } = useShell();
   const { apps, daemonUrl } = platform;
@@ -184,7 +186,9 @@ function PageSurface({ tab, app, front }: { tab: AppTab; app: AppRecord; front: 
         slot={{ kind: 'main', ...(front && { session: tab.session }) }}
         shown={front}
         appearance={panels.guestAppearance}
-        onSession={(session) => sessions.realmSession(tab.id, app.id, session)}
+        onSession={(session) => {
+          if (front) sessions.realmSession(tab.id, app.id, session);
+        }}
         onOpenView={panels.openViewStable}
         onOpenLink={(url) => panels.chatLive.current.openLink(url)}
         {...realms.realmHost(app.id)}

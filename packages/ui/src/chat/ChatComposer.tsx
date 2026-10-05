@@ -66,6 +66,8 @@ interface ChatComposerProps {
   answerText?(text: string): void;
   draft: JSONContent | null;
   onDraftChange(draft: JSONContent): void;
+  /** The editor never takes the keyboard focus by itself. */
+  quiet?: boolean;
   shelf: ShelfItem[];
   onShelfChange(items: ShelfItem[]): void;
   /** The conversation's prompts, oldest first. */
@@ -435,6 +437,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
       <Composer
         ref={editor}
         draft={p.draft}
+        {...(p.quiet && { quiet: true })}
         onDraftChange={(draft, isEmpty) => {
           setEmpty(isEmpty);
           if (!isEmpty && Date.now() - warmedAt.current > WARM_EVERY_MS) {
