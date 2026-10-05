@@ -360,9 +360,11 @@ export function ViewTab({
   const tell = useCallback((note: HostSlotNotification) => {
     for (const send of listeners.current) send(note);
   }, []);
+  const declared = app.manifest.surfaces?.find((s) => s.id === surface);
+  const tool = declared?.kind === 'view' ? declared.tool : undefined;
   const target = useMemo<TabViewTarget>(
-    () => ({ app: app.id, view: surface, arguments: {} }),
-    [app.id, surface],
+    () => ({ app: app.id, view: surface, arguments: {}, ...(tool && { tool }) }),
+    [app.id, surface, tool],
   );
   return (
     <div className="hs-main-view">

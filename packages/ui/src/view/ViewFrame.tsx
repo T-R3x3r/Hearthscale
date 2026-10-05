@@ -34,12 +34,15 @@ export interface ViewTarget {
   result: ViewResult;
 }
 
-/** A view surface that fills a tab: its app, the surface's id, and the
- *  tool input it opens with. It renders no tool result. */
+/** A view surface that fills a tab: its app, the surface's id, the tool
+ *  input it opens with, and the tool its surface names, whose result for
+ *  that input is the view's first tool result. It renders no tool result
+ *  of a conversation. */
 export interface TabViewTarget {
   app: string;
   view: string;
   arguments: Record<string, unknown>;
+  tool?: string;
 }
 
 /** A tool result as a view receives it. */
@@ -461,6 +464,8 @@ export function ViewFrame({
 }) {
   /** The tool result the view renders; null for a view that fills a tab. */
   const rendered = 'call' in target ? target : null;
+  /** The view surface; null for a view that renders a tool result. */
+  const surface = 'call' in target ? null : target;
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const bridgeRef = useRef<AppBridge | null>(null);
   const [height, setHeight] = useState(START_HEIGHT);
@@ -585,12 +590,23 @@ export function ViewFrame({
         }
       })();
     };
+    /** What the tool a view surface names answers for its input, or why
+     *  it failed. */
+    const opening = (tool: string): Promise<ViewResult> =>
+      latest.current.source.call(instance, tool, target.arguments, null).catch((e: unknown) => ({
+        content: [{ kind: 'text', text: words(e) }],
+        isError: true,
+      }));
     bridge.oninitialized = () => {
       if (disposed) return;
       latest.current.slots?.place([]);
       void (async () => {
         await bridge.sendToolInput({ arguments: target.arguments });
         if (rendered) await bridge.sendToolResult(mcpResult(rendered.result));
+        else if (surface?.tool) {
+          const first = await opening(surface.tool);
+          if (!disposed) await bridge.sendToolResult(mcpResult(first));
+        }
       })();
     };
     bridge.onsizechange = (params) => {
