@@ -84,8 +84,6 @@ export {
   CheckGlyph,
   SideWideGlyph,
   SideNarrowGlyph,
-  PanelClosedGlyph,
-  PanelOpenGlyph,
   MarketGlyph,
   AppsGlyph,
   FolderGlyph,
@@ -222,7 +220,6 @@ export { PanelTabBody, PanelTabMark, type PanelTabBodyProps } from './panel/TabB
 export type { PanelHistory } from './panel/history.js';
 export { BrowserPages, createPageHost } from './panel/BrowserPages.js';
 export {
-  PANEL_DEFAULT,
   instanceTab,
   newTabId,
   type AppPanel,
@@ -230,11 +227,9 @@ export {
   type CorePanel,
   type DiffSource,
   type PageHost,
-  type PanelChange,
   type PanelKind,
   type PanelRefusal,
   type PanelSource,
-  type PanelState,
   type PanelTab,
 } from './panel/types.js';
 /* The frame: the rail, and the workspace of tiles over one stable layer of

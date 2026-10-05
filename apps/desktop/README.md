@@ -50,16 +50,20 @@ it return, and hands their results to the parts through `ShellContext`
 ```
 platform.ts      the daemon's data and readers; usePlatformStream reads the
                  event stream and the first catalogue
+workspace/       the tiles: the split tree, its tabs and rules (model.ts);
+                 the window's workspace, kept in localStorage and reported
+                 to the platform (useWorkspace.ts); what each tab draws
+                 (surfaces.tsx, WorkspaceView.tsx)
 sessions.tsx     the app and conversation on screen, the sidebar's lists,
                  order and selection, the row actions
-memory.ts        each conversation's draft, shelf, model and panel, kept
-                 through records.ts
+memory.ts        each conversation's draft, shelf and model, kept through
+                 records.ts
 modes.ts         Settings, the documentation, the Marketplace, the account
-panels.tsx       the right panel and its tabs, the page layer, the surface
-                 executor, views, links, a realm's panel requests
+panels.tsx       what the panel tabs read through, the page layer, the
+                 surface executor, views, links, a realm's panel requests
 chat.ts          the chat source of the conversation on screen
 composer.ts      the model picker and the level change with its refusal
-realms.ts        each realm guest's host, the own apps' pages kept mounted
+realms.ts        each realm guest's host
 asks.tsx         where a request shows: docked, anchored or floating
 commands.tsx     key chips, bound keys, guest keys, hearthscale:// links
 menus.tsx        the menus and the sheets they open
@@ -69,9 +73,9 @@ InnerWindow.tsx  the inner window and the app view
 onboarding/walk.tsx  the walkthrough on screen
 ```
 
-- `useMemory` and `useRealms` set state while `Shell` renders (a
-  conversation's recalled record, a kept page); they stay hooks `Shell`
-  calls, so the update runs in its own render.
+- `useMemory` and `useWorkspace` set state while `Shell` renders (a
+  conversation's recalled record, the app tab met last); they stay hooks
+  `Shell` calls, so the update runs in its own render.
 - The menus, the sheets and the walkthrough are the frame's last children,
   in a fixed order. A menu takes 140 ms to close, so a menu and the
   confirmation it opened show together, and that order decides which is
@@ -137,24 +141,26 @@ page's chat; the page sends the session its chat shows and the boxes it
 keeps for views. The shell draws each view over its box in a view-host
 guest, cut to the slot, and binds it to its view through main
 (`src/main/view-hosts.ts`), which checks every call of the host page
-against that view. A main-slot realm stays mounted, unseen, while another
-app is selected.
+against that view. Each tab of an own app or of an app's panel has its own
+realm guest in the workspace's surface layer, which stays mounted, unseen,
+while the tab is behind another one.
 
 ## Browser pages
 
 Every browser tab's page is one `<webview>` guest on the default session
 in the page layer (`BrowserPages` in `@hearthscale/ui`), the inner
 window's first child, which stays mounted while the window lives. It holds
-a page for each browser tab of every conversation the window has shown or
-an agent has touched, and for each tab an agent opened hidden, which stays
-muted until `show` lists it; a page ends when its tab closes, its
-conversation is archived or deleted, or the renderer goes.
-The tab on screen lays its page over the slot it keeps in the panel
+a page for each browser tab of the workspace, and for each tab an agent
+opened hidden, which stays muted until `show` lists it beside the
+conversation; a page ends when its tab closes, when the conversation of an
+agent's hidden tab is archived or deleted, or when the renderer goes.
+The tab in front of its tile lays its page over the slot it keeps there
 (`PageHost.place`); every other page keeps its last box, unseen, as a
-background page. The layer lies above the panel and under the window's
-toolbar, so a popover of the panel that can lie over a page draws in the
-popup root, and the panel's resize grip sits in an edge box above the
-layer. The surface executor (`src/renderer/src/shell/surfaceExecutor.ts`)
+background page. A move of the tiles that keeps every size lays the pages
+again (`PageHost.lay`). The layer lies above the tiles and under the
+window's toolbar, so a popover of a tab that can lie over a page draws in
+the popup root, and no page takes the pointer while the workspace drags a
+divider or a tab. The surface executor (`src/renderer/src/shell/surfaceExecutor.ts`)
 drives the same page for an agent's commands, and a turn keeps the pages
 it drives running at full speed and drawing out of sight until it ends
 (`hs:browser-awake`).

@@ -113,27 +113,6 @@ export interface PanelTab {
   view?: ViewTarget;
 }
 
-export interface PanelState {
-  open: boolean;
-  /** Width as a percentage of the content area. */
-  w: number;
-  full: boolean;
-  tabs: PanelTab[];
-  active: string | null;
-}
-
-/** A change to the panel: the fields to set, or a function of the panel
- *  as it stands when the change applies, which answers them. */
-export type PanelChange = Partial<PanelState> | ((state: PanelState) => Partial<PanelState>);
-
-export const PANEL_DEFAULT: PanelState = {
-  open: false,
-  w: 60,
-  full: false,
-  tabs: [],
-  active: null,
-};
-
 export const newTabId = () => crypto.randomUUID().slice(0, 8);
 
 /** The open tab an app panel's opening focuses: the one tab of a
