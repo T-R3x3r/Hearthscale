@@ -34,19 +34,21 @@ export interface ViewTarget {
   result: ViewResult;
 }
 
-/** A view surface that fills a tab: its app, the surface's id, the tool
- *  input it opens with, and the tool its surface names, whose result for
- *  that input is the view's first tool result. It renders no tool result
- *  of a conversation. */
+/** A view outside any transcript, a view surface that fills a tab or a
+ *  modal: its app, the view's id, the tool input it opens with, and its
+ *  first tool result: `result` where the window has one, else what the
+ *  tool its surface names answers for that input. It renders no tool
+ *  result of a conversation. */
 export interface TabViewTarget {
   app: string;
   view: string;
   arguments: Record<string, unknown>;
   tool?: string;
+  result?: ViewResult;
 }
 
 /** A tool result as a view receives it. */
-interface ViewResult {
+export interface ViewResult {
   content: Content[];
   structured?: Structured;
   isError: boolean;
@@ -198,6 +200,14 @@ export type DisplayPlace = 'inline' | 'fullscreen';
 export interface DisplayHost {
   mode: DisplayPlace;
   request(mode: DisplayPlace): DisplayPlace;
+}
+
+/** The modal over a view's tile: `open` shows a view surface of the
+ *  view's app in it and answers why it cannot, or null; `close`, which
+ *  only the view the modal shows has, closes it. */
+export interface ModalHost {
+  open(surface: string, input: Record<string, unknown>): string | null;
+  close?(): void;
 }
 
 /** The most a view's saved state may take, as JSON text. */
@@ -449,6 +459,7 @@ export function ViewFrame({
   slots,
   widgetState,
   display,
+  modal,
 }: {
   target: ViewTarget | TabViewTarget;
   source: ViewSource;
@@ -461,6 +472,8 @@ export function ViewFrame({
   /** What moves a result's view into a tab of its own and back; without
    *  it the view stays under its result. */
   display?: DisplayHost;
+  /** The modal over the view's tile; without it the view opens none. */
+  modal?: ModalHost;
 }) {
   /** The tool result the view renders; null for a view that fills a tab. */
   const rendered = 'call' in target ? target : null;
@@ -475,8 +488,8 @@ export function ViewFrame({
   const [settings, setSettings] = useState<SettingValues | undefined>(undefined);
   /** Where a result's view is drawn now. */
   const mode: DisplayPlace = display?.mode ?? 'inline';
-  const latest = useRef({ source, mode, slots, widgetState, display });
-  latest.current = { source, mode, slots, widgetState, display };
+  const latest = useRef({ source, mode, slots, widgetState, display, modal });
+  latest.current = { source, mode, slots, widgetState, display, modal };
   /** The state the view saved before this document loaded. */
   const started = useRef<unknown>(null);
 
@@ -603,6 +616,7 @@ export function ViewFrame({
       void (async () => {
         await bridge.sendToolInput({ arguments: target.arguments });
         if (rendered) await bridge.sendToolResult(mcpResult(rendered.result));
+        else if (surface?.result) await bridge.sendToolResult(mcpResult(surface.result));
         else if (surface?.tool) {
           const first = await opening(surface.tool);
           if (!disposed) await bridge.sendToolResult(mcpResult(first));
@@ -659,6 +673,26 @@ export function ViewFrame({
           latest.current.slots.name(named);
           return {};
         }
+        case 'hearthscale/ui/open-modal': {
+          const host = latest.current.modal;
+          if (!host) throw new Error('this view opens no modal');
+          if (!clicked(params._meta)) throw new Error('a modal opens on a click inside the view');
+          const input = params.input ?? {};
+          if (
+            typeof params.surface !== 'string' ||
+            typeof input !== 'object' ||
+            input === null ||
+            Array.isArray(input)
+          )
+            throw new Error('the body is { surface, input? } with an object for input');
+          const refused = host.open(params.surface, input as Record<string, unknown>);
+          if (refused) throw new Error(refused);
+          return {};
+        }
+        case 'hearthscale/ui/close-modal':
+          if (!latest.current.modal?.close) throw new Error('this view is in no modal');
+          latest.current.modal.close();
+          return {};
         case 'hearthscale/ui/set-widget-state': {
           const keep = latest.current.widgetState;
           if (!keep) throw new Error('this host keeps no state for the view');

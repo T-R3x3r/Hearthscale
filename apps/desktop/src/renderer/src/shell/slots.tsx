@@ -361,7 +361,7 @@ export function ViewTab({
   surface: string;
   front: boolean;
 }) {
-  const { panels, memory, workspace } = useShell();
+  const { panels, memory, workspace, modals } = useShell();
   const [slots, setSlots] = useState<HostSlot[]>([]);
   const listeners = useRef(new Set<(note: HostSlotNotification) => void>());
   const layer = useRef<HTMLDivElement | null>(null);
@@ -431,6 +431,7 @@ export function ViewTab({
         source={panels.views}
         slots={host}
         widgetState={widgetStateOf(`tab:${tab}`)}
+        modal={{ open: (view, input) => modals.openSurface(tab, app.id, view, input) }}
       />
       <SlotLayer
         tab={tab}

@@ -87,7 +87,10 @@ transcriptViews.tsx  the owner of each view that renders a tool result:
                  tab of its own with `moveBefore`, which keeps its document
 slots.tsx        a view surface that fills its tab, and the chat, composer,
                  cards or live terminal the shell draws in the slots the
-                 view reserves
+                 view reserves; the view's messages go to its chat slot
+modals.tsx       the modal over a tab: a view of the tab's app, or the
+                 view a settings button's result names; while it shows,
+                 the tab's requests float above it
 slotShells.ts    the shells of each tab's terminal slots, which end with
                  the tab
 commands.tsx     key chips, bound keys, guest keys, hearthscale:// links

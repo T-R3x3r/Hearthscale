@@ -356,6 +356,7 @@ fn surface_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
                 contract::app::Placement::Rail => "rail",
                 contract::app::Placement::Tab => "tab",
                 contract::app::Placement::Inline => "inline",
+                contract::app::Placement::Modal => "modal",
             })
             .collect();
         problems.extend(twice(&placements, &format!("{place} \"placements\"")));
@@ -365,6 +366,11 @@ fn surface_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
         let view = matches!(surface, SurfaceDeclaration::View(_));
         if placements.contains(&"inline") && !view {
             problems.push(format!("{place} is placed inline, which only a view is"));
+        }
+        if placements.contains(&"modal") && !view {
+            problems.push(format!(
+                "{place} is placed in a modal, which only a view is"
+            ));
         }
         let actions = surface.quick_actions();
         if !actions.is_empty() && !placements.contains(&"rail") {

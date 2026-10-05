@@ -505,9 +505,11 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     c.json((await framing(c.req.param('app'), c.req.param('view'))).policy),
   );
 
-  /** A window hosts one view for one tool result, or one view surface
-   *  that fills a tab: the instance the host names on the view's behalf,
-   *  and what `framing` answers. */
+  /** A window hosts one view for one tool result of a session, or one
+   *  view outside any conversation: a view surface that fills a tab or a
+   *  modal, or the view of a result the window got from a settings
+   *  button. The answer is the instance the host names on the view's
+   *  behalf, and what `framing` answers. */
   app.post('/views/instances', scoped('surface'), async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as {
       app?: unknown;
@@ -521,16 +523,16 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     if (body.session === undefined && body.call === undefined) {
       const refused = apps.runnable(body.app);
       if (refused) throw new Refusal('refused', refused);
-      const surface = apps
-        .manifest(body.app)
-        ?.surfaces?.find(
-          (s) =>
-            s.id === body.view &&
-            s.kind === 'view' &&
-            (s.placements.includes('rail') || s.placements.includes('tab')),
+      const manifest = apps.manifest(body.app);
+      const surface = manifest?.surfaces?.find(
+        (s) => s.id === body.view && s.kind === 'view' && s.placements.some((p) => p !== 'inline'),
+      );
+      const result = manifest?.capabilities?.views?.some((v) => v.id === body.view);
+      if (!surface && !result)
+        throw new Refusal(
+          'not-found',
+          `${body.app} places no view ${body.view} in a tab or a modal`,
         );
-      if (!surface)
-        throw new Refusal('not-found', `${body.app} places no view ${body.view} in a tab`);
       const framed = await framing(body.app, body.view);
       const minted = attachments.mintView(caller.attachment.id, { app: body.app, host: body.app });
       if (!minted) throw new Refusal('unauthorized', 'the attachment has ended');

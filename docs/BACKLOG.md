@@ -78,7 +78,7 @@ there is one, comes before the rest.
 - **One package type, in the client.** `app.json` at `api` 6 without
   `contributes`; `isPlugin` then goes, and the rail shows an installed app
   that has a rail surface.
-- **The MCP Apps host for views.** Sampling, modals, `selectFiles` and
+- **The MCP Apps host for views.** Sampling, `selectFiles` and
   `uploadFile`, under the `openai/*` and `hearthscale/*` names of
   `packages/contract/src/view.ts`.
 - **Network for views.** A view reaches the hosts its app declares, through

@@ -56,12 +56,14 @@ import type {
 // ---------- Display modes ----------
 
 /** Where a view is drawn: `inline` under the tool result it renders in a
- *  transcript, `tab` as a tab of a tile, filling the tile's panel. A
- *  surface's placements name the modes it allows. */
+ *  transcript, `tab` as a tab of a tile, filling the tile's panel, `modal`
+ *  over its tile, which it dims. A surface's placements name the modes it
+ *  allows. */
 export type DisplayMode = Exclude<Placement, 'rail'>;
 
 /** The MCP Apps display mode a view is told for each of ours: a tab fills
- *  its tile as `fullscreen` fills a window. The host offers no `pip`.
+ *  its tile as `fullscreen` fills a window, and so does a modal, on a clear
+ *  plate over the dimmed tile. The host offers no `pip`.
  *  `ui/request-display-mode` for `fullscreen` moves the same view, never a
  *  copy, into a tab beside the chat that shows it; for `inline`, it moves
  *  a view back under the tool result it renders. A mode the surface does
@@ -69,6 +71,7 @@ export type DisplayMode = Exclude<Placement, 'rail'>;
 export const MCP_DISPLAY_MODES: Record<DisplayMode, 'inline' | 'fullscreen'> = {
   inline: 'inline',
   tab: 'fullscreen',
+  modal: 'fullscreen',
 };
 
 /** The address a view reads an asset of its conversation by, with
@@ -386,9 +389,13 @@ export interface ViewHostMethods {
     result: Empty;
   };
 
-  /** Shows a view surface of the same app in a modal over the asking
-   *  view's tile, which it dims; the modal's view takes `input` as its
-   *  tool input. One modal per tile. */
+  /** Shows a view surface of the same app that its manifest places in
+   *  `modal` over the asking view's tile, on a click inside the view. The
+   *  tile dims under the modal, and the modal's view fills the tile on a
+   *  clear plate and draws its own box. It takes `input` as its tool
+   *  input, `{}` when absent, and the tool its surface names is called
+   *  with it. One modal per tile: another replaces it. The app's
+   *  requests draw above the modal. */
   'hearthscale/ui/open-modal': {
     params: { surface: string; input?: Record<string, unknown> };
     result: Empty;

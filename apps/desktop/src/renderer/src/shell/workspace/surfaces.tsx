@@ -32,6 +32,7 @@ import { useShell } from '../context.ts';
 import { DocsView } from '../docs/DocsView.tsx';
 import { EnableCard } from '../EnableCard.tsx';
 import { MarketView } from '../market/MarketView.tsx';
+import { TabModal } from '../modals.tsx';
 import { dropFrom } from '../platform.ts';
 import { RealmSlot } from '../RealmSlot.tsx';
 import { realmKey } from '../realms.ts';
@@ -390,8 +391,9 @@ function PanelSurface({
   );
 }
 
-/** What a tab draws, and over it the requests that float over its tile:
- *  `front` is whether it is in front of its tile. */
+/** What a tab draws, over it the modal it holds, and over both the
+ *  requests that float over its tile: `front` is whether it is in front of
+ *  its tile. */
 export function TabSurface({
   tab,
   front,
@@ -415,6 +417,7 @@ export function TabSurface({
       ) : (
         <PanelSurface tab={tab} front={front} history={history} />
       )}
+      <TabModal tab={tab.id} />
       {front && asks.floatOver(tab.id)}
     </>
   );

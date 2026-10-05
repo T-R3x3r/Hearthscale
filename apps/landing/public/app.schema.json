@@ -915,7 +915,8 @@
                   "enum": [
                     "rail",
                     "tab",
-                    "inline"
+                    "inline",
+                    "modal"
                   ]
                 }
               },
@@ -1020,7 +1021,8 @@
                   "enum": [
                     "rail",
                     "tab",
-                    "inline"
+                    "inline",
+                    "modal"
                   ]
                 }
               },

@@ -218,15 +218,18 @@ export {
   type DisplayHost,
   type DisplayPlace,
   type ExtensionView,
+  type ModalHost,
   type TabViewTarget,
   type ViewDownload,
   type ViewExtensions,
   type ViewInstance,
   type ViewMessage,
+  type ViewResult,
   type ViewSource,
   type ViewTarget,
   type WidgetStateHost,
 } from './view/ViewFrame.js';
+export { ViewModal } from './view/ViewModal.js';
 export type { ViewPlacement } from './view/ViewSlot.js';
 export type { SlotHost, TabName } from './chat/slots.js';
 export { PanelTabBody, PanelTabMark, TabPicture, type PanelTabBodyProps } from './panel/TabBody.js';

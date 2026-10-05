@@ -421,13 +421,15 @@ pub struct QuickAction {
 /// Where a surface appears: `rail` gives the app its rail button, which
 /// opens the surface in the focused tile; `tab` lists it in the launcher as
 /// a tab of a tile; `inline` draws it in a transcript, under the tool
-/// result it renders.
+/// result it renders; `modal` draws it over a tile of its app when a view
+/// of the app opens it with `hearthscale/ui/open-modal`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Placement {
     Rail,
     Tab,
     Inline,
+    Modal,
 }
 
 #[skip_serializing_none]
