@@ -9,7 +9,7 @@
 import { Hono } from 'hono';
 import type { AppEnvironment, PrincipalRef, RealmTokenRequest } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
-import { storeGet, storeSet } from '../apps/channel.ts';
+import { storeDelete, storeGet, storeSet } from '../apps/channel.ts';
 import type { HostSupervisor } from '../apps/hosts.ts';
 import type { AppLogins } from '../apps/logins.ts';
 import type { AppSettings } from '../apps/settings.ts';
@@ -237,6 +237,16 @@ export function appRoutes(options: AppRoutesOptions): Hono<{ Variables: Variable
     const body = (await c.req.json().catch(() => ({}))) as { value?: unknown };
     await storeSet(`${options.appDataDir}/${id}`, key, body.value ?? null);
     return c.json({ stored: true });
+  });
+
+  app.delete('/:id/store/:key', scoped('realm'), async (c) => {
+    const id = c.req.param('id');
+    ownApp(c.get('caller'), id);
+    const key = c.req.param('key');
+    if (!STORE_KEY.test(key))
+      throw new Refusal('invalid', 'the key is one to 128 plain characters');
+    await storeDelete(`${options.appDataDir}/${id}`, key);
+    return c.json({ deleted: true });
   });
 
   return app;

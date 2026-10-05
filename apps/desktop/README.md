@@ -61,6 +61,10 @@ memory.ts        each conversation's draft, shelf and model, kept through
 modes.ts         Settings, the documentation, the Marketplace, the account
 panels.tsx       what the panel tabs read through, the page layer, the
                  surface executor, views, links, a realm's panel requests
+view-extensions.ts  the window's side of the views' `hearthscale/*`
+                 extensions: each view's own client under `/view/<instance>`,
+                 the picker, the surfaces and files a view opens, and the
+                 notifications it hears
 chat.ts          the chat source of the conversation on screen
 composer.ts      the model picker and the level change with its refusal
 realms.ts        each realm guest's host
@@ -149,7 +153,8 @@ page's chat; the page sends the session its chat shows and the boxes it
 keeps for views. The shell draws each view over its box in a view-host
 guest, cut to the slot, and binds it to its view through main
 (`src/main/view-hosts.ts`), which checks every call of the host page
-against that view. Each tab of an own app or of an app's panel has its own
+against that view; the guest hands its view's extension calls to the
+shell, which serves them as it serves its own frames' views. Each tab of an own app or of an app's panel has its own
 realm guest in the workspace's surface layer, which stays mounted, unseen,
 while the tab is behind another one.
 

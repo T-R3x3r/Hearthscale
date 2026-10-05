@@ -1,8 +1,9 @@
 # @hearthscale/app
 
 The types an app imports: what `backend.js` exports (`Backend`), what its
-tool bodies and `invoke` handlers receive (`AppContext`, `ToolRun`), and
-what `ui.js`'s default export is called with (`RealmClient`). The package
+tool bodies and `invoke` handlers receive (`AppContext`, `ToolRun`), what
+`ui.js`'s default export is called with (`RealmClient`), and the slots a
+view reserves for the shell's chat, composer and cards (`HostSlot`). The package
 carries no runtime: the app host serves `require('@hearthscale/app')` from
 itself, so a bundle with the package marked external ships nothing of the
 platform.
@@ -11,9 +12,24 @@ platform.
 from the manifest parser in `@hearthscale/contract`; the schema is never
 edited by hand.
 
+A view calls the `hearthscale/*` extensions and `openai/files/open`
+(`ViewExtensionMethods`) as requests of its MCP Apps `App`, and hears the
+host's notifications (`ViewExtensionNotification`) on
+`app.fallbackNotificationHandler`. `ViewExtensionCall` types one call:
+
+```js
+import { App, McpUiMessageResultSchema } from '@modelcontextprotocol/ext-apps';
+const call = (method, params) => app.request({ method, params }, McpUiMessageResultSchema);
+const { sessions } = await call('hearthscale/sessions/list', {});
+```
+
 ## Traps
 
 - The channel carries JSON only. Bytes cross as base64 inside the host;
   the context's `assets` and `net` methods hide that, but a tool body
   that returns a `Uint8Array` returns nothing useful: publish it as an
   asset and answer the id.
+- `App.request` checks a result against the schema it is given, and drops
+  every field the schema does not name unless the schema keeps them.
+  `McpUiMessageResultSchema` keeps every field, so an extension's result
+  arrives whole.

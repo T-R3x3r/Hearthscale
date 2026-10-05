@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { contextBridge, ipcRenderer, webUtils, webFrame } from 'electron';
-import type { Answer } from '@hearthscale/client';
+import type { Answer, Mount } from '@hearthscale/client';
 import type { ViewDownload, ViewTarget } from '@hearthscale/ui';
 import type { DaemonState, StreamFrame, StreamOpened } from '../main/daemon.ts';
 import type { LoginState } from '../main/login-start.ts';
@@ -204,13 +204,20 @@ const bridge = {
   },
   /** The views the shell hosts: binds a view-host guest over a realm, by
    *  its webContents id, to the one view it frames; saves a file a view
-   *  hands over where the person picks; and the offline switch, which
-   *  takes every declared host away from every view. */
+   *  hands over where the person picks; opens the system's picker for a
+   *  view's app, whose pick becomes a grant and a mount; and the offline
+   *  switch, which takes every declared host away from every view. */
   views: {
     bind: (guest: number, target: ViewTarget): void =>
       ipcRenderer.send('hs:view:bind', guest, target),
     download: (file: ViewDownload): Promise<boolean> =>
       ipcRenderer.invoke('hs:view:download', file),
+    pickRoot: (
+      app: string,
+      purpose: string,
+      shape: 'folder' | 'file',
+      mode: 'read' | 'read-write',
+    ): Promise<Mount | null> => ipcRenderer.invoke('hs:view:pick-root', app, purpose, shape, mode),
     offline: (): Promise<boolean> => ipcRenderer.invoke('hs:views:offline'),
     setOffline: (on: boolean): Promise<void> => ipcRenderer.invoke('hs:views:set-offline', on),
   },

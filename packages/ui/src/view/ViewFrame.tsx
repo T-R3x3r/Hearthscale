@@ -5,19 +5,25 @@ import type { Protocol } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import type { Notification, Request, Result } from '@modelcontextprotocol/sdk/types.js';
 import {
   VIEW_ASSET_SCHEME,
+  VIEW_EXTENSION_METHODS,
+  VIEW_EXTENSIONS,
   type Content,
+  type HearthscaleHostCapability,
   type ModelContextState,
   type RealmAppearance,
   type ResourceWrite,
   type ResourceWriteResult,
   type SettingValues,
   type Structured,
+  type Uses,
+  type ViewExtensionMethod,
   type ViewPermission,
   type ViewPolicy,
   type ViewResourceRead,
   type ViewSize,
 } from '@hearthscale/contract';
 import { IconButton } from '../Button.js';
+import { readSlots, type SlotHost } from '../chat/slots.js';
 import { CloseGlyph } from '../shell-icons.js';
 
 /** One tool result a view renders, and where it came from. */
@@ -30,6 +36,14 @@ export interface ViewTarget {
   result: ViewResult;
 }
 
+/** A view surface that fills a tab: its app, the surface's id, and the
+ *  tool input it opens with. It renders no tool result. */
+export interface TabViewTarget {
+  app: string;
+  view: string;
+  arguments: Record<string, unknown>;
+}
+
 /** A tool result as a view receives it. */
 interface ViewResult {
   content: Content[];
@@ -39,15 +53,39 @@ interface ViewResult {
 
 /** A hosted view as the platform registered it: the instance the host
  *  names it by, the placements its app declares for it, its title, what
- *  it may reach, its app's settings when the app declares any, and
- *  whether a `ui://` view's server asks for the host's border. */
+ *  it may reach, its app's `uses`, its app's settings when the app
+ *  declares any, and whether a `ui://` view's server asks for the host's
+ *  border. */
 export interface ViewInstance {
   instance: string;
   sizes: ViewSize[];
   title: string;
   policy: ViewPolicy;
+  uses: Uses[];
   settings?: SettingValues;
   prefersBorder?: boolean;
+}
+
+/** A view whose extensions a host serves: its instance, its app, the
+ *  conversation whose transcript shows it, if any, and its app's `uses`. */
+export interface ExtensionView {
+  instance: string;
+  app: string;
+  session?: string;
+  uses: Uses[];
+}
+
+/** The extensions of one hosted view, as its host serves them. */
+export interface ViewExtensions {
+  /** One call whose `uses` entry the view's app names, and that a click
+   *  inside the view started where its method needs one; answers the
+   *  method's result. */
+  call(
+    method: ViewExtensionMethod,
+    params: Record<string, unknown>,
+  ): Promise<Record<string, unknown>>;
+  /** Ends the view's completions, terminal streams and notifications. */
+  close(): void;
 }
 
 /** A message a view asks the host to send: its content blocks, the
@@ -73,7 +111,7 @@ export interface ViewSource {
   proxyUrl(app: string, view: string): string;
   resource(app: string, view: string): Promise<string>;
   /** Registers the hosted view. */
-  instance(target: ViewTarget): Promise<ViewInstance>;
+  instance(target: ViewTarget | TabViewTarget): Promise<ViewInstance>;
   call(
     instance: string,
     name: string,
@@ -110,6 +148,12 @@ export interface ViewSource {
   /** Saves a file where the person picks; false when the person cancels. */
   download(file: ViewDownload): Promise<boolean>;
   openLink(url: string): void;
+  /** Serves the `hearthscale/*` extensions and `openai/files/open` to one
+   *  view; `notify` sends the view one notification. */
+  extensions(
+    view: ExtensionView,
+    notify: (method: string, params: Record<string, unknown>) => void,
+  ): ViewExtensions;
   /** The look the host wears, which the view wears too. */
   appearance: RealmAppearance;
 }
@@ -213,10 +257,11 @@ function dressed(html: string, a: RealmAppearance): string {
     .replace(APPEARANCE_MARKER, () => `<style id="hs-appearance">${appearanceSheet(a)}</style>`);
 }
 
-/** What the view follows besides the look: whether it covers the inner
- *  window and whether it may, what its chips hold, and its app's
- *  settings. */
+/** What the view follows besides the look: whether it fills a tab,
+ *  whether it covers the inner window and whether it may, what its chips
+ *  hold, and its app's settings. */
 interface ViewState {
+  tab: boolean;
   expanded: boolean;
   expandable: boolean;
   modelContext: ModelContextState;
@@ -235,8 +280,12 @@ function hostContext(a: RealmAppearance, element: Element, state: ViewState): Ho
   }
   return {
     theme: a.scheme,
-    displayMode: state.expanded ? 'fullscreen' : 'inline',
-    availableDisplayModes: state.expandable ? ['inline', 'fullscreen'] : ['inline'],
+    displayMode: state.tab || state.expanded ? 'fullscreen' : 'inline',
+    availableDisplayModes: state.tab
+      ? ['fullscreen']
+      : state.expandable
+        ? ['inline', 'fullscreen']
+        : ['inline'],
     styles: { variables, css: { fonts: a.fontFaces } },
     'hearthscale/appearance': appearanceSheet(a),
     'openai/modelContext': state.modelContext,
@@ -301,6 +350,25 @@ function clicked(meta: unknown): boolean {
   );
 }
 
+/** Whether an extension call runs only on a click inside the view: one
+ *  that sends the person's words, deletes what cannot come back, or opens
+ *  something on the person's screen. */
+function needsClick(method: ViewExtensionMethod, params: Record<string, unknown>): boolean {
+  switch (method) {
+    case 'hearthscale/sessions/create':
+      return params.message !== undefined;
+    case 'hearthscale/sessions/send':
+    case 'hearthscale/sessions/delete':
+    case 'hearthscale/sessions/projects/delete':
+    case 'hearthscale/roots/request':
+    case 'hearthscale/surfaces/open':
+    case 'openai/files/open':
+      return true;
+    default:
+      return false;
+  }
+}
+
 /** The file one embedded resource of `ui/download-file` holds, named by
  *  the last part of its address. */
 function downloadOf(content: unknown): ViewDownload {
@@ -331,17 +399,31 @@ function downloadOf(content: unknown): ViewDownload {
  * through the source the shell fills. The view sees the tool's input and
  * result, its app's offered tools, the resources the platform lets it
  * read, and what its chips hold; it pushes context, sends or drafts a
- * message, saves a file, and opens an `https:` page. A call that changes
- * something or reaches out, a message that is sent and a file that is
- * saved need a click inside the view, which the proxy reports from its
- * own user activation. Asked for the whole of its tab, the same frame
- * covers the tab's surface, never a copy, and returns on Escape or its
- * close control.
+ * message, saves a file, opens an `https:` page, and calls the extensions
+ * its app names in `uses`. A call that changes something or reaches out,
+ * a message that is sent, a file that is saved and an extension call that
+ * sends, deletes or opens need a click inside the view, which the proxy
+ * reports from its own user activation. Asked for the whole of its tab,
+ * the same frame covers the tab's surface, never a copy, and returns on
+ * Escape or its close control. A view surface that fills a tab renders
+ * no result and fills its box.
  * The view wears the host's look from its first paint and follows each
  * change.
  * @category Chat
  */
-export function ViewFrame({ target, source }: { target: ViewTarget; source: ViewSource }) {
+export function ViewFrame({
+  target,
+  source,
+  slots,
+}: {
+  target: ViewTarget | TabViewTarget;
+  source: ViewSource;
+  /** The host of the slots the view reserves; a view in a transcript
+   *  reserves none. */
+  slots?: SlotHost;
+}) {
+  /** The tool result the view renders; null for a view that fills a tab. */
+  const rendered = 'call' in target ? target : null;
   const rootRef = useRef<HTMLDivElement | null>(null);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const bridgeRef = useRef<AppBridge | null>(null);
@@ -352,8 +434,8 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
   const [stage, setStage] = useState<DOMRect | null>(null);
   const [modelContext, setModelContext] = useState<ModelContextState>(null);
   const [settings, setSettings] = useState<SettingValues | undefined>(undefined);
-  const latest = useRef({ source, expanded });
-  latest.current = { source, expanded };
+  const latest = useRef({ source, expanded, slots });
+  latest.current = { source, expanded, slots };
 
   // The view is registered before its frame loads: its title names the
   // frame, and what it may reach is in the capabilities it starts with.
@@ -374,18 +456,23 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
     return () => {
       gone = true;
     };
-  }, [target.session, target.call, target.app, target.view]);
+  }, [rendered?.session, rendered?.call, target.app, target.view]);
 
   /** Whether the frame sits in a tab it can cover. */
   const expandable = (frame: Element) =>
-    minted?.sizes.includes('fullscreen') === true && frame.closest(STAGE) !== null;
+    rendered !== null &&
+    minted?.sizes.includes('fullscreen') === true &&
+    frame.closest(STAGE) !== null;
 
   useEffect(() => {
     const frame = frameRef.current;
     if (!minted || !frame?.contentWindow) return;
     let disposed = false;
-    const { instance, policy } = minted;
+    const { instance, policy, uses } = minted;
     const permissions = sdkPermissions(policy);
+    const hearthscale: HearthscaleHostCapability = {
+      extensions: VIEW_EXTENSIONS.filter((extension) => uses.includes(extension)),
+    };
     const blocks = {
       text: {},
       image: {},
@@ -415,10 +502,13 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
           'openai/modelContext': {},
           'openai/message': {},
           'openai/resource': {},
+          ...(uses.includes('files.open') && { 'openai/files': {} }),
+          hearthscale,
         },
       },
       {
         hostContext: hostContext(latest.current.source.appearance, frame, {
+          tab: rendered === null,
           expanded: false,
           expandable: expandable(frame),
           modelContext: null,
@@ -427,6 +517,21 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
       },
     );
     bridgeRef.current = bridge;
+    const served = latest.current.source.extensions(
+      {
+        instance,
+        app: target.app,
+        ...(rendered && { session: rendered.session }),
+        uses,
+      },
+      (method, params) => {
+        if (!disposed) {
+          void protocolOf(bridge)
+            .notification({ method, params })
+            .catch(() => undefined);
+        }
+      },
+    );
     bridge.onsandboxready = () => {
       void (async () => {
         try {
@@ -444,13 +549,14 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
     };
     bridge.oninitialized = () => {
       if (disposed) return;
+      latest.current.slots?.place([]);
       void (async () => {
         await bridge.sendToolInput({ arguments: target.arguments });
-        await bridge.sendToolResult(mcpResult(target.result));
+        if (rendered) await bridge.sendToolResult(mcpResult(rendered.result));
       })();
     };
     bridge.onsizechange = (params) => {
-      if (typeof params.height === 'number' && !latest.current.expanded) {
+      if (typeof params.height === 'number' && rendered && !latest.current.expanded) {
         setHeight(viewHeight(params.height));
       }
     };
@@ -479,6 +585,19 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
       const params = (request.params ?? {}) as Record<string, unknown>;
       const { source: live } = latest.current;
       switch (request.method) {
+        case 'hearthscale/ui/slots': {
+          if (!latest.current.slots) throw new Error('only a view that fills a tab reserves slots');
+          const reserved = readSlots(params);
+          if (typeof reserved === 'string') throw new Error(reserved);
+          latest.current.slots.place(reserved);
+          return {};
+        }
+        case 'hearthscale/ui/focus-slot':
+          if (typeof params.id !== 'string') throw new Error('id names the slot');
+          if (!clicked(params._meta))
+            throw new Error('the focus moves right after a click or key press in the view');
+          latest.current.slots?.focus(params.id);
+          return {};
         case 'resources/subscribe':
         case 'resources/unsubscribe':
           if (typeof params.uri !== 'string') throw new Error('a watch names a resource');
@@ -489,6 +608,18 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
           return {};
         case 'openai/resources/write':
           return live.write(instance, params as unknown as ResourceWrite);
+      }
+      // An extension answers a view whose app names its entry in `uses`;
+      // the proxy reports whether a click inside the view started it.
+      if (Object.hasOwn(VIEW_EXTENSION_METHODS, request.method)) {
+        const method = request.method as ViewExtensionMethod;
+        const entry = VIEW_EXTENSION_METHODS[method];
+        if (!uses.includes(entry)) throw new Error(`the app does not name "${entry}" in "uses"`);
+        const { _meta: meta, ...rest } = params;
+        if (needsClick(method, rest) && !clicked(meta)) {
+          throw new Error(`${method} runs only on a click inside the view`);
+        }
+        return served.call(method, rest);
       }
       throw new Error(`the host answers no ${request.method}`);
     };
@@ -533,6 +664,7 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
     // The same frame covers its tab and comes back: a mode the frame
     // cannot take answers the mode it is in.
     bridge.onrequestdisplaymode = async (params) => {
+      if (!rendered) return { mode: 'fullscreen' };
       const want = params.mode === 'fullscreen';
       if (params.mode !== 'inline' && !(want && expandable(frame))) {
         return { mode: latest.current.expanded ? 'fullscreen' : 'inline' };
@@ -555,13 +687,23 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
           if (!disposed) setSettings(values);
         })
       : () => {};
+    const unhearSlots =
+      latest.current.slots?.listen((note) => {
+        if (!disposed)
+          void protocolOf(bridge)
+            .notification(note)
+            .catch(() => undefined);
+      }) ?? (() => {});
     const transport = new PostMessageTransport(frame.contentWindow, frame.contentWindow);
     void bridge.connect(transport).catch((e: unknown) => setFailure(words(e)));
     return () => {
       disposed = true;
+      served.close();
       unhearContext();
       unhearResources();
       unhearSettings();
+      unhearSlots();
+      latest.current.slots?.place([]);
       bridgeRef.current = null;
       const done = bridge.teardownResource({}).catch(() => undefined);
       void Promise.race([done, new Promise((r) => setTimeout(r, TEARDOWN_MS))]).finally(() =>
@@ -577,6 +719,7 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
     if (!minted || !frame) return;
     bridgeRef.current?.setHostContext(
       hostContext(source.appearance, frame, {
+        tab: rendered === null,
         expanded,
         expandable: expandable(frame),
         modelContext,
@@ -614,9 +757,9 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
     <div
       ref={rootRef}
       className="hs-view-frame"
-      data-mode={covering ? 'fullscreen' : 'inline'}
+      data-mode={rendered ? (covering ? 'fullscreen' : 'inline') : 'tab'}
       data-border={minted?.prefersBorder === false ? 'false' : undefined}
-      style={{ height }}
+      style={rendered ? { height } : undefined}
     >
       {failure ? (
         <div className="hs-view-failure">{failure}</div>

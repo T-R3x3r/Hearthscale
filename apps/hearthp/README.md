@@ -91,6 +91,9 @@ src/
                documents with the design system's build and the chat a
                realm mounts, the views: an app's `ui://` resources, the
                instances a window hosts, and the calls a hosted view makes,
+               a view's own calls under `/view/<instance>`, where the
+               window's attachment calls the routes of the extensions its
+               app's `uses` names as that app's realm (`view-caller.ts`),
                and the workspace: the report each window sends with
                `PUT /workspace`, kept per attachment and framed as
                `workspace.changed`, whose words a turn reads as a fenced

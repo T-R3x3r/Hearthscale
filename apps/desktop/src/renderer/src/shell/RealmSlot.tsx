@@ -16,8 +16,16 @@ import type {
   PlatformEvent,
   RealmAppearance,
   RealmSlot as Slot,
+  Uses,
+  ViewExtensionMethod,
 } from '@hearthscale/contract';
-import { LevelMenu, type ViewPlacement, type ViewTarget } from '@hearthscale/ui';
+import {
+  LevelMenu,
+  type ViewExtensions,
+  type ViewPlacement,
+  type ViewSource,
+  type ViewTarget,
+} from '@hearthscale/ui';
 import { VIEW_HOST_PARTITION, VIEW_HOST_URL } from '../../../shared/view-host.ts';
 import type { RealmRecord, RealmRecords } from './records.ts';
 
@@ -106,6 +114,7 @@ export function RealmSlot({
   level,
   onLevel,
   subscribe,
+  extensions,
   dock,
   answerText,
   onAnchor,
@@ -128,6 +137,8 @@ export function RealmSlot({
   onLevel: (level: Exclude<PermissionLevel, 'bypass'>) => void;
   /** The window's platform events, for the views over the page. */
   subscribe: (fn: (event: PlatformEvent) => void) => () => void;
+  /** The window's side of the extensions of the views over the page. */
+  extensions: ViewSource['extensions'];
   /** The request that waits in the conversation the page shows, drawn
    *  from when its place last moved; null when none waits. */
   dock?: ((movedAt: number) => ReactNode) | null;
@@ -292,6 +303,7 @@ export function RealmSlot({
             realm={ref}
             appearance={appearance}
             subscribe={subscribe}
+            extensions={extensions}
           />
         ))}
       </div>
@@ -339,27 +351,70 @@ function ViewGuest({
   realm,
   appearance,
   subscribe,
+  extensions,
 }: {
   box: Box;
   scale: number;
   realm: { current: Guest | null };
   appearance: RealmAppearance;
   subscribe: (fn: (event: PlatformEvent) => void) => () => void;
+  extensions: ViewSource['extensions'];
 }) {
   const ref = useRef<Guest | null>(null);
   const hello = useRef(false);
   /** The last place of the whole box, kept while the page does not show it. */
   const whole = useRef<Rect>(NOWHERE);
-  const latest = useRef({ target: box.target, appearance });
-  latest.current = { target: box.target, appearance };
+  const latest = useRef({ target: box.target, appearance, extensions });
+  latest.current = { target: box.target, appearance, extensions };
 
   useEffect(() => {
     const guest = ref.current;
     if (!guest) return;
+    /** The extensions the guest's view calls, by the guest's own ids. */
+    const served = new Map<string, ViewExtensions>();
     const onMessage = (event: Event) => {
       const { channel, args } = event as GuestMessage;
       const { target } = latest.current;
       switch (channel) {
+        case 'hs:view:extensions-open': {
+          const [id, view] = args as [string, { instance: string; uses: Uses[] }];
+          served.get(id)?.close();
+          served.set(
+            id,
+            latest.current.extensions(
+              {
+                instance: view.instance,
+                app: target.app,
+                session: target.session,
+                uses: view.uses,
+              },
+              (method, params) => void guest.send('hs:view:extension', id, method, params),
+            ),
+          );
+          break;
+        }
+        case 'hs:view:extension-call': {
+          const [id, call, method, params] = args as [
+            string,
+            number,
+            ViewExtensionMethod,
+            Record<string, unknown>,
+          ];
+          const view = served.get(id);
+          if (!view) break;
+          view.call(method, params).then(
+            (value) => void guest.send('hs:view:extension-answer', call, { value }),
+            (e: unknown) =>
+              void guest.send('hs:view:extension-answer', call, {
+                error: e instanceof Error ? e.message : String(e),
+              }),
+          );
+          break;
+        }
+        case 'hs:view:extensions-close':
+          served.get(args[0] as string)?.close();
+          served.delete(args[0] as string);
+          break;
         case 'hs:view:hello':
           hello.current = true;
           window.hearthscale.views.bind(guest.getWebContentsId(), target);
@@ -378,7 +433,10 @@ function ViewGuest({
       }
     };
     guest.addEventListener('ipc-message', onMessage);
-    return () => guest.removeEventListener('ipc-message', onMessage);
+    return () => {
+      guest.removeEventListener('ipc-message', onMessage);
+      for (const view of served.values()) view.close();
+    };
   }, [realm]);
 
   useEffect(() => {

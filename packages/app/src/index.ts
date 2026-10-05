@@ -21,6 +21,9 @@ import type {
   EffectiveModel,
   FetchAnswer,
   FetchParams,
+  HostSlot,
+  HostSlotKind,
+  HostSlotNotification,
   Job,
   JobInput,
   JobInputs,
@@ -48,6 +51,7 @@ import type {
   SessionRoot,
   SessionStatus,
   SettingValues,
+  SlotInsets,
   SlotRenderer as Renderer,
   StopReason,
   Structured,
@@ -79,6 +83,9 @@ export type {
   EffectiveModel,
   FetchAnswer,
   FetchParams,
+  HostSlot,
+  HostSlotKind,
+  HostSlotNotification,
   Job,
   JobInput,
   JobInputs,
@@ -105,6 +112,7 @@ export type {
   SessionRoot,
   SessionStatus,
   SettingValues,
+  SlotInsets,
   StopReason,
   Structured,
   SurfaceAnswer,
@@ -350,3 +358,5 @@ export interface Backend {
   tools?: Record<string, ToolBody>;
   invoke?: Record<string, (params: unknown, ctx: AppContext) => Promise<unknown> | unknown>;
 }
+
+export type * from './view.ts';

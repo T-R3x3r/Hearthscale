@@ -102,7 +102,7 @@ const AGENT_ROOTS = ['home', 'workspace', 'memory'] as const;
 export type AgentRoot = (typeof AGENT_ROOTS)[number];
 
 /** The namespaces `uses` may name: the backend's channel namespaces, the
- *  view extensions `VIEW_EXTENSIONS` lists, and `files.open`. A backend
+ *  view extensions `VIEW_EXTENSIONS` lists, `files.open` and `peers`. A backend
  *  and a view reach `store`, `events`, `models` and `jobs` alike, each
  *  only when its app names it here. An agent's core tools need no
  *  namespace here. */
@@ -753,6 +753,9 @@ function surfaceChecks(m: Manifest, own: Set<string>): string[] {
       problems.push(...toolNamed(m, own, `${where} quick action "${action.title}"`, action.tool));
     }
     if (surface.kind === 'view') {
+      if (m.capabilities?.views?.some((v) => v.id === surface.id)) {
+        problems.push(`${where} has the id of a view in "capabilities.views"`);
+      }
       if (UI_RESOURCE_PATTERN.test(surface.entry) && m.mcp === undefined) {
         problems.push(`${where} names ${surface.entry}, and the app declares no "mcp" server`);
       }

@@ -1,11 +1,20 @@
 /**
  * The project routes: the list per app, create, rename and instructions,
- * delete. A realm reads its own app's projects; only a surface changes
- * them. A deleted project's conversations stay, filed under no project.
+ * delete. A realm reads its own app's projects, a view reads and changes
+ * them, and a surface changes any. A deleted project's conversations
+ * stay, filed under no project.
  */
 import { Hono } from 'hono';
 import type { AppCatalogue } from '../apps/catalogue.ts';
-import { Refusal, ownApp, refusing, scoped, type Variables } from '../authority/principals.ts';
+import {
+  Refusal,
+  originOf,
+  ownApp,
+  refusing,
+  scoped,
+  surfaceOrView,
+  type Variables,
+} from '../authority/principals.ts';
 import type { ProjectStore } from '../projects/projects.ts';
 import type { EventBus } from '../session/bus.ts';
 import type { SessionStore } from '../session/store/store.ts';
@@ -28,7 +37,7 @@ export function projectRoutes(options: ProjectRoutesOptions): Hono<{ Variables: 
     return c.json(projects.list(appId || undefined));
   });
 
-  app.post('/', scoped('surface'), async (c) => {
+  app.post('/', surfaceOrView(), async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { app?: unknown; name?: unknown };
     if (typeof body.app !== 'string' || !body.app) throw new Refusal('invalid', 'app is required');
     if (typeof body.name !== 'string' || !body.name.trim())
@@ -48,9 +57,17 @@ export function projectRoutes(options: ProjectRoutesOptions): Hono<{ Variables: 
     return c.json(project, 201);
   });
 
-  app.patch('/:id', scoped('surface'), async (c) => {
+  /** A project of the app the caller reaches. */
+  const own = (c: { get(key: 'caller'): Variables['caller'] }, id: string) => {
+    const project = projects.get(id);
+    if (!project) throw new Refusal('not-found', 'no such project');
+    ownApp(c.get('caller'), project.app);
+    return project;
+  };
+
+  app.patch('/:id', surfaceOrView(), async (c) => {
     const id = c.req.param('id');
-    if (!projects.get(id)) throw new Refusal('not-found', 'no such project');
+    own(c, id);
     const body = (await c.req.json().catch(() => ({}))) as {
       name?: unknown;
       instructions?: unknown;
@@ -75,10 +92,9 @@ export function projectRoutes(options: ProjectRoutesOptions): Hono<{ Variables: 
     return c.json(project);
   });
 
-  app.delete('/:id', scoped('surface'), async (c) => {
+  app.delete('/:id', surfaceOrView(), async (c) => {
     const id = c.req.param('id');
-    const project = projects.get(id);
-    if (!project) throw new Refusal('not-found', 'no such project');
+    const project = own(c, id);
     const by = c.get('caller').principal;
     const members = options.store.listAll({ app: project.app }).filter((s) => s.project === id);
     for (const session of members) {
@@ -93,7 +109,7 @@ export function projectRoutes(options: ProjectRoutesOptions): Hono<{ Variables: 
             archived: session.archived,
             rank: session.rank,
           },
-          { by, origin: 'user' },
+          { by, origin: originOf(c.get('caller')) },
         ),
       });
       bus.emit({ type: 'session.changed', session: session.id });

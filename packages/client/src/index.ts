@@ -3,5 +3,12 @@
  * the desktop, the CLI and any surface.
  */
 export { connect, hello, register, type Client, type SessionPatch } from './client.ts';
-export { ClientError, checkAnswer, sseFrames, type Answer, type Transport } from './transport.ts';
+export {
+  ClientError,
+  checkAnswer,
+  sseFrames,
+  viewTransport,
+  type Answer,
+  type Transport,
+} from './transport.ts';
 export type * from '@hearthscale/contract';

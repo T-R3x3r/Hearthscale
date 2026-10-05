@@ -119,9 +119,8 @@ export function policyCovers(source: string, target: string): boolean {
 /** The extensions a view calls as `hearthscale/<extension>/…`, each only
  *  when its app names it in `uses`: the app's own conversations and
  *  projects, its store, its backend's events, its folders, its models,
- *  its jobs, its terminals, opening a surface, and rooms with the same app
- *  on other devices. Opening a file is OpenAI's `openai/files/open`, which
- *  `files.open` in `uses` gates. */
+ *  its jobs, its terminals, and opening a surface. Opening a file is
+ *  OpenAI's `openai/files/open`, which `files.open` in `uses` gates. */
 export const VIEW_EXTENSIONS = [
   'sessions',
   'store',
@@ -131,7 +130,6 @@ export const VIEW_EXTENSIONS = [
   'jobs',
   'terminals',
   'surfaces.open',
-  'peers',
 ] as const satisfies readonly Uses[];
 
 export type ViewExtension = (typeof VIEW_EXTENSIONS)[number];
@@ -276,12 +274,76 @@ export type ResourceWriteResult =
   /** Nothing was written: the bytes exceed `maxBytes`. */
   | { outcome: 'too-large'; maxBytes: number };
 
+// ---------- Host slots ----------
+
+/** What the shell draws in a rectangle a view reserves: `chat`, the
+ *  transcript and the composer; `composer`, the composer alone; `cards`,
+ *  the requests of the view's app alone, for a view that has no composer. */
+export const HOST_SLOT_KINDS = ['chat', 'composer', 'cards'] as const;
+
+export type HostSlotKind = (typeof HOST_SLOT_KINDS)[number];
+
+/** The distances, in the view's CSS pixels, from each edge of the view to
+ *  the same edge of a slot. The shell anchors the slot by them in its own
+ *  layout, so a slot follows a change of its tile's size in the same frame. */
+export interface SlotInsets {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** One rectangle a view reserves for the shell's trusted parts. */
+export interface HostSlot {
+  /** The view's own name for the slot, unique among its slots. */
+  id: string;
+  kind: HostSlotKind;
+  /** On a `chat` or `composer` slot: the conversation of the view's app
+   *  it shows. Null or absent, it shows a new conversation, which the
+   *  first message creates in `project` when one is named, and
+   *  `hearthscale/ui/slot-session` tells the view its id. */
+  session?: string | null;
+  project?: string;
+  insets: SlotInsets;
+}
+
+/** The least size the shell draws a slot at, in CSS pixels: a `chat`
+ *  slot this wide and high, a `composer` or `cards` slot this wide. */
+export const SLOT_MIN_WIDTH = 280;
+export const SLOT_MIN_HEIGHT = 200;
+
+/** The notifications the host sends every view that reserved a slot. */
+export type HostSlotNotification =
+  /** The height the composer or the cards in the slot take now. They lie
+   *  on the slot's bottom edge and grow upward, past the slot's top edge
+   *  when they need to; the view may make room for them. */
+  | { method: 'hearthscale/ui/slot-size'; params: { id: string; height: number } }
+  /** The chat or the composer in the slot shows another conversation of
+   *  the app: the one its first message created, a fork, or a helper. The
+   *  shell shows it at once; the view's next report of the slot names it. */
+  | { method: 'hearthscale/ui/slot-session'; params: { id: string; session: string } };
+
 // ---------- Methods every view may call ----------
 
 type Empty = Record<never, never>;
 
 /** The host methods beyond MCP Apps that every view may call. */
 export interface ViewHostMethods {
+  /** Reserves rectangles of a view that fills a tab, each for a part the
+   *  shell draws and answers there: the chat, the composer or the cards.
+   *  The list replaces the last one; an empty list gives every rectangle
+   *  back, and a new document of the view starts with none. A slot is cut
+   *  to the view. A slot below `SLOT_MIN_WIDTH` or `SLOT_MIN_HEIGHT`, or
+   *  one that names a conversation of another app, is not drawn. The view
+   *  never receives what the person types there. Requests of the app dock
+   *  on the composer of its slot or in its `cards` slot, and a press on a
+   *  card counts only once the slot has kept its place for a moment. A
+   *  view in a transcript reserves none. */
+  'hearthscale/ui/slots': { params: { slots: HostSlot[] }; result: Empty };
+  /** Gives the keyboard focus to the composer of a `chat` or `composer`
+   *  slot, right after the person's own click or key press in the view. */
+  'hearthscale/ui/focus-slot': { params: { id: string }; result: Empty };
+
   /** Shows a view surface of the same app in a modal over the asking
    *  view's tile, which it dims; the modal's view takes `input` as its
    *  tool input. One modal per tile. */
@@ -314,7 +376,12 @@ export interface ViewHostMethods {
 // ---------- The extensions ----------
 
 /** The methods gated by `uses`, each with the entry its app must name
- *  before the host answers it. */
+ *  before the host answers it. A view acts as its app: what it reads and
+ *  changes is its app's own, a terminal line it types goes at its app's
+ *  level as one a page types, and the platform's log names the app. An
+ *  act that sends the person's words, deletes what cannot come back or
+ *  opens something on the person's screen runs only on a click inside the
+ *  view. */
 export interface ViewExtensionMethods {
   /** The app's own conversations, newest first; archived ones only when
    *  asked. */
@@ -323,6 +390,8 @@ export interface ViewExtensionMethods {
     params: { archived?: boolean };
     result: { sessions: Session[] };
   };
+  /** A new conversation of the app, with `agent` or the app's own agent;
+   *  `message`, sent as its first message, needs a click. */
   'hearthscale/sessions/create': {
     uses: 'sessions';
     params: { agent?: string; project?: string; title?: string; message?: string };
@@ -342,8 +411,10 @@ export interface ViewExtensionMethods {
     };
     result: { session: Session };
   };
+  /** Deletes a conversation and the helpers it started; needs a click. */
   'hearthscale/sessions/delete': { uses: 'sessions'; params: { id: string }; result: Empty };
-  /** Sends the person's words as the conversation's next message. */
+  /** Sends the person's words as the conversation's next message; needs
+   *  a click. */
   'hearthscale/sessions/send': {
     uses: 'sessions';
     params: { id: string; text: string };
@@ -369,6 +440,8 @@ export interface ViewExtensionMethods {
     params: { id: string; name?: string; instructions?: string; rank?: number };
     result: { project: ProjectRecord };
   };
+  /** Deletes a project; its conversations stay, filed under none. Needs a
+   *  click. */
   'hearthscale/sessions/projects/delete': {
     uses: 'sessions';
     params: { id: string };
@@ -407,9 +480,11 @@ export interface ViewExtensionMethods {
   };
   'hearthscale/jobs/get': { uses: 'jobs'; params: { id: string }; result: { job: Job } };
   'hearthscale/jobs/cancel': { uses: 'jobs'; params: { id: string }; result: { job: Job } };
-  /** Opens a shell in a folder the app holds, under the `terminal` grant;
-   *  its output arrives as `hearthscale/terminals/frame`. The id is the
-   *  view's own. */
+  /** Opens the person's own shell in a folder, at the app's level as a
+   *  page opens one, or takes up the one this window holds under the same
+   *  id; its snapshot and output arrive as `hearthscale/terminals/frame`.
+   *  The id is the view's own. Each line the view writes goes at the app's
+   *  level before it reaches the shell. */
   'hearthscale/terminals/open': {
     uses: 'terminals';
     params: { id: string; cwd: string; cols: number; rows: number };
@@ -427,35 +502,59 @@ export interface ViewExtensionMethods {
   };
   'hearthscale/terminals/close': { uses: 'terminals'; params: { id: string }; result: Empty };
   /** Opens a file by its absolute path on the platform's machine in the
-   *  surface that opens its extension, else in the system's own app. */
+   *  surface that opens its extension, else in the system's own app when
+   *  the system shows its kind without running it; needs a click. */
   'openai/files/open': { uses: 'files.open'; params: { path: string }; result: Empty };
-  /** Opens a surface of this app, or of `app`, beside the view's tile;
-   *  `session` is the conversation a chat opens on, `path` the address a
-   *  view opens on, as a deep link gives it. */
+  /** Opens a surface of this app, or of `app`, that its manifest places
+   *  in the rail or a tab, beside the view's tile; `session` is a
+   *  conversation of that app a chat opens on, `path` the address a view
+   *  opens on, as a deep link gives it. Needs a click. */
   'hearthscale/surfaces/open': {
     uses: 'surfaces.open';
     params: { app?: string; surface: string; session?: string; path?: string };
     result: Empty;
   };
-  /** Opens a room that the same app on other devices joins with `ticket`. */
-  'hearthscale/peers/open': {
-    uses: 'peers';
-    params: Empty;
-    result: { room: string; ticket: string };
-  };
-  'hearthscale/peers/join': { uses: 'peers'; params: { ticket: string }; result: { room: string } };
-  /** Sends a JSON value to one peer of the room, or to every peer when
-   *  `to` is absent. A peer is a device's endpoint id. */
-  'hearthscale/peers/send': {
-    uses: 'peers';
-    params: { room: string; data: unknown; to?: string };
-    result: Empty;
-  };
-  'hearthscale/peers/leave': { uses: 'peers'; params: { room: string }; result: Empty };
 }
 
+export type ViewExtensionMethod = keyof ViewExtensionMethods;
+
+/** Each extension method with the `uses` entry that gates it. */
+export const VIEW_EXTENSION_METHODS: {
+  [M in ViewExtensionMethod]: ViewExtensionMethods[M]['uses'];
+} = {
+  'hearthscale/sessions/list': 'sessions',
+  'hearthscale/sessions/create': 'sessions',
+  'hearthscale/sessions/update': 'sessions',
+  'hearthscale/sessions/delete': 'sessions',
+  'hearthscale/sessions/send': 'sessions',
+  'hearthscale/sessions/entries': 'sessions',
+  'hearthscale/sessions/projects/list': 'sessions',
+  'hearthscale/sessions/projects/create': 'sessions',
+  'hearthscale/sessions/projects/update': 'sessions',
+  'hearthscale/sessions/projects/delete': 'sessions',
+  'hearthscale/store/get': 'store',
+  'hearthscale/store/set': 'store',
+  'hearthscale/store/delete': 'store',
+  'hearthscale/roots/list': 'roots',
+  'hearthscale/roots/request': 'roots',
+  'hearthscale/models/complete': 'models',
+  'hearthscale/models/cancel': 'models',
+  'hearthscale/jobs/submit': 'jobs',
+  'hearthscale/jobs/get': 'jobs',
+  'hearthscale/jobs/cancel': 'jobs',
+  'hearthscale/terminals/open': 'terminals',
+  'hearthscale/terminals/write': 'terminals',
+  'hearthscale/terminals/resize': 'terminals',
+  'hearthscale/terminals/close': 'terminals',
+  'openai/files/open': 'files.open',
+  'hearthscale/surfaces/open': 'surfaces.open',
+};
+
 /** The notifications the host sends a view, each only to a view whose app
- *  names the extension in `uses`. */
+ *  names the extension in `uses`: a conversation of the app changed or
+ *  went, a project of any app changed, the app's backend emitted an
+ *  event, a completion or a terminal of the view moved, a job of the app
+ *  moved. */
 export type ViewExtensionNotification =
   | { method: 'hearthscale/sessions/changed'; params: { session: string } }
   | { method: 'hearthscale/sessions/deleted'; params: { id: string } }
@@ -467,7 +566,4 @@ export type ViewExtensionNotification =
     }
   | { method: 'hearthscale/models/delta'; params: { stream: string; delta: CompletionDelta } }
   | { method: 'hearthscale/jobs/progress'; params: { job: Job } }
-  | { method: 'hearthscale/terminals/frame'; params: { id: string; frame: TerminalFrame } }
-  | { method: 'hearthscale/peers/message'; params: { room: string; from: string; data: unknown } }
-  | { method: 'hearthscale/peers/joined'; params: { room: string; peer: string } }
-  | { method: 'hearthscale/peers/left'; params: { room: string; peer: string } };
+  | { method: 'hearthscale/terminals/frame'; params: { id: string; frame: TerminalFrame } };

@@ -24,10 +24,12 @@ import {
   type ContextPart,
   type Manifest,
   type ModelContextState,
+  type Placement,
   type PlatformEvent,
   policyCovers,
   type UserPart,
   type ViewPolicy,
+  type ViewSize,
   VIEW_ASSET_SCHEME,
 } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
@@ -311,9 +313,11 @@ const APPEARANCE = `<!--hearthscale:appearance-->
   if (typeof look === 'string' && sheet) sheet.textContent = look;
 });</script>`;
 
-/** The document a view's entry runs in: the design system's sheet and
- *  the SDK from this daemon, the host's look, and the entry inlined. The
- *  host frames it under the policy `viewPolicy` answers. */
+/** The document a view's entry runs in: the kit (the design system's
+ *  sheet with its tokens and `hs-*` classes, and the Remix Icon font with
+ *  its `ri-*` classes) and the SDK from this daemon, the host's look, and
+ *  the entry inlined. The host frames it under the policy `viewPolicy`
+ *  answers. */
 function resourceDocument(origin: string, title: string, entry: string): string {
   const importMap = JSON.stringify({
     imports: { '@modelcontextprotocol/ext-apps': `${origin}/ui/mcp-apps.js` },
@@ -322,6 +326,7 @@ function resourceDocument(origin: string, title: string, entry: string): string 
 <html class="hs-shell hs-view"><head><meta charset="utf-8">
 <title>${title}</title>
 <link rel="stylesheet" href="${origin}/ui/ui.css">
+<link rel="stylesheet" href="${origin}/ui/remixicon/remixicon.css">
 ${APPEARANCE}
 <style>html,body{margin:0;background:transparent}</style>
 <script type="importmap">${importMap}</script>
@@ -378,16 +383,27 @@ function narrowed(policy: ViewPolicy, csp: McpView['csp']): ViewPolicy {
   };
 }
 
+/** The sizes a view surface may take: under a tool result where it is
+ *  placed inline, the whole of its tile where it is placed in the rail or
+ *  a tab. */
+function surfaceSizes(placements: readonly Placement[]): ViewSize[] {
+  return [...new Set(placements.map((p): ViewSize => (p === 'inline' ? 'inline' : 'fullscreen')))];
+}
+
 export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variables }> {
   const { apps, attachments, store, assets, capabilities, dispatcher, mcp } = options;
   const app = new Hono<{ Variables: Variables }>();
 
-  /** The view an app declares under an id, or a refusal. */
+  /** The view an app declares under an id, one of its views or a surface
+   *  of kind `view`, with the sizes it may take; or a refusal. */
   const declared = (appId: string, viewId: string) => {
     const manifest = APP_ID_PATTERN.test(appId) ? apps.manifest(appId) : null;
     const view = manifest?.capabilities?.views?.find((v) => v.id === viewId);
-    if (!manifest || !view) throw new Refusal('not-found', `${appId} declares no view ${viewId}`);
-    return { manifest, view };
+    if (manifest && view) return { manifest, view };
+    const surface = manifest?.surfaces?.find((s) => s.id === viewId);
+    if (!manifest || surface?.kind !== 'view')
+      throw new Refusal('not-found', `${appId} declares no view ${viewId}`);
+    return { manifest, view: { ...surface, sizes: surfaceSizes(surface.placements) } };
   };
 
   /** A `ui://` view a source's MCP server serves, or a refusal. */
@@ -404,6 +420,10 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
       return c.body(view.html, 200, { 'content-type': 'text/html;profile=mcp-app' });
     }
     const { manifest, view } = declared(appId, c.req.param('view'));
+    if (view.entry.startsWith('ui://')) {
+      const mcpView = await served(appId, view.entry);
+      return c.body(mcpView.html, 200, { 'content-type': 'text/html;profile=mcp-app' });
+    }
     const entry = await fileUnder(apps.dir(appId)!, view.entry);
     if (!entry) throw new Refusal('not-found', `${appId} has no file ${view.entry}`);
     const origin = new URL(c.req.url).origin;
@@ -416,8 +436,9 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
   });
 
   /** What a host needs to frame a view: its title, the placements it may
-   *  take, what it may reach, its app's settings when the app declares
-   *  any, and whether a `ui://` view's server asks for a border. */
+   *  take, what it may reach, the `uses` of its app, which gate the
+   *  extensions it calls, its app's settings when the app declares any,
+   *  and whether a `ui://` view's server asks for a border. */
   const framing = async (appId: string, viewId: string) => {
     if (viewId.startsWith('ui://')) {
       const view = await served(appId, viewId);
@@ -426,16 +447,20 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
         title: view.title,
         sizes: view.modes,
         policy: narrowed(viewPolicy(manifest), view.csp),
+        uses: manifest?.uses ?? [],
         ...(manifest?.settings && { settings: options.settings.values(appId) }),
         ...(view.prefersBorder !== undefined && { prefersBorder: view.prefersBorder }),
       };
     }
     const { manifest, view } = declared(appId, viewId);
+    const mcpView = view.entry.startsWith('ui://') ? await served(appId, view.entry) : null;
     return {
       title: view.title,
       sizes: view.sizes,
-      policy: viewPolicy(manifest),
+      policy: mcpView ? narrowed(viewPolicy(manifest), mcpView.csp) : viewPolicy(manifest),
+      uses: manifest.uses ?? [],
       ...(manifest.settings && { settings: options.settings.values(appId) }),
+      ...(mcpView?.prefersBorder !== undefined && { prefersBorder: mcpView.prefersBorder }),
     };
   };
 
@@ -444,8 +469,9 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     c.json((await framing(c.req.param('app'), c.req.param('view'))).policy),
   );
 
-  /** A window hosts one view for one tool result: the instance the host
-   *  names on the view's behalf, and what `framing` answers. */
+  /** A window hosts one view for one tool result, or one view surface
+   *  that fills a tab: the instance the host names on the view's behalf,
+   *  and what `framing` answers. */
   app.post('/views/instances', scoped('surface'), async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as {
       app?: unknown;
@@ -455,6 +481,30 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     };
     if (typeof body.app !== 'string' || typeof body.view !== 'string')
       throw new Refusal('invalid', 'app and view name the view');
+    const caller = c.get('caller');
+    if (body.session === undefined && body.call === undefined) {
+      const refused = apps.runnable(body.app);
+      if (refused) throw new Refusal('refused', refused);
+      const surface = apps
+        .manifest(body.app)
+        ?.surfaces?.find(
+          (s) =>
+            s.id === body.view &&
+            s.kind === 'view' &&
+            (s.placements.includes('rail') || s.placements.includes('tab')),
+        );
+      if (!surface)
+        throw new Refusal('not-found', `${body.app} places no view ${body.view} in a tab`);
+      const framed = await framing(body.app, body.view);
+      const minted = attachments.mintView(caller.attachment.id, { app: body.app, host: body.app });
+      if (!minted) throw new Refusal('unauthorized', 'the attachment has ended');
+      await options.authority.append(caller.principal, {
+        type: 'token.minted',
+        kind: 'view',
+        app: body.app,
+      });
+      return c.json({ instance: minted.instance, ...framed }, 201);
+    }
     if (typeof body.session !== 'string' || typeof body.call !== 'string')
       throw new Refusal('invalid', 'session and call name the tool result the view renders');
     const framed = await framing(body.app, body.view);
@@ -470,7 +520,6 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
         e.view.id === body.view,
     );
     if (!result) throw new Refusal('refused', 'the session holds no result that renders this view');
-    const caller = c.get('caller');
     const minted = attachments.mintView(caller.attachment.id, {
       app: body.app,
       host: summary.app,
@@ -531,6 +580,24 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
         `${body.name} changes something or reaches out; it runs on a click inside the view`,
       );
     }
+    // A view surface in a tab calls as its app's own screen, outside any
+    // conversation.
+    if (view.session === undefined || view.call === undefined) {
+      const invocation: Invocation = {
+        ...dispatcher.root(view.app, 'view', c.req.raw.signal),
+        chain: [
+          { kind: 'app', id: view.app },
+          { kind: 'view', id: view.app, host: view.app },
+        ],
+        ...(activation && { activation }),
+      };
+      const settled = await dispatcher.callNamed(invocation, name, input);
+      return c.json({
+        content: settled.content,
+        ...(settled.structured && { structured: settled.structured }),
+        isError: settled.isError,
+      });
+    }
     const summary = store.summary(view.session);
     const entries = await store.entries(view.session);
     const rendered = entries?.find((e) => e.type === 'tool.result' && e.callId === view.call);
@@ -587,7 +654,7 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     }
     const id = uri.slice(VIEW_ASSET_SCHEME.length);
     const held = assets.get(id);
-    if (!held || !assets.held(id, { kind: 'session', id: view.session }))
+    if (!held || !view.session || !assets.held(id, { kind: 'session', id: view.session }))
       throw new Refusal('not-found', 'the session references no such asset');
     const bytes = await readFile(assets.path(id));
     return c.json({
@@ -665,6 +732,12 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     }
     if (body.activation !== true) {
       throw new Refusal('refused', `${view.app} sends a message only on a click inside the view`);
+    }
+    if (!view.session) {
+      throw new Refusal(
+        'refused',
+        `${view.app} belongs to no conversation; it can leave its words in the composer`,
+      );
     }
     const shown = store.summary(view.session);
     if (!shown) throw new Refusal('not-found', 'the conversation this view belongs to is gone');

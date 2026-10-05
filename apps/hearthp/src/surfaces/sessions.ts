@@ -26,7 +26,15 @@ import type { AssetStore } from '../session/assets.ts';
 import { forkSession } from '../session/fork.ts';
 import type { ProjectStore } from '../projects/projects.ts';
 import type { Surface } from '../surface/surface.ts';
-import { Refusal, ownApp, refusing, scoped, type Variables } from '../authority/principals.ts';
+import {
+  Refusal,
+  originOf,
+  ownApp,
+  refusing,
+  scoped,
+  surfaceOrView,
+  type Variables,
+} from '../authority/principals.ts';
 import { STORAGE_FLOOR_BYTES, freeBytes } from '../boot/storage.ts';
 import { mentionItemOf } from './mentions.ts';
 import type { ModelRegistry } from '../models/registry.ts';
@@ -269,7 +277,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     const agent = apps.agentOf(body.app, agentKey);
     if (typeof agent === 'string') throw new Refusal('refused', agent);
     const by = c.get('caller').principal;
-    const origin = c.get('caller').scope === 'realm' ? 'realm' : 'user';
+    const origin = originOf(c.get('caller'));
     const id = await store.create({
       app: body.app,
       appVersion: agent.version,
@@ -379,7 +387,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     const event = (await c.req.json().catch(() => ({}))) as Partial<SessionEvent> &
       Record<string, unknown>;
     const by: PrincipalRef = c.get('caller').principal;
-    const origin = c.get('caller').scope === 'realm' ? 'realm' : 'user';
+    const origin = originOf(c.get('caller'));
     if (event.type === 'user.interrupt') {
       const interrupted = turns.interrupt(id);
       // The Stop of a conversation stops its helpers' running turns too.
@@ -575,14 +583,17 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
   });
 
   // A title appends a title entry; any filing field appends one complete
-  // filing entry over the current values; a model appends a settings
-  // entry.
-  app.patch('/:id', scoped('surface'), async (c) => {
+  // filing entry over the current values; a model, which a surface alone
+  // sets, appends a settings entry.
+  app.patch('/:id', surfaceOrView(), async (c) => {
     const id = c.req.param('id');
-    const summary = store.summary(id);
-    if (!summary) throw new Refusal('not-found', 'no such session');
+    const summary = own(c, id);
     const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
-    const by = c.get('caller').principal;
+    const caller = c.get('caller');
+    const by = caller.principal;
+    const origin = originOf(caller);
+    if (body.model !== undefined && caller.scope !== 'surface')
+      throw new Refusal('scope', 'a surface alone sets the model of a conversation');
     const filing = ['project', 'pinned', 'archived', 'rank'].some((k) => k in body);
     if (body.title === undefined && body.model === undefined && !filing) {
       throw new Refusal('invalid', 'nothing to change');
@@ -624,7 +635,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
         await store.append(
           id,
           { type: 'session.title', title: body.title.trim().slice(0, 200) },
-          { by, origin: 'user' },
+          { by, origin },
         ),
       );
     }
@@ -633,15 +644,13 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
         await store.append(
           id,
           { type: 'session.settings', model: body.model as string | null },
-          { by, origin: 'user' },
+          { by, origin },
         ),
       );
     }
     if (filed) {
       const { archived } = filed;
-      emitEntry(
-        await store.append(id, { type: 'session.filing', ...filed }, { by, origin: 'user' }),
-      );
+      emitEntry(await store.append(id, { type: 'session.filing', ...filed }, { by, origin }));
       if (filed.project !== (summary.project ?? null)) turns.readyCommands(id);
       // The helpers a session started follow it into the archive and out.
       if (archived !== summary.archived) {
@@ -657,7 +666,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
                 archived,
                 rank: helper.rank,
               },
-              { by, origin: 'user' },
+              { by, origin },
             ),
           );
           bus.emit({ type: 'session.changed', session: helper.id });
@@ -668,9 +677,9 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     return c.json(presentId(id));
   });
 
-  app.delete('/:id', scoped('surface'), async (c) => {
+  app.delete('/:id', surfaceOrView(), async (c) => {
     const id = c.req.param('id');
-    if (!store.summary(id)) throw new Refusal('not-found', 'no such session');
+    own(c, id);
     await removeSession(id, c.get('caller').principal);
     return c.json({ deleted: true });
   });

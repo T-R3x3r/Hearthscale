@@ -109,6 +109,18 @@ export function httpTransport(url: string, token: string): Transport {
   };
 }
 
+/** A window's transport for one view it hosts: every call goes under
+ *  `/view/<instance>`, where the platform answers it as the view's app,
+ *  on the routes of the extensions that app names in `uses`. */
+export function viewTransport(transport: Transport, instance: string): Transport {
+  const under = (path: string) => `/view/${instance}${path}`;
+  return {
+    request: (method, path, body) => transport.request(method, under(path), body),
+    upload: (path, bytes, mediaType) => transport.upload(under(path), bytes, mediaType),
+    stream: (method, path, body, signal) => transport.stream(method, under(path), body, signal),
+  };
+}
+
 /** Each `data:` payload of an SSE byte stream, parsed. */
 export async function* sseFrames<T>(
   body: ReadableStream<Uint8Array>,

@@ -2076,6 +2076,40 @@
   pointer-events: none;
 }
 
+/* The parts the shell draws over the slots of a view that fills its tab:
+   each part on its slot, which the view's edges anchor. A chat fills its
+   slot; the composer and the cards lie on its bottom edge and grow
+   upward. Only the parts take the pointer. */
+.hs-slot-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.hs-slot {
+  position: absolute;
+}
+
+.hs-slot-part {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+}
+
+.hs-slot[data-kind='chat'] > .hs-slot-part {
+  top: 0;
+  background: var(--win);
+}
+
+.hs-chat[data-layout='composer'] {
+  position: relative;
+  inset: auto;
+}
+
 /* A key the person can press. */
 .hs-kbd {
   display: inline-grid;
@@ -4148,6 +4182,13 @@ span.hs-chip[data-tone]:hover {
 }
 
 /* A view whose server draws its own edge: no plate and no border. */
+/* A view surface fills its tab, under the tile's own corner. */
+.hs-view-frame[data-mode='tab'] {
+  position: absolute;
+  inset: 0;
+  border-radius: 0;
+}
+
 .hs-view-frame[data-border='false'] {
   background: transparent;
 }
