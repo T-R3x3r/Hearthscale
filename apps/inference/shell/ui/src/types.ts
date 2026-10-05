@@ -98,7 +98,7 @@ export interface DaemonSettings {
 
 /** What a loaded model holds, in MiB: graphics memory by device, and
  *  system memory. */
-export interface MemoryClaim {
+interface MemoryClaim {
   devices: Record<string, number>;
   hostMib: number;
   /** The runtime reported the sizes once the model loaded. */

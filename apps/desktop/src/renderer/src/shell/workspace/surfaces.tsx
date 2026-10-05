@@ -39,7 +39,7 @@ const CORE_NAMES: Record<string, string> = {
 };
 
 /** The name an app goes by in the window. */
-export function appName(app: AppRecord): string {
+function appName(app: AppRecord): string {
   return app.manifest.contributes?.main?.title ?? app.manifest.name;
 }
 

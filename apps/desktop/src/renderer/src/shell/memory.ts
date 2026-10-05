@@ -31,7 +31,7 @@ export const keyOf = (tab: Pick<AppTab, 'app' | 'session'>) => tab.session ?? `n
 
 /** A conversation's memory, read from the window's record the first time
  *  the window needs it. */
-export function recalled(memory: Record<string, SessionMemory>, key: string): SessionMemory {
+function recalled(memory: Record<string, SessionMemory>, key: string): SessionMemory {
   const held = memory[key];
   return held?.shelf === undefined ? { ...readShellRecord(key), ...held } : held;
 }

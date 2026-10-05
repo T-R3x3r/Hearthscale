@@ -15,7 +15,7 @@ export function tokenMs(el: Element, token: '--dur-fast' | '--dur' | '--dur-slow
 }
 
 /** Lays `el` on `r` at once. */
-export function place(el: HTMLElement, r: Rect): void {
+function place(el: HTMLElement, r: Rect): void {
   el.style.left = `${r.x}px`;
   el.style.top = `${r.y}px`;
   el.style.width = `${r.width}px`;

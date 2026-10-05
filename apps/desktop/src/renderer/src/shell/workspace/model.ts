@@ -30,7 +30,7 @@ export type TabContent =
   { kind: 'launcher' } | AppContent | { kind: 'panel'; app: string; panel: Omit<PanelTab, 'id'> };
 
 /** An app's own surface on one of its conversations, or on a new one. */
-export interface AppContent {
+interface AppContent {
   kind: 'app';
   app: string;
   session: string | null;
@@ -57,7 +57,7 @@ export function tabOf(id: string, content: TabContent): Tab {
 
 /** The maximized tile: its strip, which holds every tab, and the tab in
  *  front. */
-export interface Maximized {
+interface Maximized {
   tile: string;
   tabs: string[];
   active: string;
@@ -75,7 +75,7 @@ export interface WorkspaceState {
 export type Rules = Pick<WorkspaceLayout, 'hasRoom' | 'neighbour' | 'readingOrder'>;
 
 /** A window holds at most four tiles. */
-export const MAX_TILES = 4;
+const MAX_TILES = 4;
 
 const nodeId = () => crypto.randomUUID().slice(0, 8);
 
@@ -107,7 +107,7 @@ export function shownTiles(state: WorkspaceState): TileNode[] {
 }
 
 /** The tile on screen that holds a tab. */
-export function tileOfTab(state: WorkspaceState, tab: string): TileNode | null {
+function tileOfTab(state: WorkspaceState, tab: string): TileNode | null {
   return shownTiles(state).find((t) => t.tabs.includes(tab)) ?? null;
 }
 

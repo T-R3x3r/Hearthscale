@@ -47,7 +47,7 @@ const OPENAI_ELICITATION_CREATE = 'openai/elicitation/create';
 const VIEW_MIME = 'text/html;profile=mcp-app';
 
 /** The display modes a view may take, as MCP Apps names them. */
-export type McpViewMode = 'inline' | 'fullscreen';
+type McpViewMode = 'inline' | 'fullscreen';
 const VIEW_MODES: readonly McpViewMode[] = ['inline', 'fullscreen'];
 
 /** One tool as the server lists it. */
