@@ -41,6 +41,12 @@ export class McpSources {
     return view && title ? { ...view, title } : null;
   }
 
+  /** Whether the app's own package serves the tool from a bundled MCP
+   *  server, which runs inside the environment the person accepted. */
+  bundles(app: string, name: string): boolean {
+    return this.appOf(app) !== null && this.options.appServers.bundles(app, name);
+  }
+
   /** One `resources/read` of a view of the source: an opened file of
    *  the source, else a resource its servers serve, with `_meta` the
    *  view sent. */

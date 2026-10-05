@@ -9,13 +9,14 @@ description: How the development link works, where errors show, and how to read 
 
 The command copies your app into a build folder in your temp directory, never into your project, and links that copy. It copies these files and nothing else:
 
-| In your folder                            | In the build                                              |
-| ----------------------------------------- | --------------------------------------------------------- |
-| `app.json`                                | Checked, then copied. A broken manifest stops the build.  |
-| `backend.ts`, or `backend.js`             | `backend.ts` is bundled with esbuild into `backend.js`.   |
-| `ui.tsx` or `ui.ts`, or `ui.js`           | A TypeScript page is bundled into one ES module, `ui.js`. |
-| `ui.css`, `icon.svg`, `icon.png`          | Copied.                                                   |
-| `prompt/`, `skills/`, `assets/`, `views/` | Copied with everything inside.                            |
+| In your folder                            | In the build                                                                                                                                                                    |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app.json`                                | Checked, then copied. A broken manifest stops the build.                                                                                                                        |
+| `backend.ts`, or `backend.js`             | `backend.ts` is bundled with esbuild into `backend.js`.                                                                                                                         |
+| `ui.tsx` or `ui.ts`, or `ui.js`           | A TypeScript page is bundled into one ES module, `ui.js`.                                                                                                                       |
+| `ui.css`, `icon.svg`, `icon.png`          | Copied.                                                                                                                                                                         |
+| `prompt/`, `skills/`, `assets/`, `views/` | Copied with everything inside.                                                                                                                                                  |
+| The files `app.json` names                | Its icons and view entries are copied. A bundled MCP server's entry is copied with the folder that holds it, such as `dist/`, when that folder is not your app's folder itself. |
 
 Anything else your code needs must be bundled. Write the backend as `backend.ts` and import npm packages written in plain JavaScript: esbuild bundles them, and only `@hearthscale/app` stays outside. The backend runs under Node's permission model, so it cannot start a process or a worker thread or load a native addon, and a package that does fails when it runs. To run a program, declare `exec` in `uses` and call [`ctx.exec.run`](/docs/developers/apps/environment#running-programs). A plain `backend.js` is copied alone, so it cannot `require` a second file of yours.
 

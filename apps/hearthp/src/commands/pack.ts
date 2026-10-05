@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, posix } from 'node:path';
 import { zipSync } from 'fflate';
 import {
   THEME_FOLDERS,
@@ -51,8 +51,10 @@ async function filesUnder(dir: string): Promise<Record<string, Uint8Array>> {
 const CARRIED = ['prompt', 'skills', 'assets', 'views', 'icon.svg', 'icon.png', 'ui.css'];
 
 /** The files a manifest names that the package runs or shows as they
- *  are: its icons, the entries of its packaged views, and the entries of
- *  its bundled MCP servers. */
+ *  are: its icons, the entries of its packaged views, and its bundled MCP
+ *  servers. A bundled server reads the files beside its entry as it runs,
+ *  such as the documents of its `ui://` views, so an entry below the
+ *  package root brings its whole folder. */
 function namedFiles(manifest: Manifest): string[] {
   const icons = [manifest.icon, ...(manifest.surfaces ?? []).map((s) => s.icon)].flatMap((icon) =>
     icon === undefined ? [] : Object.values(perScheme(icon)),
@@ -63,9 +65,11 @@ function namedFiles(manifest: Manifest): string[] {
     ),
     ...(manifest.capabilities?.views ?? []).map((v) => v.entry),
   ];
-  const servers = (manifest.mcp ?? []).flatMap((server) =>
-    'entry' in server ? [server.entry] : [],
-  );
+  const servers = (manifest.mcp ?? []).flatMap((server) => {
+    if (!('entry' in server)) return [];
+    const folder = posix.dirname(server.entry);
+    return [folder === '.' ? server.entry : folder];
+  });
   return [...new Set([...icons, ...views, ...servers])];
 }
 
