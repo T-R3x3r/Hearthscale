@@ -198,7 +198,7 @@ export interface DisplayHost {
 }
 
 /** The most a view's saved state may take, as JSON text. */
-const WIDGET_STATE_MAX = 64 * 1024;
+export const WIDGET_STATE_MAX = 64 * 1024;
 
 /** Where a view's saved state is kept: the value it saved last, which a
  *  view loaded again starts with, and the keeping of a new one. */

@@ -645,6 +645,49 @@ async function start(): Promise<void> {
     });
     return `data:image/jpeg;base64,${scaled.toJPEG(82).toString('base64')}`;
   });
+  // An app's web page drawn as a device's screen draws it, and what its
+  // partition keeps cleared, for a page of this window.
+  ipcMain.handle('hs:web-device', (event, id: unknown, device: unknown) => {
+    const contents = event.sender === win.webContents ? browserPage(id) : null;
+    if (!contents || !webSurfaces.holds(contents.session)) return;
+    const d = device as Record<string, unknown> | null;
+    const sized = d && ['width', 'height', 'scale', 'fit'].every((k) => Number(d[k]) > 0);
+    webSurfaces.device(
+      contents,
+      sized
+        ? {
+            width: Number(d.width),
+            height: Number(d.height),
+            scale: Number(d.scale),
+            fit: Number(d.fit),
+            mobile: d.mobile === true,
+          }
+        : null,
+    );
+  });
+  ipcMain.handle('hs:web-clear', async (event, id: unknown, what: unknown) => {
+    const contents = event.sender === win.webContents ? browserPage(id) : null;
+    const w = (what ?? {}) as Record<string, unknown>;
+    if (contents)
+      await webSurfaces.clear(contents, { cookies: w.cookies === true, cache: w.cache === true });
+  });
+  // Where an app's downloads go, and a download opened, shown or
+  // cancelled; only a download of that app's pages.
+  ipcMain.handle('hs:web-downloads', (event, app: unknown, ask: unknown) => {
+    if (event.sender === win.webContents && typeof app === 'string') {
+      webSurfaces.setAsking(app, ask === true);
+    }
+  });
+  ipcMain.handle('hs:web-download', (event, app: unknown, id: unknown, action: unknown) => {
+    if (
+      event.sender === win.webContents &&
+      typeof app === 'string' &&
+      typeof id === 'string' &&
+      (action === 'open' || action === 'show' || action === 'cancel')
+    ) {
+      webSurfaces.act(app, id, action);
+    }
+  });
   // A page an agent's turn drives runs at full speed and draws while out
   // of sight, until the turn ends and it rests as a background page again.
   ipcMain.handle('hs:browser-awake', (event, id: unknown, awake: unknown) => {

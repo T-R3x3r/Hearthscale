@@ -75,7 +75,9 @@ export function WorkspaceView() {
     () =>
       pruneWidgetStates((key) => {
         const place = /^(tab|web):(.*)$/.exec(key);
-        return !place || place[2]! in state.tabs || panels.hiddenTabs.some((h) => h.tab === place[2]);
+        return (
+          !place || place[2]! in state.tabs || panels.hiddenTabs.some((h) => h.tab === place[2])
+        );
       }),
     [state.tabs, panels.hiddenTabs],
   );
@@ -96,25 +98,25 @@ export function WorkspaceView() {
   // loaded and unseen, under the ids they take when they are listed.
   const hidden = panels.hiddenTabs
     .filter((h) => !(h.tab in state.tabs))
-    .map(
-      (h): Tab => ({
+    .map((h): Tab => ({
+      id: h.tab,
+      kind: 'panel',
+      app: h.app,
+      panel: {
         id: h.tab,
-        kind: 'panel',
-        app: h.app,
-        panel: {
-          id: h.tab,
-          kind: 'app',
-          title: h.title,
-          driven: true,
-          app: { app: h.app, panel: h.surface },
-        },
-      }),
-    );
-  const surfaces = [...Object.values(state.tabs).filter((tab) => !discarded.has(tab.id)), ...hidden]
-    .map((tab) => ({
-      id: tab.id,
-      content: <TabSurface tab={tab} front={fronts.has(tab.id)} history={registrarFor(tab.id)} />,
+        kind: 'app',
+        title: h.title,
+        driven: true,
+        app: { app: h.app, panel: h.surface },
+      },
     }));
+  const surfaces = [
+    ...Object.values(state.tabs).filter((tab) => !discarded.has(tab.id)),
+    ...hidden,
+  ].map((tab) => ({
+    id: tab.id,
+    content: <TabSurface tab={tab} front={fronts.has(tab.id)} history={registrarFor(tab.id)} />,
+  }));
   const shortcut = (control: LaneControl) =>
     control === 'split'
       ? keys.keyChip('tile.split')

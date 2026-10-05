@@ -98,7 +98,9 @@ export function usePanels({
   const pageSurfaceOf = (app: string): PageSurface | null => {
     const surface = appsRef.current
       .find((a) => a.id === app)
-      ?.manifest.surfaces?.find((s) => s.placements.includes('tab') || s.placements.includes('rail'));
+      ?.manifest.surfaces?.find(
+        (s) => s.placements.includes('tab') || s.placements.includes('rail'),
+      );
     return surface ? { id: surface.id, kind: surface.kind, title: surface.title } : null;
   };
   /** Ends what the window keeps of a conversation in the archive; set

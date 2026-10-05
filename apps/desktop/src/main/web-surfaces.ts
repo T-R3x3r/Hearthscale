@@ -7,15 +7,30 @@
  * anywhere else is refused before it leaves the machine. A page is granted
  * only the device capabilities its app declares. The filter reads the
  * app's record again at each top-level navigation, so an app that is
- * disabled, removed or changed is held to what it is now.
+ * disabled, removed or changed is held to what it is now. A page's
+ * downloads go to the system's downloads folder, or where the person
+ * picks while the app asks, and the window hears each one move.
  */
+import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { basename, extname, join } from 'node:path';
 import {
+  app as electronApp,
   session,
+  shell,
   type BrowserWindow,
+  type DownloadItem,
   type OnBeforeRequestListenerDetails,
   type Session,
+  type WebContents,
 } from 'electron';
-import { networkCovers, type AppRecord, type ViewPermission } from '@hearthscale/contract';
+import {
+  networkCovers,
+  type AppRecord,
+  type ViewPermission,
+  type WebDevice,
+  type WebDownload,
+} from '@hearthscale/contract';
 import type { Daemon } from './daemon.ts';
 
 const PARTITION = /^persist:web-([a-z0-9][a-z0-9-]*)$/;
@@ -34,11 +49,33 @@ function asked(permission: string, media: readonly string[]): ViewPermission[] |
   return wanted.length === media.length && wanted.length > 0 ? wanted : null;
 }
 
+/** A path in a folder for a file of this name that holds no file yet:
+ *  the name itself, else the name with a count before its extension. */
+function freePath(folder: string, name: string): string {
+  const ext = extname(name);
+  const stem = name.slice(0, name.length - ext.length);
+  let path = join(folder, name);
+  for (let n = 1; existsSync(path); n += 1) path = join(folder, `${stem} (${n})${ext}`);
+  return path;
+}
+
+/** A download of an app's pages as the window hears it: the app, the
+ *  page that started it by its contents id, and the download. */
+export interface WebDownloadNote {
+  app: string;
+  contents: number | null;
+  download: WebDownload;
+}
+
 export class WebSurfaces {
   /** The app each served partition's pages belong to. */
   private readonly served = new Map<Session, string>();
   /** Each app's record as last read. */
   private readonly known = new Map<string, AppRecord | null>();
+  /** The apps whose downloads ask where to save them. */
+  private readonly asking = new Set<string>();
+  /** The downloads of this window's pages, by their ids. */
+  private readonly downloads = new Map<string, { app: string; item: DownloadItem }>();
 
   constructor(private readonly options: { daemon: Daemon; window: BrowserWindow }) {}
 
@@ -71,6 +108,87 @@ export class WebSurfaces {
     held.setPermissionCheckHandler((_contents, permission, _origin, details) =>
       this.grants(app, asked(permission, details.mediaType ? [details.mediaType] : [])),
     );
+    held.on('will-download', (_event, item, contents) => this.download(app, item, contents));
+  }
+
+  /** Draws a page as a device's screen draws it, at `fit` of its size,
+   *  or as its own element again with null. */
+  device(contents: WebContents, device: (WebDevice & { fit: number }) | null): void {
+    if (!device) {
+      contents.disableDeviceEmulation();
+      return;
+    }
+    const size = { width: Math.round(device.width), height: Math.round(device.height) };
+    contents.enableDeviceEmulation({
+      screenPosition: device.mobile ? 'mobile' : 'desktop',
+      screenSize: size,
+      viewSize: size,
+      viewPosition: { x: 0, y: 0 },
+      deviceScaleFactor: device.scale,
+      scale: device.fit,
+    });
+  }
+
+  /** Clears what an app's pages keep on their partition. */
+  async clear(contents: WebContents, what: { cookies: boolean; cache: boolean }): Promise<void> {
+    if (!this.served.has(contents.session)) return;
+    if (what.cookies) await contents.session.clearStorageData();
+    if (what.cache) await contents.session.clearCache();
+  }
+
+  /** Whether an app's downloads ask where to save them. */
+  setAsking(app: string, ask: boolean): void {
+    if (ask) this.asking.add(app);
+    else this.asking.delete(app);
+  }
+
+  /** Opens a finished download, shows it in its folder, or cancels it;
+   *  only a download of `app`'s pages. */
+  act(app: string, id: string, action: 'open' | 'show' | 'cancel'): void {
+    const held = this.downloads.get(id);
+    if (!held || held.app !== app) return;
+    const { item } = held;
+    if (action === 'cancel') item.cancel();
+    else if (item.getState() === 'completed') {
+      if (action === 'open') void shell.openPath(item.getSavePath());
+      else shell.showItemInFolder(item.getSavePath());
+    }
+  }
+
+  /** A download of an app's page: into the system's downloads folder
+   *  under a name no file there holds, or where the person picks when the
+   *  app asks; the window hears it start, move and end. */
+  private download(app: string, item: DownloadItem, contents: WebContents | undefined): void {
+    const id = randomUUID();
+    this.downloads.set(id, { app, item });
+    const folder = electronApp.getPath('downloads');
+    if (this.asking.has(app)) {
+      item.setSaveDialogOptions({ defaultPath: join(folder, item.getFilename()) });
+    } else {
+      item.setSavePath(freePath(folder, item.getFilename()));
+    }
+    const tell = (state: WebDownload['state']) => {
+      const { window } = this.options;
+      if (window.isDestroyed()) return;
+      const note: WebDownloadNote = {
+        app,
+        contents: contents && !contents.isDestroyed() ? contents.id : null,
+        download: {
+          id,
+          url: item.getURL(),
+          name: item.getSavePath() ? basename(item.getSavePath()) : item.getFilename(),
+          state,
+          received: item.getReceivedBytes(),
+          total: item.getTotalBytes(),
+        },
+      };
+      window.webContents.send('hs:web-download', note);
+    };
+    item.on('updated', (_event, state) =>
+      tell(state === 'interrupted' ? 'interrupted' : 'progressing'),
+    );
+    item.once('done', (_event, state) => tell(state));
+    tell('progressing');
   }
 
   /** Whether the app declares every capability a page asks for. */

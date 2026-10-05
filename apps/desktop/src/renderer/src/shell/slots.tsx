@@ -28,11 +28,13 @@ import {
   type HostSlot,
   type HostSlotKind,
   type HostSlotNotification,
+  type WebElement,
   type WebPageState,
 } from '@hearthscale/contract';
 import {
   TerminalTab,
   ViewFrame,
+  WIDGET_STATE_MAX,
   type BrowserPage,
   type PanelHistory,
   type PanelTab,
@@ -354,6 +356,32 @@ function reaches(app: AppRecord, url: string): boolean {
   }
 }
 
+/** The element at a point of a page, run inside the page: its selector,
+ *  a line of its text, label or address, and its box. */
+function inspectAt(x: number, y: number) {
+  const el = document.elementFromPoint(x, y);
+  if (!el) return null;
+  const line = (t: string | null | undefined) =>
+    String(t ?? '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 160);
+  const classes = [...el.classList]
+    .slice(0, 3)
+    .map((c) => `.${CSS.escape(c)}`)
+    .join('');
+  const r = el.getBoundingClientRect();
+  return {
+    selector: `${el.localName}${el.id ? `#${CSS.escape(el.id)}` : ''}${classes}`,
+    text:
+      line((el as HTMLElement).innerText) ||
+      line(el.getAttribute('aria-label')) ||
+      line(el.getAttribute('alt')) ||
+      line(el.getAttribute('href')),
+    box: { x: r.x, y: r.y, width: r.width, height: r.height },
+  };
+}
+
 /** A view surface that fills its tab: one frame over the whole panel, and
  *  over it the parts the shell draws in the view's slots. The view keeps
  *  its saved state under its tab. The tab's web page, once the view or an
@@ -393,8 +421,9 @@ export function ViewTab({
   };
 
   /** Opens a tab of the view's surface after this one in its tile, its
-   *  page on `url`; answers why it cannot, or null. */
-  const openPageTab = (url: string | null): string | null => {
+   *  page on `url` and its view starting from `state`; answers why it
+   *  cannot, or null. */
+  const openPageTab = (url: string | null, state?: unknown): string | null => {
     const { app: record, surface: id, workspace: w } = latest.current;
     const declared = record.manifest.surfaces?.find((s) => s.id === id);
     if (!declared?.placements.includes('tab')) return `"${id}" is not placed in a tab`;
@@ -404,6 +433,7 @@ export function ViewTab({
       panel: { kind: 'app', title: declared.title, app: { app: record.id, panel: id } },
     });
     if (url !== null) keepPageAddress(opened, url);
+    if (state !== undefined) widgetStateOf(`tab:${opened}`).save(state);
     return null;
   };
 
@@ -445,9 +475,11 @@ export function ViewTab({
         const page = await pageOf();
         const text = String(params.text ?? '');
         if (text) {
+          // Electron starts a new find with `findNext` and steps an open
+          // one without it.
           page.findInPage(text, {
             forward: params.forward !== false,
-            findNext: params.next === true,
+            findNext: params.next !== true,
           });
         } else {
           page.stopFindInPage('clearSelection');
@@ -480,8 +512,79 @@ export function ViewTab({
         if (!clicked) throw new Error('a tab opens on a click inside the view');
         const url = params.url === undefined ? null : String(params.url);
         if (url !== null && !reaches(record, url)) throw refuse(url);
-        const refused = openPageTab(url);
+        const state = params.state === undefined ? undefined : JSON.stringify(params.state);
+        if (state !== undefined && state.length > WIDGET_STATE_MAX) {
+          throw new Error(`a view's state takes at most ${WIDGET_STATE_MAX} characters as JSON`);
+        }
+        const refused = openPageTab(url, state === undefined ? undefined : JSON.parse(state));
         if (refused) throw new Error(refused);
+        return {};
+      }
+      case 'hearthscale/web/device': {
+        const page = await pageOf();
+        const d = params.device as Record<string, unknown> | null;
+        if (d === null || d === undefined) {
+          await window.hearthscale.webDevice(page.getWebContentsId(), null);
+          return {};
+        }
+        const [width, height, scale] = [Number(d.width), Number(d.height), Number(d.scale)];
+        if (![width, height, scale].every((v) => Number.isFinite(v) && v > 0)) {
+          throw new Error('a device has a width, a height and a scale above zero');
+        }
+        // A device larger than the slot is drawn smaller, whole.
+        const box = page.getBoundingClientRect();
+        const fit = Math.min(1, box.width / width, box.height / height);
+        await window.hearthscale.webDevice(page.getWebContentsId(), {
+          width,
+          height,
+          scale,
+          mobile: d.mobile === true,
+          fit,
+        });
+        return {};
+      }
+      case 'hearthscale/web/inspect': {
+        const page = await pageOf();
+        const [x, y] = [Number(params.x), Number(params.y)];
+        if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error('x and y are numbers');
+        const zoom = page.getZoomFactor();
+        const element = (await page.executeJavaScript(
+          `(${inspectAt.toString()})(${x / zoom}, ${y / zoom})`,
+        )) as WebElement | null;
+        if (!element) return { element: null };
+        const { box } = element;
+        return {
+          element: {
+            ...element,
+            box: {
+              x: box.x * zoom,
+              y: box.y * zoom,
+              width: box.width * zoom,
+              height: box.height * zoom,
+            },
+          },
+        };
+      }
+      case 'hearthscale/web/clear': {
+        if (!clicked) throw new Error("a page's data is cleared on a click inside the view");
+        const page = await panels.webPages.ready(tab, 0);
+        if (!page) throw new Error('the tab has loaded no page');
+        await window.hearthscale.webClear(page.getWebContentsId(), {
+          cookies: params.cookies === true,
+          cache: params.cache === true,
+        });
+        return {};
+      }
+      case 'hearthscale/web/downloads':
+        await window.hearthscale.webDownloads(record.id, params.ask === true);
+        return {};
+      case 'hearthscale/web/download': {
+        if (!clicked) throw new Error('a download is opened on a click inside the view');
+        const action = params.action;
+        if (action !== 'open' && action !== 'show' && action !== 'cancel') {
+          throw new Error('action is open, show or cancel');
+        }
+        await window.hearthscale.webDownload(record.id, String(params.id ?? ''), action);
         return {};
       }
     }
@@ -498,6 +601,18 @@ export function ViewTab({
         if (panels.webPages.tabOf(contents) === tab && reaches(latest.current.app, url)) {
           live.current.openPageTab(url);
         }
+      }),
+    [tab],
+  );
+
+  // Every download of the app's pages reaches the view; the one whose page
+  // started it is told it is its own.
+  useEffect(
+    () =>
+      window.hearthscale.onWebDownload((note) => {
+        if (note.app !== latest.current.app.id) return;
+        const mine = note.contents !== null && panels.webPages.tabOf(note.contents) === tab;
+        tell({ method: 'hearthscale/web/download', params: { ...note.download, mine } });
       }),
     [tab],
   );

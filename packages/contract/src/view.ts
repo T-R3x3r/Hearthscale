@@ -352,7 +352,10 @@ export type HostSlotNotification =
    *  or zoom. Sent once when the view starts and at each change. */
   | { method: 'hearthscale/web/page'; params: WebPageState }
   /** The matches of the last `hearthscale/web/find`. */
-  | { method: 'hearthscale/web/found'; params: { active: number; total: number } };
+  | { method: 'hearthscale/web/found'; params: { active: number; total: number } }
+  /** A download of the app's pages started or moved; each view tab of the
+   *  app hears it, and `mine` is set for the tab whose page started it. */
+  | { method: 'hearthscale/web/download'; params: WebDownload & { mine: boolean } };
 
 // ---------- The web page of a tab ----------
 
@@ -451,9 +454,63 @@ export interface ViewHostMethods {
    *  page lies over its slot. */
   'hearthscale/web/cover': { params: { covered: boolean }; result: Empty };
   /** Opens a new tab of the calling view's surface in its tile, after its
-   *  tab, with its page on `url` when one is given; needs a click. */
-  'hearthscale/web/open-tab': { params: { url?: string }; result: Empty };
+   *  tab, with its page on `url` when one is given, and its view starting
+   *  from `state` as the state it saved; needs a click. */
+  'hearthscale/web/open-tab': { params: { url?: string; state?: unknown }; result: Empty };
+  /** Draws the page as a device's screen draws it, or as the slot's own
+   *  size with null. */
+  'hearthscale/web/device': { params: { device: WebDevice | null }; result: Empty };
+  /** The element of the page at a point of the slot, in the view's CSS
+   *  pixels from the slot's top left; null where the page shows none. */
+  'hearthscale/web/inspect': {
+    params: { x: number; y: number };
+    result: { element: WebElement | null };
+  };
+  /** Clears what the app's pages keep: their cookies and site storage,
+   *  and their cached files; needs a click. */
+  'hearthscale/web/clear': { params: { cookies: boolean; cache: boolean }; result: Empty };
+  /** Whether a download of the app's pages asks where to save it, with
+   *  the system's dialog, or goes to the system's downloads folder. */
+  'hearthscale/web/downloads': { params: { ask: boolean }; result: Empty };
+  /** Opens a finished download in the system's app for its kind, shows it
+   *  in its folder, or cancels one under way; needs a click. */
+  'hearthscale/web/download': {
+    params: { id: string; action: 'open' | 'show' | 'cancel' };
+    result: Empty;
+  };
 }
+
+/** A screen a page is drawn at: its size in CSS pixels, its device pixel
+ *  ratio, and whether it is a phone's or a tablet's, which draws the page
+ *  with a mobile viewport. */
+export type WebDevice = {
+  width: number;
+  height: number;
+  scale: number;
+  mobile: boolean;
+};
+
+/** An element of a page as the person points at it. */
+export type WebElement = {
+  /** The tag, with its id and classes, as a CSS selector names it. */
+  selector: string;
+  /** Its text, its label, or its address, cut to a line. */
+  text: string;
+  /** Its box in the slot, in the view's CSS pixels. */
+  box: { x: number; y: number; width: number; height: number };
+};
+
+/** A download of one of the app's pages, as its tab's view hears it. */
+export type WebDownload = {
+  id: string;
+  url: string;
+  /** The file's name as it is saved. */
+  name: string;
+  state: 'progressing' | 'completed' | 'cancelled' | 'interrupted';
+  received: number;
+  /** The size in bytes; 0 while it is unknown. */
+  total: number;
+};
 
 // ---------- The extensions ----------
 

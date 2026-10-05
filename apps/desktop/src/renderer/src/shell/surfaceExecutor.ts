@@ -111,23 +111,26 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): {
     const driven = new Map<string, string>();
     /** The tabs of `driven` that the workspace does not list. */
     const hidden = new Map<string, HiddenTab>();
-    /** The pages each session's running turn keeps awake, by their
-     *  webContents id. */
-    const awake = new Map<string, Set<number>>();
+    /** The pages each session's running turn keeps awake. */
+    const awake = new Map<string, Set<BrowserPage>>();
     const publish = () => setHiddenTabs([...hidden.values()]);
 
     /** A page runs at full speed and draws while out of sight from the
-     *  session's first command in a turn until the turn ends. */
+     *  session's first command in a turn until the turn ends; its surface
+     *  keeps rendering unseen meanwhile (`data-awake`). */
     const wake = async (sessionId: string, page: BrowserPage) => {
-      const id = page.getWebContentsId();
-      const held = awake.get(sessionId) ?? new Set<number>();
+      const held = awake.get(sessionId) ?? new Set<BrowserPage>();
       awake.set(sessionId, held);
-      if (held.has(id)) return;
-      held.add(id);
-      await window.hearthscale.browserAwake(id, true);
+      if (held.has(page)) return;
+      held.add(page);
+      page.dataset.awake = 'true';
+      await window.hearthscale.browserAwake(page.getWebContentsId(), true);
     };
     const rest = (sessionId: string) => {
-      for (const id of awake.get(sessionId) ?? []) void window.hearthscale.browserAwake(id, false);
+      for (const page of awake.get(sessionId) ?? []) {
+        delete page.dataset.awake;
+        if (page.isConnected) void window.hearthscale.browserAwake(page.getWebContentsId(), false);
+      }
       awake.delete(sessionId);
     };
     const forget = (sessionId: string) => {

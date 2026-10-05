@@ -158,9 +158,7 @@ function AppSurface({
   const usable = record.state === 'enabled' && record.available;
   const rail = surfaceOf(record, 'rail');
   if (usable && rail?.kind === 'view') {
-    return (
-      <ViewTab tab={tab.id} app={record} surface={rail.id} front={front} history={history} />
-    );
+    return <ViewTab tab={tab.id} app={record} surface={rail.id} front={front} history={history} />;
   }
   if (usable && rail?.kind === 'web') {
     return <WebSurface tab={tab.id} app={record.id} entry={rail.entry} panel={false} />;

@@ -16,6 +16,7 @@ import type { DaemonState, StreamFrame, StreamOpened } from '../main/daemon.ts';
 import type { LoginState } from '../main/login-start.ts';
 import type { ServerAppState } from '../main/server-app.ts';
 import type { UpdateState } from '../main/updates.ts';
+import type { WebDownloadNote } from '../main/web-surfaces.ts';
 import { colourwayFolder, generateColourway } from '../shared/colourway.ts';
 import { listSets } from '../shared/interface.ts';
 import { keybindingsFile, readKeybindings } from '../shared/keybindings.ts';
@@ -351,6 +352,30 @@ const bridge = {
     ipcRenderer.on('hs:web-window', listener);
     return () => {
       ipcRenderer.off('hs:web-window', listener);
+    };
+  },
+  /** Draws an app's web page as a device's screen draws it, at `fit` of
+   *  its size, or as its own element again with null. */
+  webDevice: (
+    webContentsId: number,
+    device: { width: number; height: number; scale: number; mobile: boolean; fit: number } | null,
+  ): Promise<void> => ipcRenderer.invoke('hs:web-device', webContentsId, device),
+  /** Clears the cookies and site storage, or the cached files, of the
+   *  partition an app's web page runs on. */
+  webClear: (webContentsId: number, what: { cookies: boolean; cache: boolean }): Promise<void> =>
+    ipcRenderer.invoke('hs:web-clear', webContentsId, what),
+  /** Whether an app's downloads ask where to save them. */
+  webDownloads: (app: string, ask: boolean): Promise<void> =>
+    ipcRenderer.invoke('hs:web-downloads', app, ask),
+  /** Opens, shows or cancels a download of an app's pages. */
+  webDownload: (app: string, id: string, action: 'open' | 'show' | 'cancel'): Promise<void> =>
+    ipcRenderer.invoke('hs:web-download', app, id, action),
+  /** Each download of an app's pages as it starts, moves and ends. */
+  onWebDownload: (fn: (note: WebDownloadNote) => void): (() => void) => {
+    const listener = (_event: unknown, note: WebDownloadNote) => fn(note);
+    ipcRenderer.on('hs:web-download', listener);
+    return () => {
+      ipcRenderer.off('hs:web-download', listener);
     };
   },
   onPanelStep: (fn: (step: 'back' | 'forward') => void): (() => void) => {

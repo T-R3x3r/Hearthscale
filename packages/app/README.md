@@ -3,8 +3,8 @@
 The types an app imports: what `backend.js` exports (`Backend`), what its
 tool bodies and `invoke` handlers receive (`AppContext`, `ToolRun`), what
 `ui.js`'s default export is called with (`RealmClient`), and the slots a
-view reserves for the shell's chat, composer, cards and live terminal
-(`HostSlot`). The package
+view reserves for the shell's chat, composer, cards, live terminal and the
+tab's web page (`HostSlot`). The package
 carries no runtime: the app host serves `require('@hearthscale/app')` from
 itself, so a bundle with the package marked external ships nothing of the
 platform.
@@ -29,6 +29,18 @@ A view keeps a JSON value for its next load with
 reads it back from the host context as `hearthscale/widgetState`, null
 before the first save. The host loads a view in a tab again when the tab
 comes back after the window discarded its surface, and after a restart.
+
+A view that fills a tab has a web page of its tab: the shell loads it on
+the app's own partition, where it reaches only the hosts of
+`environment.network`, once the view asks for an address with
+`hearthscale/web/navigate`. The page lies over the view's `web` slot, and
+under the view while the view covers it (`hearthscale/web/cover`), so a
+menu the view opens draws over the page and the page shows through where
+the view draws nothing. The view drives the page with the other
+`hearthscale/web/*` methods and hears its state as `hearthscale/web/page`
+(`WebPageState`). A link the page opens in a new window opens a tab of the
+same surface. The page keeps its address through a restart, and the app's
+tools drive it through `surface.command`.
 
 ## Traps
 

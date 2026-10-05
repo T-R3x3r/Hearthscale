@@ -244,6 +244,9 @@ export function TabPage({
     };
   }, [tab]);
 
+  // The page lies on whole device pixels inside its surface, so its text
+  // shares the shell's pixel grid.
+  const snap = (v: number) => Math.round(v * devicePixelRatio) / devicePixelRatio;
   const insets = slot?.insets;
   return (
     <webview
@@ -258,10 +261,10 @@ export function TabPage({
       data-covered={covered ? 'true' : 'false'}
       style={
         insets && {
-          left: Math.round(insets.left),
-          top: Math.round(insets.top),
-          right: Math.round(insets.right),
-          bottom: Math.round(insets.bottom),
+          left: snap(insets.left),
+          top: snap(insets.top),
+          right: snap(insets.right),
+          bottom: snap(insets.bottom),
         }
       }
     />

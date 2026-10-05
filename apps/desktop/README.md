@@ -80,14 +80,15 @@ asks.tsx         where a request shows: docked on every tile in front that
                  over its app's tile, or over the workspace
 appChat.tsx      the shell's chat of one conversation, in a chat tab or a
                  slot
-web.tsx          an app's web surface: its page on the app's partition,
-                 registered for the commands of the app's tools
+web.tsx          an app's web pages on the app's partition: a web surface,
+                 and the page of a view's tab, registered for the
+                 commands of the app's tools
 transcriptViews.tsx  the owner of each view that renders a tool result:
                  its frame moves between its place under the result and a
                  tab of its own with `moveBefore`, which keeps its document
-slots.tsx        a view surface that fills its tab, and the chat, composer,
+slots.tsx        a view surface that fills its tab, the chat, composer,
                  cards or live terminal the shell draws in the slots the
-                 view reserves
+                 view reserves, and the tab's web page the view drives
 slotShells.ts    the shells of each tab's terminal slots, which end with
                  the tab
 commands.tsx     key chips, bound keys, guest keys, hearthscale:// links
@@ -188,35 +189,39 @@ while the tab is behind another one.
 
 ## Browser pages
 
-Every browser tab's page is one `<webview>` guest on the default session
-in the page layer (`BrowserPages` in `@hearthscale/ui`), the inner
-window's first child, which stays mounted while the window lives. It holds
-a page for each browser tab of the workspace, and for each tab an agent
-opened hidden, which stays muted until `show` lists it beside the
-conversation; a page ends when its tab closes, when the conversation of an
-agent's hidden tab is archived or deleted, or when the renderer goes.
-The tab in front of its tile lays its page over the slot it keeps there
+Every core browser tab's page is one `<webview>` guest on the default
+session in the page layer (`BrowserPages` in `@hearthscale/ui`), the inner
+window's first child, which stays mounted while the window lives. The tab
+in front of its tile lays its page over the slot it keeps there
 (`PageHost.place`); every other page keeps its last box, unseen, as a
 background page. A move of the tiles that keeps every size lays the pages
 again (`PageHost.lay`). The layer lies above the tiles and under the
 window's toolbar, so a popover of a tab that can lie over a page draws in
 the popup root, and no page takes the pointer while the workspace drags a
-divider or a tab. The surface executor (`src/renderer/src/shell/surfaceExecutor.ts`)
-drives the same page for an agent's commands, and a turn keeps the pages
-it drives running at full speed and drawing out of sight until it ends
-(`hs:browser-awake`).
+divider or a tab. No agent drives these pages.
 
-## Web surfaces
+## Apps' web pages
 
-An app's `web` surface is one `<webview>` guest on the app's own
-partition, `persist:web-<app>`, with no preload, drawn by its tab in the
-stable layer (`src/renderer/src/shell/web.tsx`). The main process holds
-the partition to the hosts the app declares in `environment.network`
-(`src/main/web-surfaces.ts`): every request, the top document's
-included, to another host is refused before it leaves the machine, and a
-page gets only the device capabilities the manifest declares. The page
-opens on the address its tab kept last. The commands of the app's tools
-drive this page, not a browser tab.
+An app's web page is one `<webview>` guest on the app's own partition,
+`persist:web-<app>`, with no preload, drawn by its tab in the stable layer
+(`src/renderer/src/shell/web.tsx`): the page of a `web` surface, which
+fills its tab, or the page of a view surface's tab, which lies under the
+view and over the view's `web` slot, and under the view's own popups while
+the view covers it. The main process holds the partition to the hosts the
+app declares in `environment.network` (`src/main/web-surfaces.ts`): every
+request, the top document's included, to another host is refused before
+it leaves the machine, and a page gets only the device capabilities the
+manifest declares. A window a page asks for goes to the shell
+(`hs:web-window`), which opens its address in a new tab of the view's
+surface. A page opens on the address its tab kept last.
+
+The surface executor (`src/renderer/src/shell/surfaceExecutor.ts`) runs
+an app's commands on the page of its first surface placed in a tab or
+the rail. A view surface's tab that an agent opens with a navigation
+stays out of the workspace: its surface is loaded and unseen in the stable
+layer, its page muted, until `show` lists the same tab beside the
+conversation. A turn keeps the pages it drives running at full speed and
+drawing out of sight until it ends (`hs:browser-awake`, `data-awake`).
 
 ## Tab previews and the surface lifecycle
 

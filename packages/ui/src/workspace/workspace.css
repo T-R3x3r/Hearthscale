@@ -175,6 +175,12 @@
   pointer-events: auto;
 }
 
+/* A surface out of sight whose web page an agent's turn drives keeps
+   rendering, unseen, so the page paints for its pictures. */
+.hs-surface:has(webview[data-awake='true']) {
+  content-visibility: visible;
+}
+
 /* No guest takes the pointer while the frame drags: it would swallow the
    drag's moves. This rule outranks every rule that gives a guest the
    pointer. */
