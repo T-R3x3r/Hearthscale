@@ -384,10 +384,11 @@ export interface ViewHostMethods {
  *  view. */
 export interface ViewExtensionMethods {
   /** The app's own conversations, newest first; archived ones only when
-   *  asked. */
+   *  asked. Without `spawnedBy` the list holds the conversations no helper
+   *  call started; with it, the helpers that conversation started. */
   'hearthscale/sessions/list': {
     uses: 'sessions';
-    params: { archived?: boolean };
+    params: { archived?: boolean; spawnedBy?: string };
     result: { sessions: Session[] };
   };
   /** A new conversation of the app, with `agent` or the app's own agent;
@@ -413,6 +414,13 @@ export interface ViewExtensionMethods {
   };
   /** Deletes a conversation and the helpers it started; needs a click. */
   'hearthscale/sessions/delete': { uses: 'sessions'; params: { id: string }; result: Empty };
+  /** A copy of a conversation from its current leaf, as a new
+   *  conversation of the app. */
+  'hearthscale/sessions/fork': {
+    uses: 'sessions';
+    params: { id: string };
+    result: { session: Session };
+  };
   /** Sends the person's words as the conversation's next message; needs
    *  a click. */
   'hearthscale/sessions/send': {
@@ -526,6 +534,7 @@ export const VIEW_EXTENSION_METHODS: {
   'hearthscale/sessions/create': 'sessions',
   'hearthscale/sessions/update': 'sessions',
   'hearthscale/sessions/delete': 'sessions',
+  'hearthscale/sessions/fork': 'sessions',
   'hearthscale/sessions/send': 'sessions',
   'hearthscale/sessions/entries': 'sessions',
   'hearthscale/sessions/projects/list': 'sessions',
