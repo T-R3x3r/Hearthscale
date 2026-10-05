@@ -1,8 +1,10 @@
 //! The problems the generated manifest schema finds, worded and ordered as
 //! the TypeScript platform's parser words them: an object's fields in the
 //! order the manifest declares them, each with its own problems, then the
-//! object's unknown keys; a custom message where the manifest gives one;
-//! the default words of each check otherwise.
+//! object's unknown keys, then the checks of the object itself; a custom
+//! message where the manifest gives one; the default words of each check
+//! otherwise. A problem that stops a value stops the checks after it, as
+//! the parser stops them.
 
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -16,6 +18,9 @@ use serde_json::Value;
 
 use crate::js::number_words;
 use crate::manifest::reachable_url;
+
+/// The largest whole number JavaScript holds exactly.
+const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 
 /// The schema document and the validator of the manifest.
 struct ManifestSchema {
@@ -32,13 +37,48 @@ static MANIFEST_SCHEMA: LazyLock<ManifestSchema> = LazyLock::new(|| {
     }
 });
 
+/// What a problem is, which decides where it sorts among the problems of
+/// its own field and which checks still run after it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// The value is not what the field takes: a wrong type, a missing
+    /// field, a value outside a list, a union none of whose branches fits.
+    Parse,
+    /// A record key the record refuses: the key's value is not read.
+    Key,
+    /// The object's unknown keys, which follow its fields.
+    Unknown,
+    /// A length check, which runs on every value that has a length, also
+    /// after a problem that stops the value.
+    Length,
+    /// Any other check, which runs only on a value with no stopping
+    /// problem in it.
+    Check,
+}
+
+impl Kind {
+    /// Whether the problem stops the checks of its value and of every
+    /// value that holds it.
+    fn stops(self) -> bool {
+        matches!(self, Kind::Parse | Kind::Key | Kind::Unknown)
+    }
+
+    /// Where the problem sorts after the problems of the fields its value
+    /// holds.
+    fn place(self) -> usize {
+        match self {
+            Kind::Parse | Kind::Key => usize::MAX - 2,
+            Kind::Unknown => usize::MAX - 1,
+            Kind::Length | Kind::Check => usize::MAX,
+        }
+    }
+}
+
 /// One problem, at a field.
 struct Issue {
     at: Vec<String>,
     words: String,
-    /// The object's unknown keys, which follow every other problem of the
-    /// object.
-    unknown: bool,
+    kind: Kind,
 }
 
 impl Issue {
@@ -48,6 +88,11 @@ impl Issue {
         } else {
             format!("\"{}\" {}", self.at.join("."), self.words)
         }
+    }
+
+    /// Whether the problem is at `path` or inside the value there.
+    fn within(&self, path: &[String]) -> bool {
+        self.at.starts_with(path)
     }
 }
 
@@ -62,13 +107,21 @@ fn segments(error: &ValidationError) -> Vec<String> {
         .collect()
 }
 
-/// The schema node a `$ref` names, or the node itself.
+/// The schema node a `$ref` names, or the one node an `allOf` wraps to
+/// carry a description, or the node itself.
 fn resolved<'a>(document: &'a Value, node: &'a Value) -> &'a Value {
-    match node.get("$ref").and_then(Value::as_str) {
-        Some(reference) => document
+    if let Some(reference) = node.get("$ref").and_then(Value::as_str) {
+        return document
             .pointer(reference.trim_start_matches('#'))
-            .map_or(node, |target| resolved(document, target)),
-        None => node,
+            .map_or(node, |target| resolved(document, target));
+    }
+    match node
+        .get("allOf")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+    {
+        Some([only]) => resolved(document, only),
+        _ => node,
     }
 }
 
@@ -113,7 +166,8 @@ fn node_for<'a>(document: &'a Value, node: &'a Value, value: Option<&Value>) -> 
 }
 
 /// Where a problem sorts: the place of each field on its path, as the
-/// manifest declares fields, as an array or a record holds its entries.
+/// manifest declares fields, as an array or a record holds its entries;
+/// then its kind, after the problems of the fields its value holds.
 fn order_of(document: &Value, instance: &Value, issue: &Issue) -> Vec<usize> {
     let mut key = Vec::new();
     let mut node = document;
@@ -125,6 +179,10 @@ fn order_of(document: &Value, instance: &Value, issue: &Issue) -> Vec<usize> {
             Value::Array(items) => segment.parse::<usize>().ok().and_then(|i| items.get(i)),
             _ => None,
         });
+        let held = value
+            .and_then(Value::as_object)
+            .and_then(|m| m.keys().position(|k| k == segment))
+            .unwrap_or(usize::MAX);
         let declared = current
             .get("properties")
             .and_then(Value::as_object)
@@ -134,13 +192,11 @@ fn order_of(document: &Value, instance: &Value, issue: &Issue) -> Vec<usize> {
                     .map(|i| (i, &p[segment]))
             });
         let (place, next) = match (declared, current.get("items")) {
+            (Some((_, field)), _) if is_record(current) => (held, field),
             (Some(found), _) => found,
             (None, Some(items)) => (segment.parse().unwrap_or(usize::MAX), items),
             (None, None) => (
-                value
-                    .and_then(Value::as_object)
-                    .and_then(|m| m.keys().position(|k| k == segment))
-                    .unwrap_or(usize::MAX),
+                held,
                 current.get("additionalProperties").unwrap_or(&Value::Null),
             ),
         };
@@ -148,10 +204,13 @@ fn order_of(document: &Value, instance: &Value, issue: &Issue) -> Vec<usize> {
         node = next;
         value = child;
     }
-    if issue.unknown {
-        key.push(usize::MAX);
-    }
+    key.push(issue.kind.place());
     key
+}
+
+/// Whether an object node is a record: `propertyNames` names its keys.
+fn is_record(node: &Value) -> bool {
+    node.get("propertyNames").is_some()
 }
 
 /// The type of a value as the words name it.
@@ -173,7 +232,7 @@ fn expected(node: &Value, value: Option<&Value>) -> String {
             Some(Value::Number(_)) => "int".into(),
             _ => "number".into(),
         },
-        Some("object") if node.get("properties").is_none() => "record".into(),
+        Some("object") if node.get("properties").is_none() || is_record(node) => "record".into(),
         Some(t) => t.to_string(),
         None => "unknown".into(),
     }
@@ -225,6 +284,40 @@ fn absent_words(document: &Value, node: &Value) -> String {
     "Invalid input".into()
 }
 
+/// The words of a length check: what the value is, as its own type names
+/// it, and the bound it breaks.
+fn length_words(value: &Value, bound: &str, limit: u64) -> String {
+    let (origin, unit) = match value {
+        Value::Array(_) => ("array", "items"),
+        _ => ("string", "characters"),
+    };
+    let (size, sign) = match bound {
+        "min" => ("Too small", ">="),
+        _ => ("Too big", "<="),
+    };
+    format!("{size}: expected {origin} to have {sign}{limit} {unit}")
+}
+
+/// The words of each length bound of a node a value breaks: the node's
+/// `[min, max]` bounds against the value's length, a string's in UTF-16
+/// code units.
+fn lengths_broken(node: &Value, value: &Value, bounds: [&str; 2]) -> Vec<String> {
+    let length = match value {
+        Value::String(text) => text.encode_utf16().count(),
+        Value::Array(items) => items.len(),
+        _ => return Vec::new(),
+    } as u64;
+    let limit = |name: &str| node.get(name).and_then(Value::as_u64);
+    let mut broken = Vec::new();
+    if let Some(min) = limit(bounds[0]).filter(|&min| length < min) {
+        broken.push(length_words(value, "min", min));
+    }
+    if let Some(max) = limit(bounds[1]).filter(|&max| length > max) {
+        broken.push(length_words(value, "max", max));
+    }
+    broken
+}
+
 /// The property every branch of a union fixes to a constant: the
 /// discriminator.
 fn discriminator<'a>(document: &'a Value, branches: &'a [Value]) -> Option<&'a str> {
@@ -243,30 +336,31 @@ fn discriminator<'a>(document: &'a Value, branches: &'a [Value]) -> Option<&'a s
         .map(String::as_str)
 }
 
-/// Whether a problem stops its value's branch of a union from being the
-/// one the words report: a wrong type, a missing or unknown field, a value
-/// outside a list.
-fn aborts(error: &ValidationError) -> bool {
-    !matches!(
-        error.kind(),
+/// What kind of problem a validation error is.
+fn kind_of(error: &ValidationError) -> Kind {
+    match error.kind() {
+        ValidationErrorKind::PropertyNames { .. } => Kind::Key,
+        ValidationErrorKind::AdditionalProperties { .. } => Kind::Unknown,
         ValidationErrorKind::MinLength { .. }
-            | ValidationErrorKind::MaxLength { .. }
-            | ValidationErrorKind::Pattern { .. }
-            | ValidationErrorKind::Minimum { .. }
-            | ValidationErrorKind::Maximum { .. }
-            | ValidationErrorKind::ExclusiveMinimum { .. }
-            | ValidationErrorKind::ExclusiveMaximum { .. }
-            | ValidationErrorKind::MinItems { .. }
-            | ValidationErrorKind::MaxItems { .. }
-            | ValidationErrorKind::UniqueItems
-            | ValidationErrorKind::MultipleOf { .. }
-            | ValidationErrorKind::MinProperties { .. }
-    )
+        | ValidationErrorKind::MaxLength { .. }
+        | ValidationErrorKind::MinItems { .. }
+        | ValidationErrorKind::MaxItems { .. } => Kind::Length,
+        ValidationErrorKind::Pattern { .. }
+        | ValidationErrorKind::Minimum { .. }
+        | ValidationErrorKind::Maximum { .. }
+        | ValidationErrorKind::ExclusiveMinimum { .. }
+        | ValidationErrorKind::ExclusiveMaximum { .. }
+        | ValidationErrorKind::UniqueItems
+        | ValidationErrorKind::MultipleOf { .. }
+        | ValidationErrorKind::MinProperties { .. } => Kind::Check,
+        _ => Kind::Parse,
+    }
 }
 
 /// The issues one validation error stands for.
 fn issues_of(document: &Value, error: &ValidationError, out: &mut Vec<Issue>) {
     let at = segments(error);
+    let kind = kind_of(error);
     let location = error.schema_path().as_str();
     let (parent, keyword) = location.rsplit_once('/').unwrap_or(("", location));
     let node = document.pointer(parent).unwrap_or(&Value::Null);
@@ -275,27 +369,18 @@ fn issues_of(document: &Value, error: &ValidationError, out: &mut Vec<Issue>) {
         Some(Value::Object(words)) => words.get(keyword).and_then(Value::as_str).map(String::from),
         _ => None,
     };
-    let mut push = |at: Vec<String>, words: String| {
-        out.push(Issue {
-            at,
-            words,
-            unknown: false,
-        })
-    };
+    let mut push = |at: Vec<String>, words: String| out.push(Issue { at, words, kind });
     match error.kind() {
         ValidationErrorKind::PropertyNames { error: inner } => {
             let mut at = at;
             at.push(inner.instance().as_str().unwrap_or_default().to_string());
             push(at, "Invalid key in record".into());
         }
+        ValidationErrorKind::AdditionalProperties { .. } if is_record(node) => {}
         ValidationErrorKind::AdditionalProperties { unexpected } => {
             let keys: Vec<String> = unexpected.iter().map(|k| format!("\"{k}\"")).collect();
             let plural = if keys.len() > 1 { "s" } else { "" };
-            out.push(Issue {
-                at,
-                words: format!("Unrecognized key{plural}: {}", keys.join(", ")),
-                unknown: true,
-            });
+            push(at, format!("Unrecognized key{plural}: {}", keys.join(", ")));
         }
         ValidationErrorKind::Required { property } => {
             let name = property.as_str().unwrap_or_default();
@@ -356,7 +441,7 @@ fn issues_of(document: &Value, error: &ValidationError, out: &mut Vec<Issue>) {
             }
             let standing: Vec<&Vec<ValidationError>> = context
                 .iter()
-                .filter(|branch| !branch.iter().any(aborts))
+                .filter(|branch| !branch.iter().any(|e| kind_of(e).stops()))
                 .collect();
             match standing.as_slice() {
                 [only] => {
@@ -376,7 +461,18 @@ fn issues_of(document: &Value, error: &ValidationError, out: &mut Vec<Issue>) {
                     expected(node, Some(instance)),
                     received(instance)
                 );
-                push(at, words);
+                push(at.clone(), words);
+                let bounds = match node.get("type").and_then(Value::as_str) {
+                    Some("array") => ["minItems", "maxItems"],
+                    _ => ["minLength", "maxLength"],
+                };
+                for words in lengths_broken(node, instance, bounds) {
+                    out.push(Issue {
+                        at: at.clone(),
+                        words,
+                        kind: Kind::Length,
+                    });
+                }
             }
         }
         ValidationErrorKind::Enum { options } => {
@@ -389,22 +485,13 @@ fn issues_of(document: &Value, error: &ValidationError, out: &mut Vec<Issue>) {
             at,
             format!("Invalid input: expected {}", json_words(expected_value)),
         ),
-        ValidationErrorKind::MinLength { limit } => push(
-            at,
-            format!("Too small: expected string to have >={limit} characters"),
-        ),
-        ValidationErrorKind::MaxLength { limit } => push(
-            at,
-            format!("Too big: expected string to have <={limit} characters"),
-        ),
-        ValidationErrorKind::MinItems { limit } => push(
-            at,
-            format!("Too small: expected array to have >={limit} items"),
-        ),
-        ValidationErrorKind::MaxItems { limit } => push(
-            at,
-            format!("Too big: expected array to have <={limit} items"),
-        ),
+        ValidationErrorKind::MinLength { .. } | ValidationErrorKind::MaxLength { .. } => {}
+        ValidationErrorKind::MinItems { limit } => {
+            push(at, length_words(error.instance(), "min", *limit))
+        }
+        ValidationErrorKind::MaxItems { limit } => {
+            push(at, length_words(error.instance(), "max", *limit))
+        }
         ValidationErrorKind::Minimum { limit } => {
             if node.get("exclusiveMinimum").is_none() {
                 let words = format!("Too small: expected number to be >={}", json_words(limit));
@@ -439,12 +526,79 @@ fn issues_of(document: &Value, error: &ValidationError, out: &mut Vec<Issue>) {
     }
 }
 
+/// The checks whose numbers are JavaScript's, each before the other
+/// checks of its field: a string's length in UTF-16 code units, and a
+/// whole number JavaScript cannot hold exactly.
+fn javascript_checks(
+    document: &Value,
+    node: &Value,
+    value: &Value,
+    at: &mut Vec<String>,
+    out: &mut Vec<Issue>,
+) {
+    let node = node_for(document, node, Some(value));
+    let typed = node.get("type").and_then(Value::as_str);
+    let mut push = |words: String, kind: Kind| {
+        out.push(Issue {
+            at: at.clone(),
+            words,
+            kind,
+        })
+    };
+    match value {
+        Value::String(_) if typed == Some("string") => {
+            for words in lengths_broken(node, value, ["minLength", "maxLength"]) {
+                push(words, Kind::Length);
+            }
+        }
+        Value::Number(number) if typed == Some("integer") && node.get("const").is_none() => {
+            let n = number.as_f64().unwrap_or_default();
+            if n.fract() == 0.0 && n.abs() > MAX_SAFE_INTEGER as f64 {
+                let words = if n > 0.0 {
+                    format!("Too big: expected int to be <={MAX_SAFE_INTEGER}")
+                } else {
+                    format!("Too small: expected int to be >=-{MAX_SAFE_INTEGER}")
+                };
+                push(words, Kind::Check);
+            }
+        }
+        Value::Object(map) => {
+            for (key, child) in map {
+                let declared = node.get("properties").and_then(|p| p.get(key));
+                let rest = node.get("additionalProperties").filter(|n| n.is_object());
+                if let Some(next) = declared.or(rest) {
+                    at.push(key.clone());
+                    javascript_checks(document, next, child, at, out);
+                    at.pop();
+                }
+            }
+        }
+        Value::Array(items) => {
+            if let Some(next) = node.get("items") {
+                for (i, item) in items.iter().enumerate() {
+                    at.push(i.to_string());
+                    javascript_checks(document, next, item, at, out);
+                    at.pop();
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 /// Every problem the schema finds with a manifest, in the words and the
 /// order the TypeScript platform gives them, each once. A web surface's
 /// address is checked here too, because the parser checks it.
 pub fn schema_issues(value: &Value) -> Vec<String> {
     let schema = &*MANIFEST_SCHEMA;
     let mut issues = Vec::new();
+    javascript_checks(
+        &schema.document,
+        &schema.document,
+        value,
+        &mut Vec::new(),
+        &mut issues,
+    );
     for error in schema.validator.iter_errors(value) {
         issues_of(&schema.document, &error, &mut issues);
     }
@@ -457,13 +611,28 @@ pub fn schema_issues(value: &Value) -> Vec<String> {
                 issues.push(Issue {
                     at: vec!["surfaces".into(), i.to_string(), "entry".into()],
                     words: "is not an https: address".into(),
-                    unknown: false,
+                    kind: Kind::Check,
                 });
             }
         }
     }
-    let mut ordered: Vec<(Vec<usize>, Issue)> = issues
-        .into_iter()
+    let refused_keys: Vec<Vec<String>> = issues
+        .iter()
+        .filter(|issue| issue.kind == Kind::Key)
+        .map(|issue| issue.at.clone())
+        .collect();
+    let stopped: Vec<Vec<String>> = issues
+        .iter()
+        .filter(|issue| issue.kind.stops())
+        .map(|issue| issue.at.clone())
+        .collect();
+    let kept = issues.into_iter().filter(|issue| {
+        let unread = issue.kind != Kind::Key && refused_keys.iter().any(|key| issue.within(key));
+        let skipped =
+            issue.kind == Kind::Check && stopped.iter().any(|at| at.starts_with(&issue.at));
+        !unread && !skipped
+    });
+    let mut ordered: Vec<(Vec<usize>, Issue)> = kept
         .map(|issue| (order_of(&schema.document, value, &issue), issue))
         .collect();
     ordered.sort_by(|a, b| a.0.cmp(&b.0));

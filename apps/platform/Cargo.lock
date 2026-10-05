@@ -90,6 +90,7 @@ dependencies = [
  "indexmap 2.14.2",
  "jsonschema",
  "ports",
+ "referencing",
  "serde",
  "serde_json",
  "serde_with",

@@ -17,4 +17,5 @@ indexmap.workspace = true
 sha2.workspace = true
 axum.workspace = true
 jsonschema.workspace = true
+referencing.workspace = true
 url.workspace = true

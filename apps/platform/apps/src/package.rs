@@ -357,6 +357,9 @@ pub fn declared_facts(manifest: &Manifest) -> Vec<String> {
             facts.push(format!("mcp:{}", remote.url));
         }
     }
+    if let Some(mentions) = &manifest.mentions {
+        facts.push(format!("mentions:{}", mentions.tool));
+    }
     js::sort(&mut facts);
     facts
 }

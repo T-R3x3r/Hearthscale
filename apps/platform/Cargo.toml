@@ -33,6 +33,7 @@ dunce = "1.0.5"
 consent = { path = "consent" }
 apps = { path = "apps" }
 jsonschema = { version = "0.58.3", default-features = false }
+referencing = "0.58.3"
 url = "2.5.8"
 
 [profile.release]

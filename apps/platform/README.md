@@ -82,5 +82,9 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   words each problem as the TypeScript parser does and in its order, so a
   change to a manifest type is checked against `packages/contract` words
   too, not only against the types `npm run contract` compares.
+- A schema a manifest declares is checked as Ajv checks it: against Ajv's
+  own copy of the draft-07 meta-schema, with no format asserted, its
+  problems in the meta-schema's keyword order, and `multipleOf` decided by
+  `parseInt`.
 - The consent facts are compared byte for byte by the installer: they sort
   by UTF-16 code units, as JavaScript's default sort does.
