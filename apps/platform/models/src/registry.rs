@@ -8,6 +8,7 @@
 //! The daemon starts with every provider down and serves through an
 //! unreachable one: sessions stay readable and a turn refuses in words.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
@@ -20,7 +21,7 @@ use contract::models::{
     EffectiveModel, MODEL_KINDS, ModelCard, ModelEvent, ModelSource, ModelsAnswer, ProviderKind,
     ProviderStatus, ProviderSummary, RemoteServer, Roles, UTILITY, model_kind,
 };
-use contract::session::ModelLocation;
+use contract::session::{ModelLocation, Usage};
 use futures_util::future::join_all;
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
@@ -34,12 +35,33 @@ use crate::adapters::{Failure, RUNTIMES, RecordFacts, Runtime, Shown, answers, c
 use crate::dial::{EngineDial, dial};
 use crate::hearthd::{
     EngineLink, LOOPBACK_PORT, LinkError, LinkEvents, ModelCatalog, Residency, cards_of,
-    endpoint_id_of, hello,
+    endpoint_id_of, hello, vision_rows,
 };
 use crate::http::{Answer, Http};
-use crate::openai::{Call, Endpoint, Hold, Key, ModelError, data_url, send, stream_chat, truthy};
+use crate::openai::{
+    Call, Endpoint, Hold, Key, ModelError, Progress, data_url, send, stream_chat, truthy,
+};
 
 const LOCAL_ENGINE_ID: &str = "hearthd";
+
+/// What the vision model is asked to do for a picture.
+const DESCRIBER: &str = "You describe pictures for another assistant that cannot see them. Report only what the picture holds: its layout, what it shows, and every readable line of text copied out exactly. Do not answer the request, do not advise, and do not state anything the picture does not show.";
+
+/// Why a completion failed: words before any provider answered, or what
+/// the provider answered.
+pub enum Failed {
+    Words(String),
+    Model(ModelError),
+}
+
+impl Failed {
+    pub fn message(self) -> String {
+        match self {
+            Failed::Words(words) => words,
+            Failed::Model(e) => e.message,
+        }
+    }
+}
 
 /// The reason a Server closes a dial from a peer it holds no grant for,
 /// which the peer reads back off the closed connection.
@@ -203,6 +225,10 @@ struct State {
     /// The hold a provider's requests wait under: held while its Server
     /// reports a load, and kept by the frames its streams receive.
     hold: Arc<Hold>,
+    /// The row a Server names as its image describer, and the rows on the
+    /// machine that read pictures, with the names they show under.
+    vision_model: Option<String>,
+    vision_rows: HashMap<String, String>,
 }
 
 impl State {
@@ -300,7 +326,7 @@ fn provider_of(card: &str) -> &str {
 }
 
 /// The model a card asks its provider for: what comes after the provider.
-fn model_of(card: &ModelCard) -> &str {
+pub(crate) fn model_of(card: &ModelCard) -> &str {
     card.id.get(card.provider.len() + 1..).unwrap_or("")
 }
 
@@ -825,6 +851,8 @@ impl Registry {
             dial: None,
             endpoint_id: record.remote.as_ref().map(|r| r.endpoint_id.clone()),
             hold: Arc::new(Hold::default()),
+            vision_model: None,
+            vision_rows: HashMap::new(),
             record,
         };
         inner.states.insert(state.record.id.clone(), state);
@@ -1029,6 +1057,27 @@ impl Registry {
         self.lock()
             .choose(Some(kind), context)
             .map(|(card, _)| card)
+    }
+
+    /// The card a session's next turn runs on, by the rule of `resolve`, as
+    /// the wire states it.
+    pub fn effective_chat(
+        &self,
+        app: &str,
+        agent: &AgentDefinition,
+        session_model: Option<&str>,
+    ) -> EffectiveModel {
+        let context = Context {
+            app: Some(app),
+            agent: Some(agent),
+            session: session_model,
+        };
+        self.lock().effective(Some(ModelKind::Chat), context)
+    }
+
+    /// Whether the catalogue lists a card, in any state.
+    pub fn lists(&self, id: &str) -> bool {
+        self.lock().card(id).is_some()
     }
 
     /// The chat card a session's turn runs on: the session's own model, the
@@ -1388,35 +1437,150 @@ impl Registry {
         self.lock().states.get(id).map(State::wire)
     }
 
-    /// One streaming completion of a checked request on a card. An image
-    /// part becomes its data URL here, because the runtime holds no asset.
-    /// A failure the provider raised moves the record's status, so the
-    /// Providers page and what just happened agree.
+    /// One streaming completion of a checked request on a card of a
+    /// provider. An image part becomes its data URL here, because the
+    /// runtime holds no asset. A failure the provider raised moves the
+    /// record's status, so the Providers page and what just happened agree.
     pub async fn complete(
         &self,
-        card: &ModelCard,
+        provider: &str,
+        model: &str,
         request: &Value,
         cancel: &CancellationToken,
         out: &mpsc::Sender<CompletionDelta>,
-    ) -> Result<(), String> {
-        let held = self.lock().states.get(&card.provider).and_then(|s| {
+        progress: Option<Progress<'_>>,
+    ) -> Result<(), Failed> {
+        let held = self.lock().states.get(provider).and_then(|s| {
+            s.endpoint
+                .clone()
+                .map(|endpoint| (endpoint, s.hold.clone()))
+        });
+        let Some((endpoint, hold)) = held else {
+            return Err(Failed::Words(format!(
+                "no provider \"{provider}\" answers on this computer"
+            )));
+        };
+        let request = self.with_pictures(request).map_err(Failed::Words)?;
+        stream_chat(&endpoint, &request, model, cancel, &hold, out, progress)
+            .await
+            .map_err(|e| {
+                self.notice(&e);
+                Failed::Model(e)
+            })
+    }
+
+    /// The card the utility role names, when the person set one: usable,
+    /// or the role's card and the reason in words it is not.
+    pub fn utility_card(&self) -> Option<Result<ModelCard, (String, String)>> {
+        let inner = self.lock();
+        let set = inner.file.roles.get(UTILITY)?.clone();
+        Some(inner.usable_chat(&set).map_err(|reason| {
+            let words = format!(
+                "The utility model, {}, is not available: {} Pick another one in Settings, Providers.",
+                inner.name_of(&set),
+                ended(&reason)
+            );
+            (set, words)
+        }))
+    }
+
+    /// The vision model that describes pictures for a card: the card itself
+    /// when it sees, else this device's own Server's image describer; none
+    /// when neither answers. Answers its card id and the name it shows
+    /// under.
+    pub fn vision_target(
+        &self,
+        card: &str,
+        provider: &str,
+        vision: bool,
+        label: &str,
+    ) -> Option<(String, String)> {
+        let inner = self.lock();
+        if vision {
+            inner.states.get(provider)?.endpoint.as_ref()?;
+            return Some((card.to_string(), label.to_string()));
+        }
+        let state = inner.states.get(LOCAL_ENGINE_ID)?;
+        state.endpoint.as_ref()?;
+        if state.status != ProviderStatus::Ready {
+            return None;
+        }
+        let model = state.vision_model.as_ref()?;
+        let label = state.vision_rows.get(model)?;
+        Some((format!("{LOCAL_ENGINE_ID}/{model}"), label.clone()))
+    }
+
+    /// One description of a picture by a vision model, capped at
+    /// `max_tokens`: the picture and the one request to describe it.
+    pub async fn describe(
+        &self,
+        card: &str,
+        bytes: &[u8],
+        media_type: &str,
+        max_tokens: u64,
+        cancel: &CancellationToken,
+    ) -> Result<(String, Option<Usage>), String> {
+        let provider = provider_of(card);
+        let model = card.get(provider.len() + 1..).unwrap_or("");
+        let held = self.lock().states.get(provider).and_then(|s| {
             s.endpoint
                 .clone()
                 .map(|endpoint| (endpoint, s.hold.clone()))
         });
         let Some((endpoint, hold)) = held else {
             return Err(format!(
-                "no provider \"{}\" answers on this computer",
-                card.provider
+                "no provider \"{provider}\" answers on this computer"
             ));
         };
-        let request = self.with_pictures(request)?;
-        stream_chat(&endpoint, &request, model_of(card), cancel, &hold, out)
-            .await
-            .map_err(|e| {
-                self.notice(&e);
-                e.message
-            })
+        let request = json!({
+            "model": model,
+            "sampling": { "maxTokens": max_tokens },
+            // A chat model that thinks would spend the description's tokens
+            // on its reasoning.
+            "reasoning": "none",
+            "messages": [
+                { "role": "system", "content": DESCRIBER },
+                {
+                    "role": "user",
+                    "content": [
+                        { "type": "image", "url": data_url(bytes, media_type) },
+                        { "type": "text", "text": "Describe the picture." },
+                    ],
+                },
+            ],
+        });
+        let (tx, mut rx) = mpsc::channel(64);
+        let streaming = stream_chat(&endpoint, &request, model, cancel, &hold, &tx, None);
+        let mut streaming = std::pin::pin!(streaming);
+        let mut text = String::new();
+        let mut usage = None;
+        let mut take = |delta: CompletionDelta| match delta {
+            CompletionDelta::Text {
+                text: words,
+                reasoning,
+            } => {
+                if reasoning != Some(true) {
+                    text.push_str(&words);
+                }
+            }
+            CompletionDelta::Done { usage: stated, .. } => usage = stated,
+        };
+        let streamed = loop {
+            tokio::select! {
+                biased;
+                Some(delta) = rx.recv() => take(delta),
+                streamed = &mut streaming => break streamed,
+            }
+        };
+        while let Ok(delta) = rx.try_recv() {
+            take(delta);
+        }
+        streamed.map_err(|e| e.message)?;
+        let described = text.trim().to_string();
+        if described.is_empty() {
+            return Err("the vision model answered nothing".into());
+        }
+        Ok((described, usage))
     }
 
     /// The request with each image part's asset as its data URL.
@@ -1521,6 +1685,8 @@ impl Registry {
                 state.endpoint = endpoint;
             }
             state.cards.clear();
+            state.vision_model = None;
+            state.vision_rows.clear();
             state.checked_at = now();
         }
         self.probe(id).await;
@@ -1710,6 +1876,8 @@ impl LinkEvents for Sink {
         };
         registry.with_state(&self.id, self.serial, |s| {
             s.cards = cards_of(&s.record.id, s.record.location(), catalog);
+            s.vision_model = catalog.vision_model.clone();
+            s.vision_rows = vision_rows(catalog);
             s.status = ProviderStatus::Ready;
             s.message = None;
             s.checked_at = now();

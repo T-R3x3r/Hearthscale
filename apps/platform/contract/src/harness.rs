@@ -4,13 +4,16 @@
 //! the next turn sends, a fold's outcome, the skills an agent carries and
 //! the memory stores.
 
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
+
+use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 use serde_with::skip_serializing_none;
 
 use crate::app::{JsonSchemaObject, Reasoning, Sampling, ToolVisibility};
 use crate::manifest::ChatIconRole;
+use crate::schema::True;
 use crate::session::{SessionRoot, ToolCall};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -197,13 +200,59 @@ pub struct HarnessView {
     pub roots: Vec<SessionRoot>,
 }
 
+/// The literal `false`, the flag of a fold that did not fold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct False;
+
+impl Serialize for False {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_bool(false)
+    }
+}
+
+impl<'de> Deserialize<'de> for False {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match bool::deserialize(deserializer)? {
+            false => Ok(False),
+            true => Err(serde::de::Error::custom("must be false")),
+        }
+    }
+}
+
+impl JsonSchema for False {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> Cow<'static, str> {
+        "False".into()
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        json_schema!({ "const": false })
+    }
+}
+
 /// What a fold did: it folded, or why not: `nothing-to-fold` while the
 /// newest round holds the whole history, else the failure in words.
-#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct CompactResult {
-    pub folded: bool,
-    pub reason: Option<String>,
+#[serde(untagged)]
+pub enum CompactResult {
+    Folded { folded: True },
+    Kept { folded: False, reason: String },
+}
+
+impl CompactResult {
+    pub fn kept(reason: impl Into<String>) -> CompactResult {
+        CompactResult::Kept {
+            folded: False,
+            reason: reason.into(),
+        }
+    }
+
+    pub fn folded(&self) -> bool {
+        matches!(self, CompactResult::Folded { .. })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

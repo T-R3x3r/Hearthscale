@@ -26,7 +26,6 @@ use crate::Harness;
 /// A turn the harness continues once the platform serves.
 pub struct Resumed {
     pub session: String,
-    pub app: String,
     pub turn: String,
     pub origin: Origin,
 }
@@ -76,7 +75,7 @@ impl Harness {
                     turn.session, turn.turn
                 ),
             );
-            self.resume(&turn.session, &turn.app, &turn.turn, turn.origin);
+            self.resume(&turn.session, &turn.turn, turn.origin);
         }
     }
 
@@ -285,7 +284,6 @@ impl Harness {
         if !prepared.is_empty() {
             return Ok(Recovered::Resumed(Resumed {
                 session: session.to_string(),
-                app: state.created.app.clone(),
                 turn,
                 origin,
             }));

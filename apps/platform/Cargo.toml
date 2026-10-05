@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["contract", "ports", "toolkit", "harness", "store", "authority", "hearthp", "api", "models", "consent", "apps", "fence"]
+members = ["contract", "ports", "toolkit", "harness", "sessions", "store", "authority", "hearthp", "api", "models", "consent", "apps", "fence"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,6 +12,7 @@ contract = { path = "contract" }
 ports = { path = "ports" }
 toolkit = { path = "toolkit" }
 harness = { path = "harness" }
+sessions = { path = "sessions" }
 store = { path = "store" }
 authority = { path = "authority" }
 api = { path = "api" }

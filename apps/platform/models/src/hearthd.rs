@@ -79,10 +79,13 @@ pub struct CatalogModel {
     pub curated: bool,
 }
 
-/// `GET /control/models`, as far as the platform reads it.
+/// `GET /control/models`, as far as the platform reads it: the rows, and
+/// the row the engine names as its image describer.
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ModelCatalog {
     pub models: Vec<CatalogModel>,
+    pub vision_model: Option<String>,
 }
 
 /// A `model/residency` frame of the Server's event stream.
@@ -146,21 +149,45 @@ fn label_of(row: &CatalogModel, held: &HashMap<&str, usize>) -> String {
     }
 }
 
-/// The cards one Server's catalogue serves.
-pub fn cards_of(provider: &str, location: ModelLocation, catalog: &ModelCatalog) -> Vec<ModelCard> {
+/// How many rows of a catalogue name each repository, which decides
+/// whether a label carries its quantization.
+fn held_of(catalog: &ModelCatalog) -> HashMap<&str, usize> {
     let mut held: HashMap<&str, usize> = HashMap::new();
     for row in catalog.models.iter().filter(|row| !row.curated) {
         *held.entry(row.name.as_str()).or_default() += 1;
     }
+    held
+}
+
+/// Whether a row's model is on the machine.
+fn is_present(row: &CatalogModel) -> bool {
+    !matches!(
+        row.state,
+        CatalogModelState::Absent | CatalogModelState::Unavailable | CatalogModelState::Failed
+    )
+}
+
+/// The rows of a catalogue that read pictures and are on the machine, with
+/// the names they show under.
+pub fn vision_rows(catalog: &ModelCatalog) -> HashMap<String, String> {
+    let held = held_of(catalog);
+    catalog
+        .models
+        .iter()
+        .filter(|row| row.capabilities.vision && is_present(row))
+        .map(|row| (row.id.clone(), label_of(row, &held)))
+        .collect()
+}
+
+/// The cards one Server's catalogue serves.
+pub fn cards_of(provider: &str, location: ModelLocation, catalog: &ModelCatalog) -> Vec<ModelCard> {
+    let held = held_of(catalog);
     let mut cards = Vec::new();
     for row in &catalog.models {
         let Some(kind) = card_kind(&row.role) else {
             continue;
         };
-        let present = !matches!(
-            row.state,
-            CatalogModelState::Absent | CatalogModelState::Unavailable | CatalogModelState::Failed
-        );
+        let present = is_present(row);
         cards.push(ModelCard {
             id: format!("{provider}/{}", row.id),
             kind,

@@ -11,6 +11,8 @@ use contract::app::{AgentDefinition, Manifest};
 #[derive(Debug, Clone, PartialEq)]
 pub struct Project {
     pub id: String,
+    /// The app whose sessions it files.
+    pub app: String,
     pub folder: String,
     pub instructions: String,
 }

@@ -57,8 +57,6 @@ pub struct TurnScope {
     read_before: HashSet<String>,
     /// The paths this turn's calls read before their results are durable.
     read: Mutex<HashSet<String>>,
-    /// The words of a call the turn's stop cancelled.
-    cancelled: Box<dyn Fn() -> &'static str + Send + Sync>,
 }
 
 impl TurnScope {
@@ -68,7 +66,6 @@ impl TurnScope {
         context_tokens: u64,
         roots: Vec<SessionRoot>,
         read_before: HashSet<String>,
-        cancelled: impl Fn() -> &'static str + Send + Sync + 'static,
     ) -> TurnScope {
         TurnScope {
             turn,
@@ -77,7 +74,6 @@ impl TurnScope {
             roots: Mutex::new(roots),
             read_before,
             read: Mutex::new(HashSet::new()),
-            cancelled: Box::new(cancelled),
         }
     }
 
@@ -868,7 +864,7 @@ impl Harness {
             },
             Err(_) if invocation.signal.is_cancelled() => Settled {
                 outcome: ToolOutcome::Cancelled,
-                ..failed((scope.cancelled)())
+                ..failed("cancelled by the person")
             },
             Err(Failure::Content(content)) => Settled {
                 content,

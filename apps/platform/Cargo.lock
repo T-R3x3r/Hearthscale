@@ -201,6 +201,7 @@ dependencies = [
  "axum",
  "consent",
  "contract",
+ "fancy-regex",
  "indexmap 2.14.2",
  "jsonschema",
  "ports",
@@ -1392,6 +1393,7 @@ dependencies = [
  "tokio-rustls",
  "toolkit",
  "url",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1745,10 +1747,12 @@ dependencies = [
  "consent",
  "contract",
  "fence",
+ "harness",
  "libc",
  "models",
  "ports",
  "serde_json",
+ "sessions",
  "store",
  "tokio",
  "toolkit",
@@ -4252,6 +4256,27 @@ checksum = "66cf8fedced2fcf12406bcb34223dffb92eaf34908ede12fed414c82b7f00b3e"
 dependencies = [
  "base16ct",
  "serde",
+]
+
+[[package]]
+name = "sessions"
+version = "0.1.0"
+dependencies = [
+ "apps",
+ "authority",
+ "axum",
+ "contract",
+ "fence",
+ "futures-util",
+ "harness",
+ "libc",
+ "models",
+ "ports",
+ "serde_json",
+ "store",
+ "tokio",
+ "toolkit",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

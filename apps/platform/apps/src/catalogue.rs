@@ -227,6 +227,17 @@ impl Catalogue {
         self.record_in(&self.inner(), id)
     }
 
+    /// The folder an app's package lies in: a dev-link's own folder, or
+    /// its folder under the apps folder.
+    pub fn dir_of(&self, id: &str) -> Option<PathBuf> {
+        let inner = self.inner();
+        let held = inner.held.get(id)?;
+        Some(match &held.dev {
+            Some(dev) => PathBuf::from(&dev.path),
+            None => self.options.apps_dir.join(id),
+        })
+    }
+
     fn record_in(&self, inner: &Inner, id: &str) -> Option<AppRecord> {
         let held = inner.held.get(id)?;
         let unavailable = self.unavailable_reason(&held.manifest);

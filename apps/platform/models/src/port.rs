@@ -1,0 +1,152 @@
+//! The model registry as the agent harness reaches it: the card a turn
+//! runs on, the utility card beside it, the vision model, and one streamed
+//! completion.
+
+use contract::app::AgentDefinition;
+use contract::harness::CompletionRequest;
+use contract::models::{CompletionDelta, ModelCard};
+use ports::models::{
+    Card, Described, Finished, Frame, ModelFailure, NoCard, PromptProgress, VisionTarget,
+};
+use ports::{CancellationToken, async_trait};
+use tokio::sync::mpsc;
+
+use crate::Models;
+use crate::registry::Failed;
+
+/// A chosen chat card as a turn runs on it; a chat card is chosen only
+/// with its window.
+fn card_of(card: ModelCard) -> Result<Card, String> {
+    let context_tokens = card.context_tokens.ok_or("it states no context window")?;
+    Ok(Card {
+        id: card.id,
+        provider: card.provider,
+        label: card.label,
+        location: card.location,
+        context_tokens,
+        vision: card.vision == Some(true),
+    })
+}
+
+#[async_trait]
+impl ports::models::Models for Models {
+    fn resolve(
+        &self,
+        app: &str,
+        agent: &AgentDefinition,
+        session_model: Option<&str>,
+    ) -> Result<Card, String> {
+        card_of(self.registry.resolve(app, agent, session_model)?)
+    }
+
+    fn utility(&self, chat: Result<Card, String>) -> Result<Card, NoCard> {
+        match self.registry.utility_card() {
+            None => chat.map_err(|reason| NoCard { card: None, reason }),
+            Some(Ok(card)) => card_of(card).map_err(|reason| NoCard { card: None, reason }),
+            Some(Err((card, reason))) => Err(NoCard {
+                card: Some(card),
+                reason,
+            }),
+        }
+    }
+
+    fn vision(&self, card: &Card) -> Option<VisionTarget> {
+        self.registry
+            .vision_target(&card.id, &card.provider, card.vision, &card.label)
+            .map(|(card, label)| VisionTarget { card, label })
+    }
+
+    async fn describe(
+        &self,
+        target: &VisionTarget,
+        bytes: &[u8],
+        media_type: &str,
+        max_tokens: u64,
+        signal: &CancellationToken,
+    ) -> Result<Described, String> {
+        let (text, usage) = self
+            .registry
+            .describe(&target.card, bytes, media_type, max_tokens, signal)
+            .await?;
+        Ok(Described { text, usage })
+    }
+
+    async fn complete(
+        &self,
+        card: &Card,
+        request: &CompletionRequest,
+        signal: &CancellationToken,
+        frame: &mut (dyn FnMut(Frame) + Send),
+    ) -> Result<Finished, ModelFailure> {
+        let request = serde_json::to_value(request).map_err(|e| ModelFailure {
+            message: e.to_string(),
+            code: None,
+            transient: false,
+        })?;
+        let model = card.id.get(card.provider.len() + 1..).unwrap_or("");
+        let (tx, mut rx) = mpsc::channel(64);
+        let (read, mut reads) = mpsc::unbounded_channel::<PromptProgress>();
+        let progress = move |p: PromptProgress| {
+            let _ = read.send(p);
+        };
+        let completing = self.registry.complete(
+            &card.provider,
+            model,
+            &request,
+            signal,
+            &tx,
+            Some(&progress),
+        );
+        let mut completing = std::pin::pin!(completing);
+        let mut finished = None;
+        let mut take = |delta: CompletionDelta, frame: &mut (dyn FnMut(Frame) + Send)| match delta {
+            CompletionDelta::Text { text, reasoning } => frame(Frame::Text {
+                text,
+                reasoning: reasoning == Some(true),
+            }),
+            CompletionDelta::Done {
+                tool_calls,
+                usage,
+                stop,
+                ..
+            } => {
+                finished = Some(Finished {
+                    tool_calls: tool_calls.unwrap_or_default(),
+                    usage,
+                    stop,
+                })
+            }
+        };
+        let completed = loop {
+            tokio::select! {
+                biased;
+                Some(p) = reads.recv() => frame(Frame::Progress(p)),
+                Some(delta) = rx.recv() => take(delta, frame),
+                completed = &mut completing => break completed,
+            }
+        };
+        while let Ok(p) = reads.try_recv() {
+            frame(Frame::Progress(p));
+        }
+        while let Ok(delta) = rx.try_recv() {
+            take(delta, frame);
+        }
+        match completed {
+            Err(Failed::Words(message)) => Err(ModelFailure {
+                message,
+                code: None,
+                transient: false,
+            }),
+            Err(Failed::Model(e)) => Err(ModelFailure {
+                message: e.message,
+                code: Some(e.code.to_string()),
+                transient: e.transient,
+            }),
+            Ok(()) => finished.ok_or(ModelFailure {
+                message: "the stream ended before its end".into(),
+                code: None,
+                transient: false,
+            }),
+        }
+    }
+}

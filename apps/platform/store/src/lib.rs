@@ -8,6 +8,7 @@ pub mod ids;
 pub mod index;
 pub mod jsonl;
 pub mod lock;
+mod log_port;
 pub mod seq;
 pub mod sessions;
 

@@ -117,36 +117,26 @@ pub struct TurnEnd {
 
 /// A turn that runs now.
 struct ActiveTurn {
-    app: String,
     signal: CancellationToken,
     /// The messages posted while the turn runs.
     queue: Mutex<VecDeque<StartMessage>>,
     done: watch::Sender<bool>,
-    /// The reason an abort from outside the conversation ends the turn
-    /// with: an app update or a disable, instead of a cancel.
-    stop_with: Arc<Mutex<Option<StopReason>>>,
     /// The turn the body runs, once it has chosen its id.
     id: Mutex<Option<String>>,
 }
 
 impl ActiveTurn {
-    fn new(app: &str) -> Arc<ActiveTurn> {
+    fn new() -> Arc<ActiveTurn> {
         Arc::new(ActiveTurn {
-            app: app.to_string(),
             signal: CancellationToken::new(),
             queue: Mutex::new(VecDeque::new()),
             done: watch::channel(false).0,
-            stop_with: Arc::new(Mutex::new(None)),
             id: Mutex::new(None),
         })
     }
 
     fn queue(&self) -> std::sync::MutexGuard<'_, VecDeque<StartMessage>> {
         self.queue.lock().unwrap_or_else(|e| e.into_inner())
-    }
-
-    fn stop_with(&self) -> Option<StopReason> {
-        *self.stop_with.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     fn id(&self) -> Option<String> {
@@ -162,11 +152,6 @@ impl ActiveTurn {
     async fn ended(&self) {
         let mut done = self.done.subscribe();
         let _ = done.wait_for(|d| *d).await;
-    }
-
-    /// The reason the turn ends with after an abort.
-    fn cancelled(&self) -> StopReason {
-        self.stop_with().unwrap_or(StopReason::Cancelled)
     }
 }
 
@@ -552,23 +537,20 @@ impl Harness {
             running.queue().push_back(message);
             return Ok(Posted::Queued);
         }
-        let state = self
-            .ports
-            .sessions
-            .open(session)?
-            .ok_or_else(|| format!("no session {session}"))?;
+        if self.ports.sessions.open(session)?.is_none() {
+            return Err(format!("no session {session}"));
+        }
         self.end_failed(session)?;
         self.append_message(session, &message, message.origin)?;
-        self.begin(session, &state.created.app, Start::Fresh(message.origin));
+        self.begin(session, Start::Fresh(message.origin));
         Ok(Posted::Started)
     }
 
     /// Continues a turn the log holds open: its batch runs on from the
     /// calls without a result, with the open cards kept under their ids.
-    pub fn resume(&self, session: &str, app: &str, turn: &str, origin: Origin) {
+    pub fn resume(&self, session: &str, turn: &str, origin: Origin) {
         self.begin(
             session,
-            app,
             Start::Resume {
                 turn: turn.to_string(),
                 origin,
@@ -578,22 +560,20 @@ impl Harness {
 
     /// Runs a turn's body. A message the body left queued, because the turn
     /// ended first, starts the next turn as a message to an idle session
-    /// does, with the rest queued in that turn. While shutting down, or
-    /// after an app's update or disable ended the turn, it is only
-    /// appended. A body or an append that fails, such as on a full disk,
+    /// does, with the rest queued in that turn. While shutting down, it is
+    /// only appended. A body or an append that fails, such as on a full disk,
     /// is logged and ends the turn as `failed` says.
-    fn begin(&self, session: &str, app: &str, start: Start) {
-        let turn = ActiveTurn::new(app);
+    fn begin(&self, session: &str, start: Start) {
+        let turn = ActiveTurn::new();
         self.turns()
             .active
             .insert(session.to_string(), turn.clone());
         let harness = self.this();
         let session = session.to_string();
-        let app = app.to_string();
-        tokio::spawn(async move { harness.drive(session, app, turn, start).await });
+        tokio::spawn(async move { harness.drive(session, turn, start).await });
     }
 
-    async fn drive(&self, session: String, app: String, first: Arc<ActiveTurn>, start: Start) {
+    async fn drive(&self, session: String, first: Arc<ActiveTurn>, start: Start) {
         let mut turn = first;
         let mut start = start;
         loop {
@@ -623,9 +603,9 @@ impl Harness {
                 let _ = waiter.send(self.last_end(&session));
             }
             let mut queued: Vec<StartMessage> = turn.queue().drain(..).collect();
-            if !queued.is_empty() && self.accepting() && turn.stop_with().is_none() {
+            if !queued.is_empty() && self.accepting() {
                 let message = queued.remove(0);
-                let following = ActiveTurn::new(&app);
+                let following = ActiveTurn::new();
                 self.turns()
                     .active
                     .insert(session.clone(), following.clone());
@@ -736,24 +716,6 @@ impl Harness {
         )?;
         self.emit_entry(entry);
         Ok(())
-    }
-
-    /// Ends every running turn of an app with the reason: an update or a
-    /// disable, which is not a cancel by the person. Resolves once those
-    /// turns have written their last entry.
-    pub async fn end_for(&self, app: &str, reason: StopReason) {
-        let ending: Vec<Arc<ActiveTurn>> = self
-            .turns()
-            .active
-            .values()
-            .filter(|t| t.app == app)
-            .cloned()
-            .collect();
-        for turn in &ending {
-            *turn.stop_with.lock().unwrap_or_else(|e| e.into_inner()) = Some(reason);
-            turn.abort();
-        }
-        join_all(ending.iter().map(|t| t.ended())).await;
     }
 
     /// Resolves when the session's running turn ends; a session with no
@@ -963,13 +925,37 @@ impl Harness {
         })
     }
 
+    /// Has the vision model read one picture of the leaf path again; the
+    /// newest description is the one the next turn carries. Refused with
+    /// `turn-running` while a turn runs.
+    pub async fn redescribe(
+        &self,
+        session: &str,
+        asset: &str,
+        signal: &CancellationToken,
+    ) -> Result<(), String> {
+        let state = self
+            .ports
+            .sessions
+            .open(session)?
+            .ok_or_else(|| format!("no session {session}"))?;
+        if self.is_running(session) {
+            return Err("turn-running".into());
+        }
+        let (agent, card) = self.definition_of(&state)?;
+        let held = self.hold(session, &state, &agent, &card, false)?;
+        self.describe_images(session, &state, &card, &held, signal, Some(asset))
+            .await
+    }
+
     /// Describes the pictures on the leaf path that have no description
-    /// yet, the person's and the ones tools answered, and records each as
-    /// an `asset.described` entry. A message's or a result's pictures share
-    /// a quarter of the usable window; the vision model is this device's
-    /// own, and its absence is recorded so nothing reaches the model
-    /// undeclared. Descriptions are made one at a time, because the vision
-    /// model shares the device with the chat model.
+    /// yet, the person's and the ones tools answered, or only the picture
+    /// `again` names, and records each as an `asset.described` entry. A
+    /// message's or a result's pictures share a quarter of the usable
+    /// window; the vision model is this device's own, and its absence is
+    /// recorded so nothing reaches the model undeclared. Descriptions are
+    /// made one at a time, because the vision model shares the device with
+    /// the chat model.
     async fn describe_images(
         &self,
         session: &str,
@@ -977,6 +963,7 @@ impl Harness {
         card: &Card,
         held: &HeldPrefix,
         signal: &CancellationToken,
+        again: Option<&str>,
     ) -> Result<(), String> {
         let path = self.ports.sessions.leaf_path(session)?;
         let usable = thresholds_of(card.context_tokens, held.prefix.tokens()).usable;
@@ -989,13 +976,16 @@ impl Harness {
             HashSet::new()
         };
         for entry in &path {
-            if pixelled.contains(&entry.id) {
+            if again.is_none() && pixelled.contains(&entry.id) {
                 continue;
             }
             let images = pictures_of(entry);
             let wanted: Vec<&(String, String, String)> = images
                 .iter()
-                .filter(|(asset, _, _)| !state.descriptions.contains_key(asset))
+                .filter(|(asset, _, _)| match again {
+                    None => !state.descriptions.contains_key(asset),
+                    Some(again) => asset == again,
+                })
                 .collect();
             if wanted.is_empty() {
                 continue;
@@ -1489,18 +1479,12 @@ impl Harness {
             Some(_) => batch = Some(self.open_batch(session, &state, &turn_id, &held, &signal)),
         }
 
-        let stop_with = turn.stop_with.clone();
         let scope = Arc::new(TurnScope::new(
             turn_id.clone(),
             origin,
             card.context_tokens,
             held.roots.clone(),
             state.read_paths.clone(),
-            move || match *stop_with.lock().unwrap_or_else(|e| e.into_inner()) {
-                Some(StopReason::AppUpdate) => "cancelled: the app was updated",
-                Some(StopReason::AppDisabled) => "cancelled: the app was disabled",
-                _ => "cancelled by the person",
-            },
         ));
         self.enter_turn(session, scope.clone());
         let asked = result_asked(&state, &agent.agent).is_some();
@@ -1523,7 +1507,7 @@ impl Harness {
                             return Ok(());
                         }
                         Ok(true) => {
-                            stop = turn.cancelled();
+                            stop = StopReason::Cancelled;
                             return Ok(());
                         }
                         Ok(false) => {}
@@ -1546,7 +1530,7 @@ impl Harness {
                     return Ok(());
                 }
                 if signal.is_cancelled() {
-                    stop = turn.cancelled();
+                    stop = StopReason::Cancelled;
                     return Ok(());
                 }
                 self.drain_steers(session, turn)?;
@@ -1559,7 +1543,7 @@ impl Harness {
                 // round.
                 held = self.hold(session, &state, &agent, &card, true)?;
                 scope.set_roots(held.roots.clone());
-                self.describe_images(session, &state, &card, &held, &signal)
+                self.describe_images(session, &state, &card, &held, &signal, None)
                     .await?;
                 // The history is measured before every model call; past the
                 // first threshold old output is cleared, past the second the
@@ -1589,7 +1573,7 @@ impl Harness {
                             },
                         )
                         .await?;
-                    fold_failed = !result.folded;
+                    fold_failed = !result.folded();
                     state = fresh(session)?;
                     built = self.view_of(session, &state, &card, &held, &t, &block)?;
                 }
@@ -1598,7 +1582,7 @@ impl Harness {
                     built = self.view_of(session, &state, &card, &held, &t, &block)?;
                 }
                 if signal.is_cancelled() {
-                    stop = turn.cancelled();
+                    stop = StopReason::Cancelled;
                     return Ok(());
                 }
                 let (path, messages, history) = built;
@@ -1650,7 +1634,7 @@ impl Harness {
                 {
                     Ok(reservation) => reservation,
                     Err(_) if signal.is_cancelled() => {
-                        stop = turn.cancelled();
+                        stop = StopReason::Cancelled;
                         return Ok(());
                     }
                     Err(what) => {
@@ -1733,7 +1717,7 @@ impl Harness {
                 })?;
                 match outcome.stop {
                     AgentStop::Cancelled => {
-                        stop = turn.cancelled();
+                        stop = StopReason::Cancelled;
                         return Ok(());
                     }
                     AgentStop::Error => {
@@ -2266,12 +2250,7 @@ impl Harness {
         focus: Option<&str>,
         signal: &CancellationToken,
     ) -> Result<Option<CompactResult>, String> {
-        let refused = |reason: String| {
-            Ok(Some(CompactResult {
-                folded: false,
-                reason: Some(reason),
-            }))
-        };
+        let refused = |reason: String| Ok(Some(CompactResult::kept(reason)));
         let Some(state) = self.ports.sessions.open(session)? else {
             return refused(format!("no session {session}"));
         };

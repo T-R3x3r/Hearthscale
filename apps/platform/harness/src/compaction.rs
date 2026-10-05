@@ -18,7 +18,7 @@ use ports::contract::harness::{
     ChatContent, ChatContentPart, ChatMessage, ChatRole, CompactResult, CompletionRequest,
 };
 use ports::contract::principal::{Origin, PrincipalRef};
-use ports::contract::schema::JsNumber;
+use ports::contract::schema::{JsNumber, True};
 use ports::contract::session::{Content, Decision, Entry, EntryBody, Usage, UserPart};
 use ports::models::{Card, Frame, ModelFailure};
 use ports::sessions::{AppendOptions, SessionState};
@@ -654,10 +654,7 @@ impl Harness {
         // the tail budget holds, starting on a user or agent entry. A
         // history the tail holds whole has nothing to fold: not a failure,
         // only nothing to do until more of it arrives.
-        let nothing = CompactResult {
-            folded: false,
-            reason: Some("nothing-to-fold".into()),
-        };
+        let nothing = CompactResult::kept("nothing-to-fold");
         let is_user = |e: &Entry| matches!(e.body, EntryBody::UserMessage { .. });
         let Some(newest_user) = view.iter().rposition(is_user).filter(|&i| i > 0) else {
             return Ok(nothing);
@@ -798,10 +795,7 @@ impl Harness {
             let completed = match self.complete_text(&summariser, &request, signal).await {
                 Ok(completed) => completed,
                 Err(_) if signal.is_cancelled() => {
-                    return Ok(CompactResult {
-                        folded: false,
-                        reason: Some("the fold was stopped".into()),
-                    });
+                    return Ok(CompactResult::kept("the fold was stopped"));
                 }
                 Err(e) if e.code.as_deref() == Some("context_overflow") && folded.len() > 1 => {
                     // The summariser's own window overflowed: the oldest
@@ -886,10 +880,7 @@ impl Harness {
                     summariser.id
                 ),
             );
-            return Ok(CompactResult {
-                folded: true,
-                reason: None,
-            });
+            return Ok(CompactResult::Folded { folded: True });
         }
     }
 
@@ -908,10 +899,7 @@ impl Harness {
             LogLevel::Warn,
             &format!("{session}: fold failed: {reason}"),
         );
-        Ok(CompactResult {
-            folded: false,
-            reason: Some(reason.into()),
-        })
+        Ok(CompactResult::kept(reason))
     }
 }
 

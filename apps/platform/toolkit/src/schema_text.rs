@@ -257,3 +257,53 @@ pub fn declaration_of(
     lines.push(format!("{name}(input: {input}){output}"));
     lines.join("\n")
 }
+
+/// A value of a property's type, for a written-out example call.
+fn sample_of(schema: &Schema) -> Value {
+    if let Some(Value::Array(values)) = schema.get("enum")
+        && let Some(first) = values.first()
+    {
+        return first.clone();
+    }
+    if let Some(value) = schema.get("const") {
+        return value.clone();
+    }
+    let kind = match schema.get("type") {
+        Some(Value::Array(types)) => types.first().and_then(Value::as_str),
+        Some(Value::String(t)) => Some(t.as_str()),
+        _ => None,
+    };
+    match kind {
+        Some("string") => Value::String("…".into()),
+        Some("number" | "integer") => Value::from(1),
+        Some("boolean") => Value::Bool(true),
+        Some("object") => Value::Object(Map::new()),
+        Some("array") => Value::Array(Vec::new()),
+        _ => Value::Null,
+    }
+}
+
+/// A tool's required arguments, each with a value of its type, for a
+/// written-out example call.
+pub fn sample_arguments(parameters: Option<&Schema>) -> Map<String, Value> {
+    let empty = Map::new();
+    let properties = parameters
+        .and_then(|p| p.get("properties"))
+        .and_then(Value::as_object)
+        .unwrap_or(&empty);
+    let required: Vec<&str> = parameters
+        .and_then(|p| p.get("required"))
+        .and_then(Value::as_array)
+        .map(|r| r.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    required
+        .into_iter()
+        .map(|name| {
+            let schema = properties
+                .get(name)
+                .and_then(Value::as_object)
+                .unwrap_or(&empty);
+            (name.to_string(), sample_of(schema))
+        })
+        .collect()
+}

@@ -27,6 +27,13 @@ import type * as GFP from '../target/contract/fetch-params.ts';
 import type * as GFA from '../target/contract/fetch-answer.ts';
 import type * as GCN from '../target/contract/conn.ts';
 import type * as GNE from '../target/contract/net-event.ts';
+import type * as GCR from '../target/contract/completion-request.ts';
+import type * as GCE from '../target/contract/capability-entry.ts';
+import type * as GHV from '../target/contract/harness-view.ts';
+import type * as GCO from '../target/contract/compact-result.ts';
+import type * as GSI from '../target/contract/skill-index.ts';
+import type * as GSD from '../target/contract/skill-detail.ts';
+import type * as GMS from '../target/contract/memory-state.ts';
 
 type Eq<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 type Keys<A, B> = keyof A | keyof B;
@@ -160,3 +167,24 @@ export type A_Conn = Both<Relayed<'net.connect'>, GCN.Conn>;
 export type A_ConnTls = Both<Relayed<'net.startTls'>, GCN.Conn & { state: 'tls' }>;
 export type D_NetEvent_names = Eq<NetEventOf<H.ChannelEvent>['name'], GNE.NetEvent['name']>;
 export type A_NetEvent = Both<NetEventOf<H.ChannelEvent>, GNE.NetEvent>;
+
+export type D_CompletionRequest = DiffKeys<H.CompletionRequest, GCR.CompletionRequest>;
+export type A_CompletionRequest = Both<H.CompletionRequest, GCR.CompletionRequest>;
+export type D_ChatMessage = DiffKeys<H.ChatMessage, GCR.ChatMessage>;
+export type D_ChatContentPart = Eq<H.ChatContentPart, GCR.ChatContentPart>;
+export type D_ToolDefinition = DiffKeys<H.ToolDefinition, GCR.ToolDefinition>;
+export type D_CapabilityEntry = DiffKeys<H.CapabilityEntry, GCE.CapabilityEntry>;
+export type A_CapabilityEntry = Both<H.CapabilityEntry, GCE.CapabilityEntry>;
+export type D_HarnessView = DiffKeys<Omit<H.HarnessView, 'roots'>, Omit<GHV.HarnessView, 'roots'>>;
+export type D_HarnessView_roots = DiffKeys<
+  Element<H.HarnessView['roots']>,
+  Element<GHV.HarnessView['roots']>
+>;
+export type D_CompactResult = Eq<H.CompactResult, GCO.CompactResult>;
+export type D_SkillIndex = DiffKeys<H.SkillIndex, GSI.SkillIndex>;
+export type D_SkillRow = DiffKeys<H.SkillRow, GSI.SkillRow>;
+export type D_SkillCollision = DiffKeys<H.SkillCollision, GSI.SkillCollision>;
+export type D_SkillDetail = DiffKeys<H.SkillDetail, GSD.SkillDetail>;
+export type D_MemoryState = DiffKeys<H.MemoryState, GMS.MemoryState>;
+export type D_MemoryStore = DiffKeys<H.MemoryStore, GMS.MemoryStore>;
+export type D_MemoryFile = DiffKeys<H.MemoryFile, GMS.MemoryFile>;

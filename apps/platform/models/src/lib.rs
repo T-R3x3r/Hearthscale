@@ -7,6 +7,7 @@ mod hearthd;
 mod http;
 mod jobs;
 mod openai;
+mod port;
 mod registry;
 mod routes;
 
@@ -93,5 +94,21 @@ impl Models {
     /// Ends every Server link and dial.
     pub async fn close(&self) {
         self.registry.close().await;
+    }
+
+    /// The card a session's next turn runs on, as a session's answer
+    /// states it.
+    pub fn effective(
+        &self,
+        app: &str,
+        agent: &AgentDefinition,
+        session_model: Option<&str>,
+    ) -> contract::models::EffectiveModel {
+        self.registry.effective_chat(app, agent, session_model)
+    }
+
+    /// Whether the catalogue lists a card, in any state.
+    pub fn lists(&self, id: &str) -> bool {
+        self.registry.lists(id)
     }
 }
