@@ -16,6 +16,7 @@ import type {
   Direction,
   LayoutNode,
   PanelTab,
+  SplitNode,
   TabDrop,
   TileNode,
   WorkspaceLayout,
@@ -102,7 +103,7 @@ export interface WorkspaceState {
 }
 
 /** What the rules read of the last layout. */
-export type Rules = Pick<WorkspaceLayout, 'hasRoom' | 'neighbour' | 'readingOrder'>;
+export type Rules = Pick<WorkspaceLayout, 'hasRoom' | 'neighbour' | 'readingOrder' | 'fit'>;
 
 /** A window holds at most four tiles. */
 const MAX_TILES = 4;
@@ -382,6 +383,56 @@ export function resize(state: WorkspaceState, split: string, ratio: number): Wor
         ? { ...node, ratio }
         : { ...node, a: set(node.a), b: set(node.b) };
   return { ...state, tree: set(state.tree) };
+}
+
+/** The split that holds a tile, and whether the tile is its first part. */
+function holderOf(node: LayoutNode, tile: string): { split: SplitNode; first: boolean } | null {
+  if (node.kind === 'tile') return null;
+  if (node.a.kind === 'tile' && node.a.id === tile) return { split: node, first: true };
+  if (node.b.kind === 'tile' && node.b.id === tile) return { split: node, first: false };
+  return holderOf(node.a, tile) ?? holderOf(node.b, tile);
+}
+
+/** A tile's share of the split that holds it. */
+const shareIn = ({ split, first }: { split: SplitNode; first: boolean }) =>
+  first ? split.ratio : 1 - split.ratio;
+
+/** A tile and the tile across `side` of it, as the split rules find that
+ *  one, change places. Each keeps its tabs, the tab in front and its share
+ *  of the split that holds it, as far as every tile keeps the least tile
+ *  size. Nothing changes while a tile is maximized. */
+export function swap(
+  state: WorkspaceState,
+  rules: Rules,
+  tile: string,
+  side: Direction,
+): WorkspaceState {
+  const other = state.max ? null : rules.neighbour(tile, side);
+  const tiles = tilesOf(state.tree);
+  const here = tiles.find((t) => t.id === tile);
+  const there = tiles.find((t) => t.id === other);
+  const from = holderOf(state.tree, tile);
+  const to = other ? holderOf(state.tree, other) : null;
+  if (!here || !there || !from || !to) return state;
+  const shares: [string, number][] =
+    from.split === to.split
+      ? [[from.split.id, 1 - from.split.ratio]]
+      : [
+          [from.split.id, from.first ? shareIn(to) : 1 - shareIn(to)],
+          [to.split.id, to.first ? shareIn(from) : 1 - shareIn(from)],
+        ];
+  const placed: WorkspaceState = {
+    ...state,
+    tree: mapTiles(state.tree, (t) => (t === here ? there : t === there ? here : t))!,
+  };
+  const shared = shares.reduce((s, [split, ratio]) => resize(s, split, ratio), placed);
+  return {
+    ...shared,
+    tree: rules.fit(
+      shared.tree,
+      shares.map(([split]) => split),
+    ),
+  };
 }
 
 /** Fills the workspace with one tile: its own tabs, then the tabs of every

@@ -36,6 +36,25 @@ export interface Laid {
   dividers: Divider[];
 }
 
+/** The rectangles of a split's two parts in its box `r` at `ratio`, and the
+ *  length of the first part along the split's axis. */
+function parts(split: SplitNode, r: Rect, ratio: number, m: Metrics) {
+  if (split.axis === 'row') {
+    const length = Math.round((r.width - m.gap) * ratio);
+    return {
+      length,
+      a: { x: r.x, y: r.y, width: length, height: r.height },
+      b: { x: r.x + length + m.gap, y: r.y, width: r.width - m.gap - length, height: r.height },
+    };
+  }
+  const length = Math.round((r.height - m.gap) * ratio);
+  return {
+    length,
+    a: { x: r.x, y: r.y, width: r.width, height: length },
+    b: { x: r.x, y: r.y + length + m.gap, width: r.width, height: r.height - m.gap - length },
+  };
+}
+
 /** Lays the tree over a workspace of `width` by `height`. `ratios` holds a
  *  ratio a divider drag holds before the tree takes it. */
 export function lay(
@@ -52,26 +71,17 @@ export function lay(
       tiles.set(node.id, r);
       return;
     }
-    const ratio = ratios.get(node.id) ?? node.ratio;
-    if (node.axis === 'row') {
-      const aw = Math.round((r.width - m.gap) * ratio);
-      walk(node.a, { x: r.x, y: r.y, width: aw, height: r.height });
-      walk(node.b, { x: r.x + aw + m.gap, y: r.y, width: r.width - m.gap - aw, height: r.height });
-      dividers.push({
-        split: node,
-        box: r,
-        rect: { x: r.x + aw - m.grab, y: r.y, width: m.gap + 2 * m.grab, height: r.height },
-      });
-    } else {
-      const ah = Math.round((r.height - m.gap) * ratio);
-      walk(node.a, { x: r.x, y: r.y, width: r.width, height: ah });
-      walk(node.b, { x: r.x, y: r.y + ah + m.gap, width: r.width, height: r.height - m.gap - ah });
-      dividers.push({
-        split: node,
-        box: r,
-        rect: { x: r.x, y: r.y + ah - m.grab, width: r.width, height: m.gap + 2 * m.grab },
-      });
-    }
+    const { length, a, b } = parts(node, r, ratios.get(node.id) ?? node.ratio, m);
+    walk(node.a, a);
+    walk(node.b, b);
+    dividers.push({
+      split: node,
+      box: r,
+      rect:
+        node.axis === 'row'
+          ? { x: r.x + length - m.grab, y: r.y, width: m.gap + 2 * m.grab, height: r.height }
+          : { x: r.x, y: r.y + length - m.grab, width: r.width, height: m.gap + 2 * m.grab },
+    });
   };
   walk(root, { x: 0, y: 0, width, height });
   return { tiles, dividers };
@@ -115,6 +125,30 @@ export function clampRatio(split: SplitNode, box: Rect, ratio: number, m: Metric
   return lo > hi ? 0.5 : Math.min(hi, Math.max(lo, ratio));
 }
 
+/** The tree over a workspace of `width` by `height`, with the share of each
+ *  split `splits` names moved the least that keeps both its parts at their
+ *  least size. An outer split moves first, so an inner one is measured in
+ *  the box the outer one gives it. */
+function fitShares(
+  root: LayoutNode,
+  width: number,
+  height: number,
+  m: Metrics,
+  splits: ReadonlySet<string>,
+): LayoutNode {
+  const walk = (node: LayoutNode, r: Rect): LayoutNode => {
+    if (node.kind === 'tile') return node;
+    const ratio = splits.has(node.id) ? clampRatio(node, r, node.ratio, m) : node.ratio;
+    const { a, b } = parts(node, r, ratio, m);
+    const nodeA = walk(node.a, a);
+    const nodeB = walk(node.b, b);
+    return ratio === node.ratio && nodeA === node.a && nodeB === node.b
+      ? node
+      : { ...node, ratio, a: nodeA, b: nodeB };
+  };
+  return walk(root, { x: 0, y: 0, width, height });
+}
+
 const across = (side: Direction) => side === 'left' || side === 'right';
 
 export function hasRoom(r: Rect, side: Direction, m: Metrics): boolean {
@@ -138,10 +172,15 @@ export function laneRules(
   return rules;
 }
 
-/** The layout the workspace reports to its owner. */
-export function workspaceLayout(tiles: ReadonlyMap<string, Rect>, m: Metrics): WorkspaceLayout {
+/** The layout the workspace of `size` reports to its owner. */
+export function workspaceLayout(
+  tiles: ReadonlyMap<string, Rect>,
+  m: Metrics,
+  size: { width: number; height: number },
+): WorkspaceLayout {
   return {
     tiles,
+    fit: (tree, splits) => fitShares(tree, size.width, size.height, m, new Set(splits)),
     hasRoom: (tile, side) => {
       const r = tiles.get(tile);
       return !!r && hasRoom(r, side, m);
