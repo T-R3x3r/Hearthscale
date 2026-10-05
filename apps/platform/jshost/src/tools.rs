@@ -131,8 +131,8 @@ impl Tools for AppTools {
                 Some(output) = outputs.recv() => run.progress(&output),
             }
         };
-        let answer = match answer {
-            Ok(answer) => answer,
+        let (answer, usage) = match answer {
+            Ok(answered) => answered,
             Err(Failure::Lost) => return Err(RemoteFailure::Lost(LOST.into())),
             Err(Failure::LostExecutor) => return Err(RemoteFailure::Lost(LOST_EXECUTOR.into())),
             Err(Failure::Refused(words)) => return Err(failed(words)),
@@ -163,7 +163,7 @@ impl Tools for AppTools {
                 declared.view.as_deref(),
                 app,
             ),
-            usage: None,
+            usage,
         })
     }
 }

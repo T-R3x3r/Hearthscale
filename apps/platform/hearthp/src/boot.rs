@@ -370,6 +370,7 @@ async fn boot(
             relay,
             secrets: Arc::new(apps_secrets(data_root)),
             asks: asks.clone(),
+            models: models.clone(),
             grants: grants.clone(),
             catalogue: catalogue.clone(),
             surface: surface.clone(),
@@ -517,7 +518,8 @@ fn enabled_apps(catalogue: &Catalogue) -> Vec<String> {
 /// What the backends hear of the platform: a grant that becomes a new
 /// mount restarts the backend that lacks it; an app that becomes a
 /// service, or comes back, is started; a change of the set of enabled
-/// apps reaches every running backend; and a conversation an app started
+/// apps reaches every running backend; every move of a job reaches the
+/// backend of the app that owns it; and a conversation an app started
 /// tells that app when a turn of it ends. The work runs on tasks of its
 /// own, because a store emits while it holds its lock.
 fn react(
@@ -534,6 +536,9 @@ fn react(
         PlatformEvent::GrantChanged => {
             let hosts = hosts.clone();
             tokio::spawn(async move { hosts.mounts_changed().await });
+        }
+        PlatformEvent::Models(ModelEvent::JobProgress { job }) => {
+            hosts.event(&job.app, "job.progress", json!({ "job": job }));
         }
         PlatformEvent::AppChanged { .. } => {
             let hosts = hosts.clone();

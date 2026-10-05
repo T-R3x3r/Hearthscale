@@ -1047,6 +1047,27 @@ impl Registry {
         self.lock().usable_chat(id)
     }
 
+    /// The card a kind runs on for an app and its agent, as the wire
+    /// states it.
+    pub fn effective_for(
+        &self,
+        kind: ModelKind,
+        app: &str,
+        agent: Option<&AgentDefinition>,
+    ) -> EffectiveModel {
+        let context = Context {
+            app: Some(app),
+            agent,
+            ..Context::default()
+        };
+        self.lock().effective(Some(kind), context)
+    }
+
+    /// Every usable chat card, in catalogue order.
+    pub fn chat_cards(&self) -> Vec<ModelCard> {
+        self.lock().offered(ModelKind::Chat)
+    }
+
     /// The card an app's own request of a kind runs on, or the chat card of
     /// no app at all.
     pub fn card_for(&self, app: Option<&str>, kind: ModelKind) -> Result<ModelCard, String> {

@@ -14,7 +14,8 @@ use authority::secrets::KeychainStore;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use consent::asks::Asks;
-use contract::app::{Manifest, Schemed, Uses};
+use contract::app::{Manifest, ModelKind, Schemed, Uses};
+use contract::models::{CompletionDelta, CompletionStop, JobKind};
 use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::authority::{Grant, Right};
 use contract::events::PlatformEvent;
@@ -25,10 +26,13 @@ use contract::session::{
 };
 use fence::relay::Relay;
 use harness::{Harness, StartMessage};
+use models::Models;
 use ports::LogLevel;
 use ports::policy::OpenAsk;
 use ports::sessions::{AppendOptions, CreateOptions};
 use serde_json::{Map, Value, json};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
 use store::assets::AssetStore;
 use store::clock::now_iso;
 use store::index::SpawnedBy;
@@ -55,6 +59,7 @@ pub struct Deps {
     pub relay: Arc<Relay>,
     pub secrets: Arc<KeychainStore>,
     pub asks: Arc<Asks>,
+    pub models: Arc<Models>,
     pub grants: Arc<GrantStore>,
     pub catalogue: Arc<Catalogue>,
     pub surface: Arc<Surface>,
@@ -452,6 +457,83 @@ impl Hosts {
                 serde_json::to_value(self.mounts_of(app)).map_err(|e| e.to_string())
             }
             "roots.request" => self.roots_request(running, &params, call).await,
+            "models.complete" => self.models_complete(running, &params, call).await,
+            "models.cancel" => {
+                needs(manifest, Uses::Models)?;
+                if let Some(stream) = running.streams_of().get(str_of(&params, "stream")?) {
+                    stream.cancel();
+                }
+                Ok(Value::Null)
+            }
+            "models.for" => {
+                needs(manifest, Uses::Models)?;
+                let target = self.creatable_in(manifest, app, params.get("app"))?;
+                let target = target.as_str().unwrap_or(app);
+                let agent = deps
+                    .catalogue
+                    .record(target)
+                    .and_then(|r| r.manifest.agent);
+                if agent.is_none() {
+                    return Err(format!("{target} has no agent"));
+                }
+                Ok(Value::Array(
+                    deps.models
+                        .chat_cards()
+                        .into_iter()
+                        .map(|c| json!({ "id": c.id, "name": c.label, "provider": c.provider }))
+                        .collect(),
+                ))
+            }
+            "models.effective" => {
+                needs(manifest, Uses::Models)?;
+                let target = self.creatable_in(manifest, app, params.get("app"))?;
+                let target = target.as_str().unwrap_or(app);
+                let kind = str_of(&params, "kind")?;
+                let Some(kind) = contract::models::model_kind(kind) else {
+                    return Err("\"kind\" is one of chat, embedding, image, music, speech, transcription".into());
+                };
+                let agent = deps
+                    .catalogue
+                    .record(target)
+                    .and_then(|r| r.manifest.agent)
+                    .filter(|a| a.model.kind == kind);
+                serde_json::to_value(deps.models.effective_for(kind, target, agent.as_ref()))
+                    .map_err(|e| e.to_string())
+            }
+            "jobs.submit" => {
+                needs(manifest, Uses::Jobs)?;
+                let kind = str_of(&params, "kind")?;
+                let Some(kind) = JobKind::parse(kind).filter(|_| kind != ModelKind::Chat.as_str())
+                else {
+                    return Err("kind is one of embedding, image, music, speech, transcription".into());
+                };
+                let Some(input) = params.get("input").filter(|i| i.is_object() || i.is_array())
+                else {
+                    return Err("input is an object".into());
+                };
+                if kind == JobKind::Transcription
+                    && let Some(audio) = input.get("audio").and_then(Value::as_str)
+                    && !app_holds(deps, app, audio)
+                {
+                    return Err(format!("this app holds no asset {audio}"));
+                }
+                let session = call.and_then(|c| c.context.session.as_deref());
+                let job = deps.models.submit_job(kind, input.clone(), app, session)?;
+                serde_json::to_value(job).map_err(|e| e.to_string())
+            }
+            "jobs.get" | "jobs.cancel" => {
+                needs(manifest, Uses::Jobs)?;
+                let id = str_of(&params, "id")?;
+                if !deps.models.job(id).is_some_and(|job| job.app == app) {
+                    return Err("no such job".into());
+                }
+                let job = if method == "jobs.get" {
+                    deps.models.job(id)
+                } else {
+                    deps.models.cancel_job(id)
+                };
+                serde_json::to_value(job).map_err(|e| e.to_string())
+            }
             "surface.command" => {
                 needs(manifest, Uses::Surface)?;
                 let Some(call) = call else {
@@ -882,6 +964,75 @@ impl Hosts {
             session,
             data,
         });
+        Ok(Value::Null)
+    }
+
+    /// One completion on the app's chosen chat card or the chat role, its
+    /// frames sent to the backend as `models.delta` events, and the tokens
+    /// it spent charged to the calling body.
+    async fn models_complete(
+        &self,
+        running: &Running,
+        params: &Value,
+        call: Option<&RunningCall>,
+    ) -> Answer {
+        needs(&running.manifest, Uses::Models)?;
+        let deps = &self.options.deps;
+        let stream = str_of(params, "stream")?.to_string();
+        let request = models::completion_of(params)?;
+        if running.streams_of().contains_key(&stream) {
+            return Err(format!("stream {stream} is already running"));
+        }
+        let card = deps.models.chat_card_for(&running.app)?;
+        let cancel = CancellationToken::new();
+        running
+            .streams_of()
+            .insert(stream.clone(), cancel.clone());
+        let (out, mut frames) = mpsc::channel::<CompletionDelta>(64);
+        let tell = |delta: &CompletionDelta| {
+            if let (Some(call), CompletionDelta::Done { usage: Some(spent), .. }) = (call, delta)
+            {
+                let mut usage = call.usage.lock().unwrap_or_else(|e| e.into_inner());
+                let total = usage.get_or_insert(contract::session::Usage {
+                    input: 0,
+                    output: 0,
+                    estimated: None,
+                });
+                total.input += spent.input;
+                total.output += spent.output;
+            }
+            running
+                .isolate
+                .event("models.delta", json!({ "stream": stream, "delta": delta }));
+        };
+        let ended = {
+            let completing = deps.models.complete_on(&card, &request, &cancel, &out);
+            tokio::pin!(completing);
+            loop {
+                tokio::select! {
+                    Some(delta) = frames.recv() => tell(&delta),
+                    ended = &mut completing => break ended,
+                }
+            }
+        };
+        drop(out);
+        while let Some(delta) = frames.recv().await {
+            tell(&delta);
+        }
+        if let Err(error) = ended {
+            tell(&CompletionDelta::Done {
+                done: contract::schema::True,
+                tool_calls: None,
+                usage: None,
+                stop: if cancel.is_cancelled() {
+                    CompletionStop::Cancelled
+                } else {
+                    CompletionStop::Error
+                },
+                error: Some(error),
+            });
+        }
+        running.streams_of().remove(&stream);
         Ok(Value::Null)
     }
 

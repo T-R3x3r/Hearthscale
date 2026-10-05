@@ -17,7 +17,7 @@ use authority::grants::GrantStore;
 use contract::app::{AppState, Lifetime, Manifest};
 use contract::authority::Right;
 use contract::principal::{CallContext, PrincipalRef};
-use contract::session::MountMode;
+use contract::session::{MountMode, Usage};
 use ports::{CancellationToken, Log, LogLevel};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -70,6 +70,8 @@ pub struct RunningCall {
     /// The window running the call's surface command ended before it
     /// answered: the call settles unknown whatever the body says.
     pub lost: AtomicBool,
+    /// The model tokens the body spent through `models.complete`.
+    pub usage: Mutex<Option<Usage>>,
 }
 
 /// One running backend.
@@ -80,6 +82,8 @@ pub struct Running {
     pub mounts: Vec<Mount>,
     pub network: Vec<String>,
     calls: Mutex<HashMap<String, Arc<RunningCall>>>,
+    /// The completions in flight, by the stream id the backend chose.
+    pub(crate) streams: Mutex<HashMap<String, CancellationToken>>,
     idle: Mutex<Option<JoinHandle<()>>>,
     stopping: AtomicBool,
     /// Mounts were added while calls ran: the backend restarts with them
@@ -88,6 +92,12 @@ pub struct Running {
 }
 
 impl Running {
+    pub(crate) fn streams_of(
+        &self,
+    ) -> std::sync::MutexGuard<'_, HashMap<String, CancellationToken>> {
+        locked(&self.streams)
+    }
+
     /// The running call a request names, when it names one of this
     /// backend's.
     pub fn call_of(&self, call: Option<&str>) -> Option<Arc<RunningCall>> {
@@ -302,6 +312,7 @@ impl Hosts {
             mounts: mounts.clone(),
             network: network.clone(),
             calls: Mutex::new(HashMap::new()),
+            streams: Mutex::new(HashMap::new()),
             idle: Mutex::new(None),
             stopping: AtomicBool::new(false),
             behind: AtomicBool::new(false),
@@ -420,7 +431,7 @@ impl Hosts {
     /// One tool body in the app's backend. The call's time limit covers
     /// the whole call: past it the backend's code that runs then is ended,
     /// and the call fails in words.
-    pub async fn execute(&self, call: BackendCall) -> Result<Value, Failure> {
+    pub async fn execute(&self, call: BackendCall) -> Result<(Value, Option<Usage>), Failure> {
         let BackendCall {
             app,
             tool,
@@ -442,6 +453,7 @@ impl Hosts {
             progress,
             deadline: Arc::new(Deadline::new(timeout_ms.unwrap_or(TOOL_MS))),
             lost: AtomicBool::new(false),
+            usage: Mutex::new(None),
         });
         locked(&running.calls).insert(call_id.clone(), call.clone());
         if let Some(idle) = locked(&running.idle).take() {
@@ -481,7 +493,7 @@ impl Hosts {
             return Err(Failure::LostExecutor);
         }
         match outcome {
-            Ok(value) => Ok(value),
+            Ok(value) => Ok((value, locked(&call.usage).take())),
             Err(_) if lost => Err(Failure::Lost),
             Err(words) => Err(Failure::Refused(words)),
         }
@@ -544,6 +556,9 @@ impl Hosts {
             running.isolate.request("dispose", json!({})),
         )
         .await;
+        for stream in locked(&running.streams).values() {
+            stream.cancel();
+        }
         running.isolate.close("the app host ended");
         let current = locked(&self.running)
             .get(app)

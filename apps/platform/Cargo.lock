@@ -2895,11 +2895,13 @@ dependencies = [
  "fence",
  "harness",
  "indexmap 2.14.2",
+ "models",
  "ports",
  "serde",
  "serde_json",
  "store",
  "tokio",
+ "tokio-util",
  "toolkit",
  "uuid",
 ]
