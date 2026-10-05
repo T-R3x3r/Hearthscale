@@ -81,6 +81,7 @@ export function authorityRoutes(options: AuthorityRoutesOptions): Hono<{ Variabl
       option?: unknown;
       path?: unknown;
       text?: unknown;
+      content?: unknown;
     };
     if (typeof body.allow !== 'boolean') throw new Refusal('invalid', 'allow is a boolean');
     if (body.option !== undefined && typeof body.option !== 'string')
@@ -89,6 +90,12 @@ export function authorityRoutes(options: AuthorityRoutesOptions): Hono<{ Variabl
       throw new Refusal('invalid', 'path is a string');
     if (body.text !== undefined && typeof body.text !== 'string')
       throw new Refusal('invalid', 'text is a string');
+    const content = body.content;
+    if (
+      content !== undefined &&
+      (typeof content !== 'object' || content === null || Array.isArray(content))
+    )
+      throw new Refusal('invalid', 'content is an object');
     const answered = await asks.answer(
       c.req.param('id'),
       {
@@ -96,6 +103,7 @@ export function authorityRoutes(options: AuthorityRoutesOptions): Hono<{ Variabl
         ...(typeof body.option === 'string' && { option: body.option }),
         ...(typeof body.path === 'string' && { path: body.path }),
         ...(typeof body.text === 'string' && { text: body.text }),
+        ...(content !== undefined && { content: content as Record<string, unknown> }),
       },
       c.get('caller').principal,
     );

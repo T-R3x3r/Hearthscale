@@ -5,8 +5,9 @@
  * and the MCP Apps SDK from this daemon and nothing else. An instance is
  * one view a window hosts for one tool result of one session; the view
  * calls its app's offered tools through it, with the host app as the
- * caller and itself on the chain, and reads the assets the session
- * references. The instance id stays with the window that minted it: a
+ * caller and itself on the chain, reads the assets the session
+ * references and the resources its source serves, and writes and watches
+ * the files opened in its app. The instance id stays with the window that minted it: a
  * view never holds a token. A view's call runs under the result the view
  * renders, in that result's session.
  */
@@ -16,8 +17,9 @@ import { APP_ID_PATTERN } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { Attachments } from '../authority/tokens.ts';
 import type { AuthorityLog } from '../authority/log.ts';
-import { Refusal, scoped, type Variables } from '../authority/principals.ts';
+import { Refusal, refusing, scoped, type Variables } from '../authority/principals.ts';
 import type { Capabilities } from '../capabilities/index.ts';
+import type { McpSources } from '../connectors/sources.ts';
 import type { Dispatcher, Invocation } from '../harness/dispatch.ts';
 import type { AssetStore } from '../session/assets.ts';
 import { shortId } from '../session/store/ids.ts';
@@ -32,6 +34,8 @@ export interface ViewRoutesOptions {
   assets: AssetStore;
   capabilities: Capabilities;
   dispatcher: Dispatcher;
+  /** The MCP servers whose `ui://` views a source serves. */
+  mcp: McpSources;
 }
 
 /** Where the host writes its look into a view's document before the first
@@ -83,7 +87,7 @@ ${APPEARANCE}
 }
 
 export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variables }> {
-  const { apps, attachments, store, assets, capabilities, dispatcher } = options;
+  const { apps, attachments, store, assets, capabilities, dispatcher, mcp } = options;
   const app = new Hono<{ Variables: Variables }>();
 
   /** The view an app declares under an id, or a refusal. */
@@ -94,8 +98,19 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     return { manifest, view };
   };
 
+  /** A `ui://` view a source's MCP server serves, or a refusal. */
+  const served = async (source: string, uri: string) => {
+    const view = await refusing('unavailable', () => mcp.view(source, uri));
+    if (!view) throw new Refusal('not-found', `${source} serves no view ${uri}`);
+    return view;
+  };
+
   app.get('/views/:app/:view', scoped('surface'), async (c) => {
     const appId = c.req.param('app');
+    if (c.req.param('view').startsWith('ui://')) {
+      const view = await served(appId, c.req.param('view'));
+      return c.body(view.html, 200, { 'content-type': 'text/html;profile=mcp-app' });
+    }
     const { manifest, view } = declared(appId, c.req.param('view'));
     const entry = await fileUnder(apps.dir(appId)!, view.entry);
     if (!entry) throw new Refusal('not-found', `${appId} has no file ${view.entry}`);
@@ -122,7 +137,9 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
       throw new Refusal('invalid', 'app and view name the view');
     if (typeof body.session !== 'string' || typeof body.call !== 'string')
       throw new Refusal('invalid', 'session and call name the tool result the view renders');
-    const { view } = declared(body.app, body.view);
+    const view = body.view.startsWith('ui://')
+      ? await served(body.app, body.view).then((v) => ({ title: v.title, sizes: v.modes }))
+      : declared(body.app, body.view).view;
     const summary = store.summary(body.session);
     if (!summary) throw new Refusal('not-found', 'no such session');
     const entries = await store.entries(body.session);
@@ -197,11 +214,13 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
       );
     }
     const summary = store.summary(view.session);
-    const rendered = (await store.entries(view.session))?.find(
-      (e) => e.type === 'tool.result' && e.callId === view.call,
-    );
+    const entries = await store.entries(view.session);
+    const rendered = entries?.find((e) => e.type === 'tool.result' && e.callId === view.call);
     if (!summary || rendered?.type !== 'tool.result')
       throw new Refusal('not-found', 'the result this view renders is gone');
+    const prepared = entries?.find((e) => e.type === 'call.prepared' && e.callId === view.call);
+    const openedPath =
+      prepared?.type === 'call.prepared' ? mcp.pathOf(view.app, prepared.arguments) : null;
     const invocation: Invocation = {
       id: shortId(),
       under: view.call,
@@ -220,6 +239,7 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
       },
       signal: new AbortController().signal,
       ...(activation && { activation }),
+      ...(openedPath && { openedPath }),
     };
     const settled = await dispatcher.callNamed(invocation, name, input);
     return c.json({
@@ -240,6 +260,57 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     const bytes = await readFile(assets.path(id));
     return c.json({ mediaType: held.mediaType, blob: bytes.toString('base64') });
   });
+
+  /** A hosted view's `resources/read` of an address its source serves:
+   *  a file opened in its app, or a resource of its app's MCP servers. */
+  app.post('/views/resources/read', scoped('surface'), async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      instance?: unknown;
+      uri?: unknown;
+      meta?: unknown;
+    };
+    const view = instanceOf(c, body.instance);
+    const { uri, meta } = body;
+    if (typeof uri !== 'string') throw new Refusal('invalid', 'uri names the resource');
+    if (meta !== undefined && (typeof meta !== 'object' || meta === null || Array.isArray(meta)))
+      throw new Refusal('invalid', 'meta is an object');
+    return c.json(await mcp.read(view.app, uri, meta as Record<string, unknown> | undefined));
+  });
+
+  /** A hosted view's `openai/resources/write` of a file opened in its
+   *  app. */
+  app.post('/views/resources/write', scoped('surface'), async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const view = instanceOf(c, body.instance);
+    const { uri, ifMatch, text, blob } = body;
+    if (typeof uri !== 'string') throw new Refusal('invalid', 'uri names the file');
+    if (ifMatch !== undefined && typeof ifMatch !== 'string')
+      throw new Refusal('invalid', 'ifMatch is an ETag');
+    if ((typeof text === 'string') === (typeof blob === 'string'))
+      throw new Refusal('invalid', 'the bytes are one of text and blob');
+    const version = typeof ifMatch === 'string' ? { ifMatch } : {};
+    return c.json(
+      await mcp.write(
+        view,
+        typeof text === 'string'
+          ? { uri, ...version, text }
+          : { uri, ...version, blob: blob as string },
+      ),
+    );
+  });
+
+  /** A hosted view's `resources/subscribe` and `resources/unsubscribe` of
+   *  a file opened in its app; each change is `view.resource.updated`. */
+  for (const verb of ['subscribe', 'unsubscribe'] as const) {
+    app.post(`/views/resources/${verb}`, scoped('surface'), async (c) => {
+      const body = (await c.req.json().catch(() => ({}))) as { instance?: unknown; uri?: unknown };
+      const view = instanceOf(c, body.instance);
+      if (typeof body.uri !== 'string') throw new Refusal('invalid', 'uri names the file');
+      if (verb === 'subscribe') await mcp.subscribe(view, body.uri);
+      else mcp.unsubscribe(view, body.uri);
+      return c.json({});
+    });
+  }
 
   return app;
 }

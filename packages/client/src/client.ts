@@ -749,8 +749,9 @@ export function connect(
     },
     views: {
       resource: async (app, view) => {
-        const answer = await transport.request('GET', `/views/${app}/${view}`);
-        checkAnswer(answer, `/views/${app}/${view}`);
+        const path = `/views/${app}/${encodeURIComponent(view)}`;
+        const answer = await transport.request('GET', path);
+        checkAnswer(answer, path);
         return answer.text;
       },
       instance: (body) => call('POST', '/views/instances', body),

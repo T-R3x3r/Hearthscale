@@ -95,11 +95,14 @@ there is one, comes before the rest.
   consent fact on the enable card, with one offline switch over all of
   them, and its policy allows `'wasm-unsafe-eval'` and `worker-src blob:`;
   every view has `connect-src 'none'` and allows neither.
-- **MCP apps.** An app's `mcp` entries, remote or bundled, whose tools carry
-  `_meta.ui` and whose `ui://` resources show as views, with tool
-  visibility, resource read, subscribe and write with ETag, form
-  elicitation and the file resource path rule. Connectors use MCP tools
-  only.
+- **MCP apps: opened files, sign-ins and secrets.** The view host passes a
+  view's `resources/subscribe`, `resources/unsubscribe` and
+  `openai/resources/write` to the platform and its `view.resource.updated`
+  to the view; a bundled MCP server reads and writes the file whose path
+  a view's call carries, under the fence. A sign-in for an app's remote
+  MCP server, a place to enter the secrets a bundled server's `env` names,
+  and a review of the tools an app's remote server changes after its
+  enable card.
 - **App settings, mentions, file opens and deep links.** Settings from an
   app's JSON Schema, kept by the platform and drawn by the host; an app's
   items in the composer's `@` list; the file types an app opens; deep links

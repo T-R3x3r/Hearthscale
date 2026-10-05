@@ -64,6 +64,9 @@ export type PlatformEvent =
   /** An agent's `workspace_open`, for the one attachment `to` names: the
    *  one whose window shows the conversation that called it. */
   | { type: 'workspace.open'; to: string; open: WorkspaceOpen }
+  /** The bytes of an opened file a view subscribed to changed, for the
+   *  one attachment `to` names: the window that hosts the view. */
+  | { type: 'view.resource.updated'; to: string; instance: string; uri: string }
   /** An app's settings changed; `values` holds every setting. */
   | { type: 'settings.changed'; app: string; values: SettingValues }
   | {

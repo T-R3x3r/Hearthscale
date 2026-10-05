@@ -21,6 +21,7 @@
 import { readFile } from 'node:fs/promises';
 import {
   schemaProblem,
+  STRUCTURED_CHARS,
   type Ask,
   type AssetOwner,
   type CallContext,
@@ -40,7 +41,9 @@ import { appTool } from '../apps/tools.ts';
 import type { GrantStore } from '../authority/grants.ts';
 import type { Capabilities } from '../capabilities/index.ts';
 import { declarationOf } from '../capabilities/schema-text.ts';
+import type { AppServers } from '../connectors/apps.ts';
 import type { ConnectorSupervisor } from '../connectors/connectors.ts';
+import type { McpCallOptions, McpCallResult } from '../connectors/server.ts';
 import type { Asks } from '../consent/asks.ts';
 import { toolAction, verdictOf, type GateResult, type Ladder } from '../consent/ladder.ts';
 import type { Readers } from '../readers/readers.ts';
@@ -90,6 +93,10 @@ export interface Invocation {
    *  covers this call, which then runs at every level. A call made inside
    *  it does not inherit it. */
   given?: string;
+  /** The path of the opened file the calling view shows, which a call of
+   *  its app's MCP server carries as `_meta['openai/resource'].path`. A
+   *  call made inside it does not inherit it. */
+  openedPath?: string;
 }
 
 /** What a running turn lends the calls made in it. */
@@ -111,6 +118,9 @@ export interface TurnScope {
 export interface Settled {
   content: Content[];
   structured?: Structured;
+  /** Values for the view that renders the result; they never reach a
+   *  model. */
+  meta?: Record<string, unknown>;
   isError: boolean;
   outcome: ToolOutcome;
   view?: { app: string; id: string };
@@ -133,6 +143,7 @@ interface DispatcherOptions {
   capabilities: Capabilities;
   hosts: HostSupervisor;
   connectors: ConnectorSupervisor;
+  appServers: AppServers;
   assets: AssetStore;
   roots: Roots;
   memory: Memory;
@@ -194,6 +205,62 @@ function entryRefusal(entry: CapabilityEntry, callerName: string): string | null
       ? `refused: the connector ${entry.sourceName} is not attached to ${callerName}; the person attaches it in Settings`
       : `refused: ${entry.sourceName} is not attached to ${callerName}; the person attaches it on ${callerName}'s settings page`;
   return null;
+}
+
+/** A tool an MCP server serves, as the dispatcher runs it: the catalogue
+ *  entry is its definition and its flags, its body calls the server and
+ *  shows the forms the server asks for on the call's card, and its answer
+ *  names the `ui://` view the tool declares. */
+function mcpTool(
+  entry: CapabilityEntry,
+  common: Pick<CoreTool, 'title' | 'source' | 'sourceName' | 'capability'>,
+  kind: 'app' | 'connector',
+  call: (args: Record<string, unknown>, options: McpCallOptions) => Promise<McpCallResult>,
+): CoreTool {
+  return {
+    ...common,
+    label: { title: entry.title, source: { kind, id: entry.source, name: entry.sourceName } },
+    definition: {
+      name: entry.name,
+      description: entry.description,
+      parameters: entry.parameters ?? { type: 'object', properties: {} },
+    },
+    mutating: entry.mutating,
+    outbound: entry.outbound,
+    target: () => null,
+    declared: entry.output ? { output: entry.output } : {},
+    ...(kind === 'app' && { chain: [{ kind: 'app', id: entry.source }] }),
+    async body(args, run) {
+      const result = await call(args, {
+        signal: run.signal,
+        keep: run.spill,
+        ...(run.onUpdate && { onProgress: run.onUpdate }),
+        ...(run.openedPath && { meta: { 'openai/resource': { path: run.openedPath } } }),
+        elicit: run.elicit,
+      });
+      if (result.isError) throw new ToolFailure(result.content);
+      return {
+        content: result.content,
+        ...(result.structured && { structured: result.structured }),
+        ...(result.meta && { meta: result.meta }),
+        ...(result.view && { view: { app: entry.source, id: result.view } }),
+      };
+    },
+  };
+}
+
+/** Whether a call may reach an MCP tool as its server shows it. A call
+ *  of the source's own screens reaches the tools shown to the app: one a
+ *  view of the source made, or one a window or the source's realm makes
+ *  as the source itself. Every other call reaches the tools shown to
+ *  agents. */
+function visibleTo(entry: CapabilityEntry, invocation: Invocation): boolean {
+  if (!entry.visibility) return true;
+  const fromScreens =
+    invocation.chain.some((p) => p.kind === 'view' && p.id === entry.source) ||
+    (invocation.caller === entry.source &&
+      (invocation.origin === 'surface' || invocation.origin === 'realm'));
+  return entry.visibility.includes(fromScreens ? 'app' : 'model');
 }
 
 export class Dispatcher {
@@ -304,7 +371,7 @@ export class Dispatcher {
   resolve(invocation: Invocation, name: string): CoreTool | string {
     const { capabilities, catalogue, bus } = this.options;
     const entry = capabilities.resolve(invocation.caller, name);
-    if (!entry) return `refused: there is no tool named "${name}"`;
+    if (!entry || !visibleTo(entry, invocation)) return `refused: there is no tool named "${name}"`;
     const callerName = catalogue.manifest(invocation.caller)?.name ?? invocation.caller;
     const refusal = entryRefusal(entry, callerName);
     if (refusal) {
@@ -324,7 +391,7 @@ export class Dispatcher {
 
   /** The tool a catalogue entry runs as. */
   private toolOf(entry: CapabilityEntry): CoreTool | string {
-    const { catalogue, hosts, connectors } = this.options;
+    const { catalogue, hosts, connectors, appServers } = this.options;
     const right = entry.id.startsWith('connector:') ? 'connector' : 'capability';
     const common = {
       title: entry.title,
@@ -332,44 +399,24 @@ export class Dispatcher {
       sourceName: entry.sourceName,
       ...(entry.pin && { capability: { right, subject: entry.id, pin: entry.pin } as const }),
     };
+    // The name the source serves the tool by.
+    const served = entry.id.slice(entry.id.indexOf('/') + 1);
     if (right === 'connector') {
-      const [connector, tool] = entry.id.slice('connector:'.length).split('/') as [string, string];
-      return {
-        ...common,
-        label: {
-          title: entry.title,
-          source: { kind: 'connector', id: entry.source, name: entry.sourceName },
-        },
-        definition: {
-          name: entry.name,
-          description: entry.description,
-          parameters: entry.parameters ?? { type: 'object', properties: {} },
-        },
-        mutating: entry.mutating,
-        outbound: entry.outbound,
-        target: () => null,
-        declared: entry.output ? { output: entry.output } : {},
-        async body(args, run) {
-          const result = await connectors.call(
-            connector,
-            tool,
-            args,
-            run.signal,
-            run.spill,
-            run.onUpdate,
-          );
-          if (result.isError) throw new ToolFailure(result.content);
-          return {
-            content: result.content,
-            ...(result.structured && { structured: result.structured }),
-          };
-        },
-      };
+      return mcpTool(entry, common, 'connector', (args, options) =>
+        connectors.call(entry.source, served, args, options),
+      );
     }
     const declared = catalogue
       .manifest(entry.source)
       ?.tools?.find((t) => `${entry.source}_${t.name}` === entry.name);
-    if (!declared) return `refused: ${entry.sourceName} no longer declares ${entry.name}`;
+    if (!declared) {
+      if (appServers.tools(entry.source).some(({ tool }) => tool.name === served)) {
+        return mcpTool(entry, common, 'app', (args, options) =>
+          appServers.call(entry.source, served, args, options),
+        );
+      }
+      return `refused: ${entry.sourceName} no longer declares ${entry.name}`;
+    }
     const own = appTool({ id: entry.source, name: entry.sourceName }, declared, hosts);
     return {
       ...own,
@@ -541,6 +588,7 @@ export class Dispatcher {
     const kept: Kept = { wrote: [], read: [], usage: null };
     const cwd = await this.options.roots.ensureWorkspace(invocation.app);
     const run = this.runOf(invocation, context, {
+      tool,
       reach,
       cwd,
       scope,
@@ -551,11 +599,11 @@ export class Dispatcher {
     let settled: Settled;
     try {
       const output = await tool.body(args, run);
-      settled = await this.answered(
-        invocation,
-        tool,
-        Array.isArray(output) ? { content: output } : output,
-      );
+      const answer = Array.isArray(output) ? { content: output } : output;
+      settled = await this.answered(invocation, tool, {
+        ...answer,
+        content: await this.wholeStructured(invocation, tool, answer, run),
+      });
       if (!settled.isError) for (const path of kept.wrote) this.options.memory.changed(path);
     } catch (e) {
       if (e instanceof HostLost || e instanceof ExecutorLost) {
@@ -603,6 +651,7 @@ export class Dispatcher {
       callId: invocation.id,
       content: settled.content,
       ...(settled.structured && { structured: settled.structured }),
+      ...(settled.meta && { meta: settled.meta }),
       isError: settled.isError,
       outcome: settled.outcome,
       ...(settled.view && { view: settled.view }),
@@ -764,12 +813,38 @@ export class Dispatcher {
     };
   }
 
+  /** An answer's content, with its structured object kept whole as a
+   *  file when the model reads the result and reads that object cut: a
+   *  call of a turn whose answer carries no text and a structured object
+   *  past `STRUCTURED_CHARS`. */
+  private async wholeStructured(
+    invocation: Invocation,
+    tool: CoreTool,
+    answer: { content: Content[]; structured?: Structured },
+    run: ToolRun,
+  ): Promise<Content[]> {
+    const { content, structured } = answer;
+    if (invocation.under !== null || !invocation.session || !structured) return content;
+    if (content.some((p) => p.kind === 'text')) return content;
+    const json = JSON.stringify(structured);
+    if (json.length <= STRUCTURED_CHARS) return content;
+    return [
+      ...content,
+      await run.spill(Buffer.from(json), `${tool.definition.name}.json`, 'application/json'),
+    ];
+  }
+
   /** What a body answered, checked against the tool's declared output,
    *  with every asset it names held for the call's owners. */
   private async answered(
     invocation: Invocation,
     tool: CoreTool,
-    answer: { content: Content[]; structured?: Structured; view?: { app: string; id: string } },
+    answer: {
+      content: Content[];
+      structured?: Structured;
+      meta?: Record<string, unknown>;
+      view?: { app: string; id: string };
+    },
   ): Promise<Settled> {
     const output = tool.declared?.output;
     const who = tool.source ?? invocation.caller;
@@ -789,6 +864,7 @@ export class Dispatcher {
     return {
       content: answer.content,
       ...(answer.structured && { structured: answer.structured }),
+      ...(answer.meta && { meta: answer.meta }),
       isError: false,
       outcome: 'completed',
       ...(answer.view && { view: answer.view }),
@@ -833,6 +909,7 @@ export class Dispatcher {
     invocation: Invocation,
     context: CallContext & { call: string },
     at: {
+      tool: CoreTool;
       reach: SessionRoot[];
       cwd: string;
       scope: TurnScope | null;
@@ -854,6 +931,7 @@ export class Dispatcher {
       app: invocation.app,
       level: () => ladder.levelFor(invocation.app),
       cwd: at.cwd,
+      ...(invocation.openedPath && { openedPath: invocation.openedPath }),
       ...(session && {
         onUpdate: (output: string) =>
           bus.emit({ type: 'run.output', session: session.id, callId: invocation.id, output }),
@@ -925,6 +1003,43 @@ export class Dispatcher {
         if (resolution.text) return { text: resolution.text };
         const choice = options.find((o) => o.id === resolution.option)?.label;
         return choice ? { choice } : { unanswered: 'declined' };
+      },
+      elicit: async ({ message, schema }) => {
+        // A tree an app's backend started has no person to answer.
+        if (session && store.summary(session.authoritySession)?.startedBy?.kind === 'app') {
+          return { action: 'cancel' };
+        }
+        const card = {
+          kind: 'elicitation' as const,
+          principal: { kind: 'app', id: invocation.app } as const,
+          chain: invocation.chain,
+          facts: {
+            text: message,
+            schema,
+            tool: at.tool.definition.name,
+            title: at.tool.title,
+            ...(at.tool.source && { source: at.tool.source }),
+            ...(at.tool.sourceName && { sourceName: at.tool.sourceName }),
+          },
+          options: [{ id: 'yes', label: 'Send' }],
+          signal: invocation.signal,
+        };
+        // In a running turn the card docks in its conversation; a view's
+        // call outside one raises it over the window.
+        const resolution =
+          session && scope
+            ? await asks.ask({
+                ...card,
+                session: session.id,
+                authoritySession: session.authoritySession,
+                turn: session.turn,
+                callId: invocation.id,
+                origin: scope.origin,
+              })
+            : await asks.askOutside(card);
+        if (resolution.outcome !== 'answered') return { action: 'cancel' };
+        const content = resolution.content;
+        return resolution.allow && content ? { action: 'accept', content } : { action: 'decline' };
       },
       violation: async (facts) => {
         // Only a command asks, and a command runs only inside a

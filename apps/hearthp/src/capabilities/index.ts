@@ -10,7 +10,10 @@
  * connector reconnected or a listing refreshed is in the next answer.
  *
  * The model sees a tool as `<source>_<name>`; the wire name of an app's
- * tool is `app:<id>/<name>` and a connector's `connector:<id>/<tool>`.
+ * tool is `app:<id>/<name>`, also for one its MCP servers serve, and a
+ * connector's `connector:<id>/<tool>`. An MCP tool the server shows only
+ * to the app's own screens stays out of every listing and search an agent
+ * reads; the one lookup by name finds it, for those screens to call.
  */
 import { createHash } from 'node:crypto';
 import {
@@ -20,7 +23,10 @@ import {
   type ToolDeclaration,
 } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
+import type { AppServers } from '../connectors/apps.ts';
 import { toolPin, type ConnectorSupervisor } from '../connectors/connectors.ts';
+import { modelNames } from '../connectors/names.ts';
+import type { LiveTool } from '../connectors/server.ts';
 import { tokensOf } from '../session/estimate.ts';
 import { declarationOf, sampleArguments, signatureOf, typeOf } from './schema-text.ts';
 import { rank, type SearchRow } from './search.ts';
@@ -60,8 +66,21 @@ export interface Callable {
 interface CapabilitiesOptions {
   catalogue: AppCatalogue;
   connectors: ConnectorSupervisor;
+  appServers: AppServers;
   /** The Marketplace entries in force. */
   listed(): MarketEntry[];
+}
+
+/** The `visibility` an entry carries: none when the server names both. */
+function visibilityOf(tool: LiveTool): Pick<CapabilityEntry, 'visibility'> {
+  return tool.visibility.includes('model') && tool.visibility.includes('app')
+    ? {}
+    : { visibility: tool.visibility };
+}
+
+/** Whether an agent may see an entry. */
+function forModel(entry: CapabilityEntry): boolean {
+  return entry.visibility?.includes('model') ?? true;
 }
 
 /** The pin of a declared tool: its name, description, schemas and flags. */
@@ -106,10 +125,16 @@ function isCallable(entry: CapabilityEntry): boolean {
 export class Capabilities {
   constructor(private readonly options: CapabilitiesOptions) {}
 
-  /** Every entry, seen from the calling app. */
+  /** Every entry an agent of the calling app may see. */
   entries(caller: string): CapabilityEntry[] {
+    return this.all(caller).filter(forModel);
+  }
+
+  /** Every entry, seen from the calling app, with the tools MCP servers
+   *  show only to the app's own screens. */
+  private all(caller: string): CapabilityEntry[] {
     const out: CapabilityEntry[] = [];
-    const { catalogue, connectors } = this.options;
+    const { catalogue, connectors, appServers } = this.options;
     const installed = new Set<string>();
     for (const record of catalogue.records()) {
       installed.add(record.id);
@@ -172,6 +197,37 @@ export class Capabilities {
           attached: !isPlugin(manifest) || catalogue.attached(record.id, caller),
         });
       }
+      // The tools the app's own MCP servers serve, beside the ones its
+      // backend declares, which keep their names. Their flags are the
+      // server's annotations: a read-only tool changes nothing, and a
+      // closed-world one reaches nothing beyond the server the app brings.
+      const declared = new Set((manifest.tools ?? []).map((t) => t.name));
+      const served = appServers.tools(record.id).filter(({ tool }) => !declared.has(tool.name));
+      const names = modelNames(
+        record.id,
+        served.map(({ tool }) => tool.name),
+      );
+      for (const { tool, server } of served) {
+        const up = server.state === 'connected' && tool.problem === undefined;
+        out.push({
+          id: `app:${record.id}/${tool.name}`,
+          name: names.get(tool.name)!,
+          kind: 'tool',
+          source: record.id,
+          sourceName: manifest.name,
+          title: tool.title,
+          description: tool.description,
+          parameters: tool.inputSchema,
+          ...(tool.outputSchema && { output: tool.outputSchema }),
+          pin: toolPin(tool),
+          mutating: !tool.readOnly,
+          outbound: tool.openWorld,
+          state: up ? 'available' : 'unavailable',
+          ...(!up && { reason: tool.problem ?? `its MCP server is ${server.state}` }),
+          attached: !isPlugin(manifest) || catalogue.attached(record.id, caller),
+          ...visibilityOf(tool),
+        });
+      }
     }
     for (const t of connectors.tools(caller)) {
       const attached = connectors.attached(caller, t.connector);
@@ -191,6 +247,7 @@ export class Capabilities {
         state: t.pending ? 'pending' : t.available ? 'available' : 'unavailable',
         ...(t.tool.problem && { reason: t.tool.problem }),
         attached,
+        ...visibilityOf(t.tool),
       });
     }
     for (const entry of this.options.listed()) {
@@ -317,9 +374,17 @@ export class Capabilities {
       }));
   }
 
-  /** One entry by the name the model uses. */
+  /** One tool by the name the model uses, or by `<source>_<name>` with
+   *  the name as its source serves it, which a view calls its own app's
+   *  MCP tools by; the tools a server shows only to the app's screens
+   *  included. */
   resolve(caller: string, name: string): CapabilityEntry | null {
-    return this.entries(caller).find((e) => e.name === name && e.kind === 'tool') ?? null;
+    const tools = this.all(caller).filter((e) => e.kind === 'tool');
+    return (
+      tools.find((e) => e.name === name) ??
+      tools.find((e) => `${e.source}_${e.id.slice(e.id.indexOf('/') + 1)}` === name) ??
+      null
+    );
   }
 
   /**

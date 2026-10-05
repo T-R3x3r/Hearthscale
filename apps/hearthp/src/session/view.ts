@@ -15,15 +15,16 @@
  * mentioned from apps as one fenced block of names, apps and addresses.
  */
 import { statSync } from 'node:fs';
-import type {
-  AgentPart,
-  ChatContentPart,
-  ChatMessage,
-  Entry,
-  MentionPart,
-  SessionRoot,
-  SkillRow,
-  UserPart,
+import {
+  structuredText,
+  type AgentPart,
+  type ChatContentPart,
+  type ChatMessage,
+  type Entry,
+  type MentionPart,
+  type SessionRoot,
+  type SkillRow,
+  type UserPart,
 } from '@hearthscale/contract';
 import { isImage } from '../models/vision.ts';
 import { fenced } from './prompt.ts';
@@ -51,8 +52,8 @@ export function pixelEntries(path: Entry[]): Set<string> {
 type ToolResult = Extract<Entry, { type: 'tool.result' }>;
 
 /** A result as the model reads it: its text, with its structured object
- *  written out when no text carries it, and its pictures as pixels when
- *  `pixels` holds, else as their descriptions. */
+ *  written out and cut when no text carries it, and its pictures as
+ *  pixels when `pixels` holds, else as their descriptions. */
 function resultOf(
   result: ToolResult,
   pixels: boolean,
@@ -77,7 +78,7 @@ function resultOf(
     }
   });
   if (result.structured && !result.content.some((p) => p.kind === 'text')) {
-    lines.push(JSON.stringify(result.structured));
+    lines.push(structuredText(result.structured));
   }
   return { text: lines.join('\n'), pictures };
 }
