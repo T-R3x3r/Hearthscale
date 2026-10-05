@@ -3,7 +3,6 @@
  * source a host fills so the panel reads files, repositories and
  * terminals through the platform without holding a token itself.
  */
-import type { ReactNode } from 'react';
 import type {
   FsListing,
   FsRead,
@@ -52,6 +51,9 @@ export interface BrowserPage extends HTMLElement {
 export interface PageHost {
   /** Lays a tab's page over the slot, or keeps it out of sight with null. */
   place(tab: string, slot: HTMLElement | null): void;
+  /** Lays every page over its slot again, after the slots moved without a
+   *  change of size. */
+  lay(): void;
   /** Hears a tab's page now and each time it comes up or goes; answers the
    *  way to stop listening. */
   watch(tab: string, listener: (page: BrowserPage | null) => void): () => void;
@@ -107,27 +109,6 @@ export interface PanelTab {
   app?: { app: string; panel: string; key?: string };
 }
 
-export interface PanelState {
-  open: boolean;
-  /** Width as a percentage of the content area. */
-  w: number;
-  full: boolean;
-  tabs: PanelTab[];
-  active: string | null;
-}
-
-/** A change to the panel: the fields to set, or a function of the panel
- *  as it stands when the change applies, which answers them. */
-export type PanelChange = Partial<PanelState> | ((state: PanelState) => Partial<PanelState>);
-
-export const PANEL_DEFAULT: PanelState = {
-  open: false,
-  w: 60,
-  full: false,
-  tabs: [],
-  active: null,
-};
-
 export const newTabId = () => crypto.randomUUID().slice(0, 8);
 
 /** The open tab an app panel's opening focuses: the one tab of a
@@ -160,8 +141,6 @@ export interface PanelRefusal {
 export interface PanelSource {
   /** The person's home folder, where a tab with no folder starts. */
   home: string;
-  /** The core panels the window's app declares, in the launcher's order. */
-  corePanels: CorePanel[];
   /** A key that changes when the theme's tokens do; the terminal reads
    *  its palette again on it. */
   paint: string;
@@ -214,19 +193,6 @@ export interface PanelSource {
   /** The key combination a command is bound to, as the person reads it;
    *  undefined when nothing is bound. */
   shortcut(command: string): string | undefined;
-  /** A back or forward press the host saw over a guest page, which the
-   *  page itself swallowed. Returns the way to stop listening. */
-  onStep(listener: (step: 'back' | 'forward') => void): () => void;
   /** Every event the host receives, for the retries a card's answer allows. */
   events(listener: (event: PlatformEvent) => void): () => void;
-  /** The panels the apps of this window offer to the launcher. */
-  appPanels: AppPanel[];
-  /** An app's own icon, for its views' tabs. */
-  appMark(app: string, size: number): ReactNode;
-  /** A panel's own icon, else its app's, for the launcher and the tab. */
-  panelMark(panel: { app: string; id: string }, size: number): ReactNode;
-  /** Draws an app's realm, which serves every tab of the app's panels:
-   *  the panel keeps one per app in one place and hands it the panel and
-   *  key of the tab to draw, and whether that tab is on screen. */
-  renderApp(target: NonNullable<PanelTab['app']>, shown: boolean): ReactNode;
 }

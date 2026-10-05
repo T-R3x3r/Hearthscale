@@ -8,24 +8,30 @@ import {
   anchorFrom,
   ArchiveGlyph,
   AttachPlusGlyph,
+  CloseGlyph,
   DocGlyph,
   FolderGlyph,
   ForkGlyph,
   GearGlyph,
+  MaximizeGlyph,
   MDivider,
   MenuSurface,
   MItem,
   PencilGlyph,
   PinGlyph,
   ProjectGlyph,
+  RestoreGlyph,
   ShellConfirm,
   ShellTextSheet,
+  SplitGlyph,
   TrashGlyph,
+  type Direction,
   type MenuAnchor,
 } from '@hearthscale/ui';
 import { client } from '../platform.ts';
 import { useShell } from './context.ts';
 import { appPage } from './settings/corePages.tsx';
+import { shownTiles } from './workspace/model.ts';
 
 export function useMenus() {
   /** The app whose permissions are about to be revoked. */
@@ -326,6 +332,76 @@ export function MoveMenu() {
         />
       </MenuSurface>
     )
+  );
+}
+
+const SPLITS: { direction: Direction; label: string }[] = [
+  { direction: 'right', label: 'Split right' },
+  { direction: 'left', label: 'Split left' },
+  { direction: 'up', label: 'Split up' },
+  { direction: 'down', label: 'Split down' },
+];
+
+/** The menu of a tile, from its lane: the four splits, Maximize or
+ *  Restore, the in-place rename of the tab in front, and the tile's close. */
+export function TileMenu() {
+  const shell = useShell();
+  const { menu, menuTarget, closeMenus } = shell.menus;
+  const { keyChip } = shell.keys;
+  const { workspace } = shell;
+  const tile =
+    menu?.key === 'tile' ? shownTiles(workspace.state).find((t) => t.id === menuTarget) : null;
+  if (!menu || !tile) return null;
+  const front = workspace.state.tabs[tile.active];
+  const renamable = front?.kind === 'panel' || (front?.kind === 'app' && front.session !== null);
+  const run = (action: () => void) => () => {
+    closeMenus();
+    action();
+  };
+  const chip = (command: string) => {
+    const keys = keyChip(command);
+    return keys ? { chip: keys } : {};
+  };
+  return (
+    <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={220}>
+      {SPLITS.map(({ direction, label }) => (
+        <MItem
+          key={direction}
+          icon={<SplitGlyph size={14} />}
+          label={label}
+          {...(direction === 'right' && chip('tile.split'))}
+          onClick={run(() => workspace.split(tile.id, direction))}
+        />
+      ))}
+      {workspace.maximized ? (
+        <MItem
+          icon={<RestoreGlyph size={14} />}
+          label="Restore"
+          {...chip('tile.maximize')}
+          onClick={run(workspace.restore)}
+        />
+      ) : (
+        workspace.tileCount > 1 && (
+          <MItem
+            icon={<MaximizeGlyph size={14} />}
+            label="Maximize"
+            {...chip('tile.maximize')}
+            onClick={run(() => workspace.maximize(tile.id))}
+          />
+        )
+      )}
+      <MItem
+        icon={<PencilGlyph size={14} />}
+        label="Rename tab"
+        disabled={!renamable}
+        onClick={run(() => workspace.startRename(tile.active))}
+      />
+      <MItem
+        icon={<CloseGlyph size={14} />}
+        label="Close tile"
+        onClick={run(() => workspace.closeTile(tile.id))}
+      />
+    </MenuSurface>
   );
 }
 

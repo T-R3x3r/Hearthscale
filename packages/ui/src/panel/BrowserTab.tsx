@@ -28,7 +28,7 @@ import {
   type MenuAnchor,
 } from '../ShellMenu.js';
 import { usePanelHistory } from './history.js';
-import { StripButton } from './Panel.js';
+import { StripButton } from './StripButton.js';
 import type { BrowserPage, PanelSource, PanelTab } from './types.js';
 
 /** The zoom ladder a browser offers, so the steps land on round numbers
@@ -58,7 +58,7 @@ const HOST_PORT = /^[^/?#]+:\d+([/?#]|$)/;
 /** The page a typed line opens: an address with a scheme as typed, this
  *  machine over `http:`, another host over `https:`, and any other text
  *  as a search. */
-function addressOf(typed: string): string {
+export function addressOf(typed: string): string {
   if (/^[a-z]+:\/\//i.test(typed)) return typed;
   if (!typed.includes(' ')) {
     if (LOOPBACK.test(typed)) return `http://${typed}`;

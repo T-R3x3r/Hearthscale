@@ -76,6 +76,7 @@ import type { Readers } from '../readers/readers.ts';
 import type { SkillSwitches } from '../session/skills.ts';
 import { connectorRoutes } from './connectors.ts';
 import type { ConnectorSupervisor } from '../connectors/connectors.ts';
+import type { McpSources } from '../connectors/sources.ts';
 import { capabilityRoutes } from './capabilities.ts';
 import { marketRoutes } from './market.ts';
 import type { Market } from '../market/market.ts';
@@ -123,6 +124,8 @@ export interface ServerOptions {
   memory: Memory;
   readers: Readers;
   connectors: ConnectorSupervisor;
+  /** The MCP servers whose `ui://` views a source serves. */
+  mcp: McpSources;
   capabilities: Capabilities;
   dispatcher: Dispatcher;
   programs: Programs;
@@ -305,7 +308,8 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       if (
         event.type === 'surface.command' ||
         event.type === 'workspace.open' ||
-        event.type === 'view.context'
+        event.type === 'view.context' ||
+        event.type === 'view.resource.updated'
       ) {
         return realmApp === null && event.to === attachment.id;
       }
@@ -536,6 +540,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       turns: options.turns,
       bus,
       surface: options.surface,
+      mcp: options.mcp,
     }),
   );
   app.route('/assets', assetRoutes({ assets: options.assets, store, turns: options.turns }));

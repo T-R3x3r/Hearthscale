@@ -321,11 +321,16 @@ export async function sendMessage(page: Page, text: string): Promise<void> {
   await page.keyboard.press('Enter');
 }
 
-/** Opens the settings mode from the title bar and one page by its name. */
+/** Opens the settings mode from the rail's ladder and one page by its name. */
 export async function openSettings(page: Page, pageName?: string): Promise<void> {
-  const gear = page.locator('.hs-utility-button', { hasText: 'Settings' });
   const mode = page.locator('.hs-toolbar .hs-settings-home');
-  if (!(await mode.isVisible())) await gear.click();
+  if (!(await mode.isVisible())) {
+    const ladder = page.locator('.hs-ladder');
+    if ((await ladder.getAttribute('data-open')) !== 'true') {
+      await page.locator('.hs-ladder-button').click();
+    }
+    await page.locator('.hs-ladder-rung[aria-label="Settings"]').click();
+  }
   await visible(page, mode, 'the settings mode');
   if (pageName) {
     await page

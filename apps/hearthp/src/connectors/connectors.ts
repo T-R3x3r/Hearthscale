@@ -24,13 +24,9 @@ import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, realpath, rm, stat, symlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
-import {
-  ToolListChangedNotificationSchema,
-  type JSONRPCMessage,
-} from '@modelcontextprotocol/sdk/types.js';
+import type { ReadResourceResult } from '@modelcontextprotocol/sdk/types.js';
 import { mediaTypeOf, parseConnectorManifest, perScheme } from '@hearthscale/contract';
 import type {
   ConnectorBinding,
@@ -39,13 +35,10 @@ import type {
   ConnectorManifest,
   ConnectorState,
   ConnectorTool,
-  Content,
   PlatformEvent,
   PrincipalRef,
   ReviewRecord,
-  Structured,
 } from '@hearthscale/contract';
-import { schemaError } from '@hearthscale/contract';
 import type { LevelStore } from '../authority/levels.ts';
 import type { AuthorityLog } from '../authority/log.ts';
 import type { KeychainStore } from '../boot/secrets.ts';
@@ -53,23 +46,19 @@ import type { LocalLog } from '../boot/log.ts';
 import type { Asks } from '../consent/asks.ts';
 import { reviewRuns } from '../consent/ladder.ts';
 import { connectorOwner, type Fence } from '../env/fence.ts';
-import type { Environment, EnvironmentProvider } from '../env/provider.ts';
+import type { EnvironmentProvider } from '../env/provider.ts';
 import { atomicWrite } from '../tools/write.ts';
+import { modelNames } from './names.ts';
 import { insufficientScope, OAuthRelay } from './oauth.ts';
-
-const BACKOFF_MIN_MS = 1_000;
-const BACKOFF_MAX_MS = 60_000;
-const BACKOFF_TRIES = 10;
-/** A connector that has never connected fails in seconds, not minutes,
- *  after this many starts: a bad entry or address does not fix itself. */
-const FIRST_CONNECT_TRIES = 3;
-const FIRST_CONNECT_DELAY_MS = 2_000;
-const CONNECT_TIMEOUT_MS = 30_000;
-const CALL_TIMEOUT_MS = 120_000;
-/** The most of one result the model reads; the rest is kept as an asset. */
-const RESULT_CHARS = 50_000;
-/** Descriptions are clipped before they enter any index or prompt. */
-const DESCRIPTION_CHARS = 400;
+import {
+  ChannelTransport,
+  CONNECT_TIMEOUT_MS,
+  McpServer,
+  type LiveTool,
+  type McpCallOptions,
+  type McpCallResult,
+  type McpView,
+} from './server.ts';
 
 /**
  * The packages a connector's entry may import, `@modelcontextprotocol/sdk`
@@ -161,32 +150,11 @@ interface GrantsFile {
   off: Record<string, string[]>;
 }
 
-interface LiveTool {
-  name: string;
-  description: string;
-  inputSchema: Record<string, unknown>;
-  outputSchema?: Record<string, unknown>;
-  readOnly: boolean;
-  /** Why the tool cannot be called: a schema that does not compile, or an
-   *  output schema that is not an object schema. */
-  problem?: string;
-}
-
 interface Runtime {
   config: ConnectorConfig;
-  state: ConnectorState;
-  error?: string;
-  client: Client | null;
-  /** The environment a stdio connector runs in. */
-  env: Environment | null;
-  tools: Map<string, LiveTool>;
-  retries: number;
-  retryTimer: NodeJS.Timeout | null;
+  server: McpServer;
   /** The apps a changed-tools decision is open for, one at a time. */
   deciding: Set<string>;
-  /** Increases on every (re)connect so a stale attempt cannot write. */
-  epoch: number;
-  everConnected: boolean;
   /** The icon its `connector.json` declares, as data URLs. */
   icon?: { light: string; dark: string };
 }
@@ -212,47 +180,6 @@ interface ConnectorSupervisorOptions {
   /** Drops a removed connector from what this machine took from the
    *  catalogue, so no fetch updates it. */
   removed(id: string): Promise<void>;
-}
-
-/** What a connector call answers: the content and the structured object,
- *  or the reason it failed. */
-interface ConnectorCallResult {
-  content: Content[];
-  structured?: Structured;
-  isError: boolean;
-}
-
-/** The MCP transport over a connector host's channel: every message the
- *  client sends crosses as `mcp.in`, every line the server writes back
- *  arrives as `mcp.out`. */
-class ChannelTransport implements Transport {
-  onclose?: () => void;
-  onerror?: (error: Error) => void;
-  onmessage?: (message: JSONRPCMessage) => void;
-
-  constructor(private readonly env: Environment) {
-    env.channel.onRequest(async (method, params) => {
-      if (method !== 'mcp.out') throw new Error(`no method ${method}`);
-      const { line } = params as { line: string };
-      try {
-        this.onmessage?.(JSON.parse(line) as JSONRPCMessage);
-      } catch (e) {
-        this.onerror?.(e instanceof Error ? e : new Error(String(e)));
-      }
-      return null;
-    });
-    void env.ended.then(() => this.onclose?.());
-  }
-
-  async start(): Promise<void> {}
-
-  async send(message: JSONRPCMessage): Promise<void> {
-    this.env.channel.event('mcp.in', { line: JSON.stringify(message) });
-  }
-
-  async close(): Promise<void> {
-    await this.env.stop();
-  }
 }
 
 export class ConnectorSupervisor {
@@ -362,18 +289,22 @@ export class ConnectorSupervisor {
   }
 
   private freshRuntime(config: ConnectorConfig): Runtime {
-    return {
+    const id = config.id;
+    const r: Runtime = {
       config,
-      state: config.enabled ? 'connecting' : 'disabled',
-      client: null,
-      env: null,
-      tools: new Map(),
-      retries: 0,
-      retryTimer: null,
       deciding: new Set(),
-      epoch: 0,
-      everConnected: false,
+      server: new McpServer(
+        {
+          label: `connector:${id}`,
+          log: this.options.log,
+          open: () => this.buildTransport(r),
+          changed: () => this.options.emit({ type: 'connector.changed', connector: id }),
+          listed: () => this.adoptPins(id),
+        },
+        config.enabled ? 'connecting' : 'disabled',
+      ),
     };
+    return r;
   }
 
   // ---- The registry -----------------------------------------------------
@@ -394,7 +325,8 @@ export class ConnectorSupervisor {
     const id = r.config.id;
     const off = new Set(this.grants.off[id] ?? []);
     const waiting = new Set(this.pending(id).map((t) => t.name));
-    const tools: ConnectorTool[] = [...r.tools.values()].map((t) => ({
+    const live = r.server.tools;
+    const tools: ConnectorTool[] = [...live.values()].map((t) => ({
       name: t.name,
       description: t.description,
       pinned: !off.has(t.name) && !waiting.has(t.name),
@@ -403,14 +335,14 @@ export class ConnectorSupervisor {
     }));
     // A disconnected connector still lists what the apps took.
     for (const name of new Set(Object.values(this.grants.pins[id] ?? {}).flatMap(Object.keys))) {
-      if (!r.tools.has(name)) {
+      if (!live.has(name)) {
         tools.push({ name, description: '', pinned: true, off: false, mutating: true });
       }
     }
     return {
       config: r.config,
-      state: r.state,
-      ...(r.error && { error: r.error }),
+      state: r.server.state,
+      ...(r.server.error && { error: r.server.error }),
       tools,
       bindings: this.bindingsOf(r.config.id),
       ...(this.options.registryChanged(r.config) && { registryChanged: true }),
@@ -453,8 +385,8 @@ export class ConnectorSupervisor {
     if (existing) {
       await this.disconnect(config.id);
       existing.config = config;
-      existing.state = config.enabled ? 'connecting' : 'disabled';
-      delete existing.error;
+      existing.server.state = config.enabled ? 'connecting' : 'disabled';
+      delete existing.server.error;
     } else {
       this.runtimes.set(config.id, this.freshRuntime(config));
       await this.options.authority.append(by, {
@@ -511,76 +443,16 @@ export class ConnectorSupervisor {
   // ---- The connection ---------------------------------------------------
 
   private setState(id: string, state: ConnectorState, error?: string): void {
-    const r = this.runtimes.get(id);
-    if (!r) return;
-    r.state = state;
-    if (error === undefined) delete r.error;
-    else r.error = error;
-    this.options.emit({ type: 'connector.changed', connector: id });
+    this.runtimes.get(id)?.server.setState(state, error);
   }
 
   async connect(id: string): Promise<void> {
     const r = this.runtimes.get(id);
     if (!r || !r.config.enabled) return;
-    const epoch = ++r.epoch;
-    if (r.retryTimer) {
-      clearTimeout(r.retryTimer);
-      r.retryTimer = null;
-    }
-    await this.teardown(r);
-    this.setState(id, 'connecting');
-    try {
-      const client = new Client({ name: 'hearthscale', version: '2' });
-      const transport = await this.buildTransport(r);
-      if (epoch !== r.epoch) {
-        await transport.close().catch(() => {});
-        return;
-      }
-      await client.connect(transport as Transport, { timeout: CONNECT_TIMEOUT_MS });
-      if (epoch !== r.epoch) {
-        await client.close().catch(() => {});
-        return;
-      }
-      r.client = client;
-      r.retries = 0;
-      r.everConnected = true;
-      client.setNotificationHandler(ToolListChangedNotificationSchema, () =>
-        this.refreshTools(id).catch((e: unknown) =>
-          this.options.log.write(
-            `connector:${id}`,
-            'error',
-            `the changed tool list could not be read: ${e instanceof Error ? e.message : String(e)}`,
-          ),
-        ),
-      );
-      client.onclose = () => {
-        if (epoch === r.epoch && r.state === 'connected') this.scheduleReconnect(id);
-      };
-      await this.refreshTools(id);
-      if (epoch === r.epoch) this.setState(id, 'connected');
-    } catch (e) {
-      if (epoch !== r.epoch) return;
-      await this.teardown(r);
-      if (is401(e)) {
-        this.setState(id, 'needs_auth');
-        return;
-      }
-      // A refusal for a missing scope already parked the connector for a
-      // sign-in, with the scope's words.
-      if (r.state === 'needs_auth') return;
-      const reason = e instanceof Error ? e.message : String(e);
-      if (reason.startsWith('unavailable:')) {
-        this.setState(id, 'unavailable', reason.slice('unavailable:'.length).trim());
-        return;
-      }
-      await this.options.log.write(`connector:${id}`, 'error', reason);
-      this.scheduleReconnect(id, reason);
-    }
+    await r.server.connect();
   }
 
-  private async buildTransport(
-    r: Runtime,
-  ): Promise<ChannelTransport | StreamableHTTPClientTransport> {
+  private async buildTransport(r: Runtime): Promise<Transport> {
     const config = r.config;
     const dir = this.folderOf(config.id);
     await mkdir(dir, { recursive: true });
@@ -613,13 +485,17 @@ export class ConnectorSupervisor {
         owner: connectorOwner(config.id),
         readable: [tree],
       });
-      r.env = environment;
       const transport = new ChannelTransport(environment);
-      await environment.channel.request(
-        'start',
-        { entry: config.transport.entry, env },
-        CONNECT_TIMEOUT_MS,
-      );
+      try {
+        await environment.channel.request(
+          'start',
+          { entry: config.transport.entry, env },
+          CONNECT_TIMEOUT_MS,
+        );
+      } catch (e) {
+        await environment.stop().catch(() => {});
+        throw e;
+      }
       return transport;
     }
     const url = new URL(config.transport.url);
@@ -645,34 +521,7 @@ export class ConnectorSupervisor {
         if (refusal) this.setState(id, 'needs_auth', refusal);
         return res;
       },
-    });
-  }
-
-  private scheduleReconnect(id: string, error?: string): void {
-    const r = this.runtimes.get(id);
-    if (!r) return;
-    const firstConnect = !r.everConnected;
-    // The first connect's budget counts its first start; a lost
-    // connection's counts the reconnects after it.
-    const budget = firstConnect ? FIRST_CONNECT_TRIES - 1 : BACKOFF_TRIES;
-    if (r.retries >= budget) {
-      this.setState(
-        id,
-        'failed',
-        error ??
-          (firstConnect
-            ? 'the connector did not start'
-            : 'the connection was lost and ten reconnects failed'),
-      );
-      return;
-    }
-    const delay = firstConnect
-      ? FIRST_CONNECT_DELAY_MS
-      : Math.min(BACKOFF_MAX_MS, BACKOFF_MIN_MS * 2 ** r.retries);
-    r.retries += 1;
-    this.setState(id, 'connecting', error);
-    r.retryTimer = setTimeout(() => void this.connect(id), delay);
-    r.retryTimer.unref();
+    }) as Transport;
   }
 
   /** A login that found no way to establish a client identity parks the
@@ -690,20 +539,14 @@ export class ConnectorSupervisor {
       r.config.enabled = true;
       await this.saveRegistry();
     }
-    r.retries = 0;
-    await this.connect(id);
+    await r.server.restart();
   }
 
   /** Turns the connector off, durably; attachments and pins stay. */
   async disconnect(id: string): Promise<void> {
     const r = this.runtimes.get(id);
     if (!r) return;
-    r.epoch += 1;
-    if (r.retryTimer) {
-      clearTimeout(r.retryTimer);
-      r.retryTimer = null;
-    }
-    await this.teardown(r);
+    await r.server.close();
     if (r.config.enabled) {
       r.config.enabled = false;
       await this.saveRegistry();
@@ -719,81 +562,30 @@ export class ConnectorSupervisor {
     if (!r) return null;
     const revoking = this.oauth.logout(r.config);
     await this.options.authority.append(by, { type: 'connector.logout', connector: id });
-    if (r.config.enabled) {
-      r.epoch += 1;
-      await this.teardown(r);
-      this.setState(id, 'needs_auth');
-    }
+    if (r.config.enabled) await r.server.stop('needs_auth');
     return revoking;
   }
 
-  private async teardown(r: Runtime): Promise<void> {
-    const client = r.client;
-    const env = r.env;
-    r.client = null;
-    r.env = null;
-    r.tools.clear();
-    if (client) await client.close().catch(() => {});
-    if (env) await env.stop().catch(() => {});
-  }
-
   async closeAll(): Promise<void> {
-    for (const r of this.runtimes.values()) {
-      r.epoch += 1;
-      if (r.retryTimer) clearTimeout(r.retryTimer);
-      await this.teardown(r);
-    }
+    for (const r of this.runtimes.values()) await r.server.close();
   }
 
   // ---- Tools and pins ---------------------------------------------------
-
-  private async refreshTools(id: string): Promise<void> {
-    const r = this.runtimes.get(id);
-    if (!r?.client) return;
-    const listed = (await r.client.listTools()).tools;
-    r.tools = new Map(
-      listed.map((t) => {
-        const inputSchema = t.inputSchema as Record<string, unknown>;
-        const outputSchema = t.outputSchema as Record<string, unknown> | undefined;
-        const input = schemaError(inputSchema);
-        const output = outputSchema && schemaError(outputSchema);
-        const problem = input
-          ? `its input schema does not compile: ${input}`
-          : outputSchema && outputSchema.type !== 'object'
-            ? 'its output schema is not an object schema'
-            : output
-              ? `its output schema does not compile: ${output}`
-              : null;
-        return [
-          t.name,
-          {
-            name: t.name,
-            description: (t.description ?? t.name).slice(0, DESCRIPTION_CHARS),
-            inputSchema,
-            ...(outputSchema && { outputSchema }),
-            readOnly: t.annotations?.readOnlyHint === true,
-            ...(problem && { problem }),
-          },
-        ];
-      }),
-    );
-    await this.adoptPins(id);
-    this.options.emit({ type: 'connector.changed', connector: id });
-  }
 
   /** The listing arrived: pins of tools that are gone are dropped, and
    *  each attached app decides on the tools that changed for it. */
   private async adoptPins(id: string): Promise<void> {
     const r = this.runtimes.get(id);
     if (!r) return;
+    const live = r.server.tools;
     const off = this.grants.off[id] ?? [];
-    const liveOff = off.filter((name) => r.tools.has(name));
+    const liveOff = off.filter((name) => live.has(name));
     let changed = liveOff.length < off.length;
     if (liveOff.length > 0) this.grants.off[id] = liveOff;
     else delete this.grants.off[id];
     for (const pins of Object.values(this.grants.pins[id] ?? {})) {
       for (const name of Object.keys(pins)) {
-        if (r.tools.has(name)) continue;
+        if (live.has(name)) continue;
         delete pins[name];
         changed = true;
       }
@@ -808,7 +600,9 @@ export class ConnectorSupervisor {
     if (!r) return [];
     const pins = this.grants.pins[id]?.[app] ?? {};
     const off = new Set(this.grants.off[id] ?? []);
-    return [...r.tools.values()].filter((t) => !off.has(t.name) && pins[t.name] !== toolPin(t));
+    return [...r.server.tools.values()].filter(
+      (t) => !off.has(t.name) && pins[t.name] !== toolPin(t),
+    );
   }
 
   /** The attachments of a connector that are switched on. */
@@ -916,7 +710,7 @@ export class ConnectorSupervisor {
     const pins = (this.grants.pins[id] ??= {});
     const off = this.grants.off[id] ?? [];
     if (on) {
-      const tool = r.tools.get(name);
+      const tool = r.server.tools.get(name);
       if (!tool) return false;
       const kept = off.filter((n) => n !== name);
       if (kept.length > 0) this.grants.off[id] = kept;
@@ -970,7 +764,7 @@ export class ConnectorSupervisor {
       this.grants.bindings.push({ app, connector });
       const off = new Set(this.grants.off[connector] ?? []);
       const pins: Record<string, string> = {};
-      for (const t of r.tools.values()) if (!off.has(t.name)) pins[t.name] = toolPin(t);
+      for (const t of r.server.tools.values()) if (!off.has(t.name)) pins[t.name] = toolPin(t);
       (this.grants.pins[connector] ??= {})[app] = pins;
     } else {
       if (!held) return true;
@@ -1006,10 +800,10 @@ export class ConnectorSupervisor {
 
   // ---- What the catalogue and the bridge read --------------------------
 
-  /** Every tool of every connector as one app sees it, under the
-   *  `<connector>_<tool>` name the model sees, with whether the connector
-   *  is up and whether the app waits to take it. A connector the person
-   *  switched off for the app gives it none. */
+  /** Every tool of every connector as one app sees it, under the name the
+   *  model sees, with whether the connector is up and whether the app
+   *  waits to take it. A connector the person switched off for the app
+   *  gives it none. */
   tools(app: string): {
     connector: string;
     /** The connector's name people see. */
@@ -1027,34 +821,39 @@ export class ConnectorSupervisor {
       const attached = binding !== undefined;
       const pins = this.grants.pins[id]?.[app] ?? {};
       const off = new Set(this.grants.off[id] ?? []);
-      for (const t of r.tools.values()) {
+      const live = r.server.tools;
+      const names = modelNames(id, [...live.keys(), ...(live.size === 0 ? Object.keys(pins) : [])]);
+      for (const t of live.values()) {
         if (off.has(t.name)) continue;
         out.push({
           connector: id,
           connectorName: r.config.name,
           tool: t,
-          name: `${id}_${t.name}`,
+          name: names.get(t.name)!,
           mutating: !t.readOnly,
-          available: r.state === 'connected' && t.problem === undefined,
+          available: r.server.state === 'connected' && t.problem === undefined,
           pending: attached && pins[t.name] !== toolPin(t),
         });
       }
       // A connector that is not up still lists what the app took, by
       // name, so an agent sees what a sign-in or a reconnect brings.
-      if (r.tools.size === 0) {
+      if (live.size === 0) {
         for (const name of Object.keys(pins)) {
           if (off.has(name)) continue;
           const tool: LiveTool = {
             name,
+            title: name,
             description: '',
             inputSchema: { type: 'object', properties: {} },
             readOnly: false,
+            openWorld: true,
+            visibility: ['model', 'app'],
           };
           out.push({
             connector: id,
             connectorName: r.config.name,
             tool,
-            name: `${id}_${name}`,
+            name: names.get(name)!,
             mutating: true,
             available: false,
             pending: false,
@@ -1065,110 +864,42 @@ export class ConnectorSupervisor {
     return out;
   }
 
-  /** One call on a connected connector's pinned tool. Every content kind
-   *  the server answers is kept: text as text, pictures, audio and
-   *  embedded resources as files through `keep`, a resource link as a
-   *  link, and the structured content beside them; a text longer than the
-   *  model reads is cut, and the whole of it kept as a file. */
-  async call(
+  /** The connection of a connector, or the reason there is none. */
+  private serverOf(connector: string): McpServer {
+    const r = this.runtimes.get(connector);
+    if (!r || r.server.state !== 'connected') {
+      throw new Error(`the connector ${connector} is ${r?.server.state ?? 'not installed'}`);
+    }
+    return r.server;
+  }
+
+  /** One call on a connected connector's pinned tool. */
+  call(
     connector: string,
     name: string,
     args: Record<string, unknown>,
-    signal: AbortSignal,
-    keep: (bytes: Uint8Array, name: string, mediaType: string) => Promise<Content>,
-    onProgress?: (text: string) => void,
-  ): Promise<ConnectorCallResult> {
-    const r = this.runtimes.get(connector);
-    if (!r?.client || r.state !== 'connected') {
-      throw new Error(`the connector ${connector} is ${r?.state ?? 'not installed'}`);
-    }
-    const result = await r.client.callTool({ name, arguments: args }, undefined, {
-      signal,
-      timeout: CALL_TIMEOUT_MS,
-      resetTimeoutOnProgress: true,
-      onprogress: (p) => onProgress?.(p.message ?? `progress ${p.progress}`),
-    });
-    const content: Content[] = [];
-    const parts = (result.content ?? []) as McpPart[];
-    for (const [i, part] of parts.entries()) {
-      const file = `${name}-${i + 1}`;
-      if (part.type === 'text') {
-        if (part.text.length <= RESULT_CHARS) {
-          content.push({ kind: 'text', text: part.text });
-          continue;
-        }
-        const whole = await keep(Buffer.from(part.text), `${file}.txt`, 'text/plain');
-        content.push(
-          {
-            kind: 'text',
-            text: `${part.text.slice(0, RESULT_CHARS)}\n[cut here; the whole text is kept as ${file}.txt]`,
-          },
-          whole,
-        );
-      } else if (part.type === 'image' || part.type === 'audio') {
-        content.push(
-          await keep(
-            Buffer.from(part.data, 'base64'),
-            fileName(file, part.mimeType),
-            part.mimeType,
-          ),
-        );
-      } else if (part.type === 'resource') {
-        const { resource } = part;
-        const mediaType =
-          resource.mimeType ?? ('text' in resource ? 'text/plain' : 'application/octet-stream');
-        const bytes =
-          'text' in resource ? Buffer.from(resource.text) : Buffer.from(resource.blob, 'base64');
-        content.push(
-          await keep(bytes, resourceName(resource.uri) ?? fileName(file, mediaType), mediaType),
-        );
-      } else if (part.type === 'resource_link') {
-        content.push({ kind: 'resource_link', uri: part.uri, name: part.title ?? part.name });
-      } else {
-        const kind = (part as { type: string }).type;
-        content.push({
-          kind: 'text',
-          text: `(a part of the kind "${kind}", which Hearthscale does not read)`,
-        });
-      }
-    }
-    const structured: unknown = result.structuredContent;
-    const isObject =
-      typeof structured === 'object' && structured !== null && !Array.isArray(structured);
-    return {
-      content,
-      ...(isObject && { structured: structured as Structured }),
-      isError: result.isError === true,
-    };
+    options: McpCallOptions,
+  ): Promise<McpCallResult> {
+    return this.serverOf(connector).call(name, args, options);
+  }
+
+  /** A `ui://` view a connected connector serves. */
+  view(connector: string, uri: string): Promise<McpView | null> {
+    return this.serverOf(connector).view(uri);
+  }
+
+  /** One `resources/read` on a connected connector. */
+  read(
+    connector: string,
+    uri: string,
+    meta?: Record<string, unknown>,
+  ): Promise<ReadResourceResult> {
+    return this.serverOf(connector).read(uri, meta);
   }
 }
 
-/** The content parts an MCP tool result carries. */
-type McpPart =
-  | { type: 'text'; text: string }
-  | { type: 'image' | 'audio'; data: string; mimeType: string }
-  | {
-      type: 'resource';
-      resource:
-        | { uri: string; mimeType?: string; text: string }
-        | { uri: string; mimeType?: string; blob: string };
-    }
-  | { type: 'resource_link'; uri: string; name: string; title?: string };
-
-/** A file name for a part, with the extension its media type names. */
-function fileName(base: string, mediaType: string): string {
-  const subtype = mediaType.split('/')[1]?.split(/[+;]/)[0];
-  return subtype ? `${base}.${subtype}` : base;
-}
-
-/** The last segment of a resource's URI, when it names a file. */
-function resourceName(uri: string): string | null {
-  const last = uri.split(/[/\\]/).pop();
-  return last && /\.[a-z0-9]+$/i.test(last) ? last : null;
-}
-
-/** The pin of a connector tool as an app takes it: its description and
- *  its input and output schemas. */
+/** The pin of an MCP tool as an app takes it: its description and its
+ *  input and output schemas. */
 export function toolPin(tool: LiveTool): string {
   return createHash('sha256')
     .update(
@@ -1179,10 +910,4 @@ export function toolPin(tool: LiveTool): string {
       }),
     )
     .digest('hex');
-}
-
-function is401(e: unknown): boolean {
-  return (
-    typeof e === 'object' && e !== null && 'code' in e && (e as { code?: unknown }).code === 401
-  );
 }

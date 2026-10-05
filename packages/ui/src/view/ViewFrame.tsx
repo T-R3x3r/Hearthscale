@@ -120,9 +120,10 @@ export function viewHeight(asked: number): number {
  *  for the host's look. */
 const APPEARANCE_MARKER = '<!--hearthscale:appearance-->';
 
-/** The inner window a frame covers when its view asks for the whole of
- *  it: the shell's window around the transcript. */
-const STAGE = '.hs-window';
+/** What a frame covers when its view asks for the whole of its tab: the
+ *  surface of the tab whose transcript shows it, which lies over its
+ *  tile's panel. */
+const STAGE = '.hs-surface';
 
 /** What the SDK carries to a view as its host context. */
 type HostContext = Parameters<AppBridge['setHostContext']>[0];
@@ -315,8 +316,9 @@ function downloadOf(content: unknown): ViewDownload {
  * message, saves a file, and opens an `https:` page. A call that changes
  * something or reaches out, a message that is sent and a file that is
  * saved need a click inside the view, which the proxy reports from its
- * own user activation. Asked for the whole inner window, the same frame
- * covers it, never a copy, and returns on Escape or its close control.
+ * own user activation. Asked for the whole of its tab, the same frame
+ * covers the tab's surface, never a copy, and returns on Escape or its
+ * close control.
  * The view wears the host's look from its first paint and follows each
  * change.
  * @category Chat
@@ -356,7 +358,7 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
     };
   }, [target.session, target.call, target.app, target.view]);
 
-  /** Whether the frame sits in an inner window it can cover. */
+  /** Whether the frame sits in a tab it can cover. */
   const expandable = (frame: Element) =>
     minted?.sizes.includes('fullscreen') === true && frame.closest(STAGE) !== null;
 
@@ -487,8 +489,8 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
       latest.current.source.openLink(params.url);
       return { isError: false };
     };
-    // The same frame covers the inner window and comes back: a mode the
-    // frame cannot take answers the mode it is in.
+    // The same frame covers its tab and comes back: a mode the frame
+    // cannot take answers the mode it is in.
     bridge.onrequestdisplaymode = async (params) => {
       const want = params.mode === 'fullscreen';
       if (params.mode !== 'inline' && !(want && expandable(frame))) {
@@ -534,8 +536,8 @@ export function ViewFrame({ target, source }: { target: ViewTarget; source: View
     );
   }, [source.appearance, expanded, modelContext, settings, minted]);
 
-  // Covering the inner window, the frame follows its size, and Escape
-  // brings it back under its result.
+  // Covering its tab, the frame follows the tab's size, and Escape brings
+  // it back under its result.
   useEffect(() => {
     const box = expanded ? rootRef.current?.closest(STAGE) : null;
     if (!box) {

@@ -25,7 +25,7 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
 | `hs-shell`                                                                                 | the theme root carrying the token set                                                                       |
 | `hs-shell-frame`                                                                           | a window's frame; its `data-*` carry the desktop frame's states                                             |
-| `hs-side`                                                                                  | the sidebar column                                                                                          |
+| `hs-side`                                                                                  | the side column: the rail, and beside it the navigation of the mode on screen                               |
 | `hs-plugrow`                                                                               | one app row in the sidebar                                                                                  |
 | `hs-projrow`                                                                               | a project row in the sidebar                                                                                |
 | `hs-sess`, `hs-sessrow`, `hs-stitle`                                                       | a session list, one session row, its title                                                                  |
@@ -33,27 +33,29 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-helper-mark`                                                                           | the helper mark at the end of a helper row                                                                  |
 | `hs-project-row`, `hs-app-row`                                                             | a project row, an app row; `data-over` while a drag hovers it                                               |
 | `hs-sidebar-plus`, `hs-sidebar-spacer`                                                     | a row's new-session mark; the room the windowed list keeps for rows it does not draw                        |
-| `hs-sidebar-empty`                                                                         | the list with no app installed, pointing to the Marketplace                                                 |
-| `hs-sidebar-rail-mark`                                                                     | an app's mark on the collapsed rail                                                                         |
+| `hs-sidebar-rail-mark`                                                                     | an app's mark on its rail plate                                                                             |
 | `hs-rowact`                                                                                | the actions that appear on a hovered row                                                                    |
 | `hs-pinned`                                                                                | the pin mark on a pinned session row                                                                        |
 | `hs-spin`                                                                                  | the turning arc of a session status mark                                                                    |
-| `hs-utilbtn`                                                                               | a title-bar utility button (update, Server, help, profile, settings); `data-active`, `data-pressed`         |
-| `hs-profile-glyph`                                                                         | the profile mark in the title bar                                                                           |
-| `hs-model-picker`, `hs-model-trigger`, `hs-model-trigger-name`, `hs-model-trigger-chevron` | the header's models, one trigger per kind, its name and chevron                                             |
+| `hs-profile-glyph`                                                                         | the account mark on the ladder                                                                              |
+| `hs-model-picker`, `hs-model-trigger`, `hs-model-trigger-name`, `hs-model-trigger-chevron` | the composer's models, one trigger per kind, its name and chevron                                           |
 | `hs-picker`, `hs-picker-rail`, `hs-picker-rail-item`, `hs-picker-main`, `hs-picker-search` | the model picker, its provider rail, one provider (`data-active`), the list side, the search                |
 | `hs-picker-list`, `hs-picker-section`, `hs-picker-heading`, `hs-picker-empty`              | the models, one provider's section, its heading, "No model matches."                                        |
 | `hs-picker-row`, `hs-picker-row-text`, `hs-picker-row-name`, `hs-picker-row-sub`           | one model (`data-state` is `ready`, `absent` or `unavailable`), its name and where it runs                  |
 | `hs-provider-mark`                                                                         | a provider's place or cloud mark                                                                            |
-| `hs-rpanel`, `hs-rview`, `hs-ptab`, `hs-tabscroll`                                         | the right panel, a panel view, a panel tab, the tab strip                                                   |
-| `hs-crow`                                                                                  | the content row: the inner window beside the right panel                                                    |
+| `hs-rview`, `hs-ptab`, `hs-tabscroll`                                                      | a panel tab's view, a tab of a strip, the tab strip                                                         |
+| `hs-app-surface`                                                                           | an app's tab: its conversations, a hairline, and its chat, page or enable card                              |
 | `hs-window-notice`, `hs-window-notice-text`                                                | a stopped platform's card over the inner window, and its sentence                                           |
+| `hs-side-nav`                                                                              | a mode's navigation beside the rail, under the top lane row                                                 |
+| `hs-window-wrap`                                                                           | the inner window's box beside the side column; `data-mode` while a mode is on screen                        |
+| `hs-mode-lane`                                                                             | the top lane row over a mode's window, which drags the window                                               |
+| `hs-window-tiles`                                                                          | the workspace's box, which the requests and notices of the window lie over                                  |
 | `hs-level`, `hs-level-control`, `hs-level-chevron`                                         | the permission level control; `data-level` names the level in force, `data-open` marks its open menu        |
 | `hs-app-bypass`                                                                            | the warning mark on the sidebar row of an app at Bypass all permissions                                     |
 | `hs-chat-body`                                                                             | the transcript's box under whatever sits above it                                                           |
-| `hs-view-frame`, `hs-view-iframe`, `hs-view-failure`                                       | a hosted view in a view row; its sandboxed frame; `data-mode` is `fullscreen` while it covers the window    |
+| `hs-view-frame`, `hs-view-iframe`, `hs-view-failure`                                       | a hosted view in a view row; its sandboxed frame; `data-mode` is `fullscreen` while it covers its tab       |
 | `hs-view-slot`                                                                             | the box a realm's chat keeps for a view the shell draws over it                                             |
-| `hs-view-sheet`, `hs-view-sheet-bar`                                                       | the plate a view’s frame sits on, which covers the inner window on the view’s ask, and the bar naming it    |
+| `hs-view-sheet`, `hs-view-sheet-bar`                                                       | the plate a view’s frame sits on, which covers its tab on the view’s ask, and the bar naming it             |
 | `hs-view-sheet-title`                                                                      | the covering view’s title                                                                                   |
 | `hs-ask-float`                                                                             | a request floating over the inner window, over the soft scrim                                               |
 | `hs-realm-dock`, `hs-realm-mark`                                                           | where a request docks on an app page's composer; the page's level mark, under the level menu                |
@@ -82,7 +84,7 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-onboarding-row-mark`, `hs-onboarding-row-label`, `hs-onboarding-row-done`              | the row's mark, its words, and the check and word of a done act                                             |
 | `hs-onboarding-fine`, `hs-onboarding-problem`, `hs-onboarding-retry`                       | a quiet line under a press; a failure; the press that tries again                                           |
 | `hs-onboarding-link`                                                                       | a link in a card's words, in the words' own colour                                                          |
-| `hs-titlebar`                                                                              | the title bar; `data-overlay` where the system's caption buttons take its right end                         |
+| `hs-titlebar`                                                                              | the title bar of a window that draws its own caption buttons (the Server, the installer)                    |
 | `hs-caption-glyph`                                                                         | a caption glyph under the system's own caption button; `data-hovered` while that button is hovered          |
 | `hs-app-state`                                                                             | an app's state on the card that enables it; `data-tone` is `ok`, `mut`, `warn` or `bad`                     |
 | `hs-submenu-chevron`                                                                       | the chevron of a menu row that opens a flyout                                                               |
@@ -205,7 +207,6 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-input`                                                                            | a one-line field with a box; `data-variant` is `text`, `number` or `password`                                              |
 | `hs-chip`, `hs-chip-mark`, `hs-chip-text`                                             | a small named thing; `data-tone` is `neutral`, `info`, `ok`, `warn` or `bad`; a choice chip carries `data-sel` and no tone |
 | `hs-app-icon`                                                                         | an app's own icon, or the mark of an app or a plugin                                                                       |
-| `hs-gold-glyph`                                                                       | a glyph in the brand gold; `data-variant` is `fade` or `conic`                                                             |
 | `hs-system-icon`                                                                      | the machine's own icon for a file or a folder                                                                              |
 | `hs-file-kind`                                                                        | a file's kind as a coloured mark until its system icon arrives; `data-kind` names the kind                                 |
 | `hs-lightbox`, `hs-lightbox-bar`, `hs-lightbox-button`                                | pictures over the window, its bar, a control on it                                                                         |
@@ -244,7 +245,7 @@ One class per component, named after it: `hs-button`, `hs-card`, `hs-chart`,
 `hs-code-block`, `hs-diagram`, `hs-hearth-pulse`, `hs-icon-button`,
 `hs-label`, `hs-lockup`, `hs-mark`, `hs-modal`, `hs-modal-backdrop`,
 `hs-mono`, `hs-notice`, `hs-page-title`,
-`hs-terminal`, `hs-text-field`, `hs-gold-action-button`.
+`hs-terminal`, `hs-text-field`.
 
 | Class                                                                                                               | Marks                                                                                                                                     |
 | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
@@ -343,9 +344,9 @@ value beside a slider, `hs-size-step` a step of a size stepper,
 `hs-push-end` an element pushed to the end of its row.
 Prefer these hooks to selectors coupled to child order or inline styles.
 
-Hooks outside the families: `hs-main-view` is the inner window's view, and
+Hooks outside the families: `hs-main-view` is an app's own surface in a tile, and
 `hs-empty-view` with `hs-empty-view-title` the view of a window with no app;
-`hs-utility-button` a title-bar press; `hs-breadcrumb-separator` the mark
+`hs-breadcrumb-separator` the mark
 between two places of a trail; `hs-flex-spacer` the room that pushes what
 follows it to the end of its row; `hs-navrow` a settings or documentation
 nav row; `hs-info-row` a settings row with a value; `hs-sethead-action`
@@ -424,26 +425,25 @@ the controls below a 470px card width without changing other settings layouts.
 - `.hs-realm-guest` — the realm page's guest inside the slot.
 - `.hs-realm-views`, `.hs-realm-view` — the layer over the page that holds the
   views of its chat, and one view's guest cut to the part on screen.
-- `.hs-panel-app` — an app's own panel inside the right panel: a view tab's frame, or
-  the layer that holds one realm slot per app for all of that app's panel tabs;
-  `data-shown` is `false` on the layer while no app tab is on screen.
-- `.hs-panel-view-slot` — one tab's body in the right panel; `data-shown` is `false`
-  while another tab is on screen.
+- `.hs-panel-app` — a panel tab's frame in its tile: a view, or the realm slot of an
+  app's own panel.
+- `.hs-panel-view-slot` — one panel tab's body (a browser, files, a diff, a terminal) in
+  its tile.
 - `.hs-panel-start-heading` — the launcher's heading over the panels of the plugins
+- `.hs-launcher-address` — the launcher's address field, as wide as its rows
   attached to the window's app ("From other apps").
 - `.hs-panel-unavailable` — the sentence a tab shows when its app's panel is no longer
   offered in the window.
 - `.hs-tab-dot` — the mark on a panel tab an agent drives.
 - `.hs-panel-favicon` — a browser tab's page icon in the tab strip.
 - `.hs-browser-pages` — the layer over the inner window that holds one page per browser
-  tab, above the panel and under the window's toolbar; `.hs-browser-page` is one tab's
+  tab, above the tiles and under the window's toolbar; `.hs-browser-page` is one tab's
   page in it, and `data-placed` is `true` while it lies over its tab's
-  `.hs-browser-page-slot`, the place a browser tab keeps for it in the panel, which also
+  `.hs-browser-page-slot`, the place a browser tab keeps for it in its tile, which also
   holds its stop in the Tab order and hands the focus to the page. A page not placed is
-  unseen. Every popover or tip of the panel that can lie over a page is drawn in the
-  popup root (`MenuSurface`, `useFloatingTips`).
-- `.hs-panel-edge` — a box of the panel's width over the page layer that holds the
-  panel's resize grip, `.hs-panel-resize`.
+  unseen, and no page takes the pointer while the workspace drags. Every popover or tip
+  of a tab that can lie over a page is drawn in the popup root (`MenuSurface`,
+  `useFloatingTips`).
 - `.hs-settings-plate` — the 52px plate beside an app's name on its settings page.
 - `.hs-connector-unattached` — the words on a connector's row while no app has it attached.
 - `.hs-skill-text` — a skill's own text on its settings page.
@@ -467,6 +467,14 @@ Removed or renamed classes, with what replaces them:
 | `hs-mono-label`                                                                           | `hs-label`, or `hs-mono` for machine text                                          |
 | `hs-theme-author`                                                                         | `hs-label`                                                                         |
 | `hs-gold-text`                                                                            | `hs-link`                                                                          |
+| `hs-gold-glyph`                                                                           | the solid kind of `hs-ladder-rung`                                                 |
+| `hs-gold-action-button`                                                                   | `hs-link`                                                                          |
+| `hs-utilbtn`, `hs-utility-button`                                                         | `hs-ladder-rung`                                                                   |
+| `hs-titlebar-center`, `hs-titlebar-divider`, `data-overlay` on `hs-titlebar`              | `hs-rail-top`; nothing; `hs-lane` with `data-caption`                              |
+| `hs-app-picker`                                                                           | `hs-lane-crumb`                                                                    |
+| `hs-crow`                                                                                 | `hs-window-tiles`                                                                  |
+| `hs-sidebar-empty`                                                                        | `hs-empty-view`                                                                    |
+| `hs-sidebar-footer`, `hs-sidebar-lift`, `data-slide` and `data-lifted` on `hs-app-block`  | `hs-sidebar-rail-market`; nothing; nothing                                         |
 | `hs-artifact-card`                                                                        | nothing                                                                            |
 | `hs-tool-row`, `hs-tool-line`, `hs-tool-details`                                          | `hs-work-row`, `hs-work-line`, `hs-work-body`                                      |
 | `hs-work`                                                                                 | `hs-work-line`, `hs-work-toggle`                                                   |

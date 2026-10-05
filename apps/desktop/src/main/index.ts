@@ -132,7 +132,7 @@ function watchFolder(dir: string, changed: () => void): FSWatcher | null {
  *  straight through them. */
 const TRANSPARENT = '#00000000';
 
-/** The grab bar's height, which the overlay matches. */
+/** The top lane row's height, `--h-lane`, which the overlay matches. */
 const CAPTION_HEIGHT = 42;
 
 /** On Windows the overlay paints no symbols either: the page draws them,

@@ -169,10 +169,6 @@
     --subagent-row-height: 27px;
     --project-row-height: 31px;
     --selection-bar-height: 28px;
-    /* The room a dragged app row's closing blocks give up, set on the list
-       while the drag runs. */
-    --sidebar-hold-top: 0px;
-    --sidebar-hold-bottom: 0px;
     /* The composer's height, set on the transcript as the chat measures
        it. */
     --compose-height: 0px;
@@ -210,9 +206,6 @@
       #a97431 72%,
       #91601f 100%
     );
-    /* The accent run around a ring, for the gold mark of an update that
-       waits for a restart. */
-    --accent-conic: conic-gradient(from 30deg, #cf6404, #ef8409, #ffab38, #ffd77e, #fff3c4);
     --accent-ink: #241505;
     /* The glow under a primary button and the accent fill's own drop
        shadow, each cast in a colour a colourway sets. */
@@ -673,26 +666,10 @@
     background:
       linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02) 60%), var(--pane);
   }
-  .hs-utilbtn {
-    color: var(--capt);
-    transition: color var(--dur-fast);
-  }
-  .hs-utilbtn:hover,
-  .hs-utilbtn[data-active='true'] {
-    color: var(--text);
-  }
-  /* Held down while what it started runs. */
-  .hs-utilbtn[data-pressed='true'] {
-    cursor: default;
-  }
-  .hs-utilbtn[data-pressed='true'] :is(svg, .hs-mask, .hs-gold-glyph) {
-    opacity: 0.55;
-  }
   /* A hover lifts the control, a press moves and fades the mark inside it
    * rather than the plate under it. A built-in mark is an inline `svg` and
    * a drop-in set's is `.hs-mask`, so the press names both. */
   .hs-shell .hs-glassbtn:hover,
-  .hs-shell .hs-utilbtn:hover,
   .hs-shell .hs-hovbox:hover,
   .hs-shell .hs-hovbox-ink:hover,
   .hs-shell .hs-hovmut:hover,
@@ -704,7 +681,6 @@
     transform: var(--hov-lift);
   }
   .hs-shell .hs-glassbtn:active :is(svg, .hs-mask),
-  .hs-shell .hs-utilbtn:active :is(svg, .hs-mask, .hs-gold-glyph),
   .hs-shell .hs-hovbox:active :is(svg, .hs-mask),
   .hs-shell .hs-hovbox-ink:active :is(svg, .hs-mask),
   .hs-shell .hs-hovmut:active :is(svg, .hs-mask),
@@ -744,13 +720,6 @@
     background-color: var(--scrollhov);
   }
 
-  .hs-side {
-    width: var(--w-sidebar);
-    transition: width var(--dur) var(--ease);
-  }
-  .hs-shell-frame[data-collapsed='true'] .hs-side {
-    width: 60px;
-  }
   /* A settings row is one segment of a card: a run of adjacent rows shares
    * the card's border, the first of the run rounds its top corners and the
    * last its bottom ones. A row's own padding is the card's inset. */
@@ -848,24 +817,6 @@
   }
   .hs-sess[data-open='false'] > div {
     opacity: 0;
-  }
-  /* An app row dragged in the sidebar keeps its place: the list's paddings
-   * take the height the closing blocks give up, in step with them, the
-   * other blocks slide a slot aside as the row passes, and the lifted row
-   * follows the pointer, then settles into its slot. */
-  .hs-sidebar-scroll {
-    transition: padding var(--dur) var(--ease);
-  }
-  .hs-app-block[data-slide='true'] {
-    transition: transform var(--dur-fast) var(--ease);
-  }
-  .hs-app-block[data-lifted='true'] {
-    position: relative;
-    z-index: 1;
-  }
-  .hs-app-block[data-lifted='true'] > .hs-app-row {
-    background: var(--hov);
-    box-shadow: inset 0 1px 0 var(--glossline);
   }
   /* A colourway's tile deepens under the pointer; its orbs grow a little
    * when hovered and a little more once picked. */
@@ -1027,26 +978,11 @@
     overflow-y: auto;
   }
 
-  .hs-rpanel {
-    transition: width var(--dur-slow) var(--ease);
-  }
-  .hs-shell-frame[data-rdrag='true'] .hs-rpanel,
-  .hs-shell-frame[data-vswitch='true'] .hs-rpanel {
-    transition: none;
-  }
-  /* A shell drag — a sidebar row or the panel edge — keeps the pointer
-     out of every guest page and framed view, which would otherwise
-     swallow it. */
-  .hs-shell-frame[data-rdrag='true'] :is(webview, iframe),
+  /* A shell drag — a sidebar row or a rail plate — keeps the pointer out
+     of every guest page and framed view, which would otherwise swallow
+     it. */
   .hs-shell-frame[data-sdrag='true'] :is(webview, iframe) {
     pointer-events: none;
-  }
-  /* The panel edge's drag holds its cursor over the whole frame and
-     selects no text on the way. */
-  .hs-shell-frame[data-rdrag='true'],
-  .hs-shell-frame[data-rdrag='true'] * {
-    cursor: ew-resize;
-    user-select: none;
   }
   /* The insertion line a sidebar drag shows between two rows. */
   .hs-sessrow[data-ins]::before {
@@ -1261,7 +1197,6 @@
    * its own `:focus-within` treatment, and `.hs-urlin` is the input inside it.
    * The composer's editor is absent because a text control matches
    * `:focus-visible` on a click as well, and its caret already shows focus. */
-  .hs-shell .hs-utilbtn:focus-visible,
   .hs-shell .hs-mitem:focus-visible,
   .hs-shell .hs-sessrow:focus-visible,
   .hs-shell .hs-projrow:focus-visible,

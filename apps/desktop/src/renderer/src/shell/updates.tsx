@@ -1,7 +1,7 @@
 /**
  * The renderer's half of the update flow: the state the main process
  * pushes on every transition, the three actions, and the restart sheet —
- * written once, because the title bar's mark and the General page's
+ * written once, because the ladder's update rung and the General page's
  * Restart button are the same action. The sheet asks first, with the
  * release's notes, then stays while the install drains and counts the
  * turns still finishing, until the app closes under it.

@@ -30,8 +30,9 @@ export class AppCalls {
   constructor(private readonly options: AppCallsOptions) {}
 
   /** Runs one of an app's tools as the person's act, labelled by the
-   *  control that started it; refused while the app cannot run, or when
-   *  the tool is one an MCP server of the app serves. A consent fact
+   *  control that started it: one its backend declares, or one an MCP
+   *  server of the app serves under that name; refused while the app
+   *  cannot run, or while the tool cannot be called. A consent fact
    *  `given` that the person accepted for the app lets the call run at
    *  every level. */
   async call(
@@ -44,25 +45,23 @@ export class AppCalls {
     const refused = apps.runnable(app);
     if (refused) throw new Refusal('refused', refused);
     const manifest = apps.manifest(app)!;
-    const declared = manifest.tools?.find((t) => t.name === tool);
-    if (!declared) {
-      throw new Refusal(
-        'unavailable',
-        `${manifest.name} serves "${tool}" from an MCP server, which this platform does not run`,
-      );
-    }
     const given = act.given;
     const invocation = {
       ...dispatcher.root(app, 'surface', act.signal),
       activation: { label: act.label },
       ...(given && apps.record(app)?.facts?.includes(given) && { given }),
     };
-    return dispatcher.call(
-      invocation,
-      appTool({ id: app, name: manifest.name }, declared, hosts),
-      input,
-      JSON.stringify(input),
-    );
+    const declared = manifest.tools?.find((t) => t.name === tool);
+    if (declared) {
+      const own = appTool({ id: app, name: manifest.name }, declared, hosts);
+      return dispatcher.call(invocation, own, input, JSON.stringify(input));
+    }
+    const served = dispatcher.resolve(invocation, `${app}_${tool}`);
+    if (typeof served === 'string') throw new Refusal('unavailable', served);
+    if (served.source !== app) {
+      throw new Refusal('not-found', `${manifest.name} offers no tool "${tool}"`);
+    }
+    return dispatcher.call(invocation, served, input, JSON.stringify(input));
   }
 
   /** A call's answer to the window, or its refusal in its own words. */

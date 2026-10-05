@@ -3,31 +3,25 @@
  * app row as one flat list of rows: the projects (each open one followed
  * by its sessions), then the loose sessions, and under the open session's
  * family its helpers. Rows select and drag onto a project, the app row, or
- * between two rows of one list; an app row drags to re-rank the app. The
- * drag is hand-rolled on mouse events, so a row that leaves the rendered
- * window mid-drag changes nothing.
+ * between two rows of one list. The drag is hand-rolled on mouse events,
+ * so a row that leaves the rendered window mid-drag changes nothing.
  */
 import {
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
-  type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react';
 import type { ProjectRecord, Session } from '@hearthscale/contract';
 import {
-  Button,
   DotsGlyph,
   LevelBypassGlyph,
-  MarketGlyph,
   PinGlyph,
   PlusGlyph,
   ProjectGlyph,
   RobotGlyph,
   SessionStatusGlyph,
-  SidebarAction,
   SidebarRowMetrics,
   Tip,
   useFloatingTips,
@@ -53,9 +47,6 @@ export type DropTarget =
   | { kind: 'between'; project: string | null; above: string | null; below: string | null };
 
 interface SidebarProps {
-  collapsed: boolean;
-  /** Opens the Marketplace mode. */
-  onMarketplace: () => void;
   apps: ShellApp[];
   sessions: Session[];
   /** The helpers of the open session's family, drawn under the session
@@ -100,8 +91,6 @@ interface SidebarProps {
   onDragging: (active: boolean) => void;
   /** The dragged rows in their visible order, and where they landed. */
   onDrop: (ids: string[], target: DropTarget) => void;
-  /** Every app's id in the order a drag left them. */
-  onReorderApps: (ids: string[]) => void;
   onSelectionMove: (appId: string, e: ReactMouseEvent<HTMLElement>) => void;
   onSelectionArchive: () => void;
   onSelectionDelete: () => void;
@@ -121,8 +110,6 @@ const DRAG_ARM_PX = 4;
 /** How long a drag hovers a closed project before it springs open. */
 const SPRING_MS = 600;
 const EDGE_SCROLL_PX = 24;
-/** How long a released app row takes to reach its slot: `--dur-fast`. */
-const SETTLE_MS = 100;
 /** Blocks longer than this render only the rows the scroll shows. */
 const WINDOWED = 60;
 const OVERSCAN = 15;
@@ -152,27 +139,10 @@ interface DragState {
 
 /** A pressed row, remembered until the pointer arms a drag or lets go. */
 interface Press {
-  kind: 'session' | 'app';
   id: string;
   app: string;
   x: number;
   y: number;
-  scrollTop: number;
-}
-
-interface AppDragState {
-  id: string;
-  index: number;
-  /** One slot: an app row and the gap after it. */
-  step: number;
-  /** How far the row sits from its slot, in the list's own coordinates. */
-  dy: number;
-  target: number;
-  /** The height the open blocks above the row and from it down gave up. */
-  top: number;
-  bottom: number;
-  /** Released: the row slides into its slot before the order changes. */
-  settling: boolean;
 }
 
 function RowAction({
@@ -328,31 +298,23 @@ export function Sidebar(props: SidebarProps) {
   // ---- Drag. The press is remembered; a move past the arming distance
   // starts the drag, so an unarmed release is an ordinary click. Every
   // listener sits on the document, and the pointer leaving the document,
-  // the window losing focus, or Escape cancels the gesture. A session
-  // press carries the selection to a target; an app press lifts the row.
+  // the window losing focus, or Escape cancels the gesture. A press carries
+  // the selection to a target.
   const [drag, setDrag] = useState<DragState | null>(null);
   const dragRef = useRef<DragState | null>(null);
-  const [appDrag, setAppDrag] = useState<AppDragState | null>(null);
-  const appDragRef = useRef<AppDragState | null>(null);
   const pressRef = useRef<Press | null>(null);
   const pointer = useRef({ x: 0, y: 0 });
   const dropped = useRef(false);
   const propsRef = useRef(props);
   propsRef.current = props;
   const rowsRef = useRef(new Map<string, Row[]>());
-  const appRefs = useRef(new Map<string, HTMLDivElement>());
   const springTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollDir = useRef(0);
   const scrollLoop = useRef<number | null>(null);
 
   const updateDrag = (next: DragState | null) => {
     dragRef.current = next;
     setDrag(next);
-  };
-  const updateAppDrag = (next: AppDragState | null) => {
-    appDragRef.current = next;
-    setAppDrag(next);
   };
 
   const targetAt = (x: number, y: number, state: DragState): DragOver | null => {
@@ -386,30 +348,8 @@ export function Sidebar(props: SidebarProps) {
     };
   };
 
-  /** The lifted row slides into a slot; once there the apps take their
-   *  new order and every block reopens. */
-  const settleApp = (lifted: AppDragState, slot: number) => {
-    updateAppDrag({
-      ...lifted,
-      settling: true,
-      target: slot,
-      dy: (slot - lifted.index) * lifted.step,
-    });
-    settleTimer.current = setTimeout(() => {
-      settleTimer.current = null;
-      if (slot !== lifted.index) {
-        const ids = propsRef.current.apps.map((a) => a.id);
-        ids.splice(lifted.index, 1);
-        ids.splice(slot, 0, lifted.id);
-        propsRef.current.onReorderApps(ids);
-      }
-      updateAppDrag(null);
-    }, SETTLE_MS);
-  };
-
   const endDrag = (drop: boolean) => {
     const state = dragRef.current;
-    const lifted = appDragRef.current;
     document.removeEventListener('mousemove', onDragMove);
     document.removeEventListener('mouseup', onDragUp);
     document.removeEventListener('keydown', onDragKey);
@@ -421,17 +361,14 @@ export function Sidebar(props: SidebarProps) {
     if (scrollLoop.current !== null) cancelAnimationFrame(scrollLoop.current);
     scrollLoop.current = null;
     scrollDir.current = 0;
-    if (!state && !lifted) return;
+    if (!state) return;
     document.body.style.userSelect = '';
     document.body.style.cursor = '';
     propsRef.current.onDragging(false);
     // The click the release fires on the pressed row is swallowed.
     dropped.current = true;
-    if (state) {
-      updateDrag(null);
-      if (drop && state.over) propsRef.current.onDrop(state.ids, state.over.target);
-    }
-    if (lifted && !lifted.settling) settleApp(lifted, drop ? lifted.target : lifted.index);
+    updateDrag(null);
+    if (drop && state.over) propsRef.current.onDrop(state.ids, state.over.target);
   };
 
   const onDragCancel = () => endDrag(false);
@@ -477,55 +414,11 @@ export function Sidebar(props: SidebarProps) {
     updateDrag({ ...state, x, y, over });
   };
 
-  /** The pressed app row lifts where it is: the blocks' heights above it
-   *  and from it down become the scroll's paddings, so the closing blocks
-   *  move no row but the ones gathering around it. */
-  const liftApp = (press: Press) => {
-    const container = scrollRef.current!;
-    const ids = propsRef.current.apps.map((a) => a.id);
-    const index = ids.indexOf(press.id);
-    let top = 0;
-    let bottom = 0;
-    ids.forEach((id, i) => {
-      const held =
-        appRefs.current.get(id)?.querySelector<HTMLElement>('.hs-sess')?.offsetHeight ?? 0;
-      if (i < index) top += held;
-      else bottom += held;
-    });
-    const row = appRefs.current.get(press.id)!.firstElementChild as HTMLElement;
-    const step = row.offsetHeight + parseFloat(getComputedStyle(container).rowGap);
-    updateAppDrag({
-      id: press.id,
-      index,
-      step,
-      dy: 0,
-      target: index,
-      top,
-      bottom,
-      settling: false,
-    });
-  };
-
-  /** The lifted row follows the pointer within the list, and the nearest
-   *  slot is where it would land. */
-  const trackApp = (y: number) => {
-    const lifted = appDragRef.current;
-    const press = pressRef.current;
-    const container = scrollRef.current;
-    if (!lifted || !press || !container) return;
-    const last = propsRef.current.apps.length - 1;
-    const dy = Math.min(
-      (last - lifted.index) * lifted.step,
-      Math.max(-lifted.index * lifted.step, y - press.y + container.scrollTop - press.scrollTop),
-    );
-    updateAppDrag({ ...lifted, dy, target: lifted.index + Math.round(dy / lifted.step) });
-  };
-
   const moveTo = (x: number, y: number) => {
     const press = pressRef.current;
     if (!press) return;
     pointer.current = { x, y };
-    if (!dragRef.current && !appDragRef.current) {
+    if (!dragRef.current) {
       if (Math.hypot(x - press.x, y - press.y) < DRAG_ARM_PX) return;
       document.body.style.userSelect = 'none';
       document.body.style.cursor = 'grabbing';
@@ -541,8 +434,7 @@ export function Sidebar(props: SidebarProps) {
         scrollLoop.current = requestAnimationFrame(tick);
       };
       scrollLoop.current = requestAnimationFrame(tick);
-      if (press.kind === 'app') liftApp(press);
-      else liftRows(press, x, y);
+      liftRows(press, x, y);
     }
     const container = scrollRef.current;
     if (container) {
@@ -550,27 +442,14 @@ export function Sidebar(props: SidebarProps) {
       scrollDir.current =
         y < rect.top + EDGE_SCROLL_PX ? -1 : y > rect.bottom - EDGE_SCROLL_PX ? 1 : 0;
     }
-    if (press.kind === 'app') trackApp(y);
-    else trackRows(x, y);
+    trackRows(x, y);
   };
 
   const onDragMove = (e: MouseEvent) => moveTo(e.clientX, e.clientY);
 
-  const pressRow = (
-    e: ReactMouseEvent<HTMLElement>,
-    kind: Press['kind'],
-    id: string,
-    app: string,
-  ) => {
-    if (e.button !== 0 || props.renaming === id || dragRef.current || appDragRef.current) return;
-    pressRef.current = {
-      kind,
-      id,
-      app,
-      x: e.clientX,
-      y: e.clientY,
-      scrollTop: scrollRef.current?.scrollTop ?? 0,
-    };
+  const pressRow = (e: ReactMouseEvent<HTMLElement>, id: string, app: string) => {
+    if (e.button !== 0 || props.renaming === id || dragRef.current) return;
+    pressRef.current = { id, app, x: e.clientX, y: e.clientY };
     document.addEventListener('mousemove', onDragMove);
     document.addEventListener('mouseup', onDragUp);
     document.addEventListener('keydown', onDragKey);
@@ -578,74 +457,9 @@ export function Sidebar(props: SidebarProps) {
     window.addEventListener('blur', onDragCancel);
   };
 
-  useEffect(
-    () => () => {
-      endDrag(false);
-      if (settleTimer.current) clearTimeout(settleTimer.current);
-    },
-    [],
-  );
-
-  // The lifted row's shadow is a fixed plate outside the scroll box, which
-  // clips and masks what it paints. The plate follows the row's screen
-  // rectangle every frame, through the slide, the list's scroll and the
-  // settle, and goes with the lift.
-  const plateRef = useRef<HTMLDivElement | null>(null);
-  const liftedId = appDrag?.id ?? null;
-  useLayoutEffect(() => {
-    if (!liftedId) return;
-    let frame = 0;
-    const follow = () => {
-      const row = appRefs.current.get(liftedId)?.firstElementChild;
-      const plate = plateRef.current;
-      if (row && plate) {
-        const r = row.getBoundingClientRect();
-        plate.style.transform = `translate(${r.left}px, ${r.top}px)`;
-        plate.style.width = `${r.width}px`;
-        plate.style.height = `${r.height}px`;
-      }
-      frame = requestAnimationFrame(follow);
-    };
-    follow();
-    return () => cancelAnimationFrame(frame);
-  }, [liftedId]);
+  useEffect(() => () => endDrag(false), []);
 
   const tips = useFloatingTips();
-  const railTips = useFloatingTips('right');
-
-  if (props.collapsed) {
-    const market = railTips('market', 'Marketplace');
-    return (
-      <div className="hs-sidebar-rail">
-        <div className="hs-scroll hs-sidebar-rail-scroll">
-          {props.apps.map((p) => {
-            const { hover, tip } = railTips(p.id, p.name);
-            return (
-              <span
-                key={p.id}
-                onClick={() => props.onOpenApp(p.id)}
-                className={`${props.selectedApp === p.id ? 'hs-boxact' : 'hs-hovbox'} hs-sidebar-rail-item`}
-                data-active={props.selectedApp === p.id ? 'true' : undefined}
-                {...hover}
-              >
-                <span className="hs-sidebar-rail-mark">{p.logo}</span>
-                {tip}
-              </span>
-            );
-          })}
-        </div>
-        <span
-          className="hs-glassbtn hs-sidebar-rail-market"
-          onClick={props.onMarketplace}
-          {...market.hover}
-        >
-          <MarketGlyph size={18} />
-          {market.tip}
-        </span>
-      </div>
-    );
-  }
-
   const overKey = drag?.over?.key ?? null;
   const statusOf = (id: string) =>
     props.waiting.has(id)
@@ -671,7 +485,7 @@ export function Sidebar(props: SidebarProps) {
           data-ins={ins}
           data-filed={list ? 'true' : undefined}
           data-dragged={drag?.ids.includes(s.id) ? 'true' : undefined}
-          onMouseDown={(e) => pressRow(e, 'session', s.id, appId)}
+          onMouseDown={(e) => pressRow(e, s.id, appId)}
           onClick={(e) =>
             props.onSessionClick(s.id, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey }, order)
           }
@@ -837,20 +651,6 @@ export function Sidebar(props: SidebarProps) {
     );
   };
 
-  /** Where an app's block stands while one is dragged: the lifted one
-   *  under the pointer, the ones it passed a slot aside. */
-  const shiftOf = (i: number) => {
-    if (!appDrag) return undefined;
-    if (i === appDrag.index) return `translateY(${appDrag.dy}px)`;
-    if (i > appDrag.index && i <= appDrag.target) return `translateY(${-appDrag.step}px)`;
-    if (i < appDrag.index && i >= appDrag.target) return `translateY(${appDrag.step}px)`;
-    return undefined;
-  };
-  const hold = {
-    '--sidebar-hold-top': `${appDrag?.top ?? 0}px`,
-    '--sidebar-hold-bottom': `${appDrag?.bottom ?? 0}px`,
-  } as CSSProperties;
-
   return (
     <div className="hs-sidebar-column">
       <SidebarRowMetrics onChange={setRowHeights} />
@@ -864,44 +664,23 @@ export function Sidebar(props: SidebarProps) {
           if (dropped.current) e.stopPropagation();
         }}
         className="hs-scroll hs-sidebar-scroll"
-        style={hold}
       >
-        {props.apps.length === 0 && (
-          <div className="hs-sidebar-empty">
-            <span>Install your first app from the Marketplace.</span>
-            <Button size="sm" icon={<MarketGlyph size={14} />} onClick={props.onMarketplace}>
-              Marketplace
-            </Button>
-          </div>
-        )}
-        {props.apps.map((p, i) => {
+        {props.apps.map((p) => {
           const rows = rowsOf(p);
           rowsRef.current.set(p.id, rows);
           const order = sessionOrder(rows);
           const picked = order.filter((id) => props.selected.has(id)).length;
-          const open = (props.openLists[p.id] ?? false) && !appDrag;
+          const open = props.openLists[p.id] ?? false;
           const menuOpen = props.menuApp === p.id;
           const over = overKey === `app:${p.id}`;
-          const lifted = appDrag?.id === p.id;
           const { start, end, tops, total } = windowOf(p.id, rows);
           return (
-            <div
-              key={p.id}
-              className="hs-app-block"
-              data-slide={appDrag && (!lifted || appDrag.settling) ? 'true' : 'false'}
-              data-lifted={lifted ? 'true' : 'false'}
-              ref={(el) => {
-                if (el) appRefs.current.set(p.id, el);
-                else appRefs.current.delete(p.id);
-              }}
-              style={{ transform: shiftOf(i) }}
-            >
+            <div key={p.id} className="hs-app-block">
               <div
                 className={`hs-plugrow hs-hovbox hs-inktext hs-app-row${menuOpen || over ? ' hs-boxsel' : ''}`}
                 data-drop={`app:${p.id}`}
                 data-drop-app={p.id}
                 data-over={over ? 'true' : undefined}
-                onMouseDown={(e) => pressRow(e, 'app', p.id, p.id)}
                 onClick={() =>
                   p.sessions && props.selectedApp === p.id
                     ? props.onToggleList(p.id)
@@ -969,12 +748,6 @@ export function Sidebar(props: SidebarProps) {
           );
         })}
       </div>
-      <div className="hs-sidebar-footer">
-        <SidebarAction icon={<MarketGlyph size={18} />} onClick={props.onMarketplace}>
-          Marketplace
-        </SidebarAction>
-      </div>
-      {appDrag && <div ref={plateRef} className="hs-sidebar-lift" />}
       {drag && (
         <div className="hs-sidebar-drag" style={{ left: drag.x + 12, top: drag.y + 12 }}>
           {drag.label}

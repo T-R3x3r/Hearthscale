@@ -1,13 +1,15 @@
 /**
- * Views: the `ui://` resources an app declares, what a view may reach,
- * the instances a window hosts, the calls a hosted view makes, and the
- * context it pushes. A resource is the view's packaged entry wrapped in a
- * document that loads the design system and the MCP Apps SDK from this
- * daemon; the host frames it under the policy `viewPolicy` answers. An
+ * Views: the `ui://` resources an app declares or its MCP servers serve,
+ * what a view may reach, the instances a window hosts, the calls a hosted
+ * view makes, and the context it pushes. A resource is the view's
+ * packaged entry wrapped in a document that loads the design system and
+ * the MCP Apps SDK from this daemon, or the document an MCP server
+ * serves; the host frames it under the policy `viewPolicy` answers. An
  * instance is one view a window hosts for one tool result of one session;
  * the view calls its app's offered tools through it, with the host app as
- * the caller and itself on the chain, and reads the assets the session
- * references. The instance id stays with the window that minted it: a
+ * the caller and itself on the chain, reads the assets the session
+ * references and the resources its source serves, and writes and watches
+ * the files opened in its app. The instance id stays with the window that minted it: a
  * view never holds a token. A view's call runs under the result the view
  * renders, in that result's session. Each block a view pushes is a chip
  * of the window that hosts it, until the person removes it or it rides
@@ -23,6 +25,7 @@ import {
   type Manifest,
   type ModelContextState,
   type PlatformEvent,
+  policyCovers,
   type UserPart,
   type ViewPolicy,
   VIEW_ASSET_SCHEME,
@@ -31,8 +34,10 @@ import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { AppSettings } from '../apps/settings.ts';
 import type { Attachments, ViewInstance } from '../authority/tokens.ts';
 import type { AuthorityLog } from '../authority/log.ts';
-import { Refusal, scoped, type Variables } from '../authority/principals.ts';
+import { Refusal, refusing, scoped, type Variables } from '../authority/principals.ts';
 import type { Capabilities } from '../capabilities/index.ts';
+import type { McpView } from '../connectors/server.ts';
+import type { McpSources } from '../connectors/sources.ts';
 import type { Dispatcher, Invocation } from '../harness/dispatch.ts';
 import type { AssetStore } from '../session/assets.ts';
 import type { EventBus } from '../session/bus.ts';
@@ -55,6 +60,8 @@ export interface ViewRoutesOptions {
   turns: TurnRunner;
   bus: EventBus;
   surface: Surface;
+  /** The MCP servers whose `ui://` views a source serves. */
+  mcp: McpSources;
 }
 
 /** The most one update of a view's context may carry, in characters of
@@ -331,11 +338,12 @@ const LOOPBACK = new Set(['localhost', '127.0.0.1']);
  *  `environment.network` declares, over `https:` and `wss:`, on the port
  *  the entry names or else on any port, as the relay reads the entry; a
  *  host of this machine also over `http:` and `ws:`; `*` any host over
- *  `https:` and `wss:`; and the device capabilities the manifest names. */
-function viewPolicy(manifest: Manifest): ViewPolicy {
+ *  `https:` and `wss:`; and the device capabilities the manifest names.
+ *  A source with no manifest, a connector, reaches nothing. */
+function viewPolicy(manifest: Manifest | null): ViewPolicy {
   const connect: string[] = [];
   const pages: string[] = [];
-  for (const entry of manifest.environment?.network ?? []) {
+  for (const entry of manifest?.environment?.network ?? []) {
     if (entry === '*') {
       connect.push('https:', 'wss:');
       pages.push('https:');
@@ -353,12 +361,25 @@ function viewPolicy(manifest: Manifest): ViewPolicy {
     connectDomains: connect,
     resourceDomains: pages,
     frameDomains: [...pages],
-    permissions: manifest.permissions ?? [],
+    permissions: manifest?.permissions ?? [],
+  };
+}
+
+/** A policy narrowed to what a `ui://` view's server declares: each
+ *  domain of its `_meta.ui.csp` that the policy covers. */
+function narrowed(policy: ViewPolicy, csp: McpView['csp']): ViewPolicy {
+  const within = (allowed: string[], declared: string[]) =>
+    declared.filter((domain) => allowed.some((source) => policyCovers(source, domain)));
+  return {
+    connectDomains: within(policy.connectDomains, csp.connectDomains),
+    resourceDomains: within(policy.resourceDomains, csp.resourceDomains),
+    frameDomains: within(policy.frameDomains, csp.frameDomains),
+    permissions: policy.permissions,
   };
 }
 
 export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variables }> {
-  const { apps, attachments, store, assets, capabilities, dispatcher } = options;
+  const { apps, attachments, store, assets, capabilities, dispatcher, mcp } = options;
   const app = new Hono<{ Variables: Variables }>();
 
   /** The view an app declares under an id, or a refusal. */
@@ -369,8 +390,19 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     return { manifest, view };
   };
 
+  /** A `ui://` view a source's MCP server serves, or a refusal. */
+  const served = async (source: string, uri: string) => {
+    const view = await refusing('unavailable', () => mcp.view(source, uri));
+    if (!view) throw new Refusal('not-found', `${source} serves no view ${uri}`);
+    return view;
+  };
+
   app.get('/views/:app/:view', scoped('surface'), async (c) => {
     const appId = c.req.param('app');
+    if (c.req.param('view').startsWith('ui://')) {
+      const view = await served(appId, c.req.param('view'));
+      return c.body(view.html, 200, { 'content-type': 'text/html;profile=mcp-app' });
+    }
     const { manifest, view } = declared(appId, c.req.param('view'));
     const entry = await fileUnder(apps.dir(appId)!, view.entry);
     if (!entry) throw new Refusal('not-found', `${appId} has no file ${view.entry}`);
@@ -383,16 +415,37 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     return c.body(html, 200, { 'content-type': 'text/html;profile=mcp-app' });
   });
 
+  /** What a host needs to frame a view: its title, the placements it may
+   *  take, what it may reach, its app's settings when the app declares
+   *  any, and whether a `ui://` view's server asks for a border. */
+  const framing = async (appId: string, viewId: string) => {
+    if (viewId.startsWith('ui://')) {
+      const view = await served(appId, viewId);
+      const manifest = APP_ID_PATTERN.test(appId) ? apps.manifest(appId) : null;
+      return {
+        title: view.title,
+        sizes: view.modes,
+        policy: narrowed(viewPolicy(manifest), view.csp),
+        ...(manifest?.settings && { settings: options.settings.values(appId) }),
+        ...(view.prefersBorder !== undefined && { prefersBorder: view.prefersBorder }),
+      };
+    }
+    const { manifest, view } = declared(appId, viewId);
+    return {
+      title: view.title,
+      sizes: view.sizes,
+      policy: viewPolicy(manifest),
+      ...(manifest.settings && { settings: options.settings.values(appId) }),
+    };
+  };
+
   /** What a view may reach, for the host that frames it. */
-  app.get('/views/policy/:app/:view', scoped('surface'), (c) => {
-    const { manifest } = declared(c.req.param('app'), c.req.param('view'));
-    return c.json(viewPolicy(manifest));
-  });
+  app.get('/views/policy/:app/:view', scoped('surface'), async (c) =>
+    c.json((await framing(c.req.param('app'), c.req.param('view'))).policy),
+  );
 
   /** A window hosts one view for one tool result: the instance the host
-   *  names on the view's behalf, the placements the view declares, its
-   *  title, what it may reach, and its app's settings when the app
-   *  declares any. */
+   *  names on the view's behalf, and what `framing` answers. */
   app.post('/views/instances', scoped('surface'), async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as {
       app?: unknown;
@@ -404,7 +457,7 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
       throw new Refusal('invalid', 'app and view name the view');
     if (typeof body.session !== 'string' || typeof body.call !== 'string')
       throw new Refusal('invalid', 'session and call name the tool result the view renders');
-    const { manifest, view } = declared(body.app, body.view);
+    const framed = await framing(body.app, body.view);
     const summary = store.summary(body.session);
     if (!summary) throw new Refusal('not-found', 'no such session');
     const entries = await store.entries(body.session);
@@ -430,16 +483,7 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
       kind: 'view',
       app: body.app,
     });
-    return c.json(
-      {
-        instance: minted.instance,
-        sizes: view.sizes,
-        title: view.title,
-        policy: viewPolicy(manifest),
-        ...(manifest.settings && { settings: options.settings.values(body.app) }),
-      },
-      201,
-    );
+    return c.json({ instance: minted.instance, ...framed }, 201);
   });
 
   /** The instance a window names, or a refusal for one it does not host. */
@@ -488,11 +532,13 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
       );
     }
     const summary = store.summary(view.session);
-    const rendered = (await store.entries(view.session))?.find(
-      (e) => e.type === 'tool.result' && e.callId === view.call,
-    );
+    const entries = await store.entries(view.session);
+    const rendered = entries?.find((e) => e.type === 'tool.result' && e.callId === view.call);
     if (!summary || rendered?.type !== 'tool.result')
       throw new Refusal('not-found', 'the result this view renders is gone');
+    const prepared = entries?.find((e) => e.type === 'call.prepared' && e.callId === view.call);
+    const openedPath =
+      prepared?.type === 'call.prepared' ? mcp.pathOf(view.app, prepared.arguments) : null;
     const invocation: Invocation = {
       id: shortId(),
       under: view.call,
@@ -511,6 +557,7 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
       },
       signal: new AbortController().signal,
       ...(activation && { activation }),
+      ...(openedPath && { openedPath }),
     };
     const settled = await dispatcher.callNamed(invocation, name, input);
     return c.json({
@@ -522,14 +569,21 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
 
   /** A hosted view's `resources/read`: an asset the owning session
    *  references, by `VIEW_ASSET_SCHEME`, with its media type and its
-   *  bytes in base64. */
+   *  bytes in base64; any other address its source serves, a file opened
+   *  in its app or a resource of its app's MCP servers. */
   app.post('/views/resources/read', scoped('surface'), async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { instance?: unknown; uri?: unknown };
+    const body = (await c.req.json().catch(() => ({}))) as {
+      instance?: unknown;
+      uri?: unknown;
+      meta?: unknown;
+    };
     const view = instanceOf(c, body.instance);
-    if (typeof body.uri !== 'string') throw new Refusal('invalid', 'uri names the resource');
-    const uri = body.uri;
+    const { uri, meta } = body;
+    if (typeof uri !== 'string') throw new Refusal('invalid', 'uri names the resource');
+    if (meta !== undefined && (typeof meta !== 'object' || meta === null || Array.isArray(meta)))
+      throw new Refusal('invalid', 'meta is an object');
     if (!uri.startsWith(VIEW_ASSET_SCHEME)) {
-      throw new Refusal('not-found', `${view.app} serves no resource ${uri}`);
+      return c.json(await mcp.read(view.app, uri, meta as Record<string, unknown> | undefined));
     }
     const id = uri.slice(VIEW_ASSET_SCHEME.length);
     const held = assets.get(id);
@@ -664,6 +718,41 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
       throw new Refusal('not-found', 'this window holds no such chip');
     return c.json({ removed: true });
   });
+
+  /** A hosted view's `openai/resources/write` of a file opened in its
+   *  app. */
+  app.post('/views/resources/write', scoped('surface'), async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const view = instanceOf(c, body.instance);
+    const { uri, ifMatch, text, blob } = body;
+    if (typeof uri !== 'string') throw new Refusal('invalid', 'uri names the file');
+    if (ifMatch !== undefined && typeof ifMatch !== 'string')
+      throw new Refusal('invalid', 'ifMatch is an ETag');
+    if ((typeof text === 'string') === (typeof blob === 'string'))
+      throw new Refusal('invalid', 'the bytes are one of text and blob');
+    const version = typeof ifMatch === 'string' ? { ifMatch } : {};
+    return c.json(
+      await mcp.write(
+        view,
+        typeof text === 'string'
+          ? { uri, ...version, text }
+          : { uri, ...version, blob: blob as string },
+      ),
+    );
+  });
+
+  /** A hosted view's `resources/subscribe` and `resources/unsubscribe` of
+   *  a file opened in its app; each change is `view.resource.updated`. */
+  for (const verb of ['subscribe', 'unsubscribe'] as const) {
+    app.post(`/views/resources/${verb}`, scoped('surface'), async (c) => {
+      const body = (await c.req.json().catch(() => ({}))) as { instance?: unknown; uri?: unknown };
+      const view = instanceOf(c, body.instance);
+      if (typeof body.uri !== 'string') throw new Refusal('invalid', 'uri names the file');
+      if (verb === 'subscribe') await mcp.subscribe(view, body.uri);
+      else mcp.unsubscribe(view, body.uri);
+      return c.json({});
+    });
+  }
 
   return app;
 }

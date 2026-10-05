@@ -91,10 +91,15 @@ export interface ChatProps {
   /** The draft and the shelf, which the host keeps per conversation. */
   draft: JSONContent | null;
   onDraftChange: (draft: JSONContent) => void;
+  /** The composer never takes the keyboard focus by itself: the host
+   *  shows the chat where the person does not work now. */
+  quiet?: boolean;
   shelf: ShelfItem[];
   onShelfChange: (items: ShelfItem[]) => void;
   /** What leads the composer's footer: the level control. */
   composerLeading?: ReactNode;
+  /** The models the conversation runs on, before the composer's tools. */
+  composerModels?: ReactNode;
   /** A level change the control asked for and the platform refused, in
    *  the platform's words; the composer shows it. */
   levelRefused?: string;
@@ -1190,6 +1195,7 @@ export function Chat(props: ChatProps) {
                       answering={props.answering ?? false}
                       {...(props.answerText && { answerText: props.answerText })}
                       draft={props.draft}
+                      {...(props.quiet && { quiet: true })}
                       onDraftChange={props.onDraftChange}
                       shelf={props.shelf}
                       onShelfChange={props.onShelfChange}
@@ -1201,6 +1207,7 @@ export function Chat(props: ChatProps) {
                       version={version}
                       dock={props.dock}
                       leading={props.composerLeading}
+                      models={props.composerModels}
                       {...(props.levelRefused && { levelRefused: props.levelRefused })}
                       send={send}
                       interrupt={interrupt}

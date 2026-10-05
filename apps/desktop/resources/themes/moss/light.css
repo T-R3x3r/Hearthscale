@@ -46,14 +46,6 @@
     #52ad69 72%,
     #458756 100%
   );
-  --accent-conic: conic-gradient(
-    from 30deg,
-    #2aa248,
-    #2dd256,
-    #5fd87d,
-    #a1deb0,
-    #daebdf
-  );
   --accent-ink: #0d1c11;
   --accent-glow-tint: rgba(47, 143, 71, 0.3);
   --accent-shadow-tint: rgba(47, 143, 71, 0.35);

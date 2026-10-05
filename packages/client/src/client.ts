@@ -76,6 +76,7 @@ import type {
   VcsFileQuery,
   VcsRefs,
   VcsRepo,
+  WorkspaceReport,
 } from '@hearthscale/contract';
 import { mediaTypeOf } from '@hearthscale/contract/file-kinds';
 import { checkAnswer, httpTransport, sseFrames, type Transport } from './transport.ts';
@@ -426,6 +427,11 @@ export interface Client {
       },
     ): Promise<{ session: string } | { draft: string }>;
   };
+  workspace: {
+    /** What this attachment's window shows in its tiles, whole; the
+     *  platform keeps the last report until the attachment ends. */
+    report(report: WorkspaceReport): Promise<void>;
+  };
   /**
    * The event stream from `after`, following the daemon across drops. A
    * `resync` frame is yielded and the stream reopened from the cursor, so
@@ -771,8 +777,9 @@ export function connect(
     },
     views: {
       resource: async (app, view) => {
-        const answer = await transport.request('GET', `/views/${app}/${view}`);
-        checkAnswer(answer, `/views/${app}/${view}`);
+        const path = `/views/${app}/${encodeURIComponent(view)}`;
+        const answer = await transport.request('GET', path);
+        checkAnswer(answer, path);
         return answer.text;
       },
       instance: (body) => call('POST', '/views/instances', body),
@@ -786,6 +793,11 @@ export function connect(
     },
     tokens: {
       realm: async (app) => (await call<{ token: string }>('POST', '/tokens', { app })).token,
+    },
+    workspace: {
+      report: async (report) => {
+        await call('PUT', '/workspace', report);
+      },
     },
     events: (after, signal) => follow(transport, after, signal),
   };

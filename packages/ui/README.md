@@ -82,7 +82,7 @@ one for `[data-theme='light']`:
 | Surfaces | `--bg` `--fadeL` `--glassrgb` `--glassa` `--glass` `--wino` `--panergb` `--pane` `--gloss` `--glossline` `--win` `--winb` `--card` `--cardb` `--line` `--sline` `--barbg` `--tiprgb` `--tipa` `--tipbg` `--tipline` `--glimmer` |
 | Text     | `--text` `--mut` `--dim` `--capt` `--capt-close`                                                                                                                                                                                |
 | States   | `--hov` `--act` `--btnhov` `--focus` `--selection` `--selection-ink` `--ok` `--warn` `--bad` `--info`                                                                                                                           |
-| Accent   | `--accent` `--accent-ink` `--accent-grad` `--accent-grad-off` `--accent-conic` `--accent-shadow` `--accent-glow` `--mark-hi` `--mark-lo`                                                                                        |
+| Accent   | `--accent` `--accent-ink` `--accent-grad` `--accent-grad-off` `--accent-shadow` `--accent-glow` `--mark-hi` `--mark-lo`                                                                                                         |
 | Chat     | `--bubu` `--bubut` `--chip-*` `--diff-*` `--chat-size` `--chat-lh`                                                                                                                                                              |
 | Overlays | `--scrim` `--scrim-soft` `--scrim-walk` `--avatar-plate` `--scroll` `--scrollhov` `--scroll-size`                                                                                                                               |
 | Corners  | `--r` `--r-ctl` `--r-card` `--r-tile` `--r-sm` `--r-round` `--r-pill` `--r-icon` `--switch-radius` `--switch-thumb-radius`                                                                                                      |
@@ -121,24 +121,24 @@ reads no custom property inside a `@container` or `@media` condition.
 Every exported component carries its class on the root element. Components
 whose styling branches on an enum prop mirror it as a `data-*` attribute.
 
-| Component                 | Class                                    | Variant hooks                  |
-| ------------------------- | ---------------------------------------- | ------------------------------ |
-| ThemeRoot                 | `hs-shell`                               | `data-theme="light" \| "dark"` |
-| Mark / Lockup             | `hs-mark` / `hs-lockup`                  |                                |
-| Button                    | `hs-button`                              | `data-variant`, `data-size`    |
-| IconButton                | `hs-icon-button`                         | `data-size`                    |
-| Notice / GoldActionButton | `hs-notice` / `hs-gold-action-button`    |                                |
-| Card                      | `hs-card`                                | `data-variant`                 |
-| Label / Mono              | `hs-label` / `hs-mono`                   |                                |
-| PageTitle                 | `hs-page-title`, lead `hs-page-lead`     | `data-hero`                    |
-| FactRow                   | `hs-fact-row`                            |                                |
-| TextField                 | `hs-text-field`                          |                                |
-| Toggle                    | `hs-tog`                                 |                                |
-| Modal                     | `hs-modal`, backdrop `hs-modal-backdrop` |                                |
-| CodeBlock                 | `hs-code-block`                          |                                |
-| Diagram                   | `hs-diagram`                             |                                |
-| Chart                     | `hs-chart`                               |                                |
-| HearthPulse               | `hs-hearth-pulse`                        | `data-variant`, `data-state`   |
+| Component     | Class                                    | Variant hooks                  |
+| ------------- | ---------------------------------------- | ------------------------------ |
+| ThemeRoot     | `hs-shell`                               | `data-theme="light" \| "dark"` |
+| Mark / Lockup | `hs-mark` / `hs-lockup`                  |                                |
+| Button        | `hs-button`                              | `data-variant`, `data-size`    |
+| IconButton    | `hs-icon-button`                         | `data-size`                    |
+| Notice        | `hs-notice`                              |                                |
+| Card          | `hs-card`                                | `data-variant`                 |
+| Label / Mono  | `hs-label` / `hs-mono`                   |                                |
+| PageTitle     | `hs-page-title`, lead `hs-page-lead`     | `data-hero`                    |
+| FactRow       | `hs-fact-row`                            |                                |
+| TextField     | `hs-text-field`                          |                                |
+| Toggle        | `hs-tog`                                 |                                |
+| Modal         | `hs-modal`, backdrop `hs-modal-backdrop` |                                |
+| CodeBlock     | `hs-code-block`                          |                                |
+| Diagram       | `hs-diagram`                             |                                |
+| Chart         | `hs-chart`                               |                                |
+| HearthPulse   | `hs-hearth-pulse`                        | `data-variant`, `data-state`   |
 
 Boolean styling flags are deliberately not mirrored; where they matter to a
 theme, ARIA states (`aria-checked`, `aria-disabled`, `disabled`) already
@@ -190,8 +190,7 @@ marks who may set each token:
   shadows, grain and gradient geometry (`--glassa`, `--tipa`, `--grain`,
   `--wshadow`, `--accent-shadow`, `--accent-glow`, `--fadeL`, `--gloss`)
   belong to the theme, so a theme's depth and glass survive any colourway.
-  The accent ramps (`--accent-grad`, `--accent-grad-off`, `--accent-conic`)
-  are colours.
+  The accent ramps (`--accent-grad`, `--accent-grad-off`) are colours.
 - A rule on plain `.hs-shell` in a theme beats the base's light override and
   its reduced-motion block. A theme that splits a token by scheme sets it on
   `.hs-shell[data-theme='light']` and `[data-theme='dark']`, and a theme that

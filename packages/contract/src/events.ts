@@ -69,6 +69,9 @@ export type PlatformEvent =
    *  window that hosts it. `state` is what the view's
    *  `openai/modelContext` holds now. */
   | { type: 'view.context'; to: string; instance: string; state: ModelContextState }
+  /** The bytes of an opened file a view subscribed to changed, for the
+   *  one attachment `to` names: the window that hosts the view. */
+  | { type: 'view.resource.updated'; to: string; instance: string; uri: string }
   /** An app's settings changed; `values` holds every setting. */
   | { type: 'settings.changed'; app: string; values: SettingValues }
   | {

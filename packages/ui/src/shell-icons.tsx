@@ -110,10 +110,7 @@ function useMasked(
 export function remixGlyph(store: IconStore, role: string, name: string, defaultSize = 16) {
   const d = REMIX[name];
   if (!d) throw new Error(`remix-paths.ts holds no "${name}"`);
-  const image = `data:image/svg+xml,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="${d}"/></svg>`,
-  )}`;
-  function Glyph({ size = defaultSize, style, className }: GlyphProps) {
+  return function Glyph({ size = defaultSize, style, className }: GlyphProps) {
     const alt = useMasked(store, role, size, style, className);
     if (alt) return alt;
     return (
@@ -127,14 +124,10 @@ export function remixGlyph(store: IconStore, role: string, name: string, default
         <path d={d} fill="currentColor" />
       </svg>
     );
-  }
-  /** The picture a mask of the glyph reads: the drop-in set's, else the
-   *  Remix path. */
-  Glyph.useImage = (): string => store.use()?.[role] ?? image;
-  return Glyph;
+  };
 }
 
-/** A glyph of either vocabulary, as `GoldGlyph` draws it. */
+/** A glyph of either vocabulary. */
 export type RemixGlyph = ReturnType<typeof remixGlyph>;
 
 /** A Remix Icon by its remixicon.com name alone, with no role and so no
@@ -207,13 +200,6 @@ export const CheckGlyph = remix('check', 'check-fill');
 export const SideWideGlyph = glyph('side-wide', 'M3 3.5h14v13H3v-13Zm5.2 1.7v9.6h7.1V5.2H8.2Z');
 /** Sidebar collapsed. @category Icons */
 export const SideNarrowGlyph = glyph('side-narrow', 'M3 3.5h14v13H3v-13Zm3.2 1.7v9.6h9.1V5.2H6.2Z');
-/** Right panel closed. @category Icons */
-export const PanelClosedGlyph = glyph(
-  'panel-closed',
-  'M3 3.5h14v13H3v-13Zm1.7 1.7v9.6h9.1V5.2H4.7Z',
-);
-/** Right panel open. @category Icons */
-export const PanelOpenGlyph = glyph('panel-open', 'M3 3.5h14v13H3v-13Zm1.7 1.7v9.6h7.1V5.2H4.7Z');
 /** Community marketplace. @category Icons */
 export const MarketGlyph = remix('market', 'apps-fill');
 /** Every one of a kind, such as every provider on the model picker's rail. @category Icons */

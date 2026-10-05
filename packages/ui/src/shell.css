@@ -335,18 +335,61 @@
   display: flex;
 }
 
+/* The rail, and beside it the navigation of the mode on screen. */
 .hs-side {
   flex: none;
   display: flex;
-  flex-direction: column;
   overflow: hidden;
+}
+
+/* A mode's navigation starts under the top lane row, which drags the
+   window. */
+.hs-side-nav {
+  display: flex;
+  flex-direction: column;
+  padding-top: var(--h-lane);
+  -webkit-app-region: drag;
+}
+
+.hs-side-nav > * {
+  -webkit-app-region: no-drag;
 }
 
 .hs-window-wrap {
   position: relative;
   flex: 1;
   min-width: 0;
-  padding: 0 6px 6px 4px;
+  display: flex;
+}
+
+/* A mode's window lies under the top lane row and the edge's width from
+   the window's right and bottom edges. */
+.hs-window-wrap[data-mode='true'] {
+  padding: var(--h-lane) var(--edge) var(--edge) 0;
+}
+
+.hs-window-wrap > .hs-window {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The top lane row over a mode's window drags the window. */
+.hs-mode-lane {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--h-lane);
+  -webkit-app-region: drag;
+}
+
+/* The workspace's box, which the requests and notices of the window lie
+   over. */
+.hs-window-tiles {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
 }
 
 .hs-window {
@@ -437,18 +480,6 @@
   border-radius: var(--r-ctl);
   color: var(--dim);
   cursor: pointer;
-}
-
-.hs-app-picker {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  margin: 0 -6px;
-  padding: 0 6px;
-  border-radius: var(--r-ctl);
-  user-select: none;
 }
 
 .hs-toolbar-mark {
@@ -649,18 +680,21 @@
   color: var(--dim);
 }
 
-.hs-crow {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-  display: flex;
-}
-
 .hs-main-view {
   position: relative;
   flex: 1;
   min-width: 0;
+}
+
+/* An app's tab: its conversations on the tile's own surface, a hairline,
+   and the app's chat, page or enable card. */
+.hs-app-surface {
+  display: flex;
+}
+
+.hs-app-surface > .hs-sidebar-column {
+  flex: none;
+  border-right: var(--bw) solid var(--line);
 }
 
 /* Where an app's realm draws: its page fills the slot, and the views the
@@ -702,16 +736,12 @@
   border: 0;
 }
 
-/* An app's own panel: a slot the size of the panel's view. The layer of
-   the apps' realms is out of the layout while no app tab is on screen. */
+/* An app's own panel or a view in a panel tab: a slot the size of the
+   tab's view. */
 .hs-panel-app {
   position: relative;
   flex: 1;
   min-height: 0;
-}
-
-.hs-panel-app[data-shown='false'] {
-  display: none;
 }
 
 /* The plate an app's settings page carries beside its name. */
@@ -3292,51 +3322,6 @@ span.hs-chip[data-tone]:hover {
   flex: none;
 }
 
-.hs-panel-surface {
-  position: relative;
-  flex: 1;
-  min-width: 300px;
-  background: var(--pane);
-  backdrop-filter: var(--blur-surface);
-  -webkit-backdrop-filter: var(--blur-surface);
-  border-left: var(--bw) solid var(--tipline);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-/* A box of the panel's own width over the browser pages, which lets the
-   pointer through everywhere but at the grip on its left edge. */
-.hs-panel-edge {
-  position: absolute;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  z-index: 17;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.hs-panel-resize {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 7px;
-  cursor: ew-resize;
-  pointer-events: auto;
-}
-
-.hs-panel-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  height: 44px;
-  flex: none;
-  padding: 0 13px 0 8px;
-  border-bottom: var(--bw) solid var(--tipline);
-}
-
 .hs-panel-tabs {
   display: flex;
   align-items: flex-start;
@@ -4172,11 +4157,10 @@ span.hs-chip[data-tone]:hover {
 }
 
 /* The plate a view's frame sits on: it fills the view's box in the
-   transcript, and covers the inner window, a bar naming the view above
-   the frame, while the view asks for the whole of it. The frame never
-   leaves the plate, so the view keeps its state. It covers the inner
-   window's toolbar, and the requests and the platform notice stay above
-   it. */
+   transcript, and covers the surface of its tab, a bar naming the view
+   above the frame, while the view asks for the whole of it. The frame
+   never leaves the plate, so the view keeps its state. The requests and
+   the platform notice stay above it. */
 .hs-view-sheet {
   position: absolute;
   inset: 0;
@@ -4188,7 +4172,7 @@ span.hs-chip[data-tone]:hover {
   position: fixed;
   inset: auto;
   z-index: 25;
-  border-radius: var(--r-tile);
+  border-radius: calc(var(--r-tile) - var(--bw));
   overflow: hidden;
   background: var(--win);
 }
@@ -4366,18 +4350,6 @@ span.hs-chip[data-tone]:hover {
 
 .hs-sidebar-spacer {
   flex: none;
-}
-
-/* With no app installed, the list points to the Marketplace. */
-.hs-sidebar-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--gap-stack);
-  padding: 8px 12px;
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-  color: var(--mut);
 }
 
 .hs-sidebar-rail-scroll {
@@ -4561,9 +4533,8 @@ span.hs-chip[data-tone]:hover {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  padding-top: var(--sidebar-hold-top);
   padding-right: 4px;
-  padding-bottom: calc(76px + var(--sidebar-hold-bottom));
+  padding-bottom: 76px;
   -webkit-mask-image: linear-gradient(
     180deg,
     #000 calc(100% - 76px),
@@ -4605,14 +4576,6 @@ span.hs-chip[data-tone]:hover {
   display: flex;
   flex-direction: column;
   padding: 2px 0 5px 6px;
-}
-
-.hs-sidebar-footer {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding-right: 4px;
 }
 
 .hs-sidebar-action {
@@ -4665,28 +4628,6 @@ span.hs-chip[data-tone]:hover {
   text-overflow: ellipsis;
 }
 
-/* The shadow under an app row lifted in the sidebar. It stands outside the
- * scroll box, which clips and masks what it paints, and covers the row's
- * screen rectangle so the shadow falls only around it. */
-.hs-sidebar-lift {
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: 1;
-  pointer-events: none;
-  border-radius: var(--r-ctl);
-  box-shadow: var(--shadow-drag);
-}
-
-.hs-utility-button {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  cursor: pointer;
-}
-
 /* The profile mark drops by half a unit to share the settings mark's top
    and bottom. */
 .hs-profile-glyph {
@@ -4729,23 +4670,6 @@ span.hs-chip[data-tone]:hover {
   font-family: var(--font-brand);
 }
 
-/* A glyph in the brand's gold: its shape masks the accent's fill. */
-.hs-gold-glyph {
-  display: inline-block;
-  flex: none;
-  background: var(--accent-grad);
-  -webkit-mask-size: contain;
-  mask-size: contain;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  -webkit-mask-position: center;
-  mask-position: center;
-}
-
-.hs-gold-glyph[data-variant='conic'] {
-  background: var(--accent-conic);
-}
-
 .hs-titlebar {
   position: relative;
   display: flex;
@@ -4755,32 +4679,10 @@ span.hs-chip[data-tone]:hover {
   box-sizing: border-box;
 }
 
-/* The system's caption buttons occupy the right of the bar; the
-   environment reports the strip left over for the page. */
-.hs-titlebar[data-overlay='true'] {
-  padding-right: calc(100% - env(titlebar-area-width, 100%));
-}
-
-.hs-titlebar-center {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-}
-
 .hs-titlebar-brand {
   display: flex;
   align-items: center;
   padding-left: 1px;
-}
-
-.hs-titlebar-divider {
-  width: 1px;
-  height: 34px;
-  background: var(--tipline);
-  opacity: 0.22;
-  margin: 0 8px 0 6px;
-  align-self: center;
 }
 
 /* A caption button a window with no system caption draws itself. The
@@ -5122,20 +5024,6 @@ span.hs-chip[data-tone]:hover {
   color: var(--text);
   font-weight: var(--fw-strong);
 }
-.hs-panel-spacer {
-  flex: none;
-}
-
-.hs-panel-position {
-  position: absolute;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  overflow: hidden;
-  display: flex;
-  z-index: 15;
-}
-
 .hs-flex-spacer {
   flex: 1;
 }
@@ -5162,8 +5050,11 @@ span.hs-chip[data-tone]:hover {
   flex-direction: column;
 }
 
-.hs-panel-view-slot[data-shown='false'] {
-  display: none;
+/* The launcher's address field, as wide as its rows. */
+.hs-launcher-address {
+  width: 100%;
+  max-width: 400px;
+  margin-bottom: var(--gap-stack);
 }
 
 .hs-panel-start-heading {
@@ -5301,6 +5192,12 @@ span.hs-chip[data-tone]:hover {
 .hs-browser-page[data-placed='true'] {
   visibility: visible;
   pointer-events: auto;
+}
+
+/* No page takes the pointer while the workspace drags a divider or a tab:
+   it would swallow the drag's moves. */
+.hs-shell-frame:has(.hs-surfaces[data-drag='true']) .hs-browser-page {
+  pointer-events: none;
 }
 
 .hs-panel-empty-view {

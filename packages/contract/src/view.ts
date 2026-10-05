@@ -84,6 +84,36 @@ export interface ViewPolicy {
   permissions: ViewPermission[];
 }
 
+/** The port each scheme a policy names takes when an address names none. */
+const DEFAULT_PORTS: Record<string, string> = {
+  'http:': '80',
+  'https:': '443',
+  'ws:': '80',
+  'wss:': '443',
+};
+
+const SCHEME_SOURCE = /^[a-z][a-z0-9+.-]*:$/;
+const HOST_SOURCE = /^([a-z][a-z0-9+.-]*:)\/\/(\*\.)?([^:/]+)(?::(\d+|\*))?$/;
+
+/** Whether a source expression of a `ViewPolicy` covers `target`, an
+ *  origin or a narrower source expression of the same form. A scheme
+ *  alone covers that scheme. A scheme and a host covers the same scheme
+ *  on that host; with `*.` before the host, on the hosts under it; on the
+ *  port it names, on any port for `*`, or else on the scheme's own. */
+export function policyCovers(source: string, target: string): boolean {
+  if (SCHEME_SOURCE.test(source)) return target === source || target.startsWith(`${source}//`);
+  const s = HOST_SOURCE.exec(source);
+  const t = HOST_SOURCE.exec(target);
+  if (!s || !t) return false;
+  const [, scheme, wildcard, host, port] = s;
+  const [, targetScheme, targetWildcard, targetHost, targetPort] = t;
+  if (scheme !== targetScheme) return false;
+  const named = (p: string | undefined) => (p === undefined ? DEFAULT_PORTS[scheme!] : p);
+  if (port !== '*' && named(port) !== named(targetPort)) return false;
+  if (!wildcard) return targetWildcard === undefined && targetHost === host;
+  return targetHost === host ? targetWildcard !== undefined : targetHost!.endsWith(`.${host}`);
+}
+
 // ---------- Capabilities and host context ----------
 
 /** The extensions a view calls as `hearthscale/<extension>/…`, each only

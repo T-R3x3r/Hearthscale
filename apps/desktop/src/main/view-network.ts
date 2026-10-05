@@ -21,7 +21,7 @@ import {
   type Session,
   type WebFrameMain,
 } from 'electron';
-import { APP_ID_PATTERN, type ViewPolicy } from '@hearthscale/contract';
+import { APP_ID_PATTERN, policyCovers, type ViewPolicy } from '@hearthscale/contract';
 import type { Daemon } from './daemon.ts';
 
 const SCHEME = 'hs-view';
@@ -56,20 +56,6 @@ function viewAbove(frame: WebFrameMain | null | undefined): { app: string; view:
     if (view) return view;
   }
   return null;
-}
-
-/** Whether a source expression of a policy matches an address: a scheme
- *  alone, or a scheme, a host or a `*.` wildcard over hosts, and the port
- *  it names, `*` for any port, or else the scheme's own. */
-function matches(source: string, url: URL): boolean {
-  if (/^[a-z][a-z0-9+.-]*:$/.test(source)) return url.protocol === source;
-  const at = /^([a-z][a-z0-9+.-]*:)\/\/(\*\.)?([^:/]+)(?::(\d+|\*))?$/.exec(source);
-  if (!at) return false;
-  const [, scheme, wildcard, host, port] = at;
-  if (url.protocol !== scheme) return false;
-  if (port !== undefined && port !== '*' && url.port !== port) return false;
-  if (port === undefined && url.port !== '') return false;
-  return wildcard ? url.hostname.endsWith(`.${host}`) : url.hostname === host;
 }
 
 /** The sources of a policy a request of one type is held to. */
@@ -188,6 +174,6 @@ export class ViewNetwork {
     }
     if (url.origin === this.daemonOrigin()) return FROM_DAEMON.has(details.resourceType);
     const sources = sourcesFor(this.reach(view.app, view.view), details.resourceType);
-    return sources.some((source) => matches(source, url));
+    return sources.some((source) => policyCovers(source, url.origin));
   }
 }
