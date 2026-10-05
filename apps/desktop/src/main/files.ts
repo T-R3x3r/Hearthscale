@@ -50,44 +50,36 @@ export function registerFiles(win: BrowserWindow, daemon: Daemon): void {
   );
 
   // What the shelf shows of a file the person chose: its size, and
-  // whether it is a folder. The shell and the bridges of the guests it
-  // embeds ask.
+  // whether it is a folder.
   ipcMain.handle('hs:file-stat', async (event, path: unknown) => {
-    const inWindow =
-      event.sender === win.webContents || event.sender.hostWebContents === win.webContents;
-    if (!inWindow || typeof path !== 'string') return null;
+    if (event.sender !== win.webContents || typeof path !== 'string') return null;
     const found = await stat(path).catch(() => null);
     return found ? { size: found.size, dir: found.isDirectory() } : null;
   });
 
-  // The picker is the person's choice. A guest may ask for the small
-  // picture of a file only when its own picker returned it; the window
-  // may ask for any of the files it attaches.
-  const chosen = new WeakMap<Electron.WebContents, Set<string>>();
-  ipcMain.handle('hs:pick-files', async (event) => {
+  // The picker is the person's choice; the window may ask for the small
+  // picture of any of the files it attaches.
+  ipcMain.handle('hs:pick-files', async () => {
     const picked = await dialog.showOpenDialog(win, {
       properties: ['openFile', 'multiSelections'],
     });
-    if (picked.canceled) return [];
-    const held = chosen.get(event.sender) ?? new Set<string>();
-    for (const path of picked.filePaths) held.add(path);
-    chosen.set(event.sender, held);
-    return picked.filePaths;
+    return picked.canceled ? [] : picked.filePaths;
   });
   ipcMain.handle('hs:file-picture', (event, path: unknown) => {
+    if (event.sender !== win.webContents) return null;
     if (typeof path !== 'string' || !mediaTypeOf(path).startsWith('image/')) return null;
-    const own = event.sender === win.webContents;
-    if (!own && !chosen.get(event.sender)?.has(path)) return null;
     const picture = nativeImage.createFromPath(path);
     return picture.isEmpty() ? null : picture.resize({ height: PREVIEW_HEIGHT }).toDataURL();
   });
 
-  // A BMP picture's bytes, for the shell or a realm's bridge, which turns
-  // it into a PNG before it is sent: this process has no decoder for BMP.
+  // A BMP picture's bytes, for the shell, which turns it into a PNG before
+  // it is sent: this process has no decoder for BMP.
   ipcMain.handle('hs:file-bmp', async (event, path: unknown) => {
-    const inWindow =
-      event.sender === win.webContents || event.sender.hostWebContents === win.webContents;
-    if (!inWindow || typeof path !== 'string' || mediaTypeOf(path) !== 'image/bmp') {
+    if (
+      event.sender !== win.webContents ||
+      typeof path !== 'string' ||
+      mediaTypeOf(path) !== 'image/bmp'
+    ) {
       throw new Error('only a BMP picture the window attaches is read here');
     }
     return new Uint8Array(await readFile(path));

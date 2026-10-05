@@ -70,16 +70,6 @@ interface HeldWindow {
   registering: Promise<WindowAttachment> | null;
 }
 
-/** A realm guest inside a window: its app and the realm token minted on
- *  the window's attachment, held here and never in the guest. */
-interface HeldGuest {
-  contents: WebContents;
-  app: string;
-  owner: number;
-  token: string | null;
-  minting: Promise<string> | null;
-}
-
 /** Reads the discovery file; a file whose pid is dead is treated as
  *  absent. */
 async function readDiscovery(dataRoot: string): Promise<DiscoveryFile | null> {
@@ -122,7 +112,6 @@ export class Daemon {
   private child: ChildProcess | null = null;
   private quitting = false;
   private readonly windows = new Map<number, HeldWindow>();
-  private readonly guests = new Map<number, HeldGuest>();
   /** The open streams by the sending page and the id it gave. */
   private readonly streams = new Map<string, AbortController>();
 
@@ -313,46 +302,11 @@ export class Daemon {
   }
 
   /** A client on one window's attachment, for the calls made outside its
-   *  renderer: the folder picker a realm asked for, and the view hosts. */
+   *  renderer: the folder picker a view asked for, and the web surfaces. */
   windowClient(contents: WebContents): Client | null {
     const held = this.windows.get(contents.id);
     if (this.state.kind !== 'running' || !held?.attachment) return null;
     return connect({ url: this.state.url, token: held.attachment.token });
-  }
-
-  /** Adds a realm guest: a token for its app is minted on the owning
-   *  window's attachment. */
-  async addGuest(contents: WebContents, app: string, owner: WebContents): Promise<void> {
-    const guest: HeldGuest = { contents, app, owner: owner.id, token: null, minting: null };
-    this.guests.set(contents.id, guest);
-    contents.once('destroyed', () => this.guests.delete(contents.id));
-    guest.token = await this.mintRealm(guest);
-  }
-
-  /** Mints a guest's token once, however many of its calls wait for it.
-   *  A window whose attachment the daemon no longer holds registers again
-   *  first. */
-  private mintRealm(guest: HeldGuest): Promise<string> {
-    if (!guest.minting) {
-      guest.minting = (async () => {
-        const owner = this.windows.get(guest.owner);
-        if (this.state.kind !== 'running' || !owner?.attachment) {
-          throw new Error('the window holds no attachment to mint a realm token on');
-        }
-        const url = this.state.url;
-        const mint = (attachment: string) =>
-          connect({ url, token: attachment }).tokens.realm(guest.app);
-        const token = await mint(owner.attachment.token).catch(async (e: unknown) => {
-          if (!(e instanceof ClientError) || e.status !== 401) throw e;
-          return mint((await this.reregister(owner, url)).token);
-        });
-        guest.token = token;
-        return token;
-      })().finally(() => {
-        guest.minting = null;
-      });
-    }
-    return guest.minting;
   }
 
   /** One call on a window's attachment. An `unauthorized` answer means the
@@ -367,15 +321,8 @@ export class Daemon {
     raw?: { bytes: Uint8Array; mediaType: string },
   ): Promise<Response> {
     const held = this.windows.get(sender.id);
-    const guest = this.guests.get(sender.id);
-    // A guest with no token yet has one minted, or waits for the minting
-    // already under way.
-    const token = held
-      ? (held.attachment?.token ?? null)
-      : guest
-        ? (guest.token ?? (await this.mintRealm(guest).catch(() => null)))
-        : null;
-    if (this.state.kind !== 'running' || token === null) {
+    const token = held?.attachment?.token ?? null;
+    if (!held || this.state.kind !== 'running' || token === null) {
       throw new ClientError(
         'unavailable',
         this.state.kind === 'stopped' ? this.state.reason : 'The platform is not running.',
@@ -416,11 +363,7 @@ export class Daemon {
     const first = await call(token);
     if (first.status !== 401) return first;
     await first.body?.cancel();
-    // A guest's token ends with its window's attachment and with any change
-    // of its app; the guest is minted a new one, and its window registers
-    // again only when the mint itself is refused.
-    if (held) return call((await this.reregister(held, url)).token);
-    return call(await this.mintRealm(guest!));
+    return call((await this.reregister(held, url)).token);
   }
 
   /** Moves a window to a new attachment once, however many of its calls

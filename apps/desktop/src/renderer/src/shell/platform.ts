@@ -216,9 +216,6 @@ export function usePlatform() {
     return () => clearInterval(timer);
   }, []);
 
-  /** The daemon's address while it runs: realm pages load from it. */
-  const daemonUrl = daemon?.kind === 'running' ? daemon.url : null;
-
   const [serverStarting, setServerStarting] = useState(false);
   useEffect(() => {
     const seen = (state: ServerAppState) => setServerStarting(state.kind === 'starting');
@@ -227,11 +224,6 @@ export function usePlatform() {
     return off;
   }, []);
 
-  useEffect(() => {
-    window.hearthscale.realm.catalogue(
-      apps.map((a) => ({ id: a.id, name: a.manifest.name, version: a.manifest.version })),
-    );
-  }, [apps]);
   const dropSuggestion = (entry: string) =>
     setSuggestions((m) =>
       Object.fromEntries(
@@ -275,7 +267,6 @@ export function usePlatform() {
     refreshProjects,
     refreshModels,
     refreshRunning,
-    daemonUrl,
     serverStarting,
     dropSuggestion,
   };

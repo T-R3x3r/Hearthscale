@@ -64,7 +64,8 @@ pages.ts         Settings, the documentation, the Marketplace and the
                  account, each one tab of the workspace
 account/         the account page: the link, the account's computers
 panels.tsx       what the panel tabs read through, the page layer, the
-                 surface executor, views, links, a realm's panel requests
+                 surface executor, views, links, the surfaces apps place in
+                 a tab
 view-extensions.ts  the window's side of the views' `hearthscale/*`
                  extensions: each view's own client under `/view/<instance>`,
                  the picker, the system's file icons, the surfaces,
@@ -74,7 +75,6 @@ paths.ts         paths on the platform's machine as the window compares them
 chat.ts          the chat source, the window's view chips, the greeting
 composer.ts      each chat's model picker, its model's load, and the level
                  change with its refusal
-realms.ts        each realm guest's host
 asks.tsx         where a request shows: docked on every tile in front that
                  shows its conversation, in its app's page slots, floating
                  over its app's tile, or over the workspace
@@ -93,7 +93,8 @@ slotShells.ts    the shells of each tab's terminal slots, which end with
 commands.tsx     key chips, bound keys, guest keys, hearthscale:// links
 menus.tsx        the menus and the sheets they open
 frame.ts         the Settings navigation's fold and the drag flags
-Side.tsx         the side column: the rail
+Side.tsx         the side column: the rail, the enabled apps that place a
+                 surface in it
 InnerWindow.tsx  the inner window: the page layer, the notices, the workspace
 rail/ladder.tsx  the rungs of the system ladder, the update's among them
 chrome/          the caption symbols, the launcher page, an app's session
@@ -144,8 +145,8 @@ pnpm --filter @hearthscale/desktop package  the Windows installer, the whole lis
 on first use, which electron-vite never triggers), builds the design system
 and the daemon's bundle, and runs `tools/release/link-resources.mjs`, which
 links `hearthp` to the daemon's build: the bundle, its host scripts, the
-Windows sandbox helper and the design system's build, which the view host's
-pages are read from. Without the inference programs a development run
+Windows sandbox helper and the design system's build, which the views'
+sandbox proxy page is read from. Without the inference programs a development run
 attaches to a Server already answering on port 7283. The staging script
 copies `hearthd` and `Hearthscale Server.exe` out of the Cargo target
 directory and the engine catalogue from `apps/inference/catalog.json`. Only
@@ -155,36 +156,17 @@ the icons, the colourways, the fonts and the notices are committed.
 
 `HEARTHSCALE_DOCS_ORIGIN=http://localhost:4173` makes a development run read Help from a local build of the site (`pnpm --filter @hearthscale/landing build`, then `pnpm --filter @hearthscale/landing preview`); a packaged build always reads https://hearthscale.com.
 
-## Realms
+## Guests
 
-An app whose `contributes.main.kind` is `own`, and an app's own panel, draw
-in a realm: a `<webview>` guest the shell renderer draws in its layout
-(`src/renderer/src/shell/RealmSlot.tsx`), on the app's storage partition
-`persist:app-<id>`, under the Chromium sandbox, loading the daemon's
-`/realm/<id>` document with `src/preload/realm.ts` as its only bridge. It
-takes part in the page's stacking and clipping, so menus, tooltips and
-cards draw over it. Main's `will-attach-webview` sets every guest's
-preferences itself and admits four kinds, told by partition and address:
-a realm, a view host (partition `hs-view-host`, the view-host preload), a
-browser tab (the default session, no preload) and the Files tab's preview
-of one file the shell named (its own partition, no preload); it refuses
-every other request. `did-attach-webview` keeps every guest but a browser
-tab on its document and registers a realm guest with the daemon
-(`src/main/realms.ts`): its calls go through the same IPC channels as the
-window's, attributed by its `webContents`, on a realm token minted for it
-on the window's attachment (`POST /tokens`) that the guest never sees.
-
-The renderer and the page talk directly (`webview.send`,
-`ipcRenderer.sendToHost`): the shell sends the appearance it wears, the
-slot to draw with the selected session, and what hosted views ask of the
-page's chat; the page sends the session its chat shows and the boxes it
-keeps for views. The shell draws each view over its box in a view-host
-guest, cut to the slot, and binds it to its view through main
-(`src/main/view-hosts.ts`), which checks every call of the host page
-against that view; the guest hands its view's extension calls to the
-shell, which serves them as it serves its own frames' views. Each tab of an own app or of an app's panel has its own
-realm guest in the workspace's surface layer, which stays mounted, unseen,
-while the tab is behind another one.
+Main's `will-attach-webview` sets every `<webview>` guest's preferences
+itself and admits three kinds, told by partition and address: a browser
+tab (the default session), an app's web surface (its partition
+`persist:web-<id>`) and the Files tab's preview of one file the shell named
+(its own partition), none with a preload; it refuses every other request.
+`did-attach-webview` keeps every guest but a browser tab and a web surface
+on its document. The window draws no app page in a realm: an app shows
+the view or web page it places in the rail or a tab, and an app with an
+agent and no rail surface shows its conversations and the shell's chat.
 
 ## Browser pages
 
@@ -264,20 +246,10 @@ or the address the page showed.
   `src/main/` or `src/preload/` needs the dev run started again.
 - The main process's tool shell may carry `ELECTRON_RUN_AS_NODE`; a dev run
   started with it set is Node, not Electron, and shows no window.
-- The three preloads are CommonJS (`out/preload/*.cjs`), built by one
-  config: the realm's and the view host's run under the Chromium sandbox,
-  which loads no ES module preload and nothing a preload requires but
-  `electron`. A value from the root of `@hearthscale/contract` pulls Ajv
-  into a chunk the preloads share, so the realm preload and what it imports
-  take a contract value from `@hearthscale/contract/file-kinds`, never from
-  the root. After a build, `out/preload/realm.cjs` and `view-host.cjs`
-  require only `electron`.
+- The window's preload is CommonJS (`out/preload/index.cjs`).
 - A `<webview>` loads again when React moves it to another parent, and
-  when its `src` changes; each realm and view-host guest keeps one place in
-  the tree, and the page layer only appends and removes its pages, in the
-  order it first met them, and writes each page's `src` once. A token
-  minted for a guest that went is left to the attachment it was minted on,
-  which ends it.
+  when its `src` changes; the page layer only appends and removes its pages,
+  in the order it first met them, and writes each page's `src` once.
 - The owned Server's stdin must stay piped to the desktop. Closing that pipe
   on Quit, or losing it when the desktop crashes, stops the hidden Server.
   Ignoring stdin lets a hidden Server outlive its owner without a tray.
