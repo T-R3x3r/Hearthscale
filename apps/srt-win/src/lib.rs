@@ -45,3 +45,32 @@ mod install;
 mod logon;
 mod runner;
 mod user;
+
+pub use keep::{Request, forget};
+
+/// The install as a caller in the same process reads it: whether it is
+/// complete, and the loopback ports the fence's proxy may listen on.
+pub struct Status {
+    pub provisioned: bool,
+    pub proxy_port_range: (u16, u16),
+}
+
+/// The install as `status` reports it. Without elevation the filter
+/// engine cannot be read, and the range is the default one.
+pub fn status() -> anyhow::Result<Status> {
+    let filters = wfp::filter_status(&wfp::DEFAULT_SUBLAYER_GUID)?;
+    let (low, high) = wfp::DEFAULT_PROXY_PORT_RANGE;
+    let [low, high] = filters.port_range.unwrap_or([low, high]);
+    Ok(Status {
+        provisioned: install::provisioned(),
+        proxy_port_range: (low, high),
+    })
+}
+
+/// Converges the kept grants of `holders` for the sandbox account, as
+/// `keep` does; answers the best-effort stamps that were skipped.
+pub fn keep(holders: &[Request]) -> anyhow::Result<Vec<String>> {
+    let sid = install::account_sid(user::SANDBOX_ACCOUNT)?
+        .ok_or_else(|| anyhow::anyhow!("the account is not provisioned; run `srt-win install`"))?;
+    keep::keep_all(holders, &sid)
+}

@@ -107,6 +107,25 @@ pub fn keep(req: &Request, sid: &str) -> Result<Vec<String>> {
     })
 }
 
+/// Converge every holder for the account `sid`. Fails with one line per
+/// holder that failed; otherwise returns the skipped best-effort stamps
+/// of them all.
+pub fn keep_all(reqs: &[Request], sid: &str) -> Result<Vec<String>> {
+    let mut skipped = Vec::new();
+    let mut failed = Vec::new();
+    for req in reqs {
+        match keep(req, sid) {
+            Ok(lines) => skipped.extend(lines),
+            Err(e) => failed.push(format!("{}: {e:#}", req.name)),
+        }
+    }
+    if failed.is_empty() {
+        Ok(skipped)
+    } else {
+        Err(anyhow!("{}", failed.join("\n")))
+    }
+}
+
 /// The rows a canonical request asks for. Write grants and denies are
 /// strict; read grants and traverses are best-effort, because a read
 /// grant only widens what a path's own DACL allows (a folder under
