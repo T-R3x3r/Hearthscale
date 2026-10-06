@@ -4,7 +4,13 @@
  * Everything must render inside a single `<ThemeRoot>`; see README.
  */
 
-export { ThemeRoot, useScheme, type ThemePreference, type ThemeRootProps } from './ThemeRoot.js';
+export {
+  ThemeRoot,
+  useLook,
+  useScheme,
+  type ThemePreference,
+  type ThemeRootProps,
+} from './ThemeRoot.js';
 
 export { Mark, Lockup, type MarkProps, type LockupProps } from './Logo.js';
 

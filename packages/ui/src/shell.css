@@ -78,7 +78,7 @@
 
 .hs-settings-section {
   display: flex;
-  min-height: 30px;
+  min-height: var(--h-ctl);
   flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
@@ -315,7 +315,7 @@
   inset: 0;
   pointer-events: none;
   background: var(--gloss);
-  box-shadow: inset 0 1px 0 var(--glossline);
+  box-shadow: var(--gloss-edge);
 }
 
 .hs-frame-grain {
@@ -689,9 +689,7 @@
   height: 52px;
   border-radius: var(--r-card);
   background: var(--hov);
-  box-shadow:
-    inset 0 1px 0 var(--glossline),
-    var(--ring);
+  box-shadow: var(--gloss-edge), var(--ring);
   color: var(--text);
 }
 
@@ -939,7 +937,7 @@
 }
 
 .hs-settings-content {
-  --hov: color-mix(in srgb, var(--card) 65%, var(--win));
+  --hov: var(--hov-page);
   width: 100%;
   min-width: 0;
   max-width: var(--content-width);
@@ -1148,7 +1146,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 30px;
+  height: var(--h-ctl);
   padding: 0 12px 0 10px;
   backdrop-filter: var(--blur-surface);
   -webkit-backdrop-filter: var(--blur-surface);
@@ -1187,7 +1185,7 @@
   background: var(--pane);
   backdrop-filter: var(--blur-surface);
   -webkit-backdrop-filter: var(--blur-surface);
-  box-shadow: inset 0 1px 0 var(--glossline);
+  box-shadow: var(--gloss-edge);
   font-size: var(--fs-body);
   color: var(--text);
 }
@@ -1229,9 +1227,7 @@
   backdrop-filter: var(--blur-surface);
   -webkit-backdrop-filter: var(--blur-surface);
   border: var(--bw) solid var(--tipline);
-  box-shadow:
-    inset 0 1px 0 var(--glossline),
-    var(--shadow-float);
+  box-shadow: var(--gloss-edge), var(--shadow-float);
 }
 
 .hs-composer-field {
@@ -1307,8 +1303,8 @@
 .hs-composer-send {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: var(--icon-ctl-md);
+  height: var(--icon-ctl-md);
   border: 0;
   border-radius: var(--r-round);
   cursor: pointer;
@@ -1316,7 +1312,7 @@
 
 .hs-composer-stop {
   background: var(--bad);
-  color: #fff;
+  color: var(--bad-ink);
 }
 
 .hs-composer-send {
@@ -1329,14 +1325,12 @@
   background: var(--accent-grad-off);
   opacity: 0.6;
   cursor: default;
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.18),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.45);
+  box-shadow: var(--accent-shadow-off);
 }
 
 /* A file, a folder or a skill in the editor or a sent prompt: one unit the
-   caret steps over, in its kind's soft colour, sized by the text it sits
-   in. */
+   caret steps over, in its kind's soft colour, sized and inked by the text
+   it sits in. */
 .hs-inline-chip {
   display: inline-flex;
   align-items: center;
@@ -1351,7 +1345,7 @@
   line-height: 1;
   vertical-align: -0.2em;
   white-space: nowrap;
-  color: var(--text);
+  color: inherit;
   user-select: none;
 }
 
@@ -1502,7 +1496,7 @@
   top: 3px;
   right: 3px;
   background: var(--scrim);
-  color: #fff;
+  color: var(--scrim-ink);
   opacity: 0;
   transition: opacity var(--dur) var(--ease);
 }
@@ -1789,7 +1783,7 @@
   padding-bottom: calc(12px + var(--r-tile));
   border-bottom: none;
   border-radius: var(--r-tile) var(--r-tile) 0 0;
-  box-shadow: inset 0 1px 0 var(--glossline);
+  box-shadow: var(--gloss-edge);
 }
 
 .hs-ask-float {
@@ -1807,9 +1801,7 @@
 }
 
 .hs-ask[data-placement='floating'] > .hs-card {
-  box-shadow:
-    inset 0 1px 0 var(--glossline),
-    var(--shadow-modal);
+  box-shadow: var(--gloss-edge), var(--shadow-modal);
 }
 
 .hs-ask-head {
@@ -2908,8 +2900,8 @@
 .hs-audio-play {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: var(--icon-ctl-md);
+  height: var(--icon-ctl-md);
   flex: none;
   border-radius: var(--r-round);
   background: var(--hov);
@@ -3131,14 +3123,14 @@ span.hs-chip[data-tone]:hover {
   width: 36px;
   height: 36px;
   border-radius: var(--r-ctl);
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
+  background: color-mix(in srgb, var(--scrim-ink) 10%, transparent);
+  color: var(--scrim-ink);
   cursor: pointer;
 }
 
 .hs-lightbox-button:hover,
 .hs-lightbox-step:hover {
-  background: rgba(255, 255, 255, 0.2);
+  background: color-mix(in srgb, var(--scrim-ink) 20%, transparent);
 }
 
 .hs-lightbox-step {
@@ -3196,7 +3188,7 @@ span.hs-chip[data-tone]:hover {
 .hs-lightbox-broken,
 .hs-lightbox-caption {
   font-size: var(--fs-body);
-  color: rgba(255, 255, 255, 0.85);
+  color: color-mix(in srgb, var(--scrim-ink) 85%, transparent);
 }
 
 .hs-lightbox-note {
@@ -3211,15 +3203,15 @@ span.hs-chip[data-tone]:hover {
   line-height: var(--lh-body);
   text-align: center;
   white-space: pre-wrap;
-  color: rgba(255, 255, 255, 0.75);
+  color: color-mix(in srgb, var(--scrim-ink) 75%, transparent);
 }
 
 .hs-lightbox-reread {
   padding: 4px 10px;
   border-radius: var(--r-ctl);
-  background: rgba(255, 255, 255, 0.1);
+  background: color-mix(in srgb, var(--scrim-ink) 10%, transparent);
   font-size: var(--fs-body);
-  color: #fff;
+  color: var(--scrim-ink);
   cursor: pointer;
 }
 
@@ -3453,7 +3445,7 @@ span.hs-chip[data-tone]:hover {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 30px;
+  height: var(--h-ctl);
   padding: 0 13px 0 10px;
   font-size: var(--fs-sm);
   font-family: var(--font-app);
@@ -3560,7 +3552,7 @@ span.hs-chip[data-tone]:hover {
 .hs-chip[data-sel='true'] {
   background: var(--hov);
   border-color: var(--tipline);
-  box-shadow: inset 0 1px 0 var(--glossline);
+  box-shadow: var(--gloss-edge);
   color: var(--text);
   font-weight: var(--fw-semi);
 }
@@ -3635,9 +3627,7 @@ span.hs-chip[data-tone]:hover {
   backdrop-filter: var(--blur-overlay);
   -webkit-backdrop-filter: var(--blur-overlay);
   border: var(--bw) solid var(--tipline);
-  box-shadow:
-    inset 0 1px 0 var(--glossline),
-    var(--shadow-modal);
+  box-shadow: var(--gloss-edge), var(--shadow-modal);
   padding: 16px 18px 16px;
   flex-direction: column;
   gap: 10px;
@@ -3687,9 +3677,7 @@ span.hs-chip[data-tone]:hover {
   backdrop-filter: var(--blur-overlay);
   -webkit-backdrop-filter: var(--blur-overlay);
   border: var(--bw) solid var(--tipline);
-  box-shadow:
-    inset 0 1px 0 var(--glossline),
-    var(--shadow-modal);
+  box-shadow: var(--gloss-edge), var(--shadow-modal);
 }
 
 /* The close mark carries the picture's palette as a shell of its own,
@@ -4000,9 +3988,7 @@ span.hs-chip[data-tone]:hover {
   backdrop-filter: var(--blur-overlay);
   -webkit-backdrop-filter: var(--blur-overlay);
   border: var(--bw) solid var(--tipline);
-  box-shadow:
-    inset 0 1px 0 var(--glossline),
-    var(--shadow-modal);
+  box-shadow: var(--gloss-edge), var(--shadow-modal);
   padding: 16px 18px 16px;
   display: flex;
   flex-direction: column;
@@ -4146,7 +4132,7 @@ span.hs-chip[data-tone]:hover {
   flex-direction: column;
   gap: 2px;
   padding: 6px;
-  background: color-mix(in srgb, var(--win) 75%, var(--tipbg));
+  background: var(--plate-menu);
   backdrop-filter: var(--blur-surface);
   -webkit-backdrop-filter: var(--blur-surface);
 }
@@ -4242,7 +4228,7 @@ span.hs-chip[data-tone]:hover {
   display: grid;
   place-items: center;
   width: 24px;
-  height: 26px;
+  height: calc(var(--session-row-height) - 3px);
   cursor: pointer;
   flex: none;
 }
@@ -4261,7 +4247,7 @@ span.hs-chip[data-tone]:hover {
 .hs-sidebar-name {
   flex: 1;
   min-width: 0;
-  height: 28px;
+  height: calc(var(--session-row-height) - 1px);
   padding: 0 4px;
   font-size: var(--fs-sm);
   color: var(--text);
@@ -4349,7 +4335,7 @@ span.hs-chip[data-tone]:hover {
 /* A drag over a project or an app row outlines it. */
 .hs-project-row[data-over='true'],
 .hs-app-row[data-over='true'] {
-  box-shadow: inset 0 0 0 1px var(--mut);
+  box-shadow: inset 0 0 0 var(--bw) var(--mut);
 }
 
 .hs-helper-mark {
@@ -4364,7 +4350,7 @@ span.hs-chip[data-tone]:hover {
   display: grid;
   place-items: center;
   width: 20px;
-  height: 28px;
+  height: 100%;
   margin-left: 4px;
   flex: none;
 }
@@ -4410,7 +4396,7 @@ span.hs-chip[data-tone]:hover {
   display: grid;
   place-items: center;
   width: 20px;
-  height: 30px;
+  height: 100%;
   margin-left: 4px;
   flex: none;
 }
@@ -4432,7 +4418,7 @@ span.hs-chip[data-tone]:hover {
   display: grid;
   place-items: center;
   width: 20px;
-  height: 30px;
+  height: 100%;
   margin-left: 4px;
   flex: none;
   color: var(--mut);
@@ -4651,7 +4637,7 @@ span.hs-chip[data-tone]:hover {
   min-width: 224px;
   display: flex;
   flex-direction: column;
-  background: color-mix(in srgb, var(--win) 75%, var(--tipbg));
+  background: var(--plate-menu);
   backdrop-filter: var(--blur-surface);
 }
 .hs-panel-field {
@@ -4854,8 +4840,8 @@ span.hs-chip[data-tone]:hover {
   top: 5px;
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: var(--icon-ctl-sm);
+  height: var(--icon-ctl-sm);
   border-radius: var(--r-sm);
   background: var(--tipbg);
   cursor: pointer;
@@ -5001,8 +4987,8 @@ span.hs-chip[data-tone]:hover {
 .hs-panel-small-button {
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: var(--icon-ctl-sm);
+  height: var(--icon-ctl-sm);
   border-radius: var(--r-sm);
   font-size: var(--fs-row);
   color: var(--text);
@@ -5506,7 +5492,7 @@ span.hs-chip[data-tone]:hover {
 .hs-button[data-variant='danger'] {
   background: var(--hov);
   border-color: var(--tipline);
-  box-shadow: inset 0 1px 0 var(--glossline);
+  box-shadow: var(--gloss-edge);
   color: var(--text);
 }
 .hs-button[data-variant='danger'] {
@@ -5532,20 +5518,8 @@ span.hs-chip[data-tone]:hover {
   overflow: hidden;
   font-weight: var(--fw-semi);
   color: var(--accent-ink);
-  background:
-    linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.34),
-      rgba(255, 255, 255, 0.12) 48%,
-      rgba(255, 255, 255, 0) 52%
-    ),
-    var(--accent-grad);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.75),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.28),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.18),
-    0 1px 2px rgba(0, 0, 0, 0.3),
-    var(--accent-glow);
+  background: var(--accent-sheen), var(--accent-grad);
+  box-shadow: var(--accent-bevel), var(--accent-glow);
 }
 .hs-button[data-variant='primary']:hover:not(:disabled) {
   filter: brightness(1.05);
@@ -5557,7 +5531,7 @@ span.hs-chip[data-tone]:hover {
   left: 10%;
   right: 10%;
   height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.95) 50%, transparent);
+  background: var(--accent-glimmer);
   pointer-events: none;
 }
 
@@ -5627,7 +5601,7 @@ span.hs-chip[data-tone]:hover {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.55);
+  background: var(--scrim-dialog);
 }
 .hs-modal {
   position: relative;
@@ -5809,16 +5783,14 @@ span.hs-chip[data-tone]:hover {
 .hs-card[data-variant='glass'] {
   border-color: var(--tipline);
   background: var(--tipbg);
-  box-shadow: inset 0 1px 0 var(--glossline);
+  box-shadow: var(--gloss-edge);
   backdrop-filter: var(--blur-overlay);
   -webkit-backdrop-filter: var(--blur-overlay);
 }
 .hs-card[data-variant='gate'] {
   border-color: var(--cardb);
   background: var(--win);
-  box-shadow:
-    inset 0 1px 0 var(--glossline),
-    var(--shadow-float);
+  box-shadow: var(--gloss-edge), var(--shadow-float);
 }
 
 .hs-model-browser {
@@ -5876,9 +5848,7 @@ span.hs-chip[data-tone]:hover {
   place-items: center;
   border-radius: var(--r-card);
   background: var(--hov);
-  box-shadow:
-    inset 0 1px 0 var(--glossline),
-    var(--ring);
+  box-shadow: var(--gloss-edge), var(--ring);
   color: var(--mut);
   font-size: var(--fs-title);
   font-weight: var(--fw-strong);
@@ -6136,7 +6106,7 @@ span.hs-chip[data-tone]:hover {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  background: color-mix(in srgb, var(--card) 60%, var(--win));
+  background: var(--plate);
   border: var(--bw) solid var(--line);
   border-radius: var(--r-card);
 }
@@ -6246,7 +6216,7 @@ span.hs-chip[data-tone]:hover {
   margin: auto;
   padding: 0;
   color: var(--text);
-  background: color-mix(in srgb, var(--win) 75%, var(--tipbg));
+  background: var(--plate-menu);
   backdrop-filter: var(--blur-overlay);
   -webkit-backdrop-filter: var(--blur-overlay);
   border: var(--bw) solid var(--tipline);
@@ -6254,7 +6224,7 @@ span.hs-chip[data-tone]:hover {
   box-shadow: var(--shadow-modal);
 }
 .hs-selection-dialog::backdrop {
-  background: rgba(0, 0, 0, 0.35);
+  background: var(--scrim-dialog);
 }
 .hs-selection-dialog-body {
   box-sizing: border-box;
@@ -7090,7 +7060,7 @@ a.hs-docs-card:hover {
   border-color: var(--tipline);
   background: var(--hov);
   font-size: var(--fs-md);
-  box-shadow: inset 0 1px 0 var(--glossline);
+  box-shadow: var(--gloss-edge);
 }
 
 .hs-market-bar .hs-market-menu-button:hover {
@@ -7136,7 +7106,7 @@ a.hs-docs-card:hover {
 .hs-market-toolbar .hs-market-menu-button[data-open] {
   border-color: var(--tipline);
   background: var(--hov);
-  box-shadow: inset 0 1px 0 var(--glossline);
+  box-shadow: var(--gloss-edge);
 }
 
 .hs-market-toolbar .hs-market-menu-button[data-on] {
@@ -8005,7 +7975,7 @@ a.hs-docs-card:hover {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 36px;
+  height: var(--h-ctl-md);
   padding: 0 16px;
   font-size: var(--fs-md);
   font-weight: var(--fw-med);
@@ -8110,7 +8080,7 @@ a.hs-docs-card:hover {
 }
 
 .hs-market-content {
-  --hov: color-mix(in srgb, var(--card) 65%, var(--win));
+  --hov: var(--hov-page);
   width: 100%;
   min-width: 0;
   max-width: 1178px;
@@ -8220,7 +8190,7 @@ a.hs-docs-card:hover {
   border-radius: var(--r-ctl);
   border: var(--bw) solid var(--tipline);
   background: var(--hov);
-  box-shadow: inset 0 1px 0 var(--glossline);
+  box-shadow: var(--gloss-edge);
   color: var(--text);
   font-family: inherit;
   font-size: var(--fs-lead);
@@ -8241,14 +8211,7 @@ a.hs-docs-card:hover {
   right: -6px;
   padding: 3px 8px;
   border-radius: var(--r-pill);
-  background:
-    linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.34),
-      rgba(255, 255, 255, 0.12) 48%,
-      rgba(255, 255, 255, 0) 52%
-    ),
-    var(--accent-grad);
+  background: var(--accent-sheen), var(--accent-grad);
   box-shadow: var(--accent-shadow);
   font-size: var(--fs-cap);
   font-weight: var(--fw-semi);
@@ -8700,7 +8663,7 @@ a.hs-docs-card:hover {
   padding: 12px 16px;
   border: var(--bw) solid var(--line);
   border-radius: var(--r-card);
-  background: color-mix(in srgb, var(--card) 60%, var(--win));
+  background: var(--plate);
 }
 .hs-model-runtime-header {
   display: flex;
@@ -8763,7 +8726,7 @@ a.hs-docs-card:hover {
 .hs-model-runtime-control .hs-select {
   width: 100%;
   height: 100%;
-  min-height: 30px;
+  min-height: var(--h-ctl);
   padding-block: 5px;
   white-space: normal;
   text-align: left;
@@ -9150,7 +9113,7 @@ a.hs-docs-card:hover {
 .hs-segmented-option[aria-checked='true'] {
   background: var(--hov);
   border-color: var(--tipline);
-  box-shadow: inset 0 1px 0 var(--glossline);
+  box-shadow: var(--gloss-edge);
   color: var(--text);
   font-weight: var(--fw-semi);
 }

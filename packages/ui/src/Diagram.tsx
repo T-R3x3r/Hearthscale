@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CodeBlock } from './CodeBlock.js';
+import { useLook } from './ThemeRoot.js';
 
 let counter = 0;
 
@@ -25,6 +26,7 @@ export function Diagram({ source }: DiagramProps) {
   const host = useRef<HTMLDivElement | null>(null);
   const [svg, setSvg] = useState<string | null>(null);
   const [reason, setReason] = useState<string | null>(null);
+  const look = useLook();
 
   useEffect(() => {
     const element = host.current;
@@ -75,7 +77,7 @@ export function Diagram({ source }: DiagramProps) {
     return () => {
       live = false;
     };
-  }, [source]);
+  }, [source, look]);
 
   if (reason !== null) return <CodeBlock code={source} language="mermaid" reason={reason} />;
   // Mermaid hands back a string, so the sanitised result is set as markup.

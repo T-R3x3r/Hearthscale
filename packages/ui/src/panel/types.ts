@@ -123,9 +123,6 @@ export interface PanelRefusal {
 export interface PanelSource {
   /** The person's home folder, where a tab with no folder starts. */
   home: string;
-  /** A key that changes when the theme's tokens do; the terminal reads
-   *  its palette again on it. */
-  paint: string;
   fsList(path: string): Promise<FsListing>;
   /** Throws a `PanelRefusal` that says in words why the platform refused. */
   fsRead(path: string): Promise<FsRead>;

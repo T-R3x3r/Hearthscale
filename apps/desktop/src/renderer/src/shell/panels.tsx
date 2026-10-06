@@ -16,7 +16,7 @@ import {
   type PanelTab,
   type ViewSource,
 } from '@hearthscale/ui';
-import { useAppearance, useGuestAppearance } from '../appearance.tsx';
+import { useGuestAppearance } from '../appearance.tsx';
 import { client } from '../platform.ts';
 import { PREVIEW_PARTITION } from '../../../shared/preview.ts';
 import { viewProxyUrl } from '../../../shared/view-host.ts';
@@ -108,7 +108,6 @@ export function usePanels({
   /** Ends what the window keeps of a conversation in the archive; set
    *  where the surface executor mounts. */
   const archivePages = useRef<(key: string) => void>(() => {});
-  const { prefs } = useAppearance();
   const guestAppearance = useGuestAppearance();
   const workspaceRef = useRef(workspace);
   workspaceRef.current = workspace;
@@ -215,16 +214,12 @@ export function usePanels({
 
   // A panel tab reads files, repositories and terminals through the
   // client, for the app it belongs to; one source per app.
-  const sources = useMemo(
-    () => new Map<string, PanelSource>(),
-    [prefs.scheme, prefs.light, prefs.dark, subscribeTurn, keyOverrides],
-  );
+  const sources = useMemo(() => new Map<string, PanelSource>(), [subscribeTurn, keyOverrides]);
   const sourceFor = (app: string): PanelSource => {
     const held = sources.get(app);
     if (held) return held;
     const made: PanelSource = {
       home: window.hearthscale.home,
-      paint: `${prefs.scheme}/${prefs.light ?? ''}/${prefs.dark ?? ''}`,
       fsList: (path) => client.fs.list(path, app),
       fsRead: (path) =>
         client.fs.read(path, app).catch((e: unknown) => {

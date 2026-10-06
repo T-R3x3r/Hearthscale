@@ -186,7 +186,6 @@ export function TerminalTab({
       <div className="hs-terminal-grid">
         <Terminal
           ref={grid}
-          paint={source.paint}
           onData={send}
           onResize={fitTo}
           onLink={(url) => source.openExternal(url)}
