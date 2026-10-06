@@ -103,7 +103,7 @@ one for `[data-theme='light']`:
 | Space    | `--space` `--pad-*` `--gap-*` `--h-ctl*` `--icon-ctl-*` `--drawer-inset` `--content-width` `--sidebar-*` `--*-row-height` `--selection-bar-height`                                                                                                       |
 | Frame    | `--w-rail` `--icon-ctl-rail` `--gap-rail` `--edge` `--h-lane` `--h-lane-low` `--h-tab` `--tabcard-w` `--tab-grow-hover` `--h-lane-rule` `--gap-tile` `--grab-inset` `--w-tile-min` `--h-tile-min` `--w-sidebar`                                          |
 | Ladder   | `--pad-ladder` `--gap-ladder` `--dur-stagger`                                                                                                                                                                                                            |
-| Motion   | `--dur-fast` `--dur` `--dur-slow` `--ease` `--ease-out` `--press` `--press-fade` `--hov-lift`                                                                                                                                                            |
+| Motion   | `--ease-out` `--dur` `--dur-slow` `--dur-spin` `--dur-shine` `--dur-flash` `--dur-scroll` `--press` `--press-fade` `--hov-lift`                                                                                                                          |
 | Type     | `--fs-*` `--fw-*` `--lh-body` `--font-app` `--font-mono` `--font-brand`                                                                                                                                                                                  |
 | Switch   | `--switch-gloss` `--switch-thumb` `--switch-thumb-on`                                                                                                                                                                                                    |
 
@@ -131,9 +131,19 @@ motion, a picture drawn at its own size, and the top lane.
 
 **Frame and motion.** A lane at the window's top is the caption controls'
 height, `--h-lane` (42px); the main process draws those controls at the same
-height. A pointer-led move (the tab card's glide, a hovered tab's growth)
-runs on `--ease-out`. Container breakpoints are written in the rules: CSS
-reads no custom property inside a `@container` or `@media` condition.
+height. Container breakpoints are written in the rules: CSS reads no custom
+property inside a `@container` or `@media` condition.
+
+**Motion.** The shell has few moves, and every other change is a cut: a
+hover, a press, a menu that opens or closes, a tile that closes, swaps,
+maximizes or restores. Every move runs on one decelerating curve,
+`--ease-out`. A move inside a strip or the rail takes `--dur`: the tab
+card's glide from tab to tab, the hovered tab's growth, a tab's close, each
+rung of the ladder (`--dur-stagger` apart), the switch. A tile or a tab that
+opens takes `--dur-slow`: the new tile slides open from its edge while the
+tile it split from gives way, and a new tab widens from nothing. Under
+`prefers-reduced-motion` every duration of a move is `0s`, so every change
+is a cut. The loops (`--dur-spin`, `--dur-shine`) stop by name there.
 
 ## Stable class names
 
@@ -213,7 +223,8 @@ marks who may set each token:
 - A rule on plain `.hs-shell` in a theme beats the base's light override and
   its reduced-motion block. A theme that splits a token by scheme sets it on
   `.hs-shell[data-theme='light']` and `[data-theme='dark']`, and a theme that
-  sets a `--dur*` token repeats the `prefers-reduced-motion` block.
+  sets the duration of a move (`--dur`, `--dur-slow`, `--dur-stagger`,
+  `--dur-scroll`) repeats the `prefers-reduced-motion` block.
 
 **Four cascade layers**, declared at the top of `theme.css` and applied in
 this order:

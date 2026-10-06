@@ -2,10 +2,22 @@
  * A tile's strip of tabs, from its second tab on: the tabs share the
  * lane's width. The tab on screen is the selected plate with its
  * close mark; the hovered tab widens and shows its close mark, and the
- * workspace shows its hover card under it. A strip too narrow for its tabs
- * shrinks their titles first, then shows only their marks, then scrolls.
+ * workspace shows its hover card under it. A tab that opens widens from
+ * nothing, and a tab that closes stays where it stood while it narrows to
+ * nothing; its neighbours and the plus follow. A strip too narrow for its
+ * tabs shrinks their titles first, then shows only their marks, then
+ * scrolls.
  */
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
+import { easeOut, tokenMs } from '../motion/motion.js';
 import { CloseGlyph } from '../shell-icons.js';
 import type { TabDescriptor } from '../workspace/types.js';
 import { DrivenDot } from './DrivenDot.js';
@@ -34,10 +46,38 @@ function flexWidths(free: number, grows: number[], max: number): number[] {
   }
 }
 
+/** A tab's box held at `width`, with the insets its sheet gives it. */
+function held(tab: HTMLElement, width: number): Keyframe {
+  const style = getComputedStyle(tab);
+  return {
+    boxSizing: 'border-box',
+    overflow: 'hidden',
+    minWidth: `${width}px`,
+    maxWidth: `${width}px`,
+    paddingLeft: style.paddingLeft,
+    paddingRight: style.paddingRight,
+    marginRight: '0px',
+  };
+}
+
+/** A tab's box with nothing of it showing, and the strip's gap after it
+ *  taken back. */
+function shut(gap: number): Keyframe {
+  return {
+    boxSizing: 'border-box',
+    overflow: 'hidden',
+    minWidth: '0px',
+    maxWidth: '0px',
+    paddingLeft: '0px',
+    paddingRight: '0px',
+    marginRight: `${-gap}px`,
+  };
+}
+
 /** Where the hovered tab's left edge lands once the strip has made room for
  *  it, in the window's coordinates. */
 function settledLeft(strip: HTMLElement, id: string): number {
-  const tabs = [...strip.querySelectorAll<HTMLElement>(':scope > [data-tab]')];
+  const tabs = [...strip.querySelectorAll<HTMLElement>(':scope > [data-tab]:not([data-leaving])')];
   const index = tabs.findIndex((el) => el.dataset.tab === id);
   const box = strip.getBoundingClientRect();
   if (strip.scrollWidth > strip.clientWidth + 1 || index < 0) {
@@ -67,6 +107,8 @@ function settledLeft(strip: HTMLElement, id: string): number {
 export function TabStrip({
   tabs,
   active,
+  opened,
+  closed,
   plus,
   dragged,
   onPress,
@@ -78,6 +120,9 @@ export function TabStrip({
 }: {
   tabs: readonly { id: string; tab: TabDescriptor }[];
   active: string;
+  /** The tabs that opened and closed with this layout. */
+  opened: readonly string[];
+  closed: readonly string[];
   /** The plus, which follows the last tab. */
   plus: ReactNode;
   /** The tab a drag carries; it shows no hover. */
@@ -131,6 +176,58 @@ export function TabStrip({
     onHover(id, id && strip.current ? settledLeft(strip.current, id) : 0);
   };
 
+  // What the strip drew last, the closed tabs it still draws where they
+  // stood, and the tabs whose width moves.
+  const drawn = useRef<readonly { id: string; tab: TabDescriptor; leaving: boolean }[]>([]);
+  const leaving = useRef(new Map<string, { tab: TabDescriptor; at: number }>());
+  const moving = useRef(new Set<string>());
+  const [, cleared] = useReducer((n: number) => n + 1, 0);
+  for (const id of closed) {
+    const at = drawn.current.findIndex((t) => t.id === id);
+    if (at >= 0 && !leaving.current.has(id)) {
+      leaving.current.set(id, { tab: drawn.current[at]!.tab, at });
+    }
+  }
+  const list = tabs.map((t) => ({ ...t, leaving: false }));
+  for (const [id, { tab, at }] of [...leaving.current].sort((a, b) => a[1].at - b[1].at)) {
+    list.splice(Math.min(at, list.length), 0, { id, tab, leaving: true });
+  }
+  drawn.current = list;
+
+  useLayoutEffect(() => {
+    const el = strip.current!;
+    const gap = parseFloat(getComputedStyle(el).columnGap) || 0;
+    const tabOf = (id: string) =>
+      el.querySelector<HTMLElement>(`:scope > [data-tab="${CSS.escape(id)}"]`);
+    for (const id of opened) {
+      const tab = tabOf(id);
+      if (!tab || moving.current.has(id)) continue;
+      moving.current.add(id);
+      const width = tab.getBoundingClientRect().width;
+      const run = tab.animate([shut(gap), held(tab, width)], {
+        duration: tokenMs(tab, '--dur-slow'),
+        easing: easeOut(tab),
+      });
+      run.onfinish = run.oncancel = () => moving.current.delete(id);
+    }
+    for (const id of leaving.current.keys()) {
+      const tab = tabOf(id);
+      if (!tab || moving.current.has(id)) continue;
+      moving.current.add(id);
+      const width = tab.getBoundingClientRect().width;
+      const run = tab.animate([held(tab, width), shut(gap)], {
+        duration: tokenMs(tab, '--dur'),
+        easing: easeOut(tab),
+        fill: 'forwards',
+      });
+      run.onfinish = () => {
+        moving.current.delete(id);
+        leaving.current.delete(id);
+        cleared();
+      };
+    }
+  });
+
   return (
     <div
       ref={strip}
@@ -142,41 +239,54 @@ export function TabStrip({
       }}
       onPointerLeave={() => hover(null)}
     >
-      {tabs.map(({ id, tab }) => (
-        <div
-          key={id}
-          className="hs-mitem hs-ptab hs-hovbox-ink hs-inkmut hs-panel-tab hs-lane-tab"
-          data-tab={id}
-          data-sel={id === active ? 'true' : 'false'}
-          data-hover={hovered === id && dragged === null ? 'true' : 'false'}
-          onPointerDown={(e) => onPress(id, e)}
-          onPointerEnter={() => {
-            if (dragged === null) hover(id);
-          }}
-          onDoubleClick={() => onRenameStart(id)}
-        >
-          <span className="hs-lane-tab-mark">{tab.mark(13)}</span>
-          {tab.driven && <DrivenDot />}
-          {renaming === id ? (
-            <TitleField
-              initial={tab.title}
-              onDone={(title) => onRename(id, title === tab.title ? null : title)}
-            />
-          ) : (
-            <span className="hs-tab-label">{tab.title}</span>
-          )}
-          <span
-            className="hs-hovbox-ink hs-tab-close"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              onClose(id);
-            }}
+      {list.map(({ id, tab, leaving: gone }) =>
+        gone ? (
+          <div
+            key={id}
+            className="hs-mitem hs-ptab hs-hovbox-ink hs-inkmut hs-panel-tab hs-lane-tab"
+            data-tab={id}
+            data-leaving="true"
+            aria-hidden="true"
           >
-            <CloseGlyph size={9} />
-          </span>
-        </div>
-      ))}
+            <span className="hs-lane-tab-mark">{tab.mark(13)}</span>
+            <span className="hs-tab-label">{tab.title}</span>
+          </div>
+        ) : (
+          <div
+            key={id}
+            className="hs-mitem hs-ptab hs-hovbox-ink hs-inkmut hs-panel-tab hs-lane-tab"
+            data-tab={id}
+            data-sel={id === active ? 'true' : 'false'}
+            data-hover={hovered === id && dragged === null ? 'true' : 'false'}
+            onPointerDown={(e) => onPress(id, e)}
+            onPointerEnter={() => {
+              if (dragged === null) hover(id);
+            }}
+            onDoubleClick={() => onRenameStart(id)}
+          >
+            <span className="hs-lane-tab-mark">{tab.mark(13)}</span>
+            {tab.driven && <DrivenDot />}
+            {renaming === id ? (
+              <TitleField
+                initial={tab.title}
+                onDone={(title) => onRename(id, title === tab.title ? null : title)}
+              />
+            ) : (
+              <span className="hs-tab-label">{tab.title}</span>
+            )}
+            <span
+              className="hs-hovbox-ink hs-tab-close"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onClose(id);
+              }}
+            >
+              <CloseGlyph size={9} />
+            </span>
+          </div>
+        ),
+      )}
       {plus}
     </div>
   );

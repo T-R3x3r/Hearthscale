@@ -174,11 +174,7 @@ export function PermissionLevelControl(props: PermissionLevelControlProps) {
         inForce={inForce}
         open={menu !== null}
         onPress={(element) =>
-          setMenu(
-            menu
-              ? null
-              : { anchor: { key: 'level', element }, root: popupRoot(element) },
-          )
+          setMenu(menu ? null : { anchor: { key: 'level', element }, root: popupRoot(element) })
         }
       />
       {menu && plain && (

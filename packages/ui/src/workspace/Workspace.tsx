@@ -37,14 +37,7 @@ import {
   type Metrics,
 } from './geometry.js';
 import { SurfaceLayer } from './SurfaceLayer.js';
-import type {
-  Direction,
-  LayoutNode,
-  Rect,
-  TabDrop,
-  TileNode,
-  WorkspaceProps,
-} from './types.js';
+import type { Direction, LayoutNode, Rect, TabDrop, TileNode, WorkspaceProps } from './types.js';
 
 /** How far a press must move before it drags its tab. */
 const ARM_PX = 4;
@@ -228,7 +221,9 @@ export function Workspace(props: WorkspaceProps) {
     const el = root.current!;
     const timing = { duration: tokenMs(el, '--dur-slow'), easing: easeOut(el) };
     for (const [id, r] of laid.tiles) {
-      const tile = el.querySelector<HTMLElement>(`.hs-workspace-tile[data-tile="${CSS.escape(id)}"]`);
+      const tile = el.querySelector<HTMLElement>(
+        `.hs-workspace-tile[data-tile="${CSS.escape(id)}"]`,
+      );
       if (!tile) continue;
       const side = opening.get(id);
       const from = was.tiles.get(id);
@@ -371,11 +366,7 @@ export function Workspace(props: WorkspaceProps) {
   };
 
   return (
-    <div
-      ref={root}
-      className="hs-workspace"
-      data-drag={resizing ?? (drag ? 'tab' : undefined)}
-    >
+    <div ref={root} className="hs-workspace" data-drag={resizing ?? (drag ? 'tab' : undefined)}>
       <div ref={probe} className="hs-workspace-measure" aria-hidden="true">
         {MEASURES.map((name) => (
           <span key={name} data-m={name} />

@@ -97,3 +97,8 @@
   object-fit: cover;
   object-position: top left;
 }
+
+/* A tab that closed, drawn while it narrows to nothing. */
+.hs-lane-tab[data-leaving] {
+  pointer-events: none;
+}

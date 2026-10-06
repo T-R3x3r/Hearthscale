@@ -260,9 +260,7 @@ export function ModelPicker({ kinds, providers, waiting, onPick }: ModelPickerPr
         <button
           type="button"
           className={`hs-model-trigger hs-hovbox${more || (open && shared.some((k) => k.kind === open.kind)) ? ' hs-boxsel' : ''}`}
-          onClick={(e) =>
-            setMore(more ? null : { key: 'more', element: e.currentTarget })
-          }
+          onClick={(e) => setMore(more ? null : { key: 'more', element: e.currentTarget })}
         >
           <span className="hs-model-trigger-name">{shared.length} more models</span>
           <ChevronDownGlyph size={11} className="hs-model-trigger-chevron" />
