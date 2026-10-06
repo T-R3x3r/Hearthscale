@@ -307,8 +307,7 @@ fn visible_to(entry: &CapabilityEntry, invocation: &Invocation) -> bool {
         .chain
         .iter()
         .any(|p| matches!(p, PrincipalRef::View { id, .. } if *id == entry.source))
-        || (invocation.caller == entry.source
-            && matches!(invocation.origin, Origin::Surface | Origin::Realm));
+        || (invocation.caller == entry.source && invocation.origin == Origin::Surface);
     visibility.contains(if from_screens {
         &ToolVisibility::App
     } else {
