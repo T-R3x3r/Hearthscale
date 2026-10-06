@@ -1,22 +1,23 @@
 /**
  * The executor of surface commands: the window runs each command the
  * daemon sends it against the session's tab and answers once. A command
- * of an app that declares a `web` surface drives that surface's page: the
- * session's tab of it, else one open in the workspace, else one opened
- * beside the conversation. Any other command drives a browser tab: every
- * browser tab has one live page in the window's page layer, so a command
- * drives the page the person sees, whether its conversation is on screen
- * or not, and what the person does in the page is what the agent reads.
- * A browser tab the agent opens stays out of the workspace, muted, until
- * `show` lists it beside the conversation.
+ * drives the web page of the app's first surface placed in a tab or the
+ * rail. For a `web` surface that is the surface's page: the session's tab
+ * of it, else one open in the workspace, else one opened beside the
+ * conversation. For a view surface it is the page of one of the view's
+ * tabs: the session's tab, else, for a command that only reads, the tab in
+ * front of the person, so what the person does in the page is what the
+ * agent reads. A tab the agent opens for a navigation stays out of the
+ * workspace, loaded and muted, until `show` lists it beside the
+ * conversation with the same page.
  * Only what needs the page is a command; every piece of page logic is a
  * script the app sends.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PlatformEvent, SurfaceCommand, SurfaceResult } from '@hearthscale/contract';
-import { newTabId, type BrowserPage, type PageHost, type PanelTab } from '@hearthscale/ui';
+import { newTabId, type BrowserPage, type PanelTab } from '@hearthscale/ui';
 import { client } from '../platform.ts';
-import type { WebPages } from './web.tsx';
+import { keepPageAddress, type WebPages } from './web.tsx';
 
 /** Cap on what one script result feeds back into the context window. */
 const RESULT_CAP = 20_000;
@@ -49,44 +50,56 @@ const clip = (text: string, cap: number) =>
     ? `${text.slice(0, cap)}\n\n[Truncated: showing ${cap} of ${text.length} characters.]`
     : text;
 
+/** A tab of a view surface the agent opened, which the workspace does not
+ *  list until `show`; the window keeps its surface loaded and unseen. */
+export interface HiddenTab {
+  tab: string;
+  app: string;
+  surface: string;
+  title: string;
+}
+
+/** The surface an app's commands drive. */
+export interface PageSurface {
+  id: string;
+  kind: 'web' | 'view';
+  title: string;
+}
+
 interface ExecutorBridge {
   subscribe(fn: (event: PlatformEvent) => void): () => void;
-  pages: PageHost;
+  /** The pages of the window's tabs. */
+  webPages: WebPages;
   /** Whether the workspace lists a tab. */
   listed(tab: string): boolean;
-  /** The person's browser tab with a page that a command adopts: one in
-   *  front of a tile, else any. */
-  adoptable(): string | null;
+  /** The surface an app's commands drive; null for an app with none. */
+  pageSurface(app: string): PageSurface | null;
+  /** Whether an app's pages may load an address. */
+  reaches(app: string, url: string): boolean;
+  /** A tab that shows a surface of an app, one in front of a tile first;
+   *  with `paged`, only a tab whose page has loaded an address. */
+  shownTab(app: string, surface: string, paged: boolean): string | null;
   patchTab(tab: string, patch: Partial<PanelTab>): void;
   closeTab(tab: string): void;
-  /** Lists an agent's page as a tab of the app that drives it, beside the
-   *  session's conversation. */
-  list(sessionId: string, app: string, tab: PanelTab): void;
+  /** Lists an agent's tab beside the session's conversation, under the id
+   *  its surface was loaded with. */
+  list(sessionId: string, hidden: HiddenTab): void;
   /** Brings a listed tab to the front of its tile; the focus stays. */
   front(tab: string): void;
-  /** The pages of the window's web surfaces. */
-  webPages: WebPages;
-  /** The web surface an app declares, which its commands drive; null for
-   *  an app that declares none. */
-  webSurface(app: string): string | null;
-  /** Whether an app's web surface may load an address. */
-  reaches(app: string, url: string): boolean;
-  /** A tab that shows an app's web surface, one in front of a tile first. */
-  webTab(app: string, surface: string): string | null;
   /** Opens an app's web surface beside the session's conversation;
    *  answers why the window cannot, or null. */
   openWeb(app: string, surface: string, session: string): string | null;
 }
 
 /** Mounts the command loop for the window's lifetime. Answers the tabs
- *  the agent opened that the workspace does not list, whose pages the
- *  layer holds, and the way to let a session's tab go when its
+ *  the agent opened that the workspace does not list, whose surfaces the
+ *  window keeps, and the way to let a session's tab go when its
  *  conversation leaves the window. */
 export function useSurfaceExecutor(bridge: ExecutorBridge): {
-  hiddenTabs: string[];
+  hiddenTabs: HiddenTab[];
   forget: (sessionId: string) => void;
 } {
-  const [hiddenTabs, setHiddenTabs] = useState<string[]>([]);
+  const [hiddenTabs, setHiddenTabs] = useState<HiddenTab[]>([]);
   const bridgeRef = useRef(bridge);
   bridgeRef.current = bridge;
   const forgetRef = useRef<(sessionId: string) => void>(() => {});
@@ -96,47 +109,57 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): {
     const b = () => bridgeRef.current;
     /** The tab each session's commands drive. */
     const driven = new Map<string, string>();
-    /** The web surface tab each session's commands drive. */
-    const webDriven = new Map<string, string>();
     /** The tabs of `driven` that the workspace does not list. */
-    const hidden = new Set<string>();
-    /** The pages each session's running turn keeps awake, by their
-     *  webContents id. */
-    const awake = new Map<string, Set<number>>();
-    const publish = () => setHiddenTabs([...hidden]);
+    const hidden = new Map<string, HiddenTab>();
+    /** The pages each session's running turn keeps awake. */
+    const awake = new Map<string, Set<BrowserPage>>();
+    const publish = () => setHiddenTabs([...hidden.values()]);
 
     /** A page runs at full speed and draws while out of sight from the
-     *  session's first command in a turn until the turn ends. */
+     *  session's first command in a turn until the turn ends; its surface
+     *  keeps rendering unseen meanwhile (`data-awake`). */
     const wake = async (sessionId: string, page: BrowserPage) => {
-      const id = page.getWebContentsId();
-      const held = awake.get(sessionId) ?? new Set<number>();
+      const held = awake.get(sessionId) ?? new Set<BrowserPage>();
       awake.set(sessionId, held);
-      if (held.has(id)) return;
-      held.add(id);
-      await window.hearthscale.browserAwake(id, true);
+      if (held.has(page)) return;
+      held.add(page);
+      page.dataset.awake = 'true';
+      await window.hearthscale.browserAwake(page.getWebContentsId(), true);
     };
     const rest = (sessionId: string) => {
-      for (const id of awake.get(sessionId) ?? []) void window.hearthscale.browserAwake(id, false);
+      for (const page of awake.get(sessionId) ?? []) {
+        delete page.dataset.awake;
+        if (page.isConnected) void window.hearthscale.browserAwake(page.getWebContentsId(), false);
+      }
       awake.delete(sessionId);
     };
     const forget = (sessionId: string) => {
       const tab = driven.get(sessionId);
       driven.delete(sessionId);
-      webDriven.delete(sessionId);
       awake.delete(sessionId);
       if (tab !== undefined && hidden.delete(tab)) publish();
     };
     forgetRef.current = forget;
 
     const perform = async (cmd: SurfaceCommand): Promise<Omit<SurfaceResult, 'id'>> => {
-      const { session: sessionId, op, args } = cmd;
-      const url = String(args.url ?? '');
-      if (op === 'navigate' && !/^https?:\/\//i.test(url)) {
+      const url = String(cmd.args.url ?? '');
+      if (cmd.op === 'navigate' && !/^https?:\/\//i.test(url)) {
         throw new Error(`"${url}" is not an http(s) address`);
       }
-      const web = b().webSurface(cmd.app);
-      if (web) return performWeb(cmd, web);
+      if (cmd.op === 'navigate' && !b().reaches(cmd.app, url)) {
+        throw new Error(`the app does not declare the host of "${url}" in its network`);
+      }
+      const surface = b().pageSurface(cmd.app);
+      if (!surface) throw new Error('the app places no surface with a web page in a tab');
+      return surface.kind === 'web' ? performWeb(cmd, surface) : performTab(cmd, surface);
+    };
 
+    /** A command on the page of the session's tab of a view surface. */
+    const performTab = async (
+      cmd: SurfaceCommand,
+      surface: PageSurface,
+    ): Promise<Omit<SurfaceResult, 'id'>> => {
+      const { session: sessionId, op, app } = cmd;
       let tab = driven.get(sessionId);
       // A tab the person closed ended with its page: the session goes on
       // as if it never had one.
@@ -159,12 +182,13 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): {
           // The agent browses quietly: its new tab stays out of the
           // workspace until the person asks to see it.
           tab = newTabId();
-          hidden.add(tab);
+          keepPageAddress(tab, 'about:blank');
+          hidden.set(tab, { tab, app, surface: surface.id, title: surface.title });
           publish();
         } else {
           // The person's own open tab is theirs to hand over: asking about
           // a page adopts the tab in front of them.
-          const adopted = b().adoptable();
+          const adopted = b().shownTab(app, surface.id, true);
           if (!adopted) throw new Error('no browser tab is open for this session; navigate first');
           tab = adopted;
           b().patchTab(tab, { driven: true });
@@ -172,22 +196,15 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): {
         driven.set(sessionId, tab);
       }
 
-      const page = await b().pages.ready(tab, PAGE_WAIT_MS);
+      const page = await b().webPages.ready(tab, PAGE_WAIT_MS);
       if (!page) throw new Error("the tab's page did not open");
       try {
         await wake(sessionId, page);
-
-        if (op === 'show' && hidden.has(tab)) {
-          // The workspace lists the page as it stands; the layer holds
-          // the same page through the move, so nothing loads again.
-          const listing: PanelTab = {
-            id: tab,
-            kind: 'browser',
-            title: page.getTitle() || 'Agent tab',
-            url: page.getURL(),
-            driven: true,
-          };
-          b().list(sessionId, cmd.app, listing);
+        const listing = hidden.get(tab);
+        if (op === 'show' && listing) {
+          // The workspace lists the tab as it stands; its surface stays
+          // where the window keeps it, so nothing loads again.
+          b().list(sessionId, { ...listing, title: page.getTitle() || listing.title });
           hidden.delete(tab);
           publish();
         }
@@ -209,37 +226,33 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): {
      *  its page loads again. */
     const performWeb = async (
       cmd: SurfaceCommand,
-      surface: string,
+      surface: PageSurface,
     ): Promise<Omit<SurfaceResult, 'id'>> => {
       const { session: sessionId, op, app } = cmd;
-      const url = String(cmd.args.url ?? '');
-      if (op === 'navigate' && !b().reaches(app, url)) {
-        throw new Error(`the app does not declare the host of "${url}" in its network`);
-      }
-      let tab = webDriven.get(sessionId);
+      let tab = driven.get(sessionId);
       if (tab !== undefined && !b().listed(tab)) {
-        webDriven.delete(sessionId);
+        driven.delete(sessionId);
         tab = undefined;
       }
       if (op === 'close') {
         if (tab !== undefined) {
-          webDriven.delete(sessionId);
+          driven.delete(sessionId);
           b().closeTab(tab);
         }
         return {};
       }
       if (tab === undefined) {
-        tab = b().webTab(app, surface) ?? undefined;
+        tab = b().shownTab(app, surface.id, false) ?? undefined;
         if (tab === undefined) {
-          const refused = b().openWeb(app, surface, sessionId);
+          const refused = b().openWeb(app, surface.id, sessionId);
           if (refused) throw new Error(refused);
           const end = Date.now() + PAGE_WAIT_MS;
-          while ((tab = b().webTab(app, surface) ?? undefined) === undefined) {
+          while ((tab = b().shownTab(app, surface.id, false) ?? undefined) === undefined) {
             if (Date.now() > end) throw new Error('the surface did not open');
             await new Promise((r) => setTimeout(r, 50));
           }
         }
-        webDriven.set(sessionId, tab);
+        driven.set(sessionId, tab);
       }
       let page = await b().webPages.ready(tab, 0);
       if (!page) {

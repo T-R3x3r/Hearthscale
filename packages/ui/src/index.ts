@@ -221,6 +221,7 @@ export { ProviderMark } from './ProviderMark.js';
 export { SystemIcon, type FileIconSource } from './panel/fileIcons.js';
 export {
   ViewFrame,
+  WIDGET_STATE_MAX,
   type DisplayHost,
   type DisplayPlace,
   type ExtensionView,

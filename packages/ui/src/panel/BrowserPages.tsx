@@ -2,10 +2,9 @@
  * The window's browser pages: one `<webview>` guest per browser tab, in a
  * layer over the inner window that stays mounted while the window lives,
  * so a page keeps its state wherever its tab is out of sight: behind
- * another tab of its tile, behind a mode, or in no tile while an agent
- * drives it hidden. The tab on screen lays its page over the slot it
- * keeps in its tile; every other page keeps its last box, unseen, as a
- * background page. A guest moved to another parent loads again, so the
+ * another tab of its tile, or behind a mode. The tab on screen lays its
+ * page over the slot it keeps in its tile; every other page keeps its last
+ * box, unseen, as a background page. A guest moved to another parent loads again, so the
  * layer keeps the order it first met its pages in and only appends and
  * removes them, and it writes each page's address once.
  */

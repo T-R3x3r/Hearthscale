@@ -16,6 +16,8 @@ import type { DaemonState, StreamFrame, StreamOpened } from '../main/daemon.ts';
 import type { LoginState } from '../main/login-start.ts';
 import type { ServerAppState } from '../main/server-app.ts';
 import type { UpdateState } from '../main/updates.ts';
+import type { CredentialOffer } from '../main/web-credentials.ts';
+import type { WebDownloadNote } from '../main/web-surfaces.ts';
 import { colourwayFolder, generateColourway } from '../shared/colourway.ts';
 import { listSets } from '../shared/interface.ts';
 import { keybindingsFile, readKeybindings } from '../shared/keybindings.ts';
@@ -320,6 +322,78 @@ const bridge = {
   },
   /** A side button pressed over a guest page: back or forward. Returns
    *  the way to stop listening. */
+  /** A web page of a view's tab asked for a window at an address: a
+   *  popup, or a link it opens in a new window. The main process opens
+   *  none; the page is named by its contents id. */
+  onWebWindow: (fn: (contents: number, url: string) => void): (() => void) => {
+    const listener = (_event: unknown, contents: number, url: string) => fn(contents, url);
+    ipcRenderer.on('hs:web-window', listener);
+    return () => {
+      ipcRenderer.off('hs:web-window', listener);
+    };
+  },
+  /** Draws an app's web page as a device's screen draws it, at `fit` of
+   *  its size, or as its own element again with null. */
+  webDevice: (
+    webContentsId: number,
+    device: { width: number; height: number; scale: number; mobile: boolean; fit: number } | null,
+  ): Promise<void> => ipcRenderer.invoke('hs:web-device', webContentsId, device),
+  /** Clears the cookies and site storage, or the cached files, of the
+   *  partition an app's web pages run on. */
+  webClear: (app: string, what: { cookies: boolean; cache: boolean }): Promise<void> =>
+    ipcRenderer.invoke('hs:web-clear', app, what),
+  /** A page's icon as a `data:` picture for its tab, read on the app's
+   *  partition; null for none. */
+  webIcon: (app: string, url: string): Promise<string | null> =>
+    ipcRenderer.invoke('hs:web-icon', app, url),
+  /** Whether an app's downloads ask where to save them. */
+  webDownloads: (app: string, ask: boolean): Promise<void> =>
+    ipcRenderer.invoke('hs:web-downloads', app, ask),
+  /** Opens, shows or cancels a download of an app's pages. */
+  webDownload: (app: string, id: string, action: 'open' | 'show' | 'cancel'): Promise<void> =>
+    ipcRenderer.invoke('hs:web-download', app, id, action),
+  /** The person's pick of a browser: an app's id, `system`, or null for
+   *  none. */
+  browserPick: (): Promise<string | null> => ipcRenderer.invoke('hs:browser-pick'),
+  setBrowserPick: (pick: string | null): Promise<void> =>
+    ipcRenderer.invoke('hs:browser-set-pick', pick),
+  /** Names the app that is the person's browser now, whose pages ad
+   *  blocking acts in; null for the system's browser. */
+  setBrowserApp: (app: string | null): Promise<void> => ipcRenderer.invoke('hs:browser-app', app),
+  /** Whether ad blocking is on in an app's pages; null unless it is the
+   *  person's browser. */
+  webAdBlocking: (app: string): Promise<boolean | null> =>
+    ipcRenderer.invoke('hs:web-ad-blocking', app),
+  webSetAdBlocking: (app: string, on: boolean): Promise<void> =>
+    ipcRenderer.invoke('hs:web-set-ad-blocking', app, on),
+  /** The origins and accounts the keychain keeps an app's passwords for. */
+  webPasswords: (app: string): Promise<{ origin: string; username: string }[]> =>
+    ipcRenderer.invoke('hs:web-passwords', app),
+  /** Keeps a password a page of the app sent. */
+  webPasswordSave: (app: string, id: string): Promise<void> =>
+    ipcRenderer.invoke('hs:web-password-save', app, id),
+  webPasswordRemove: (app: string, origin: string, username: string): Promise<void> =>
+    ipcRenderer.invoke('hs:web-password-remove', app, origin, username),
+  /** Keeps the passwords of an export file the person picks; how many,
+   *  or null for a cancelled pick. */
+  webPasswordsImport: (app: string): Promise<number | null> =>
+    ipcRenderer.invoke('hs:web-passwords-import', app),
+  /** Each password a page's sign-in form sent, without the password. */
+  onWebPassword: (fn: (offer: CredentialOffer) => void): (() => void) => {
+    const listener = (_event: unknown, offer: CredentialOffer) => fn(offer);
+    ipcRenderer.on('hs:web-credential', listener);
+    return () => {
+      ipcRenderer.off('hs:web-credential', listener);
+    };
+  },
+  /** Each download of an app's pages as it starts, moves and ends. */
+  onWebDownload: (fn: (note: WebDownloadNote) => void): (() => void) => {
+    const listener = (_event: unknown, note: WebDownloadNote) => fn(note);
+    ipcRenderer.on('hs:web-download', listener);
+    return () => {
+      ipcRenderer.off('hs:web-download', listener);
+    };
+  },
   onPanelStep: (fn: (step: 'back' | 'forward') => void): (() => void) => {
     const listener = (_event: unknown, step: 'back' | 'forward') => fn(step);
     ipcRenderer.on('hs:panel-step', listener);

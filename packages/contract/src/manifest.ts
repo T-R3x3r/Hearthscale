@@ -48,6 +48,10 @@ const ENV_NAME_PATTERN = /^[A-Z][A-Z0-9_]*$/;
  *  digits. */
 const EXTENSION_PATTERN = /^\.[a-z0-9]+$/;
 
+/** What a view surface opens in place of the system's own app: a file
+ *  extension, or `https:` or `http:`, the web addresses of that scheme. */
+const OPENED_PATTERN = /^(\.[a-z0-9]+|https?:)$/;
+
 /** The core tools an agent names in `tools` to get them. */
 const CORE_TOOL_NAMES = [
   'read',
@@ -384,9 +388,11 @@ const surfaceSchema = z.discriminatedUnion('kind', [
      *  alone. */
     tool: z.string().regex(HOST_TOOL_PATTERN).optional(),
     /** The file extensions the view opens, in a tab, in place of the
-     *  system's own app. */
+     *  system's own app; with `https:` and `http:`, the web addresses of
+     *  those schemes, each as the web page of a new tab of the view, which
+     *  makes the app one the person may pick as their browser. */
     opens: z
-      .array(z.string().regex(EXTENSION_PATTERN, 'is not a dot and an extension'))
+      .array(z.string().regex(OPENED_PATTERN, 'is not a dot and an extension, or https: or http:'))
       .min(1)
       .optional(),
   }),

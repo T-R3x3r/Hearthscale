@@ -298,8 +298,11 @@ export type ResourceWriteResult =
  *  transcript and the composer; `composer`, the composer alone; `cards`,
  *  the requests of the view's app alone, for a view that has no composer;
  *  `terminal`, the person's own live shell, which the window opens with
- *  its own authority and the view never reads or types into. */
-export const HOST_SLOT_KINDS = ['chat', 'composer', 'cards', 'terminal'] as const;
+ *  its own authority and the view never reads or types into; `web`, the
+ *  tab's web page on the app's own partition, which reaches only the hosts
+ *  the app declares, and which the view drives with `hearthscale/web/*`.
+ *  A view reserves at most one `web` slot. */
+export const HOST_SLOT_KINDS = ['chat', 'composer', 'cards', 'terminal', 'web'] as const;
 
 export type HostSlotKind = (typeof HOST_SLOT_KINDS)[number];
 
@@ -351,7 +354,37 @@ export type HostSlotNotification =
   /** The chat or the composer in the slot shows another conversation of
    *  the app: the one its first message created, a fork, or a helper. The
    *  shell shows it at once; the view's next report of the slot names it. */
-  | { method: 'hearthscale/ui/slot-session'; params: { id: string; session: string } };
+  | { method: 'hearthscale/ui/slot-session'; params: { id: string; session: string } }
+  /** The tab's web page changed: its address, title, icon, load, history
+   *  or zoom. Sent once when the view starts and at each change. */
+  | { method: 'hearthscale/web/page'; params: WebPageState }
+  /** The matches of the last `hearthscale/web/find`. */
+  | { method: 'hearthscale/web/found'; params: { active: number; total: number } }
+  /** A download of the app's pages started or moved; each view tab of the
+   *  app hears it, and `mine` is set for the tab whose page started it. */
+  | { method: 'hearthscale/web/download'; params: WebDownload & { mine: boolean } }
+  /** The tab's page sent a password with a sign-in form, which the host
+   *  holds for ten minutes and keeps in the system's keychain once the
+   *  view asks with `hearthscale/web/password-save`. */
+  | { method: 'hearthscale/web/password'; params: { id: string } & WebLogin };
+
+// ---------- The web page of a tab ----------
+
+/** The web page of a view's tab as the view hears it. The page lives as
+ *  long as the tab, whether or not the view reserves its `web` slot, and
+ *  it lies over the slot unless the view covers it. */
+export type WebPageState = {
+  /** The address the page shows; null for a tab that has loaded none. */
+  url: string | null;
+  title: string;
+  /** The page's own icon, an address; absent while it names none. */
+  icon?: string;
+  loading: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  /** The page's zoom factor, 1 at 100 %. */
+  zoom: number;
+};
 
 // ---------- Methods every view may call ----------
 
@@ -424,7 +457,116 @@ export interface ViewHostMethods {
     result: { asset: string };
   };
   'openai/resources/write': { params: ResourceWrite; result: ResourceWriteResult };
+
+  /** Loads an `https:` or `http:` address in the tab's web page, which
+   *  starts with the first one. A host the app does not declare in
+   *  `environment.network` is refused before it leaves the machine. */
+  'hearthscale/web/navigate': { params: { url: string }; result: Empty };
+  /** Steps the page back or forward in its history, loads it again, or
+   *  stops its load. */
+  'hearthscale/web/go': {
+    params: { to: 'back' | 'forward' | 'reload' | 'stop' };
+    result: Empty;
+  };
+  /** Finds text in the page, the next match with `next`, backwards
+   *  unless `forward`; empty text ends the find and clears its marks. The
+   *  matches arrive as `hearthscale/web/found`. */
+  'hearthscale/web/find': {
+    params: { text: string; forward?: boolean; next?: boolean };
+    result: Empty;
+  };
+  /** Sets the page's zoom factor, between 0.25 and 5. */
+  'hearthscale/web/zoom': { params: { factor: number }; result: Empty };
+  /** Opens the system's print dialog for the page; needs a click. */
+  'hearthscale/web/print': { params: Empty; result: Empty };
+  /** A picture of the page as it shows, a PNG in base64. */
+  'hearthscale/web/capture': { params: Empty; result: { png: string } };
+  /** Lays the page under the view while `covered`, so a menu or a mark the
+   *  view draws over the slot shows above it; the page shows through
+   *  where the view is transparent and takes no pointer. Uncovered, the
+   *  page lies over its slot. */
+  'hearthscale/web/cover': { params: { covered: boolean }; result: Empty };
+  /** Opens a new tab of the calling view's surface in its tile, after its
+   *  tab, with its page on `url` when one is given, and its view starting
+   *  from `state` as the state it saved; needs a click. */
+  'hearthscale/web/open-tab': { params: { url?: string; state?: unknown }; result: Empty };
+  /** Draws the page as a device's screen draws it, or as the slot's own
+   *  size with null. */
+  'hearthscale/web/device': { params: { device: WebDevice | null }; result: Empty };
+  /** The element of the page at a point of the slot, in the view's CSS
+   *  pixels from the slot's top left; null where the page shows none. */
+  'hearthscale/web/inspect': {
+    params: { x: number; y: number };
+    result: { element: WebElement | null };
+  };
+  /** Clears what the app's pages keep: their cookies and site storage,
+   *  and their cached files; needs a click. */
+  'hearthscale/web/clear': { params: { cookies: boolean; cache: boolean }; result: Empty };
+  /** Whether a download of the app's pages asks where to save it, with
+   *  the system's dialog, or goes to the system's downloads folder. */
+  'hearthscale/web/downloads': { params: { ask: boolean }; result: Empty };
+  /** The origins and accounts the system's keychain keeps passwords of
+   *  the app's pages for. No view reads a password: the host fills a
+   *  sign-in form of a page with the password of the page's own origin
+   *  when the person reaches for one of its fields. */
+  'hearthscale/web/passwords': { params: Empty; result: { logins: WebLogin[] } };
+  /** Keeps a password a page sent in the system's keychain; needs a
+   *  click. */
+  'hearthscale/web/password-save': { params: { id: string }; result: Empty };
+  /** Removes a kept password; needs a click. */
+  'hearthscale/web/password-remove': { params: WebLogin; result: Empty };
+  /** Keeps the passwords of a passwords export file (a CSV with the
+   *  columns url, username and password, as Chrome writes it) that the
+   *  person picks with the system's dialog; answers how many, or null
+   *  for a cancelled pick. Needs a click. */
+  'hearthscale/web/passwords-import': { params: Empty; result: { count: number | null } };
+  /** Whether Hearthscale blocks ads in the person's browser's pages; null
+   *  for an app that is not the person's browser. */
+  'hearthscale/web/ad-blocking': { params: Empty; result: { enabled: boolean | null } };
+  /** Turns ad blocking in the person's browser on or off; needs a click. */
+  'hearthscale/web/set-ad-blocking': { params: { enabled: boolean }; result: Empty };
+  /** Opens a finished download in the system's app for its kind, shows it
+   *  in its folder, or cancels one under way; needs a click. */
+  'hearthscale/web/download': {
+    params: { id: string; action: 'open' | 'show' | 'cancel' };
+    result: Empty;
+  };
 }
+
+/** A screen a page is drawn at: its size in CSS pixels, its device pixel
+ *  ratio, and whether it is a phone's or a tablet's, which draws the page
+ *  with a mobile viewport. */
+export type WebDevice = {
+  width: number;
+  height: number;
+  scale: number;
+  mobile: boolean;
+};
+
+/** An element of a page as the person points at it. */
+export type WebElement = {
+  /** The tag, with its id and classes, as a CSS selector names it. */
+  selector: string;
+  /** Its text, its label, or its address, cut to a line. */
+  text: string;
+  /** Its box in the slot, in the view's CSS pixels. */
+  box: { x: number; y: number; width: number; height: number };
+};
+
+/** An account a page signs in with: its page's origin and its name. */
+export type WebLogin = { origin: string; username: string };
+
+/** A download of one of the app's pages, as its tab's view hears it. */
+export type WebDownload = {
+  id: string;
+  url: string;
+  /** The file's name as it is saved. */
+  name: string;
+  state: 'progressing' | 'completed' | 'cancelled' | 'interrupted';
+  received: number;
+  /** The size in bytes; 0 while it is unknown. */
+  total: number;
+};
 
 // ---------- The extensions ----------
 

@@ -38,6 +38,9 @@ import { Daemon } from './daemon.ts';
 import { registerFiles } from './files.ts';
 import { ViewNetwork } from './view-network.ts';
 import { registerViews } from './views.ts';
+import { WebCredentials } from './web-credentials.ts';
+import { AdBlocking } from './ad-blocking.ts';
+import { BrowserChoice } from './browser-choice.ts';
 import { WebSurfaces } from './web-surfaces.ts';
 
 // Pictures the platform keeps as assets draw from their own scheme, so a
@@ -299,7 +302,16 @@ async function start(): Promise<void> {
   });
 
   await daemon.addWindow(win.webContents);
-  const webSurfaces = new WebSurfaces({ daemon, window: win });
+  const browser = new BrowserChoice({ sharedDir });
+  await browser.start();
+  const adBlocking = new AdBlocking({
+    cacheDir: join(app.getPath('userData'), 'ad-blocking'),
+    sharedDir,
+    isBrowser: (owner) => browser.isBrowser(owner),
+  });
+  await adBlocking.start();
+  const webSurfaces = new WebSurfaces({ daemon, window: win, adBlocking });
+  const credentials = new WebCredentials({ window: win, profile: app.getPath('userData') });
   // The sandbox proxy serves the shell's own view frames, each view under
   // its app's policy.
   const viewNetwork = new ViewNetwork({ daemon, window: win, pages: VIEW_PROXY, dataDir });
@@ -362,16 +374,16 @@ async function start(): Promise<void> {
   // The shell's window admits three kinds of `<webview>` guest, each told
   // by the partition and address the shell gave it, and sets their
   // preferences itself: a browser tab on the default session, an app's web
-  // surface on its web partition, and the Files tab's preview of a file it
-  // names, none with a preload. Every other request is refused; no guest
-  // may ask for a preload or hold guests of its own.
+  // page on its web partition, and the Files tab's preview of a file it
+  // names, none with a preload of their own. Every other request is
+  // refused; no guest may ask for a preload or hold guests of its own.
   const previews = registerPreviews(win, daemon);
   win.webContents.on('will-attach-webview', (event, preferences, params) => {
     const partition = params.partition ?? '';
     const src = params.src ?? '';
     const web = webSurfaces.appOf(partition);
     const kind = web
-      ? /^https?:\/\//i.test(src)
+      ? src === 'about:blank' || /^https?:\/\//i.test(src)
         ? 'web'
         : null
       : partition === PREVIEW_PARTITION
@@ -411,10 +423,16 @@ async function start(): Promise<void> {
       if (button === 'back' || button === 'forward') win.webContents.send('hs:panel-step', button);
     });
     // Every guest but a browser tab keeps the document it was admitted
-    // with and opens no window; a web surface's page navigates within the
-    // hosts its app declares, and opens no window either.
+    // with and opens no window; an app's web page navigates within the
+    // hosts its app declares and opens no window either: the window it
+    // asks for goes to the shell, which may open its address in a tab.
     if (webSurfaces.holds(contents.session)) {
-      contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      contents.setWindowOpenHandler(({ url }) => {
+        if (!quitting && /^https?:\/\//i.test(url)) {
+          win.webContents.send('hs:web-window', contents.id, url);
+        }
+        return { action: 'deny' };
+      });
     } else if (contents.session !== session.defaultSession) {
       contents.on('will-navigate', (event) => event.preventDefault());
       contents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -581,6 +599,146 @@ async function start(): Promise<void> {
       quality: 'good',
     });
     return `data:image/jpeg;base64,${scaled.toJPEG(82).toString('base64')}`;
+  });
+  // An app's web page drawn as a device's screen draws it, and what its
+  // partition keeps cleared, for a page of this window.
+  ipcMain.handle('hs:web-device', (event, id: unknown, device: unknown) => {
+    const contents = event.sender === win.webContents ? browserPage(id) : null;
+    if (!contents || !webSurfaces.holds(contents.session)) return;
+    const d = device as Record<string, unknown> | null;
+    const sized = d && ['width', 'height', 'scale', 'fit'].every((k) => Number(d[k]) > 0);
+    webSurfaces.device(
+      contents,
+      sized
+        ? {
+            width: Number(d.width),
+            height: Number(d.height),
+            scale: Number(d.scale),
+            fit: Number(d.fit),
+            mobile: d.mobile === true,
+          }
+        : null,
+    );
+  });
+  ipcMain.handle('hs:web-clear', async (event, app: unknown, what: unknown) => {
+    if (
+      event.sender !== win.webContents ||
+      typeof app !== 'string' ||
+      !/^[a-z0-9][a-z0-9-]*$/.test(app)
+    ) {
+      return;
+    }
+    const w = (what ?? {}) as Record<string, unknown>;
+    await webSurfaces.clear(app, { cookies: w.cookies === true, cache: w.cache === true });
+  });
+  // A page's sign-in form sends its password, and a frame of a page asks
+  // for the passwords of its own origin: each told by the frame the
+  // message came from, never by the message.
+  const signInPage = (event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => {
+    const contents = event.sender;
+    const owner = webSurfaces.appFor(contents.session);
+    const origin = event.senderFrame?.origin ?? '';
+    return owner && contents.hostWebContents === win.webContents && /^https?:\/\//.test(origin)
+      ? { app: owner, origin, contents: contents.id }
+      : null;
+  };
+  ipcMain.on('hs:web-credential', (event, body: unknown) => {
+    const page = signInPage(event);
+    const { username, password } = (body ?? {}) as Record<string, unknown>;
+    if (!page || quitting || typeof username !== 'string' || typeof password !== 'string') return;
+    if (password) credentials.offer(page.app, page.contents, page.origin, username, password);
+  });
+  ipcMain.handle('hs:web-fill', (event) => {
+    const page = signInPage(event);
+    return page ? credentials.fill(page.app, page.origin) : [];
+  });
+  /** An app's id as the window names it; null for anything else. */
+  const appId = (value: unknown): string | null =>
+    typeof value === 'string' && /^[a-z0-9][a-z0-9-]*$/.test(value) ? value : null;
+  // The icon of an app's page, for its tab.
+  ipcMain.handle('hs:web-icon', (event, owner: unknown, url: unknown) => {
+    const id = appId(owner);
+    return event.sender === win.webContents && id && typeof url === 'string'
+      ? webSurfaces.icon(id, url)
+      : null;
+  });
+  // What the window asks of an app's passwords: the list of origins and
+  // accounts, a save of one a page sent, a removal, an import.
+  ipcMain.handle('hs:web-passwords', (event, owner: unknown) => {
+    const id = appId(owner);
+    return event.sender === win.webContents && id ? credentials.list(id) : [];
+  });
+  ipcMain.handle('hs:web-password-save', (event, owner: unknown, offer: unknown) => {
+    const id = appId(owner);
+    if (event.sender === win.webContents && id && typeof offer === 'string') {
+      credentials.save(id, offer);
+    }
+  });
+  ipcMain.handle(
+    'hs:web-password-remove',
+    (event, owner: unknown, origin: unknown, username: unknown) => {
+      const id = appId(owner);
+      if (
+        event.sender === win.webContents &&
+        id &&
+        typeof origin === 'string' &&
+        typeof username === 'string'
+      ) {
+        credentials.remove(id, origin, username);
+      }
+    },
+  );
+  ipcMain.handle('hs:web-passwords-import', async (event, owner: unknown) => {
+    const id = appId(owner);
+    if (event.sender !== win.webContents || !id) return null;
+    const picked = await dialog.showOpenDialog(win, {
+      properties: ['openFile'],
+      filters: [{ name: 'Passwords export', extensions: ['csv'] }],
+    });
+    const file = picked.canceled ? undefined : picked.filePaths[0];
+    return file ? credentials.import(id, await readFile(file, 'utf8')) : null;
+  });
+  // The person's pick of a browser, the app the window names as their
+  // browser now, and ad blocking in that app's pages.
+  ipcMain.handle('hs:browser-pick', (event) =>
+    event.sender === win.webContents ? browser.pick() : null,
+  );
+  ipcMain.handle('hs:browser-set-pick', async (event, pick: unknown) => {
+    if (event.sender === win.webContents && (pick === null || appId(pick))) {
+      await browser.setPick(pick as string | null);
+    }
+  });
+  ipcMain.handle('hs:browser-app', async (event, owner: unknown) => {
+    if (event.sender === win.webContents && (owner === null || appId(owner))) {
+      if (await browser.setBrowser(owner as string | null)) adBlocking.applyAll();
+    }
+  });
+  ipcMain.handle('hs:web-ad-blocking', (event, owner: unknown) => {
+    const id = appId(owner);
+    return event.sender === win.webContents && id ? adBlocking.state(id) : null;
+  });
+  ipcMain.handle('hs:web-set-ad-blocking', async (event, owner: unknown, on: unknown) => {
+    const id = appId(owner);
+    if (event.sender === win.webContents && id && browser.isBrowser(id)) {
+      await adBlocking.set(on === true);
+    }
+  });
+  // Where an app's downloads go, and a download opened, shown or
+  // cancelled; only a download of that app's pages.
+  ipcMain.handle('hs:web-downloads', (event, app: unknown, ask: unknown) => {
+    if (event.sender === win.webContents && typeof app === 'string') {
+      webSurfaces.setAsking(app, ask === true);
+    }
+  });
+  ipcMain.handle('hs:web-download', (event, app: unknown, id: unknown, action: unknown) => {
+    if (
+      event.sender === win.webContents &&
+      typeof app === 'string' &&
+      typeof id === 'string' &&
+      (action === 'open' || action === 'show' || action === 'cancel')
+    ) {
+      webSurfaces.act(app, id, action);
+    }
   });
   // A page an agent's turn drives runs at full speed and draws while out
   // of sight, until the turn ends and it rests as a background page again.

@@ -70,11 +70,12 @@ export function useCommands({
     };
   }, []);
 
-  /** Runs a bound command; answers whether it applied. A core panel's
-   *  command opens it beside the app on screen; the tiles' commands are
-   *  the workspace's. */
+  /** Runs a bound command; answers whether it applied. A new tab is a page
+   *  of the person's browser in the focused tile; a core panel's command
+   *  opens it beside the app on screen; the tiles' commands are the
+   *  workspace's. */
   const runCommand = (command: string): boolean => {
-    const core = (kind: 'browser' | 'files' | 'terminal', title: string) => {
+    const core = (kind: 'files' | 'terminal', title: string) => {
       if (!selAppId) return false;
       openTab({ kind, title });
       return true;
@@ -86,8 +87,11 @@ export function useCommands({
       case 'sidebar.toggle':
         setCollapsed((c) => !c);
         return true;
-      case 'tab.new':
-        return core('browser', 'New tab');
+      case 'tab.new': {
+        const page = panels.browserTab();
+        if (page) workspace.openHere(page);
+        return page !== null;
+      }
       case 'files.open':
         return core('files', 'Files');
       case 'terminal.open':

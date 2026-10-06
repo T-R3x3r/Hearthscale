@@ -1,9 +1,11 @@
 /**
  * The page a new tab opens on: an address field that opens what it names
- * in a browser page, and the tools the tab can become, one line each: the
- * shell's own, then More tools, which unfolds Diff and the surfaces apps
- * place in a tab, those of the app on screen first. With no app on the
- * rail the page says so and points at the Marketplace.
+ * in the person's browser, in place of this tab, or in the system's
+ * browser while that is theirs, and the tools the tab can become, one line
+ * each: the shell's own, a new page of the person's browser, then More
+ * tools, which unfolds Diff and the surfaces apps place in a tab, those of
+ * the app on screen first. With no app on the rail the page says so and
+ * points at the Marketplace.
  */
 import { useState } from 'react';
 import {
@@ -23,6 +25,7 @@ import {
 } from '@hearthscale/ui';
 import { PanelMark } from '../AppMark.tsx';
 import { useShell } from '../context.ts';
+import { keepPageAddress } from '../web.tsx';
 
 export function Launcher({ tab }: { tab: string }) {
   const { platform, workspace, sessions, panels, keys, pages } = useShell();
@@ -76,7 +79,13 @@ export function Launcher({ tab }: { tab: string }) {
         onSubmit={(e) => {
           e.preventDefault();
           const typed = address.trim();
-          if (typed) open({ kind: 'browser', title: 'New tab', url: addressOf(typed) });
+          if (!typed) return;
+          const url = addressOf(typed);
+          const page = panels.browserTab();
+          if (page) {
+            keepPageAddress(tab, url);
+            workspace.fill(tab, page);
+          } else void window.hearthscale.openExternal(url);
         }}
       >
         <SettingsSearch
@@ -97,12 +106,17 @@ export function Launcher({ tab }: { tab: string }) {
         keys={keys.keyChip('terminal.open')}
         onClick={() => open({ kind: 'terminal', title: 'Terminal' })}
       />
-      <LauncherRow
-        icon={<GlobeGlyph className="hs-panel-muted-icon" size={16} />}
-        label="New page"
-        keys={keys.keyChip('tab.new')}
-        onClick={() => open({ kind: 'browser', title: 'New tab' })}
-      />
+      {panels.browser && (
+        <LauncherRow
+          icon={<GlobeGlyph className="hs-panel-muted-icon" size={16} />}
+          label="New page"
+          keys={keys.keyChip('tab.new')}
+          onClick={() => {
+            const page = panels.browserTab();
+            if (page) workspace.fill(tab, page);
+          }}
+        />
+      )}
       <LauncherRow
         icon={<DotsGlyph className="hs-panel-muted-icon" size={16} />}
         label="More tools"

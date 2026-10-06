@@ -35,6 +35,9 @@ const SETTING_NAME: &str = "^[a-zA-Z][a-zA-Z0-9_]*$";
 /// A file extension as a surface opens it: a dot and lowercase letters or
 /// digits.
 const EXTENSION: &str = r"^\.[a-z0-9]+$";
+/// What a view surface opens in place of the system's own app: a file
+/// extension, or `https:` or `http:`, the web addresses of that scheme.
+const OPENED: &str = r"^(\.[a-z0-9]+|https?:)$";
 /// `icon.svg`, `icon.png` or a path under `assets/`, never holding `..`.
 const SERVED_PICTURE: &str = r"^(icon\.svg|icon\.png|assets/([^.]|\.[^.])*\.?)$";
 /// A relative path inside the package: no leading `/`, no drive letter, no
@@ -53,7 +56,7 @@ const SERVED_PICTURE_WORDS: &str = r#"is not "icon.svg", "icon.png" or a path un
 const PACKAGE_PATH_WORDS: &str = "must be a relative path inside the package";
 const VIEW_ENTRY_WORDS: &str = "must be a relative path inside the package or a ui:// address";
 const NETWORK_WORDS: &str = r#"is not a host[:port] or "*""#;
-const EXTENSION_WORDS: &str = "is not a dot and an extension";
+const OPENED_WORDS: &str = "is not a dot and an extension, or https: or http:";
 const SETTING_NAME_WORDS: &str = "is not a setting name";
 const CATEGORY_TWICE_WORDS: &str = "names a category twice";
 const NO_SETTING_WORDS: &str = "declares no setting";
@@ -170,10 +173,11 @@ pub struct NetworkEntry(
     #[schemars(regex(pattern = NETWORK_ENTRY), extend("errorMessage" = NETWORK_WORDS))] pub String,
 );
 
-/// A file extension a view surface opens.
+/// What a view surface opens: a file extension, or a scheme of web
+/// addresses.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct OpenedExtension(
-    #[schemars(regex(pattern = EXTENSION), extend("errorMessage" = EXTENSION_WORDS))] pub String,
+pub struct Opened(
+    #[schemars(regex(pattern = OPENED), extend("errorMessage" = OPENED_WORDS))] pub String,
 );
 
 /// What an app is for: one to three per listing, from this list and no
@@ -466,9 +470,11 @@ pub struct ViewSurface {
     #[schemars(regex(pattern = HOST_TOOL))]
     pub tool: Option<String>,
     /// The file extensions the view opens, in a tab, in place of the
-    /// system's own app.
+    /// system's own app; with `https:` and `http:`, the web addresses of
+    /// those schemes, each as the web page of a new tab of the view, which
+    /// makes the app one the person may pick as their browser.
     #[schemars(length(min = 1))]
-    pub opens: Option<Vec<OpenedExtension>>,
+    pub opens: Option<Vec<Opened>>,
 }
 
 #[skip_serializing_none]
