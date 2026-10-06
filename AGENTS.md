@@ -188,7 +188,11 @@ them, and do not extend what they replace.
     json-schema-to-typescript, and that output replaces the hand-written
     TypeScript contract at the cutover. App backends, bundled MCP servers
     and `exec` programs run in V8 isolates (`deno_core`) inside one fenced
-    worker process, never in the daemon, and cannot use Node built-ins. The
+    worker process, never in the daemon, and cannot use Node built-ins,
+    except one confined set the platform gives a bundled MCP server, so a
+    server built for ChatGPT runs unchanged: `process` stdio and env,
+    `Buffer`, `path`, `os.homedir`, hashes, and files only in its own
+    package and data folder. The
     desktop client stays Electron and TypeScript. Until the cutover, the
     TypeScript daemon gains no capability beyond the app-model work of the
     rework: the manifest and package kinds, the workspace,
