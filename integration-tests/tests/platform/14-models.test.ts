@@ -17,11 +17,12 @@ import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { startDaemon, type Daemon } from '../../lib/daemon.ts';
-import { chatApp } from '../../lib/fixtures.ts';
+import { chatApp, withPage } from '../../lib/fixtures.ts';
 import { closedPort, FakeProvider } from '../../lib/providers.ts';
 import { keychainValue } from '../../lib/extensions.ts';
 import { refused } from '../../lib/sessions.ts';
-import { connect, type Client } from '../../../packages/client/src/index.ts';
+import { hostView } from '../../lib/workspace.ts';
+import type { Client } from '../../../packages/client/src/index.ts';
 import type {
   CompletionDelta,
   CompletionRequest,
@@ -177,7 +178,8 @@ before(async () => {
   ];
   await ollama.start();
   daemon = await startDaemon({ env: { OLLAMA_HOST: ollama.url } });
-  await chatApp(daemon, 'pick-app');
+  const page = withPage(['models', 'jobs']);
+  await chatApp(daemon, 'pick-app', {}, page.fields, page.files);
   await chatApp(daemon, 'job-app');
 });
 
@@ -1038,7 +1040,7 @@ describe('completions', () => {
     }
   });
 
-  test('without a named card a completion runs on the app’s card, else on the chat role; a page completes on its own app’s card only', async () => {
+  test('without a named card a completion runs on the app’s card, else on the chat role; a view completes on its own app’s card only', async () => {
     await clearChoices(daemon);
     await daemon.client.models.setRole('chat', 'local-fake/model-a');
     await daemon.client.models.setAppCard('pick-app', 'chat', 'local-fake/model-b');
@@ -1049,15 +1051,14 @@ describe('completions', () => {
     await collect(daemon.client, { messages: user('for an app with no card'), app: 'job-app' });
     assert.equal(requestWith(local, 'for an app with no card')?.model, 'model-a');
 
-    const token = await daemon.client.tokens.realm('pick-app');
-    const pageClient = connect({ url: daemon.url, token });
-    await collect(pageClient, {
-      messages: user('a page names a card'),
+    const { client: viewClient } = await hostView(daemon, 'pick-app');
+    await collect(viewClient, {
+      messages: user('a view names a card'),
       model: 'local-fake/model-a',
     });
-    assert.equal(requestWith(local, 'a page names a card')?.model, 'model-b');
-    await collect(pageClient, { messages: user('a page names an app'), app: 'job-app' });
-    assert.equal(requestWith(local, 'a page names an app')?.model, 'model-b');
+    assert.equal(requestWith(local, 'a view names a card')?.model, 'model-b');
+    await collect(viewClient, { messages: user('a view names an app'), app: 'job-app' });
+    assert.equal(requestWith(local, 'a view names an app')?.model, 'model-b');
     await clearChoices(daemon);
   });
 
@@ -1269,12 +1270,6 @@ describe('jobs', () => {
     const asset = await daemon.raw('GET', `/assets/${result![0]}`);
     assert.equal(asset.status, 200);
     assert.equal(asset.text, '[[0.5,0.25],[1,0]]', 'the vectors in the order of the texts');
-    const own = await daemon.client.tokens.realm('job-app');
-    const other = await daemon.client.tokens.realm('pick-app');
-    assert.equal((await daemon.raw('GET', `/assets/${result![0]}`, undefined, own)).status, 200);
-    const foreign = await daemon.raw('GET', `/assets/${result![0]}`, undefined, other);
-    assert.equal(foreign.status, 404, 'the app owns the result');
-    assert.deepEqual(foreign.body, { error: 'not-found', message: 'no such asset' });
     assert.deepEqual(
       queued,
       { kind: 'embedding', app: 'job-app', card: 'ollama/embed-b:latest', status: 'queued' },
@@ -1297,17 +1292,6 @@ describe('jobs', () => {
     assert.equal(done.status, 'completed');
     assert.equal(ollama.to('/v1/embeddings').at(-1)!.body?.model, 'embed-a:latest');
     assert.equal((await daemon.raw('GET', `/assets/${done.result![0]}`)).text, '[[0,17]]');
-    const own = await daemon.client.tokens.realm('job-app');
-    const other = await daemon.client.tokens.realm('pick-app');
-    assert.equal(
-      (await daemon.raw('GET', `/assets/${done.result![0]}`, undefined, own)).status,
-      200,
-      'the conversation’s app reads its result',
-    );
-    assert.equal(
-      (await daemon.raw('GET', `/assets/${done.result![0]}`, undefined, other)).status,
-      404,
-    );
     await refused(
       daemon.client.jobs.submit({
         kind: 'embedding',
@@ -1436,29 +1420,28 @@ describe('jobs', () => {
     await refused(daemon.client.jobs.cancel('0000000000000000'), 404, 'not-found', 'no such job');
   });
 
-  test('a page submits jobs for its own app and reaches no other app’s job', async () => {
+  test('a view submits jobs for its own app and reaches no other app’s job', async () => {
     const theirs = await daemon.client.jobs.submit({
       kind: 'embedding',
       input: { texts: ['theirs'] },
       app: 'job-app',
     });
     await ended(daemon, theirs.id);
-    const token = await daemon.client.tokens.realm('pick-app');
-    const pageClient = connect({ url: daemon.url, token });
-    const mine = await pageClient.jobs.submit({
+    const { client: viewClient } = await hostView(daemon, 'pick-app');
+    const mine = await viewClient.jobs.submit({
       kind: 'embedding',
       input: { texts: ['mine'] },
       app: 'job-app',
     });
-    assert.equal(mine.app, 'pick-app', 'a page’s job is its own app’s, whatever it names');
+    assert.equal(mine.app, 'pick-app', 'a view’s job is its own app’s, whatever it names');
     assert.equal((await ended(daemon, mine.id)).status, 'completed');
-    assert.equal((await pageClient.jobs.get(mine.id)).id, mine.id);
-    await refused(pageClient.jobs.get(theirs.id), 403, 'scope', 'a realm reaches its own app only');
+    assert.equal((await viewClient.jobs.get(mine.id)).id, mine.id);
+    await refused(viewClient.jobs.get(theirs.id), 403, 'scope', 'a view reaches its own app only');
     await refused(
-      pageClient.jobs.cancel(theirs.id),
+      viewClient.jobs.cancel(theirs.id),
       403,
       'scope',
-      'a realm reaches its own app only',
+      'a view reaches its own app only',
     );
     await clearChoices(daemon);
   });
@@ -1504,19 +1487,12 @@ describe('this device’s Server while it does not run', () => {
   });
 });
 
-describe('what a page reaches', () => {
-  test('a page reads its own app’s choices and none of the person’s settings', async () => {
-    await daemon.client.models.setAppCard('pick-app', 'chat', 'local-fake/model-b');
-    await daemon.client.models.setAppCard('job-app', 'chat', 'local-fake/model-a');
-    const token = await daemon.client.tokens.realm('pick-app');
-    const models = (await daemon.raw('GET', '/models', undefined, token)).body as {
-      apps: Record<string, unknown>;
-      appEffective: Record<string, unknown>;
-    };
-    assert.deepEqual(models.apps, { 'pick-app': { chat: 'local-fake/model-b' } });
-    assert.deepEqual(Object.keys(models.appEffective), ['pick-app']);
-    const scope = { error: 'scope', message: 'this route is not open to the realm scope' };
+describe('what a view reaches', () => {
+  test('a view reaches none of the model choices or the person’s settings', async () => {
+    const view = await hostView(daemon, 'pick-app');
     for (const [method, path, body] of [
+      ['GET', '/models', undefined],
+      ['POST', '/models/warm', { app: 'pick-app' }],
       ['PUT', '/models/roles/chat', { card: null }],
       ['PUT', '/models/apps/pick-app/chat', { card: null }],
       ['GET', '/models/providers', undefined],
@@ -1531,12 +1507,15 @@ describe('what a page reaches', () => {
       ['GET', '/models/device', undefined],
       ['POST', '/models/pull', { card: 'hearthd/x' }],
     ] as const) {
-      const answer = await daemon.raw(method, path, body, token);
-      assert.equal(answer.status, 403, `${method} ${path}`);
-      assert.deepEqual(answer.body, scope, `${method} ${path}`);
+      const answer = await daemon.raw(method, view.path(path), body);
+      assert.equal(answer.status, 404, `${method} ${path}`);
+      assert.deepEqual(
+        answer.body,
+        { error: 'not-found', message: `a view reaches no ${method} ${path}` },
+        `${method} ${path}`,
+      );
     }
     assert.equal((await row(daemon, 'local-fake'))!.label, 'Local Fake');
-    await clearChoices(daemon);
   });
 });
 

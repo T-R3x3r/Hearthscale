@@ -47,7 +47,7 @@ export interface TerminalRoutesOptions {
 export function terminalRoutes(options: TerminalRoutesOptions): Hono<{ Variables: Variables }> {
   const { terminals, catalogue, grants, levels, asks, authority, review } = options;
   const app = new Hono<{ Variables: Variables }>();
-  app.use('*', scoped('surface', 'realm'));
+  app.use('*', scoped('surface', 'view'));
 
   /** Per terminal, a page's input past its last line end. */
   const held = new Map<string, string>();
@@ -168,7 +168,7 @@ export function terminalRoutes(options: TerminalRoutesOptions): Hono<{ Variables
     const holding = terminals.holderOf(body.id);
     if (holding !== null && holding !== holder(c))
       throw new Refusal('terminal.bound', 'This terminal is open in another window.');
-    if (caller.scope === 'realm' && holding === null) {
+    if (caller.scope === 'view' && holding === null) {
       const refusal = await pageOpens(body.app, cwd, shell);
       if (refusal) throw new Refusal('refused', refusal);
     }
@@ -248,12 +248,12 @@ export function terminalRoutes(options: TerminalRoutesOptions): Hono<{ Variables
       throw new Refusal('invalid', 'one write carries at most 64 KiB');
     }
     const caller = c.get('caller');
-    if (caller.scope !== 'realm') {
+    if (caller.scope !== 'view') {
       if (terminals.write(id, body.data) === 'exited')
         throw new Refusal('refused', 'the shell has ended');
       return c.json({ ok: true });
     }
-    const appId = caller.realm.app;
+    const appId = caller.view.app;
     const cwd = terminals.snapshot(id)!.cwd;
     const data = body.data;
     const turn = (queues.get(id) ?? Promise.resolve()).then(async () => {

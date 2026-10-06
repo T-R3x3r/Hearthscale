@@ -70,7 +70,6 @@ pub enum DetachReason {
 #[serde(rename_all = "lowercase")]
 pub enum TokenKind {
     Bootstrap,
-    Realm,
     View,
 }
 

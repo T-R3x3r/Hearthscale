@@ -1,38 +1,54 @@
 /**
- * A terminal tab: the grid, and the platform routes that carry it. The
- * shell behind it is the person's own, outside every sandbox. The pty's
- * id is the tab's: opening the tab again attaches to its shell while the
+ * The live terminal: the grid, and the platform routes that carry it. The
+ * shell behind it is the person's own, outside every sandbox. Opening a
+ * terminal again under the same id attaches to its shell while the
  * platform holds it, and starts a new shell in the same folder when it
  * does not. The stream opens with the scrollback and continues live.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Notice } from '../Notice.js';
-import { TerminalGlyph } from '../shell-icons.js';
-import { MDivider, MItem } from '../ShellMenu.js';
-import { Terminal, type TerminalHandle } from '../Terminal.js';
-import { baseName } from '../chat/tool-words.js';
-import type { PanelRefusal, PanelSource, PanelTab } from './types.js';
+import type { TerminalFrame, TerminalSnapshot } from '@hearthscale/contract';
+import { Notice } from './Notice.js';
+import { TerminalGlyph } from './shell-icons.js';
+import { MDivider, MItem } from './ShellMenu.js';
+import { Terminal, type TerminalHandle } from './Terminal.js';
+
+/** How a live terminal reaches the platform's shells. */
+export interface TerminalSource {
+  open(body: { id: string; cwd: string; cols: number; rows: number }): Promise<TerminalSnapshot>;
+  /** Reads one terminal's frames until the returned function is called;
+   *  `onGone` says the platform holds no shell under the id. */
+  stream(id: string, onFrame: (frame: TerminalFrame) => void, onGone: () => void): () => void;
+  write(id: string, data: string): Promise<void>;
+  resize(id: string, cols: number, rows: number): Promise<void>;
+  close(id: string): Promise<void>;
+  /** The keys that copy from a terminal and paste into it on this
+   *  platform, as the person reads them. */
+  keys: { copy: string; paste: string };
+  openExternal(url: string): void;
+}
 
 /** The least time between two sizes sent to the shell while its grid is
  *  resized. */
 const RESIZE_PACE_MS = 100;
 
-/** What the panel says about a shell that has ended: the code it ended
+/** What the terminal says about a shell that has ended: the code it ended
  *  with, or nothing for one the platform no longer holds. */
 function exitedTerminal(code: number | null): string {
   return code === null ? 'This shell has ended.' : `This shell exited (code ${code}).`;
 }
 
-export function TerminalTab({
-  tab,
+/** @category Shell */
+export function LiveTerminal({
+  id,
+  cwd,
   source,
   onQuote,
-  onPatch,
 }: {
-  tab: PanelTab;
-  source: PanelSource;
+  id: string;
+  /** The folder the shell starts in. */
+  cwd: string;
+  source: TerminalSource;
   onQuote: (shell: string, text: string) => void;
-  onPatch: (patch: Partial<PanelTab>) => void;
 }) {
   const grid = useRef<TerminalHandle | null>(null);
   /** The grid's size, and the size the shell was last told. */
@@ -47,11 +63,7 @@ export function TerminalTab({
   const [exit, setExit] = useState<{ code: number | null } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [menu, setMenu] = useState<{ x: number; y: number; selection: string } | null>(null);
-  const patch = useRef(onPatch);
-  patch.current = onPatch;
-  // A tab the launcher opened names no folder, and the person's own is
-  // the one folder every install has been shown.
-  const folder = useRef(tab.term?.cwd ?? source.home);
+  const folder = useRef(cwd);
 
   /** Tells the shell the grid's size when it changed since the shell was
    *  last told; answers whether it did. */
@@ -61,7 +73,7 @@ export function TerminalTab({
       return false;
     }
     sent.current = { cols, rows };
-    void source.terminalResize(tab.id, cols, rows).catch(() => {
+    void source.resize(id, cols, rows).catch(() => {
       running.current = false;
     });
     return true;
@@ -78,8 +90,8 @@ export function TerminalTab({
     [],
   );
 
-  // A tab out of sight opens its shell when it is first shown, at the
-  // size it is drawn at.
+  // A terminal out of sight opens its shell when it is first shown, at
+  // the size it is drawn at.
   useEffect(() => {
     if (!sized) return;
     let live = true;
@@ -87,26 +99,22 @@ export function TerminalTab({
     void (async () => {
       const asked = { ...size.current };
       try {
-        await source.terminalOpen({ id: tab.id, cwd: folder.current, ...asked });
+        await source.open({ id, cwd: folder.current, ...asked });
       } catch (e) {
         if (!live) return;
-        setRefusal((e as PanelRefusal).message ?? String(e));
+        setRefusal(e instanceof Error ? e.message : String(e));
         return;
       }
       if (!live) return;
       sent.current = asked;
       setRefusal(null);
-      stop = source.terminalStream(
-        tab.id,
+      stop = source.stream(
+        id,
         (frame) => {
           if (frame.type === 'snapshot') {
             running.current = frame.snapshot.status === 'running';
             shell.current = frame.snapshot.shell;
             folder.current = frame.snapshot.cwd;
-            patch.current({
-              title: `${frame.snapshot.shell} in ${baseName(frame.snapshot.cwd)}`,
-              term: { cwd: frame.snapshot.cwd },
-            });
             grid.current?.write(frame.snapshot.history);
             if (frame.snapshot.status === 'exited') setExit({ code: frame.snapshot.exitCode });
             if (pacing.current === null) pace();
@@ -127,13 +135,13 @@ export function TerminalTab({
       live = false;
       stop?.();
     };
-  }, [tab.id, sized, attempt]);
+  }, [id, sized, attempt]);
 
   // A shell that ended is still held under its id with its scrollback, and
-  // opening that id would answer the same ended snapshot: the tab drops it
-  // first, so the same id starts a new shell in the same folder.
+  // opening that id would answer the same ended snapshot: the terminal
+  // drops it first, so the same id starts a new shell in the same folder.
   const restart = async () => {
-    await source.terminalClose(tab.id).catch(() => {});
+    await source.close(id).catch(() => {});
     setExit(null);
     setAttempt((n) => n + 1);
   };
@@ -147,7 +155,7 @@ export function TerminalTab({
     const data = box.held;
     box.held = '';
     box.busy = true;
-    void source.terminalWrite(tab.id, data).then(
+    void source.write(id, data).then(
       () => {
         box.busy = false;
         flush();
@@ -206,15 +214,11 @@ export function TerminalTab({
           >
             <MItem
               label="Copy"
-              chip={source.terminalKeys.copy}
+              chip={source.keys.copy}
               disabled={!menu.selection}
               onClick={() => grid.current?.copy()}
             />
-            <MItem
-              label="Paste"
-              chip={source.terminalKeys.paste}
-              onClick={() => grid.current?.paste()}
-            />
+            <MItem label="Paste" chip={source.keys.paste} onClick={() => grid.current?.paste()} />
             <MDivider />
             <MItem
               label="Send selection to the composer"

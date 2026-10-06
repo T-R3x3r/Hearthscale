@@ -36,7 +36,7 @@ export function outsideMounts(
   reach: PanelReach,
 ): boolean {
   return (
-    caller.scope === 'realm' &&
+    caller.scope === 'view' &&
     !isInsideAny(
       path,
       reach.mountsOf(app).map((m) => m.path),

@@ -1,8 +1,8 @@
 // The second part of an app backend's prelude: the web-standard globals
 // the engine lacks, the backend's `ctx`, built for each activation from
 // the namespaces its manifest's `uses` names, and the daemon's requests
-// (`activate`, `tool.execute`, `tool.cancel`, `invoke`, `reader.invoke`,
-// `dispose`). The backend's code is `hearthscale:backend`: an ES module
+// (`activate`, `tool.execute`, `tool.cancel`, `reader.invoke`, `dispose`).
+// The backend's code is `hearthscale:backend`: an ES module
 // with a default export, or a CommonJS script that sets `module.exports`.
 
 // ---- Web-standard globals ------------------------------------------------
@@ -599,12 +599,6 @@ handlers.set('tool.execute', async ({ callId, name, input, context: callContext 
 handlers.set('tool.cancel', ({ callId }) => {
   runningTools.get(callId)?.abort();
   return null;
-});
-
-handlers.set('invoke', async ({ callId, method, params }) => {
-  const handler = backend?.invoke?.[method];
-  if (typeof handler !== 'function') throw new Error(`no invoke method "${method}"`);
-  return (await enter(callId, () => handler(params, context))) ?? null;
 });
 
 handlers.set('reader.invoke', async ({ callId, format, name, bytes }) => {

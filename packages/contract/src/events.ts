@@ -27,7 +27,7 @@ export type PlatformEvent =
   | { type: 'session.changed'; session: string }
   | { type: 'session.deleted'; id: string }
   | { type: 'app.changed'; id: string; state: AppState; available: boolean; reason?: string }
-  /** A transient event an app's backend emitted for its realms. */
+  /** A transient event an app's backend emitted for its views. */
   | { type: 'app.event'; app: string; name: string; session?: string; data: unknown }
   /** An OS notification an app asked for, through the surfaces. */
   | { type: 'notify'; app: string; title: string; body: string; session?: string }

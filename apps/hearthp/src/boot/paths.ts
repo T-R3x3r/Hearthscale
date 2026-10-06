@@ -54,7 +54,7 @@ export function mcpAppsSdkPath(): string {
     : createRequire(import.meta.url).resolve('@modelcontextprotocol/ext-apps/app-with-deps');
 }
 
-/** The design system's build, served to realms: `ui/` beside the bundle,
+/** The design system's build, served to views: `ui/` beside the bundle,
  *  `packages/ui/dist` in the workspace. */
 export function uiDistDir(): string {
   return bundled

@@ -29,9 +29,6 @@ export interface AttachHost {
   pictureOf(path: string): Promise<string | null>;
   pathOf(file: File): string | null;
   pickFiles(): Promise<string[]>;
-  /** Whether a file chosen by its path is still held after a restart, by
-   *  the path it is kept under. */
-  lasting: boolean;
 }
 
 export interface Attacher {
@@ -39,10 +36,6 @@ export interface Attacher {
   takeFiles(
     session: string | null,
     files: File[],
-  ): Promise<{ items: ShelfItem[]; refused: string[] }>;
-  takePaths(
-    session: string | null,
-    paths: string[],
   ): Promise<{ items: ShelfItem[]; refused: string[] }>;
   attachHeld(session: string, ref: string): Promise<AttachedPart>;
 }
@@ -80,7 +73,9 @@ function sorted(results: (ShelfItem | string)[]): { items: ShelfItem[]; refused:
 }
 
 export function attacher(host: AttachHost): Attacher {
-  /** What was chosen before the conversation existed, by its reference. */
+  /** What was chosen before the conversation existed, by its reference: a
+   *  file with a path is kept under its path, so it is still held after a
+   *  restart. */
   const held = new Map<string, { path: string } | { file: File }>();
 
   const assetPart = (asset: Asset, name: string): AttachedPart => ({
@@ -120,16 +115,15 @@ export function attacher(host: AttachHost): Attacher {
     }
     const mediaType = mediaTypeOf(name);
     const picture = mediaType.startsWith('image/') ? await host.pictureOf(path) : null;
-    const ref = host.lasting ? path : crypto.randomUUID();
-    held.set(ref, { path });
+    held.set(path, { path });
     return {
       kind: 'held',
-      ref,
+      ref: path,
       name,
       mediaType,
       size: stat.size,
       ...(picture && { picture }),
-      lasting: host.lasting,
+      lasting: true,
     };
   };
 
@@ -168,7 +162,6 @@ export function attacher(host: AttachHost): Attacher {
     );
 
   return {
-    takePaths,
     pickFiles: (session) =>
       host.pickFiles().then(
         (paths) => takePaths(session, paths),
@@ -184,8 +177,7 @@ export function attacher(host: AttachHost): Attacher {
         ),
       ),
     attachHeld: async (session, ref) => {
-      const entry = held.get(ref) ?? (host.lasting ? { path: ref } : null);
-      if (!entry) throw new Error('a file chosen before the page loaded again is no longer held');
+      const entry = held.get(ref) ?? { path: ref };
       held.delete(ref);
       const [name, attaching] =
         'file' in entry

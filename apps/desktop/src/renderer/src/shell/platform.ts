@@ -32,7 +32,7 @@ export function dropFrom(set: Set<string>, id: string): Set<string> {
   return next;
 }
 
-export function sortSessions(list: Session[]): Session[] {
+function sortSessions(list: Session[]): Session[] {
   return [...list].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.rank - a.rank);
 }
 
@@ -93,17 +93,6 @@ export function usePlatform() {
   const [daemon, setDaemon] = useState<DaemonState | null>(null);
   const [restarting, setRestarting] = useState(false);
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
-  /** Sessions with a turn running, from hello and the stream. */
-  const [running, setRunning] = useState<Set<string>>(() => new Set());
-  /** Sessions whose turn finished while another was on screen: this
-   *  window's view state, kept across restarts. */
-  const [unread, setUnread] = useState<Set<string>>(() => {
-    try {
-      return new Set(JSON.parse(localStorage.getItem('shell:unread') ?? '[]') as string[]);
-    } catch {
-      return new Set();
-    }
-  });
   /** The catalogue entries agents proposed, by session, until one is
    *  installed or let go; the accepted ones still installing; and why an
    *  accepted proposal's install failed. */
@@ -142,15 +131,6 @@ export function usePlatform() {
       setModels(null);
     }
   }, []);
-  const refreshRunning = useCallback(
-    () =>
-      client
-        .hello()
-        .then((hello) => setRunning(new Set(hello.running)))
-        .catch(() => {}),
-    [],
-  );
-
   const subscribeTurn = useCallback((fn: (event: PlatformEvent) => void) => {
     listeners.current.add(fn);
     return () => listeners.current.delete(fn);
@@ -179,10 +159,6 @@ export function usePlatform() {
       });
     }
   }, [asks, apps]);
-
-  useEffect(() => {
-    localStorage.setItem('shell:unread', JSON.stringify([...unread]));
-  }, [unread]);
 
   // A theme the Marketplace installed follows the version the catalogue
   // lists, at start and every six hours while one is there: a theme has
@@ -248,10 +224,6 @@ export function usePlatform() {
     restarting,
     setRestarting,
     projects,
-    running,
-    setRunning,
-    unread,
-    setUnread,
     suggestions,
     setSuggestions,
     installing,
@@ -266,7 +238,6 @@ export function usePlatform() {
     refreshLevels,
     refreshProjects,
     refreshModels,
-    refreshRunning,
     serverStarting,
     dropSuggestion,
   };
@@ -291,8 +262,6 @@ export function usePlatformStream({
     daemon,
     listeners,
     setAsks,
-    setRunning,
-    setUnread,
     setSessions,
     setApps,
     setSuggestions,
@@ -305,10 +274,9 @@ export function usePlatformStream({
     refreshProjects,
     refreshModels,
     refreshLevels,
-    refreshRunning,
     refreshAsks,
   } = platform;
-  const { selSessionRef, familyRef, setChildren, refreshChildren, appOrder } = sessions;
+  const { familyRef, setChildren, refreshChildren, appOrder } = sessions;
   const { setMemory } = memory;
   const { archivePages } = panels;
   const { boot, forgetSession } = workspace;
@@ -347,12 +315,6 @@ export function usePlatformStream({
             }
             if (entry.type === 'ask.closed')
               setAsks((open) => open.filter((a) => a.id !== entry.ask));
-            if (entry.type === 'turn.started') setRunning((s) => new Set(s).add(entry.session));
-            if (entry.type === 'turn.finished') {
-              setRunning((s) => dropFrom(s, entry.session));
-              if (entry.session !== selSessionRef.current)
-                setUnread((s) => new Set(s).add(entry.session));
-            }
             break;
           }
           case 'session.changed':
@@ -372,16 +334,12 @@ export function usePlatformStream({
                   const rest = rows.filter((r) => r.id !== summary.id);
                   return sortSessions(summary.archived ? rest : [summary, ...rest]);
                 });
-                if (summary.archived) {
-                  forget.current(summary.id);
-                  setUnread((s) => dropFrom(s, summary.id));
-                }
+                if (summary.archived) forget.current(summary.id);
               })
               .catch(() => {});
             break;
           case 'session.deleted':
             setSessions((rows) => rows.filter((r) => r.id !== event.id));
-            setUnread((s) => dropFrom(s, event.id));
             setMemory((m) => dropKey(m, event.id));
             dropRecord(event.id);
             forget.current(event.id);
@@ -451,7 +409,6 @@ export function usePlatformStream({
             void refreshProjects().catch(() => {});
             void refreshModels();
             void refreshLevels();
-            void refreshRunning();
             void refreshAsks().catch(() => {});
             void refreshChildren().catch(() => {});
             break;
@@ -459,15 +416,7 @@ export function usePlatformStream({
       }
     })();
     return () => controller.abort();
-  }, [
-    instance,
-    refreshSessions,
-    refreshApps,
-    refreshModels,
-    refreshLevels,
-    refreshRunning,
-    refreshAsks,
-  ]);
+  }, [instance, refreshSessions, refreshApps, refreshModels, refreshLevels, refreshAsks]);
 
   // Boot: sessions, projects, the app catalogue and the models, read again
   // a few times while a read fails.
@@ -478,11 +427,9 @@ export function usePlatformStream({
           const list = await refreshSessions();
           const catalogue = await client.apps.list();
           setApps(catalogue);
-          await refreshRunning();
           await refreshAsks();
           await refreshLevels();
           await refreshProjects();
-          setUnread((s) => new Set([...s].filter((id) => list.some((row) => row.id === id))));
           // A first start opens the rail's first app; a kept workspace
           // opens as it was left.
           const first = railApps(catalogue, appOrder)[0]?.id ?? null;
@@ -495,5 +442,5 @@ export function usePlatformStream({
       }
       await refreshModels();
     })();
-  }, [refreshSessions, refreshModels, refreshRunning, refreshAsks, refreshLevels, refreshProjects]);
+  }, [refreshSessions, refreshModels, refreshAsks, refreshLevels, refreshProjects]);
 }

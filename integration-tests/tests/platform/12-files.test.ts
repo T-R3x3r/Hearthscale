@@ -9,7 +9,7 @@
  * assets: an upload into a session kept by its hash, its bytes and ranges,
  * a picture reaching a model with and without vision, a text attachment
  * read by the agent, a describe, the refusals for another session's asset,
- * a realm's reach, and assets going with their sessions.
+ * a view's reach, and assets going with their sessions.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,13 +22,13 @@ import { join, parse, resolve } from 'node:path';
 import type { Asset, Session } from '../../../packages/contract/src/index.ts';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ChatRequest, ScriptedModel } from '../../lib/model.ts';
-import { chatApp } from '../../lib/fixtures.ts';
+import { chatApp, withPage } from '../../lib/fixtures.ts';
 import {
   callResults,
   contentText,
+  hostView,
   isRefusal,
   lastUser,
-  realmToken,
   resultText,
   runTurn,
 } from '../../lib/workspace.ts';
@@ -40,6 +40,7 @@ let model: ScriptedModel;
 
 const DENY_READ_WORDS =
   'This path holds credentials or another program’s secrets, so it is not opened.';
+const OUTSIDE_WORDS = 'This path is outside the folders and files the person gave this app.';
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==',
   'base64',
@@ -55,11 +56,10 @@ const assetFile = (id: string) => join(daemon.dataRoot, 'assets', id.slice(0, 2)
 async function fetchRaw(
   path: string,
   init: { method?: string; headers?: Record<string, string>; body?: Uint8Array } = {},
-  token = daemon.token,
 ): Promise<{ status: number; headers: Headers; bytes: Buffer; json: unknown }> {
   const res = await fetch(`${daemon.url}${path}`, {
     method: init.method ?? 'GET',
-    headers: { authorization: `Bearer ${token}`, ...init.headers },
+    headers: { authorization: `Bearer ${daemon.token}`, ...init.headers },
     ...(init.body && { body: new Uint8Array(init.body) }),
   });
   const bytes = Buffer.from(await res.arrayBuffer());
@@ -74,7 +74,14 @@ async function fetchRaw(
 
 before(async () => {
   ({ daemon, model } = await startWithModel());
-  await chatApp(daemon, 'files', { projects: true, tools: ['read'], roots: ['workspace'] });
+  const page = withPage(['roots']);
+  await chatApp(
+    daemon,
+    'files',
+    { projects: true, tools: ['read'], roots: ['workspace'] },
+    page.fields,
+    page.files,
+  );
   await chatApp(daemon, 'other', { tools: ['read'], roots: ['workspace'] });
   await chatApp(daemon, 'bare', { tools: ['read'] });
   await makeHistory();
@@ -169,18 +176,20 @@ test('fs.list and fs.read refuse the deny-read set in words, except at Bypass al
   await refused(daemon.client.fs.read(authority, 'files'), 403, 'refused', DENY_READ_WORDS);
   assert.deepEqual(await daemon.client.asks.list(), [], 'no read of the panel raises a card');
 
-  const realm = await realmToken(daemon, 'files');
+  const view = await hostView(daemon, 'files');
+  const at = encodeURIComponent(daemon.scratch);
   for (const path of ['/fs/list', '/fs/read', '/fs/raw']) {
     isRefusal(
-      await daemon.raw(
-        'GET',
-        `${path}?path=${encodeURIComponent(daemon.scratch)}&app=files`,
-        undefined,
-        realm,
-      ),
+      await daemon.raw('GET', view.path(`${path}?path=${at}&app=files`)),
+      403,
+      'refused',
+      OUTSIDE_WORDS,
+    );
+    isRefusal(
+      await daemon.raw('GET', view.path(`${path}?path=${at}&app=other`)),
       403,
       'scope',
-      'this route is not open to the realm scope',
+      'a view reaches its own app only',
     );
   }
 });
@@ -363,15 +372,12 @@ test('fs.find ranks the workspace’s paths for the composer, best match first, 
     'this agent has no workspace and no project to search',
   );
 
-  const realm = await realmToken(daemon, 'files');
-  const own = await daemon.raw('GET', '/fs/find?app=files&q=report&limit=2', undefined, realm);
-  assert.equal(own.status, 200, own.text);
-  assert.deepEqual(own.body, { root: 'workspace', entries: ranked.slice(0, 2), truncated: false });
+  const view = await hostView(daemon, 'files');
   isRefusal(
-    await daemon.raw('GET', '/fs/find?app=other&q=report', undefined, realm),
-    403,
-    'scope',
-    'a realm reaches its own app only',
+    await daemon.raw('GET', view.path('/fs/find?app=files&q=report')),
+    404,
+    'not-found',
+    'a view reaches no GET /fs/find',
   );
 });
 
@@ -660,17 +666,12 @@ test('a folder that is no repository, a missing folder and the deny-read set', a
     branches: ['main'],
   });
 
-  const realm = await realmToken(daemon, 'files');
+  const view = await hostView(daemon, 'files');
   isRefusal(
-    await daemon.raw(
-      'GET',
-      `/vcs/repo?path=${encodeURIComponent(clean)}&app=files`,
-      undefined,
-      realm,
-    ),
+    await daemon.raw('GET', view.path(`/vcs/repo?path=${encodeURIComponent(clean)}&app=files`)),
     403,
-    'scope',
-    'this route is not open to the realm scope',
+    'refused',
+    OUTSIDE_WORDS,
   );
 });
 
@@ -1019,31 +1020,13 @@ test('a message may attach only an asset its session holds', async () => {
   const surface = await fetchRaw(`/assets/${secretId}`);
   assert.equal(surface.status, 200, 'a surface reads every session’s assets');
 
-  const own = await realmToken(daemon, 'files');
-  const foreign = await realmToken(daemon, 'other');
-  assert.equal((await fetchRaw(`/assets/${secretId}`, {}, own)).status, 200);
-  const refusedRealm = await fetchRaw(`/assets/${secretId}`, {}, foreign);
-  assert.equal(refusedRealm.status, 404);
-  assert.deepEqual(refusedRealm.json, { error: 'not-found', message: 'no such asset' });
-  const byRealm = await fetchRaw(
-    '/assets?name=app-note.txt',
-    { method: 'POST', headers: { 'content-type': 'text/plain' }, body: Buffer.from('app owned\n') },
-    own,
+  const view = await hostView(daemon, 'files');
+  isRefusal(
+    await daemon.raw('GET', view.path(`/assets/${secretId}`)),
+    404,
+    'not-found',
+    `a view reaches no GET /assets/${secretId}`,
   );
-  assert.equal(byRealm.status, 201);
-  assert.deepEqual((byRealm.json as Asset).references, [
-    { owner: { kind: 'app', id: 'files' }, name: 'app-note.txt' },
-  ]);
-  const intoForeign = await fetchRaw(
-    `/assets?session=${s1.id}&name=x.txt`,
-    { method: 'POST', headers: { 'content-type': 'text/plain' }, body: Buffer.from('x') },
-    foreign,
-  );
-  assert.equal(intoForeign.status, 403);
-  assert.deepEqual(intoForeign.json, {
-    error: 'scope',
-    message: 'a realm reaches its own app only',
-  });
 });
 
 test('assets go with their sessions; bytes another owner keeps stay', async () => {
@@ -1063,8 +1046,6 @@ test('assets go with their sessions; bytes another owner keeps stay', async () =
   await daemon.client.sessions.delete(s3.id);
   assert.equal((await fetchRaw(`/assets/${PNG_ID}`)).status, 404);
   assert.equal(existsSync(assetFile(PNG_ID)), false);
-  const appOwned = createHash('sha256').update('app owned\n').digest('hex');
-  assert.equal((await fetchRaw(`/assets/${appOwned}`)).status, 200, 'an app’s own asset stays');
   await refused(
     daemon.client.assets.upload(s3.id, 'late.png', 'image/png', PNG),
     404,

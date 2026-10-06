@@ -29,15 +29,14 @@ impl PrincipalRef {
 }
 
 /// Where a message or a call came from: the person, the person while a
-/// turn ran, an app's backend, an app's page, an agent, a view, or a
-/// window's own act outside any conversation.
+/// turn ran, an app's backend, an agent, a view, or a window's own act
+/// outside any conversation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Origin {
     User,
     Steer,
     App,
-    Realm,
     Agent,
     View,
     Surface,

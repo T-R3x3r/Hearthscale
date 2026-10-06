@@ -1,12 +1,12 @@
 /**
- * Everything an app's code reaches. The realm documents answer before any
- * token and serve nothing outside the package; a realm token is minted for
- * one guest of one attachment and reaches its own app and the realm scope
- * only; the realm's private routes (invoke, the store, assets, events)
- * follow their rules. An app backend runs its declared tools in its own
- * fenced host, its `uses` decide the namespaces it reaches and a body's
- * flags what it may do. Views are served, hosted and called, and an app's
- * readers claim extensions for the read tool through promotion.
+ * Everything an app's code reaches. An app's pictures and the design
+ * system's build answer before any token and serve nothing outside them; a
+ * view a window hosts reaches its own app's routes only, and its store is
+ * the backend's. An app backend runs its declared tools in its own fenced
+ * host, its `uses` decide the namespaces it reaches and a body's flags what
+ * it may do, and a host with no call stops. Views are served, hosted and
+ * called, and an app's readers claim extensions for the read tool through
+ * promotion.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,13 +17,14 @@ import { userInfo } from 'node:os';
 import { join } from 'node:path';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
-import { MANIFEST_API, chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
+import { PAGE_SURFACE, chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
 import { repo } from '../../lib/repo.ts';
-import { attach, authorityMark, authoritySince, openStream, withHost } from '../../lib/attach.ts';
+import { attach, authorityMark, authoritySince } from '../../lib/attach.ts';
 import { BRIDGE, until } from '../../lib/extensions.ts';
 import { ofType } from '../../lib/sessions.ts';
+import { hostView } from '../../lib/workspace.ts';
 import { ClientError } from '../../../packages/client/src/index.ts';
-import type { Ask, Content, Entry, PlatformEvent } from '../../../packages/contract/src/index.ts';
+import type { Ask, Content, Entry } from '../../../packages/contract/src/index.ts';
 
 let daemon: Daemon;
 let model: ScriptedModel;
@@ -66,23 +67,6 @@ async function bare(path: string, headers: Record<string, string> = {}) {
   return { status: res.status, headers: res.headers, bytes, text, body };
 }
 
-/** One request whose body is bytes, with a token. */
-async function sendBytes(
-  method: string,
-  path: string,
-  token: string,
-  bytes: Buffer,
-  mediaType: string,
-) {
-  const res = await fetch(`${daemon.url}${path}`, {
-    method,
-    headers: { authorization: `Bearer ${token}`, 'content-type': mediaType },
-    body: new Uint8Array(bytes),
-  });
-  const text = await res.text();
-  return { status: res.status, body: text ? (JSON.parse(text) as unknown) : null };
-}
-
 /** Runs one turn of a session on queued replies and answers its entries. */
 async function turn(session: string, text: string, turns: number): Promise<Entry[]> {
   await daemon.client.sessions.post(session, {
@@ -92,8 +76,7 @@ async function turn(session: string, text: string, turns: number): Promise<Entry
   return daemon.waitFor(session, (es) => ofType(es, 'turn.finished').length === turns);
 }
 
-const SCOPE = { error: 'scope', message: 'this route is not open to the realm scope' };
-const OWN_ONLY = { error: 'scope', message: 'a realm reaches its own app only' };
+const OWN_ONLY = { error: 'scope', message: 'a view reaches its own app only' };
 
 // ---- The apps every test reaches ---------------------------------------------
 
@@ -115,28 +98,9 @@ module.exports = {
   activate(context) {
     ctx = context;
   },
-  invoke: {
-    async echo(params, context) {
-      return { params, app: context.app, api: context.api, same: context === ctx };
-    },
-    async fail() {
-      throw new Error('the page asked for a failure');
-    },
-    async nothing() {},
-    async remember(params) {
-      await ctx.store.set(params.key, params.value);
-      return 'kept';
-    },
+  tools: {
     async recall(params) {
-      return ctx.store.get(params.key);
-    },
-    async emit(params) {
-      await ctx.events.emit({ name: 'ping', data: params, durable: false });
-      return 'sent';
-    },
-    async asset(params) {
-      const held = await ctx.assets.get(params.id);
-      return { mediaType: held.mediaType, text: Buffer.from(held.bytes).toString('utf8') };
+      return { value: (await ctx.store.get(params.key)) ?? null };
     },
     async probe(params) {
       let reach;
@@ -164,7 +128,30 @@ module.exports = {
 };
 `;
 
-const PAGE = 'export default function activate(client) { client.view(() => () => {}); }\n';
+/** The tools of the pages app: one reads its store, one probes its
+ *  fence. */
+const PAGES_TOOLS = [
+  {
+    name: 'recall',
+    title: 'Recall',
+    description: 'Reads one value of the store.',
+    input: { type: 'object', properties: { key: { type: 'string' } }, required: ['key'] },
+    mutating: false,
+    outbound: false,
+  },
+  {
+    name: 'probe',
+    title: 'Probe',
+    description: 'Tries what the fence allows.',
+    input: {
+      type: 'object',
+      properties: { port: { type: 'number' }, outside: { type: 'string' } },
+      required: ['port', 'outside'],
+    },
+    mutating: false,
+    outbound: false,
+  },
+];
 const SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><rect width="2" height="2"/></svg>';
 
@@ -181,15 +168,18 @@ before(async () => {
       id: 'pages',
       name: 'Pages',
       version: '1.0.0',
-      description: 'An app with a page of its own and a backend.',
+      description: 'An app with a view of its own and a backend.',
       icon: 'icon.svg',
       environment: { kind: 'process' },
-      uses: ['store', 'events'],
+      uses: ['store', 'sessions', 'roots'],
+      surfaces: [PAGE_SURFACE],
+      tools: PAGES_TOOLS,
+      capabilities: { tools: ['recall', 'probe'] },
     },
     {
       'backend.js': PAGES_BACKEND,
-      'ui.js': PAGE,
-      'ui.css': '.pages { color: var(--text); }\n',
+      'views/page.js': 'export {};\n',
+      'ui.js': 'export default () => {};\n',
       'icon.svg': SVG,
       'assets/picture.svg': SVG.replace('<rect', '<circle'),
       'assets/ui/button.svg': SVG.replace('rect', 'path'),
@@ -207,9 +197,12 @@ before(async () => {
         id: 'shy',
         name: 'Shy',
         version: '1.0.0',
-        description: 'A page with no backend.',
+        description: 'A view with no backend.',
+        environment: { kind: 'process' },
+        uses: ['store'],
+        surfaces: [PAGE_SURFACE],
       },
-      { 'ui.js': PAGE },
+      { 'views/page.js': 'export {};\n' },
     ),
   );
 });
@@ -218,85 +211,27 @@ after(async () => {
   await daemon?.stop();
 });
 
-// ---- The documents a realm loads -----------------------------------------------
+// ---- The files served before any token -----------------------------------------
 
-test('the realm page answers before any token, with its policy and the boot script it names by hash', async () => {
-  const page = await bare('/realm/pages');
-  assert.equal(page.status, 200);
-  assert.match(page.headers.get('content-type') ?? '', /^text\/html/);
-  const boot = /<script type="module">([\s\S]*)<\/script><\/body><\/html>$/.exec(page.text)?.[1];
-  assert.ok(boot, 'the page carries its boot script inline');
-  const hash = createHash('sha256').update(boot).digest('base64');
-  const csp = [
-    "default-src 'none'",
-    `script-src 'self' 'sha256-${hash}'`,
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
-    "font-src 'self' data:",
-    "connect-src 'self'",
-    "frame-src 'none'",
-  ].join('; ');
-  assert.ok(
-    page.text.includes(`<meta http-equiv="Content-Security-Policy" content="${csp}">`),
-    'the policy runs exactly the inline boot script and this daemon',
-  );
-  assert.ok(page.text.includes('<html class="hs-shell hs-realm">'));
-  assert.ok(page.text.includes('<title>Pages</title>'));
-  assert.ok(page.text.includes('<link rel="stylesheet" href="/ui/ui.css">'));
-  assert.ok(
-    page.text.includes('<style>@import url("/apps/pages/ui/ui.css") layer(hs.base);</style>'),
-  );
-  assert.ok(boot.includes("await import('/apps/pages/ui/ui.js')"));
-  assert.ok(boot.includes('bridge.ready()'));
-
-  const shy = await bare('/realm/shy', { authorization: 'Bearer not-a-token' });
-  assert.equal(shy.status, 200, 'a token that names nothing does not matter to a realm document');
-  assert.ok(!shy.text.includes('@import'), 'a package with no ui.css imports none');
-
-  await chatApp(daemon, 'pageless');
-  assert.deepEqual((await bare('/realm/pageless')).body, {
-    error: 'not-found',
-    message: 'this app has no page',
-  });
-  for (const id of ['nobody-here', 'Pages', 'pa_ges']) {
-    const missing = await bare(`/realm/${id}`);
-    assert.equal(missing.status, 404, id);
-    assert.deepEqual(missing.body, { error: 'not-found', message: 'no such app' }, id);
-  }
-
-  const behind = await bare('/apps/pages');
-  assert.equal(behind.status, 401, "the app's record is behind the token");
-  assert.deepEqual(behind.body, {
-    error: 'unauthorized',
-    message: 'no live attachment holds this token',
-  });
-
-  const foreign = await withHost(daemon.port, 'GET', '/realm/pages', 'evil.example');
-  assert.equal(foreign.status, 403);
-  assert.deepEqual(foreign.body, {
-    error: 'refused',
-    message: 'the daemon does not answer to the host evil.example',
-  });
-});
-
-test("an app's fixed files are served before any token, and nothing outside them", async () => {
-  const script = await bare('/apps/pages/ui/ui.js');
-  assert.equal(script.status, 200);
-  assert.equal(script.headers.get('content-type'), 'text/javascript');
-  assert.equal(script.text, PAGE);
-  const etag = script.headers.get('etag');
+test("an app's pictures are served before any token, and nothing outside them", async () => {
+  const icon = await bare('/apps/pages/ui/icon.svg');
+  assert.equal(icon.status, 200);
+  assert.equal(icon.headers.get('content-type'), 'image/svg+xml');
+  assert.equal(icon.text, SVG);
+  const etag = icon.headers.get('etag');
   assert.equal(
     etag,
-    `"${createHash('sha256').update(PAGE).digest('hex').slice(0, 32)}"`,
+    `"${createHash('sha256').update(SVG).digest('hex').slice(0, 32)}"`,
     'the etag is the hash of the bytes',
   );
-  const again = await bare('/apps/pages/ui/ui.js', { 'if-none-match': etag! });
+  const again = await bare('/apps/pages/ui/icon.svg', { 'if-none-match': etag! });
   assert.equal(again.status, 304);
   assert.equal(again.bytes.length, 0);
 
+  const behind = await bare('/apps/pages');
+  assert.equal(behind.status, 401, "the app's record is behind the token");
+
   const served: [string, string, string][] = [
-    ['ui.css', 'text/css', '.pages { color: var(--text); }\n'],
-    ['icon.svg', 'image/svg+xml', SVG],
     ['assets/picture.svg', 'image/svg+xml', SVG.replace('<rect', '<circle')],
   ];
   for (const [name, type, body] of served) {
@@ -312,10 +247,13 @@ test("an app's fixed files are served before any token, and nothing outside them
     'the link under assets reaches outside the package on disk',
   );
   const refused = [
+    'ui.js',
+    'ui.css',
     'app.json',
     'backend.js',
     'prompt/notes.md',
     'views/hidden.js',
+    'views/page.js',
     'icon.png',
     'assets',
     'assets/outside/secret.txt',
@@ -330,7 +268,7 @@ test("an app's fixed files are served before any token, and nothing outside them
     assert.equal(file.status, 404, name);
     assert.deepEqual(file.body, { error: 'not-found', message: 'no such file' }, name);
   }
-  for (const path of ['/apps/nobody-here/ui/ui.js', '/apps/Pages/ui/ui.js']) {
+  for (const path of ['/apps/nobody-here/ui/icon.svg', '/apps/Pages/ui/icon.svg']) {
     assert.deepEqual((await bare(path)).body, { error: 'not-found', message: 'no such app' }, path);
   }
 });
@@ -341,7 +279,7 @@ test('a file in a folder named ui under assets is served like any other asset', 
   assert.equal(file.text, SVG.replace('rect', 'path'));
 });
 
-test("the design system's build is served to every realm, and nothing else of the daemon", async () => {
+test("the design system's build is served to every view, and nothing else of the daemon", async () => {
   const uiDir = join(repo, 'apps', 'hearthp', 'dist', 'ui');
   const sheet = await bare('/ui/ui.css');
   assert.equal(sheet.status, 200);
@@ -353,10 +291,6 @@ test("the design system's build is served to every realm, and nothing else of th
     304,
   );
 
-  const chat = await bare('/ui/realm/chat.js');
-  assert.equal(chat.status, 200);
-  assert.equal(chat.headers.get('content-type'), 'text/javascript');
-  assert.deepEqual(chat.bytes, readFileSync(join(uiDir, 'realm', 'chat.js')));
   const font = await bare('/ui/fonts/InterVariable.woff2');
   assert.equal(font.status, 200);
   assert.equal(font.headers.get('content-type'), 'font/woff2');
@@ -368,10 +302,11 @@ test("the design system's build is served to every realm, and nothing else of th
   for (const name of [
     'Button.js',
     'chat.js',
+    'realm/chat.js',
     '..%2Fhearthp.mjs',
     '..%2Fhost%2Fapp-host.cjs',
     '..%2F..%2F..%2F..%2Fpackages%2Fui%2Fsrc%2Ftheme.css',
-    'realm%2F..%2F..%2Fui%2Fui.css',
+    'fonts%2F..%2F..%2Fui%2Fui.css',
   ]) {
     const file = await bare(`/ui/${name}`);
     assert.equal(file.status, 404, name);
@@ -379,113 +314,33 @@ test("the design system's build is served to every realm, and nothing else of th
   }
 });
 
-// ---- Realm tokens -----------------------------------------------------------------
+// ---- A view's reach ----------------------------------------------------------------
 
-test('a realm token is minted for a runnable app and ends with its attachment or its app', async () => {
-  const mark = await authorityMark(daemon);
-  const token = await daemon.client.tokens.realm('pages');
-  assert.match(token, /^[0-9a-f]{64}$/);
-  assert.notEqual(token, daemon.token);
-  assert.deepEqual(await actsSince(mark), [
-    {
-      by: { kind: 'surface', id: daemon.surfaceId },
-      type: 'token.minted',
-      kind: 'realm',
-      app: 'pages',
-    },
-  ]);
-  const hello = await daemon.raw('GET', '/hello', undefined, token);
-  assert.equal(hello.status, 200);
-  assert.equal(
-    (hello.body as { seq?: unknown }).seq,
-    undefined,
-    'a realm is not an attached window',
-  );
-
-  const missingApp = await daemon.raw('POST', '/tokens', {});
-  assert.deepEqual(
-    [missingApp.status, missingApp.body],
-    [400, { error: 'invalid', message: 'app is required' }],
-  );
-  const unknown = await refusal(daemon.client.tokens.realm('nobody-here'));
-  assert.equal(unknown.status, 403);
-  assert.equal(unknown.message, 'no app "nobody-here"');
-  const byRealm = await daemon.raw('POST', '/tokens', { app: 'pages' }, token);
-  assert.deepEqual([byRealm.status, byRealm.body], [403, SCOPE]);
-
-  const second = await attach(daemon.url, daemon.dataRoot, false);
-  const theirs = await second.client.tokens.realm('pages');
-  assert.equal((await daemon.raw('GET', '/apps/pages', undefined, theirs)).status, 200);
-  await second.client.detach(second.id);
-  const ended = await daemon.raw('GET', '/apps/pages', undefined, theirs);
-  assert.deepEqual(
-    [ended.status, ended.body],
-    [401, { error: 'unauthorized', message: 'no live attachment holds this token' }],
-  );
-  assert.equal(
-    (await daemon.raw('GET', '/apps/pages', undefined, token)).status,
-    200,
-    "another attachment's detach leaves this one's realm alone",
-  );
-
-  const shyToken = await daemon.client.tokens.realm('shy');
-  await daemon.client.apps.disable('shy');
-  const disabled = await daemon.raw('GET', '/apps/shy', undefined, shyToken);
-  assert.equal(disabled.status, 401, "a disabled app's realm tokens end");
-  const refused = await refusal(daemon.client.tokens.realm('shy'));
-  assert.equal(refused.status, 403);
-  assert.equal(refused.message, 'Shy is switched off');
-  await daemon.client.apps.enable('shy');
-  assert.equal(
-    (await daemon.raw('GET', '/apps/shy', undefined, shyToken)).status,
-    401,
-    'enabling again does not bring an ended token back',
-  );
-});
-
-test('a realm token reaches its own app and the realm routes, and every surface route refuses it', async () => {
-  const token = await daemon.client.tokens.realm('pages');
-  const own = await daemon.raw('GET', '/apps', undefined, token);
-  assert.equal(own.status, 200);
-  assert.deepEqual(
-    (own.body as { id: string }[]).map((r) => r.id),
-    ['pages'],
-    'a realm lists its own app alone',
-  );
-  assert.deepEqual(
-    (await daemon.raw('GET', '/apps/pages', undefined, token)).body,
-    await daemon.client.apps.get('pages'),
-  );
-  assert.equal((await daemon.raw('GET', '/apps/pages/environment', undefined, token)).status, 200);
+test("a view reaches its own app's routes, and every other route refuses it", async () => {
+  const view = await hostView(daemon, 'pages');
+  assert.equal((await daemon.raw('GET', view.path('/apps/pages/environment'))).status, 200);
   for (const [method, path, body] of [
-    ['GET', '/apps/shy'],
     ['GET', '/apps/shy/environment'],
-    ['POST', '/apps/shy/invoke', { method: 'echo' }],
     ['GET', '/apps/shy/store/key'],
     ['PUT', '/apps/shy/store/key', { value: 1 }],
     ['POST', '/sessions', { app: 'shy' }],
   ] as [string, string, unknown?][]) {
-    const answer = await daemon.raw(method, path, body, token);
+    const answer = await daemon.raw(method, view.path(path), body);
     assert.deepEqual([answer.status, answer.body], [403, OWN_ONLY], `${method} ${path}`);
   }
 
   await chatApp(daemon, 'chatter');
   await daemon.client.sessions.create({ app: 'chatter' });
-  assert.deepEqual((await daemon.raw('GET', '/sessions', undefined, token)).body, []);
+  assert.deepEqual((await daemon.raw('GET', view.path('/sessions'))).body, []);
   assert.deepEqual(
-    (await daemon.raw('GET', '/sessions?app=chatter', undefined, token)).body,
+    (await daemon.raw('GET', view.path('/sessions?app=chatter'))).body,
     [],
-    'a realm cannot widen the session list by a query',
+    'a view cannot widen the session list by a query',
   );
-  await daemon.client.grants.add({
-    principal: { kind: 'app', id: 'chatter' },
-    right: 'net.host',
-    subject: 'example.org',
-    label: 'Chatter may reach example.org',
-  });
-  assert.deepEqual((await daemon.raw('GET', '/grants', undefined, token)).body, []);
 
   const surfaceOnly: [string, string, unknown?][] = [
+    ['GET', '/apps'],
+    ['GET', '/apps/pages'],
     ['GET', '/apps/leftover'],
     ['POST', '/apps/pages/enable'],
     ['POST', '/apps/pages/disable'],
@@ -494,11 +349,11 @@ test('a realm token reaches its own app and the realm routes, and every surface 
     ['DELETE', '/apps/pages'],
     ['DELETE', '/apps/leftover/pages'],
     ['POST', '/apps/dev', { path: pagesDir }],
-    ['POST', '/tokens', { app: 'pages' }],
     ['GET', '/readers'],
     ['POST', '/readers/promote', { app: 'pages', extension: '.txt' }],
     ['GET', '/authority'],
     ['GET', '/asks'],
+    ['GET', '/grants'],
     [
       'POST',
       '/grants',
@@ -513,241 +368,75 @@ test('a realm token reaches its own app and the realm routes, and every surface 
     ['GET', '/market'],
     ['GET', '/memory'],
     ['GET', '/models/providers'],
+    ['GET', '/events'],
+    ['POST', '/assets'],
     ['POST', '/shutdown'],
   ];
   for (const [method, path, body] of surfaceOnly) {
-    const answer = await daemon.raw(method, path, body, token);
-    assert.deepEqual([answer.status, answer.body], [403, SCOPE], `${method} ${path}`);
+    const answer = await daemon.raw(method, view.path(path), body);
+    assert.deepEqual(
+      [answer.status, answer.body],
+      [404, { error: 'not-found', message: `a view reaches no ${method} ${path}` }],
+      `${method} ${path}`,
+    );
   }
   assert.equal((await daemon.client.apps.get('pages')).state, 'enabled');
 
   const surfaceWords = { error: 'scope', message: 'this route is not open to the surface scope' };
   for (const [method, path, body] of [
-    ['POST', '/apps/pages/invoke', { method: 'echo' }],
     ['GET', '/apps/pages/store/key'],
     ['PUT', '/apps/pages/store/key', { value: 1 }],
-    ['POST', '/assets/0000/release'],
   ] as [string, string, unknown?][]) {
     const answer = await daemon.raw(method, path, body);
     assert.deepEqual([answer.status, answer.body], [403, surfaceWords], `${method} ${path}`);
   }
 });
 
-// ---- The realm's private routes --------------------------------------------------
+// ---- A view's store ----------------------------------------------------------------
 
-test("the realm calls its own backend's invoke handlers, which run with the app's context", async () => {
-  const token = await daemon.client.tokens.realm('pages');
-  const echoed = await daemon.raw(
-    'POST',
-    '/apps/pages/invoke',
-    { method: 'echo', params: { words: ['a', 'b'], n: 2 } },
-    token,
-  );
-  assert.equal(echoed.status, 200);
-  assert.deepEqual(echoed.body, {
-    value: {
-      params: { words: ['a', 'b'], n: 2 },
-      app: { id: 'pages', version: '1.0.0' },
-      api: MANIFEST_API,
-      same: true,
-    },
-  });
-  assert.ok(
-    (await daemon.client.apps.environment('pages')).host,
-    'the first call started the host',
-  );
-
-  assert.deepEqual(
-    (await daemon.raw('POST', '/apps/pages/invoke', { method: 'nothing' }, token)).body,
-    { value: null },
-  );
-  const failed = await daemon.raw('POST', '/apps/pages/invoke', { method: 'fail' }, token);
-  assert.deepEqual(
-    [failed.status, failed.body],
-    [403, { error: 'refused', message: 'the page asked for a failure' }],
-  );
-  const unknown = await daemon.raw('POST', '/apps/pages/invoke', { method: 'launch' }, token);
-  assert.deepEqual(
-    [unknown.status, unknown.body],
-    [403, { error: 'refused', message: 'no invoke method "launch"' }],
-  );
-  const missing = await daemon.raw('POST', '/apps/pages/invoke', { params: {} }, token);
-  assert.deepEqual(
-    [missing.status, missing.body],
-    [400, { error: 'invalid', message: 'method is required' }],
-  );
-});
-
-test("the realm's store is the backend's store, kept in the app's data folder", async () => {
-  const token = await daemon.client.tokens.realm('pages');
-  const store = (key: string) => `/apps/pages/store/${key}`;
-  assert.deepEqual((await daemon.raw('GET', store('never.set'), undefined, token)).body, {
-    value: null,
-  });
-  const put = await daemon.raw(
-    'PUT',
-    store('theme:choice'),
-    { value: { dark: true, size: 3 } },
-    token,
-  );
+test("a view's store is the backend's store, kept in the app's data folder", async () => {
+  const view = await hostView(daemon, 'pages');
+  const store = (key: string) => view.path(`/apps/pages/store/${key}`);
+  assert.deepEqual((await daemon.raw('GET', store('never.set'))).body, { value: null });
+  const put = await daemon.raw('PUT', store('theme:choice'), { value: { dark: true, size: 3 } });
   assert.deepEqual([put.status, put.body], [200, { stored: true }]);
-  assert.deepEqual((await daemon.raw('GET', store('theme:choice'), undefined, token)).body, {
+  assert.deepEqual((await daemon.raw('GET', store('theme:choice'))).body, {
     value: { dark: true, size: 3 },
   });
-  assert.deepEqual(
-    (
-      await daemon.raw(
-        'POST',
-        '/apps/pages/invoke',
-        { method: 'recall', params: { key: 'theme:choice' } },
-        token,
-      )
-    ).body,
-    { value: { dark: true, size: 3 } },
-    'the backend reads what the page stored',
-  );
-  await daemon.raw(
-    'POST',
-    '/apps/pages/invoke',
-    { method: 'remember', params: { key: 'from-backend', value: [1, 2, 3] } },
-    token,
-  );
-  assert.deepEqual((await daemon.raw('GET', store('from-backend'), undefined, token)).body, {
-    value: [1, 2, 3],
+  const recalled = await daemon.client.capabilities.call('pages', 'pages_recall', {
+    key: 'theme:choice',
   });
+  assert.deepEqual(
+    recalled.structured,
+    { value: { dark: true, size: 3 } },
+    'the backend reads what the view stored',
+  );
   const onDisk = JSON.parse(
     await readFile(join(daemon.dataRoot, 'app-data', 'pages', 'store.json'), 'utf8'),
   ) as Record<string, unknown>;
   assert.deepEqual(onDisk['theme:choice'], { dark: true, size: 3 });
-  assert.deepEqual(onDisk['from-backend'], [1, 2, 3]);
 
-  const cleared = await daemon.raw('PUT', store('theme:choice'), {}, token);
+  const cleared = await daemon.raw('PUT', store('theme:choice'), {});
   assert.equal(cleared.status, 200);
-  assert.deepEqual((await daemon.raw('GET', store('theme:choice'), undefined, token)).body, {
-    value: null,
-  });
+  assert.deepEqual((await daemon.raw('GET', store('theme:choice'))).body, { value: null });
 
   const invalid = { error: 'invalid', message: 'the key is one to 128 plain characters' };
   for (const key of ['two%20words', 'x'.repeat(129), 'caf%C3%A9']) {
-    const got = await daemon.raw('GET', store(key), undefined, token);
+    const got = await daemon.raw('GET', store(key));
     assert.deepEqual([got.status, got.body], [400, invalid], key);
-    const set = await daemon.raw('PUT', store(key), { value: 1 }, token);
+    const set = await daemon.raw('PUT', store(key), { value: 1 });
     assert.deepEqual([set.status, set.body], [400, invalid], key);
   }
-  assert.equal((await daemon.raw('GET', store('x'.repeat(128)), undefined, token)).status, 200);
+  assert.equal((await daemon.raw('GET', store('x'.repeat(128)))).status, 200);
 });
 
-test('a page with no backend keeps values in the store too', async () => {
-  const token = await daemon.client.tokens.realm('shy');
-  const put = await daemon.raw('PUT', '/apps/shy/store/scroll', { value: 120 }, token);
+test('a view of an app with no backend keeps values in the store too', async () => {
+  const view = await hostView(daemon, 'shy');
+  const put = await daemon.raw('PUT', view.path('/apps/shy/store/scroll'), { value: 120 });
   assert.deepEqual([put.status, put.body], [200, { stored: true }]);
-  assert.deepEqual((await daemon.raw('GET', '/apps/shy/store/scroll', undefined, token)).body, {
+  assert.deepEqual((await daemon.raw('GET', view.path('/apps/shy/store/scroll'))).body, {
     value: 120,
   });
-});
-
-test("a realm uploads, reads and releases its app's own assets", async () => {
-  const token = await daemon.client.tokens.realm('pages');
-  const bytes = Buffer.from('a note the page kept');
-  const uploaded = await sendBytes('POST', '/assets?name=note.txt', token, bytes, 'text/plain');
-  assert.equal(uploaded.status, 201);
-  const asset = uploaded.body as {
-    id: string;
-    bytes: number;
-    mediaType: string;
-    references: unknown;
-  };
-  assert.equal(asset.id, createHash('sha256').update(bytes).digest('hex'));
-  assert.equal(asset.bytes, bytes.length);
-  assert.equal(asset.mediaType, 'text/plain');
-  assert.deepEqual(asset.references, [{ owner: { kind: 'app', id: 'pages' }, name: 'note.txt' }]);
-
-  const read = await fetch(`${daemon.url}/assets/${asset.id}`, {
-    headers: { authorization: `Bearer ${token}` },
-  });
-  assert.equal(read.status, 200);
-  assert.equal(await read.text(), 'a note the page kept');
-  assert.deepEqual(
-    (
-      await daemon.raw(
-        'POST',
-        '/apps/pages/invoke',
-        { method: 'asset', params: { id: asset.id } },
-        token,
-      )
-    ).body,
-    { value: { mediaType: 'text/plain', text: 'a note the page kept' } },
-    'the backend reads what its page uploaded',
-  );
-  const other = await daemon.client.tokens.realm('shy');
-  const foreign = await daemon.raw('GET', `/assets/${asset.id}`, undefined, other);
-  assert.deepEqual(
-    [foreign.status, foreign.body],
-    [404, { error: 'not-found', message: 'no such asset' }],
-  );
-  const noSession = await sendBytes('POST', '/assets', daemon.token, bytes, 'text/plain');
-  assert.deepEqual(
-    [noSession.status, noSession.body],
-    [400, { error: 'invalid', message: 'session is required' }],
-  );
-  const empty = await sendBytes('POST', '/assets', token, Buffer.alloc(0), 'text/plain');
-  assert.deepEqual(
-    [empty.status, empty.body],
-    [400, { error: 'invalid', message: 'the upload is empty' }],
-  );
-
-  const released = await daemon.raw('POST', `/assets/${asset.id}/release`, undefined, token);
-  assert.deepEqual([released.status, released.body], [200, { released: true }]);
-  const gone = await daemon.raw('GET', `/assets/${asset.id}`, undefined, token);
-  assert.equal(gone.status, 404, 'the bytes go with the last reference');
-});
-
-test("a realm's event stream carries its own app's events and nothing of other apps", async () => {
-  const token = await daemon.client.tokens.realm('pages');
-  const realm = await openStream(daemon.url, token, 0);
-  const heard = realm.events;
-  const chatter = await daemon.client.sessions.create({ app: 'chatter' });
-  let surface: PlatformEvent[] = [];
-  try {
-    surface = await daemon.collectEvents(async () => {
-      const sent = await daemon.raw(
-        'POST',
-        '/apps/pages/invoke',
-        { method: 'emit', params: { n: 1 } },
-        token,
-      );
-      assert.deepEqual(sent.body, { value: 'sent' });
-      await daemon.client.sessions.patch(chatter.id, { title: 'Renamed elsewhere' });
-      await daemon.client.apps.disable('shy');
-      await daemon.client.apps.enable('shy');
-    });
-    await realm.waitFor((e) => e.type === 'app.event', 'the app event in the realm');
-  } finally {
-    await realm.close();
-  }
-  const ping = { type: 'app.event', app: 'pages', name: 'ping', data: { n: 1 } };
-  assert.ok(
-    surface.some((e) => JSON.stringify(e) === JSON.stringify(ping)),
-    'a window hears it',
-  );
-  assert.deepEqual(
-    heard.filter((e) => e.type === 'app.event'),
-    [ping],
-  );
-  assert.ok(
-    surface.some((e) => e.type === 'app.changed' && e.id === 'shy'),
-    "a window hears the other app's changes",
-  );
-  assert.deepEqual(
-    heard.filter(
-      (e) =>
-        (e.type === 'app.changed' && e.id !== 'pages') ||
-        ((e.type === 'session.changed' || e.type === 'entry') &&
-          (e.type === 'entry' ? e.entry.session : e.session) === chatter.id),
-    ),
-    [],
-    "a realm hears nothing of another app's sessions and changes",
-  );
 });
 
 // ---- An app backend ---------------------------------------------------------------
@@ -862,19 +551,12 @@ module.exports = {
 });
 
 test('the backend is fenced: its files, its programs, its network and its environment', async () => {
-  const token = await daemon.client.tokens.realm('pages');
+  const probed = await daemon.client.capabilities.call('pages', 'pages_probe', {
+    port: daemon.port,
+    outside: join(daemon.scratch, 'outside', 'secret.txt'),
+  });
   const env = await daemon.client.apps.environment('pages');
-  const probed = await daemon.raw(
-    'POST',
-    '/apps/pages/invoke',
-    {
-      method: 'probe',
-      params: { port: daemon.port, outside: join(daemon.scratch, 'outside', 'secret.txt') },
-    },
-    token,
-  );
-  assert.equal(probed.status, 200);
-  const report = (probed.body as { value: Record<string, unknown> }).value;
+  const report = probed.structured as Record<string, unknown>;
   assert.equal(report.readOutside, 'ERR_ACCESS_DENIED', 'a file outside the mounts is refused');
   assert.equal(report.readPackage, 'allowed', 'the package reads');
   assert.equal(report.writePackage, 'ERR_ACCESS_DENIED', 'the package is read-only');
@@ -1721,22 +1403,12 @@ module.exports = {
 
 // ---- The host's lifetime ---------------------------------------------------------------
 
-test('a live realm keeps its host up past the idle minute, and a host with none stops', async () => {
-  const held = 'pages';
-  const token = await daemon.client.tokens.realm(held);
-  await daemon.raw('POST', `/apps/${held}/invoke`, { method: 'nothing' }, token);
-  const heldHost = (await daemon.client.apps.environment(held)).host;
-  assert.ok(heldHost);
+test('a host with no call stops after the idle minute', async () => {
   await daemon.client.capabilities.call('inbox', 'viewer_search', { query: 'idle' });
-  const looseHost = (await daemon.client.apps.environment('viewer')).host;
-  assert.ok(looseHost, 'the viewer runs');
-
+  assert.ok((await daemon.client.apps.environment('viewer')).host, 'the viewer runs');
   await until(
-    'the idle host with no realm to stop',
+    'the idle host to stop',
     async () => (await daemon.client.apps.environment('viewer')).host === undefined,
     90_000,
   );
-  const still = (await daemon.client.apps.environment(held)).host;
-  assert.deepEqual(still, heldHost, 'the host a realm holds stays up');
-  assert.equal((await daemon.raw('GET', `/apps/${held}`, undefined, token)).status, 200);
 });

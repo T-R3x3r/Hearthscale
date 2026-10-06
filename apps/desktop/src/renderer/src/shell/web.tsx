@@ -19,9 +19,33 @@ import {
   type WebElement,
   type WebPageState,
 } from '@hearthscale/contract';
-import { WIDGET_STATE_MAX, type BrowserPage, type PanelHistory } from '@hearthscale/ui';
+import { WIDGET_STATE_MAX } from '@hearthscale/ui';
 import { useShell } from './context.ts';
+import type { TabHistory } from './workspace/history.ts';
 import { widgetStateOf } from './workspace/widgetState.ts';
+
+/** A tab's web page: the webview element that holds it, with the methods
+ *  a view's requests and an agent's commands drive it by. */
+export interface BrowserPage extends HTMLElement {
+  loadURL(url: string): Promise<void>;
+  getURL(): string;
+  getTitle(): string;
+  executeJavaScript(code: string, userGesture?: boolean): Promise<unknown>;
+  getWebContentsId(): number;
+  isLoading(): boolean;
+  goBack(): void;
+  goForward(): void;
+  canGoBack(): boolean;
+  canGoForward(): boolean;
+  reload(): void;
+  stop(): void;
+  getZoomFactor(): number;
+  setZoomFactor(factor: number): void;
+  findInPage(text: string, options?: { forward?: boolean; findNext?: boolean }): number;
+  stopFindInPage(action: 'clearSelection' | 'keepSelection' | 'activateSelection'): void;
+  print(): void;
+  setAudioMuted(muted: boolean): void;
+}
 
 /** The web pages of one window by their tabs, for what drives them. */
 export interface WebPages {
@@ -76,26 +100,27 @@ export function WebSurface({
   tab,
   app,
   entry,
-  panel,
+  named = false,
 }: {
   tab: string;
   app: string;
   entry: string;
-  /** Whether the tab is a panel tab, which names itself after the page. */
-  panel: boolean;
+  /** Whether the tab names itself after the page: a surface's tab does,
+   *  an app's own tab does not. */
+  named?: boolean;
 }) {
   const { panels, workspace } = useShell();
   const ref = useRef<BrowserPage | null>(null);
   const [src] = useState(() => keptAddress(tab) ?? entry);
-  const latest = useRef({ panels, workspace, panel });
-  latest.current = { panels, workspace, panel };
+  const latest = useRef({ panels, workspace, named });
+  latest.current = { panels, workspace, named };
 
   useLayoutEffect(() => {
     const page = ref.current!;
     const keep = widgetStateOf(`tab:${tab}`);
     const patch = (title?: string, icon?: string) => {
-      const { workspace: w, panel: named } = latest.current;
-      if (named) w.patchPanel(tab, { ...(title && { title }), ...(icon && { icon }) });
+      const { workspace: w, named: names } = latest.current;
+      if (names) w.patchSurface(tab, { ...(title && { title }), ...(icon && { icon }) });
     };
     const onReady = () => latest.current.panels.webPages.up(tab, page);
     const onNavigate = () => {
@@ -146,7 +171,7 @@ export function keepPageAddress(tab: string, url: string): void {
 }
 
 /** The state of a tab that has loaded no page. */
-export const NO_PAGE: WebPageState = {
+const NO_PAGE: WebPageState = {
   url: null,
   title: '',
   loading: false,
@@ -160,7 +185,7 @@ export const NO_PAGE: WebPageState = {
  *  loaded and out of sight, in the whole surface. It tells the view its
  *  state at each change, the matches of a find, and gives its tab its
  *  title and icon. */
-export function TabPage({
+function TabPage({
   tab,
   app,
   address,
@@ -359,7 +384,7 @@ export function useTabPage({
   app: AppRecord;
   surface: string;
   tell: (note: HostSlotNotification) => void;
-  history: (h: PanelHistory | null) => void;
+  history: (h: TabHistory | null) => void;
 }) {
   const { panels, workspace } = useShell();
   const [address, setAddress] = useState(() => pageAddress(tab));
@@ -391,9 +416,10 @@ export function useTabPage({
     const declared = record.manifest.surfaces?.find((s) => s.id === id);
     if (!declared?.placements.includes('tab')) return `"${id}" is not placed in a tab`;
     const opened = w.openBy(tab, {
-      kind: 'panel',
+      kind: 'surface',
       app: record.id,
-      panel: { kind: 'app', title: declared.title, app: { app: record.id, panel: id } },
+      surface: id,
+      title: declared.title,
     });
     if (url !== null) keepPageAddress(opened, url);
     if (state !== undefined) widgetStateOf(`tab:${opened}`).save(state);

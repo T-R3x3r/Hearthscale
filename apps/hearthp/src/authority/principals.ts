@@ -3,8 +3,8 @@
  * token the request carries, never from its body; a route declares the
  * scopes that may call it, and the middleware refuses before any handler
  * runs: `unauthorized` for no token or an ended one, `scope` for a caller
- * whose scope the route is not open to. A realm token names its app: a
- * realm-scoped route serves that app and refuses every other.
+ * whose scope the route is not open to. A view acts as its app: a
+ * view-scoped route serves that app and refuses every other.
  */
 import type { Context, MiddlewareHandler } from 'hono';
 import type {
@@ -16,20 +16,18 @@ import type {
 } from '@hearthscale/contract';
 import type { Attachments } from './tokens.ts';
 
-export type Scope = 'surface' | 'realm';
+export type Scope = 'surface' | 'view';
 
-/** Who calls: a surface through its attachment, or a realm inside the
- *  window whose attachment holds its token, or a view that window hosts,
- *  which acts as its app's realm. */
+/** Who calls: a surface through its attachment, or a view that a window
+ *  hosts, through that window's attachment, as its app. */
 export type Caller =
   | { scope: 'surface'; principal: PrincipalRef; attachment: SurfaceAttachment }
   | {
-      scope: 'realm';
+      scope: 'view';
       principal: PrincipalRef;
       attachment: SurfaceAttachment;
-      /** The app the realm token or the view names, and the view's
-       *  instance when a view calls. */
-      realm: { app: string; view?: string };
+      /** The app whose view calls, and the view's instance. */
+      view: { app: string; instance: string };
     };
 
 export type Variables = { caller: Caller };
@@ -95,8 +93,8 @@ export function bearerOf(c: Context): string | null {
 
 /**
  * Derives the caller from the token. A route the middleware does not
- * cover answers before any token; the rest need a live attachment or a
- * realm of one, and a refused token is one log line.
+ * cover answers before any token; the rest need a live attachment, and a
+ * refused token is one log line.
  */
 export function authenticate(
   attachments: Attachments,
@@ -104,25 +102,16 @@ export function authenticate(
 ): MiddlewareHandler<{ Variables: Variables }> {
   return async (c, next) => {
     const token = bearerOf(c);
-    const resolved = token ? attachments.resolve(token) : null;
-    if (!token || !resolved) {
+    const attachment = token ? attachments.resolve(token) : null;
+    if (!token || !attachment) {
       if (token) onRefused(token);
       return refuse(c, 'unauthorized', 'no live attachment holds this token', 401);
     }
-    if (resolved.kind === 'realm') {
-      c.set('caller', {
-        principal: { kind: 'app', id: resolved.realm.app },
-        scope: 'realm',
-        attachment: resolved.attachment,
-        realm: { app: resolved.realm.app },
-      });
-    } else {
-      c.set('caller', {
-        principal: { kind: 'surface', id: resolved.attachment.id },
-        scope: 'surface',
-        attachment: resolved.attachment,
-      });
-    }
+    c.set('caller', {
+      principal: { kind: 'surface', id: attachment.id },
+      scope: 'surface',
+      attachment,
+    });
     return next();
   };
 }
@@ -141,29 +130,15 @@ export function scoped<S extends Scope>(
   };
 }
 
-/** Narrows a route to a surface and a view, which acts as its app's
- *  realm; a realm's own page is refused as `scoped('surface')` refuses
- *  it. */
-export function surfaceOrView(): MiddlewareHandler<{ Variables: Variables }> {
-  return async (c, next) => {
-    const caller = c.get('caller');
-    if (caller.scope === 'realm' && caller.realm.view === undefined) {
-      return refuse(c, 'scope', 'this route is not open to the realm scope', 403);
-    }
-    return next();
-  };
-}
-
-/** A realm reaches its own app only; a surface reaches every app. */
+/** A view reaches its own app only; a surface reaches every app. */
 export function ownApp(caller: Caller, app: string): void {
-  if (caller.scope === 'realm' && caller.realm.app !== app) {
-    throw new Refusal('scope', 'a realm reaches its own app only');
+  if (caller.scope === 'view' && caller.view.app !== app) {
+    throw new Refusal('scope', 'a view reaches its own app only');
   }
 }
 
 /** Where an act a caller writes into a session came from: the person on
- *  a surface, an app's realm, or an app's view. */
-export function originOf(caller: Caller): Extract<Origin, 'user' | 'realm' | 'view'> {
-  if (caller.scope === 'surface') return 'user';
-  return caller.realm.view === undefined ? 'realm' : 'view';
+ *  a surface, or an app's view. */
+export function originOf(caller: Caller): Extract<Origin, 'user' | 'view'> {
+  return caller.scope === 'surface' ? 'user' : 'view';
 }

@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppRecord, OpenedFile, Session, WorkspaceTab } from '@hearthscale/contract';
-import type { Direction, PanelTab, TabDrop, TabName, WorkspaceLayout } from '@hearthscale/ui';
+import type { Direction, TabDrop, TabName, WorkspaceLayout } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
 import { onRail, railSurface, type PlatformState } from '../platform.ts';
 import { shellsOf } from '../slotShells.ts';
@@ -41,6 +41,7 @@ import {
   type AppTab,
   type Rules,
   type ShellPage,
+  type SurfaceContent,
   type Tab,
   type TabContent,
   type WorkspaceState,
@@ -49,7 +50,7 @@ import {
 const KEPT = 'shell:workspace';
 
 /** What the platform is told of a tab: an app's own tab as its rail
- *  surface, an app's panel as the surface of that id the app places in a
+ *  surface, a surface's tab as the surface of that id the app places in a
  *  tab; every other tab is the shell's own and is not told. */
 function reported(tab: Tab, apps: AppRecord[]): WorkspaceTab | null {
   if (tab.kind === 'app') {
@@ -57,12 +58,12 @@ function reported(tab: Tab, apps: AppRecord[]): WorkspaceTab | null {
     const surface = record && railSurface(record)?.id;
     return surface ? { app: tab.app, surface, ...(tab.session && { session: tab.session }) } : null;
   }
-  if (tab.kind === 'panel' && tab.panel.kind === 'app' && tab.panel.app) {
-    const { app, panel } = tab.panel.app;
+  if (tab.kind === 'surface') {
+    const { app, surface } = tab;
     const placed = apps
       .find((a) => a.id === app)
-      ?.manifest.surfaces?.some((s) => s.id === panel && s.placements.includes('tab'));
-    return placed ? { app, surface: panel } : null;
+      ?.manifest.surfaces?.some((s) => s.id === surface && s.placements.includes('tab'));
+    return placed ? { app, surface } : null;
   }
   return null;
 }
@@ -181,8 +182,8 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
   /** Shows a conversation: its tab comes forward where one shows it;
    *  otherwise the tab of its app in front of the focused tile, else one
    *  in that tile, changes to it; otherwise it opens as a new tab there. */
-  const showConversation = (app: string, session: string | null, project?: string) => {
-    const content: TabContent = { kind: 'app', app, session, ...(project && { project }) };
+  const showConversation = (app: string, session: string | null) => {
+    const content: TabContent = { kind: 'app', app, session };
     setState((s) => {
       if (session) {
         const showing = shownTiles(s)
@@ -208,7 +209,7 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
   };
 
   /** A tab changes to another conversation of its app, or to a new one. */
-  const showSession = (tab: string, session: string | null, project?: string) =>
+  const showSession = (tab: string, session: string | null) =>
     setState((s) => {
       const held = s.tabs[tab];
       if (held?.kind !== 'app') return s;
@@ -218,14 +219,11 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
           kind: 'app',
           app: held.app,
           session,
-          ...(project && { project }),
           ...viewOf(held),
         }),
         tab,
       );
     });
-
-  const newSession = (tab: string, project?: string) => showSession(tab, null, project);
 
   /** Every tab that shows a conversation that went shows a new one of its
    *  app. */
@@ -277,15 +275,16 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     return tab.id;
   };
 
-  /** Changes a panel tab as its page or its body reports. */
-  const patchPanel = useCallback((tab: string, patch: Partial<PanelTab>) => {
-    setState((s) => {
-      const held = s.tabs[tab];
-      return held?.kind === 'panel'
-        ? setTab(s, { ...held, panel: { ...held.panel, ...patch } })
-        : s;
-    });
-  }, []);
+  /** Changes a surface's tab as its page or an agent's command reports. */
+  const patchSurface = useCallback(
+    (tab: string, patch: Partial<Pick<SurfaceContent, 'title' | 'icon' | 'driven'>>) => {
+      setState((s) => {
+        const held = s.tabs[tab];
+        return held?.kind === 'surface' ? setTab(s, { ...held, ...patch }) : s;
+      });
+    },
+    [],
+  );
 
   /** Opens a page of the shell's own at a place: its tab comes forward
    *  there where one is open; otherwise a launcher in front of the focused
@@ -312,9 +311,9 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
   }, []);
 
   /** Names a view's tab as the view asks: an app's own tab keeps the
-   *  view's title and mark beside the conversation it shows; a panel tab
-   *  takes them in place of its surface's. A field left out stays; null
-   *  gives back the tab's own. */
+   *  view's title and mark beside the conversation it shows; a surface's
+   *  tab takes them in place of its surface's. A field left out stays;
+   *  null gives back the tab's own. */
   const nameView = useCallback((tab: string, change: TabName) => {
     setState((s) => {
       const held = s.tabs[tab];
@@ -327,20 +326,16 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
           ...(next.icon && { icon: next.icon }),
         });
       }
-      const target = held?.kind === 'panel' ? held.panel.app : undefined;
-      if (held?.kind !== 'panel' || !target) return s;
+      if (held?.kind !== 'surface') return s;
       const declared = appsRef.current
-        .find((a) => a.id === target.app)
-        ?.manifest.surfaces?.find((x) => x.id === target.panel)?.title;
-      const { icon, ...rest } = held.panel;
+        .find((a) => a.id === held.app)
+        ?.manifest.surfaces?.find((x) => x.id === held.surface)?.title;
+      const { icon, ...rest } = held;
       const next = { icon, ...change };
       return setTab(s, {
-        ...held,
-        panel: {
-          ...rest,
-          ...(change.title !== undefined && { title: change.title ?? declared ?? rest.title }),
-          ...(next.icon && { icon: next.icon }),
-        },
+        ...rest,
+        ...(change.title !== undefined && { title: change.title ?? declared ?? rest.title }),
+        ...(next.icon && { icon: next.icon }),
       });
     });
   }, []);
@@ -353,13 +348,10 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     });
   }, []);
 
-  /** Ends a terminal's shell, and the shells of a view's terminal slots,
-   *  with their tab: the tab is the only way back. */
-  const endTerminal = (tab: Tab | undefined) => {
-    if (tab?.kind === 'panel' && tab.panel.kind === 'terminal') {
-      void client.terminals.close(tab.id).catch(() => {});
-    }
-    if (tab) for (const id of shellsOf(tab.id)) void client.terminals.close(id).catch(() => {});
+  /** Ends the shells of a view's terminal slots with their tab: the tab
+   *  is the only way back. */
+  const endTerminals = (tab: string) => {
+    for (const id of shellsOf(tab)) void client.terminals.close(id).catch(() => {});
   };
 
   const actions = {
@@ -392,16 +384,16 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
       const held = stateRef.current.tabs[tab];
       if (held?.kind === 'app' && held.session) {
         void client.sessions.patch(held.session, { title }).catch(() => {});
-      } else if (held?.kind === 'panel') patchPanel(tab, { title });
+      } else if (held?.kind === 'surface') patchSurface(tab, { title });
     },
     closeTab: (tab: string) => {
-      endTerminal(stateRef.current.tabs[tab]);
+      endTerminals(tab);
       setState((s) => closeTab(s, tab));
     },
     closeTile: (tile: string) => {
       const s = stateRef.current;
       const held = tilesOf(s.max ? restore(s).tree : s.tree).find((t) => t.id === tile);
-      for (const tab of held?.tabs ?? []) endTerminal(s.tabs[tab]);
+      for (const tab of held?.tabs ?? []) endTerminals(tab);
       setState((now) => closeTile(now, tile));
     },
     activate: (tab: string) => setState((s) => activate(s, tab)),
@@ -418,12 +410,11 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     openAppInNewTile,
     showConversation,
     showSession,
-    newSession,
     forgetSession,
     openNear,
     openHere,
     openBy,
-    patchPanel,
+    patchSurface,
     openPage,
     setPage,
     titlePage,
@@ -518,8 +509,8 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
    *  `here`, in the focused tile, as the app opens there. A tab that shows
    *  the surface comes forward, on the address `path` names when it names
    *  one. The rail's surface opens as the app's own tab, a view or web
-   *  page placed in a tab as a panel tab; a view opens a file in a tab of
-   *  its own for each file. No surface shows a conversation. Answers why
+   *  page placed in a tab as a surface's tab; a view opens a file in a tab
+   *  of its own for each file. No surface shows a conversation. Answers why
    *  the window cannot open it, or null. */
   const openSurface = useRef<
     (
@@ -546,27 +537,21 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     const content: TabContent = own
       ? { ...appContent(app), ...(path !== undefined && { path }) }
       : {
-          kind: 'panel',
+          kind: 'surface',
           app,
-          panel: {
-            kind: 'app',
-            title: declared.title,
-            app: {
-              app,
-              panel: surface,
-              ...(file && { file }),
-              ...(path !== undefined && { path }),
-            },
-          },
+          surface,
+          title: declared.title,
+          ...(file && { file }),
+          ...(path !== undefined && { path }),
         };
     setState((s) => {
       const shows = (tab: Tab | undefined) =>
         own
           ? tab?.kind === 'app' && tab.app === app
-          : tab?.kind === 'panel' &&
-            tab.panel.app?.app === app &&
-            tab.panel.app.panel === surface &&
-            tab.panel.app.file?.resourceUri === file?.resourceUri;
+          : tab?.kind === 'surface' &&
+            tab.app === app &&
+            tab.surface === surface &&
+            tab.file?.resourceUri === file?.resourceUri;
       const open = shownTiles(s)
         .flatMap((t) => t.tabs)
         .find((id) => shows(s.tabs[id]));
@@ -633,7 +618,7 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
 function prune(state: WorkspaceState, catalogue: AppRecord[]): WorkspaceState {
   return Object.values(state.tabs).reduce(
     (s, tab) =>
-      (tab.kind === 'app' || tab.kind === 'panel') && !catalogue.some((a) => a.id === tab.app)
+      (tab.kind === 'app' || tab.kind === 'surface') && !catalogue.some((a) => a.id === tab.app)
         ? closeTab(s, tab.id)
         : s,
     state,

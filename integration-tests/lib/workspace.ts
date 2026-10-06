@@ -1,10 +1,11 @@
 /**
  * Helpers for the tests of projects, memory, skills, the file routes,
  * version control and assets: a turn run to its end with the requests it
- * sent, the prompt as the model received it, a realm token, and a raw
- * refusal checked by its status, code and words.
+ * sent, the prompt as the model received it, a view a window hosts, and a
+ * raw refusal checked by its status, code and words.
  */
 import assert from 'node:assert/strict';
+import { connect, type Client } from '../../packages/client/src/index.ts';
 import type { Entry, UserPart } from '../../packages/contract/src/index.ts';
 import type { Daemon, RawAnswer } from './daemon.ts';
 import type { ChatRequest, Reply, ScriptedModel } from './model.ts';
@@ -138,7 +139,27 @@ export function resultText(result: EntryOf<'tool.result'>): string {
   return result.content.map((c) => (c.kind === 'text' ? c.text : '')).join('\n');
 }
 
-/** A realm token for one app's guest, minted on the harness attachment. */
-export function realmToken(daemon: Daemon, app: string): Promise<string> {
-  return daemon.client.tokens.realm(app);
+/** A view a window hosts: the instance `POST /views/instances` minted
+ *  for it, the path a call of the view takes, and a client whose calls
+ *  go under that path, which the platform answers as the view's app. */
+export interface HostedView {
+  instance: string;
+  path(route: string): string;
+  client: Client;
+}
+
+/** Hosts the `page` view of an app (`PAGE_SURFACE`) in a window: the
+ *  harness's, or the one whose client and token `on` names. */
+export async function hostView(
+  daemon: Daemon,
+  app: string,
+  on: { client: Client; token: string } = daemon,
+): Promise<HostedView> {
+  const { instance } = await on.client.views.instance({ app, view: 'page', input: {} });
+  const prefix = `/view/${instance}`;
+  return {
+    instance,
+    path: (route) => `${prefix}${route}`,
+    client: connect({ url: `${daemon.url}${prefix}`, token: on.token }),
+  };
 }

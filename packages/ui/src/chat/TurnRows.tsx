@@ -10,7 +10,7 @@ import type { Entry } from '@hearthscale/contract';
 import { AppIcon } from '../AppIcon.js';
 import { ChatIcon } from '../chat-icons.js';
 import { Chip } from '../Chip.js';
-import { SystemIcon } from '../panel/fileIcons.js';
+import { SystemIcon } from '../fileIcons.js';
 import { ChevronRightGlyph, DocGlyph } from '../shell-icons.js';
 import { ThreadMark } from '../ThreadMark.js';
 import { Markdown } from './markdown.js';

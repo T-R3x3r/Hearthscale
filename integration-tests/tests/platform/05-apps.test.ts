@@ -15,10 +15,11 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { CLOSED_URL, startDaemon, startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
-import { MANIFEST_API, chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
+import { MANIFEST_API, PAGE_SURFACE, chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
 import { authorityMark, authoritySince } from '../../lib/attach.ts';
 import { BRIDGE, until } from '../../lib/extensions.ts';
 import { ofType } from '../../lib/sessions.ts';
+import { hostView } from '../../lib/workspace.ts';
 import { ClientError } from '../../../packages/client/src/index.ts';
 import {
   PLATFORM_API,
@@ -473,9 +474,11 @@ test('a folder that appears in the apps folder is found, and enabling it accepts
   const early = await refusal(daemon.client.sessions.create({ app: 'found-app' }));
   assert.equal(early.status, 403);
   assert.equal(early.message, 'Found app is not enabled yet');
-  const token = await refusal(daemon.client.tokens.realm('found-app'));
-  assert.equal(token.status, 403);
-  assert.equal(token.message, 'Found app is not enabled yet');
+  const view = await refusal(
+    daemon.client.views.instance({ app: 'found-app', view: 'page', input: {} }),
+  );
+  assert.equal(view.status, 403);
+  assert.equal(view.message, 'Found app is not enabled yet');
 
   const mark = await authorityMark(daemon);
   let enabled: AppRecord | undefined;
@@ -596,8 +599,10 @@ test('disabling an app ends its running turn, refuses new ones, and enabling bri
   assert.equal(post.message, 'Test switch is switched off');
   const create = await refusal(daemon.client.sessions.create({ app: 'switch' }));
   assert.equal(create.message, 'Test switch is switched off');
-  const token = await refusal(daemon.client.tokens.realm('switch'));
-  assert.equal(token.message, 'Test switch is switched off');
+  const view = await refusal(
+    daemon.client.views.instance({ app: 'switch', view: 'page', input: {} }),
+  );
+  assert.equal(view.message, 'Test switch is switched off');
   assert.equal(
     ofType(await daemon.client.sessions.entries(session.id), 'user.message').length,
     1,
@@ -957,8 +962,9 @@ test('removing a dev-link unlinks it: it stays gone and its folder stays, even w
 
 test('removing an installed app deletes its folder, drops its grants, detaches its connectors and leaves the rest as a leftover', async () => {
   const folderPath = await placeInstalled('doomed', {
-    'app.json': JSON.stringify(stashManifest('doomed', 'Doomed')),
+    'app.json': JSON.stringify({ ...stashManifest('doomed', 'Doomed'), surfaces: [PAGE_SURFACE] }),
     'backend.js': STASH_BACKEND,
+    'views/page.js': 'export {};\n',
   });
   await until('the installed folder to be found', async () =>
     (await daemon.client.apps.list()).find((r) => r.id === 'doomed' && r.state === 'found'),
@@ -988,8 +994,10 @@ test('removing an installed app deletes its folder, drops its grants, detaches i
   });
   await daemon.client.connectors.attach('relay', 'doomed');
   await daemon.client.connectors.attach('relay', 'survivor');
-  const token = await daemon.client.tokens.realm('doomed');
-  assert.equal((await daemon.raw('GET', '/apps/doomed', undefined, token)).status, 200);
+  const view = await hostView(daemon, 'doomed');
+  const stored = await daemon.raw('GET', view.path('/apps/doomed/store/kept'));
+  assert.equal(stored.status, 200, stored.text);
+  assert.deepEqual(stored.body, { value: 42 });
 
   const mark = await authorityMark(daemon);
   const events = await daemon.collectEvents(async () => {
@@ -1003,10 +1011,10 @@ test('removing an installed app deletes its folder, drops its grants, detaches i
   assert.ok(!(await daemon.client.apps.list()).some((r) => r.id === 'doomed'));
   assert.equal(existsSync(folderPath), false, "an installed app's folder is deleted");
   assert.equal(existsSync(`${folderPath}.deleting`), false);
-  assert.equal(
-    (await daemon.raw('GET', '/apps/doomed', undefined, token)).status,
-    401,
-    'the realm tokens of a removed app end',
+  assert.deepEqual(
+    (await daemon.raw('GET', view.path('/apps/doomed/store/kept'))).body,
+    { error: 'not-found', message: 'this window hosts no such view' },
+    'the views of a removed app end',
   );
 
   const relay = (await daemon.client.connectors.list()).find((c) => c.config.id === 'relay');
