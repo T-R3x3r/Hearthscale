@@ -178,7 +178,7 @@ See [MCP servers](/docs/developers/apps/mcp).
 | `readers`         | `ctx.readers`: file formats for every app's `read` tool.              |                                                       |
 | `exec`            | `ctx.exec`: programs in the sandbox.                                  |                                                       |
 | `catalogue`       | `ctx.capabilities`: the capability bus.                               |                                                       |
-| `surface`         | `ctx.surface`: commands to the app's web page or a browser tab.       |                                                       |
+| `surface`         | `ctx.surface`: commands to the app's web page.                        |                                                       |
 
 An agent's core tools need no entry. See [permissions](/docs/developers/apps/permissions#declare-namespaces).
 

@@ -75,10 +75,13 @@ pub struct AttachedHello {
 }
 
 /// The tab commands a tool body may send to the session's executor
-/// surface: `navigate` loads an address in the session's tab, opening it
-/// hidden when the session has none; `evaluate` runs a script and answers
-/// its value; `screenshot` answers the page as an asset; `show` puts the
-/// tab in front of the person; `close` ends it.
+/// surface. A command drives the page of the app's first surface, in the
+/// manifest's order, placed in the rail or a tab: a `web` surface's own
+/// page, or the web page of a view's tab. `navigate` loads an address in
+/// the session's tab, opening it when the session has none, hidden for a
+/// view's tab; `evaluate` runs a script and answers its value;
+/// `screenshot` answers the page as an asset; `show` puts the tab in front
+/// of the person; `close` ends it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum SurfaceOp {

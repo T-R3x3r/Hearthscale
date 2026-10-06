@@ -190,9 +190,10 @@ export interface AppContext {
   };
   surface?: {
     /** A tab command on the session's executor surface, from inside a
-     *  body whose tool is declared outbound: on the app's own `web`
-     *  surface when it declares one; `show` reaches no network and runs
-     *  from any body. Rejects with the error the window met. */
+     *  body whose tool is declared outbound: on the page of the app's
+     *  first surface placed in the rail or a tab, a `web` surface's own
+     *  page or the web page of a view's tab; `show` reaches no network and
+     *  runs from any body. Rejects with the error the window met. */
     command(op: SurfaceOp, args?: Record<string, unknown>): Promise<SurfaceAnswer>;
   };
   store?: {
