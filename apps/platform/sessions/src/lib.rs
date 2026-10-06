@@ -9,6 +9,8 @@ mod memory;
 mod skills;
 mod storage;
 
+pub use assets::ranged_body;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 

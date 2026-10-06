@@ -9,7 +9,7 @@ use std::cmp::Ordering;
 use std::fmt::Write;
 use std::sync::LazyLock;
 
-use icu_collator::options::CollatorOptions;
+use icu_collator::options::{CollatorOptions, Strength};
 use icu_collator::{Collator, CollatorBorrowed};
 use serde_json::{Map, Number, Value};
 
@@ -156,6 +156,19 @@ static COLLATOR: LazyLock<CollatorBorrowed<'static>> = LazyLock::new(|| {
 /// Two strings compared as `a.localeCompare(b)` compares them.
 pub fn locale_compare(a: &str, b: &str) -> Ordering {
     COLLATOR.compare(a, b)
+}
+
+static BASE_COLLATOR: LazyLock<CollatorBorrowed<'static>> = LazyLock::new(|| {
+    let mut options = CollatorOptions::default();
+    options.strength = Some(Strength::Primary);
+    Collator::try_new(Default::default(), options).expect("the root collation is compiled in")
+});
+
+/// Two strings compared as `a.localeCompare(b, undefined, { sensitivity:
+/// 'base' })` compares them: by their base letters, whatever their case
+/// or accents.
+pub fn locale_compare_base(a: &str, b: &str) -> Ordering {
+    BASE_COLLATOR.compare(a, b)
 }
 
 /// Whether a key is an array index, which a JavaScript object lists first.

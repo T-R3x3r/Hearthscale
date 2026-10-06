@@ -7,6 +7,7 @@ pub mod asset;
 pub mod authority;
 pub mod consent;
 pub mod events;
+pub mod files;
 pub mod harness;
 pub mod manifest;
 pub mod models;

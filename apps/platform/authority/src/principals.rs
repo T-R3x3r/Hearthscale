@@ -5,11 +5,21 @@
 use contract::principal::PrincipalRef;
 use contract::surface::{ErrorBody, ErrorCode, SurfaceAttachment};
 
-/// Who calls: a surface through its attachment.
+/// Who calls: a surface through its attachment, or a view that a window
+/// hosts, through that window's attachment, as its app.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Caller {
     pub principal: PrincipalRef,
     pub attachment: SurfaceAttachment,
+    /// The view the window calls for; none for the window's own call.
+    pub view: Option<ViewCaller>,
+}
+
+/// The app whose view calls, and the view's instance.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ViewCaller {
+    pub app: String,
+    pub instance: String,
 }
 
 impl Caller {
@@ -19,6 +29,30 @@ impl Caller {
                 id: attachment.id.clone(),
             },
             attachment,
+            view: None,
+        }
+    }
+
+    /// The same window calling for one of its views, as the view's app.
+    pub fn for_view(&self, app: &str, instance: &str) -> Caller {
+        Caller {
+            principal: PrincipalRef::App { id: app.into() },
+            attachment: self.attachment.clone(),
+            view: Some(ViewCaller {
+                app: app.into(),
+                instance: instance.into(),
+            }),
+        }
+    }
+
+    /// A view reaches its own app only; a window reaches every app.
+    pub fn own_app(&self, app: &str) -> Result<(), Refusal> {
+        match &self.view {
+            Some(view) if view.app != app => Err(Refusal::new(
+                ErrorCode::Scope,
+                "a view reaches its own app only",
+            )),
+            _ => Ok(()),
         }
     }
 }

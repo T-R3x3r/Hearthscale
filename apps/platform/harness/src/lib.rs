@@ -31,7 +31,9 @@ use ports::contract::events::PlatformEvent;
 use ports::contract::session::{Entry, EntryBody};
 
 pub use crate::memory::Memory;
-pub use crate::roots::{file_handle, folder_handle, is_absolute, resolve_in, root_holds};
+pub use crate::roots::{
+    Roots, file_handle, folder_handle, is_absolute, project_root, resolve_in, root_holds,
+};
 pub use crate::skills::{SkillOrigin, SkillSwitches, merge_skills, scan_skills};
 pub use crate::turn::{Posted, StartMessage, TurnEnd};
 
@@ -40,7 +42,6 @@ use crate::compaction::Compaction;
 use crate::dispatch::Calls;
 use crate::processes::Processes;
 use crate::programs::Programs;
-use crate::roots::Roots;
 use crate::titles::Titles;
 use crate::turn::Turns;
 

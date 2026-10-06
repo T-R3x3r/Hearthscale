@@ -1,0 +1,356 @@
+//! What a repository says about itself, the patch behind the diff panel,
+//! and one file whole as a scope's new side holds it.
+//!
+//! `git` is the person's own program, run here with its stdout alone as
+//! the answer: a combined capture, a clipping sentence or a tail cap far
+//! under a patch would make the patch unparseable, and a route has no
+//! session to spill into. So stdout alone becomes the patch, under
+//! `PATCH_BYTES`, keeping the head and dropping the tail at a file
+//! boundary so the parser always sees a valid prefix; stderr is kept apart
+//! under its own cap and supplies the error sentence; and nothing is
+//! written anywhere.
+
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::time::Duration;
+
+use contract::files::{VcsDiff, VcsFile, VcsRefs, VcsRepo};
+use contract::schema::JsNumber;
+use tokio::io::AsyncReadExt;
+use tokio::process::Command;
+use toolkit::paths::{is_inside, resolve};
+
+/// The most patch or file text one read answers with.
+const PATCH_BYTES: usize = 4_000_000;
+/// Enough of stderr for `git`'s own sentence about a refusal.
+const STDERR_BYTES: usize = 8_000;
+/// The wall one `git` run gets before its tree is killed.
+const DEADLINE: Duration = Duration::from_secs(10);
+
+/// A process started with no console window of its own.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+const TOO_LARGE: &str = "This file is too large to show whole.";
+
+/// One scope of a comparison: the working tree against the index, the
+/// index against `HEAD`, or the current branch against a base.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Scope {
+    Working,
+    Staged,
+    Branch,
+}
+
+struct Outcome {
+    stdout: String,
+    stderr: String,
+    code: Option<i32>,
+    /// stdout reached the cap and the tail was dropped.
+    truncated: bool,
+    timed_out: bool,
+}
+
+/// One `git` run in `cwd`; it fails in words where the folder or `git`
+/// is missing.
+async fn git(args: &[&str], cwd: &Path) -> Result<Outcome, String> {
+    if !cwd.exists() {
+        return Err(format!("{} is not a folder on this computer.", cwd.display()));
+    }
+    let mut command = Command::new("git");
+    command
+        .args(args)
+        .current_dir(cwd)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    #[cfg(windows)]
+    command.creation_flags(CREATE_NO_WINDOW);
+    #[cfg(unix)]
+    command.process_group(0);
+    let mut child = command.spawn().map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            "git is not on this computer\u{2019}s PATH. Install git to read a repository.".into()
+        } else {
+            e.to_string()
+        }
+    })?;
+    let pid = child.id();
+    let kill = || {
+        if let Some(pid) = pid {
+            fence::runs::kill_tree(pid);
+        }
+    };
+    let (Some(mut out), Some(mut err)) = (child.stdout.take(), child.stderr.take()) else {
+        return Err("git's output is not piped".into());
+    };
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+    let mut truncated = false;
+    let mut timed_out = false;
+    let (mut out_open, mut err_open) = (true, true);
+    let mut out_buf = [0u8; 8192];
+    let mut err_buf = [0u8; 8192];
+    let wall = tokio::time::sleep(DEADLINE);
+    tokio::pin!(wall);
+    while out_open || err_open {
+        tokio::select! {
+            read = out.read(&mut out_buf), if out_open => match read {
+                Ok(0) | Err(_) => out_open = false,
+                Ok(n) => {
+                    stdout.extend_from_slice(&out_buf[..n]);
+                    if stdout.len() >= PATCH_BYTES {
+                        // The head is the answer, so the rest of the run is
+                        // worth nothing: stop reading and end the tree.
+                        truncated = true;
+                        out_open = false;
+                        kill();
+                    }
+                }
+            },
+            read = err.read(&mut err_buf), if err_open => match read {
+                Ok(0) | Err(_) => err_open = false,
+                Ok(n) => {
+                    if stderr.len() < STDERR_BYTES {
+                        stderr.extend_from_slice(&err_buf[..n]);
+                    }
+                }
+            },
+            () = &mut wall, if !timed_out => {
+                timed_out = true;
+                kill();
+            }
+        }
+    }
+    drop(out);
+    let status = child.wait().await.map_err(|e| e.to_string())?;
+    stdout.truncate(PATCH_BYTES);
+    Ok(Outcome {
+        stdout: String::from_utf8_lossy(&stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&stderr).into_owned(),
+        code: status.code(),
+        truncated,
+        timed_out,
+    })
+}
+
+/// The outcome's stdout, or `git`'s own sentence as an error.
+fn answered(outcome: Outcome, what: &str) -> Result<String, String> {
+    if outcome.timed_out {
+        return Err(format!("git took longer than ten seconds to {what}."));
+    }
+    if outcome.code != Some(0) {
+        let words = toolkit::js::trim(&outcome.stderr);
+        return Err(if words.is_empty() {
+            format!("git could not {what}.")
+        } else {
+            words.to_string()
+        });
+    }
+    Ok(outcome.stdout)
+}
+
+/// The longest prefix of a cut patch a parser reads whole: every file
+/// before the one the cap fell inside, or every hunk before it where the
+/// cap fell inside the first file. A patch with neither boundary is handed
+/// over as it stands, for the parser to show as text with its reason.
+fn whole_prefix(text: &str) -> String {
+    if let Some(file) = text.rfind("\ndiff --git ").filter(|&at| at > 0) {
+        return text[..=file].to_string();
+    }
+    match text.rfind("\n@@ ").filter(|&at| at > 0) {
+        Some(hunk) => text[..=hunk].to_string(),
+        None => text.to_string(),
+    }
+}
+
+/// The top of the repository a folder belongs to, as `git` names it, or
+/// none where it belongs to none.
+pub async fn top_of(path: &Path) -> Result<Option<String>, String> {
+    let top = git(&["rev-parse", "--show-toplevel"], path).await?;
+    if top.timed_out {
+        return Err("git took longer than ten seconds to read this folder.".into());
+    }
+    if top.code != Some(0) {
+        return Ok(None);
+    }
+    let root = toolkit::js::trim(&top.stdout);
+    Ok((!root.is_empty()).then(|| root.to_string()))
+}
+
+/// The branch checked out in a repository, empty where `HEAD` is detached.
+/// `--show-current` names the branch of a repository with no commits too,
+/// where `rev-parse HEAD` has nothing to resolve.
+async fn current_branch(root: &Path) -> Result<String, String> {
+    let head = git(&["branch", "--show-current"], root).await?;
+    Ok(toolkit::js::trim(&answered(head, "read the current branch")?).to_string())
+}
+
+/// What `git` says about a folder: the repository it belongs to and the
+/// branch checked out there, or none where it is not in one.
+pub async fn repo_at(path: &Path) -> Result<Option<VcsRepo>, String> {
+    let Some(root) = top_of(path).await? else {
+        return Ok(None);
+    };
+    let branch = current_branch(Path::new(&root)).await?;
+    Ok(Some(VcsRepo { root, branch }))
+}
+
+/// The branches a `branch` scope can compare against, and the one checked
+/// out.
+pub async fn refs_of(root: &Path) -> Result<VcsRefs, String> {
+    let listed = git(
+        &[
+            "branch",
+            "--format=%(refname:short)",
+            "--sort=-committerdate",
+        ],
+        root,
+    )
+    .await?;
+    let branches = answered(listed, "list the branches")?
+        .split('\n')
+        .map(|line| toolkit::js::trim(line).to_string())
+        .filter(|line| !line.is_empty())
+        .collect();
+    Ok(VcsRefs {
+        current: current_branch(root).await?,
+        branches,
+    })
+}
+
+/// A path relative to a folder, with `/` separators.
+fn relative_slashed(base: &Path, path: &Path) -> String {
+    let depth = base.components().count();
+    path.components()
+        .skip(depth)
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+/// The pathspecs that leave each hidden path inside the repository at
+/// `root` out, named from its top, since a patch covers the whole
+/// repository wherever inside it `root` lies.
+async fn exclusions_of(root: &Path, hidden: &[PathBuf]) -> Result<Vec<String>, String> {
+    if hidden.is_empty() {
+        return Ok(Vec::new());
+    }
+    let outcome = git(&["rev-parse", "--show-toplevel"], root).await?;
+    let top = resolve(Path::new(toolkit::js::trim(&answered(
+        outcome,
+        "read this repository\u{2019}s changes",
+    )?)));
+    Ok(hidden
+        .iter()
+        .filter(|path| is_inside(path, &top))
+        .map(|path| {
+            format!(
+                ":(top,exclude,literal){}",
+                relative_slashed(&top, &resolve(path))
+            )
+        })
+        .collect())
+}
+
+/// One scope's patch, without anything inside `hidden`; `paths` are
+/// literal, so no glob or pathspec magic reaches past them. `truncated`
+/// says the cap cut the patch, and what comes back is then whole files up
+/// to the cut; `hidden` counts the changed files the patch leaves out.
+pub async fn diff_of(
+    root: &Path,
+    scope: Scope,
+    base: Option<&str>,
+    paths: &[String],
+    hidden: &[PathBuf],
+) -> Result<VcsDiff, String> {
+    let range = base.map(|base| format!("{base}...HEAD"));
+    let scoped: Vec<&str> = match scope {
+        Scope::Staged => vec!["--cached"],
+        Scope::Branch => range.iter().map(String::as_str).collect(),
+        Scope::Working => Vec::new(),
+    };
+    let literal: Vec<String> = paths.iter().map(|p| format!(":(literal){p}")).collect();
+    let exclusions = exclusions_of(root, hidden).await?;
+    let changed = |pathspecs: Vec<String>| {
+        let scoped = scoped.clone();
+        async move {
+            let mut args = vec!["--no-pager", "diff", "--name-only", "-z"];
+            args.extend(scoped);
+            args.push("--");
+            args.extend(pathspecs.iter().map(String::as_str));
+            let names = answered(
+                git(&args, root).await?,
+                "read this repository\u{2019}s changes",
+            )?;
+            Ok::<usize, String>(names.split('\0').filter(|n| !n.is_empty()).count())
+        }
+    };
+    let mut args = vec!["--no-pager", "diff", "--no-color", "--no-ext-diff"];
+    args.extend(scoped.iter().copied());
+    args.push("--");
+    args.extend(literal.iter().map(String::as_str));
+    args.extend(exclusions.iter().map(String::as_str));
+    let outcome = git(&args, root).await?;
+    let truncated = outcome.truncated;
+    let patch = if truncated {
+        whole_prefix(&outcome.stdout)
+    } else {
+        answered(outcome, "read this repository\u{2019}s changes")?
+    };
+    let left = if exclusions.is_empty() {
+        0
+    } else {
+        let all = changed(literal.clone()).await?;
+        let shown = changed([literal, exclusions].concat()).await?;
+        all.saturating_sub(shown)
+    };
+    Ok(VcsDiff {
+        patch,
+        truncated,
+        hidden: JsNumber(left as f64),
+    })
+}
+
+/// A file's text, or the refusal of one that is no text: a NUL in its
+/// head marks it binary, as the file panel reads it.
+fn text_of(text: String) -> Result<VcsFile, FileFailure> {
+    if toolkit::js::slice(&text, 0, 8000).contains('\0') {
+        return Err(FileFailure::Words("This file is not text.".into()));
+    }
+    Ok(VcsFile { text })
+}
+
+/// Why one file could not be read whole.
+pub enum FileFailure {
+    /// The working tree's copy failed to open.
+    Io(std::io::Error),
+    Words(String),
+}
+
+/// One file whole, as the scope's new side holds it: the working tree's
+/// copy, the index's, or `HEAD`'s.
+pub async fn file_of(root: &Path, scope: Scope, path: &str) -> Result<VcsFile, FileFailure> {
+    if scope == Scope::Working {
+        let full = root.join(path);
+        let info = tokio::fs::metadata(&full).await.map_err(FileFailure::Io)?;
+        if info.is_dir() {
+            return Err(FileFailure::Io(std::io::ErrorKind::IsADirectory.into()));
+        }
+        if info.len() > PATCH_BYTES as u64 {
+            return Err(FileFailure::Words(TOO_LARGE.into()));
+        }
+        let bytes = tokio::fs::read(&full).await.map_err(FileFailure::Io)?;
+        return text_of(String::from_utf8_lossy(&bytes).into_owned());
+    }
+    let at = if scope == Scope::Staged { "" } else { "HEAD" };
+    let named = format!("{at}:{path}");
+    let outcome = git(&["--no-pager", "show", &named], root)
+        .await
+        .map_err(FileFailure::Words)?;
+    if outcome.truncated {
+        return Err(FileFailure::Words(TOO_LARGE.into()));
+    }
+    text_of(answered(outcome, "read this file").map_err(FileFailure::Words)?)
+}

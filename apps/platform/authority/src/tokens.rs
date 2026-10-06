@@ -28,12 +28,26 @@ struct Live {
     grace: Option<JoinHandle<()>>,
 }
 
+/// One view a window hosts: the app whose view it is, and the app whose
+/// session hosts it, which is the view's own app for a view outside any
+/// conversation. The instance id is known to the window alone and ends
+/// with the attachment.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ViewInstance {
+    pub instance: String,
+    pub app: String,
+    pub host: String,
+    pub attachment: String,
+}
+
 #[derive(Default)]
 struct State {
     /// Attachment ids by token.
     by_token: HashMap<String, String>,
     /// The live attachments in the order they registered.
     by_id: IndexMap<String, Live>,
+    /// The views the windows host, by instance.
+    views: HashMap<String, ViewInstance>,
 }
 
 type Ended = Box<dyn Fn(&SurfaceAttachment, DetachReason) + Send + Sync>;
@@ -159,7 +173,34 @@ impl Attachments {
         }));
     }
 
-    /// Ends one attachment: its token answers `unauthorized` from now.
+    /// Registers one view a window hosts; the instance answers only to
+    /// that attachment. None once the attachment has ended.
+    pub fn mint_view(&self, attachment: &str, app: &str, host: &str) -> Option<ViewInstance> {
+        let mut state = self.lock();
+        if !state.by_id.contains_key(attachment) {
+            return None;
+        }
+        let view = ViewInstance {
+            instance: random_hex(16),
+            app: app.into(),
+            host: host.into(),
+            attachment: attachment.into(),
+        };
+        state.views.insert(view.instance.clone(), view.clone());
+        Some(view)
+    }
+
+    /// The view an attachment hosts under an instance, or none.
+    pub fn view_of(&self, attachment: &str, instance: &str) -> Option<ViewInstance> {
+        self.lock()
+            .views
+            .get(instance)
+            .filter(|view| view.attachment == attachment)
+            .cloned()
+    }
+
+    /// Ends one attachment: its token answers `unauthorized` from now, and
+    /// its views end.
     pub fn end(&self, id: &str, reason: DetachReason) {
         let live = {
             let mut state = self.lock();
@@ -167,6 +208,7 @@ impl Attachments {
                 return;
             };
             state.by_token.remove(&live.token);
+            state.views.retain(|_, view| view.attachment != id);
             live
         };
         if let Some(grace) = live.grace {
