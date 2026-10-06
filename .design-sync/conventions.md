@@ -113,11 +113,17 @@ than through a variable.
 **Border — 1.** `--bw` `1px`, read by every hairline. A theme that wants no
 hairlines sets it to `0`.
 
-**Space — 19.** The insets, gaps and heights rows, cards and controls are set
-with. A theme reshapes a whole family of surfaces by changing one of them.
+**Space — 20.** `--space` is the scale's unit. Every other inset, gap, offset,
+line box and part size in the shell is a count of it, `calc(var(--space) * n)`,
+the tokens below included, so a theme that sets the unit changes the density of
+the whole app. An app's view writes its own lengths the same way, and a theme's
+density reaches it. The tokens below are the insets, gaps and heights rows,
+cards and controls are set with. A theme reshapes a whole family of surfaces by
+changing one of them.
 
 | Token            | Value       | The role it names                                      |
 | ---------------- | ----------- | ------------------------------------------------------ |
+| `--space`        | 4px         | the unit every length is a count of                    |
 | `--pad-row-y`    | 13px        | a row's inset, top and bottom                          |
 | `--pad-row-x`    | 18px        | a row's inset, left and right                          |
 | `--gap-row`      | 14px        | between a row's text and its value                     |

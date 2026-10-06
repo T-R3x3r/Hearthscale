@@ -298,12 +298,11 @@ there is one, comes before the rest.
   can read and change the folders kept for another, and any local user can
   read and decrypt the account's stored password.
 - **A protected folder for the Windows sandbox helper.** Another user can
-  create `C:\ProgramData\hearthscale` first and later replace `srt-win.exe`
-  in it, and two builds on one computer block each other's copy (EBUSY,
-  then "Not enforced" until a restart). The elevated setup should create
-  the folder, owned by Administrators, with one copy per build digest; the
-  three unused guard functions in `apps/srt-win/src/acl.rs` are kept for
-  it.
+  create `C:\ProgramData\hearthscale` first, or a file under the name a
+  build's helper copy takes, and so keep the fence from placing it ("Not
+  enforced"). The elevated setup should create the folder, owned by
+  Administrators; the three unused guard functions in
+  `apps/srt-win/src/acl.rs` are kept for it.
 - **The floor over other apps' memory stores.** The floor does not cover
   `<data>/roots`, so at Full access an agent of one app can write into
   another app's memory store with no card; the memory tool must keep write
