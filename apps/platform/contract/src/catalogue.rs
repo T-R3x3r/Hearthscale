@@ -227,6 +227,7 @@ pub struct MarketListing {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MarketRefresh {
+    #[schemars(extend("enum" = [200, 304]))]
     pub status: u16,
     pub fetched_at: String,
 }
