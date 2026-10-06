@@ -98,7 +98,9 @@ Respect these. Do not re-open them; do not invent the rest.
    element starts from that package**; add reusable product UI there, never
    as a one-off in an app. The brand assets are in `web/brand/`. **Every
    interface and transcript icon comes from Remix Icon**
-   (https://remixicon.com/, Apache-2.0) through two role tables,
+   (https://remixicon.com/, Apache-2.0, pinned at 4.8.0: later releases
+   carry another licence, so an update waits for a person's licence check)
+   through two role tables,
    `packages/ui/src/shell-icons.tsx` for the interface and
    `packages/ui/src/chat-icons.tsx` for the transcript's tool marks, where
    each glyph names its icon by its remixicon.com name; a new mark is picked

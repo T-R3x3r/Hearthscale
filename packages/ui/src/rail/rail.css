@@ -64,8 +64,8 @@
   position: absolute;
   top: var(--grab-inset);
   right: var(--grab-inset);
-  width: 6px;
-  height: 6px;
+  width: calc(var(--space) * 1.5);
+  height: calc(var(--space) * 1.5);
   border-radius: var(--r-round);
   background: var(--accent);
 }

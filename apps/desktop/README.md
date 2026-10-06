@@ -71,8 +71,10 @@ panels.tsx       what opens in tabs and how it reaches the platform: the
 view-extensions.ts  the window's side of the views' `hearthscale/*`
                  extensions: each view's own client under `/view/<instance>`,
                  the picker, the system's file icons, the surfaces,
-                 conversations and files a view opens, and the
+                 conversations and files a view opens, the rooms, and the
                  notifications it hears
+rooms.tsx        the sheet the person pastes a room's ticket in, the one
+                 way a ticket reaches the platform from a view
 paths.ts         paths on the platform's machine as the window compares them
 chat.ts          the chat source, the window's view chips, the greeting
 composer.ts      each chat's model picker, its model's load, and the level
@@ -227,6 +229,20 @@ main process then stops on Electron's error dialog with no window.
 Electron keeps one request listener per event, so the partition's own
 filter in `web-surfaces.ts` hands each request it admits to the engine. The switch is the Browser's Block ads row, kept in
 `ad-blocking.json`; it is on until the person turns it off.
+
+Dark pages act only in that app's pages too (`src/main/dark-pages.ts`):
+Chromium's own auto dark mode, set on each page through the DevTools
+protocol (`webContents.debugger`), as DevTools' auto dark mode emulation
+sets it. Electron has no web preference for it; Chromium's
+`--blink-settings=forceDarkModeEnabled=true` darkens every page of the
+process from its start, the shell's and the app views' too, and its
+`WebContentsForceDark` feature does nothing in Electron.
+The page also hears that the person prefers dark, so a site with a dark
+scheme of its own draws that scheme, and Chromium darkens the rest. A
+frame from another site is a target of its own, attached with
+`waitForDebuggerOnStart` off: a page that waits for its debugger also holds
+its workers. The switch is the Browser's Dark web pages row, kept in
+`dark-pages.json`; it is off until the person turns it on.
 
 ## Tab previews and the surface lifecycle
 

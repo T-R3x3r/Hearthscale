@@ -1,6 +1,7 @@
 /**
  * The design system's stylesheet rules: every radius, size, face and weight
- * from a token, no hex or rgb() colour with a hue outside the token
+ * from a token, every layout length on the scale's unit, no hex or rgb()
+ * colour with a hue outside the token
  * declarations, one scrollbar look, no selector declared twice, and no
  * token read that is declared nowhere. Neutral black and white alphas carry no hue, so they
  * build gloss and shade without a token.
@@ -22,6 +23,22 @@ const HUE = [
   '/rgba?\\((?!\\s*0\\s*[, ]\\s*0\\s*[, ]\\s*0\\b)(?!\\s*255\\s*[, ]\\s*255\\s*[, ]\\s*255\\b)/',
 ];
 
+/** The properties that hold a layout length or a part size, and a pixel
+ *  literal above one device pixel: such a length is a count of the scale's
+ *  unit, `calc(var(--space) * n)`. */
+const LAYOUT = [
+  'padding(-(top|right|bottom|left|inline|block)(-(start|end))?)?',
+  'margin(-(top|right|bottom|left|inline|block)(-(start|end))?)?',
+  '(row-|column-)?gap',
+  'inset(-(inline|block)(-(start|end))?)?',
+  'top|right|bottom|left',
+  '(min-|max-)?(width|height|inline-size|block-size)',
+  'flex(-basis)?',
+  'line-height',
+  'grid-(template|auto)-(columns|rows)',
+].join('|');
+const LENGTH = '/(?<![\\w.#-])-?(?:[2-9]|\\d{2,}|1\\.\\d*[1-9])(?:\\.\\d+)?px(?![\\w-])/';
+
 export default {
   plugins: ['stylelint-value-no-unknown-custom-properties'],
   ignoreFiles: ['**/node_modules/**', '**/dist/**'],
@@ -34,6 +51,7 @@ export default {
     },
     'declaration-property-value-disallowed-list': {
       '/^(?!--)/': HUE,
+      [`/^(${LAYOUT})$/`]: [LENGTH],
     },
     'property-disallowed-list': ['scrollbar-width', 'scrollbar-color'],
     'no-duplicate-selectors': true,

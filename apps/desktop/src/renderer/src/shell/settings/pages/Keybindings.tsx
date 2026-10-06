@@ -130,7 +130,10 @@ export function KeybindingsPage() {
                         }}
                       >
                         {combo ? <Kbd>{displayCombo(combo)}</Kbd> : 'Not set'}
-                        <Tip style={{ top: 28, right: 0 }} title="Press to change" />
+                        <Tip
+                          style={{ top: 'calc(var(--space) * 7)', right: 0 }}
+                          title="Press to change"
+                        />
                       </button>
                     )}
                     {combo && !isRecording && (
@@ -145,7 +148,10 @@ export function KeybindingsPage() {
                         >
                           <CloseGlyph size={12} />
                         </IconButton>
-                        <Tip style={{ top: 26, right: 0 }} title="Remove the shortcut" />
+                        <Tip
+                          style={{ top: 'calc(var(--space) * 6.5)', right: 0 }}
+                          title="Remove the shortcut"
+                        />
                       </span>
                     )}
                   </span>

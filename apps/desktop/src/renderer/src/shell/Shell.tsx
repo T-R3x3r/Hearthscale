@@ -26,6 +26,7 @@ import { usePages } from './pages.ts';
 import { usePanels } from './panels.tsx';
 import { usePlatform, usePlatformStream } from './platform.ts';
 import { QuitSheet } from './QuitSheet.tsx';
+import { TicketSheet, useTickets } from './rooms.tsx';
 import { useSessions } from './sessions.tsx';
 import { Side } from './Side.tsx';
 import { useWorkspace } from './workspace/useWorkspace.ts';
@@ -41,7 +42,8 @@ export function Shell() {
   const memory = useMemory({ platform, sessions, workspace });
   const keys = useKeyChips();
   const composer = useComposer({ platform, sessions, memory });
-  const panels = usePanels({ platform, sessions, pages, memory, workspace, menus });
+  const tickets = useTickets({ platform });
+  const panels = usePanels({ platform, sessions, pages, memory, workspace, menus, tickets });
   const chat = useChat({ platform, sessions, panels });
   const modals = useModals({ platform, workspace });
   const asks = useAsks({ platform, sessions, pages, workspace, modals, panels });
@@ -63,6 +65,7 @@ export function Shell() {
           memory,
           keys,
           composer,
+          tickets,
           panels,
           chat,
           modals,
@@ -88,6 +91,7 @@ export function Shell() {
           <Caption />
 
           <TileMenu />
+          <TicketSheet />
           <RailMenu />
           <OpenWithMenu />
           <QuitSheet />

@@ -4,6 +4,7 @@
  */
 import type { CatalogModelState, DownloadProgressBytes } from './control.ts';
 import type { SettingValues } from './manifest.ts';
+import type { Room } from './peers.ts';
 import type { AppState, Entry, Job, SurfaceCommand } from './session.ts';
 import type { ModelContextState } from './view.ts';
 import type { WorkspaceOpen, WorkspaceReport } from './workspace.ts';
@@ -74,6 +75,13 @@ export type PlatformEvent =
   | { type: 'view.resource.updated'; to: string; instance: string; uri: string }
   /** An app's settings changed; `values` holds every setting. */
   | { type: 'settings.changed'; app: string; values: SettingValues }
+  /** An app opened or joined a room, or a member came to it or left it. */
+  | { type: 'peers.changed'; room: Room }
+  /** An app is out of a room: it left, its opener left, or the room was
+   *  lost. */
+  | { type: 'peers.ended'; app: string; room: string }
+  /** A message another member of an app's room sent. */
+  | { type: 'peers.message'; app: string; room: string; from: string; data: unknown }
   | {
       type: 'model.residency';
       model: string;

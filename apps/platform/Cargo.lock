@@ -2206,6 +2206,7 @@ dependencies = [
  "mcp",
  "models",
  "notify",
+ "peers",
  "ports",
  "regex",
  "serde",
@@ -3060,6 +3061,7 @@ dependencies = [
  "harness",
  "indexmap 2.14.2",
  "models",
+ "peers",
  "percent-encoding",
  "ports",
  "serde",
@@ -4151,6 +4153,24 @@ name = "paste"
 version = "1.0.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
+
+[[package]]
+name = "peers"
+version = "0.1.0"
+dependencies = [
+ "apps",
+ "authority",
+ "axum",
+ "base64 0.22.1",
+ "contract",
+ "indexmap 2.14.2",
+ "iroh",
+ "ports",
+ "serde",
+ "serde_json",
+ "tokio",
+ "toolkit",
+]
 
 [[package]]
 name = "pem-rfc7468"

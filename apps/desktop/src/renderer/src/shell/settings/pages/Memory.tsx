@@ -190,6 +190,7 @@ export function MemoryPage({ apps }: { apps: AppRecord[] }) {
           hint="The agent reads index.md at the start of a conversation and the other files when their line matters."
           placeholder=""
           initial={editing.text}
+          action="Save"
           onSave={(text) => {
             const { store, name } = editing;
             setEditing(null);

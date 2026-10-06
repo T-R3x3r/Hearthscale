@@ -1,9 +1,9 @@
 //! The daemon's side of a backend's channel: every method a backend may
 //! call, each gated twice. The manifest's `uses` decides which namespaces
 //! exist, and a request made inside a tool body is held against that
-//! body's flags: `net.*` needs `outbound`, a write or a session write
-//! needs `mutating`. Files are handles inside mounts, assets are ids the
-//! app holds, and the relay carries every byte out.
+//! body's flags: `net.*` and `peers.send` need `outbound`, a write or a
+//! session write needs `mutating`. Files are handles inside mounts,
+//! assets are ids the app holds, and the relay carries every byte out.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
@@ -33,6 +33,7 @@ use fence::Fence;
 use fence::relay::Relay;
 use harness::{Harness, StartMessage};
 use models::Models;
+use peers::Peers;
 use ports::LogLevel;
 use ports::capabilities::CapabilityIndex;
 use ports::policy::{OpenAsk, OutsideCard, Resolution};
@@ -83,6 +84,8 @@ pub struct Deps {
     pub surface: Arc<Surface>,
     /// The apps' sign-ins to services of their own.
     pub logins: Arc<dyn Logins>,
+    /// The rooms the apps are in.
+    pub peers: Arc<Peers>,
     pub emit: Emit,
     /// The harness, once it started: it runs the turns a backend's
     /// sessions post.
@@ -849,6 +852,22 @@ impl Hosts {
                     answer["result"] = Value::Object(result);
                 }
                 Ok(answer)
+            }
+            "peers.list" => {
+                needs(manifest, Uses::Peers)?;
+                Ok(json!(deps.peers.rooms_of(app)))
+            }
+            "peers.send" => {
+                needs(manifest, Uses::Peers)?;
+                outbound(call)?;
+                let data = params.get("data").cloned().unwrap_or(Value::Null);
+                deps.peers.send(app, str_of(&params, "room")?, data)?;
+                Ok(Value::Null)
+            }
+            "peers.leave" => {
+                needs(manifest, Uses::Peers)?;
+                deps.peers.leave(app, str_of(&params, "room")?).await?;
+                Ok(Value::Null)
             }
             _ => Err(denied(&format!("no method {method}"))),
         }

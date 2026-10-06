@@ -1,16 +1,18 @@
 /**
  * A small sheet over the shell holding one multi-line text field: a title,
- * the field, Cancel and Save. Frosted like the shell's menus; a click on
- * the backdrop cancels. Renders inside `.hs-shell`.
+ * the field, Cancel and the sheet's action. Frosted like the shell's
+ * menus; a click on the backdrop cancels. Renders inside `.hs-shell`.
  */
 import { useState } from 'react';
 
 export interface ShellTextSheetProps {
   title: string;
   /** One line under the title saying what the text is for. */
-  hint: string;
+  hint?: string;
   placeholder: string;
   initial: string;
+  /** The label of the press that takes the text. */
+  action: string;
   onSave: (text: string) => void;
   onCancel: () => void;
 }
@@ -21,6 +23,7 @@ export function ShellTextSheet({
   hint,
   placeholder,
   initial,
+  action,
   onSave,
   onCancel,
 }: ShellTextSheetProps) {
@@ -44,7 +47,7 @@ export function ShellTextSheet({
     >
       <div className="hs-sheet-box" role="dialog" onClick={(e) => e.stopPropagation()}>
         <span className="hs-sheet-title">{title}</span>
-        <span className="hs-sheet-hint">{hint}</span>
+        {hint && <span className="hs-sheet-hint">{hint}</span>}
         <textarea
           className="hs-ta hs-sheet-input"
           autoFocus
@@ -61,7 +64,7 @@ export function ShellTextSheet({
         />
         <div className="hs-sheet-footer">
           {button('Cancel', onCancel, false)}
-          {button('Save', () => onSave(text), true)}
+          {button(action, () => onSave(text), true)}
         </div>
       </div>
     </div>

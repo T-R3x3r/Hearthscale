@@ -120,7 +120,10 @@ function Picker({
           onClick={() => setRail(null)}
         >
           <AppsGlyph size={16} />
-          <Tip title="Every provider" style={{ left: 40, top: 4 }} />
+          <Tip
+            title="Every provider"
+            style={{ left: 'calc(var(--space) * 10)', top: 'var(--space)' }}
+          />
         </button>
         {onRail.map((p) => (
           <button
@@ -131,7 +134,7 @@ function Picker({
             onClick={() => setRail(p.id)}
           >
             <ProviderMark provider={p} size={16} />
-            <Tip title={p.label} style={{ left: 40, top: 4 }} />
+            <Tip title={p.label} style={{ left: 'calc(var(--space) * 10)', top: 'var(--space)' }} />
           </button>
         ))}
       </div>
@@ -223,7 +226,7 @@ function Trigger({
       <ChevronDownGlyph size={11} className="hs-model-trigger-chevron" />
       {!open && (
         <Tip
-          style={{ top: 32, right: 0 }}
+          style={{ top: 'calc(var(--space) * 8)', right: 0 }}
           title={MODEL_KIND_WORDS[entry.kind]}
           sub={current.card ? whereWords(current.card, provider) : current.reason}
         />

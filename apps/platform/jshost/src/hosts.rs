@@ -217,6 +217,8 @@ pub struct Hosts {
     running: Mutex<HashMap<String, Arc<Running>>>,
     /// One start at a time per app.
     starting: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// The events that wait for a backend `deliver` starts, in order.
+    pending: Mutex<HashMap<String, Vec<(String, Value)>>>,
     me: Weak<Hosts>,
 }
 
@@ -235,6 +237,7 @@ impl Hosts {
             options,
             running: Mutex::new(HashMap::new()),
             starting: Mutex::new(HashMap::new()),
+            pending: Mutex::new(HashMap::new()),
             me: me.clone(),
         })
     }
@@ -682,6 +685,57 @@ impl Hosts {
         if let Some(running) = locked(&self.running).get(app) {
             running.isolate.event(name, data);
         }
+    }
+
+    /// Tells an app's backend an event, starting the backend when it is
+    /// not up, as a call would; the events of one app reach it in the
+    /// order they came, and each keeps it up as a call does. An app with
+    /// no backend, or one that cannot run, hears nothing.
+    pub fn deliver(&self, app: &str, name: &str, data: Value) {
+        {
+            let mut pending = locked(&self.pending);
+            if let Some(queue) = pending.get_mut(app) {
+                queue.push((name.to_string(), data));
+                return;
+            }
+            let running = locked(&self.running)
+                .get(app)
+                .filter(|running| !running.stopping.load(Ordering::SeqCst))
+                .cloned();
+            if let Some(running) = running {
+                running.isolate.event(name, data);
+                self.arm_idle(&running);
+                return;
+            }
+            let catalogue = &self.options.catalogue;
+            let backend = catalogue
+                .dir_of(app)
+                .is_some_and(|dir| dir.join("backend.js").is_file());
+            if !backend || catalogue.runnable(app).is_some() {
+                return;
+            }
+            pending.insert(app.to_string(), vec![(name.to_string(), data)]);
+        }
+        let hosts = self.this();
+        let app = app.to_string();
+        tokio::spawn(async move {
+            let started = hosts.ensure(&app).await;
+            let mut pending = locked(&hosts.pending);
+            let queue = pending.remove(&app).unwrap_or_default();
+            match started {
+                Ok(running) => {
+                    for (name, data) in queue {
+                        running.isolate.event(&name, data);
+                    }
+                    hosts.arm_idle(&running);
+                }
+                Err(e) => hosts.log(
+                    &app,
+                    LogLevel::Error,
+                    &format!("{} events were not delivered: {e}", queue.len()),
+                ),
+            }
+        });
     }
 
     /// Tells every running backend an event.

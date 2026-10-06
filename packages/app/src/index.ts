@@ -38,6 +38,7 @@ import type {
   Origin,
   PrincipalRef,
   ProjectListing,
+  Room,
   Sampling,
   Session,
   SessionCell,
@@ -96,6 +97,7 @@ export type {
   Origin,
   PrincipalRef,
   ProjectListing,
+  Room,
   Sampling,
   Session,
   SessionCell,
@@ -302,6 +304,25 @@ export interface AppContext {
     get(id: string): Promise<Job>;
     cancel(id: string): Promise<Job>;
     on(event: 'progress', fn: (job: Job) => void): () => void;
+  };
+  /** With `peers`: the rooms the app is in. The person opens or joins a
+   *  room through a view of the app; a backend sends to the room's other
+   *  members, hears their messages, and may leave. While the app is in a
+   *  room, an event of it starts the backend when it is not up. */
+  peers?: {
+    list(): Promise<Room[]>;
+    /** Sends `data`, at most `PEER_MESSAGE_BYTES` as JSON, to every other
+     *  member; inside a tool body, the tool is declared outbound. */
+    send(room: string, data: unknown): Promise<void>;
+    leave(room: string): Promise<void>;
+    on(
+      event: 'message',
+      fn: (message: { room: string; from: string; data: unknown }) => void,
+    ): () => void;
+    /** The app entered a room, or a member came to it or left it. */
+    on(event: 'changed', fn: (room: Room) => void): () => void;
+    /** The app is out of a room. */
+    on(event: 'ended', fn: (room: string) => void): () => void;
   };
 }
 

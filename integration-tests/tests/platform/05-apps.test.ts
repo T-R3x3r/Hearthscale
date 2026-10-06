@@ -1150,7 +1150,10 @@ module.exports = {
   const second = await daemon.client.capabilities.call('mounted', 'mounted_mounts', {});
   assert.deepEqual(second.structured, { mounts: [data, granted] });
   const fresh = await daemon.client.apps.environment('mounted');
-  assert.ok(fresh.host && fresh.host.since !== running.host.since, 'a new host carries the new mount');
+  assert.ok(
+    fresh.host && fresh.host.since !== running.host.since,
+    'a new host carries the new mount',
+  );
 
   await chatApp(daemon, 'backendless');
   const chat = await daemon.client.apps.environment('backendless');

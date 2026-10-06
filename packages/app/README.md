@@ -51,6 +51,17 @@ the view draws nothing. The view drives the page with the other
 same surface. The page keeps its address through a restart, and the app's
 tools drive it through `surface.command`.
 
+An app that names `peers` in `uses` talks to itself on other computers in
+rooms. A view opens a room with `hearthscale/peers/create` and shows the
+person its ticket to pass on; `hearthscale/peers/join` asks the person for
+a ticket in a sheet the shell draws, so the view never names one. Both
+need a click. The view and the backend (`ctx.peers`) then send messages,
+JSON of at most `PEER_MESSAGE_BYTES`, to the room's other members, hear
+theirs (`hearthscale/peers/message`, `ctx.peers.on('message')`) and leave.
+A room carries only these messages: no file, process or credential of
+either platform. It ends for everyone when the computer that opened it
+leaves, and nothing of it is kept.
+
 ## Traps
 
 - The channel carries JSON only. Bytes cross as base64 inside the host;

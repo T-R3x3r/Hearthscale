@@ -10,6 +10,7 @@ use serde_with::skip_serializing_none;
 
 use crate::app::{AppState, Enforcement, EnvironmentKind};
 use crate::models::ModelEvent;
+use crate::peers::Room;
 use crate::schema::{JsNumber, True};
 use crate::session::Entry;
 use crate::surface::{Hello, SurfaceAttachment};
@@ -298,6 +299,21 @@ pub enum PlatformEvent {
     SettingsChanged {
         app: String,
         values: IndexMap<String, SettingValue>,
+    },
+    /// An app opened or joined a room, or a member came to it or left it.
+    #[serde(rename = "peers.changed")]
+    PeersChanged { room: Room },
+    /// An app is out of a room: it left, its opener left, or the room was
+    /// lost.
+    #[serde(rename = "peers.ended")]
+    PeersEnded { app: String, room: String },
+    /// A message another member of an app's room sent.
+    #[serde(rename = "peers.message")]
+    PeersMessage {
+        app: String,
+        room: String,
+        from: String,
+        data: Value,
     },
     /// The stream is behind the writer or overflowed: the client re-reads
     /// state and opens the stream again from its last `seq`.

@@ -2,12 +2,11 @@
  * One installed app's page: its state with the Enable or Disable press,
  * the review of facts an update added, the quarantine and its Enable, its
  * own settings, the facts the person agreed to, the model of each kind it
- * runs, its
- * permission level and grants, the services it signed in to, the
- * connectors and headless apps attached to it, its file readers, the
- * conversations it may start in other apps, the environment it runs in,
- * what it offers to other apps, its archived and stored conversations,
- * and the removal.
+ * runs, its permission level and grants, the services it signed in to,
+ * the rooms it is in, the connectors and headless apps attached to it,
+ * its file readers, the conversations it may start in other apps, the
+ * environment it runs in, what it offers to other apps, its archived and
+ * stored conversations, and the removal.
  */
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type {
@@ -21,6 +20,7 @@ import type {
   ModelKind,
   ModelsAnswer,
   ReaderClaim,
+  Room,
   Session,
 } from '@hearthscale/contract';
 import { manifestKind } from '@hearthscale/contract';
@@ -34,6 +34,7 @@ import {
   FactRow,
   HammerGlyph,
   InfoRow,
+  LaptopGlyph,
   ListRow,
   LockClosedGlyph,
   MarketGlyph,
@@ -383,6 +384,10 @@ export function AppPage({
       )}
 
       {manifest.uses?.includes('oauth') && <SignInSection app={app} busy={busy} act={act} />}
+
+      {app.state === 'enabled' && manifest.uses?.includes('peers') && (
+        <RoomsSection app={app} busy={busy} act={act} />
+      )}
 
       {app.state === 'enabled' && (
         <ConnectorSection
@@ -787,6 +792,58 @@ function SignInSection({
           />
         ))}
         {unrevoked && <SettingsNote tone="bad">{unrevoked}</SettingsNote>}
+      </SettingsCard>
+    </>
+  );
+}
+
+/** The rooms the app is in, each with the others in it, and the press
+ *  that takes the app out: a room this computer opened ends for everyone
+ *  in it. */
+function RoomsSection({
+  app,
+  busy,
+  act,
+}: {
+  app: AppRecord;
+  busy: boolean;
+  act: (work: () => Promise<unknown>) => Promise<void>;
+}) {
+  const id = app.id;
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const read = useCallback(() => {
+    void client.peers
+      .rooms(id)
+      .then(setRooms)
+      .catch(() => {});
+  }, [id]);
+  useEffect(read, [read]);
+  usePlatformEvent(['peers.changed', 'peers.ended'], read);
+
+  return (
+    <>
+      <SettingsSection>Rooms</SettingsSection>
+      <SettingsCard>
+        {rooms.length === 0 && <SettingsNote>{app.manifest.name} is in no room.</SettingsNote>}
+        {rooms.map((room) => (
+          <ListRow
+            key={room.id}
+            mark={<LaptopGlyph size={14} />}
+            title={
+              room.peers.length === 0
+                ? 'No one else yet'
+                : `With ${plural(room.peers.length, 'other computer')}`
+            }
+            actions={
+              <Button
+                disabled={busy}
+                onClick={() => void act(() => client.peers.leave(id, room.id))}
+              >
+                {room.opener === room.me ? 'End room' : 'Leave'}
+              </Button>
+            }
+          />
+        ))}
       </SettingsCard>
     </>
   );
