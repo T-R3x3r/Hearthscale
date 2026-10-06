@@ -17,8 +17,10 @@ const bound = (fn, args) => {
     }
   };
 };
-globalThis.setTimeout = (fn, ms, ...args) => core.createTimer(bound(fn, args), ms, undefined, false, true);
-globalThis.setInterval = (fn, ms, ...args) => core.createTimer(bound(fn, args), ms, undefined, true, true);
+globalThis.setTimeout = (fn, ms, ...args) =>
+  core.createTimer(bound(fn, args), ms, undefined, false, true);
+globalThis.setInterval = (fn, ms, ...args) =>
+  core.createTimer(bound(fn, args), ms, undefined, true, true);
 globalThis.clearTimeout = (timer) => {
   if (timer) core.cancelTimer(timer);
 };
@@ -168,7 +170,10 @@ globalThis.btoa = (text) => {
 globalThis.atob = (text) => {
   const decoded = op_hs_atob(String(text));
   if (decoded === null) {
-    throw new DOMException('The string to be decoded is not correctly encoded.', 'InvalidCharacterError');
+    throw new DOMException(
+      'The string to be decoded is not correctly encoded.',
+      'InvalidCharacterError',
+    );
   }
   return decoded;
 };

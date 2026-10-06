@@ -38,7 +38,9 @@ const known = {};
 for (const name of JSON.parse(core.ops.op_hs_tools())) known[name] = (input) => call(name, input);
 globalThis.tools = new Proxy(known, {
   get: (held, name) =>
-    typeof name !== 'string' || name === 'then' || name in held ? held[name] : (input) => call(name, input),
+    typeof name !== 'string' || name === 'then' || name in held
+      ? held[name]
+      : (input) => call(name, input),
 });
 globalThis.text = (value) => {
   const shown = typeof value === 'string' ? value : JSON.stringify(value, null, 2);

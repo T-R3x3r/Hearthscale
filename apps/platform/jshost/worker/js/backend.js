@@ -6,7 +6,10 @@
 // `hearthscale:backend`: an ES module with a default export, or a
 // CommonJS script that sets `module.exports`.
 
-const line = (error) => (...parts) => print(parts.map(show).join(' '), error);
+const line =
+  (error) =>
+  (...parts) =>
+    print(parts.map(show).join(' '), error);
 globalThis.console = {
   log: line(false),
   info: line(false),
@@ -252,7 +255,9 @@ function buildContext(params) {
       send: (id, text) => rpc('sessions.send', { id, text }),
       wait: (id) => rpc('sessions.wait', { id }),
       on: (event, fn) =>
-        event === 'deleted' ? onEvent('session.deleted', (d) => fn(d.id)) : onEvent('session.finished', fn),
+        event === 'deleted'
+          ? onEvent('session.deleted', (d) => fn(d.id))
+          : onEvent('session.finished', fn),
     };
   }
   if (uses.has('catalogue')) {
@@ -271,13 +276,19 @@ function buildContext(params) {
           const answer = await rpc('capabilities.call', { id, name, input: input ?? {} });
           return {
             text: answer.content
-              .map((part) => (part.kind === 'text' ? part.text : part.kind === 'resource_link' ? part.uri : ''))
+              .map((part) =>
+                part.kind === 'text' ? part.text : part.kind === 'resource_link' ? part.uri : '',
+              )
               .filter(Boolean)
               .join('\n'),
             ...(answer.structured && { structured: answer.structured }),
             assets: answer.content
               .filter((part) => part.kind === 'asset')
-              .map((part) => ({ id: part.asset, mediaType: part.mediaType, ...(part.name && { name: part.name }) })),
+              .map((part) => ({
+                id: part.asset,
+                mediaType: part.mediaType,
+                ...(part.name && { name: part.name }),
+              })),
           };
         } finally {
           signal?.removeEventListener('abort', cancel);
@@ -313,7 +324,11 @@ function buildContext(params) {
  *  module's namespace. A source that does not compile as a function body
  *  holds module syntax and loads as an ES module. */
 async function load(source) {
-  const [run, error] = core.compileFunction(source, 'hearthscale:backend', undefined, ['exports', 'require', 'module']);
+  const [run, error] = core.compileFunction(source, 'hearthscale:backend', undefined, [
+    'exports',
+    'require',
+    'module',
+  ]);
   if (error) {
     if (!error.isCompileError) throw error.thrown;
     return import('hearthscale:backend');
@@ -321,7 +336,9 @@ async function load(source) {
   const module = { exports: {} };
   const require = (name) => {
     if (name === '@hearthscale/app') return {};
-    throw new Error(`backend.js requires "${name}", which a backend cannot load: hearthscale pack bundles what it imports`);
+    throw new Error(
+      `backend.js requires "${name}", which a backend cannot load: hearthscale pack bundles what it imports`,
+    );
   };
   run(module.exports, require, module);
   return module.exports;
@@ -351,10 +368,14 @@ handlers.set('activate', async (params) => {
   const bodies = new Set(Object.keys(backend.tools ?? {}));
   const declared = new Set(params.tools);
   for (const name of declared) {
-    if (!bodies.has(name)) throw new Error(`the manifest declares the tool "${name}" and backend.js exports no body for it`);
+    if (!bodies.has(name))
+      throw new Error(
+        `the manifest declares the tool "${name}" and backend.js exports no body for it`,
+      );
   }
   for (const name of bodies) {
-    if (!declared.has(name)) throw new Error(`backend.js exports the tool "${name}", which the manifest does not declare`);
+    if (!declared.has(name))
+      throw new Error(`backend.js exports the tool "${name}", which the manifest does not declare`);
   }
   context = buildContext(params);
   if (typeof backend.activate === 'function') await backend.activate(context);

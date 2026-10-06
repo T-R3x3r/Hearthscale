@@ -17,7 +17,10 @@ const words = (e) => (e instanceof Error ? e.message : String(e));
 /** An error in words: its name, its message and where it was thrown. */
 function failure(e) {
   if (e instanceof Error) {
-    const where = typeof e.stack === 'string' ? e.stack.split('\n').find((l) => l.trim().startsWith('at ')) : undefined;
+    const where =
+      typeof e.stack === 'string'
+        ? e.stack.split('\n').find((l) => l.trim().startsWith('at '))
+        : undefined;
     return `${e.name}: ${e.message}${where ? ` (${where.trim()})` : ''}`;
   }
   return String(e);

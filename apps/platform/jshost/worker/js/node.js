@@ -135,7 +135,8 @@ function encode(text, encoding) {
  *  argument list overflows. */
 function charCodes(codes) {
   let out = '';
-  for (let i = 0; i < codes.length; i += 8192) out += String.fromCharCode.apply(null, codes.subarray(i, i + 8192));
+  for (let i = 0; i < codes.length; i += 8192)
+    out += String.fromCharCode.apply(null, codes.subarray(i, i + 8192));
   return out;
 }
 
@@ -145,7 +146,7 @@ function decode(bytes, encoding) {
     case 'utf8': {
       const text = core.decode(bytes);
       const bom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
-      return bom ? `﻿${text}` : text;
+      return bom ? `\uFEFF${text}` : text;
     }
     case 'base64':
       return op_hs_base64_encode(bytes, false);
@@ -229,7 +230,8 @@ class Buffer extends Uint8Array {
       for (let i = 0; i < value.length; i++) out[i] = Number(value[i]) & 255;
       return out;
     }
-    if (value && value.type === 'Buffer' && Array.isArray(value.data)) return Buffer.from(value.data);
+    if (value && value.type === 'Buffer' && Array.isArray(value.data))
+      return Buffer.from(value.data);
     if (value && typeof value.length === 'number') return Buffer.from(Array.from(value));
     throw new TypeError(
       'The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object.',
@@ -260,7 +262,9 @@ class Buffer extends Uint8Array {
 
   static byteLength(value, encoding) {
     if (typeof value !== 'string') return value.byteLength;
-    return encodingOf(encoding) === 'utf8' ? core.byteLength(value) : encode(value, encoding).length;
+    return encodingOf(encoding) === 'utf8'
+      ? core.byteLength(value)
+      : encode(value, encoding).length;
   }
 
   static concat(list, totalLength) {
@@ -282,7 +286,10 @@ class Buffer extends Uint8Array {
 
   toString(encoding, start = 0, end = this.length) {
     const from = Math.max(0, Math.min(Number(start) || 0, this.length));
-    const to = Math.max(from, Math.min(end === undefined ? this.length : Number(end) || 0, this.length));
+    const to = Math.max(
+      from,
+      Math.min(end === undefined ? this.length : Number(end) || 0, this.length),
+    );
     return decode(this.subarray(from, to), encoding);
   }
 
@@ -373,14 +380,21 @@ const NUMBERS = [
 
 function within(bytes, offset, size) {
   if (!Number.isInteger(offset) || offset < 0 || offset + size > bytes.length) {
-    throw new RangeError(`The value of "offset" is out of range. It must be >= 0 and <= ${bytes.length - size}. Received ${offset}`);
+    throw new RangeError(
+      `The value of "offset" is out of range. It must be >= 0 and <= ${bytes.length - size}. Received ${offset}`,
+    );
   }
 }
 
 const view = (bytes) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
 for (const [name, type, size] of NUMBERS) {
-  for (const [end, little] of size === 1 ? [['', false]] : [['LE', true], ['BE', false]]) {
+  for (const [end, little] of size === 1
+    ? [['', false]]
+    : [
+        ['LE', true],
+        ['BE', false],
+      ]) {
     const read = function (offset = 0) {
       within(this, offset, size);
       return view(this)[`get${type}`](offset, little);
@@ -496,7 +510,9 @@ function lastSegment(path, start) {
     }
   }
   const noExtension =
-    startDot === -1 || preDotState === 0 || (preDotState === 1 && startDot === end - 1 && startDot === startPart + 1);
+    startDot === -1 ||
+    preDotState === 0 ||
+    (preDotState === 1 && startDot === end - 1 && startDot === startPart + 1);
   return { startDot: noExtension ? -1 : startDot, startPart, end };
 }
 
@@ -752,7 +768,10 @@ class Output extends Emitter {
 
   write(chunk, encoding, callback) {
     const done = typeof encoding === 'function' ? encoding : callback;
-    this.#pending += typeof chunk === 'string' ? chunk : decode(chunk, typeof encoding === 'string' ? encoding : 'utf8');
+    this.#pending +=
+      typeof chunk === 'string'
+        ? chunk
+        : decode(chunk, typeof encoding === 'string' ? encoding : 'utf8');
     let cut = this.#pending.indexOf('\n');
     while (cut !== -1) {
       this.#line(this.#pending.slice(0, cut));
@@ -859,9 +878,12 @@ const crypto = {
 
 /** Bytes of a buffer, a typed array, a DataView or an ArrayBuffer. */
 function bytesOf(value) {
-  if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  if (ArrayBuffer.isView(value))
+    return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
   if (value instanceof ArrayBuffer) return new Uint8Array(value);
-  throw new TypeError('The "data" argument must be of type string or an instance of Buffer, TypedArray, or DataView.');
+  throw new TypeError(
+    'The "data" argument must be of type string or an instance of Buffer, TypedArray, or DataView.',
+  );
 }
 
 /** The path a `file:` URL names. */
@@ -871,7 +893,8 @@ function fileURLToPath(url) {
   if (parsed.hostname !== '' && parsed.hostname !== 'localhost') {
     throw new TypeError('File URL host must be "localhost" or empty');
   }
-  if (/%2f/i.test(parsed.pathname)) throw new TypeError('File URL path must not include encoded / characters');
+  if (/%2f/i.test(parsed.pathname))
+    throw new TypeError('File URL path must not include encoded / characters');
   return decodeURIComponent(parsed.pathname);
 }
 
@@ -880,7 +903,9 @@ function pathOf(value) {
   if (typeof value === 'string') return path.resolve(value);
   if (value instanceof Uint8Array) return path.resolve(decode(value, 'utf8'));
   if (value instanceof URL) return fileURLToPath(value);
-  throw new TypeError('The "path" argument must be of type string or an instance of Buffer or URL.');
+  throw new TypeError(
+    'The "path" argument must be of type string or an instance of Buffer or URL.',
+  );
 }
 
 /** The daemon's refusal as Node's error: its code, its syscall and its
@@ -1003,12 +1028,15 @@ class Dirent {
   }
 }
 
-const optionsOf = (options) => (typeof options === 'string' ? { encoding: options } : (options ?? {}));
+const optionsOf = (options) =>
+  typeof options === 'string' ? { encoding: options } : (options ?? {});
 
 /** What a write sends: text as it is, anything else as base64. */
 function payload(data, encoding) {
   if (typeof data === 'string') {
-    return encodingOf(encoding) === 'utf8' ? { text: data } : { data: toBase64(encode(data, encoding)) };
+    return encodingOf(encoding) === 'utf8'
+      ? { text: data }
+      : { data: toBase64(encode(data, encoding)) };
   }
   return { data: toBase64(bytesOf(data)) };
 }
@@ -1019,7 +1047,10 @@ const OPERATIONS = {
   readFile: {
     request: (file, options) => {
       const { encoding } = optionsOf(options);
-      return ['fs.read', { path: pathOf(file), text: encoding !== undefined && encodingOf(encoding) === 'utf8' }];
+      return [
+        'fs.read',
+        { path: pathOf(file), text: encoding !== undefined && encodingOf(encoding) === 'utf8' },
+      ];
     },
     answer: (value, _file, options) => {
       if ('text' in value) return value.text;
@@ -1056,7 +1087,11 @@ const OPERATIONS = {
   rm: {
     request: (target, options) => [
       'fs.rm',
-      { path: pathOf(target), recursive: options?.recursive === true, force: options?.force === true },
+      {
+        path: pathOf(target),
+        recursive: options?.recursive === true,
+        force: options?.force === true,
+      },
     ],
     answer: () => undefined,
   },
@@ -1084,7 +1119,10 @@ const OPERATIONS = {
         : entries.map(({ name }) => name),
   },
   access: {
-    request: (target, mode) => ['fs.access', { path: pathOf(target), write: ((mode ?? 0) & constants.W_OK) !== 0 }],
+    request: (target, mode) => [
+      'fs.access',
+      { path: pathOf(target), write: ((mode ?? 0) & constants.W_OK) !== 0 },
+    ],
     answer: () => undefined,
   },
 };
@@ -1137,7 +1175,11 @@ class FileHandle {
     const target = buffer ?? Buffer.alloc(16384);
     const at = offset ?? 0;
     const wanted = length ?? target.byteLength - at;
-    const { data } = await request('fs.fread', { fd: this.#fd, length: wanted, position: position ?? null });
+    const { data } = await request('fs.fread', {
+      fd: this.#fd,
+      length: wanted,
+      position: position ?? null,
+    });
     const bytes = fromBase64(data);
     new Uint8Array(target.buffer, target.byteOffset + at, bytes.length).set(bytes);
     return { bytesRead: bytes.length, buffer: target };
@@ -1168,7 +1210,11 @@ class FileHandle {
       bytes = all.subarray(from, from + (length ?? all.length - from));
       at = position ?? null;
     }
-    const { written } = await request('fs.fwrite', { fd: this.#fd, data: toBase64(bytes), position: at });
+    const { written } = await request('fs.fwrite', {
+      fd: this.#fd,
+      data: toBase64(bytes),
+      position: at,
+    });
     return { bytesWritten: written, buffer: data };
   }
 

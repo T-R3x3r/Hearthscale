@@ -22,7 +22,19 @@ const {
 // ---- URL -------------------------------------------------------------------
 
 /** The parts of a parsed URL, in the order the URL ops answer them. */
-const URL_PARTS = ['href', 'origin', 'protocol', 'username', 'password', 'host', 'hostname', 'port', 'pathname', 'search', 'hash'];
+const URL_PARTS = [
+  'href',
+  'origin',
+  'protocol',
+  'username',
+  'password',
+  'host',
+  'hostname',
+  'port',
+  'pathname',
+  'search',
+  'hash',
+];
 
 /** Ties search parameters to the URL whose query they are. */
 let linkParams;
@@ -63,7 +75,9 @@ class URLSearchParams {
   }
 
   delete(name, value) {
-    this.#pairs = this.#pairs.filter(([n, v]) => n !== String(name) || (value !== undefined && v !== String(value)));
+    this.#pairs = this.#pairs.filter(
+      ([n, v]) => n !== String(name) || (value !== undefined && v !== String(value)),
+    );
     this.#changed();
   }
 
@@ -76,7 +90,9 @@ class URLSearchParams {
   }
 
   has(name, value) {
-    return this.#pairs.some(([n, v]) => n === String(name) && (value === undefined || v === String(value)));
+    return this.#pairs.some(
+      ([n, v]) => n === String(name) && (value === undefined || v === String(value)),
+    );
   }
 
   set(name, value) {
@@ -189,13 +205,22 @@ class URL {
 // ---- crypto ----------------------------------------------------------------
 
 function getRandomValues(array) {
-  if (!ArrayBuffer.isView(array) || array instanceof Float32Array || array instanceof Float64Array) {
+  if (
+    !ArrayBuffer.isView(array) ||
+    array instanceof Float32Array ||
+    array instanceof Float64Array
+  ) {
     throw new DOMException('The provided value is not an integer typed array', 'TypeMismatchError');
   }
   if (array.byteLength > 65536) {
-    throw new DOMException(`The ArrayBufferView's byte length (${array.byteLength}) exceeds 65536`, 'QuotaExceededError');
+    throw new DOMException(
+      `The ArrayBufferView's byte length (${array.byteLength}) exceeds 65536`,
+      'QuotaExceededError',
+    );
   }
-  new Uint8Array(array.buffer, array.byteOffset, array.byteLength).set(op_hs_random(array.byteLength));
+  new Uint8Array(array.buffer, array.byteOffset, array.byteLength).set(
+    op_hs_random(array.byteLength),
+  );
   return array;
 }
 
@@ -214,7 +239,10 @@ class Headers {
 
   constructor(init) {
     if (init === undefined || init === null) return;
-    const pairs = init instanceof Headers || typeof init[Symbol.iterator] === 'function' ? init : Object.entries(init);
+    const pairs =
+      init instanceof Headers || typeof init[Symbol.iterator] === 'function'
+        ? init
+        : Object.entries(init);
     for (const [name, value] of pairs) this.append(name, value);
   }
 
@@ -375,7 +403,11 @@ async function fetch(input, init) {
         sent.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
       })
     : sent);
-  return new Response(fromBase64(answer.body), { status: answer.status, headers: answer.headers, url: request.url });
+  return new Response(fromBase64(answer.body), {
+    status: answer.status,
+    headers: answer.headers,
+    url: request.url,
+  });
 }
 
 const console = {};
@@ -421,7 +453,14 @@ function load(file, format) {
     throw new Error(`require() of the ES module ${file} is not supported: import it instead`);
   }
   const [url, source] = op_hs_module(file);
-  const module = { id: file, filename: file, path: path.dirname(file), exports: {}, loaded: false, children: [] };
+  const module = {
+    id: file,
+    filename: file,
+    path: path.dirname(file),
+    exports: {},
+    loaded: false,
+    children: [],
+  };
   commonjs.set(file, module);
   try {
     if (format === 'json') {
@@ -463,8 +502,14 @@ function requireFrom(referrer) {
   return require;
 }
 
-Object.defineProperty(globalThis, Symbol.for('hearthscale.node'), { value: Object.freeze({ builtin, load }) });
-op_hs_builtins(JSON.stringify(Object.fromEntries([...BUILTINS].map(([name, exports]) => [name, Object.keys(exports)]))));
+Object.defineProperty(globalThis, Symbol.for('hearthscale.node'), {
+  value: Object.freeze({ builtin, load }),
+});
+op_hs_builtins(
+  JSON.stringify(
+    Object.fromEntries([...BUILTINS].map(([name, exports]) => [name, Object.keys(exports)])),
+  ),
+);
 
 // ---- Lifecycle -------------------------------------------------------------
 
