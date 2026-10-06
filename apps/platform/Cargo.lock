@@ -6160,6 +6160,7 @@ dependencies = [
  "authority",
  "axum",
  "base64 0.22.1",
+ "consent",
  "contract",
  "harness",
  "indexmap 2.14.2",

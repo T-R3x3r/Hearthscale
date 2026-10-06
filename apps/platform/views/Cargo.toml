@@ -11,6 +11,7 @@ toolkit.workspace = true
 store.workspace = true
 authority.workspace = true
 apps.workspace = true
+consent.workspace = true
 harness.workspace = true
 jshost.workspace = true
 serde.workspace = true

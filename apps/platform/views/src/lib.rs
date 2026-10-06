@@ -13,6 +13,7 @@ mod calls;
 mod contexts;
 mod framing;
 mod messages;
+mod previews;
 mod resources;
 
 pub use contexts::ViewContexts;
@@ -21,6 +22,7 @@ pub use resources::OpenedFiles;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use apps::calls::AppCalls;
 use apps::catalogue::Catalogue;
 use apps::mcp::Mcp;
 use apps::settings::AppSettings;
@@ -34,6 +36,7 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, delete, get, post};
 use axum::{Extension, Json, Router};
+use consent::asks::Asks;
 use contract::app::{Placement, SurfaceDeclaration, Uses};
 use contract::authority::{AuthorityAct, TokenKind};
 use contract::events::PlatformEvent;
@@ -61,6 +64,10 @@ pub struct Views {
     pub harness: Arc<Harness>,
     pub capabilities: Arc<dyn CapabilityIndex>,
     pub mcp: Arc<dyn Mcp>,
+    /// The open cards, whose forms name their previews.
+    pub asks: Arc<Asks>,
+    /// The calls a person's act makes of an app's tools.
+    pub calls: AppCalls,
     pub contexts: Arc<ViewContexts>,
     pub opened: Arc<OpenedFiles>,
     /// The windows that run the sessions' surface commands.
@@ -91,6 +98,7 @@ pub fn routes(views: Views, reachable: Router) -> Router {
         .route("/views/context", get(contexts::list).post(contexts::update))
         .route("/views/context/{chip}", delete(contexts::remove))
         .route("/views/messages", post(messages::message))
+        .route("/asks/{id}/previews", post(previews::preview))
         // A view's own requests check their size themselves: a context or a
         // message by its characters, a write or an upload by its bytes.
         .layer(DefaultBodyLimit::disable())
@@ -214,9 +222,11 @@ async fn view_caller(
 
 /// A window hosts one view for one tool result of a session, or one view
 /// outside any conversation: a view surface that fills a tab or a modal,
-/// or the view of a result the window got from a settings button, with
-/// the tool input it opens with. The answer is the instance the window
-/// names on the view's behalf, and what framing the view needs.
+/// or the view of a result the window got from a settings button, a quick
+/// action or a form's preview, one the app declares or a `ui://` view its
+/// MCP server serves, with the tool input it opens with. The answer is the
+/// instance the window names on the view's behalf, and what framing the
+/// view needs.
 async fn mint(
     State(views): State<Shared>,
     Extension(caller): Extension<Caller>,
@@ -243,11 +253,14 @@ async fn mint(
                         && v.placements.iter().any(|p| *p != Placement::Inline))
                 })
             });
-        let result = manifest
+        let declared = manifest
             .as_ref()
             .and_then(|m| m.capabilities.as_ref())
             .and_then(|c| c.views.as_ref())
             .is_some_and(|all| all.iter().any(|v| v.id == view));
+        let result = declared
+            || (view.starts_with("ui://")
+                && matches!(views.mcp.view(app, view).await, Ok(Some(_))));
         if !placed && !result {
             return refused(
                 ErrorCode::NotFound,

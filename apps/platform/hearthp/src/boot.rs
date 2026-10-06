@@ -669,6 +669,12 @@ async fn boot(
         harness: harness.clone(),
         capabilities: capabilities.clone(),
         mcp: mcp.clone(),
+        asks: asks.clone(),
+        calls: AppCalls {
+            catalogue: catalogue.clone(),
+            harness: harness.clone(),
+            log: log.clone(),
+        },
         contexts: contexts.clone(),
         opened,
         surface: surface.clone(),
