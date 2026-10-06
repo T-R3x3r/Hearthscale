@@ -1,8 +1,7 @@
 /**
  * What the chat asks of its host, and what its rows share while they draw.
- * The desktop fills the source from its client; an app that draws the
- * chat inside its own realm fills it from its bridge. A method a host
- * cannot offer is left out, and the control that needs it with it.
+ * The desktop fills the source from its client. A method a host cannot
+ * offer is left out, and the control that needs it with it.
  */
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import type {
@@ -19,9 +18,8 @@ import type {
   SkillRow,
 } from '@hearthscale/contract';
 import type { LightboxItem } from '../Lightbox.js';
-import type { FileIconSource } from '../panel/fileIcons.js';
+import type { FileIconSource } from '../fileIcons.js';
 import type { ViewTarget } from '../view/ViewFrame.js';
-import type { ViewSlotHost } from '../view/ViewSlot.js';
 import type { MarkdownLinks } from './markdown.js';
 import type { AttachedPart, ShelfItem } from './shelf.js';
 import type { WordContext } from './tool-words.js';
@@ -29,12 +27,6 @@ import type { WordContext } from './tool-words.js';
 /** Where a file kept as an asset draws from: an address, or one that takes
  *  a fetch to know. */
 export type AssetUrl = (asset: string) => string | Promise<string>;
-
-/** How a chat hosts a result's view: in the place the host draws under
- *  the result, or as a box a host outside the document draws the view
- *  over. */
-export type ViewHost =
-  { kind: 'kept'; place: (target: ViewTarget) => ReactNode } | { kind: 'slot'; host: ViewSlotHost };
 
 export interface ChatSource {
   entries(session: string, path: 'leaf' | 'all'): Promise<Entry[]>;
@@ -56,8 +48,9 @@ export interface ChatSource {
   children(session: string): Promise<Session[]>;
   /** A web address an answer links to. */
   openLink(url: string): void;
-  /** How a result's view is hosted; absent, a result stays readable text. */
-  views?: ViewHost;
+  /** The place the host draws a result's view in, under the result;
+   *  absent, a result stays readable text. */
+  views?(target: ViewTarget): ReactNode;
   /** An app's own icon, when its manifest names one. */
   appIcon?(app: string): Promise<string | null>;
   /** The name the person knows an installed app by; null for an app this

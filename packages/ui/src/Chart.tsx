@@ -37,8 +37,8 @@ export interface ChartProps {
  *
  * Vega renders through its own DOM API into a container this component owns —
  * no part of the specification becomes markup — and `vega-interpreter`
- * evaluates the specification's expressions, so the same component draws
- * inside a realm, whose Content-Security-Policy has no `'unsafe-eval'`. A
+ * evaluates the specification's expressions, so the component draws under
+ * a Content-Security-Policy that has no `'unsafe-eval'`. A
  * specification that does not parse or compile is shown unchanged in a
  * `CodeBlock` with the reason.
  *

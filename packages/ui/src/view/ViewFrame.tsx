@@ -11,7 +11,7 @@ import {
   type HearthscaleHostCapability,
   type ModelContextState,
   type OpenedFile,
-  type RealmAppearance,
+  type ViewAppearance,
   type ResourceWrite,
   type ResourceWriteResult,
   type SettingValues,
@@ -194,7 +194,7 @@ export interface ViewSource {
     notify: (method: string, params: Record<string, unknown>) => void,
   ): ViewExtensions;
   /** The look the host wears, which the view wears too. */
-  appearance: RealmAppearance;
+  appearance: ViewAppearance;
 }
 
 const HOST = { name: 'Hearthscale', version: '1' };
@@ -203,11 +203,11 @@ const MIN_HEIGHT = 48;
 const MAX_HEIGHT = 720;
 
 /** The height an inline view takes until it asks for its own. */
-export const START_HEIGHT = 240;
+const START_HEIGHT = 240;
 
 /** The height an inline view asked for, within the least and the most it
  *  may take. */
-export function viewHeight(asked: number): number {
+function viewHeight(asked: number): number {
   return Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, Math.ceil(asked)));
 }
 
@@ -309,7 +309,7 @@ const STYLE_TOKENS: Record<string, string> = {
 
 /** An appearance's layers, faces and font stacks as one sheet for a view
  *  document built on the design system. */
-function appearanceSheet(a: RealmAppearance): string {
+function appearanceSheet(a: ViewAppearance): string {
   const stacks = [
     a.fontApp && `--font-app: ${a.fontApp};`,
     a.fontMono && `--font-mono: ${a.fontMono};`,
@@ -321,7 +321,7 @@ function appearanceSheet(a: RealmAppearance): string {
 }
 
 /** The view's document wearing the host's look on its first paint. */
-function dressed(html: string, a: RealmAppearance): string {
+function dressed(html: string, a: ViewAppearance): string {
   return html
     .replace(/<html\b/, () => `<html data-theme="${a.scheme}" style="color-scheme: ${a.scheme}"`)
     .replace(APPEARANCE_MARKER, () => `<style id="hs-appearance">${appearanceSheet(a)}</style>`);
@@ -345,7 +345,7 @@ interface ViewState {
  *  standard variables and faces, the whole look for the document's own
  *  script, what its chips hold, its app's settings, its saved state, and
  *  the address a link opened it on. */
-function hostContext(a: RealmAppearance, element: Element, state: ViewState): HostContext {
+function hostContext(a: ViewAppearance, element: Element, state: ViewState): HostContext {
   const computed = getComputedStyle(element);
   const variables: Record<string, string> = {};
   for (const [key, token] of Object.entries(STYLE_TOKENS)) {

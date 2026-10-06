@@ -251,15 +251,13 @@ function mcpTool(
 
 /** Whether a call may reach an MCP tool as its server shows it. A call
  *  of the source's own screens reaches the tools shown to the app: one a
- *  view of the source made, or one a window or the source's realm makes
- *  as the source itself. Every other call reaches the tools shown to
- *  agents. */
+ *  view of the source made, or one a window makes as the source itself.
+ *  Every other call reaches the tools shown to agents. */
 function visibleTo(entry: CapabilityEntry, invocation: Invocation): boolean {
   if (!entry.visibility) return true;
   const fromScreens =
     invocation.chain.some((p) => p.kind === 'view' && p.id === entry.source) ||
-    (invocation.caller === entry.source &&
-      (invocation.origin === 'surface' || invocation.origin === 'realm'));
+    (invocation.caller === entry.source && invocation.origin === 'surface');
   return entry.visibility.includes(fromScreens ? 'app' : 'model');
 }
 
@@ -329,10 +327,9 @@ export class Dispatcher {
     };
   }
 
-  /** A call made inside a running one: a tool body's, a reader's or a
-   *  private invoke's. It keeps that call's conversation and level; it is
-   *  cancelled with the outer call or by its own signal. Null when no
-   *  such call runs now. */
+  /** A call made inside a running one: a tool body's or a reader's. It
+   *  keeps that call's conversation and level; it is cancelled with the
+   *  outer call or by its own signal. Null when no such call runs now. */
   nested(under: string, caller: string, origin: Origin, signal: AbortSignal): Invocation | null {
     const held = this.running.get(under);
     if (!held) return null;
@@ -350,8 +347,8 @@ export class Dispatcher {
     };
   }
 
-  /** Runs work that is not a tool call of its own, such as a reader or a
-   *  private invoke, as an invocation that the calls it makes run under. */
+  /** Runs work that is not a tool call of its own, such as a reader, as
+   *  an invocation that the calls it makes run under. */
   async hold<T>(
     invocation: Invocation,
     chain: PrincipalRef[],

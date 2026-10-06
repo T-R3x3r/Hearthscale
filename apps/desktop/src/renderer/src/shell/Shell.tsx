@@ -20,20 +20,7 @@ import { useFrame } from './frame.ts';
 import { InnerWindow } from './InnerWindow.tsx';
 import { useMemory } from './memory.ts';
 import { useModals } from './modals.tsx';
-import {
-  AppMenu,
-  DeleteProjectSheet,
-  DeleteSessionsSheet,
-  FileMenu,
-  InstructionsSheet,
-  MoveMenu,
-  NewMenu,
-  ProjectMenu,
-  RevokeSheet,
-  SessionMenu,
-  TileMenu,
-  useMenus,
-} from './menus.tsx';
+import { TileMenu, useMenus } from './menus.tsx';
 import { useWalk, Walk } from './onboarding/walk.tsx';
 import { usePages } from './pages.ts';
 import { usePanels } from './panels.tsx';
@@ -54,7 +41,7 @@ export function Shell() {
   const memory = useMemory({ platform, sessions, workspace });
   const keys = useKeyChips();
   const composer = useComposer({ platform, sessions, memory });
-  const panels = usePanels({ platform, sessions, pages, memory, keys, workspace });
+  const panels = usePanels({ platform, sessions, pages, memory, workspace });
   const chat = useChat({ platform, sessions, panels });
   const modals = useModals({ platform, workspace });
   const asks = useAsks({ platform, sessions, pages, workspace, modals });
@@ -100,18 +87,8 @@ export function Shell() {
           </div>
           <Caption />
 
-          <DeleteSessionsSheet />
-          <DeleteProjectSheet />
-          <FileMenu />
-          <SessionMenu />
-          <AppMenu />
-          <MoveMenu />
           <TileMenu />
           <QuitSheet />
-          <RevokeSheet />
-          <NewMenu />
-          <ProjectMenu />
-          <InstructionsSheet />
           <Walk />
         </div>
       </ShellContext.Provider>

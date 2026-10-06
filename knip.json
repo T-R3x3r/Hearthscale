@@ -6,16 +6,15 @@
       "project": ["tools/**/*.mjs", "web/brand/*.mjs"]
     },
     "apps/desktop": {
-      "entry": [
-        "src/preload/{index,realm,view-host}.ts",
-        "src/renderer/index.html",
-        "scripts/*.mjs"
-      ],
+      "entry": ["src/renderer/index.html", "scripts/*.mjs"],
       "project": ["src/**/*.{ts,tsx}", "scripts/*.mjs"],
-      // The packaged client ships these for the daemon's bundle, which keeps
-      // them external and resolves them at run time from the client's
-      // node_modules; no client source imports them.
       "ignoreDependencies": [
+        // Resolved to its file through a `createRequire` the analysis
+        // cannot follow, and loaded into the pages of the browser app.
+        "@ghostery/adblocker-electron-preload",
+        // The packaged client ships these for the daemon's bundle, which
+        // keeps them external and resolves them at run time from the
+        // client's node_modules; no client source imports them.
         "@anthropic-ai/sandbox-runtime",
         "@jitl/quickjs-wasmfile-release-sync",
         "@modelcontextprotocol/sdk",
@@ -51,12 +50,7 @@
       "project": ["src/**/*.{ts,tsx}"]
     },
     "packages/ui": {
-      "entry": [
-        "src/{index,shaders,server,docs}.ts",
-        "src/realm/chat.tsx",
-        "src/view/host.tsx",
-        "scripts/*.mjs"
-      ],
+      "entry": ["src/{index,shaders,server,docs}.ts", "scripts/*.mjs"],
       "project": ["src/**/*.{ts,tsx,css}", "scripts/*.mjs"],
       // Loaded through a `createRequire` the analysis cannot follow.
       "ignoreDependencies": ["simple-icons"]

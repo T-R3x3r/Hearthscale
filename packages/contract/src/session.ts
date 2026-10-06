@@ -63,15 +63,9 @@ export function principalWords(principal: PrincipalRef): string {
 }
 
 /** Where a message or a call came from: the person, the person while a
- *  turn ran, an app's backend, an app's page, an agent, a view, or a
- *  window's own act outside any conversation. */
-export type Origin = 'user' | 'steer' | 'app' | 'realm' | 'agent' | 'view' | 'surface';
-
-/** `POST /tokens`: a realm token for one app, bound to the calling
- *  attachment. */
-export interface RealmTokenRequest {
-  app: string;
-}
+ *  turn ran, an app's backend, an agent, a view, or a window's own act
+ *  outside any conversation. */
+export type Origin = 'user' | 'steer' | 'app' | 'agent' | 'view' | 'surface';
 
 /** What every tool call, session write and job carries: who acts, where
  *  the words came from, and the chain of principals the call crossed,
@@ -425,7 +419,7 @@ export interface AttachedHello extends Hello {
 export type AuthorityAct =
   | { type: 'surface.registered'; id: string; commands: boolean }
   | { type: 'surface.detached'; id: string; reason: 'closed' | 'detached' | 'restart' }
-  | { type: 'token.minted'; kind: 'bootstrap' | 'realm' | 'view'; app?: string }
+  | { type: 'token.minted'; kind: 'bootstrap' | 'view'; app?: string }
   | { type: 'app.enabled'; app: string }
   | { type: 'app.disabled'; app: string }
   | { type: 'app.revoked'; app: string }

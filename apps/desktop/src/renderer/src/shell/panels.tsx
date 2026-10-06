@@ -1,26 +1,17 @@
 /**
- * The panel tabs of the workspace and what opens in them: the source
- * each tab reads through for the app it belongs to, the window's browser
- * pages, the source of the views of hosted results, the links a reply
- * follows, the changes a turn made, and the surfaces apps place in a tab.
+ * What opens in the workspace's tabs and how it reaches the platform: the
+ * person's browser and the links a reply follows, the surfaces apps place
+ * in a tab as the launcher offers them, the window's web pages and the
+ * surface commands an agent drives them with, the source of the views of
+ * hosted results and of view surfaces, and the live terminals of a view's
+ * terminal slots.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { VcsRepo } from '@hearthscale/contract';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ClientError } from '@hearthscale/client';
-import {
-  createPageHost,
-  textDraft,
-  useScheme,
-  type AppPanel,
-  type PanelSource,
-  type PanelTab,
-  type ViewSource,
-} from '@hearthscale/ui';
-import { useGuestAppearance } from '../appearance.tsx';
+import { textDraft, useScheme, type TerminalSource, type ViewSource } from '@hearthscale/ui';
+import { useViewAppearance } from '../appearance.tsx';
 import { client } from '../platform.ts';
-import { PREVIEW_PARTITION } from '../../../shared/preview.ts';
 import { viewProxyUrl } from '../../../shared/view-host.ts';
-import type { KeyChips } from './commands.tsx';
 import { TERMINAL_KEYS } from './keybindings.ts';
 import type { MemoryState } from './memory.ts';
 import type { PagesState } from './pages.ts';
@@ -31,39 +22,17 @@ import { useSurfaceExecutor, type PageSurface } from './surfaceExecutor.ts';
 import { viewExtensions } from './view-extensions.ts';
 import { createWebPages, keepPageAddress, pageAddress, reaches } from './web.tsx';
 import { browserOf, browserSurface, type BrowserPick } from '../../../shared/browser.ts';
-import type { TabContent } from './workspace/model.ts';
+import type { SurfaceTab, TabContent } from './workspace/model.ts';
 import { shownTiles } from './workspace/model.ts';
 import type { WorkspaceHook } from './workspace/useWorkspace.ts';
 
-/** The repositories of the folders granted to any app that an app may
- *  read, each at its own top level. */
-async function readRepos(app: string): Promise<VcsRepo[]> {
-  const subjects = new Set<string>();
-  for (const grant of await client.grants.list()) {
-    if (grant.right === 'fs.read' || grant.right === 'fs.write') subjects.add(grant.subject);
-  }
-  const found = new Map<string, VcsRepo>();
-  for (const subject of subjects) {
-    const head = await client.vcs.repo(subject, app).catch(() => null);
-    if (head) found.set(head.root, head);
-  }
-  return [...found.values()];
-}
-
-/** The repositories an app may read that hold some of the files, each
- *  with those files as `git` names them inside it. */
-export async function reposOf(paths: string[], app: string): Promise<Map<string, string[]>> {
-  const heads = new Map<string, VcsRepo | null>();
-  const out = new Map<string, string[]>();
-  for (const path of paths) {
-    const folder = path.replace(/[\\/][^\\/]*$/, '');
-    if (!heads.has(folder)) heads.set(folder, await client.vcs.repo(folder, app).catch(() => null));
-    const head = heads.get(folder);
-    if (!head) continue;
-    const inside = path.replace(/\\/g, '/').slice(head.root.replace(/\\/g, '/').length + 1);
-    out.set(head.root, [...(out.get(head.root) ?? []), inside]);
-  }
-  return out;
+/** One surface an app places in a tab, as the launcher offers it. */
+export interface TabOffer {
+  app: string;
+  surface: string;
+  title: string;
+  /** Placed by another app than the one on screen. */
+  other: boolean;
 }
 
 export function usePanels({
@@ -71,14 +40,12 @@ export function usePanels({
   sessions,
   pages,
   memory: kept,
-  keys,
   workspace,
 }: {
   platform: PlatformState;
   sessions: SessionsState;
   pages: PagesState;
   memory: MemoryState;
-  keys: KeyChips;
   workspace: WorkspaceHook;
 }) {
   const { apps, models, subscribeTurn } = platform;
@@ -87,9 +54,6 @@ export function usePanels({
   openSessionRef.current = openSession;
   const { openSettings } = pages;
   const { draftRef } = kept;
-  const { keyChip, keyOverrides } = keys;
-  /** The window's browser pages, which live in its page layer. */
-  const [pageHost] = useState(createPageHost);
   /** The pages of the window's web surfaces, which live in the stable
    *  layer. */
   const [webPages] = useState(createWebPages);
@@ -108,20 +72,17 @@ export function usePanels({
   /** Ends what the window keeps of a conversation in the archive; set
    *  where the surface executor mounts. */
   const archivePages = useRef<(key: string) => void>(() => {});
-  const guestAppearance = useGuestAppearance();
+  const viewAppearance = useViewAppearance();
   const workspaceRef = useRef(workspace);
   workspaceRef.current = workspace;
 
-  /** The panel tab that `match` picks, among every tab of the workspace. */
-  const findPanelTab = (match: (panel: PanelTab) => boolean): string | null => {
+  /** The surface's tab that `match` picks, among every tab of the
+   *  workspace. */
+  const findTab = (match: (tab: SurfaceTab) => boolean): string | null => {
     const tab = Object.values(workspaceRef.current.state.tabs).find(
-      (t) => t.kind === 'panel' && match(t.panel),
+      (t) => t.kind === 'surface' && match(t),
     );
     return tab?.id ?? null;
-  };
-  /** Opens a panel tab of the app on screen in the focused tile. */
-  const openTab = (panel: Omit<PanelTab, 'id'>) => {
-    if (selAppId) workspaceRef.current.openHere({ kind: 'panel', app: selAppId, panel });
   };
   // The person's pick of a browser, read once from the client's shared
   // folder; undefined until read. The app it names now goes to the main
@@ -147,11 +108,7 @@ export function usePanels({
     const app = browserRef.current;
     const surface = app && browserSurface(app);
     return app && surface
-      ? {
-          kind: 'panel',
-          app: app.id,
-          panel: { kind: 'app', title: surface.title, app: { app: app.id, panel: surface.id } },
-        }
+      ? { kind: 'surface', app: app.id, surface: surface.id, title: surface.title }
       : null;
   };
   /** A web address a reply or a view links to: a new tab of the person's
@@ -164,27 +121,13 @@ export function usePanels({
       keepPageAddress(workspaceRef.current.openNear(content), url);
     } else void window.hearthscale.openExternal(url);
   };
-  /** What a turn changed, in a Diff tab of the repository that holds the
-   *  files, near the conversation. */
-  const showChanges = async (paths: string[]) => {
-    const app = selAppId;
-    if (!app) return;
-    const [first] = await reposOf(paths, app);
-    if (!first) return;
-    const [root, inside] = first;
-    workspaceRef.current.openNear({
-      kind: 'panel',
-      app,
-      panel: { kind: 'diff', title: 'Diff', source: { root, scope: 'working', paths: inside } },
-    });
-  };
   const scheme = useScheme();
-  const chatState = { app: selAppId, apps, models, scheme, openLink, showChanges, openSettings };
+  const chatState = { app: selAppId, apps, models, scheme, openLink, openSettings };
   const chatLive = useRef(chatState);
   chatLive.current = chatState;
   // The surfaces the launcher offers to open in a tab: those of the app on
   // screen, then those the other usable apps place in a tab.
-  const appPanels = useMemo<AppPanel[]>(
+  const tabOffers = useMemo<TabOffer[]>(
     () =>
       apps
         .filter((a) => a.state === 'enabled' && a.available)
@@ -192,55 +135,22 @@ export function usePanels({
         .flatMap((a) =>
           (a.manifest.surfaces ?? []).flatMap((surface) =>
             surface.placements.includes('tab')
-              ? [{ app: a.id, id: surface.id, title: surface.title, other: a.id !== selAppId }]
+              ? [{ app: a.id, surface: surface.id, title: surface.title, other: a.id !== selAppId }]
               : [],
           ),
         ),
     [apps, selAppId],
   );
 
-  // The repositories of the granted folders, per app: reading them runs
-  // `git` once per folder, so the window keeps each list until a grant
-  // changes or the Diff tab's Refresh asks.
-  const repoLists = useRef(new Map<string, Promise<VcsRepo[]>>());
-  useEffect(() => {
-    const off = subscribeTurn((event) => {
-      if (event.type === 'grant.changed') repoLists.current.clear();
-    });
-    return () => {
-      off();
-    };
-  }, [subscribeTurn]);
-
-  // A panel tab reads files, repositories and terminals through the
-  // client, for the app it belongs to; one source per app.
-  const sources = useMemo(() => new Map<string, PanelSource>(), [subscribeTurn, keyOverrides]);
-  const sourceFor = (app: string): PanelSource => {
-    const held = sources.get(app);
+  // A view's terminal slot reaches the person's own shells through the
+  // client, for the view's app; one source per app.
+  const terminals = useMemo(() => new Map<string, TerminalSource>(), []);
+  const terminalSource = (app: string): TerminalSource => {
+    const held = terminals.get(app);
     if (held) return held;
-    const made: PanelSource = {
-      home: window.hearthscale.home,
-      fsList: (path) => client.fs.list(path, app),
-      fsRead: (path) =>
-        client.fs.read(path, app).catch((e: unknown) => {
-          throw e instanceof ClientError ? { code: e.code, message: e.message } : e;
-        }),
-      repos: (again) => {
-        const list = repoLists.current.get(app);
-        if (list && !again) return list;
-        const read = readRepos(app);
-        read.catch(() => repoLists.current.delete(app));
-        repoLists.current.set(app, read);
-        return read;
-      },
-      refs: (root) => client.vcs.refs(root, app),
-      diff: (query) => client.vcs.diff(query, app),
-      diffFile: (query) => client.vcs.file(query, app),
-      terminalOpen: (body) =>
-        client.terminals.open({ ...body, app }).catch((e: unknown) => {
-          throw e instanceof ClientError ? { code: e.code, message: e.message } : e;
-        }),
-      terminalStream: (id, onFrame, onGone) => {
+    const made: TerminalSource = {
+      open: (body) => client.terminals.open({ ...body, app }),
+      stream: (id, onFrame, onGone) => {
         const controller = new AbortController();
         void (async () => {
           // A stream the daemon ends, or a terminal it no longer holds, is
@@ -255,22 +165,13 @@ export function usePanels({
         })();
         return () => controller.abort();
       },
-      terminalWrite: (id, data) => client.terminals.write(id, data),
-      terminalResize: (id, cols, rows) => client.terminals.resize(id, cols, rows),
-      terminalClose: (id) => client.terminals.close(id),
-      terminalKeys: TERMINAL_KEYS,
-      fileIcon: (path, isDir) =>
-        isDir ? window.hearthscale.files.folderIcon(path) : window.hearthscale.files.icon(path),
-      previewPartition: PREVIEW_PARTITION,
-      previewAddress: (path) => window.hearthscale.files.preview(app, path),
-      defaultApp: (path) => window.hearthscale.files.defaultApp(path),
-      openPath: (path) => void window.hearthscale.openPath(path),
+      write: (id, data) => client.terminals.write(id, data),
+      resize: (id, cols, rows) => client.terminals.resize(id, cols, rows),
+      close: (id) => client.terminals.close(id),
+      keys: TERMINAL_KEYS,
       openExternal: (url) => void window.hearthscale.openExternal(url),
-      pages: pageHost,
-      shortcut: keyChip,
-      events: subscribeTurn,
     };
-    sources.set(app, made);
+    terminals.set(app, made);
     return made;
   };
 
@@ -295,9 +196,7 @@ export function usePanels({
         const ofSurface =
           tab?.kind === 'app'
             ? tab.app === app && rail === surface
-            : tab?.kind === 'panel' &&
-              tab.panel.app?.app === app &&
-              tab.panel.app.panel === surface;
+            : tab?.kind === 'surface' && tab.app === app && tab.surface === surface;
         return ofSurface && (!paged || pageAddress(id) !== null);
       };
       const tiles = shownTiles(state);
@@ -305,19 +204,16 @@ export function usePanels({
         tiles.map((t) => t.active).find(shows) ?? tiles.flatMap((t) => t.tabs).find(shows) ?? null
       );
     },
-    patchTab: (tab, patch) => workspaceRef.current.patchPanel(tab, patch),
+    drive: (tab) => workspaceRef.current.patchSurface(tab, { driven: true }),
     closeTab: (tab) => workspaceRef.current.closeTab(tab),
     list: (session, hidden) =>
       workspaceRef.current.openNear(
         {
-          kind: 'panel',
+          kind: 'surface',
           app: hidden.app,
-          panel: {
-            kind: 'app',
-            title: hidden.title,
-            driven: true,
-            app: { app: hidden.app, panel: hidden.surface },
-          },
+          surface: hidden.surface,
+          title: hidden.title,
+          driven: true,
         },
         { id: hidden.tab, session },
       ),
@@ -333,21 +229,6 @@ export function usePanels({
     kept.setMemory((m) => dropKey(m, key));
     forgetSurface(key);
   };
-  /** Every browser tab with a page. */
-  const browserPages = useMemo(
-    () =>
-      Object.values(workspace.state.tabs).flatMap((t) =>
-        t.kind === 'panel' && t.panel.kind === 'browser' && t.panel.url
-          ? [{ tab: t.id, url: t.panel.url }]
-          : [],
-      ),
-    [workspace.state.tabs],
-  );
-  /** What a page tells of itself, for its tab. */
-  const patchPage = useCallback(
-    (tab: string, patch: Partial<PanelTab>) => workspaceRef.current.patchPanel(tab, patch),
-    [],
-  );
   // The extensions of every view this window frames.
   const extensions = useMemo(
     () =>
@@ -399,28 +280,22 @@ export function usePanels({
       download: (file) => window.hearthscale.views.download(file),
       openLink: (url, from) => chatLive.current.openLink(url, from),
       extensions,
-      appearance: guestAppearance,
+      appearance: viewAppearance,
     }),
-    [guestAppearance, subscribeTurn, extensions],
+    [viewAppearance, subscribeTurn, extensions],
   );
 
   return {
-    pageHost,
     webPages,
     hiddenTabs,
     browser,
-    browserPick,
     pickBrowser,
     browserTab,
     archivePages,
-    guestAppearance,
-    openTab,
     chatLive,
-    appPanels,
-    sourceFor,
-    findPanelTab,
-    browserPages,
-    patchPage,
+    tabOffers,
+    terminalSource,
+    findTab,
     views,
   };
 }

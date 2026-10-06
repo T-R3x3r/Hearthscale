@@ -144,7 +144,7 @@ export interface AppAnswer {
 }
 
 /** A durable entry in one of the app's own sessions, or a transient event
- *  for the app's realms. */
+ *  for the app's views. */
 export interface AppEvent {
   name: string;
   session?: string;
@@ -312,10 +312,6 @@ export interface ChannelToHost {
     result: ToolAnswer;
   };
   'tool.cancel': { params: { callId: string }; result: null };
-  invoke: {
-    params: { callId: string; method: string; params: unknown };
-    result: unknown;
-  };
   /** A file of a claimed format, read through the app's reader; the bytes
    *  are base64. */
   'reader.invoke': {

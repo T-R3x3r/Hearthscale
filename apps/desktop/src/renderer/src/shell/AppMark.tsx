@@ -19,9 +19,17 @@ export function AppMark({ app, size }: { app: AppRecord; size: number }) {
   return <AppIcon src={src} size={size} role={roleOf(app)} />;
 }
 
-export function PanelMark({ app, panel, size }: { app: AppRecord; panel: string; size: number }) {
+export function SurfaceMark({
+  app,
+  surface,
+  size,
+}: {
+  app: AppRecord;
+  surface: string;
+  size: number;
+}) {
   const scheme = useScheme();
-  const icon = app.manifest.surfaces?.find((s) => s.id === panel)?.icon;
+  const icon = app.manifest.surfaces?.find((s) => s.id === surface)?.icon;
   const src = useAppPicture(app.id, app.manifest.version, icon ? perScheme(icon)[scheme] : null);
   return icon ? (
     <AppIcon src={src} size={size} role={roleOf(app)} />

@@ -4,13 +4,19 @@
  * model's context, and the empty screen's headline.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { mediaTypeOf, openingExtension, perScheme, type ContextChip } from '@hearthscale/contract';
+import {
+  mediaTypeOf,
+  openingExtension,
+  perScheme,
+  type ContextChip,
+  type VcsRepo,
+} from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
 import { parsePatch, type ChatContext, type ChatSource } from '@hearthscale/ui';
 import { client } from '../platform.ts';
 import { appPicture } from './appPicture.ts';
 import { attachHeld, pickFiles, takeFiles } from './attach.ts';
-import { reposOf, type PanelsState } from './panels.tsx';
+import type { PanelsState } from './panels.tsx';
 import type { PlatformState } from './platform.ts';
 import type { SessionsState } from './sessions.tsx';
 import { keptPlace } from './transcriptViews.tsx';
@@ -29,6 +35,22 @@ const FIND_LIMIT = 50;
 
 /** A path with forward slashes and in one case, for comparing paths. */
 const slashed = (path: string) => path.replace(/\\/g, '/').toLowerCase();
+
+/** The repositories an app may read that hold some of the files, each
+ *  with those files as `git` names them inside it. */
+async function reposOf(paths: string[], app: string): Promise<Map<string, string[]>> {
+  const heads = new Map<string, VcsRepo | null>();
+  const out = new Map<string, string[]>();
+  for (const path of paths) {
+    const folder = path.replace(/[\\/][^\\/]*$/, '');
+    if (!heads.has(folder)) heads.set(folder, await client.vcs.repo(folder, app).catch(() => null));
+    const head = heads.get(folder);
+    if (!head) continue;
+    const inside = path.replace(/\\/g, '/').slice(head.root.replace(/\\/g, '/').length + 1);
+    out.set(head.root, [...(out.get(head.root) ?? []), inside]);
+  }
+  return out;
+}
 
 export function useChat({
   platform,
@@ -66,7 +88,6 @@ export function useChat({
         void window.hearthscale.openPath(root.kind === 'file' ? root.path : `${root.path}/${path}`);
       },
       canOpenFile: (path) => openingExtension(mediaTypeOf(path)) !== null,
-      showChanges: (paths) => void chatLive.current.showChanges(paths),
       changeCounts: async (paths) => {
         const app = chatLive.current.app ?? '';
         const counts: Record<string, { added: number; removed: number }> = {};
@@ -82,7 +103,7 @@ export function useChat({
         }
         return counts;
       },
-      views: { kind: 'kept', place: keptPlace },
+      views: keptPlace,
       entries: (id, path) => client.sessions.entries(id, path === 'leaf' ? { path: 'leaf' } : {}),
       events: subscribeTurn,
       post: async (id, event) => {

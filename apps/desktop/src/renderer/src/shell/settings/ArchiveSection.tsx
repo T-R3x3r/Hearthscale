@@ -1,7 +1,7 @@
 /**
- * One app's archived conversations: hidden from the sidebar, kept in the
- * log, restored, or deleted after a confirm. Archiving or
- * restoring one moves the helper conversations it started with it.
+ * One app's archived conversations: hidden from the app's lists, kept in
+ * the log, restored, or deleted after a confirm. Archiving or restoring
+ * one moves the helper conversations it started with it.
  */
 import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@hearthscale/contract';

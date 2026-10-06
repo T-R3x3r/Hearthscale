@@ -50,8 +50,8 @@ import type { AssetStore } from '../session/assets.ts';
 import type { Terminals } from '../env/terminals.ts';
 import type { EnvironmentProvider } from '../env/provider.ts';
 import { accountRoutes } from './account.ts';
-import { appRoutes, tokenRoutes } from './apps.ts';
-import { realmRoutes } from './realm.ts';
+import { appRoutes } from './apps.ts';
+import { publicRoutes } from './public.ts';
 import { viewRoutes, type ViewContexts } from './views.ts';
 import { VIEW_PREFIX, viewCaller } from './view-caller.ts';
 import { assetRoutes } from './assets.ts';
@@ -106,7 +106,7 @@ export interface ServerOptions {
   hosts: HostSupervisor;
   logins: AppLogins;
   provider: EnvironmentProvider;
-  /** The design system's build, served to realms. */
+  /** The design system's build, served to views. */
   uiDir: string;
   appDataDir: string;
   models: ModelRegistry;
@@ -173,11 +173,11 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   });
   app.use('*', cors({ origin: '*', allowHeaders: ['authorization', 'content-type'] }));
 
-  // The documents a realm loads answer before any token: an app's page
-  // and its fixed files by the app's id, and the design system's build.
+  // The files that answer before any token: an app's pictures by the
+  // app's id, and the design system's and the MCP Apps SDK's builds.
   app.route(
     '/',
-    realmRoutes({ apps: options.apps, uiDir: options.uiDir, sdkPath: options.sdkPath }),
+    publicRoutes({ apps: options.apps, uiDir: options.uiDir, sdkPath: options.sdkPath }),
   );
 
   // `/hello` answers before any token, with the proof of the daemon's
@@ -193,8 +193,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       }),
     };
     const token = bearerOf(c);
-    const resolved = token ? attachments.resolve(token) : null;
-    if (resolved?.kind !== 'surface') return c.json(hello);
+    if (!token || !attachments.resolve(token)) return c.json(hello);
     const attached: AttachedHello = {
       ...hello,
       seq: store.currentSeq(),
@@ -292,57 +291,23 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   // The stream: replay from the index after `after`, then follow the bus.
   // A text delta joins the queued delta of the same part, so a burst of
   // tokens takes one frame; no frame is ever dropped silently, so an
-  // overflow tells the client to resync. A realm's stream carries its own
-  // app's events, every change of the grants, projects, readers and
-  // connectors, every Marketplace install, and the resync.
-  app.get('/events', scoped('surface', 'realm'), (c) => {
+  // overflow tells the client to resync. An event sent to one attachment
+  // reaches that attachment's stream alone.
+  app.get('/events', scoped('surface'), (c) => {
     const afterRaw = c.req.query('after');
     const after = afterRaw === undefined ? null : Number(afterRaw);
-    const caller = c.get('caller');
-    const { attachment } = caller;
-    const realmApp = caller.scope === 'realm' ? caller.realm.app : null;
-    // A stream lives as long as its token: an attachment that ended, or a
-    // realm whose app was switched off, hears nothing more.
+    const { attachment } = c.get('caller');
+    // A stream lives as long as its token: an attachment that ended hears
+    // nothing more.
     const token = bearerOf(c)!;
     const live = () => attachments.resolve(token) !== null;
-    const visible = (event: PlatformEvent): boolean => {
-      if (
-        event.type === 'surface.command' ||
-        event.type === 'workspace.open' ||
-        event.type === 'view.context' ||
-        event.type === 'view.resource.updated'
-      ) {
-        return realmApp === null && event.to === attachment.id;
-      }
-      if (realmApp === null) return true;
-      switch (event.type) {
-        case 'entry':
-          return store.summary(event.entry.session)?.app === realmApp;
-        case 'text.delta':
-        case 'prompt.progress':
-        case 'run.output':
-        case 'session.changed':
-        case 'suggestion':
-          return store.summary(event.session)?.app === realmApp;
-        case 'app.changed':
-          return event.id === realmApp;
-        case 'app.event':
-        case 'notify':
-        case 'root.changed':
-          return event.app === realmApp;
-        case 'job.progress':
-          return event.job.app === realmApp;
-        case 'grant.changed':
-        case 'project.changed':
-        case 'reader.changed':
-        case 'connector.changed':
-        case 'market.install':
-        case 'resync':
-          return true;
-        default:
-          return false;
-      }
-    };
+    const visible = (event: PlatformEvent): boolean =>
+      event.type === 'surface.command' ||
+      event.type === 'workspace.open' ||
+      event.type === 'view.context' ||
+      event.type === 'view.resource.updated'
+        ? event.to === attachment.id
+        : true;
     return streamSSE(c, async (stream) => {
       const queue: PlatformEvent[] = [];
       let wake: (() => void) | null = null;
@@ -384,7 +349,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
         wake?.();
       };
       const unsubscribe = bus.subscribe(enqueue);
-      const streamClosed = realmApp === null ? attachments.streamOpened(attachment.id) : () => {};
+      const streamClosed = attachments.streamOpened(attachment.id);
       const ping = setInterval(() => {
         if (live()) void stream.write(': ping\n\n');
         else stop();
@@ -402,7 +367,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       stream.onAbort(stop);
 
       let replayedTo = 0;
-      if (after !== null && Number.isFinite(after) && realmApp === null) {
+      if (after !== null && Number.isFinite(after)) {
         if (after > store.currentSeq()) {
           await stream.writeSSE({ data: JSON.stringify({ type: 'resync' }) });
           return;
@@ -425,7 +390,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
         }
         replayedTo = cursor;
       }
-      if (realmApp === null && attachment.commands) {
+      if (attachment.commands) {
         for (const notice of keptNotices.splice(0)) enqueue(notice);
       }
 
@@ -496,20 +461,16 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   });
   app.route('/models', models);
   app.route('/account', accountRoutes(options.account));
-  const appRouteOptions = {
+  const apps = appRoutes({
     apps: options.apps,
     hosts: options.hosts,
     logins: options.logins,
     models: options.models,
     provider: options.provider,
     asks: options.asks,
-    attachments,
-    authority: options.authority,
-    dispatcher: options.dispatcher,
     appDataDir: options.appDataDir,
     settings: options.settings,
-  };
-  const apps = appRoutes(appRouteOptions);
+  });
   app.route('/apps', apps);
   const calls = new AppCalls({
     apps: options.apps,
@@ -520,7 +481,6 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   app.route('/apps', appCallRoutes(calls, options.apps));
   app.route('/mentions', mentionRoutes({ apps: options.apps, calls, log }));
   app.route('/opens', openRoutes(options.opens));
-  app.route('/tokens', tokenRoutes(appRouteOptions));
   app.route(
     '/',
     viewRoutes({
@@ -567,7 +527,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   app.route('/terminals', terminals);
 
   // A view's calls, through the window that hosts it: the same routes and
-  // their state, answered as its app's realm.
+  // their state, answered as its app.
   app.use(`${VIEW_PREFIX}/*`, viewCaller(attachments, options.apps));
   for (const [path, routes] of [
     ['/sessions', sessions],

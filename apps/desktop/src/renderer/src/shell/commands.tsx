@@ -54,7 +54,6 @@ export function useCommands({
   const { openSettings, openMarket } = pages;
   const { selAppId, shellApps, newSession } = sessions;
   const { setMemory, keepComposer } = memory;
-  const { openTab } = panels;
   const commandRef = useRef<(command: string) => boolean>(() => false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -71,15 +70,9 @@ export function useCommands({
   }, []);
 
   /** Runs a bound command; answers whether it applied. A new tab is a page
-   *  of the person's browser in the focused tile; a core panel's command
-   *  opens it beside the app on screen; the tiles' commands are the
-   *  workspace's. */
+   *  of the person's browser in the focused tile; the tiles' commands are
+   *  the workspace's. */
   const runCommand = (command: string): boolean => {
-    const core = (kind: 'files' | 'terminal', title: string) => {
-      if (!selAppId) return false;
-      openTab({ kind, title });
-      return true;
-    };
     switch (command) {
       case 'settings.open':
         openSettings();
@@ -92,10 +85,6 @@ export function useCommands({
         if (page) workspace.openHere(page);
         return page !== null;
       }
-      case 'files.open':
-        return core('files', 'Files');
-      case 'terminal.open':
-        return core('terminal', 'Terminal');
     }
     return workspace.runCommand(command);
   };
