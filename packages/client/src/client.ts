@@ -15,6 +15,7 @@ import type {
   AppSignIn,
   Ask,
   AskAnswer,
+  AskPreviewRequest,
   Asset,
   AttachedHello,
   AuthorityEntry,
@@ -247,6 +248,8 @@ export interface Client {
   asks: {
     list(): Promise<Ask[]>;
     answer(id: string, answer: AskAnswer): Promise<void>;
+    /** What the preview an open form names for one of its resources shows. */
+    preview(id: string, request: AskPreviewRequest): Promise<AppCallResult>;
   };
   grants: {
     list(): Promise<Grant[]>;
@@ -711,6 +714,7 @@ export function connect(
       answer: async (id, answer) => {
         await call('POST', `/asks/${id}`, answer);
       },
+      preview: (id, request) => call('POST', `/asks/${id}/previews`, request),
     },
     grants: {
       list: () => call('GET', '/grants'),

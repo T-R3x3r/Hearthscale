@@ -42,12 +42,7 @@ export { SelectionDialog } from './SelectionDialog.js';
 
 /* The agent surface: the requests it puts in the person's way. */
 export { AskPanel, askTitle, serviceOf, type AskPanelProps } from './AskPanel.js';
-export {
-  ownResource,
-  type FormPreview,
-  type FormResource,
-  type OwnResources,
-} from './form/fields.js';
+export { ownResource, type FormResource, type OwnResources } from './form/fields.js';
 export { ThreadMark } from './ThreadMark.js';
 export {
   LevelMark,

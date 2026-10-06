@@ -479,14 +479,17 @@ function downloadOf(content: unknown): ViewDownload {
  * through the source the shell fills. The view sees the tool's input and
  * result, its app's offered tools, the resources the platform lets it
  * read, and what its chips hold; it pushes context, sends or drafts a
- * message, saves a file, opens an `https:` page, and calls the extensions
- * its app names in `uses`. A call that changes something or reaches out,
- * a message that is sent, a file that is saved and an extension call that
- * sends, deletes or opens need a click inside the view, which the proxy
- * reports from its own user activation. A view that renders a result
- * asks its display host to move it into a tab of its own and back; the
- * host moves this same frame, never a copy, and the frame fills the tab.
- * A view surface that fills a tab renders no result and fills its box.
+ * message, saves a file, opens an `https:` page or a `hearthscale:` link,
+ * names its tab, and calls the extensions its app names in `uses`. A call
+ * that changes something or reaches out, a message that is sent, a file
+ * that is saved, a `hearthscale:` link and an extension call that sends,
+ * deletes or opens need a click inside the view, which the proxy reports
+ * from its own user activation. A view that renders a result shows the
+ * host's bar over it under its result and in a modal; the view and the
+ * bar's presses ask its display host to move it into a tab of its own or
+ * a modal over its tile and back, and the host moves this same frame,
+ * never a copy, which fills the tab or the modal's plate. A view surface
+ * that fills a tab renders no result and fills its box.
  * The view wears the host's look from its first paint and follows each
  * change.
  * @category Chat

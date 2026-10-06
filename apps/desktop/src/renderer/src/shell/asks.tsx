@@ -14,12 +14,14 @@ import {
   ownResource,
   serviceOf,
   SuggestionDrawer,
+  ViewFrame,
   type FormResource,
   type OwnResources,
 } from '@hearthscale/ui';
 import { client } from '../platform.ts';
 import type { ModalsState } from './modals.tsx';
 import type { PagesState } from './pages.ts';
+import type { PanelsState } from './panels.tsx';
 import { dropFrom, dropKey, onRail, railSurface, type PlatformState } from './platform.ts';
 import type { SessionsState } from './sessions.tsx';
 import { appPage } from './settings/corePages.tsx';
@@ -60,12 +62,14 @@ export function useAsks({
   pages: { openSettings },
   workspace,
   modals,
+  panels,
 }: {
   platform: PlatformState;
   sessions: SessionsState;
   pages: PagesState;
   workspace: WorkspaceHook;
   modals: ModalsState;
+  panels: PanelsState;
 }) {
   const {
     apps,
@@ -235,6 +239,33 @@ export function useAsks({
           });
     return paths.map(ownResource);
   };
+  /** What the preview of a resource of a form shows: the view of the
+   *  result of the server's tool, with the tool's input, or the text of
+   *  the server's resource. */
+  const previewOf = async (ask: Ask, field: string, resource: FormResource) => {
+    const result = await client.asks.preview(ask.id, { field, uri: resource.uri });
+    if (!result.view) {
+      const text = result.content.flatMap((part) => (part.kind === 'text' ? [part.text] : []));
+      return <pre className="hs-ask-command hs-scroll">{text.join('\n')}</pre>;
+    }
+    return (
+      <div className="hs-ask-preview-view">
+        <ViewFrame
+          target={{
+            app: result.view.app,
+            view: result.view.id,
+            arguments: resource.preview?.kind === 'tool' ? resource.preview.arguments : {},
+            result: {
+              content: result.content,
+              ...(result.structured && { structured: result.structured }),
+              isError: false,
+            },
+          }}
+          source={panels.views}
+        />
+      </div>
+    );
+  };
   /** The panel of the first of several requests at one place, in one tab
    *  or over the workspace; a docked one counts presses from when it
    *  appeared or its place last moved. Only the panel of the focused tile,
@@ -266,6 +297,7 @@ export function useAsks({
         onAnswer={(answer) => answerAsk(ask, answer)}
         onPick={pickFor}
         onPickOwn={pickOwn}
+        renderPreview={(field, resource) => previewOf(ask, field, resource)}
       />
     );
   };

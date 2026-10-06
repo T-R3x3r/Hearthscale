@@ -2090,6 +2090,37 @@
   gap: var(--gap-inline);
 }
 
+/* The preview of a resource a form offers, under its fields: a view of the
+   server's tool fills its box; a resource's text reads as a command does. */
+.hs-ask-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-inline);
+}
+
+.hs-ask-preview-head {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+}
+
+.hs-ask-preview-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--fw-med);
+}
+
+.hs-ask-preview-view {
+  position: relative;
+  height: min(40vh, 320px);
+  overflow: hidden;
+  border: var(--bw) solid var(--line);
+  border-radius: var(--r-card);
+}
+
 /* The parts the shell draws over the slots of a view that fills its tab:
    each part on its slot, which the view's edges anchor. A chat and a
    terminal fill their slot; the composer and the cards lie on its bottom

@@ -44,7 +44,7 @@ export function Shell() {
   const panels = usePanels({ platform, sessions, pages, memory, workspace, menus });
   const chat = useChat({ platform, sessions, panels });
   const modals = useModals({ platform, workspace });
-  const asks = useAsks({ platform, sessions, pages, workspace, modals });
+  const asks = useAsks({ platform, sessions, pages, workspace, modals, panels });
   const commands = useCommands({ frame, pages, sessions, memory, panels, workspace });
   usePlatformStream({ platform, sessions, memory, panels, workspace });
 

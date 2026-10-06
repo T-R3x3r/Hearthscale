@@ -6,8 +6,9 @@
  * option, and the durable options behind More. Enter and Escape answer
  * while no field has the focus; a question's options take their number
  * keys. A form an app's server asks the person to fill shows its fields
- * under its words, and sends their values; a refused answer shows the
- * platform's words on the card. Docked on a composer or anchored on an
+ * under its words, the preview of a resource it offers under them, and
+ * sends their values; a refused answer shows the platform's words on the
+ * card. Docked on a composer or anchored on an
  * app's page, the panel ignores presses for a moment after it appears or
  * moves, so a click meant for something else cannot land on an answer.
  */
@@ -21,13 +22,13 @@ import {
   formContent,
   initialValues,
   readForm,
-  type FormPreview,
   type FormResource,
   type FormValues,
   type OwnResources,
 } from './form/fields.js';
 import { Kbd } from './Kbd.js';
-import { AskGlyph, ChevronDownGlyph } from './shell-icons.js';
+import { AskGlyph, ChevronDownGlyph, CloseGlyph } from './shell-icons.js';
+import { IconButton } from './Button.js';
 import { useNarrow } from './narrow.js';
 import { MenuSurface, MItem, type MenuAnchor } from './ShellMenu.js';
 
@@ -58,8 +59,10 @@ export interface AskPanelProps {
   /** The host's picker of the person's own files or folders for a form's
    *  resource field. */
   onPickOwn?(own: OwnResources, multiple: boolean): Promise<FormResource[]>;
-  /** Opens the details of a resource a form offers, on the app that asked. */
-  onPreview?(preview: FormPreview): void;
+  /** What the preview of a resource a form offers shows, as the host
+   *  draws it: the view of a tool of the server that asked, or the text of
+   *  one of its resources. */
+  renderPreview?(field: string, resource: FormResource): Promise<ReactNode>;
 }
 
 /** The words the core tools' requests are put in. */
@@ -271,7 +274,7 @@ export function AskPanel({
   onAnswer,
   onPick,
   onPickOwn,
-  onPreview,
+  renderPreview,
 }: AskPanelProps) {
   const { facts } = ask;
   const question = ask.kind === 'question' || ask.kind.startsWith('app:');
@@ -282,6 +285,14 @@ export function AskPanel({
   const [checked, setChecked] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  /** The preview open on the card: its resource's title, and what it
+   *  shows, or why it shows nothing. */
+  const [preview, setPreview] = useState<{
+    key: string;
+    title: string;
+    shown?: ReactNode;
+    words?: string;
+  } | null>(null);
   const [first, ...rest] = ask.options;
   const [more, setMore] = useState<MenuAnchor | null>(null);
   const [picking, setPicking] = useState(false);
@@ -311,6 +322,21 @@ export function AskPanel({
       setRefusal(words);
       setSending(false);
     });
+  };
+
+  /** Opens the preview of a resource on the card, in place of the one it
+   *  shows. */
+  const openPreview = (field: string, resource: FormResource) => {
+    if (!renderPreview) return;
+    const key = `${field}:${resource.uri}`;
+    setPreview({ key, title: resource.title });
+    renderPreview(field, resource).then(
+      (shown) => setPreview((held) => (held?.key === key ? { ...held, shown } : held)),
+      (e: unknown) =>
+        setPreview((held) =>
+          held?.key === key ? { ...held, words: e instanceof Error ? e.message : String(e) } : held,
+        ),
+    );
   };
 
   const choose = (option: AskOption | undefined) => {
@@ -348,7 +374,9 @@ export function AskPanel({
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       if (editable(event.target)) return;
-      if (event.key === 'Enter' && !event.shiftKey) {
+      // Enter on a press inside a form presses it; a field sends the form.
+      const inForm = event.target instanceof HTMLElement && event.target.closest('.hs-ask-form');
+      if (event.key === 'Enter' && !event.shiftKey && !inForm) {
         event.preventDefault();
         chooseRef.current(first);
       } else if (event.key === 'Escape') {
@@ -408,8 +436,23 @@ export function AskPanel({
             checked={checked}
             onSubmit={() => chooseRef.current(first)}
             {...(onPickOwn && { onPickOwn })}
-            {...(onPreview && { onPreview })}
+            {...(renderPreview && { onPreview: openPreview })}
           />
+        )}
+        {preview && (
+          <div className="hs-ask-preview">
+            <div className="hs-ask-preview-head">
+              <span className="hs-ask-preview-title">{preview.title}</span>
+              <IconButton aria-label="Close the preview" size="sm" onClick={() => setPreview(null)}>
+                <CloseGlyph />
+              </IconButton>
+            </div>
+            {preview.words ? (
+              <span className="hs-ask-refusal">{preview.words}</span>
+            ) : (
+              preview.shown
+            )}
+          </div>
         )}
         {refusal && <span className="hs-ask-refusal">{refusal}</span>}
         {question ? (

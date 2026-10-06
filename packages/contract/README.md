@@ -105,7 +105,10 @@ the difference.
   `facts.text` is the server's message, `facts.schema` the form, and the
   answer `{ allow: true, option: 'yes', content }` sends the values, which
   must fit the schema; `allow: false` declines, and a card nobody answers
-  cancels. It grants nothing and shows at every level.
+  cancels. It grants nothing and shows at every level. A resource a field
+  offers with `_meta["openai/preview"]` previews through
+  `POST /asks/:id/previews` (`AskPreviewRequest`), which runs the server's
+  tool as the person's act or reads its resource.
 - An MCP tool's `_meta.ui.visibility` is the catalogue entry's
   `visibility`, with the same rule: a tool without `model` reaches no
   agent, and a tool without `app` reaches neither a view nor the host's

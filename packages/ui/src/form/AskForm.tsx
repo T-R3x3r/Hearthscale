@@ -30,7 +30,6 @@ import {
   fieldProblem,
   type FormChoice,
   type FormField,
-  type FormPreview,
   type FormResource,
   type FormValue,
   type FormValues,
@@ -49,8 +48,8 @@ export interface AskFormProps {
   /** The person's own files or folders for a resource field, picked in
    *  the system's dialog; none when the person cancels. */
   onPickOwn?(own: OwnResources, multiple: boolean): Promise<FormResource[]>;
-  /** Opens the details of a resource the field offers. */
-  onPreview?(preview: FormPreview): void;
+  /** Opens the details of a resource a field offers. */
+  onPreview?(field: string, resource: FormResource): void;
 }
 
 const INPUT_VARIANT: Record<string, TextInputProps['variant']> = {
@@ -477,7 +476,7 @@ function Resources({
               })}
             >
               {resource.preview && onPreview && (
-                <RowPress label="Preview" onPress={() => onPreview(resource.preview!)}>
+                <RowPress label="Preview" onPress={() => onPreview(field.name, resource)}>
                   <EyeGlyph size={14} />
                 </RowPress>
               )}
