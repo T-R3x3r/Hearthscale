@@ -30,7 +30,7 @@ use crate::models::{CompletionDelta, Job, ModelEvent, ModelsAnswer};
 use crate::relay::{Conn, FetchAnswer, FetchParams, NetEvent};
 use crate::session::{Entry, SessionCell, SessionProcess, SessionStatus};
 use crate::surface::{DiscoveryFile, ErrorBody, Hello, SurfaceAttachment};
-use crate::views::{HostedView, ViewPolicy};
+use crate::views::{ContextChip, HostedView, ResourceWriteResult, ViewPolicy};
 
 /// The literal `true`, for a flag that is either set or absent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -263,5 +263,7 @@ pub fn documents() -> Vec<(&'static str, Schema)> {
         ("terminal-frame", written::<TerminalFrame>()),
         ("view-policy", written::<ViewPolicy>()),
         ("hosted-view", written::<HostedView>()),
+        ("context-chip", written::<ContextChip>()),
+        ("resource-write-result", written::<ResourceWriteResult>()),
     ]
 }

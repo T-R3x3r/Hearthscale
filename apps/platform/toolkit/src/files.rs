@@ -21,6 +21,40 @@ pub fn atomic_write(target: &Path, data: &[u8]) -> io::Result<()> {
     })
 }
 
+/// The words of a folder where a file was asked for.
+pub const NOT_A_FILE: &str = "This is a folder, not a file.";
+
+/// What a panel reads: a folder or a file.
+#[derive(Clone, Copy)]
+pub enum Kind {
+    Folder,
+    File,
+}
+
+impl Kind {
+    fn word(self) -> &'static str {
+        match self {
+            Kind::Folder => "folder",
+            Kind::File => "file",
+        }
+    }
+}
+
+/// A failed read of a folder or a file in a panel's words; a failure of
+/// another kind keeps Node's words for it.
+pub fn read_words(error: &io::Error, kind: Kind, syscall: &str, path: &Path) -> String {
+    use io::ErrorKind::*;
+    let what = kind.word();
+    match error.kind() {
+        NotFound => format!("This {what} does not exist."),
+        NotADirectory => "This is a file, not a folder.".into(),
+        IsADirectory => NOT_A_FILE.into(),
+        PermissionDenied => format!("You do not have permission to open this {what}."),
+        ResourceBusy => format!("Another program is using this {what}."),
+        _ => node_words(error, syscall, path),
+    }
+}
+
 /// A failed file operation in the words Node gives it, such as
 /// `ENOENT: no such file or directory, open 'C:\notes\a.md'`, which the
 /// answers of both daemons carry.

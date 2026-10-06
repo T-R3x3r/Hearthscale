@@ -846,6 +846,16 @@ pub enum Uses {
     Peers,
 }
 
+impl EnvironmentKind {
+    /// The word the kind is written as.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            EnvironmentKind::Process => "process",
+            EnvironmentKind::Vm => "vm",
+        }
+    }
+}
+
 impl Uses {
     /// The word the namespace is written as.
     pub fn as_str(self) -> &'static str {

@@ -74,7 +74,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use toolkit::ids::random_hex;
 use uuid::Uuid;
-use views::Views;
+use views::{OpenedFiles, ViewContexts, Views};
 
 use crate::discovery::{describe_holder, remove_discovery, write_discovery};
 use crate::format::ensure_format;
@@ -221,6 +221,7 @@ struct Started {
     worker: Option<Arc<Worker>>,
     hosts: Option<Arc<Hosts>>,
     terminals: Option<Arc<Terminals>>,
+    opened: Option<Arc<OpenedFiles>>,
     reactions: Option<Subscription>,
     harness: Option<Arc<Harness>>,
     listener: Option<(watch::Sender<bool>, JoinHandle<()>)>,
@@ -303,6 +304,9 @@ async fn boot(
     // held with it.
     let surface: Arc<OnceLock<Arc<Surface>>> = Arc::new(OnceLock::new());
     let executors = surface.clone();
+    // A window that ends takes the chips of the views it hosted with it.
+    let contexts: Arc<OnceLock<Arc<ViewContexts>>> = Arc::new(OnceLock::new());
+    let chips = contexts.clone();
     let terminals = Arc::new(Terminals::default());
     started.terminals = Some(terminals.clone());
     let shells = terminals.clone();
@@ -310,6 +314,9 @@ async fn boot(
         shells.close_for(&attachment.id);
         if let Some(surface) = executors.get() {
             surface.ended(&attachment.id);
+        }
+        if let Some(contexts) = chips.get() {
+            contexts.ended(&attachment.id);
         }
         let _ = detached.append(
             PrincipalRef::Core,
@@ -459,6 +466,23 @@ async fn boot(
         levels.clone(),
         deny_read.clone(),
     ));
+    let emit = events.clone();
+    let opened = OpenedFiles::new(
+        opens.clone(),
+        attachments.clone(),
+        Arc::new(move |event| emit.emit(event)),
+    );
+    started.opened = Some(opened.clone());
+    let emit = events.clone();
+    let contexts = contexts
+        .get_or_init(|| {
+            Arc::new(ViewContexts::new(
+                attachments.clone(),
+                assets.clone(),
+                Arc::new(move |event| emit.emit(event)),
+            ))
+        })
+        .clone();
     let emit = events.clone();
     let readers = Arc::new(Readers::new(
         catalogue.clone(),
@@ -658,6 +682,23 @@ async fn boot(
     }));
 
     let emit = events.clone();
+    let views = Views {
+        attachments: attachments.clone(),
+        catalogue: catalogue.clone(),
+        settings: settings.clone(),
+        store: store.clone(),
+        assets: assets.clone(),
+        authority: authority.clone(),
+        harness: harness.clone(),
+        capabilities: capabilities.clone(),
+        mcp: mcp.clone(),
+        contexts: contexts.clone(),
+        opened,
+        surface: surface.clone(),
+        app_data_dir: data_root.join("app-data"),
+        emit: Arc::new(move |event| emit.emit(event)),
+    };
+    let emit = events.clone();
     let apps = Arc::new(Apps {
         catalogue: catalogue.clone(),
         capabilities,
@@ -678,7 +719,12 @@ async fn boot(
         store: store.clone(),
         emit: Arc::new(move |event| emit.emit(event)),
     });
-    let open = apps::open_routes(catalogue.clone());
+    // The kit every view loads lies beside the executable, as `ui/`.
+    let open = apps::open_routes(
+        catalogue.clone(),
+        std::env::current_exe()?.with_file_name("ui"),
+    );
+    let emit = events.clone();
     // The routes a view reaches through the window that hosts it, which a
     // window reaches itself too.
     let reachable = Router::new()
@@ -706,43 +752,33 @@ async fn boot(
             level_store,
             policy,
             authority.clone(),
-        ));
-    let emit = events.clone();
-    let modules = Router::new()
-        .merge(reachable.clone())
-        .merge(views::routes(
-            Views {
-                attachments: attachments.clone(),
-                catalogue: catalogue.clone(),
-                settings,
-                store: store.clone(),
-                authority: authority.clone(),
-            },
-            reachable,
         ))
+        .merge(sessions::routes(Sessions {
+            data_root: data_root.to_path_buf(),
+            store: store.clone(),
+            harness: harness.clone(),
+            catalogue,
+            models: models.clone(),
+            assets,
+            authority: authority.clone(),
+            grants: grants.clone(),
+            fence: fence.clone(),
+            surface: surface.clone(),
+            contexts,
+            log: log.clone(),
+            emit: Arc::new(move |event| emit.emit(event)),
+        }))
         .merge(apps::routes(apps))
+        .nest("/models", models::routes(models));
+    let modules = Router::new()
+        .merge(views::routes(views, reachable))
         .merge(consent::routes(Consent {
             asks,
             levels: levels.clone(),
             grants: grants.clone(),
             log: log.clone(),
         }))
-        .nest("/models", models::routes(models.clone()))
-        .merge(jshost::surface::routes(surface.clone()))
-        .merge(sessions::routes(Sessions {
-            data_root: data_root.to_path_buf(),
-            store: store.clone(),
-            harness: harness.clone(),
-            catalogue,
-            models,
-            assets,
-            authority: authority.clone(),
-            grants: grants.clone(),
-            fence: fence.clone(),
-            surface,
-            log: log.clone(),
-            emit: Arc::new(move |event| emit.emit(event)),
-        }));
+        .merge(jshost::surface::routes(surface));
 
     let (closing, closed) = watch::channel(false);
     let (shutdown, asked) = mpsc::channel(1);
@@ -907,6 +943,10 @@ async fn teardown(log: &LocalLog, started: Started) {
         }
     }
     drop(started.reactions);
+    if let Some(opened) = started.opened {
+        opened.close_all();
+        logged(log, "the watches of opened files", Ok(()));
+    }
     if let Some(hosts) = started.hosts {
         hosts.stop_all("shutdown").await;
         logged(log, "the app hosts", Ok(()));

@@ -2,7 +2,7 @@
 //! the token the request carries, never from its body; a refused request
 //! answers one error shape whose status follows from its code.
 
-use contract::principal::PrincipalRef;
+use contract::principal::{Origin, PrincipalRef};
 use contract::surface::{ErrorBody, ErrorCode, SurfaceAttachment};
 
 /// Who calls: a surface through its attachment, or a view that a window
@@ -42,6 +42,15 @@ impl Caller {
                 app: app.into(),
                 instance: instance.into(),
             }),
+        }
+    }
+
+    /// Where an act the caller writes into a session came from: the person
+    /// on a window, or an app's view.
+    pub fn origin(&self) -> Origin {
+        match self.view {
+            Some(_) => Origin::View,
+            None => Origin::User,
         }
     }
 

@@ -512,9 +512,11 @@ impl Hosts {
     }
 
     /// The executor instance a call to an app binds to, starting its
-    /// backend.
+    /// backend: the worker's pid and when the backend started, as
+    /// `GET /apps/:id/environment` names its host.
     pub async fn instance_of(&self, app: &str) -> Result<String, String> {
-        Ok(self.ensure(app).await?.isolate.instance())
+        let running = self.ensure(app).await?;
+        Ok(format!("{}:{}", running.isolate.pid(), running.since))
     }
 
     /// One tool body in the app's backend. The call's time limit covers
