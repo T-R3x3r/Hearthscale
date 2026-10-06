@@ -31,7 +31,9 @@ call that needs a click the view did not get, and hands the others to the
 source's `extensions`, which also sends the view its notifications. A
 packaged view's document links the kit from the daemon: `ui.css` with
 the tokens and `hs-*` classes, and `remixicon/remixicon.css` with the
-Remix Icon font, which the build copies from the `remixicon` package. The view's document wears the
+Remix Icon font, as `@hearthscale/app-ui` builds them from this package's
+build. The parts a view may draw are the `kit` entry (`src/kit.ts`), which
+that package publishes. The view's document wears the
 host's appearance from its first paint (the daemon leaves a marker in its
 head that `ViewFrame` fills) and follows it through the host context. The
 desktop's chat draws the place the host keeps for a view (`ChatSource.views`).

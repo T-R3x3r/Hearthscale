@@ -22,6 +22,10 @@
       "types": "./dist/docs.d.ts",
       "default": "./dist/docs.js"
     },
+    "./kit": {
+      "types": "./dist/kit.d.ts",
+      "default": "./dist/kit.js"
+    },
     "./ui.css": "./dist/ui.css"
   },
   "files": [

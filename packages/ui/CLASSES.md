@@ -351,7 +351,9 @@ value beside a slider, `hs-size-step` a step of a size stepper,
 Prefer these hooks to selectors coupled to child order or inline styles.
 
 Hooks outside the families: `hs-main-view` is an app's own surface in a tile, and
-`hs-empty-view` with `hs-empty-view-title` the view of a window with no app;
+`hs-empty-view` with `hs-empty-view-title` a place with nothing in it yet
+(`EmptyState`), such as the view of a window with no app; `hs-view` the root
+of a packaged view's document, beside `hs-shell`;
 `hs-breadcrumb-separator` the mark
 between two places of a trail; `hs-flex-spacer` the room that pushes what
 follows it to the end of its row; `hs-navrow` a settings or documentation
@@ -373,7 +375,9 @@ layer reserves presence and interaction; it does not pin typography or shape.
 
 The file tree measures `hs-file-row` too, including live density edits. Glyphs
 accept `className` for role-specific styling in both the SVG and masked-icon
-paths; `hs-glyph` and `hs-mask` identify those two renderers.
+paths; `hs-glyph` and `hs-mask` identify those two renderers. `hs-icon` is a
+mark of the Remix Icon font beside its `ri-<name>` class, in the box of its
+font size; the rules that reach a drawn mark reach it too.
 
 A file's preview in a view: `hs-document-view` holds Markdown, a CSV, a
 diagram or a chart drawn from the file's text, a CSV as a Markdown table;

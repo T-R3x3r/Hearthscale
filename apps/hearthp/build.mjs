@@ -18,8 +18,8 @@
 // `createRequire` under a name of its own: esbuild does not parse the
 // banner, so a bundled module importing that same name would declare it
 // twice and the file would no longer parse.
-import { cpSync, existsSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { cpSync, existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -74,9 +74,19 @@ if (process.platform === 'win32') {
     cpSync(helper, `${dist}sandbox/srt-win.exe`);
   }
 }
-cpSync(fileURLToPath(new URL('../../packages/ui/dist/', import.meta.url)), `${dist}ui`, {
+// The kit every view loads: the sheets and fonts of `@hearthscale/app-ui`'s
+// build, the same files the package publishes. Beside them, the sandbox
+// proxy page the desktop serves every view in.
+rmSync(`${dist}ui`, { recursive: true, force: true });
+cpSync(dirname(fileURLToPath(import.meta.resolve('@hearthscale/app-ui/ui.css'))), `${dist}ui`, {
   recursive: true,
+  filter: (path) => statSync(path).isDirectory() || /\.(css|woff2)$/.test(path),
 });
+cpSync(
+  fileURLToPath(new URL('../../packages/ui/dist/view-host/', import.meta.url)),
+  `${dist}ui/view-host`,
+  { recursive: true },
+);
 cpSync(
   createRequire(import.meta.url).resolve('@modelcontextprotocol/ext-apps/app-with-deps'),
   `${dist}ui/mcp-apps.js`,

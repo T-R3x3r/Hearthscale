@@ -1,10 +1,10 @@
 //! Places beside the executable what it serves and runs:
 //!
-//! - the kit every view loads, as `ui/`: the design system's sheets and
-//!   fonts from `packages/ui/dist`, and the MCP Apps SDK's browser build as
-//!   `ui/mcp-apps.js`. The design system is built by the workspace's
-//!   `pnpm build`; a checkout without that build stages no kit, says so,
-//!   and the daemon then serves none;
+//! - the kit every view loads, as `ui/`: the sheets and fonts of the app
+//!   UI kit's build, `packages/app-ui/dist`, the same files the package
+//!   publishes, and the MCP Apps SDK's browser build as `ui/mcp-apps.js`.
+//!   The kit is built by the workspace's `pnpm build`; a checkout without
+//!   that build stages no kit, says so, and the daemon then serves none;
 //! - esbuild, which `pack` and `dev` run to bundle an app's own sources:
 //!   the program esbuild publishes on npm for the build's target, of the
 //!   one version the CLI speaks, checked against the digest npm records
@@ -74,23 +74,23 @@ fn stage_kit(profile: &Path) {
     let manifest_dir =
         PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("cargo names the crate"));
     let repo = manifest_dir.join("../../..");
-    let design = repo.join("packages/ui/dist");
+    let built = repo.join("packages/app-ui/dist");
     let sdk_package = repo.join("node_modules/@modelcontextprotocol/ext-apps");
-    println!("cargo:rerun-if-changed={}", design.display());
+    println!("cargo:rerun-if-changed={}", built.display());
     println!(
         "cargo:rerun-if-changed={}",
         sdk_package.join("package.json").display()
     );
     let kit = profile.join("ui");
     let _ = fs::remove_dir_all(&kit);
-    if !design.is_dir() {
+    if !built.is_dir() {
         println!(
-            "cargo:warning=the design system is not built ({} is missing); views get no kit",
-            design.display()
+            "cargo:warning=the app UI kit is not built ({} is missing); views get no kit",
+            built.display()
         );
         return;
     }
-    if let Err(e) = copy_kit(&design, &design, &kit) {
+    if let Err(e) = copy_kit(&built, &built, &kit) {
         println!("cargo:warning=the kit was not staged: {e}");
         return;
     }

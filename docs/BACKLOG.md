@@ -108,11 +108,6 @@ there is one, comes before the rest.
   still set the eight tokens that belong to a theme (`--glassa`, `--tipa`,
   `--grain`, `--wshadow`, `--accent-shadow`, `--accent-glow`, `--fadeL`,
   `--gloss`).
-- **The app UI kit.** `@hearthscale/app-ui`, published beside
-  `@hearthscale/app`: the tokens, the `hs-*` classes a view may use, React
-  components built from `packages/ui`, the rules for rail icons, and the
-  whole Remix Icon set as the `remixicon` font with its `ri-*` classes and
-  an `Icon` component.
 
 ### Next platform layers, in this order
 

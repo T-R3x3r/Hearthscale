@@ -3,7 +3,15 @@
  * the settings sidebar, and the title, toggle and info rows of a
  * settings page. Presentation lives in the design system stylesheet.
  */
-import { createContext, useContext, useState, type MouseEvent, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { ChevronDownGlyph, ChevronRightGlyph, HelpGlyph, SearchGlyph } from './shell-icons.js';
 import { anchorFrom, MenuSurface, MItem, useFloatingTips, type MenuAnchor } from './ShellMenu.js';
 import { Toggle } from './Toggle.js';
@@ -474,4 +482,62 @@ export function SettingsNote({
 /** The presses of a settings card, in one row at its foot. @category Settings */
 export function SettingsActions({ children }: { children: ReactNode }) {
   return <div className="hs-setrow hs-settings-actions">{children}</div>;
+}
+
+/** Categories of one page with arrow-key navigation. @category Settings */
+export function SettingsTabs<T extends string>({
+  label,
+  value,
+  tabs,
+  onPick,
+  panelRef,
+}: {
+  /** The name of the row of tabs, for assistive technology. */
+  label: string;
+  value: T;
+  tabs: { value: T; label: string }[];
+  onPick: (value: T) => void;
+  /** Starts the linked scroll panel at its heading when the category changes. */
+  panelRef?: RefObject<HTMLElement | null>;
+}) {
+  useLayoutEffect(() => {
+    if (panelRef?.current) panelRef.current.scrollTop = 0;
+  }, [value, panelRef]);
+  return (
+    <div className="hs-settings-tabs" role="tablist" aria-label={label}>
+      {tabs.map((tab, index) => (
+        <button
+          key={tab.value}
+          type="button"
+          className={
+            value === tab.value ? 'hs-glassbtn hs-hovink hs-inktext' : 'hs-hovbox-ink hs-inkmut'
+          }
+          role="tab"
+          aria-selected={value === tab.value}
+          tabIndex={value === tab.value ? 0 : -1}
+          onClick={() => onPick(tab.value)}
+          onKeyDown={(event) => {
+            const next =
+              event.key === 'ArrowRight'
+                ? (index + 1) % tabs.length
+                : event.key === 'ArrowLeft'
+                  ? (index + tabs.length - 1) % tabs.length
+                  : event.key === 'Home'
+                    ? 0
+                    : event.key === 'End'
+                      ? tabs.length - 1
+                      : null;
+            if (next === null) return;
+            event.preventDefault();
+            onPick(tabs[next]!.value);
+            (
+              event.currentTarget.parentElement?.children[next] as HTMLButtonElement | undefined
+            )?.focus();
+          }}
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  );
 }

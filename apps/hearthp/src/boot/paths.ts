@@ -46,7 +46,7 @@ export function connectorHostPath(): string {
 }
 
 /** The MCP Apps SDK's browser build, served to every view: copied
- *  beside the design system's build in a bundle, read from the package in
+ *  beside the app UI kit's build in a bundle, read from the package in
  *  the workspace. */
 export function mcpAppsSdkPath(): string {
   return bundled
@@ -54,12 +54,12 @@ export function mcpAppsSdkPath(): string {
     : createRequire(import.meta.url).resolve('@modelcontextprotocol/ext-apps/app-with-deps');
 }
 
-/** The design system's build, served to views: `ui/` beside the bundle,
- *  `packages/ui/dist` in the workspace. */
+/** The app UI kit's build, served to views: `ui/` beside the bundle,
+ *  `packages/app-ui/dist` in the workspace. */
 export function uiDistDir(): string {
   return bundled
     ? join(dirname(here), 'ui')
-    : join(dirname(here), '..', '..', '..', '..', 'packages', 'ui', 'dist');
+    : join(dirname(here), '..', '..', '..', '..', 'packages', 'app-ui', 'dist');
 }
 
 export function platformDataRoot(): string {
