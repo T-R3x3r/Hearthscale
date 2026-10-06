@@ -1,0 +1,190 @@
+//! The catalogue entries of MCP tools: a connector's tools as one app sees
+//! them, the tools an app's own servers serve beside the ones its manifest
+//! declares, and the tool an entry of either runs as.
+
+use contract::app::ToolVisibility;
+use contract::authority::Right;
+use contract::harness::{CapabilityEntry, CapabilityKind, CapabilityState, ToolDefinition};
+use contract::principal::PrincipalRef;
+use contract::session::{CallLabel, CallSource, SourceKind};
+use ports::policy::CapabilityPin;
+use ports::tools::{RemoteAddress, RemoteTool};
+use serde_json::{Map, Value};
+
+use crate::Mcp;
+use crate::connectors::tool_pin;
+use crate::names::model_names;
+use crate::server::{LiveTool, state_words};
+
+/// The visibility an entry carries: none when both may call the tool.
+fn visibility_of(tool: &LiveTool) -> Option<Vec<ToolVisibility>> {
+    let both = tool.visibility.contains(&ToolVisibility::Model)
+        && tool.visibility.contains(&ToolVisibility::App);
+    (!both).then(|| tool.visibility.clone())
+}
+
+impl Mcp {
+    pub(crate) fn connector_entries_of(&self, caller: &str) -> Vec<CapabilityEntry> {
+        self.connectors
+            .tools(caller)
+            .into_iter()
+            .map(|t| CapabilityEntry {
+                id: format!("connector:{}/{}", t.connector, t.tool.name),
+                kind: CapabilityKind::Tool,
+                title: t.tool.name.clone(),
+                icon: None,
+                description: t.tool.description.clone(),
+                parameters: Some(t.tool.input_schema.clone()),
+                output: t.tool.output_schema.clone(),
+                pin: Some(tool_pin(&t.tool)),
+                mutating: t.mutating,
+                outbound: true,
+                state: if t.pending {
+                    CapabilityState::Pending
+                } else if t.available {
+                    CapabilityState::Available
+                } else {
+                    CapabilityState::Unavailable
+                },
+                reason: t.tool.problem.clone(),
+                attached: self.connectors.attached(caller, &t.connector),
+                visibility: visibility_of(&t.tool),
+                source: t.connector,
+                source_name: t.connector_name,
+                name: t.name,
+            })
+            .collect()
+    }
+
+    pub(crate) fn server_entries_of(&self, app: &str, attached: bool) -> Vec<CapabilityEntry> {
+        let Some(manifest) = self.catalogue.manifest(app) else {
+            return Vec::new();
+        };
+        let declared: Vec<String> = manifest
+            .tools
+            .iter()
+            .flatten()
+            .map(|t| t.name.clone())
+            .collect();
+        let served: Vec<_> = self
+            .servers
+            .tools(app)
+            .into_iter()
+            .filter(|(tool, _, _)| !declared.contains(&tool.name))
+            .collect();
+        let names = model_names(
+            app,
+            &served.iter().map(|(t, _, _)| t.name.as_str()).collect::<Vec<_>>(),
+        );
+        served
+            .into_iter()
+            .map(|(tool, server, _)| {
+                let state = server.state();
+                let up = state == contract::connectors::ConnectorState::Connected
+                    && tool.problem.is_none();
+                CapabilityEntry {
+                    id: format!("app:{app}/{}", tool.name),
+                    name: names[&tool.name].clone(),
+                    kind: CapabilityKind::Tool,
+                    source: app.to_string(),
+                    source_name: manifest.name.clone(),
+                    title: tool.title.clone(),
+                    icon: None,
+                    description: tool.description.clone(),
+                    parameters: Some(tool.input_schema.clone()),
+                    output: tool.output_schema.clone(),
+                    pin: Some(tool_pin(&tool)),
+                    mutating: !tool.read_only,
+                    outbound: tool.open_world,
+                    state: if up {
+                        CapabilityState::Available
+                    } else {
+                        CapabilityState::Unavailable
+                    },
+                    reason: (!up).then(|| {
+                        tool.problem.clone().unwrap_or_else(|| {
+                            format!("its MCP server is {}", state_words(state))
+                        })
+                    }),
+                    attached,
+                    visibility: visibility_of(&tool),
+                }
+            })
+            .collect()
+    }
+
+    pub(crate) fn tool_of_entry(&self, entry: &CapabilityEntry) -> Result<RemoteTool, String> {
+        let connector = entry.id.starts_with("connector:");
+        // The name the source serves the tool by.
+        let served = entry.id[entry.id.find('/').map_or(0, |i| i + 1)..].to_string();
+        let address = if connector {
+            RemoteAddress::Connector {
+                connector: entry.source.clone(),
+                tool: served,
+            }
+        } else if self
+            .servers
+            .tools(&entry.source)
+            .iter()
+            .any(|(tool, _, _)| tool.name == served)
+        {
+            RemoteAddress::AppServer {
+                app: entry.source.clone(),
+                tool: served,
+            }
+        } else {
+            return Err(format!(
+                "refused: {} no longer declares {}",
+                entry.source_name, entry.name
+            ));
+        };
+        Ok(RemoteTool {
+            definition: ToolDefinition {
+                name: entry.name.clone(),
+                description: entry.description.clone(),
+                parameters: entry.parameters.clone().unwrap_or_else(|| {
+                    Map::from_iter([
+                        ("type".to_string(), Value::String("object".into())),
+                        ("properties".to_string(), Value::Object(Map::new())),
+                    ])
+                }),
+            },
+            title: entry.title.clone(),
+            label: CallLabel {
+                title: entry.title.clone(),
+                icon: None,
+                source: CallSource {
+                    kind: if connector {
+                        SourceKind::Connector
+                    } else {
+                        SourceKind::App
+                    },
+                    id: entry.source.clone(),
+                    name: entry.source_name.clone(),
+                },
+            },
+            mutating: entry.mutating,
+            outbound: entry.outbound,
+            source: entry.source.clone(),
+            source_name: entry.source_name.clone(),
+            capability: entry.pin.as_ref().map(|pin| CapabilityPin {
+                right: if connector {
+                    Right::Connector
+                } else {
+                    Right::Capability
+                },
+                subject: entry.id.clone(),
+                pin: pin.clone(),
+            }),
+            chain: if connector {
+                Vec::new()
+            } else {
+                vec![PrincipalRef::App {
+                    id: entry.source.clone(),
+                }]
+            },
+            output: entry.output.clone(),
+            address,
+        })
+    }
+}

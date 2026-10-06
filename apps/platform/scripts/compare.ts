@@ -35,6 +35,9 @@ import type * as GSI from '../target/contract/skill-index.ts';
 import type * as GSD from '../target/contract/skill-detail.ts';
 import type * as GMS from '../target/contract/memory-state.ts';
 import type * as GLS from '../target/contract/level-state.ts';
+import type * as GCI from '../target/contract/connector-info.ts';
+import type * as GCL from '../target/contract/connector-login.ts';
+import type * as GAS from '../target/contract/app-sign-in.ts';
 
 type Eq<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 type Keys<A, B> = keyof A | keyof B;
@@ -100,6 +103,14 @@ export type D_AuthorityEntry_variants = VariantDiff<H.AuthorityEntry, GA.Authori
 export type A_AuthorityEntry = Both<H.AuthorityEntry, GA.AuthorityEntry>;
 export type D_PermissionLevel = Eq<H.PermissionLevel, GA.PermissionLevel>;
 export type D_LevelState = DiffKeys<H.LevelState, GLS.LevelState>;
+export type D_ConnectorInfo = DiffKeys<H.ConnectorInfo, GCI.ConnectorInfo>;
+export type D_ConnectorConfig = DiffKeys<H.ConnectorConfig, GCI.ConnectorConfig>;
+export type D_ConnectorTool = DiffKeys<H.ConnectorTool, GCI.ConnectorTool>;
+export type D_ConnectorBinding = DiffKeys<H.ConnectorBinding, GCI.ConnectorBinding>;
+export type D_ConnectorState = Eq<H.ConnectorState, GCI.ConnectorState>;
+export type A_ConnectorInfo = Both<H.ConnectorInfo, GCI.ConnectorInfo>;
+export type A_ConnectorLogin = Both<H.ConnectorLogin, GCL.ConnectorLogin>;
+export type D_AppSignIn = DiffKeys<H.AppSignIn, GAS.AppSignIn>;
 
 export type D_Hello = DiffKeys<H.Hello, GH.Hello>;
 export type D_AttachedHello = DiffKeys<H.AttachedHello, GAH.AttachedHello>;

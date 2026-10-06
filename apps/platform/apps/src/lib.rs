@@ -13,4 +13,5 @@ mod routes;
 mod stem;
 mod tools;
 
+pub use manifest::{is_headless, read_manifest};
 pub use routes::routes;

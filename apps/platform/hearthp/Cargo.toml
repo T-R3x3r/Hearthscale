@@ -22,6 +22,7 @@ fence.workspace = true
 harness.workspace = true
 sessions.workspace = true
 jshost.workspace = true
+mcp.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Threading"] }

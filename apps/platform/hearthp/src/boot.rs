@@ -46,9 +46,11 @@ use fence::{Fence, FenceOptions};
 use harness::{Config, Harness};
 use jshost::channel::Deps;
 use jshost::hosts::{Hosts, HostsOptions};
+use jshost::servers::Servers;
 use jshost::surface::Surface;
 use jshost::tools::AppTools;
 use jshost::worker::{Worker, WorkerOptions};
+use mcp::{AppLogins, AppLoginsOptions, Mcp, McpOptions, PlatformTools};
 use models::{AppCatalogue, Models, ModelsOptions};
 use ports::{Log, LogLevel, Ports};
 use serde_json::json;
@@ -120,6 +122,7 @@ struct Started {
     models: Option<Arc<Models>>,
     worker: Option<Arc<Worker>>,
     hosts: Option<Arc<Hosts>>,
+    mcp: Option<Arc<Mcp>>,
     reactions: Option<Subscription>,
     harness: Option<Arc<Harness>>,
     listener: Option<(watch::Sender<bool>, JoinHandle<()>)>,
@@ -315,6 +318,7 @@ async fn boot(
     let utility = models.clone();
     let manifests = catalogue.clone();
     let level_store = levels.clone();
+    let connector_levels = levels.clone();
     let levels = level_state.get_or_init(|| {
         Levels::new(LevelsOptions {
             store: levels,
@@ -357,6 +361,14 @@ async fn boot(
             )
         })
         .clone();
+    let app_secrets = Arc::new(apps_secrets(data_root));
+    let logins = AppLogins::new(AppLoginsOptions {
+        secrets: app_secrets.clone(),
+        relay: relay.clone(),
+        asks: asks.clone(),
+        authority: authority.clone(),
+        log: log.clone(),
+    });
     let emit = events.clone();
     let hosts = Hosts::new(HostsOptions {
         worker: worker.clone(),
@@ -367,8 +379,8 @@ async fn boot(
         deps: Deps {
             store: store.clone(),
             assets: assets.clone(),
-            relay,
-            secrets: Arc::new(apps_secrets(data_root)),
+            relay: relay.clone(),
+            secrets: app_secrets.clone(),
             asks: asks.clone(),
             models: models.clone(),
             grants: grants.clone(),
@@ -379,14 +391,41 @@ async fn boot(
         },
     });
     started.hosts = Some(hosts.clone());
-    started.reactions = Some(react(&events, &hosts, &catalogue, &store));
+    let emit = events.clone();
+    let mcp = Mcp::new(McpOptions {
+        data_root: data_root.to_path_buf(),
+        catalogue: catalogue.clone(),
+        secrets: secrets.clone(),
+        app_secrets,
+        asks: asks.clone(),
+        levels: connector_levels,
+        reviewer: Arc::new(Reviewer {
+            store: store.clone(),
+            agents: catalogue.clone(),
+            models: models.clone(),
+            log: log.clone(),
+        }),
+        authority: authority.clone(),
+        log: log.clone(),
+        fence: fence.clone(),
+        servers: Servers::new(worker.clone(), relay, log.clone()),
+        hosts: hosts.clone(),
+        logins,
+        emit: Arc::new(move |event| emit.emit(event)),
+    })
+    .map_err(BootError::Failed)?;
+    started.mcp = Some(mcp.clone());
+    started.reactions = Some(react(&events, &hosts, &catalogue, &store, &mcp));
     let ports = Ports {
         log: log.clone(),
         sessions: store.clone(),
         models: models.clone(),
-        tools: Arc::new(AppTools {
-            catalogue: catalogue.clone(),
-            hosts: hosts.clone(),
+        tools: Arc::new(PlatformTools {
+            backends: Arc::new(AppTools {
+                catalogue: catalogue.clone(),
+                hosts: hosts.clone(),
+            }),
+            mcp: mcp.clone(),
         }),
         agents: catalogue.clone(),
         capabilities: catalogue.clone(),
@@ -433,6 +472,7 @@ async fn boot(
         }))
         .nest("/models", models::routes(models.clone()))
         .merge(jshost::surface::routes(surface.clone()))
+        .merge(mcp::routes(mcp.clone()))
         .merge(sessions::routes(Sessions {
             data_root: data_root.to_path_buf(),
             store: store.clone(),
@@ -485,6 +525,9 @@ async fn boot(
         LogLevel::Warn
     };
     log.write("fence", level, &report.status);
+    // The connectors and the apps' MCP servers connect once the fence is
+    // known.
+    mcp.start();
 
     write_discovery(
         data_root,
@@ -527,8 +570,10 @@ fn react(
     hosts: &Arc<Hosts>,
     catalogue: &Arc<Catalogue>,
     store: &Arc<SessionStore>,
+    mcp: &Arc<Mcp>,
 ) -> Subscription {
     let hosts = hosts.clone();
+    let mcp = mcp.clone();
     let catalogue = catalogue.clone();
     let store = store.clone();
     let enabled = Arc::new(Mutex::new(enabled_apps(&catalogue)));
@@ -541,6 +586,8 @@ fn react(
             hosts.event(&job.app, "job.progress", json!({ "job": job }));
         }
         PlatformEvent::AppChanged { .. } => {
+            let servers = mcp.clone();
+            tokio::spawn(async move { servers.apps_changed().await });
             let hosts = hosts.clone();
             let catalogue = catalogue.clone();
             let enabled = enabled.clone();
@@ -607,6 +654,10 @@ async fn teardown(log: &LocalLog, started: Started) {
         }
     }
     drop(started.reactions);
+    if let Some(mcp) = started.mcp {
+        mcp.close_all().await;
+        logged(log, "the MCP servers", Ok(()));
+    }
     if let Some(hosts) = started.hosts {
         hosts.stop_all("shutdown").await;
         logged(log, "the app hosts", Ok(()));

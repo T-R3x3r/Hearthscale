@@ -13,6 +13,7 @@ use serde_json::Value;
 use crate::app::{AppRecord, Manifest};
 use crate::asset::Asset;
 use crate::authority::AuthorityEntry;
+use crate::connectors::{AppSignIn, ConnectorInfo, ConnectorLogin};
 use crate::consent::LevelState;
 use crate::events::{AttachedHello, PlatformEvent};
 use crate::harness::{
@@ -235,5 +236,8 @@ pub fn documents() -> Vec<(&'static str, Schema)> {
         ("skill-detail", written::<SkillDetail>()),
         ("memory-state", written::<MemoryState>()),
         ("level-state", written::<LevelState>()),
+        ("connector-info", written::<ConnectorInfo>()),
+        ("connector-login", written::<ConnectorLogin>()),
+        ("app-sign-in", written::<AppSignIn>()),
     ]
 }

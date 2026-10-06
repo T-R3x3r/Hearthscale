@@ -114,7 +114,8 @@ module.exports = {
         headers: { authorization: 'Bearer ' + token },
       });
       if (answer.status !== 200) return 'the service answered ' + answer.status;
-      return 'the service knows you as ' + JSON.parse(Buffer.from(answer.body, 'base64').toString('utf8')).sub;
+      const body = new TextDecoder().decode(Uint8Array.from(atob(answer.body), (c) => c.charCodeAt(0)));
+      return 'the service knows you as ' + JSON.parse(body).sub;
     },
     async signout({ issuer }) {
       return (await ctx.oauth.logout(issuer)) ?? 'signed out';

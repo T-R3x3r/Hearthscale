@@ -251,7 +251,7 @@ async fn landed(kept: Kept) -> Kept {
 /// Whether a review lets the action run: `low` runs unless the person
 /// refused it, `high` only where the person asked for it, and
 /// `too_destructive` never.
-fn review_runs(review: &ReviewRecord) -> bool {
+pub fn review_runs(review: &ReviewRecord) -> bool {
     match review.risk {
         Risk::Low => review.authorisation != Authorisation::ExplicitlyNo,
         Risk::High => review.authorisation == Authorisation::ExplicitlyYes,
