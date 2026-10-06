@@ -176,10 +176,10 @@ export function channelHandlers(deps: ChannelDeps) {
       if (!uses.has(namespace as never)) throw denied(`the manifest does not use "${namespace}"`);
     };
     const mutating = (call: RunningCall | null) => {
-      if (call?.flags && !call.flags.mutating) throw denied('this tool is not declared mutating');
+      if (call && !call.flags.mutating) throw denied('this tool is not declared mutating');
     };
     const outbound = (call: RunningCall | null) => {
-      if (call?.flags && !call.flags.outbound) throw denied('this tool is not declared outbound');
+      if (call && !call.flags.outbound) throw denied('this tool is not declared outbound');
     };
     const allowedHosts = () => deps.hosts.networkOf(app);
 
@@ -372,7 +372,7 @@ export function channelHandlers(deps: ChannelDeps) {
           });
           const path = resolution.path;
           if (!resolution.allow || !path) return null;
-          const right = call?.flags?.mutating ? 'fs.write' : 'fs.read';
+          const right = call?.flags.mutating ? 'fs.write' : 'fs.read';
           await deps.asks.mint(
             {
               principal,
@@ -572,10 +572,7 @@ export function channelHandlers(deps: ChannelDeps) {
               ...approved,
               // The hosts the backend reaches, only from a body that may
               // send data out, as `net` needs.
-              hosts: [
-                ...approved.hosts,
-                ...(call?.flags && !call.flags.outbound ? [] : allowedHosts()),
-              ],
+              hosts: [...approved.hosts, ...(call && !call.flags.outbound ? [] : allowedHosts())],
               owner: session ? conversationOwner(app, session) : appOwner(app),
             },
             everyHost: () => atFullAccess(deps.levels.levelFor(levelApp)),
@@ -1039,7 +1036,7 @@ export function channelHandlers(deps: ChannelDeps) {
 
       'surface.command': async (p, call) => {
         needs('surface');
-        if (!call?.flags) throw denied('surface.command runs inside a tool call');
+        if (!call) throw denied('surface.command runs inside a tool call');
         const op = str(p.op, 'op');
         // Showing the page reaches no network, so any tool may ask for it.
         if (op !== 'show') outbound(call);
@@ -1103,7 +1100,7 @@ async function writeStore(dataDir: string, data: Record<string, unknown>): Promi
   await atomicWrite(join(dataDir, 'store.json'), `${JSON.stringify(data, null, 2)}\n`);
 }
 
-/** One value of the store, for the channel and the realm's store routes. */
+/** One value of the store, for the channel and a view's store routes. */
 export async function storeGet(dataDir: string, key: string): Promise<unknown> {
   return (await readStore(dataDir))[key] ?? null;
 }

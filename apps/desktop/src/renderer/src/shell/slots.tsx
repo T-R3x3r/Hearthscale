@@ -30,11 +30,9 @@ import {
   type OpenedFile,
 } from '@hearthscale/contract';
 import {
-  TerminalTab,
+  LiveTerminal,
   textDraft,
   ViewFrame,
-  type PanelHistory,
-  type PanelTab,
   type SlotHost,
   type TabViewTarget,
   type ViewMessage,
@@ -46,6 +44,7 @@ import { keyOf } from './memory.ts';
 import { holds } from './paths.ts';
 import { slotShell } from './slotShells.ts';
 import { useTabPage } from './web.tsx';
+import type { TabHistory } from './workspace/history.ts';
 import { widgetStateOf } from './workspace/widgetState.ts';
 
 /** Whether a slot has the least size the shell draws it at, in a box of
@@ -93,17 +92,13 @@ function SlotTerminal({ tab, app, slot }: { tab: string; app: string; slot: Host
   const given = useGiven(app);
   const cwd = slot.cwd!;
   const id = useMemo(() => slotShell(tab, slot.id), [tab, slot.id]);
-  const terminal = useMemo<PanelTab>(
-    () => ({ id, kind: 'terminal', title: '', term: { cwd } }),
-    [id, cwd],
-  );
   if (!given?.some((root) => holds(root, cwd))) return null;
   return (
-    <TerminalTab
+    <LiveTerminal
       key={id}
-      tab={terminal}
-      source={panels.sourceFor(app)}
-      onPatch={() => {}}
+      id={id}
+      cwd={cwd}
+      source={panels.terminalSource(app)}
       onQuote={(shell, text) =>
         memory.addToShelf([{ kind: 'selection', id: crypto.randomUUID(), shell, text }])
       }
@@ -373,7 +368,7 @@ export function ViewTab({
   app: AppRecord;
   surface: string;
   front: boolean;
-  history: (h: PanelHistory | null) => void;
+  history: (h: TabHistory | null) => void;
   /** The file the surface opened, its tool input. */
   file?: OpenedFile | undefined;
   /** The app-relative address a link opened the surface on. */

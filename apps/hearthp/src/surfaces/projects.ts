@@ -1,7 +1,7 @@
 /**
  * The project routes: the list per app, create, rename and instructions,
- * delete. A realm reads its own app's projects, a view reads and changes
- * them, and a surface changes any. A deleted project's conversations
+ * delete. A view reads and changes its own app's projects, and a surface
+ * changes any. A deleted project's conversations
  * stay, filed under no project.
  */
 import { Hono } from 'hono';
@@ -12,7 +12,6 @@ import {
   ownApp,
   refusing,
   scoped,
-  surfaceOrView,
   type Variables,
 } from '../authority/principals.ts';
 import type { ProjectStore } from '../projects/projects.ts';
@@ -29,15 +28,15 @@ export interface ProjectRoutesOptions {
 export function projectRoutes(options: ProjectRoutesOptions): Hono<{ Variables: Variables }> {
   const { projects, apps, bus } = options;
   const app = new Hono<{ Variables: Variables }>();
-  app.use('*', scoped('surface', 'realm'));
+  app.use('*', scoped('surface', 'view'));
 
   app.get('/', (c) => {
     const caller = c.get('caller');
-    const appId = caller.scope === 'realm' ? caller.realm.app : c.req.query('app');
+    const appId = caller.scope === 'view' ? caller.view.app : c.req.query('app');
     return c.json(projects.list(appId || undefined));
   });
 
-  app.post('/', surfaceOrView(), async (c) => {
+  app.post('/', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { app?: unknown; name?: unknown };
     if (typeof body.app !== 'string' || !body.app) throw new Refusal('invalid', 'app is required');
     if (typeof body.name !== 'string' || !body.name.trim())
@@ -65,7 +64,7 @@ export function projectRoutes(options: ProjectRoutesOptions): Hono<{ Variables: 
     return project;
   };
 
-  app.patch('/:id', surfaceOrView(), async (c) => {
+  app.patch('/:id', async (c) => {
     const id = c.req.param('id');
     own(c, id);
     const body = (await c.req.json().catch(() => ({}))) as {
@@ -92,7 +91,7 @@ export function projectRoutes(options: ProjectRoutesOptions): Hono<{ Variables: 
     return c.json(project);
   });
 
-  app.delete('/:id', surfaceOrView(), async (c) => {
+  app.delete('/:id', async (c) => {
     const id = c.req.param('id');
     const project = own(c, id);
     const by = c.get('caller').principal;

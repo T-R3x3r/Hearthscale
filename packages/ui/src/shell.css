@@ -411,14 +411,6 @@
 .hs-level-chevron {
   color: var(--dim);
 }
-.hs-app-bypass {
-  position: relative;
-  display: grid;
-  place-items: center;
-  margin-left: var(--gap-inline);
-  color: var(--bad);
-}
-
 .hs-window-notice-text {
   font-size: var(--fs-md);
   line-height: var(--lh-body);
@@ -2772,19 +2764,6 @@
   color: var(--text);
 }
 
-.hs-changed-show {
-  padding: 3px 8px;
-  border-radius: var(--r-sm);
-  font-size: var(--fs-body);
-  color: var(--mut);
-  cursor: pointer;
-}
-
-.hs-changed-show:hover {
-  background: var(--hov);
-  color: var(--text);
-}
-
 .hs-changed-files {
   display: flex;
   flex-wrap: wrap;
@@ -3379,12 +3358,12 @@ span.hs-chip[data-tone]:hover {
   font-variant-numeric: tabular-nums;
 }
 
-.hs-panel-picker,
-.hs-panel-action {
+.hs-panel-picker {
   display: flex;
   align-items: center;
   gap: 6px;
   height: 26px;
+  max-width: 220px;
   padding: 0 8px;
   border-radius: var(--r-ctl);
   font-size: var(--fs-sm);
@@ -3408,10 +3387,6 @@ span.hs-chip[data-tone]:hover {
   height: 38px;
   padding: 0 8px 0 10px;
   border-bottom: var(--bw) solid var(--tipline);
-}
-
-.hs-panel-picker {
-  max-width: 220px;
 }
 
 .hs-panel-warning {
@@ -4952,13 +4927,6 @@ span.hs-chip[data-tone]:hover {
   color: var(--mut);
 }
 
-.hs-panel-view-slot {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-  flex-direction: column;
-}
-
 /* The launcher's address field, as wide as its rows. */
 .hs-launcher-address {
   width: 100%;
@@ -5070,37 +5038,10 @@ span.hs-chip[data-tone]:hover {
   color: var(--dim);
 }
 
-/* Where a browser tab's page lies in the panel. */
+/* Where a browser's page lies in its view. */
 .hs-browser-page-slot {
   flex: 1;
   min-height: 0;
-}
-
-/* The pages of the window's browser tabs, over the inner window and
-   under its toolbar. Only the page laid on its tab's slot is seen and
-   takes the pointer; a page never laid anywhere keeps a desktop size. */
-.hs-browser-pages {
-  position: absolute;
-  inset: 0;
-  z-index: 16;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.hs-browser-page {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 1280px;
-  height: 800px;
-  border: 0;
-  background: #fff;
-  visibility: hidden;
-}
-
-.hs-browser-page[data-placed='true'] {
-  visibility: visible;
-  pointer-events: auto;
 }
 
 /* An app's web surface: its page fills its surface in the stable layer.
@@ -5134,12 +5075,6 @@ span.hs-chip[data-tone]:hover {
 
 .hs-main-view[data-web='true'] > .hs-view-frame {
   background: transparent;
-}
-
-/* No page takes the pointer while the workspace drags a divider or a tab:
-   it would swallow the drag's moves. */
-.hs-shell-frame:has(.hs-surfaces[data-drag='true']) .hs-browser-page {
-  pointer-events: none;
 }
 
 .hs-panel-empty-view {
@@ -5335,13 +5270,6 @@ span.hs-chip[data-tone]:hover {
 
 .hs-file-kind[data-kind='text'] {
   color: var(--mut);
-}
-
-.hs-file-guest {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  background: #fff;
 }
 
 .hs-document-view {

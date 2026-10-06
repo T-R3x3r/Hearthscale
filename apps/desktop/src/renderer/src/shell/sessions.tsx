@@ -1,17 +1,23 @@
 /**
  * The conversations of the window: the app and the conversation on
- * screen, which the workspace's tabs decide, the sidebar's lists, their
- * order and the rows selected, and what a row, a project, a drop or a
- * menu item does to them.
+ * screen, which the workspace's tabs decide, the helpers of the open
+ * conversation's family, the apps of the rail in their order, and what
+ * opens an app, a conversation or a new one.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AppRecord, Session } from '@hearthscale/contract';
 import { client } from '../platform.ts';
 import { AppMark } from './AppMark.tsx';
-import type { DropTarget, ShellApp } from './Sidebar.tsx';
 import type { MenusState } from './menus.tsx';
-import { appTitle, dropFrom, railApps, sortSessions, type PlatformState } from './platform.ts';
+import { appTitle, railApps, type PlatformState } from './platform.ts';
 import type { WorkspaceHook } from './workspace/useWorkspace.ts';
+
+/** An app as the rail draws it. */
+export interface ShellApp {
+  id: string;
+  name: string;
+  logo: ReactNode;
+}
 
 export function useSessions({
   platform,
@@ -22,32 +28,16 @@ export function useSessions({
   menus: MenusState;
   workspace: WorkspaceHook;
 }) {
-  const { apps, sessions, setSessions, levels, projects, setUnread, refreshSessions } = platform;
+  const { apps, sessions, setSessions } = platform;
   const { closeMenus } = menus;
   /** The helpers the selected conversation started, whose requests name
    *  the helper they were raised in. */
   const [children, setChildren] = useState<Session[]>([]);
-  const [openLists, setOpenLists] = useState<Record<string, boolean>>({});
-  const [openProjects, setOpenProjects] = useState<Record<string, boolean>>(() => {
-    try {
-      return JSON.parse(localStorage.getItem('shell:openProjects') ?? '{}') as Record<
-        string,
-        boolean
-      >;
-    } catch {
-      return {};
-    }
-  });
   // The app and the conversation on screen are those of the workspace's
-  // app tab the person is at; a new conversation's project rides its tab.
+  // app tab the person is at.
   const { current } = workspace;
   const selAppId = current?.app ?? null;
   const selSession = current?.session ?? null;
-  const pendingProject = (!selSession && current?.project) || null;
-  /** Shows another conversation of the app on screen in its tab. */
-  const setSelSession = (id: string | null) => {
-    if (current) workspace.showSession(current.id, id);
-  };
   const [appOrder, setAppOrder] = useState<string[]>(() => {
     try {
       return JSON.parse(localStorage.getItem('shell:appOrder') ?? '[]') as string[];
@@ -55,15 +45,11 @@ export function useSessions({
       return [];
     }
   });
-  const selSessionRef = useRef<string | null>(null);
-  /** The selected sidebar rows and the row a Shift range starts from. */
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [anchor, setAnchor] = useState<string | null>(null);
   const [vswitch, setVswitch] = useState(false);
 
-  // The helpers of the open conversation's family, for the sidebar and
-  // for the requests they raise: the open conversation's own, or, when a
-  // helper is open, those of the conversation that started it.
+  // The helpers of the open conversation's family, for the requests they
+  // raise: the open conversation's own, or, when a helper is open, those
+  // of the conversation that started it.
   const familyRef = useRef<string | null>(null);
   const refreshChildren = useCallback(async () => {
     const root = familyRef.current;
@@ -71,9 +57,6 @@ export function useSessions({
     const rows = await client.sessions.list({ spawnedBy: root });
     if (familyRef.current === root) setChildren(rows);
   }, []);
-  useEffect(() => {
-    localStorage.setItem('shell:openProjects', JSON.stringify(openProjects));
-  }, [openProjects]);
 
   useEffect(() => {
     localStorage.setItem('shell:appOrder', JSON.stringify(appOrder));
@@ -87,17 +70,14 @@ export function useSessions({
     return () => clearTimeout(t);
   }, [selSession]);
 
-  /** An app as the rail and the conversation block draw it. */
+  /** An app as the rail draws it. */
   const shellApp = useCallback(
     (a: AppRecord): ShellApp => ({
       id: a.id,
       name: appTitle(a),
       logo: <AppMark app={a} size={18} />,
-      sessions: a.manifest.agent !== undefined,
-      projects: a.manifest.agent?.projects === true,
-      bypass: levels?.apps[a.id] === 'bypass',
     }),
-    [levels],
+    [],
   );
   // The rail draws every enabled app that places a surface in it, in the
   // order drags left the apps; an app the order has not met follows in
@@ -106,16 +86,6 @@ export function useSessions({
     () => railApps(apps, appOrder).map(shellApp),
     [apps, appOrder, shellApp],
   );
-  /** The app a conversation block draws, by its id. */
-  const blockApp = (id: string): ShellApp | null => {
-    const record = apps.find((a) => a.id === id);
-    return record ? shellApp(record) : null;
-  };
-
-  // The list of the app on screen stands open.
-  useEffect(() => {
-    if (selAppId) setOpenLists((m) => (m[selAppId] ? m : { ...m, [selAppId]: true }));
-  }, [selAppId]);
 
   const session = sessions.find((s) => s.id === selSession) ?? null;
   const family = session?.spawnedBy ?? selSession;
@@ -145,7 +115,6 @@ export function useSessions({
   const forkedFrom =
     listedFork?.title ?? (readFork && readFork.id === forkSource ? readFork.title : undefined);
 
-  const selApp = apps.find((a) => a.id === selAppId) ?? null;
   const openSessionRef = useRef<(id: string) => void>(() => {});
   useEffect(() => window.hearthscale.onOpenSession((id) => openSessionRef.current(id)), []);
 
@@ -154,223 +123,45 @@ export function useSessions({
    *  first; the workspace brings it forward in a tab of its app. */
   const openSession = (id: string) => {
     const known = sessions.find((x) => x.id === id);
-    const show = (summary: Session) => {
-      workspace.showConversation(summary.app, id);
-      setUnread((set) => dropFrom(set, id));
-    };
     if (known) {
-      show(known);
+      workspace.showConversation(known.app, id);
       return;
     }
     void client.sessions
       .get(id)
       .then((summary) => {
         setSessions((rows) => (rows.some((r) => r.id === id) ? rows : [summary, ...rows]));
-        show(summary);
+        workspace.showConversation(summary.app, id);
       })
       .catch(() => {});
   };
   openSessionRef.current = openSession;
 
-  const selectOnly = (id: string | null) => {
-    setSelected(new Set(id ? [id] : []));
-    setAnchor(id);
-  };
-
-  // A plain click opens one row; Shift spans from the anchor over the
-  // app's visible order; Ctrl toggles one. Both modifiers stay inside the
-  // anchor's app: a row of another app starts a fresh selection.
-  const clickSession = (id: string, mods: { shift: boolean; ctrl: boolean }, order: string[]) => {
-    const app = sessions.find((s) => s.id === id)?.app;
-    const anchorApp = anchor ? sessions.find((s) => s.id === anchor)?.app : undefined;
-    const sameApp = anchorApp !== undefined && anchorApp === app;
-    if (mods.shift && anchor && sameApp) {
-      const a = order.indexOf(anchor);
-      const b = order.indexOf(id);
-      if (a >= 0 && b >= 0) {
-        setSelected(new Set(order.slice(Math.min(a, b), Math.max(a, b) + 1)));
-        return;
-      }
-    }
-    if (mods.ctrl && sameApp) {
-      setSelected((prev) => {
-        const next = new Set(prev);
-        if (next.has(id)) next.delete(id);
-        else next.add(id);
-        return next;
-      });
-      setAnchor(id);
-      return;
-    }
-    selectOnly(id);
-    openSession(id);
-  };
-
-  // A selection outlives its rows only as long as they exist.
-  useEffect(() => {
-    setSelected((prev) => {
-      const next = new Set([...prev].filter((id) => sessions.some((s) => s.id === id)));
-      return next.size === prev.size ? prev : next;
-    });
-  }, [sessions]);
-
-  useEffect(() => {
-    if (selected.size < 2) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') selectOnly(selSessionRef.current);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [selected.size]);
-
-  const selectedIds = () => sessions.filter((s) => selected.has(s.id)).map((s) => s.id);
-
-  // A drop is one PATCH per row, filing and rank together. On a project
-  // or the app row the rows go to the top of that list. Between two rows
-  // the rank is spread evenly inside the gap; when the gap cannot hold
-  // distinct values the whole list is re-ranked with integer spacing.
-  const dropSessions = async (ids: string[], target: DropTarget) => {
-    if (target.kind !== 'between') {
-      const project = target.kind === 'project' ? target.id : null;
-      const top = Date.now();
-      for (const [k, id] of ids.entries())
-        await client.sessions.patch(id, { project, rank: top - k });
-      return;
-    }
-    const { project } = target;
-    const rankOf = (id: string | null) =>
-      id ? (sessions.find((s) => s.id === id)?.rank ?? null) : null;
-    const above = rankOf(target.above);
-    const below = rankOf(target.below);
-    const n = ids.length;
-    let ranks: number[];
-    if (above !== null && below !== null) {
-      const step = (above - below) / (n + 1);
-      ranks = ids.map((_, k) => above - step * (k + 1));
-    } else if (above !== null) ranks = ids.map((_, k) => above - 60_000 * (k + 1));
-    else if (below !== null) ranks = ids.map((_, k) => below + 60_000 * (n - k));
-    else ranks = ids.map((_, k) => Date.now() - k);
-    const distinct = ranks.every(
-      (r, k) =>
-        (k === 0 || ranks[k - 1]! > r) &&
-        (above === null || r < above) &&
-        (below === null || r > below),
-    );
-    if (distinct) {
-      for (const [k, id] of ids.entries())
-        await client.sessions.patch(id, { project, rank: ranks[k]! });
-      return;
-    }
-    const app = sessions.find((s) => s.id === ids[0])?.app;
-    const list = sortSessions(
-      sessions.filter(
-        (s) => s.app === app && (s.project ?? null) === project && !ids.includes(s.id),
-      ),
-    ).map((s) => s.id);
-    const at = target.below ? list.indexOf(target.below) : list.length;
-    const order = [...list.slice(0, at), ...ids, ...list.slice(at)];
-    for (const [k, id] of order.entries())
-      await client.sessions.patch(id, { project, rank: (order.length - k) * 1000 });
-  };
-
-  /** Files the selected rows into a project, or out of every project. */
-  const moveSelection = (project: string | null) => {
-    const ids = selectedIds();
-    closeMenus();
-    selectOnly(selSession);
-    for (const id of ids) void client.sessions.patch(id, { project });
-  };
-
-  /** A project row opens the project and its empty chat, which names it;
-   *  pressed again while that chat shows, it closes. */
-  const clickProject = (id: string) => {
-    const project = projects.find((p) => p.id === id);
-    if (!project) return;
-    const onItsChat = selSession === null && pendingProject === id && selAppId === project.app;
-    if ((openProjects[id] ?? false) && onItsChat) {
-      setOpenProjects((m) => ({ ...m, [id]: false }));
-      return;
-    }
-    newSession(project.app, id);
-  };
-
-  const archiveSelection = () => {
-    const ids = selectedIds();
-    selectOnly(selSession && !ids.includes(selSession) ? selSession : null);
-    for (const id of ids) void client.sessions.patch(id, { archived: true });
-  };
-
-  const deleteSelection = async (ids: string[]) => {
-    for (const id of ids) await client.sessions.delete(id);
-    const list = await refreshSessions();
-    if (selSession && ids.includes(selSession)) {
-      const remaining = list.filter((s) => s.app === selAppId);
-      const next = remaining.length ? remaining[0]!.id : null;
-      setSelSession(next);
-      selectOnly(next);
-    } else selectOnly(selSession);
-  };
-
   const openApp = (appId: string) => {
     closeMenus();
     workspace.openApp(appId);
-    setOpenLists((m) => ({ ...m, [appId]: true }));
-    selectOnly(sessions.find((s) => s.app === appId)?.id ?? null);
   };
 
   // Starting a session is an intent, not a record: nothing is written
   // until the first message, so an abandoned one leaves no trace.
-  const newSession = (appId: string, project: string | null = null) => {
-    workspace.showConversation(appId, null, project ?? undefined);
-    setOpenLists((m) => ({ ...m, [appId]: true }));
-    if (project) setOpenProjects((m) => ({ ...m, [project]: true }));
-  };
+  const newSession = (appId: string) => workspace.showConversation(appId, null);
 
-  /** A copy of the conversation from its current leaf, opened beside it. */
-  const forkSession = async (id: string) => {
-    const forked = await client.sessions.fork(id).catch(() => null);
-    if (!forked) return;
-    await refreshSessions();
-    setSelSession(forked.id);
-    selectOnly(forked.id);
-  };
-
-  selSessionRef.current = selSession;
   return {
     children,
     setChildren,
     familyRef,
     refreshChildren,
-    openLists,
-    setOpenLists,
-    openProjects,
-    setOpenProjects,
-    pendingProject,
     selAppId,
     selSession,
-    setSelSession,
-    selSessionRef,
     appOrder,
     setAppOrder,
-    selected,
     vswitch,
     shellApps,
-    blockApp,
     session,
     forkedFrom,
-    selApp,
     openSession,
-    selectOnly,
-    clickSession,
-    selectedIds,
-    dropSessions,
-    moveSelection,
-    clickProject,
-    archiveSelection,
-    deleteSelection,
     openApp,
     newSession,
-    forkSession,
   };
 }
 

@@ -1,20 +1,18 @@
 /**
  * The composer's shelf: what rides the next message besides its words.
  * Pictures show as tiles that open over the window, other files as rows
- * with their system icons, and review comments, terminal lines, the
- * folders the conversation reaches and what the window's views add to
+ * with their system icons, and terminal lines, the folders the
+ * conversation reaches and what the window's views add to
  * the model's context as chips in their own soft colours. What was chosen
  * before a conversation exists is held by the host until the first send
  * makes it part of the conversation.
  */
 import type { ContextChip, UserPart } from '@hearthscale/contract';
-import { SystemIcon } from '../panel/fileIcons.js';
-import type { ReviewComment } from '../panel/review.js';
+import { SystemIcon } from '../fileIcons.js';
 import { useFloatingTips } from '../ShellMenu.js';
 import {
   AppsGlyph,
   CloseGlyph,
-  CommentGlyph,
   DocGlyph,
   FolderGlyph,
   TerminalLinesGlyph,
@@ -44,7 +42,6 @@ export type ShelfItem =
     }
   /** A folder chosen before the conversation exists, with its access. */
   | { kind: 'folder'; path: string; mode: 'read' | 'read-write' }
-  | { kind: 'comment'; comment: ReviewComment }
   | { kind: 'selection'; id: string; shell: string; text: string };
 
 export function shelfKey(item: ShelfItem): string {
@@ -57,8 +54,6 @@ export function shelfKey(item: ShelfItem): string {
       return `held:${item.ref}`;
     case 'folder':
       return `folder:${item.path}`;
-    case 'comment':
-      return `comment:${item.comment.root}:${item.comment.file}:${item.comment.range}`;
     case 'selection':
       return `selection:${item.id}`;
   }
@@ -185,9 +180,7 @@ export function Shelf({
   const tips = useFloatingTips();
   const pictures = items.filter(isPicture);
   const files = items.filter((i) => (i.kind === 'part' || i.kind === 'held') && !isPicture(i));
-  const chips = items.filter(
-    (i) => i.kind === 'folder' || i.kind === 'comment' || i.kind === 'selection',
-  );
+  const chips = items.filter((i) => i.kind === 'folder' || i.kind === 'selection');
   // A file granted for an attachment on the shelf shows as that card alone.
   const reach = folders.filter(
     (root) =>
@@ -249,20 +242,6 @@ export function Shelf({
                   {baseName(item.path)}
                   {item.mode === 'read' && <span className="hs-shelf-chip-note">read only</span>}
                   <Remove onRemove={() => onRemove(item)} name={baseName(item.path)} />
-                  {tip}
-                </span>
-              );
-            }
-            if (item.kind === 'comment') {
-              const { hover, tip } = tips(key, item.comment.lines.join('\n'));
-              return (
-                <span key={key} className="hs-shelf-chip" data-kind="comment" {...hover}>
-                  <CommentGlyph size={12} />
-                  {baseName(item.comment.file)} {item.comment.range}
-                  <Remove
-                    onRemove={() => onRemove(item)}
-                    name={`the comment on ${item.comment.file}`}
-                  />
                   {tip}
                 </span>
               );

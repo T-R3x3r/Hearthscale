@@ -2,7 +2,8 @@
  * The capability bus on one daemon: an app that offers tools, a view and
  * skills, a plugin, an http connector attached to one app, and a listing
  * of a Marketplace catalogue served on loopback. Covers the catalogue as
- * each app and a realm see it, search, a call outside a turn at each
+ * each app sees it, search, the routes no view reaches, a call outside a
+ * turn at each
  * level with the app as the caller, the same tools reached inside a turn
  * through `tool_search` and `tool_call`, a call refused for a schema that
  * changed, with the definition as it is now, the suggestion of a listed
@@ -15,13 +16,13 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
-import { chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
+import { chatApp, linkApp, withPage, writeApp } from '../../lib/fixtures.ts';
 import { HttpMcpServer } from '../../lib/mcp.ts';
 import { CatalogueServer, packageEntry, type Packed } from '../../lib/market.ts';
 import { BRIDGE, nextTurn, runSession, textOf, until } from '../../lib/extensions.ts';
 import { openAsk } from '../../lib/consent.ts';
 import { ofType, refused } from '../../lib/sessions.ts';
-import { isRefusal, lastUser, systemOf } from '../../lib/workspace.ts';
+import { hostView, isRefusal, lastUser, systemOf } from '../../lib/workspace.ts';
 import type { CapabilityEntry, Entry } from '../../../packages/contract/src/index.ts';
 
 let daemon: Daemon;
@@ -389,17 +390,6 @@ test('the catalogue as one app sees it: offered tools, views and skills, a plugi
     'attached to reader only',
   );
   assert.equal(other.find((e) => e.name === 'lookup_find_word')?.attached, true);
-
-  const realm = await daemon.client.tokens.realm('other');
-  const asRealm = await daemon.raw('GET', '/capabilities?app=reader', undefined, realm);
-  assert.equal(asRealm.status, 200);
-  const realmSeen = asRealm.body as CapabilityEntry[];
-  assert.equal(
-    realmSeen.find((e) => e.name === 'web_lookup')?.attached,
-    false,
-    'a realm sees the catalogue as its own app, whatever the query names',
-  );
-  assert.equal(realmSeen.find((e) => e.name === 'shouter_shout')?.attached, false);
 });
 
 test('search answers whole definitions, the sources when nothing matches, and a suggestion for a listing', async () => {
@@ -560,34 +550,23 @@ test('a tool whose body throws is refused with its words', async () => {
   );
 });
 
-test('a realm calls as its own app only', async () => {
-  const realm = await daemon.client.tokens.realm('other');
-  const own = await daemon.raw(
-    'POST',
-    '/capabilities/other/lookup_find_word/call',
-    { input: { word: 'ember' } },
-    realm,
-  );
-  assert.equal(own.status, 200, JSON.stringify(own.body));
-  assert.deepEqual((own.body as { structured?: unknown }).structured, {
-    principal: { kind: 'app', id: 'other' },
-    chain: [
-      { kind: 'app', id: 'other' },
-      { kind: 'app', id: 'lookup' },
-    ],
-    origin: 'realm',
-    session: null,
-  });
+test('a view reaches no capability route', async () => {
+  const page = withPage();
+  await chatApp(daemon, 'cap-viewer', {}, page.fields, page.files);
+  const view = await hostView(daemon, 'cap-viewer');
   isRefusal(
-    await daemon.raw(
-      'POST',
-      '/capabilities/reader/lookup_find_word/call',
-      { input: { word: 'x' } },
-      realm,
-    ),
-    403,
-    'scope',
-    'a realm reaches its own app only',
+    await daemon.raw('GET', view.path('/capabilities?app=cap-viewer')),
+    404,
+    'not-found',
+    'a view reaches no GET /capabilities',
+  );
+  isRefusal(
+    await daemon.raw('POST', view.path('/capabilities/cap-viewer/lookup_find_word/call'), {
+      input: { word: 'ember' },
+    }),
+    404,
+    'not-found',
+    'a view reaches no POST /capabilities/cap-viewer/lookup_find_word/call',
   );
 });
 

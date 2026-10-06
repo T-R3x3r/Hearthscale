@@ -12,7 +12,7 @@
 import { relative, resolve, sep } from 'node:path';
 import { Hono, type Context } from 'hono';
 import type { VcsDiffQuery, VcsFileQuery } from '@hearthscale/contract';
-import { Refusal, refusing, surfaceOrView, type Variables } from '../authority/principals.ts';
+import { Refusal, refusing, scoped, type Variables } from '../authority/principals.ts';
 import { diffOf, fileOf, refsOf, repoAt, topOf } from '../env/vcs.ts';
 import { isInside } from '../tools/paths.ts';
 import {
@@ -35,7 +35,7 @@ const REF_NAME = /^[^\s~^:?*[\\]+$/;
 
 export function vcsRoutes(options: PanelReach): Hono<{ Variables: Variables }> {
   const app = new Hono<{ Variables: Variables }>();
-  app.use('*', surfaceOrView());
+  app.use('*', scoped('surface', 'view'));
 
   const folder = (c: Context<{ Variables: Variables }>, name: string): string =>
     panelPath(c, name, options);
@@ -44,7 +44,7 @@ export function vcsRoutes(options: PanelReach): Hono<{ Variables: Variables }> {
   const repository = async (c: Context<{ Variables: Variables }>): Promise<string> => {
     const root = folder(c, 'root');
     const caller = c.get('caller');
-    if (caller.scope === 'realm') {
+    if (caller.scope === 'view') {
       const top = await refusing('invalid', () => topOf(root, c.req.raw.signal));
       if (top !== null && outsideMounts(caller, top, c.req.query('app')!, options)) {
         throw new Refusal('refused', PAST_MOUNTS_WORDS);

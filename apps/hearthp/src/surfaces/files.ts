@@ -17,7 +17,7 @@ import {
   type FsRead,
 } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
-import { Refusal, scoped, surfaceOrView, type Variables } from '../authority/principals.ts';
+import { Refusal, scoped, type Variables } from '../authority/principals.ts';
 import type { ProjectStore } from '../projects/projects.ts';
 import { projectRoot, type Roots } from '../session/roots.ts';
 import type { SessionStore } from '../session/store/store.ts';
@@ -65,10 +65,9 @@ export function fileRoutes(options: FileRoutesOptions): Hono<{ Variables: Variab
   // target's primary root, its project's folder or else its workspace,
   // answered with that root's handle, so a client never learns an
   // absolute path it did not already hold.
-  app.get('/find', scoped('surface', 'realm'), async (c) => {
+  app.get('/find', scoped('surface'), async (c) => {
     const target = targetOf(
       { session: c.req.query('session'), app: c.req.query('app'), project: c.req.query('project') },
-      c.get('caller'),
       options,
     );
     const root = target.project
@@ -87,7 +86,7 @@ export function fileRoutes(options: FileRoutesOptions): Hono<{ Variables: Variab
     return c.json(found);
   });
 
-  app.use('*', surfaceOrView());
+  app.use('*', scoped('surface', 'view'));
 
   const readable = (c: Parameters<typeof panelPath>[0]): string => panelPath(c, 'path', options);
 
@@ -117,7 +116,7 @@ export function fileRoutes(options: FileRoutesOptions): Hono<{ Variables: Variab
     const path = readable(c);
     const info = await reading('file', () => stat(path));
     if (!info.isFile()) throw new Refusal('invalid', NOT_A_FILE);
-    if (c.get('caller').scope === 'realm' && info.size > VIEW_RAW_BYTES) {
+    if (c.get('caller').scope === 'view' && info.size > VIEW_RAW_BYTES) {
       throw new Refusal('refused', 'This file is too large to read whole here.');
     }
     c.header('content-type', mediaTypeOf(path));

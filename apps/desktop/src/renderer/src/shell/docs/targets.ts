@@ -34,14 +34,14 @@ export function rowDocs(page: string, row: string): DocsTarget | null {
   return entry?.rows.includes(row) ? { slug: entry.path, hash: row } : null;
 }
 
-/** What the Help button opens over the Marketplace mode. */
+/** What the Help button opens over the Marketplace's tab. */
 export function marketHelp(): DocsTarget {
   return targetOf(CONCEPTS, 'marketplace');
 }
 
 /**
- * What the Help button opens over what is on screen: the index with the
- * settings mode closed, a settings page's own documentation otherwise; an
+ * What the Help button opens over what is on screen: the index with no
+ * Settings tab in front, a settings page's own documentation otherwise; an
  * app's page opens the apps page, a connector's or a skill's the page of
  * its list.
  */

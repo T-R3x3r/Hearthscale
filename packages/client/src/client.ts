@@ -397,10 +397,6 @@ export interface Client {
     /** Runs the tool a button of the app's settings names. */
     settingsTool(id: string, tool: string): Promise<AppCallResult>;
   };
-  tokens: {
-    /** A realm token for an app's guest, bound to this attachment. */
-    realm(app: string): Promise<string>;
-  };
   views: {
     /** The view's document, for the host that frames it. */
     resource(app: string, view: string): Promise<string>;
@@ -887,9 +883,6 @@ export function connect(
       },
       message: (instance, message) => call('POST', '/views/messages', { instance, ...message }),
       upload: (instance, file) => call('POST', '/views/assets', { instance, ...file }),
-    },
-    tokens: {
-      realm: async (app) => (await call<{ token: string }>('POST', '/tokens', { app })).token,
     },
     mentions: {
       search: (query) => call('GET', `/mentions?q=${encodeURIComponent(query)}`),

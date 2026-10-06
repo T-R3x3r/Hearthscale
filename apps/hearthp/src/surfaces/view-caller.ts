@@ -1,8 +1,8 @@
 /**
  * A view's calls on the platform. The window that hosts a view calls on
  * its behalf under `/view/<instance>`, with its own attachment; the view
- * never holds a token. Behind the prefix the view acts as its app's realm
- * in that window: the routes it reaches answer its app's own sessions,
+ * never holds a token. Behind the prefix the view acts as its app in that
+ * window: the routes it reaches answer its app's own sessions,
  * projects, store, folders, files, repositories, models, jobs and
  * terminals, a terminal line it types goes at its app's level, and the
  * log names the app. It reaches only the routes of the extensions its app
@@ -73,10 +73,10 @@ export function viewCaller(
       throw new Refusal('refused', `the app does not name "${uses}" in "uses"`);
     }
     c.set('caller', {
-      scope: 'realm',
+      scope: 'view',
       principal: { kind: 'app', id: view.app },
       attachment: caller.attachment,
-      realm: { app: view.app, view: instance },
+      view: { app: view.app, instance },
     });
     return next();
   };

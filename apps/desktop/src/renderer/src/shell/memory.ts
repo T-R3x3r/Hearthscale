@@ -6,7 +6,6 @@
 import { useRef, useState } from 'react';
 import { shelfKey, type ChatDraft, type ShelfItem } from '@hearthscale/ui';
 import { client } from '../platform.ts';
-import { takePaths } from './attach.ts';
 import { dropKey, type PlatformState } from './platform.ts';
 import { dropRecord, readShellRecord, writeComposer } from './records.ts';
 import type { SessionsState } from './sessions.tsx';
@@ -101,12 +100,6 @@ export function useMemory({
     });
   /** Adds to the shelf of the conversation on screen. */
   const addToShelf = (items: ShelfItem[]) => addToShelfOf(memKey, items);
-  /** Hands a file a panel tab names to the next message of the
-   *  conversation on screen. */
-  const attachFromPanel = (path: string) => {
-    const key = memKey;
-    void takePaths(selSession, [path]).then(({ items }) => addToShelfOf(key, items));
-  };
   const draftRef = useRef(setDraft);
   draftRef.current = setDraft;
 
@@ -133,7 +126,6 @@ export function useMemory({
     patchShelfOf,
     addToShelf,
     addToShelfOf,
-    attachFromPanel,
     draftRef,
     heldOf,
     createSession,

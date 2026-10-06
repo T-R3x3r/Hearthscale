@@ -16,7 +16,7 @@ import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
-import { answerAsk, chatApp } from '../../lib/fixtures.ts';
+import { answerAsk, chatApp, withPage } from '../../lib/fixtures.ts';
 import {
   ECHO_SERVER,
   ECHO_TOOLS,
@@ -37,7 +37,7 @@ import {
 } from '../../lib/extensions.ts';
 import { openAsk } from '../../lib/consent.ts';
 import { ofType, refused } from '../../lib/sessions.ts';
-import { isRefusal, lastUser, systemOf } from '../../lib/workspace.ts';
+import { hostView, isRefusal, lastUser, systemOf } from '../../lib/workspace.ts';
 import { authoritySince } from '../../lib/attach.ts';
 import type {
   AuthorityEntry,
@@ -1548,19 +1548,21 @@ test('a sign-in is refused for a stdio connector, a bad redirect, a refused card
   );
 });
 
-test('a realm token reaches no connector route', async () => {
-  const realm = await daemon.client.tokens.realm('alpha');
+test('a view reaches no connector route', async () => {
+  const page = withPage();
+  await chatApp(daemon, 'connector-viewer', {}, page.fields, page.files);
+  const view = await hostView(daemon, 'connector-viewer');
   isRefusal(
-    await daemon.raw('GET', '/connectors', undefined, realm),
-    403,
-    'scope',
-    'this route is not open to the realm scope',
+    await daemon.raw('GET', view.path('/connectors')),
+    404,
+    'not-found',
+    'a view reaches no GET /connectors',
   );
   isRefusal(
-    await daemon.raw('POST', '/connectors/echo/attach', { app: 'alpha' }, realm),
-    403,
-    'scope',
-    'this route is not open to the realm scope',
+    await daemon.raw('POST', view.path('/connectors/echo/attach'), { app: 'connector-viewer' }),
+    404,
+    'not-found',
+    'a view reaches no POST /connectors/echo/attach',
   );
 });
 

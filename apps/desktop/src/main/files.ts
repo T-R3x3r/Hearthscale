@@ -1,15 +1,14 @@
 /**
  * The window's hands on files outside the platform: the system's icon for
- * a file's name or a folder, the app it opens a file with, the files the
- * person picks and a small picture of one, and a file of a conversation
- * saved where the person picks or opened in the system's own app.
+ * a file's name or a folder, the files the person picks and a small
+ * picture of one, and a file of a conversation saved where the person
+ * picks or opened in the system's own app.
  */
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { app, dialog, ipcMain, nativeImage, shell, type BrowserWindow } from 'electron';
 import { mediaTypeOf, openingExtension } from '@hearthscale/contract';
 import type { Daemon } from './daemon.ts';
-import { defaultAppOf } from './default-app.ts';
 import { folderIconOf } from './folder-icon.ts';
 
 const ASSET_ID = /^[A-Za-z0-9_-]+$/;
@@ -42,11 +41,6 @@ export function registerFiles(win: BrowserWindow, daemon: Daemon): void {
 
   ipcMain.handle('hs:folder-icon', (_event, path: unknown) =>
     typeof path === 'string' ? folderIconOf(path).catch(() => null) : null,
-  );
-
-  // The app the system opens a file with, by its name.
-  ipcMain.handle('hs:default-app', (_event, path: unknown) =>
-    typeof path === 'string' ? defaultAppOf(path) : null,
   );
 
   // What the shelf shows of a file the person chose: its size, and

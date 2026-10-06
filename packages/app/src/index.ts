@@ -1,5 +1,5 @@
 /**
- * `@hearthscale/app`: the types an app's backend and its page import. The
+ * `@hearthscale/app`: the types an app's backend and its views import. The
  * running implementation lives in the app host, which serves this import
  * from itself, so an app bundles nothing of the platform. Everything here
  * is wire-shaped: every method is asynchronous, every value is JSON, files
@@ -38,10 +38,6 @@ import type {
   Origin,
   PrincipalRef,
   ProjectListing,
-  RealmChat,
-  RealmChatOptions,
-  RealmClient as Client,
-  RealmSlot,
   Sampling,
   Session,
   SessionCell,
@@ -52,7 +48,6 @@ import type {
   SessionStatus,
   SettingValues,
   SlotInsets,
-  SlotRenderer as Renderer,
   StopReason,
   Structured,
   SurfaceAnswer,
@@ -101,9 +96,6 @@ export type {
   Origin,
   PrincipalRef,
   ProjectListing,
-  RealmChat,
-  RealmChatOptions,
-  RealmSlot,
   Sampling,
   Session,
   SessionCell,
@@ -128,10 +120,6 @@ export type {
   Usage,
   WebPageState,
 };
-
-/** What `ui.js`'s default export is called with, drawing into DOM elements. */
-export type RealmClient = Client<HTMLElement>;
-export type SlotRenderer = Renderer<HTMLElement>;
 
 /** A relayed TCP or TLS stream. Bytes have no message boundaries; the
  *  protocol on top is the app's. */
@@ -359,7 +347,6 @@ export interface Backend {
   activate?(ctx: AppContext): Promise<void> | void;
   deactivate?(): Promise<void> | void;
   tools?: Record<string, ToolBody>;
-  invoke?: Record<string, (params: unknown, ctx: AppContext) => Promise<unknown> | unknown>;
 }
 
 export type * from './view.ts';

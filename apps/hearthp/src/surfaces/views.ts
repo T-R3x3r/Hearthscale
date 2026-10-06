@@ -51,7 +51,7 @@ import { shortId } from '../session/store/ids.ts';
 import type { SessionStore } from '../session/store/store.ts';
 import type { TurnRunner } from '../session/turn.ts';
 import type { Surface } from '../surface/surface.ts';
-import { fileUnder } from './realm.ts';
+import { fileUnder } from './public.ts';
 
 export interface ViewRoutesOptions {
   apps: AppCatalogue;
