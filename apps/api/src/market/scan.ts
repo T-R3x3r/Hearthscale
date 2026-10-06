@@ -238,7 +238,6 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
   const mentioned = new Set<string>();
   const scanned = (hosts: string[]) => hosts.forEach((host) => mentioned.add(host));
   if (files['backend.js']) scanned(checkBackend(f, text('backend.js'), network));
-  if (files['ui.js']) scanned(checkUi(f, text('ui.js'), network));
   for (const view of packagedViews(manifest)) {
     if (files[view]) scanned(checkView(f, text(view), view, network));
   }
@@ -485,8 +484,8 @@ function readCode(f: Findings, code: string, file: string): CodeFacts | null {
   return facts;
 }
 
-/** An error for each piece of dynamic code, which an app's backend and
- *  page may not hold. */
+/** An error for each piece of dynamic code, which an app's backend may
+ *  not hold. */
 function refuseDynamic(f: Findings, code: string, file: string, facts: CodeFacts): void {
   for (const { what, index } of facts.dynamic) {
     f.error(
@@ -515,26 +514,6 @@ function checkBackend(f: Findings, code: string, network: string[]): string[] {
       );
     }
     if (outside === 0) f.pass('imports', 'backend.js requires only @hearthscale/app and Node');
-    refuseDynamic(f, code, file, facts);
-  }
-  return checkCodeAgainst(f, code, file, network);
-}
-
-/** What `ui.js` may import: nothing outside the archive. */
-function checkUi(f: Findings, code: string, network: string[]): string[] {
-  const file = 'ui.js';
-  const facts = readCode(f, code, file);
-  if (facts) {
-    for (const { name, index } of facts.imports) {
-      if (!name.startsWith('.') && !name.startsWith('/')) {
-        f.error(
-          'imports',
-          `imports "${name}"; a page bundles what it uses`,
-          file,
-          lineAt(code, index),
-        );
-      }
-    }
     refuseDynamic(f, code, file, facts);
   }
   return checkCodeAgainst(f, code, file, network);

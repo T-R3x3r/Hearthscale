@@ -187,7 +187,6 @@ before(async () => {
     {
       'backend.js': PAGES_BACKEND,
       'views/page.js': 'export {};\n',
-      'ui.js': 'export default () => {};\n',
       'icon.svg': SVG,
       'assets/picture.svg': SVG.replace('<rect', '<circle'),
       'assets/ui/button.svg': SVG.replace('rect', 'path'),
@@ -255,8 +254,6 @@ test("an app's pictures are served before any token, and nothing outside them", 
     'the link under assets reaches outside the package on disk',
   );
   const refused = [
-    'ui.js',
-    'ui.css',
     'app.json',
     'backend.js',
     'prompt/notes.md',

@@ -58,7 +58,7 @@ const CRASH_LIMIT = 3;
 /** The files whose change is an update, against the ones whose change
  *  only moves the revision. The code a manifest names beside them, its
  *  packaged view surfaces and bundled MCP servers, counts as code too. */
-const CODE_FILES = ['app.json', 'backend.js', 'ui.js', 'ui.css'];
+const CODE_FILES = ['app.json', 'backend.js'];
 const CODE_FOLDERS = ['views', 'assets'];
 const TEXT_FOLDERS = ['prompt', 'skills'];
 

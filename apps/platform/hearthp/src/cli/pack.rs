@@ -25,7 +25,7 @@ use sha2::{Digest, Sha256};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
-use super::bundle::{Target, bundle};
+use super::bundle::bundle;
 use super::theme::{THEME_FOLDERS, THEME_SHEETS, lint_theme_sheet, parse_theme_manifest};
 
 /// What a pack wrote: the zips and the one tag the release carries.
@@ -36,8 +36,8 @@ pub struct Packed {
 
 /// The folders and files a package carries beside its manifest as they
 /// are, when present.
-const CARRIED: [&str; 7] = [
-    "prompt", "skills", "assets", "views", "icon.svg", "icon.png", "ui.css",
+const CARRIED: [&str; 6] = [
+    "prompt", "skills", "assets", "views", "icon.svg", "icon.png",
 ];
 
 fn pictures(icon: &Schemed) -> [&str; 2] {
@@ -114,10 +114,9 @@ fn io_words(e: std::io::Error) -> String {
 
 /// Bundles the backend, `backend.ts` or `backend.js`, into one ES module
 /// for a neutral platform: it runs in an isolate with no Node built-ins,
-/// so one it imports fails the build. Bundles `ui.tsx` when present and
-/// mirrors the plain files. The build lands outside the project folder,
-/// always, and the folder itself stays in place across builds: a watcher
-/// on it keeps its handle.
+/// so one it imports fails the build. Mirrors the plain files. The build
+/// lands outside the project folder, always, and the folder itself stays
+/// in place across builds: a watcher on it keeps its handle.
 pub async fn build_package(source: &Path, out: &Path) -> Result<(), String> {
     fs::create_dir_all(out).map_err(io_words)?;
     for entry in fs::read_dir(out).map_err(io_words)? {
@@ -145,20 +144,7 @@ pub async fn build_package(source: &Path, out: &Path) -> Result<(), String> {
         .into_iter()
         .find(|name| source.join(name).exists());
     if let Some(backend) = backend {
-        bundle(
-            &source.join(backend),
-            &out.join("backend.js"),
-            Target::Neutral,
-        )
-        .await?;
-    }
-    let page = ["ui.tsx", "ui.ts"]
-        .into_iter()
-        .find(|name| source.join(name).exists());
-    if let Some(page) = page {
-        bundle(&source.join(page), &out.join("ui.js"), Target::Browser).await?;
-    } else if source.join("ui.js").exists() {
-        fs::copy(source.join("ui.js"), out.join("ui.js")).map_err(io_words)?;
+        bundle(&source.join(backend), &out.join("backend.js")).await?;
     }
     Ok(())
 }
