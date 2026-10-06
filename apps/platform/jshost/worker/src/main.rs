@@ -1,12 +1,14 @@
 //! The JS host's worker process: every V8 isolate of the platform's app
-//! backends and `exec` programs, each on a thread of its own, in this one
-//! process, which the daemon starts inside the fence. It reads the
-//! daemon's lines on its standard input and writes its own on its
-//! standard output, opens no file and no socket, and ends when its input
-//! ends. `probe` runs one isolate and exits, so the fence can prove the
-//! worker runs inside it.
+//! backends, `exec` programs and bundled MCP servers, each on a thread of
+//! its own, in this one process, which the daemon starts inside the
+//! fence. It reads the daemon's lines on its standard input and writes its
+//! own on its standard output, opens no file and no socket, and ends when
+//! its input ends. `probe` runs one isolate and exits, so the fence can
+//! prove the worker runs inside it.
 
+mod compute;
 mod isolate;
+mod modules;
 
 use std::collections::HashMap;
 use std::io::{BufRead, Write};

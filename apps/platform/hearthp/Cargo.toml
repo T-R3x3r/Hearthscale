@@ -24,6 +24,7 @@ fence.workspace = true
 harness.workspace = true
 sessions.workspace = true
 jshost.workspace = true
+mcp.workspace = true
 files.workspace = true
 terminals.workspace = true
 views.workspace = true

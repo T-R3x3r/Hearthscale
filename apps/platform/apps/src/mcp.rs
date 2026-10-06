@@ -2,17 +2,34 @@
 //! MCP servers an app brings. The capability index lists their tools, the
 //! dispatcher's lookup turns an entry of theirs into the tool it runs as,
 //! the app lifecycle lets go of an app's servers and connectors, and the
-//! market installs a connector package through it. The crate that runs
-//! MCP implements it; calls of its tools go through the `Tools` port with
-//! a `Connector` or `AppServer` address.
+//! market installs a connector package through it, and a view reaches
+//! the `ui://` documents and resources its source serves. The crate that
+//! runs MCP implements it; calls of its tools go through the `Tools` port
+//! with a `Connector` or `AppServer` address.
 
 use std::path::PathBuf;
 
-use contract::app::Manifest;
+use contract::app::{Manifest, ViewSize};
 use contract::harness::CapabilityEntry;
 use contract::principal::PrincipalRef;
 use ports::async_trait;
 use ports::tools::RemoteTool;
+use serde_json::{Map, Value};
+
+/// A `ui://` view as a source's MCP server serves it: the name a person
+/// knows the source by, the whole document, the domains its `_meta.ui.csp`
+/// asks the host for, whether it asks for the host's border, and the
+/// display modes its resource allows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ServedView {
+    pub title: String,
+    pub html: String,
+    pub connect_domains: Vec<String>,
+    pub resource_domains: Vec<String>,
+    pub frame_domains: Vec<String>,
+    pub prefers_border: Option<bool>,
+    pub modes: Vec<ViewSize>,
+}
 
 #[async_trait]
 pub trait Mcp: Send + Sync {
@@ -50,4 +67,19 @@ pub trait Mcp: Send + Sync {
     /// Ends an absent app's sign-ins at their services; the words of what
     /// could not be revoked there, or none.
     async fn forget_logins(&self, app: &str) -> Option<String>;
+    /// A `ui://` view a source serves: the app of this id when it names
+    /// `mcp` servers, else the connector of this id; none when it serves
+    /// none.
+    async fn view(&self, source: &str, uri: &str) -> Result<Option<ServedView>, String>;
+    /// One `resources/read` of a view of the source, with the `_meta` the
+    /// view sent: a resource its MCP servers serve.
+    async fn read(
+        &self,
+        source: &str,
+        uri: &str,
+        meta: Option<Map<String, Value>>,
+    ) -> Result<Value, String>;
+    /// Whether the app's own package serves the tool from a bundled MCP
+    /// server, which runs inside the environment the person accepted.
+    fn bundles(&self, app: &str, tool: &str) -> bool;
 }

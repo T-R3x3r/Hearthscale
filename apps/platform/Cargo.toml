@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["contract", "ports", "toolkit", "harness", "sessions", "store", "authority", "hearthp", "api", "models", "consent", "apps", "fence", "jshost", "jshost/worker", "files", "terminals", "views"]
+members = ["contract", "ports", "toolkit", "harness", "sessions", "store", "authority", "hearthp", "api", "models", "consent", "apps", "fence", "jshost", "jshost/worker", "files", "terminals", "views", "mcp"]
 
 [workspace.package]
 version = "0.1.0"
@@ -38,6 +38,7 @@ consent = { path = "consent" }
 apps = { path = "apps" }
 fence = { path = "fence" }
 jshost = { path = "jshost" }
+mcp = { path = "mcp" }
 files = { path = "files" }
 terminals = { path = "terminals" }
 views = { path = "views" }
