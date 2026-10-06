@@ -39,6 +39,7 @@ import { ViewNetwork } from './view-network.ts';
 import { registerViews } from './views.ts';
 import { WebCredentials } from './web-credentials.ts';
 import { AdBlocking } from './ad-blocking.ts';
+import { DarkPages } from './dark-pages.ts';
 import { BrowserChoice } from './browser-choice.ts';
 import { WebSurfaces } from './web-surfaces.ts';
 
@@ -301,6 +302,11 @@ async function start(): Promise<void> {
     isBrowser: (owner) => browser.isBrowser(owner),
   });
   await adBlocking.start();
+  const darkPages = new DarkPages({
+    sharedDir,
+    isBrowser: (owner) => browser.isBrowser(owner),
+  });
+  await darkPages.start();
   const webSurfaces = new WebSurfaces({ daemon, window: win, adBlocking });
   const credentials = new WebCredentials({ window: win, profile: app.getPath('userData') });
   // The sandbox proxy serves the shell's own view frames, each view under
@@ -363,6 +369,8 @@ async function start(): Promise<void> {
   });
   win.webContents.on('did-attach-webview', (_event, contents) => {
     relayKeys(contents);
+    const owner = webSurfaces.appFor(contents.session);
+    if (owner) darkPages.attach(owner, contents);
     // A page takes the pointer's own events, so a side button pressed over
     // a guest reaches neither the document nor the window; the guest names
     // it before any of its frames sees it, and the shell moves the tab in
@@ -642,7 +650,7 @@ async function start(): Promise<void> {
     return file ? credentials.import(id, await readFile(file, 'utf8')) : null;
   });
   // The person's pick of a browser, the app the window names as their
-  // browser now, and ad blocking in that app's pages.
+  // browser now, and ad blocking and dark pages in that app's pages.
   ipcMain.handle('hs:browser-pick', (event) =>
     event.sender === win.webContents ? browser.pick() : null,
   );
@@ -653,7 +661,10 @@ async function start(): Promise<void> {
   });
   ipcMain.handle('hs:browser-app', async (event, owner: unknown) => {
     if (event.sender === win.webContents && (owner === null || appId(owner))) {
-      if (await browser.setBrowser(owner as string | null)) adBlocking.applyAll();
+      if (await browser.setBrowser(owner as string | null)) {
+        adBlocking.applyAll();
+        darkPages.applyAll();
+      }
     }
   });
   ipcMain.handle('hs:web-ad-blocking', (event, owner: unknown) => {
@@ -664,6 +675,16 @@ async function start(): Promise<void> {
     const id = appId(owner);
     if (event.sender === win.webContents && id && browser.isBrowser(id)) {
       await adBlocking.set(on === true);
+    }
+  });
+  ipcMain.handle('hs:web-dark-pages', (event, owner: unknown) => {
+    const id = appId(owner);
+    return event.sender === win.webContents && id ? darkPages.state(id) : null;
+  });
+  ipcMain.handle('hs:web-set-dark-pages', async (event, owner: unknown, on: unknown) => {
+    const id = appId(owner);
+    if (event.sender === win.webContents && id && browser.isBrowser(id)) {
+      await darkPages.set(on === true);
     }
   });
   // Where an app's downloads go, and a download opened, shown or

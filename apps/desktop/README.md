@@ -230,6 +230,20 @@ Electron keeps one request listener per event, so the partition's own
 filter in `web-surfaces.ts` hands each request it admits to the engine. The switch is the Browser's Block ads row, kept in
 `ad-blocking.json`; it is on until the person turns it off.
 
+Dark pages act only in that app's pages too (`src/main/dark-pages.ts`):
+Chromium's own auto dark mode, set on each page through the DevTools
+protocol (`webContents.debugger`), as DevTools' auto dark mode emulation
+sets it. Electron has no web preference for it; Chromium's
+`--blink-settings=forceDarkModeEnabled=true` darkens every page of the
+process from its start, the shell's and the app views' too, and its
+`WebContentsForceDark` feature does nothing in Electron.
+The page also hears that the person prefers dark, so a site with a dark
+scheme of its own draws that scheme, and Chromium darkens the rest. A
+frame from another site is a target of its own, attached with
+`waitForDebuggerOnStart` off: a page that waits for its debugger also holds
+its workers. The switch is the Browser's Dark web pages row, kept in
+`dark-pages.json`; it is off until the person turns it on.
+
 ## Tab previews and the surface lifecycle
 
 The hover card of a tab shows a picture of its page, taken from the

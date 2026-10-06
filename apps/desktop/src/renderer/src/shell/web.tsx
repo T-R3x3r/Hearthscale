@@ -584,6 +584,12 @@ export function useTabPage({
         if (!clicked) throw new Error('ad blocking is turned on or off on a click inside the view');
         await window.hearthscale.webSetAdBlocking(record.id, params.enabled === true);
         return {};
+      case 'hearthscale/web/dark-pages':
+        return { enabled: await window.hearthscale.webDarkPages(record.id) };
+      case 'hearthscale/web/set-dark-pages':
+        if (!clicked) throw new Error('dark pages are turned on or off on a click inside the view');
+        await window.hearthscale.webSetDarkPages(record.id, params.enabled === true);
+        return {};
       case 'hearthscale/web/downloads':
         await window.hearthscale.webDownloads(record.id, params.ask === true);
         return {};
