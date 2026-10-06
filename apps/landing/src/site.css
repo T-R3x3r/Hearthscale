@@ -239,9 +239,7 @@
   background: var(--tipbg);
   border: var(--bw) solid var(--tipline);
   border-radius: var(--r-card);
-  box-shadow:
-    inset 0 1px 0 var(--glossline),
-    var(--shadow-pop);
+  box-shadow: var(--gloss-edge), var(--shadow-pop);
   backdrop-filter: var(--blur-overlay);
   -webkit-backdrop-filter: var(--blur-overlay);
 }
@@ -318,9 +316,7 @@
   background: var(--tipbg);
   backdrop-filter: var(--blur-surface);
   -webkit-backdrop-filter: var(--blur-surface);
-  box-shadow:
-    inset 0 1px 0 var(--glossline),
-    var(--shadow-pop);
+  box-shadow: var(--gloss-edge), var(--shadow-pop);
 }
 
 /* The light popup fill is near opaque so dialog text can sit over page
@@ -385,7 +381,7 @@
 .site-nav-actions a:hover {
   color: var(--text);
   background: var(--hov);
-  box-shadow: inset 0 1px 0 var(--glossline);
+  box-shadow: var(--gloss-edge);
 }
 
 .site-nav-links a[data-current='true'],
@@ -393,7 +389,7 @@
   color: var(--text);
   background: var(--hov);
   border-color: var(--tipline);
-  box-shadow: inset 0 1px 0 var(--glossline);
+  box-shadow: var(--gloss-edge);
 }
 
 .site-nav-links a[data-current='true']:hover,
@@ -480,7 +476,7 @@
   border-radius: var(--r-ctl);
   border: var(--bw) solid var(--tipline);
   background: var(--hov);
-  box-shadow: inset 0 1px 0 var(--glossline);
+  box-shadow: var(--gloss-edge);
   color: var(--text);
   text-decoration: none;
   font-size: 15px;
@@ -1073,7 +1069,7 @@ button.site-glass-link:disabled {
   border-radius: var(--r-ctl);
   border: var(--bw) solid var(--tipline);
   background: var(--hov);
-  box-shadow: inset 0 1px 0 var(--glossline);
+  box-shadow: var(--gloss-edge);
   opacity: 0.45;
 }
 
@@ -1743,7 +1739,7 @@ button.site-glass-link:disabled {
 .docs-item[data-active='true'] {
   background: var(--selection);
   color: var(--selection-ink);
-  box-shadow: inset 0 1px 0 var(--glossline);
+  box-shadow: var(--gloss-edge);
 }
 
 .docs-item > .hs-glyph {

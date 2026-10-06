@@ -16,7 +16,7 @@ On the Server's computer, open **Account** in the Server window and choose **Sig
 
 ### Link the desktop app
 
-On the computer you work on, click **Profile** in the Hearthscale title bar and sign in to the same account.
+On the computer you work on, click the system button near the foot of the rail, choose **Account** and sign in to the same account.
 :::
 :::step
 
