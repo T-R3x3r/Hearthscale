@@ -2,6 +2,10 @@
 //! probe reports the fence as not enforced with the reason, and no command
 //! is fenced.
 
+use std::sync::Arc;
+
+use ports::Log;
+
 use crate::{Floor, Opened, RunPolicy, Wrapped};
 
 const NONE: &str = "this platform has no sandbox provider";
@@ -17,7 +21,7 @@ pub async fn setup() -> Result<(bool, String), String> {
 pub struct Sandbox;
 
 impl Sandbox {
-    pub fn new(_floor: Floor) -> Sandbox {
+    pub fn new(_floor: Floor, _log: Arc<dyn Log>) -> Sandbox {
         Sandbox
     }
 

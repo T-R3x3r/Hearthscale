@@ -68,9 +68,11 @@ pub fn status() -> anyhow::Result<Status> {
 }
 
 /// Converges the kept grants of `holders` for the sandbox account, as
-/// `keep` does; answers the best-effort stamps that were skipped.
-pub fn keep(holders: &[Request]) -> anyhow::Result<Vec<String>> {
+/// `keep` does; answers the best-effort stamps that were skipped, and adds
+/// to `warnings` what is left for a later run, which the caller reports:
+/// the library prints nothing.
+pub fn keep(holders: &[Request], warnings: &mut Vec<String>) -> anyhow::Result<Vec<String>> {
     let sid = install::account_sid(user::SANDBOX_ACCOUNT)?
         .ok_or_else(|| anyhow::anyhow!("the account is not provisioned; run `srt-win install`"))?;
-    keep::keep_all(holders, &sid)
+    keep::keep_all(holders, &sid, warnings)
 }

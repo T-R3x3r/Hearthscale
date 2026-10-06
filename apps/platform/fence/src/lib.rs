@@ -312,11 +312,14 @@ pub struct Fence {
 impl Fence {
     pub fn new(options: FenceOptions) -> Fence {
         let temp_dir = system_temp().join("hearthscale-sandbox");
-        let sandbox = Arc::new(sandbox::Sandbox::new(Floor {
-            data_root: options.data_root.clone(),
-            deny_read: options.deny_read.clone(),
-            temp_dir: temp_dir.clone(),
-        }));
+        let sandbox = Arc::new(sandbox::Sandbox::new(
+            Floor {
+                data_root: options.data_root.clone(),
+                deny_read: options.deny_read.clone(),
+                temp_dir: temp_dir.clone(),
+            },
+            options.log.clone(),
+        ));
         Fence {
             proxy: FenceProxy::new(options.daemon_port),
             options,
