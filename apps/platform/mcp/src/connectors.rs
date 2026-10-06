@@ -65,9 +65,7 @@ use toolkit::kinds::media_type_of;
 use crate::names::model_names;
 use crate::oauth::relay::{OAuthRelay, OAuthRelayOptions};
 use crate::sdk::{ensure_sdk, link_sdk};
-use crate::server::{
-    BoxFuture, LiveTool, McpCallResult, McpServer, McpServerOptions, McpView, state_words,
-};
+use crate::server::{LiveTool, McpCallResult, McpServer, McpServerOptions, McpView, state_words};
 use crate::transport::{HttpClient, IsolateTransport, Opened, Refused};
 
 pub type Emit = Arc<dyn Fn(PlatformEvent) + Send + Sync>;
@@ -83,7 +81,7 @@ pub struct MarketHooks {
     pub registry_changed: Box<dyn Fn(&str, &str) -> bool + Send + Sync>,
     /// Drops a removed connector from what this machine took from the
     /// catalogue, so no fetch updates it.
-    pub removed: Box<dyn Fn(String) -> BoxFuture<'static, ()> + Send + Sync>,
+    pub removed: Box<dyn Fn(&str) + Send + Sync>,
 }
 
 /// A connector's configuration as its `app.json` declares it: the address
@@ -209,7 +207,10 @@ pub struct Connectors {
 /// input and output schemas.
 pub fn tool_pin(tool: &LiveTool) -> String {
     let mut pinned = Map::new();
-    pinned.insert("description".into(), Value::String(tool.description.clone()));
+    pinned.insert(
+        "description".into(),
+        Value::String(tool.description.clone()),
+    );
     pinned.insert("input".into(), Value::Object(tool.input_schema.clone()));
     pinned.insert(
         "output".into(),
@@ -312,7 +313,10 @@ impl Connectors {
             _ => Map::new(),
         };
         for (id, stored) in entries {
-            let name = stored.get("name").and_then(Value::as_str).unwrap_or_default();
+            let name = stored
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
             if name.is_empty() {
                 return Err(format!(
                     "{}: the connector {id} has no name",
@@ -388,7 +392,10 @@ impl Connectors {
                 return Err(format!("the icon {name} is not a picture"));
             }
             let bytes = fs::read(folder.join(name)).map_err(|e| e.to_string())?;
-            Ok(format!("data:{media_type};base64,{}", STANDARD.encode(bytes)))
+            Ok(format!(
+                "data:{media_type};base64,{}",
+                STANDARD.encode(bytes)
+            ))
         };
         let (light, dark) = match icon {
             Schemed::One(one) => (one.0.clone(), one.0.clone()),
@@ -581,7 +588,12 @@ impl Connectors {
         } else {
             let runtime = self.fresh_runtime(config.clone());
             locked(&self.runtimes).insert(id.clone(), runtime);
-            self.append(by, AuthorityAct::ConnectorInstalled { connector: id.clone() });
+            self.append(
+                by,
+                AuthorityAct::ConnectorInstalled {
+                    connector: id.clone(),
+                },
+            );
         }
         self.save_registry()?;
         fs::create_dir_all(self.folder_of(&id)).map_err(|e| e.to_string())?;
@@ -624,9 +636,14 @@ impl Connectors {
         }
         let _ = fs::remove_dir_all(self.folder_of(id));
         if let Some(market) = self.options.market.get() {
-            (market.removed)(id.to_string()).await;
+            (market.removed)(id);
         }
-        self.append(by, AuthorityAct::ConnectorRemoved { connector: id.to_string() });
+        self.append(
+            by,
+            AuthorityAct::ConnectorRemoved {
+                connector: id.to_string(),
+            },
+        );
         self.emit_changed(id);
         unrevoked
     }
@@ -841,7 +858,12 @@ impl Connectors {
     pub async fn logout(&self, id: &str, by: PrincipalRef) -> Option<String> {
         let config = self.config_of(id)?;
         let unrevoked = self.oauth.logout(&config).await;
-        self.append(by, AuthorityAct::ConnectorLogout { connector: id.to_string() });
+        self.append(
+            by,
+            AuthorityAct::ConnectorLogout {
+                connector: id.to_string(),
+            },
+        );
         if config.enabled
             && let Some(server) = self.server(id)
         {
@@ -851,8 +873,10 @@ impl Connectors {
     }
 
     pub async fn close_all(&self) {
-        let servers: Vec<Arc<McpServer>> =
-            locked(&self.runtimes).values().map(|r| r.server.clone()).collect();
+        let servers: Vec<Arc<McpServer>> = locked(&self.runtimes)
+            .values()
+            .map(|r| r.server.clone())
+            .collect();
         for server in servers {
             server.close().await;
         }
@@ -870,15 +894,23 @@ impl Connectors {
         let changed = {
             let mut grants = locked(&self.grants);
             let off = grants.off.get(id).cloned().unwrap_or_default();
-            let live_off: Vec<String> =
-                off.iter().filter(|n| live.contains_key(*n)).cloned().collect();
+            let live_off: Vec<String> = off
+                .iter()
+                .filter(|n| live.contains_key(*n))
+                .cloned()
+                .collect();
             let mut changed = live_off.len() < off.len();
             if live_off.is_empty() {
                 grants.off.shift_remove(id);
             } else {
                 grants.off.insert(id.to_string(), live_off);
             }
-            for pins in grants.pins.get_mut(id).into_iter().flat_map(|p| p.values_mut()) {
+            for pins in grants
+                .pins
+                .get_mut(id)
+                .into_iter()
+                .flat_map(|p| p.values_mut())
+            {
                 let before = pins.len();
                 pins.retain(|name, _| live.contains_key(name));
                 changed |= pins.len() < before;
@@ -1031,7 +1063,9 @@ impl Connectors {
             }
             return;
         }
-        let principal = PrincipalRef::App { id: app.to_string() };
+        let principal = PrincipalRef::App {
+            id: app.to_string(),
+        };
         let resolution = self
             .options
             .asks
@@ -1133,7 +1167,12 @@ impl Connectors {
         } else {
             {
                 let mut grants = locked(&self.grants);
-                for held in grants.pins.get_mut(id).into_iter().flat_map(|p| p.values_mut()) {
+                for held in grants
+                    .pins
+                    .get_mut(id)
+                    .into_iter()
+                    .flat_map(|p| p.values_mut())
+                {
                     held.shift_remove(name);
                 }
                 let off = grants.off.entry(id.to_string()).or_default();
@@ -1165,7 +1204,13 @@ impl Connectors {
 
     /// Attaches an installed connector to an app, or detaches it: the
     /// person's act, never a turn's.
-    pub fn set_attached(&self, app: &str, connector: &str, attached: bool, by: PrincipalRef) -> bool {
+    pub fn set_attached(
+        &self,
+        app: &str,
+        connector: &str,
+        attached: bool,
+        by: PrincipalRef,
+    ) -> bool {
         let held = self.attached(app, connector);
         if attached {
             if held {
@@ -1180,7 +1225,13 @@ impl Connectors {
                 connector: connector.to_string(),
                 disabled: None,
             });
-            let off: HashSet<String> = grants.off.get(connector).into_iter().flatten().cloned().collect();
+            let off: HashSet<String> = grants
+                .off
+                .get(connector)
+                .into_iter()
+                .flatten()
+                .cloned()
+                .collect();
             let pins: IndexMap<String, String> = server
                 .tools()
                 .into_values()

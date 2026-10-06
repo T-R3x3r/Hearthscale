@@ -21,7 +21,16 @@ use std::time::Duration;
 
 use api::events::{EventBus, Subscription};
 use api::{Platform, router};
-use apps::catalogue::{Catalogue, CatalogueOptions};
+use apps::Apps;
+use apps::calls::AppCalls;
+use apps::capabilities::Capabilities;
+use apps::catalogue::{AppChange, Catalogue, CatalogueOptions};
+use apps::market::{Market, MarketOptions};
+use apps::mcp::Mcp as _;
+use apps::opens::Opens;
+use apps::projects::ProjectStore;
+use apps::readers::Readers;
+use apps::settings::AppSettings;
 use authority::grants::GrantStore;
 use authority::levels::LevelStore;
 use authority::log::AuthorityLog;
@@ -35,11 +44,12 @@ use consent::levels::{Levels, LevelsOptions};
 use consent::reviewer::Reviewer;
 use contract::PLATFORM_API;
 use contract::app::{AgentDefinition, AppState};
+use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::authority::{AuthorityAct, DetachReason, TokenKind};
 use contract::events::PlatformEvent;
 use contract::models::ModelEvent;
 use contract::principal::PrincipalRef;
-use contract::session::EntryBody;
+use contract::session::{EntryBody, StopReason};
 use contract::surface::DiscoveryFile;
 use fence::relay::Relay;
 use fence::{Fence, FenceOptions};
@@ -50,7 +60,7 @@ use jshost::servers::Servers;
 use jshost::surface::Surface;
 use jshost::tools::AppTools;
 use jshost::worker::{Worker, WorkerOptions};
-use mcp::{AppLogins, AppLoginsOptions, Mcp, McpOptions, PlatformTools};
+use mcp::{AppLogins, AppLoginsOptions, MarketHooks, Mcp, McpOptions, PlatformTools};
 use models::{AppCatalogue, Models, ModelsOptions};
 use ports::{Log, LogLevel, Ports};
 use serde_json::json;
@@ -98,6 +108,13 @@ impl AppCatalogue for CatalogueApps {
     fn agent_of(&self, app: &str, agent: &str) -> Result<AgentDefinition, String> {
         self.0.agent_of(app, agent).map(|pinned| pinned.agent)
     }
+}
+
+/// What the stop of an app's runs reaches, once boot has built it.
+struct Stops {
+    harness: Arc<Harness>,
+    hosts: Arc<Hosts>,
+    market: Arc<Market>,
 }
 
 pub enum BootError {
@@ -263,7 +280,17 @@ async fn boot(
 
     let emit = events.clone();
     let workspace = data_root.join("workspace");
-    let catalogue = Arc::new(Catalogue::new(CatalogueOptions {
+    let projects = Arc::new(
+        ProjectStore::load(data_root.join("projects.json"), workspace.clone())
+            .map_err(BootError::Failed)?,
+    );
+    let late_mcp: Arc<OnceLock<Arc<Mcp>>> = Arc::new(OnceLock::new());
+    // A change that stops an app's backend also ends its turns, programs
+    // and commands with the reason, so nothing runs on a definition that is
+    // gone; a removed app's connectors and sandbox folders go with it.
+    let stops: Arc<OnceLock<Stops>> = Arc::new(OnceLock::new());
+    let held = assets.clone();
+    let catalogue = Catalogue::new(CatalogueOptions {
         apps_dir: data_root.join("apps"),
         app_data_dir: data_root.join("app-data"),
         state_file: data_root.join("apps.json"),
@@ -271,6 +298,8 @@ async fn boot(
         log: log.clone(),
         authority: authority.clone(),
         grants: grants.clone(),
+        levels: levels.clone(),
+        secrets: Arc::new(apps_secrets(data_root)),
         emit: Box::new(move |event| emit.emit(event)),
         enforces: {
             let fence = fence.clone();
@@ -279,8 +308,72 @@ async fn boot(
         on_enabled: Box::new(move |id| {
             fs::create_dir_all(workspace.join(id)).map_err(|e| e.to_string())
         }),
-    }));
-    catalogue.init().map_err(BootError::Failed)?;
+        on_changed: {
+            let stops = stops.clone();
+            let fence = fence.clone();
+            let late_mcp = late_mcp.clone();
+            Box::new(move |id, change| {
+                let stops = stops.clone();
+                let fence = fence.clone();
+                let mcp = late_mcp.get().cloned();
+                Box::pin(async move {
+                    let Some(stops) = stops.get() else {
+                        return;
+                    };
+                    match change {
+                        AppChange::Update | AppChange::Review => {
+                            stops.harness.stop_runs(&id, StopReason::AppUpdate).await;
+                        }
+                        AppChange::Disabled | AppChange::Removed => {
+                            stops.harness.stop_runs(&id, StopReason::AppDisabled).await;
+                        }
+                        AppChange::Prompt => {}
+                    }
+                    if change == AppChange::Removed {
+                        fence.forget(&fence::app_owner(&id));
+                        let _ = stops.market.drop_installed(&id);
+                    }
+                    stops.hosts.stop(&id, change.words()).await;
+                    if let Some(mcp) = mcp {
+                        if change == AppChange::Removed {
+                            mcp.app_removed(&id).await;
+                        } else {
+                            mcp.app_stopped(&id).await;
+                        }
+                    }
+                })
+            })
+        },
+        release_assets: Box::new(move |id| {
+            let _ = held.release_all(&AssetOwner {
+                kind: AssetOwnerKind::App,
+                id: id.to_string(),
+            });
+        }),
+        projects: projects.clone(),
+    });
+    catalogue.init().await.map_err(BootError::Failed)?;
+    let emit = events.clone();
+    let settings = Arc::new(
+        AppSettings::load(
+            data_root.join("app-settings.json"),
+            catalogue.clone(),
+            Box::new(move |event| emit.emit(event)),
+        )
+        .map_err(BootError::Failed)?,
+    );
+    let opens = Arc::new(Opens::new(
+        catalogue.clone(),
+        levels.clone(),
+        deny_read.clone(),
+    ));
+    let emit = events.clone();
+    let readers = Arc::new(Readers::new(
+        catalogue.clone(),
+        grants.clone(),
+        authority.clone(),
+        Box::new(move |event| emit.emit(event)),
+    ));
     let emit = events.clone();
     let windows = attachments.clone();
     let asks = Asks::new(AsksOptions {
@@ -314,11 +407,93 @@ async fn boot(
     .await
     .map_err(BootError::Failed)?;
     started.models = Some(models.clone());
+    let worker = Arc::new(Worker::new(WorkerOptions {
+        program: worker_program,
+        fence: fence.clone(),
+        log: log.clone(),
+    }));
+    started.worker = Some(worker.clone());
+    let app_secrets = Arc::new(apps_secrets(data_root));
+    let logins = AppLogins::new(AppLoginsOptions {
+        secrets: app_secrets.clone(),
+        relay: relay.clone(),
+        asks: asks.clone(),
+        authority: authority.clone(),
+        log: log.clone(),
+    });
+    let emit = events.clone();
+    let mcp = Mcp::new(McpOptions {
+        data_root: data_root.to_path_buf(),
+        catalogue: catalogue.clone(),
+        secrets: secrets.clone(),
+        app_secrets: app_secrets.clone(),
+        asks: asks.clone(),
+        levels: levels.clone(),
+        reviewer: Arc::new(Reviewer {
+            store: store.clone(),
+            agents: catalogue.clone(),
+            models: models.clone(),
+            log: log.clone(),
+        }),
+        authority: authority.clone(),
+        log: log.clone(),
+        fence: fence.clone(),
+        servers: Servers::new(worker.clone(), relay.clone(), log.clone()),
+        logins,
+        emit: Arc::new(move |event| emit.emit(event)),
+    })
+    .map_err(BootError::Failed)?;
+    started.mcp = Some(mcp.clone());
+    let _ = late_mcp.set(mcp.clone());
+    let emit = events.clone();
+    let market = Market::new(MarketOptions {
+        data_root: data_root.to_path_buf(),
+        catalogue: catalogue.clone(),
+        mcp: mcp.clone(),
+        log: log.clone(),
+        emit: Box::new(move |event| emit.emit(event)),
+        stop_for_update: {
+            let stops = stops.clone();
+            Box::new(move |id| {
+                let stops = stops.clone();
+                Box::pin(async move {
+                    if let Some(stops) = stops.get() {
+                        stops.harness.stop_runs(&id, StopReason::AppUpdate).await;
+                        stops.hosts.stop(&id, "update").await;
+                    }
+                })
+            })
+        },
+    })
+    .map_err(BootError::Failed)?;
+    market.init().map_err(BootError::Failed)?;
+    mcp.set_market(MarketHooks {
+        registry_changed: {
+            let market = Arc::downgrade(&market);
+            Box::new(move |id, version| {
+                market
+                    .upgrade()
+                    .is_some_and(|market| market.connector_changed(id, version))
+            })
+        },
+        removed: {
+            let market = Arc::downgrade(&market);
+            Box::new(move |id| {
+                if let Some(market) = market.upgrade() {
+                    let _ = market.drop_installed(id);
+                }
+            })
+        },
+    });
+    let capabilities = Arc::new(Capabilities {
+        catalogue: catalogue.clone(),
+        mcp: mcp.clone(),
+        market: market.clone(),
+    });
     let emit = events.clone();
     let utility = models.clone();
     let manifests = catalogue.clone();
     let level_store = levels.clone();
-    let connector_levels = levels.clone();
     let levels = level_state.get_or_init(|| {
         Levels::new(LevelsOptions {
             store: levels,
@@ -343,12 +518,6 @@ async fn boot(
         deny_read: deny_read.clone(),
         deny_write: protected_data_root_entries(data_root),
     }));
-    let worker = Arc::new(Worker::new(WorkerOptions {
-        program: worker_program,
-        fence: fence.clone(),
-        log: log.clone(),
-    }));
-    started.worker = Some(worker.clone());
     let started_harness: Arc<OnceLock<Arc<Harness>>> = Arc::new(OnceLock::new());
     let emit = events.clone();
     let surface = surface
@@ -361,14 +530,6 @@ async fn boot(
             )
         })
         .clone();
-    let app_secrets = Arc::new(apps_secrets(data_root));
-    let logins = AppLogins::new(AppLoginsOptions {
-        secrets: app_secrets.clone(),
-        relay: relay.clone(),
-        asks: asks.clone(),
-        authority: authority.clone(),
-        log: log.clone(),
-    });
     let emit = events.clone();
     let hosts = Hosts::new(HostsOptions {
         worker: worker.clone(),
@@ -385,36 +546,15 @@ async fn boot(
             models: models.clone(),
             grants: grants.clone(),
             catalogue: catalogue.clone(),
+            capabilities: capabilities.clone(),
+            settings: settings.clone(),
+            readers: readers.clone(),
             surface: surface.clone(),
             emit: Arc::new(move |event| emit.emit(event)),
             harness: started_harness.clone(),
         },
     });
     started.hosts = Some(hosts.clone());
-    let emit = events.clone();
-    let mcp = Mcp::new(McpOptions {
-        data_root: data_root.to_path_buf(),
-        catalogue: catalogue.clone(),
-        secrets: secrets.clone(),
-        app_secrets,
-        asks: asks.clone(),
-        levels: connector_levels,
-        reviewer: Arc::new(Reviewer {
-            store: store.clone(),
-            agents: catalogue.clone(),
-            models: models.clone(),
-            log: log.clone(),
-        }),
-        authority: authority.clone(),
-        log: log.clone(),
-        fence: fence.clone(),
-        servers: Servers::new(worker.clone(), relay, log.clone()),
-        hosts: hosts.clone(),
-        logins,
-        emit: Arc::new(move |event| emit.emit(event)),
-    })
-    .map_err(BootError::Failed)?;
-    started.mcp = Some(mcp.clone());
     started.reactions = Some(react(&events, &hosts, &catalogue, &store, &mcp));
     let ports = Ports {
         log: log.clone(),
@@ -423,12 +563,14 @@ async fn boot(
         tools: Arc::new(PlatformTools {
             backends: Arc::new(AppTools {
                 catalogue: catalogue.clone(),
+                capabilities: capabilities.clone(),
+                readers: readers.clone(),
                 hosts: hosts.clone(),
             }),
             mcp: mcp.clone(),
         }),
         agents: catalogue.clone(),
-        capabilities: catalogue.clone(),
+        capabilities: capabilities.clone(),
         policy,
         sandbox: fence.clone(),
         cells: Arc::new(jshost::cells::Programs { worker }),
@@ -448,6 +590,11 @@ async fn boot(
     .map_err(BootError::Failed)?;
     started.harness = Some(harness.clone());
     let _ = started_harness.set(harness.clone());
+    let _ = stops.set(Stops {
+        harness: harness.clone(),
+        hosts: hosts.clone(),
+        market: market.clone(),
+    });
     let resumed = harness.recover().await.map_err(BootError::Failed)?;
     // A transcript nobody reads leaves memory; one with a running turn
     // stays.
@@ -462,8 +609,30 @@ async fn boot(
     }));
 
     let emit = events.clone();
+    let apps = Arc::new(Apps {
+        catalogue: catalogue.clone(),
+        capabilities,
+        asks: asks.clone(),
+        backends: hosts.clone(),
+        mcp: mcp.clone(),
+        calls: AppCalls {
+            catalogue: catalogue.clone(),
+            harness: harness.clone(),
+            log: log.clone(),
+        },
+        settings,
+        projects,
+        readers,
+        market,
+        opens,
+        models: models.clone(),
+        store: store.clone(),
+        emit: Arc::new(move |event| emit.emit(event)),
+    });
+    let open = apps::open_routes(catalogue.clone());
+    let emit = events.clone();
     let modules = Router::new()
-        .nest("/apps", apps::routes(catalogue.clone(), asks.clone()))
+        .merge(apps::routes(apps))
         .merge(consent::routes(Consent {
             asks,
             levels: levels.clone(),
@@ -472,7 +641,7 @@ async fn boot(
         }))
         .nest("/models", models::routes(models.clone()))
         .merge(jshost::surface::routes(surface.clone()))
-        .merge(mcp::routes(mcp.clone()))
+        .merge(mcp::routes(mcp.clone(), hosts.clone()))
         .merge(sessions::routes(Sessions {
             data_root: data_root.to_path_buf(),
             store: store.clone(),
@@ -509,7 +678,7 @@ async fn boot(
     });
     let mut until = closed;
     let serving = tokio::spawn(async move {
-        let _ = axum::serve(listener, router(platform, modules))
+        let _ = axum::serve(listener, router(platform, open, modules))
             .with_graceful_shutdown(async move {
                 let _ = until.wait_for(|closing| *closing).await;
             })
@@ -584,6 +753,9 @@ fn react(
         }
         PlatformEvent::Models(ModelEvent::JobProgress { job }) => {
             hosts.event(&job.app, "job.progress", json!({ "job": job }));
+        }
+        PlatformEvent::SettingsChanged { app, values } => {
+            hosts.event(app, "settings.changed", json!({ "values": values }));
         }
         PlatformEvent::AppChanged { .. } => {
             let servers = mcp.clone();

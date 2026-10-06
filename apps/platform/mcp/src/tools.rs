@@ -6,12 +6,14 @@
 use std::sync::Arc;
 
 use contract::harness::CapabilityEntry;
+use contract::principal::CallContext;
 use contract::session::{Content, ViewRef};
 use ports::async_trait;
 use ports::tools::{
     RemoteAddress, RemoteAnswer, RemoteCall, RemoteFailure, RemoteRun, RemoteTool, Tools,
 };
 use serde_json::{Map, json};
+use tokio_util::sync::CancellationToken;
 
 use crate::Mcp;
 
@@ -80,5 +82,24 @@ impl Tools for PlatformTools {
             }),
             usage: None,
         })
+    }
+
+    fn reader_for(&self, app: &str, extension: &str) -> Option<(String, String)> {
+        self.backends.reader_for(app, extension)
+    }
+
+    async fn read_with(
+        &self,
+        reader: &str,
+        format: &str,
+        extension: &str,
+        name: &str,
+        bytes: &[u8],
+        context: &CallContext,
+        signal: CancellationToken,
+    ) -> Result<String, String> {
+        self.backends
+            .read_with(reader, format, extension, name, bytes, context, signal)
+            .await
     }
 }

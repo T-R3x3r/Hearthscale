@@ -256,6 +256,21 @@ impl Body for Read {
         }
         let bytes = std::fs::read(path).map_err(|e| node_words(&e, "open", path))?;
         run.mark_read(&target);
+        let extension = extension_of(&target);
+        if extension != ".pdf" {
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            if let Some(text) = run.convert(&extension, &name, &bytes).await? {
+                return Ok(Answer::text(read_bytes(
+                    text.as_bytes(),
+                    &target,
+                    args,
+                    cap,
+                )?));
+            }
+        }
         Ok(Answer::text(read_bytes(&bytes, &target, args, cap)?))
     }
 }

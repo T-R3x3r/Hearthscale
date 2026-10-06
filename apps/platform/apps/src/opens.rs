@@ -1,0 +1,319 @@
+//! What a window opens in an app's surface. `POST /opens` takes a file by
+//! its absolute path on this machine and finds the view surface of an app
+//! that may run whose `opens` names the file's extension; the file reaches
+//! that view as an opened file, whose address only the host resolves,
+//! through `Opens::file_of`. `POST /opens/link` checks a link
+//! `hearthscale://open?app=<id>&surface=<id>&path=<address>` and answers
+//! the surface it opens. `POST /opens/picked` gives an app the files the
+//! person picked for it in the system's dialog. A path in the deny-read
+//! set opens in no app below Bypass all permissions.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use authority::levels::LevelStore;
+use authority::principals::Refusal;
+use contract::app::{Manifest, Placement, SurfaceDeclaration};
+use contract::authority::PermissionLevel;
+use contract::catalogue::{FileOpen, FileOpened, LinkOpen, NoOpener, OpenedFile};
+use contract::surface::ErrorCode;
+use serde_json::Value;
+use toolkit::paths::{is_inside_any, resolve, same_path};
+use uuid::Uuid;
+
+use crate::catalogue::Catalogue;
+
+/// The scheme of an opened file's address.
+pub const FILE_SCHEME: &str = "hearthscale-file://";
+
+/// The refusal of a path in the deny-read set.
+const DENY_READ_WORDS: &str =
+    "This path holds credentials or another program’s secrets, so it is not opened.";
+
+const NOT_A_FILE: &str = "This is a folder, not a file.";
+
+/// A file opened in an app.
+#[derive(Debug, Clone)]
+pub struct Opened {
+    pub path: PathBuf,
+    pub app: String,
+}
+
+pub struct Opens {
+    catalogue: Arc<Catalogue>,
+    levels: Arc<LevelStore>,
+    deny_read: Vec<PathBuf>,
+    /// The files opened while the daemon runs, by the id in their address;
+    /// one app opening one path keeps one address.
+    files: Mutex<HashMap<String, Opened>>,
+}
+
+fn invalid(message: impl Into<String>) -> Refusal {
+    Refusal::new(ErrorCode::Invalid, message)
+}
+
+/// The surface a link or a window may open: one its manifest places in
+/// the rail or in a tab.
+fn tabbed(manifest: &Manifest, id: &str) -> bool {
+    manifest.surfaces.iter().flatten().any(|s| {
+        let (surface, placements) = match s {
+            SurfaceDeclaration::View(view) => (&view.id, &view.placements),
+            SurfaceDeclaration::Web(web) => (&web.id, &web.placements),
+        };
+        surface == id
+            && placements
+                .iter()
+                .any(|p| matches!(p, Placement::Rail | Placement::Tab))
+    })
+}
+
+/// A failed read of a file, in a window's words.
+fn read_words(e: &std::io::Error) -> String {
+    match e.kind() {
+        std::io::ErrorKind::NotFound => "This file does not exist.".into(),
+        std::io::ErrorKind::PermissionDenied => {
+            "You do not have permission to open this file.".into()
+        }
+        _ => e.to_string(),
+    }
+}
+
+fn is_absolute(path: &str) -> bool {
+    Path::new(path).is_absolute()
+}
+
+/// The extension of a path as `extname` gives it, lowercase.
+fn extension_of(path: &Path) -> String {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    match name.rfind('.') {
+        Some(0) | None => String::new(),
+        Some(at) => name[at..].to_lowercase(),
+    }
+}
+
+impl Opens {
+    pub fn new(
+        catalogue: Arc<Catalogue>,
+        levels: Arc<LevelStore>,
+        deny_read: Vec<PathBuf>,
+    ) -> Opens {
+        Opens {
+            catalogue,
+            levels,
+            deny_read,
+            files: Mutex::new(HashMap::new()),
+        }
+    }
+
+    fn files(&self) -> MutexGuard<'_, HashMap<String, Opened>> {
+        self.files.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The file an opened file's address names, and the app it was opened
+    /// in; none for an address this daemon did not give.
+    pub fn file_of(&self, uri: &str) -> Option<Opened> {
+        let id = uri.strip_prefix(FILE_SCHEME)?;
+        self.files().get(id).cloned()
+    }
+
+    /// Refuses a path in the deny-read set an app reads under: none at
+    /// Bypass all permissions.
+    fn refuse_denied(&self, app: &str, path: &Path) -> Result<(), Refusal> {
+        if self.levels.level_for(app) == PermissionLevel::Bypass {
+            return Ok(());
+        }
+        if is_inside_any(path, &self.deny_read) {
+            return Err(Refusal::new(ErrorCode::Refused, DENY_READ_WORDS));
+        }
+        Ok(())
+    }
+
+    /// A path that names a file, or the refusal in words.
+    fn file_at(path: &Path) -> Result<(), Refusal> {
+        let info = std::fs::metadata(path).map_err(|e| invalid(read_words(&e)))?;
+        if info.is_dir() {
+            return Err(invalid(NOT_A_FILE));
+        }
+        Ok(())
+    }
+
+    /// Opens a file in the surface that opens its extension, in the named
+    /// app when several apps open it.
+    pub fn open(&self, body: &Value) -> Result<FileOpen, Refusal> {
+        let path = match body.get("path") {
+            Some(Value::String(path)) if body.is_object() && is_absolute(path) => path.clone(),
+            _ => {
+                return Err(invalid("the body is { path, app? } with an absolute path"));
+            }
+        };
+        let named = match body.get("app") {
+            None => None,
+            Some(Value::String(app)) => Some(app.clone()),
+            Some(_) => return Err(invalid("app is an app id")),
+        };
+        let path = resolve(Path::new(&path));
+        let extension = extension_of(&path);
+        let openers: Vec<(String, String, String)> = self
+            .catalogue
+            .records()
+            .into_iter()
+            .filter(|r| self.catalogue.runnable(&r.id).is_none())
+            .filter_map(|record| {
+                let surface = record
+                    .manifest
+                    .surfaces
+                    .iter()
+                    .flatten()
+                    .find_map(|s| match s {
+                        SurfaceDeclaration::View(view)
+                            if view.opens.iter().flatten().any(|o| o.0 == extension) =>
+                        {
+                            Some(view.id.clone())
+                        }
+                        _ => None,
+                    })?;
+                Some((record.id, record.manifest.name, surface))
+            })
+            .collect();
+        if named.is_none() && openers.len() > 1 {
+            let names: Vec<String> = openers
+                .iter()
+                .map(|(app, name, _)| format!("{name} ({app})"))
+                .collect();
+            return Err(invalid(format!(
+                "several apps open {extension} files: {}; name one in app",
+                names.join(", ")
+            )));
+        }
+        let opener = match &named {
+            None => openers.first().cloned(),
+            Some(app) => openers.iter().find(|(id, _, _)| id == app).cloned(),
+        };
+        if let (Some(app), None) = (&named, &opener) {
+            let what = if extension.is_empty() {
+                "such"
+            } else {
+                extension.as_str()
+            };
+            return Err(invalid(format!("{app} is no app that opens {what} files")));
+        }
+        if let Some((app, _, _)) = &opener {
+            self.refuse_denied(app, &path)?;
+        }
+        Opens::file_at(&path)?;
+        let Some((app, _, surface)) = opener else {
+            return Ok(FileOpen::None(NoOpener { app: () }));
+        };
+        let file = OpenedFile {
+            name: path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            resource_uri: self.address_of(&app, &path),
+        };
+        Ok(FileOpen::Opened(FileOpened { app, surface, file }))
+    }
+
+    /// Files the person picked for an app, each as a file opened in that
+    /// app; a path in the deny-read set is refused below Bypass all
+    /// permissions.
+    pub fn picked(&self, body: &Value) -> Result<Vec<OpenedFile>, Refusal> {
+        let words = "the body is { app, paths } with absolute paths";
+        let (Some(Value::String(app)), Some(Value::Array(paths))) =
+            (body.get("app"), body.get("paths"))
+        else {
+            return Err(invalid(words));
+        };
+        let paths: Vec<String> = paths
+            .iter()
+            .map(|p| p.as_str().filter(|p| is_absolute(p)).map(String::from))
+            .collect::<Option<_>>()
+            .ok_or_else(|| invalid(words))?;
+        if let Some(refused) = self.catalogue.runnable(app) {
+            return Err(Refusal::new(ErrorCode::Refused, refused));
+        }
+        let mut files = Vec::new();
+        for raw in paths {
+            let path = resolve(Path::new(&raw));
+            self.refuse_denied(app, &path)?;
+            Opens::file_at(&path)?;
+            files.push(OpenedFile {
+                name: path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
+                resource_uri: self.address_of(app, &path),
+            });
+        }
+        Ok(files)
+    }
+
+    /// The surface a `hearthscale://open` link opens, checked against the
+    /// apps that may run.
+    pub fn link(&self, body: &Value) -> Result<LinkOpen, Refusal> {
+        let text = body.get("url").and_then(Value::as_str).unwrap_or("");
+        let url = url::Url::parse(text)
+            .map_err(|_| invalid("the body is { url } with a hearthscale://open link"))?;
+        let query = |name: &str| {
+            url.query_pairs()
+                .find(|(k, _)| k == name)
+                .map(|(_, v)| v.into_owned())
+        };
+        let app = query("app").filter(|a| !a.is_empty());
+        let surface = query("surface").filter(|s| !s.is_empty());
+        let path = query("path");
+        let (true, Some(app), Some(surface)) = (
+            url.scheme() == "hearthscale" && url.host_str() == Some("open"),
+            app,
+            surface,
+        ) else {
+            return Err(invalid(
+                "the link is hearthscale://open?app=<id>&surface=<id>&path=",
+            ));
+        };
+        if path.as_ref().is_some_and(|p| !p.starts_with('/')) {
+            return Err(invalid("the path of a link starts with /"));
+        }
+        let manifest = self.catalogue.manifest(&app).ok_or_else(|| {
+            Refusal::new(
+                ErrorCode::NotFound,
+                format!("no app \"{app}\" is installed"),
+            )
+        })?;
+        if !tabbed(&manifest, &surface) {
+            return Err(Refusal::new(
+                ErrorCode::NotFound,
+                format!("{} places no surface \"{surface}\" in a tab", manifest.name),
+            ));
+        }
+        if let Some(refused) = self.catalogue.runnable(&app) {
+            return Err(Refusal::new(ErrorCode::Refused, refused));
+        }
+        Ok(LinkOpen { app, surface, path })
+    }
+
+    /// The address of a path opened in an app: the one it has, or a new
+    /// one.
+    fn address_of(&self, app: &str, path: &Path) -> String {
+        let mut files = self.files();
+        if let Some((id, _)) = files
+            .iter()
+            .find(|(_, f)| f.app == app && same_path(&f.path, path))
+        {
+            return format!("{FILE_SCHEME}{id}");
+        }
+        let id = Uuid::new_v4().to_string();
+        files.insert(
+            id.clone(),
+            Opened {
+                path: path.to_path_buf(),
+                app: app.to_string(),
+            },
+        );
+        format!("{FILE_SCHEME}{id}")
+    }
+}

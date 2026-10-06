@@ -43,9 +43,9 @@ use uuid::Uuid;
 
 use super::steps::{
     Answer, AuthorizationRequest, Callback, Grant, GrantKind, KeptGrant, KeptGrants, LOGIN_TTL,
-    Note, OAuthFetch, Polled, Request, authorization_url, callback_code, device_code,
-    device_grant, issuer_metadata, loopback_redirect, pkce, refused_words, register_client,
-    token_request, within_limit,
+    Note, OAuthFetch, Polled, Request, authorization_url, callback_code, device_code, device_grant,
+    issuer_metadata, loopback_redirect, pkce, refused_words, register_client, token_request,
+    within_limit,
 };
 use crate::server::BoxFuture;
 
@@ -154,7 +154,12 @@ fn granted_scopes(grant: &Grant, asked: &[String]) -> Vec<String> {
 fn strings(value: Option<&Value>) -> Vec<String> {
     value
         .and_then(Value::as_array)
-        .map(|v| v.iter().filter_map(Value::as_str).map(str::to_string).collect())
+        .map(|v| {
+            v.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -276,7 +281,10 @@ fn parse_login(raw: &Value) -> Result<OAuthLogin, String> {
     let params = match p.get("params") {
         None => Vec::new(),
         Some(Value::Object(entries)) if entries.values().all(Value::is_string) => {
-            if let Some((taken, _)) = entries.iter().find(|(k, _)| PROTOCOL_PARAMS.contains(&k.as_str())) {
+            if let Some((taken, _)) = entries
+                .iter()
+                .find(|(k, _)| PROTOCOL_PARAMS.contains(&k.as_str()))
+            {
                 return Err(format!(
                     "\"params\" may not set {taken}, which the sign-in sets itself"
                 ));
@@ -464,7 +472,11 @@ impl AppLogins {
             .into_iter()
             .filter_map(|name| {
                 let held = self.grants.get(&name)?;
-                let since = held.extra.get("since").and_then(Value::as_f64).unwrap_or_default();
+                let since = held
+                    .extra
+                    .get("since")
+                    .and_then(Value::as_f64)
+                    .unwrap_or_default();
                 Some(AppSignIn {
                     issuer: name[prefix.len()..].to_string(),
                     scopes: strings(held.extra.get("scopes")),
@@ -479,8 +491,18 @@ impl AppLogins {
     /// A window's start of a loopback sign-in it drew the card for: the
     /// card is answered in the window's name, and the answer is the address
     /// its browser opens.
-    pub async fn start(&self, login_id: &str, redirect_uri: &str, by: PrincipalRef) -> Result<String, Refusal> {
-        let waits = || Refusal::new(ErrorCode::NotFound, "no sign-in waits for a window under this id");
+    pub async fn start(
+        &self,
+        login_id: &str,
+        redirect_uri: &str,
+        by: PrincipalRef,
+    ) -> Result<String, Refusal> {
+        let waits = || {
+            Refusal::new(
+                ErrorCode::NotFound,
+                "no sign-in waits for a window under this id",
+            )
+        };
         let (caller, request, endpoints) = {
             let pending = locked(&self.pending);
             match pending.get(login_id) {
@@ -500,7 +522,9 @@ impl AppLogins {
                 a.kind == AskKind::Core(CoreAskKind::AppLogin)
                     && a.facts.login.as_deref() == Some(login_id)
             })
-            .ok_or_else(|| Refusal::new(ErrorCode::NotFound, "the sign-in card is no longer open"))?;
+            .ok_or_else(|| {
+                Refusal::new(ErrorCode::NotFound, "the sign-in card is no longer open")
+            })?;
         let client_id = match &request.client_id {
             Some(client_id) => Some(client_id.clone()),
             None => register_client(
@@ -571,7 +595,11 @@ impl AppLogins {
             p.timer = Some(timer);
             (p.challenge.clone(), p.state.clone())
         };
-        let scope = request.scopes.as_ref().filter(|s| !s.is_empty()).map(|s| s.join(" "));
+        let scope = request
+            .scopes
+            .as_ref()
+            .filter(|s| !s.is_empty())
+            .map(|s| s.join(" "));
         authorization_url(
             endpoints.authorization.as_deref().unwrap_or_default(),
             &AuthorizationRequest {
@@ -606,14 +634,20 @@ impl AppLogins {
         outcome.map_err(|message| {
             self.note(
                 &pending.caller.app,
-                &format!("the sign-in to {} failed: {message}", pending.request.issuer),
+                &format!(
+                    "the sign-in to {} failed: {message}",
+                    pending.request.issuer
+                ),
             );
             Refusal::new(ErrorCode::Refused, message)
         })
     }
 
     async fn redeem(&self, pending: &Pending, callback: &Callback) -> Result<(), String> {
-        let started = pending.started.as_ref().ok_or("the sign-in did not start")?;
+        let started = pending
+            .started
+            .as_ref()
+            .ok_or("the sign-in did not start")?;
         let code = callback_code(callback, &pending.state, &pending.request.issuer)?;
         let answer = token_request(
             &self.via(&pending.caller.app, &pending.caller.hosts),
@@ -629,7 +663,10 @@ impl AppLogins {
             ],
         )
         .await?;
-        let grant = answer.grant.as_ref().ok_or_else(|| refused_words(&answer))?;
+        let grant = answer
+            .grant
+            .as_ref()
+            .ok_or_else(|| refused_words(&answer))?;
         self.keep(
             &pending.caller.app,
             &pending.request,
@@ -648,7 +685,11 @@ impl AppLogins {
         let Some(held) = self.grants.get(&account(&caller.app, &request.issuer)) else {
             return false;
         };
-        if request.client_id.as_ref().is_some_and(|c| *c != held.client_id) {
+        if request
+            .client_id
+            .as_ref()
+            .is_some_and(|c| *c != held.client_id)
+        {
             return false;
         }
         let mut known = strings(held.extra.get("asked"));
@@ -683,7 +724,11 @@ impl AppLogins {
 
     /// The endpoints the app named, or the ones the issuer's metadata
     /// names, each an https address of a host the app may reach.
-    async fn endpoints_of(&self, caller: &LoginCaller, request: &OAuthLogin) -> Result<Endpoints, String> {
+    async fn endpoints_of(
+        &self,
+        caller: &LoginCaller,
+        request: &OAuthLogin,
+    ) -> Result<Endpoints, String> {
         let endpoints = match &request.endpoints {
             Some(endpoints) => endpoints.clone(),
             None => {
@@ -733,12 +778,18 @@ impl AppLogins {
         signal: CancellationToken,
     ) -> Result<bool, String> {
         let Some(authorization) = endpoints.authorization.clone() else {
-            return Err(format!("{} names no authorization endpoint", request.issuer));
+            return Err(format!(
+                "{} names no authorization endpoint",
+                request.issuer
+            ));
         };
         reachable(&caller, &authorization)?;
         reachable(&caller, &endpoints.token)?;
         if request.client_id.is_none() {
-            reachable(&caller, endpoints.registration.as_deref().unwrap_or_default())?;
+            reachable(
+                &caller,
+                endpoints.registration.as_deref().unwrap_or_default(),
+            )?;
         }
         let codes = pkce();
         let id = Uuid::new_v4().to_string();
@@ -785,9 +836,7 @@ impl AppLogins {
         {
             self.note(
                 &app,
-                &format!(
-                    "the sign-in card for {issuer} was answered where no browser could open"
-                ),
+                &format!("the sign-in card for {issuer} was answered where no browser could open"),
             );
             false
         } else {
@@ -821,7 +870,10 @@ impl AppLogins {
         reachable(&caller, &device)?;
         reachable(&caller, &endpoints.token)?;
         if request.client_id.is_none() {
-            reachable(&caller, endpoints.registration.as_deref().unwrap_or_default())?;
+            reachable(
+                &caller,
+                endpoints.registration.as_deref().unwrap_or_default(),
+            )?;
         }
         let fetch = self.via(&caller.app, &caller.hosts);
         let client_id = match &request.client_id {
@@ -839,7 +891,11 @@ impl AppLogins {
         };
         let client_id =
             client_id.ok_or_else(|| format!("{} registered no client", request.issuer))?;
-        let scope = request.scopes.as_ref().filter(|s| !s.is_empty()).map(|s| s.join(" "));
+        let scope = request
+            .scopes
+            .as_ref()
+            .filter(|s| !s.is_empty())
+            .map(|s| s.join(" "));
         let code = device_code(
             &fetch,
             &device,
@@ -938,9 +994,11 @@ impl AppLogins {
 
     fn append(&self, by: PrincipalRef, act: AuthorityAct) {
         if let Err(e) = self.options.authority.append(by, act) {
-            self.options
-                .log
-                .write("logins", LogLevel::Error, &format!("an act was not logged: {e}"));
+            self.options.log.write(
+                "logins",
+                LogLevel::Error,
+                &format!("an act was not logged: {e}"),
+            );
         }
     }
 
@@ -951,30 +1009,33 @@ impl AppLogins {
         let relay = self.options.relay.clone();
         let app = app.to_string();
         let hosts = hosts.to_vec();
-        Arc::new(move |url: String, init: Request| -> BoxFuture<'static, Result<Answer, String>> {
-            let relay = relay.clone();
-            let app = app.clone();
-            let hosts = hosts.clone();
-            Box::pin(async move {
-                let params = FetchParams {
-                    url: url.clone(),
-                    method: Some(init.method.to_string()),
-                    headers: (!init.headers.is_empty()).then(|| {
-                        init.headers
-                            .iter()
-                            .map(|(k, v)| ((*k).to_string(), v.clone()))
-                            .collect::<IndexMap<String, String>>()
-                    }),
-                    body: init.body.map(|b| STANDARD.encode(b.as_bytes())),
-                };
-                let answer = within_limit(&url, relay.fetch(&app, &hosts, &params, true)).await?;
-                let body = STANDARD.decode(answer.body.as_bytes()).unwrap_or_default();
-                Ok(Answer {
-                    status: answer.status,
-                    body: String::from_utf8_lossy(&body).into_owned(),
+        Arc::new(
+            move |url: String, init: Request| -> BoxFuture<'static, Result<Answer, String>> {
+                let relay = relay.clone();
+                let app = app.clone();
+                let hosts = hosts.clone();
+                Box::pin(async move {
+                    let params = FetchParams {
+                        url: url.clone(),
+                        method: Some(init.method.to_string()),
+                        headers: (!init.headers.is_empty()).then(|| {
+                            init.headers
+                                .iter()
+                                .map(|(k, v)| ((*k).to_string(), v.clone()))
+                                .collect::<IndexMap<String, String>>()
+                        }),
+                        body: init.body.map(|b| STANDARD.encode(b.as_bytes())),
+                    };
+                    let answer =
+                        within_limit(&url, relay.fetch(&app, &hosts, &params, true)).await?;
+                    let body = STANDARD.decode(answer.body.as_bytes()).unwrap_or_default();
+                    Ok(Answer {
+                        status: answer.status,
+                        body: String::from_utf8_lossy(&body).into_owned(),
+                    })
                 })
-            })
-        })
+            },
+        )
     }
 }
 

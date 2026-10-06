@@ -197,6 +197,7 @@ pub async fn within<F: Future>(
 pub struct Answer {
     pub status: u16,
     pub content_type: Option<HeaderValue>,
+    pub headers: hyper::HeaderMap,
     pub body: Incoming,
     deadline: Option<Instant>,
 }
@@ -246,6 +247,7 @@ pub async fn request(
     Ok(Answer {
         status: res.status().as_u16(),
         content_type: res.headers().get(hyper::header::CONTENT_TYPE).cloned(),
+        headers: res.headers().clone(),
         body: res.into_body(),
         deadline: None,
     })

@@ -74,7 +74,10 @@ impl Mcp {
             .collect();
         let names = model_names(
             app,
-            &served.iter().map(|(t, _, _)| t.name.as_str()).collect::<Vec<_>>(),
+            &served
+                .iter()
+                .map(|(t, _, _)| t.name.as_str())
+                .collect::<Vec<_>>(),
         );
         served
             .into_iter()
@@ -102,9 +105,9 @@ impl Mcp {
                         CapabilityState::Unavailable
                     },
                     reason: (!up).then(|| {
-                        tool.problem.clone().unwrap_or_else(|| {
-                            format!("its MCP server is {}", state_words(state))
-                        })
+                        tool.problem
+                            .clone()
+                            .unwrap_or_else(|| format!("its MCP server is {}", state_words(state)))
                     }),
                     attached,
                     visibility: visibility_of(&tool),

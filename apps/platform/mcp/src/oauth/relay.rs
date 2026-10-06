@@ -192,7 +192,11 @@ impl OAuthRelay {
             keep
         });
         self.grants
-            .logout(&token_account(&config.id), &via_connector(config), &config.name)
+            .logout(
+                &token_account(&config.id),
+                &via_connector(config),
+                &config.name,
+            )
             .await
     }
 
@@ -204,8 +208,7 @@ impl OAuthRelay {
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             CancellationToken::new(),
         );
-        if let Some((_, before)) = locked(&self.waits).insert(connector.to_string(), wait.clone())
-        {
+        if let Some((_, before)) = locked(&self.waits).insert(connector.to_string(), wait.clone()) {
             before.cancel();
         }
         wait
@@ -438,7 +441,9 @@ impl OAuthRelay {
         tokio::spawn(async move {
             if let Some(relay) = me.upgrade() {
                 relay
-                    .land_device(connector, meta, client_id, code, scope, principal, fetch, poll)
+                    .land_device(
+                        connector, meta, client_id, code, scope, principal, fetch, poll,
+                    )
                     .await;
             }
         });
@@ -551,7 +556,11 @@ impl OAuthRelay {
     /// The surface posts back what the browser delivered; the daemon
     /// validates and redeems with the verifier that never left it. Answers
     /// the connector the login was for.
-    pub async fn finish_login(&self, login_id: &str, callback: &Callback) -> Result<String, String> {
+    pub async fn finish_login(
+        &self,
+        login_id: &str,
+        callback: &Callback,
+    ) -> Result<String, String> {
         let login = locked(&self.logins)
             .remove(login_id)
             .ok_or("no such login")?;
@@ -613,7 +622,11 @@ async fn discover(server_url: &str, local: bool) -> Result<Discovery, String> {
     })
     .await?;
     let challenge = parse_challenge(probe.headers.get("www-authenticate").map(String::as_str));
-    let path = if server.path() == "/" { "" } else { server.path() };
+    let path = if server.path() == "/" {
+        ""
+    } else {
+        server.path()
+    };
     let metadata_url = challenge.resource_metadata.clone().unwrap_or_else(|| {
         format!(
             "{}/.well-known/oauth-protected-resource{path}",
@@ -646,7 +659,9 @@ async fn discover(server_url: &str, local: bool) -> Result<Discovery, String> {
     };
     let meta = issuer_metadata(&fetch, &issuer).await?.unwrap_or_default();
     let (Some(authorization_endpoint), Some(token_endpoint)) = (
-        meta.authorization_endpoint.clone().filter(|e| !e.is_empty()),
+        meta.authorization_endpoint
+            .clone()
+            .filter(|e| !e.is_empty()),
         meta.token_endpoint.clone().filter(|e| !e.is_empty()),
     ) else {
         return Err(format!(
@@ -688,9 +703,7 @@ async fn discover(server_url: &str, local: bool) -> Result<Discovery, String> {
         authorization_endpoint,
         token_endpoint,
         registration_endpoint: meta.registration_endpoint.filter(|e| !e.is_empty()),
-        device_authorization_endpoint: meta
-            .device_authorization_endpoint
-            .filter(|e| !e.is_empty()),
+        device_authorization_endpoint: meta.device_authorization_endpoint.filter(|e| !e.is_empty()),
         revocation_endpoint: meta.revocation_endpoint.filter(|e| !e.is_empty()),
         public_client: meta
             .token_endpoint_auth_methods_supported
@@ -726,34 +739,38 @@ struct Received {
 /// request within a time limit, with this computer and the local network
 /// reachable only where the connector is local.
 fn via(local: bool) -> OAuthFetch {
-    Arc::new(move |url: String, init: Request| -> BoxFuture<'static, Result<Answer, String>> {
-        Box::pin(async move {
-            let received = within_limit(&url, async {
-                safe_fetch(&url, local, request(init.method, init.headers, init.body)).await
+    Arc::new(
+        move |url: String, init: Request| -> BoxFuture<'static, Result<Answer, String>> {
+            Box::pin(async move {
+                let received = within_limit(&url, async {
+                    safe_fetch(&url, local, request(init.method, init.headers, init.body)).await
+                })
+                .await?;
+                Ok(Answer {
+                    status: received.status,
+                    body: received.body,
+                })
             })
-            .await?;
-            Ok(Answer {
-                status: received.status,
-                body: received.body,
-            })
-        })
-    })
+        },
+    )
 }
 
 /// The fetch of a connector's refresh and revoke, under the reach its own
 /// address gives when each request is sent.
 fn via_connector(config: &ConnectorConfig) -> OAuthFetch {
     let url = http_url(config).map(str::to_string);
-    Arc::new(move |target: String, init: Request| -> BoxFuture<'static, Result<Answer, String>> {
-        let url = url.clone();
-        Box::pin(async move {
-            let local = match &url {
-                Some(url) => is_local(url).await?,
-                None => false,
-            };
-            via(local)(target, init).await
-        })
-    })
+    Arc::new(
+        move |target: String, init: Request| -> BoxFuture<'static, Result<Answer, String>> {
+            let url = url.clone();
+            Box::pin(async move {
+                let local = match &url {
+                    Some(url) => is_local(url).await?,
+                    None => false,
+                };
+                via(local)(target, init).await
+            })
+        },
+    )
 }
 
 /// Whether the connector's server is on this computer or the local
@@ -830,8 +847,8 @@ async fn safe_fetch(url: &str, local: bool, init: Outgoing) -> Result<Received, 
             builder = builder.resolve(bare(host), SocketAddr::new(address, port));
         }
         let client = builder.build().map_err(|e| e.to_string())?;
-        let method = reqwest::Method::from_bytes(outgoing.method.as_bytes())
-            .map_err(|e| e.to_string())?;
+        let method =
+            reqwest::Method::from_bytes(outgoing.method.as_bytes()).map_err(|e| e.to_string())?;
         let mut sent = client.request(method, current.clone());
         for (name, value) in &outgoing.headers {
             sent = sent.header(*name, value);
@@ -844,7 +861,12 @@ async fn safe_fetch(url: &str, local: bool, init: Outgoing) -> Result<Received, 
         let headers: HashMap<String, String> = response
             .headers()
             .iter()
-            .map(|(k, v)| (k.as_str().to_string(), v.to_str().unwrap_or_default().to_string()))
+            .map(|(k, v)| {
+                (
+                    k.as_str().to_string(),
+                    v.to_str().unwrap_or_default().to_string(),
+                )
+            })
             .collect();
         if (300..400).contains(&status) {
             let Some(location) = headers.get("location") else {

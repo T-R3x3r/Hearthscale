@@ -8,20 +8,20 @@ use std::future::Future;
 use std::sync::{Arc, OnceLock};
 
 use futures_util::stream::BoxStream;
-use regex::Regex;
 use jshost::servers::Server;
+use regex::Regex;
 use reqwest::header::{HeaderName, HeaderValue};
 use rmcp::RoleClient;
 use rmcp::model::{ClientJsonRpcMessage, ServerJsonRpcMessage};
 use rmcp::service::{RxJsonRpcMessage, TxJsonRpcMessage};
+use rmcp::transport::StreamableHttpClientTransport;
 use rmcp::transport::Transport;
 use rmcp::transport::streamable_http_client::{
     SseError, StreamableHttpClient, StreamableHttpError, StreamableHttpPostResponse,
 };
-use sse_stream::Sse;
-use rmcp::transport::StreamableHttpClientTransport;
 use rustls::ClientConfig;
 use rustls_platform_verifier::BuilderVerifierExt;
+use sse_stream::Sse;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::server::BoxFuture;

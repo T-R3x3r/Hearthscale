@@ -27,8 +27,8 @@ use rmcp::model::{
     ClientCapabilities, ClientConfig, ClientNotification, ClientRequest, CustomRequest,
     CustomResult, ElicitRequestParams, ElicitResult, ElicitationAction, ElicitationCapability,
     ErrorCode, ErrorData, FormElicitationCapability, Implementation, ListResourcesRequest,
-    ListToolsRequest, PaginatedRequestParams, ProgressNotificationParam, ProgressToken,
-    MetaObject, ReadResourceRequest, ReadResourceRequestParams, RequestMetaObject, ServerResult,
+    ListToolsRequest, MetaObject, PaginatedRequestParams, ProgressNotificationParam, ProgressToken,
+    ReadResourceRequest, ReadResourceRequestParams, RequestMetaObject, ServerResult,
 };
 use rmcp::service::{NotificationContext, PeerRequestOptions, RequestContext, RunningService};
 use rmcp::{ClientHandler, RoleClient, ServiceExt};
@@ -366,9 +366,16 @@ fn live_tool(tool: &Value) -> Option<LiveTool> {
         output.map(|output| format!("its output schema does not compile: {output}"))
     };
     let annotations = tool.get("annotations");
-    let hint = |key: &str| annotations.and_then(|a| a.get(key)).and_then(Value::as_bool);
+    let hint = |key: &str| {
+        annotations
+            .and_then(|a| a.get(key))
+            .and_then(Value::as_bool)
+    };
     let ui = tool.get("_meta").and_then(|m| m.get("ui"));
-    let visibility = match ui.and_then(|ui| ui.get("visibility")).and_then(Value::as_array) {
+    let visibility = match ui
+        .and_then(|ui| ui.get("visibility"))
+        .and_then(Value::as_array)
+    {
         Some(named) => named
             .iter()
             .filter_map(|v| match v.as_str() {
@@ -382,7 +389,11 @@ fn live_tool(tool: &Value) -> Option<LiveTool> {
     let title = tool
         .get("title")
         .and_then(Value::as_str)
-        .or_else(|| annotations.and_then(|a| a.get("title")).and_then(Value::as_str))
+        .or_else(|| {
+            annotations
+                .and_then(|a| a.get("title"))
+                .and_then(Value::as_str)
+        })
         .unwrap_or(&name)
         .to_string();
     let description = tool
@@ -632,9 +643,11 @@ impl McpServer {
         if retries >= budget {
             self.set_state(
                 ConnectorState::Failed,
-                Some(error.unwrap_or_else(|| {
-                    "the connection was lost and ten reconnects failed".into()
-                })),
+                Some(
+                    error.unwrap_or_else(|| {
+                        "the connection was lost and ten reconnects failed".into()
+                    }),
+                ),
             );
             return;
         }
@@ -893,7 +906,11 @@ impl McpServer {
                         continue;
                     }
                     let whole = run
-                        .keep(text.as_bytes().to_vec(), &format!("{file}.txt"), "text/plain")
+                        .keep(
+                            text.as_bytes().to_vec(),
+                            &format!("{file}.txt"),
+                            "text/plain",
+                        )
                         .await?;
                     content.push(Content::Text {
                         text: format!(

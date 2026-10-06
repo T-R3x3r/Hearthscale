@@ -19,6 +19,7 @@ use axum::{Extension, Json, Router};
 use contract::app::APP_ID;
 use contract::connectors::ConnectorConfig;
 use contract::surface::ErrorCode;
+use jshost::hosts::Hosts;
 use jshost::logins::{LoginCaller, Logins};
 use regex::Regex;
 use serde_json::{Value, json};
@@ -27,7 +28,22 @@ use crate::Mcp;
 use crate::connectors::connector_config;
 use crate::oauth::steps::Callback;
 
-type Shared = Arc<Mcp>;
+/// What the routes reach: the MCP side, and the backends' hosts, which
+/// know the hosts an app reaches now.
+struct Routes {
+    mcp: Arc<Mcp>,
+    hosts: Arc<Hosts>,
+}
+
+impl std::ops::Deref for Routes {
+    type Target = Mcp;
+
+    fn deref(&self) -> &Mcp {
+        &self.mcp
+    }
+}
+
+type Shared = Arc<Routes>;
 
 fn refused(refusal: Refusal) -> Response {
     let status =
@@ -51,7 +67,7 @@ fn is_app_id(id: &str) -> bool {
         .is_match(id)
 }
 
-pub fn routes(mcp: Arc<Mcp>) -> Router {
+pub fn routes(mcp: Arc<Mcp>, hosts: Arc<Hosts>) -> Router {
     Router::new()
         .route("/connectors", get(list).post(configure))
         .route("/connectors/folder", post(folder))
@@ -69,7 +85,7 @@ pub fn routes(mcp: Arc<Mcp>) -> Router {
         .route("/apps/login/{login}/callback", post(app_login_callback))
         .route("/apps/{id}/logins", get(app_logins))
         .route("/apps/{id}/logout", post(app_logout))
-        .with_state(mcp)
+        .with_state(Arc::new(Routes { mcp, hosts }))
 }
 
 fn unknown(mcp: &Mcp, id: &str) -> Option<Response> {
@@ -133,7 +149,11 @@ async fn configure(
         .filter_map(|(k, v)| v.as_str().map(|v| (k.clone(), v.to_string())))
         .collect();
     let id = config.id.clone();
-    match mcp.connectors.upsert(config, caller.principal, &secrets).await {
+    match mcp
+        .connectors
+        .upsert(config, caller.principal, &secrets)
+        .await
+    {
         Ok(()) => created(&mcp, &id),
         Err(e) => refusal(ErrorCode::Invalid, e),
     }
@@ -200,7 +220,12 @@ async fn folder(
         .flat_map(|s| s.keys().cloned())
         .collect();
     let mut secrets = Vec::new();
-    for (name, value) in body.get("secrets").and_then(Value::as_object).into_iter().flatten() {
+    for (name, value) in body
+        .get("secrets")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
         if !env.contains(name) {
             return refusal(
                 ErrorCode::Invalid,
@@ -218,7 +243,10 @@ async fn folder(
         let Some(value) = value.as_str() else {
             return refusal(ErrorCode::Invalid, format!("the secret {name} is text"));
         };
-        secrets.push((format!("connector:{}/{name}", manifest.id), value.to_string()));
+        secrets.push((
+            format!("connector:{}/{name}", manifest.id),
+            value.to_string(),
+        ));
     }
     let target = mcp.connectors.folder_of(&manifest.id);
     let same = dunce::canonicalize(&target).ok() == dunce::canonicalize(&source).ok();

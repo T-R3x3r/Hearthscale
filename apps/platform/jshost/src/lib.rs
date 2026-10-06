@@ -6,6 +6,7 @@
 //! that sends an app's tool calls to its backend, and the servers with
 //! the files, modules and network they reach.
 
+mod backends;
 pub mod cells;
 pub mod channel;
 mod deadline;

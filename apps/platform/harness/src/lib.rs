@@ -30,6 +30,7 @@ use ports::Ports;
 use ports::contract::events::PlatformEvent;
 use ports::contract::session::{Entry, EntryBody};
 
+pub use crate::dispatch::{CallSession, Invocation, Settled};
 pub use crate::memory::Memory;
 pub use crate::roots::{file_handle, folder_handle, is_absolute, resolve_in, root_holds};
 pub use crate::skills::{SkillOrigin, SkillSwitches, merge_skills, scan_skills};

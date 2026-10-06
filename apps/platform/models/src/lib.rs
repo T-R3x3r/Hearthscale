@@ -4,7 +4,7 @@
 mod adapters;
 mod dial;
 mod hearthd;
-mod http;
+pub mod http;
 mod jobs;
 mod openai;
 mod port;

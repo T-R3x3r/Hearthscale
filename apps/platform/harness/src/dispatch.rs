@@ -458,6 +458,39 @@ impl ToolRun {
         self.held().wrote.push(path.to_string());
     }
 
+    /// The text of a file through the reader an app's backend offers for
+    /// its extension, as a call under this one; none when no reader serves
+    /// it.
+    pub async fn convert(
+        &self,
+        extension: &str,
+        name: &str,
+        bytes: &[u8],
+    ) -> Result<Option<String>, String> {
+        let tools = self.harness.ports.tools.clone();
+        let Some((reader, format)) = tools.reader_for(&self.app, extension) else {
+            return Ok(None);
+        };
+        let Some(under) =
+            self.harness
+                .nested(&self.call, &reader, self.invocation.origin, &self.signal)
+        else {
+            return Ok(None);
+        };
+        let mut chain = self.context.chain.clone();
+        chain.push(PrincipalRef::App { id: reader.clone() });
+        let signal = under.signal.clone();
+        let text = self
+            .harness
+            .hold_call(&under, chain, |context| async move {
+                tools
+                    .read_with(&reader, &format, extension, name, bytes, &context, signal)
+                    .await
+            })
+            .await?;
+        Ok(Some(text))
+    }
+
     /// Keeps the previous version of a file under a memory root before it
     /// changes; nothing happens elsewhere.
     pub fn keep_previous(&self, path: &Path) -> Result<(), String> {
@@ -881,6 +914,13 @@ impl Harness {
             .tools
             .of(&entry)
             .map(|t| Arc::new(Tool::remote(t)))
+    }
+
+    /// The app or connector a name's tool comes from in the caller's view
+    /// of the catalogue, or the refusal in words.
+    pub fn source_of(&self, invocation: &Invocation, name: &str) -> Result<Option<String>, String> {
+        self.resolve(invocation, name)
+            .map(|tool| tool.source.clone())
     }
 
     /// A call by the name the caller's view of the catalogue gives its

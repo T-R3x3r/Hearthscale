@@ -30,7 +30,6 @@ use contract::app::Manifest;
 use contract::harness::CapabilityEntry;
 use contract::principal::PrincipalRef;
 use fence::Fence;
-use jshost::hosts::Hosts;
 use jshost::servers::Servers;
 use ports::Log;
 use ports::async_trait;
@@ -61,8 +60,6 @@ pub struct McpOptions {
     pub log: Arc<dyn Log>,
     pub fence: Arc<Fence>,
     pub servers: Arc<Servers>,
-    /// The backends' hosts, which know the hosts an app reaches now.
-    pub hosts: Arc<Hosts>,
     /// The apps' sign-ins, which their backends reach too.
     pub logins: Arc<AppLogins>,
     pub emit: Emit,
@@ -73,7 +70,6 @@ pub struct Mcp {
     servers: Arc<AppServers>,
     pub logins: Arc<AppLogins>,
     catalogue: Arc<Catalogue>,
-    hosts: Arc<Hosts>,
     market: Arc<OnceLock<MarketHooks>>,
 }
 
@@ -108,7 +104,6 @@ impl Mcp {
             servers,
             logins: options.logins,
             catalogue: options.catalogue,
-            hosts: options.hosts,
             market,
         }))
     }

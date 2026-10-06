@@ -50,7 +50,8 @@ pub struct Answer {
 }
 
 /// One request under the caller's address rules.
-pub type OAuthFetch = Arc<dyn Fn(String, Request) -> BoxFuture<'static, Result<Answer, String>> + Send + Sync>;
+pub type OAuthFetch =
+    Arc<dyn Fn(String, Request) -> BoxFuture<'static, Result<Answer, String>> + Send + Sync>;
 
 /// What the token endpoint issued.
 #[derive(Debug, Clone, PartialEq)]
@@ -102,7 +103,11 @@ pub async fn within_limit<T>(
 ) -> Result<T, String> {
     tokio::time::timeout(Duration::from_secs(REQUEST_SECS), request)
         .await
-        .unwrap_or_else(|_| Err(format!("{url} did not answer within {REQUEST_SECS} seconds")))
+        .unwrap_or_else(|_| {
+            Err(format!(
+                "{url} did not answer within {REQUEST_SECS} seconds"
+            ))
+        })
 }
 
 fn form_headers() -> Vec<(&'static str, String)> {
@@ -202,7 +207,10 @@ fn set_param(url: &mut Url, key: &str, value: &str) {
     url.query_pairs_mut().clear().extend_pairs(pairs);
 }
 
-pub fn authorization_url(endpoint: &str, request: &AuthorizationRequest<'_>) -> Result<String, String> {
+pub fn authorization_url(
+    endpoint: &str,
+    request: &AuthorizationRequest<'_>,
+) -> Result<String, String> {
     let mut url = Url::parse(endpoint).map_err(|_| format!("{endpoint} is not a URL"))?;
     for (key, value) in request.params {
         set_param(&mut url, key, value);
@@ -305,7 +313,10 @@ pub async fn json_at(fetch: &OAuthFetch, url: &str) -> Result<Option<Map<String,
 
 /// RFC 8414 metadata of an issuer, else its OIDC discovery document; none
 /// when it publishes neither.
-pub async fn issuer_metadata(fetch: &OAuthFetch, issuer: &str) -> Result<Option<IssuerMetadata>, String> {
+pub async fn issuer_metadata(
+    fetch: &OAuthFetch,
+    issuer: &str,
+) -> Result<Option<IssuerMetadata>, String> {
     let url = Url::parse(issuer).map_err(|_| format!("{issuer} is not a URL"))?;
     let origin = url.origin().ascii_serialization();
     let path = if url.path() == "/" { "" } else { url.path() };
@@ -364,8 +375,11 @@ pub async fn register_client(
     )
     .await?;
     Ok(if ok(answer.status) {
-        json_object(&answer.body)
-            .and_then(|o| o.get("client_id").and_then(Value::as_str).map(str::to_string))
+        json_object(&answer.body).and_then(|o| {
+            o.get("client_id")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        })
     } else {
         None
     })
@@ -395,7 +409,10 @@ pub async fn token_request(
     )
     .await?;
     let body = json_object(&answer.body).unwrap_or_default();
-    let error = body.get("error").and_then(Value::as_str).map(str::to_string);
+    let error = body
+        .get("error")
+        .and_then(Value::as_str)
+        .map(str::to_string);
     let access = body.get("access_token").and_then(Value::as_str);
     let (true, Some(access)) = (ok(answer.status), access) else {
         return Ok(TokenAnswer {
@@ -413,7 +430,10 @@ pub async fn token_request(
                 .and_then(Value::as_str)
                 .map(str::to_string),
             expires_in_ms: seconds(body.get("expires_in")).map(|s| s * 1000.0),
-            scope: body.get("scope").and_then(Value::as_str).map(str::to_string),
+            scope: body
+                .get("scope")
+                .and_then(Value::as_str)
+                .map(str::to_string),
         }),
         error,
     })
@@ -459,9 +479,11 @@ pub async fn device_code(
             .filter(|s| !s.is_empty())
             .map(str::to_string)
     };
-    let (Some(device_code), Some(user_code), Some(verification_uri)) =
-        (text("device_code"), text("user_code"), text("verification_uri"))
-    else {
+    let (Some(device_code), Some(user_code), Some(verification_uri)) = (
+        text("device_code"),
+        text("user_code"),
+        text("verification_uri"),
+    ) else {
         return Err("the device authorization endpoint answered without a code".into());
     };
     let Some(lifetime) = seconds(device.get("expires_in")) else {
@@ -729,7 +751,12 @@ impl KeptGrants {
     /// The access token, refreshed past half its lifetime; none when none
     /// is held or it expired beyond a refresh. `note` takes the words of a
     /// refresh that failed.
-    pub async fn token(self: &Arc<Self>, account: &str, fetch: OAuthFetch, note: Note) -> Option<String> {
+    pub async fn token(
+        self: &Arc<Self>,
+        account: &str,
+        fetch: OAuthFetch,
+        note: Note,
+    ) -> Option<String> {
         let mut held = self.get(account);
         if let Some(grant) = &held
             && grant.refresh_token.is_some()
@@ -788,8 +815,7 @@ impl KeptGrants {
                     }
                     None => {
                         if answer.error.as_deref() == Some("invalid_grant")
-                            && let Some(mut current) =
-                                current.filter(|c| c.refresh_token == spent)
+                            && let Some(mut current) = current.filter(|c| c.refresh_token == spent)
                         {
                             current.refresh_token = None;
                             let _ = me.keep(&name, &current);
