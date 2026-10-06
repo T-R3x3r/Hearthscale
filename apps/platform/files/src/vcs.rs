@@ -57,7 +57,11 @@ fn scope_of(query: &Query) -> Result<Scope, No> {
 /// A repository's root as the panel path rule reads it, with its app; for
 /// a view, refused when the repository's top lies outside its app's
 /// mounts.
-async fn repository(files: &Shared, caller: &Caller, query: &Query) -> Result<(PathBuf, String), No> {
+async fn repository(
+    files: &Shared,
+    caller: &Caller,
+    query: &Query,
+) -> Result<(PathBuf, String), No> {
     let (root, app) = files.panel_path(caller, query, "root")?;
     if caller.view.is_some()
         && let Some(top) = top_of(&root).await.map_err(invalid)?
@@ -135,10 +139,7 @@ async fn file(
         .ok_or_else(|| no(ErrorCode::Invalid, "path is required"))?;
     let full = resolve(&root.join(raw));
     if full == root || !is_inside(&full, &root) {
-        return Err(no(
-            ErrorCode::Invalid,
-            "path is not inside the repository",
-        ));
+        return Err(no(ErrorCode::Invalid, "path is not inside the repository"));
     }
     refuse_denied(&full, files.denied_for(&app))?;
     let relative = full

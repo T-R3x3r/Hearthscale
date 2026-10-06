@@ -159,7 +159,10 @@ struct Shell {
 
 impl Shell {
     fn snapshot(&self) -> TerminalSnapshot {
-        let state = locked(&self.state);
+        self.snapshot_of(&locked(&self.state))
+    }
+
+    fn snapshot_of(&self, state: &State) -> TerminalSnapshot {
         TerminalSnapshot {
             id: self.id.clone(),
             app: self.app.clone(),
@@ -382,8 +385,8 @@ impl Terminals {
             let code = child.wait().map_or(1, |status| status.exit_code());
             let _ = exit.send(code);
         });
-        tokio::spawn(pump(shell.clone(), read, exited));
         let snapshot = shell.snapshot();
+        tokio::spawn(pump(shell.clone(), read, exited));
         locked(&self.held).insert(spec.id.into(), shell);
         Ok(Opened::Snapshot(snapshot))
     }
@@ -397,13 +400,16 @@ impl Terminals {
         self.get(id).map(|shell| shell.surface.clone())
     }
 
-    /// Streams one terminal: the caller sends the snapshot frame itself,
-    /// then every frame the stream is handed until the terminal is closed.
-    pub fn attach(&self, id: &str) -> Option<Arc<Stream>> {
+    /// Streams one terminal: its snapshot, then every frame the stream is
+    /// handed until the terminal is closed, with no output between the two
+    /// lost or sent twice.
+    pub fn attach(&self, id: &str) -> Option<(TerminalSnapshot, Arc<Stream>)> {
         let shell = self.get(id)?;
         let stream = Arc::new(Stream::default());
-        locked(&shell.state).streams.push(stream.clone());
-        Some(stream)
+        let mut state = locked(&shell.state);
+        let snapshot = shell.snapshot_of(&state);
+        state.streams.push(stream.clone());
+        Some((snapshot, stream))
     }
 
     /// A stream that ended lets go of its terminal.
@@ -459,6 +465,13 @@ impl Terminals {
     /// Ends every terminal an attachment held.
     pub fn close_for(&self, surface: &str) {
         for id in self.ids_where(|shell| shell.surface == surface) {
+            self.close(&id);
+        }
+    }
+
+    /// Ends every terminal opened for an app.
+    pub fn close_app(&self, app: &str) {
+        for id in self.ids_where(|shell| shell.app == app) {
             self.close(&id);
         }
     }

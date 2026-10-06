@@ -17,6 +17,7 @@ pub mod relay;
 pub mod schema;
 pub mod session;
 pub mod surface;
+pub mod views;
 
 /// The session API major.
 pub const PLATFORM_API: u32 = 3;

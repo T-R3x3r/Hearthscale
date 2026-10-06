@@ -55,7 +55,10 @@ struct Outcome {
 /// is missing.
 async fn git(args: &[&str], cwd: &Path) -> Result<Outcome, String> {
     if !cwd.exists() {
-        return Err(format!("{} is not a folder on this computer.", cwd.display()));
+        return Err(format!(
+            "{} is not a folder on this computer.",
+            cwd.display()
+        ));
     }
     let mut command = Command::new("git");
     command

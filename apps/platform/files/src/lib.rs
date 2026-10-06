@@ -28,13 +28,16 @@ use serde_json::json;
 use store::sessions::SessionStore;
 use toolkit::paths::{is_inside_any, resolve};
 
+/// The folders and files the person gave an app, by its id.
+pub type MountsOf = dyn Fn(&str) -> Vec<PathBuf> + Send + Sync;
+
 /// What the reads reach.
 pub struct Files {
     pub levels: Arc<LevelStore>,
     pub deny_read: Vec<PathBuf>,
     /// The folders and files the person gave an app, which its views read
     /// inside.
-    pub mounts_of: Box<dyn Fn(&str) -> Vec<PathBuf> + Send + Sync>,
+    pub mounts_of: Box<MountsOf>,
     pub store: Arc<SessionStore>,
     pub agents: Arc<dyn Agents>,
     pub roots: Roots,
@@ -155,7 +158,12 @@ impl Files {
     /// with the app it reads for; refused when either is missing, and for a
     /// view, when the app is not its own or the path lies outside its
     /// app's mounts.
-    fn panel_path(&self, caller: &Caller, query: &Query, name: &str) -> Result<(PathBuf, String), No> {
+    fn panel_path(
+        &self,
+        caller: &Caller,
+        query: &Query,
+        name: &str,
+    ) -> Result<(PathBuf, String), No> {
         let raw = query
             .given(name)
             .ok_or_else(|| no(ErrorCode::Invalid, format!("{name} is required")))?;

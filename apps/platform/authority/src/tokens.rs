@@ -199,6 +199,14 @@ impl Attachments {
             .cloned()
     }
 
+    /// Every view of an app ends: the app was disabled, updated or
+    /// removed.
+    pub fn end_views_of(&self, app: &str) {
+        self.lock()
+            .views
+            .retain(|_, view| view.app != app && view.host != app);
+    }
+
     /// Ends one attachment: its token answers `unauthorized` from now, and
     /// its views end.
     pub fn end(&self, id: &str, reason: DetachReason) {

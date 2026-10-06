@@ -175,11 +175,7 @@ fn range_of(header: Option<&str>, size: u64) -> Option<(u64, u64, bool)> {
 /// The whole file, or the one range a `Range` header names, as the
 /// answer's body; the caller sets the type. A range past the end answers
 /// 416 with the size.
-pub async fn ranged_body(
-    path: &Path,
-    size: u64,
-    range: Option<&str>,
-) -> std::io::Result<Response> {
+pub async fn ranged_body(path: &Path, size: u64, range: Option<&str>) -> std::io::Result<Response> {
     let builder = Response::builder().header(header::ACCEPT_RANGES, "bytes");
     let failed = std::io::Error::other;
     if size == 0 {

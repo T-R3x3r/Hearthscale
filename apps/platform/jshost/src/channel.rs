@@ -617,7 +617,7 @@ impl Hosts {
                 };
                 match deps.surface.dispatch(call, app, op, args).await {
                     Ok(mut answer) => {
-                        answer.remove("id");
+                        answer.shift_remove("id");
                         Ok(Value::Object(answer))
                     }
                     Err(Unanswered::Failed(words)) => Err(words),

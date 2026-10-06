@@ -9,12 +9,12 @@ use axum::extract::{RawQuery, State};
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::routing::get;
 use axum::{Extension, Router};
+use contract::app::AgentDefinition;
 use contract::files::{FoundEntry, FoundFiles, FsListing, FsRead};
 use contract::schema::JsNumber;
+use contract::session::{RootKind, SessionRoot};
 use contract::surface::ErrorCode;
 use harness::project_root;
-use contract::app::AgentDefinition;
-use contract::session::{RootKind, SessionRoot};
 use toolkit::js::{locale_compare_base, number};
 use toolkit::walk::{rank_matches, walk_root};
 

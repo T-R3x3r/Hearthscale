@@ -345,6 +345,21 @@ impl Ladder {
         Ladder { options }
     }
 
+    /// Auto's answer for an act outside any conversation: the judge for a
+    /// command, then the review; the refusal in words, or none to run it.
+    pub async fn review_outside(
+        &self,
+        app: &str,
+        command: Option<&str>,
+        action: &str,
+    ) -> Option<String> {
+        let signal = CancellationToken::new();
+        match self.verdict(app, None, command, action, &signal).await {
+            Gate::Run(_) => None,
+            Gate::Refused(refused) => Some(refused.reason),
+        }
+    }
+
     /// Raises a card, or waits on the one the log holds open for the call,
     /// and answers how it closed.
     async fn card(
