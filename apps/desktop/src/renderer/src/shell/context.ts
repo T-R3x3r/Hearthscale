@@ -15,6 +15,7 @@ import type { WalkState } from './onboarding/walk.tsx';
 import type { PagesState } from './pages.ts';
 import type { PanelsState } from './panels.tsx';
 import type { PlatformState } from './platform.ts';
+import type { TicketsState } from './rooms.tsx';
 import type { SessionsState } from './sessions.tsx';
 import type { WorkspaceHook } from './workspace/useWorkspace.ts';
 
@@ -29,6 +30,7 @@ export interface ShellState {
   memory: MemoryState;
   keys: KeyChips;
   composer: ComposerState;
+  tickets: TicketsState;
   panels: PanelsState;
   chat: ChatState;
   modals: ModalsState;

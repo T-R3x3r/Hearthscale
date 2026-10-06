@@ -20,6 +20,7 @@ import { dropKey, openersOf, type PlatformState } from './platform.ts';
 import { writeComposer } from './records.ts';
 import type { SessionsState } from './sessions.tsx';
 import { useSurfaceExecutor, type PageSurface } from './surfaceExecutor.ts';
+import type { TicketsState } from './rooms.tsx';
 import { viewExtensions } from './view-extensions.ts';
 import { problemWords } from './words.ts';
 import { createWebPages, keepPageAddress, pageAddress, reaches } from './web.tsx';
@@ -44,6 +45,7 @@ export function usePanels({
   memory: kept,
   workspace,
   menus,
+  tickets,
 }: {
   platform: PlatformState;
   sessions: SessionsState;
@@ -51,6 +53,7 @@ export function usePanels({
   memory: MemoryState;
   workspace: WorkspaceHook;
   menus: MenusState;
+  tickets: TicketsState;
 }) {
   const { apps, models, subscribeTurn } = platform;
   const { selAppId, openSession } = sessions;
@@ -284,8 +287,9 @@ export function usePanels({
           if (frame instanceof HTMLIFrameElement)
             menus.openOver('open-with', JSON.stringify({ path, session: near }), frame);
         },
+        askTicket: tickets.ask,
       }),
-    [subscribeTurn],
+    [subscribeTurn, tickets.ask],
   );
 
   // A result's view, and a view surface in a tab, is hosted on this

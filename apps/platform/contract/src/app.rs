@@ -806,8 +806,8 @@ pub struct FormatDeclaration {
 
 /// The namespaces `uses` may name: the backend's channel namespaces, the
 /// view extensions, and `files.open`. A backend and a view reach `store`,
-/// `events`, `models` and `jobs` alike, each only when its app names it
-/// here. An agent's core tools need no namespace here.
+/// `events`, `models`, `jobs` and `peers` alike, each only when its app
+/// names it here. An agent's core tools need no namespace here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub enum Uses {
     #[serde(rename = "sessions")]

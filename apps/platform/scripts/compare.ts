@@ -58,6 +58,7 @@ import type * as GVL from '../target/contract/vcs-file.ts';
 import type * as GTF from '../target/contract/terminal-frame.ts';
 import type * as GVP from '../target/contract/view-policy.ts';
 import type * as GHW from '../target/contract/hosted-view.ts';
+import type * as GRO from '../target/contract/room.ts';
 import type * as GAT from '../target/contract/account-state.ts';
 import type * as GAD from '../target/contract/account-directory.ts';
 import type * as GCC from '../target/contract/context-chip.ts';
@@ -233,7 +234,10 @@ export type A_AppEnvironment = Both<H.AppEnvironment, GAE.AppEnvironment>;
 export type D_Mount = DiffKeys<H.Mount, GAE.Mount>;
 export type D_ProjectRecord = DiffKeys<H.ProjectRecord, GPR.ProjectRecord>;
 export type D_ReaderClaim = DiffKeys<H.ReaderClaim, GRC.ReaderClaim>;
-export type D_MarketListing = DiffKeys<Omit<H.MarketListing, 'entries'>, Omit<GML.MarketListing, 'entries'>>;
+export type D_MarketListing = DiffKeys<
+  Omit<H.MarketListing, 'entries'>,
+  Omit<GML.MarketListing, 'entries'>
+>;
 export type A_MarketEntry = Both<H.MarketEntry, Element<GML.MarketListing['entries']>>;
 export type D_MarketPackageEntry = DiffKeys<
   H.MarketPackageEntry,
@@ -266,6 +270,7 @@ export type D_ViewPolicy = DiffKeys<H.ViewPolicy, GVP.ViewPolicy>;
 type Hosted = Awaited<ReturnType<Client['views']['instance']>>;
 export type D_HostedView = DiffKeys<Hosted, GHW.HostedView>;
 export type A_HostedView = Both<Hosted, GHW.HostedView>;
+export type D_Room = DiffKeys<H.Room, GRO.Room>;
 export type D_ContextChip = DiffKeys<H.ContextChip, GCC.ContextChip>;
 export type A_ContextChip = Both<H.ContextChip, GCC.ContextChip>;
 export type A_ResourceWriteResult = Both<H.ResourceWriteResult, GRW.ResourceWriteResult>;

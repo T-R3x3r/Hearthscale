@@ -29,6 +29,7 @@ use crate::harness::{
     SkillIndex,
 };
 use crate::models::{CompletionDelta, Job, ModelEvent, ModelsAnswer};
+use crate::peers::Room;
 use crate::relay::{Conn, FetchAnswer, FetchParams, NetEvent};
 use crate::session::{Entry, SessionCell, SessionProcess, SessionStatus};
 use crate::surface::{DiscoveryFile, ErrorBody, Hello, SurfaceAttachment};
@@ -268,6 +269,7 @@ pub fn documents() -> Vec<(&'static str, Schema)> {
         ("terminal-frame", written::<TerminalFrame>()),
         ("view-policy", written::<ViewPolicy>()),
         ("hosted-view", written::<HostedView>()),
+        ("room", written::<Room>()),
         ("account-state", written::<AccountState>()),
         ("account-directory", written::<AccountDirectory>()),
         ("context-chip", written::<ContextChip>()),

@@ -71,8 +71,10 @@ panels.tsx       what opens in tabs and how it reaches the platform: the
 view-extensions.ts  the window's side of the views' `hearthscale/*`
                  extensions: each view's own client under `/view/<instance>`,
                  the picker, the system's file icons, the surfaces,
-                 conversations and files a view opens, and the
+                 conversations and files a view opens, the rooms, and the
                  notifications it hears
+rooms.tsx        the sheet the person pastes a room's ticket in, the one
+                 way a ticket reaches the platform from a view
 paths.ts         paths on the platform's machine as the window compares them
 chat.ts          the chat source, the window's view chips, the greeting
 composer.ts      each chat's model picker, its model's load, and the level

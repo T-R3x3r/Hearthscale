@@ -14,6 +14,7 @@ pub mod files;
 pub mod harness;
 pub mod manifest;
 pub mod models;
+pub mod peers;
 pub mod principal;
 pub mod relay;
 pub mod schema;

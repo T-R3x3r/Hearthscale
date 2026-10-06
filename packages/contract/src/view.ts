@@ -31,6 +31,7 @@
  * `annotations.audience` says.
  */
 import type { Placement, SettingValues, Uses, ViewPermission } from './manifest.ts';
+import type { Room } from './peers.ts';
 import type {
   CompletionDelta,
   CompletionRequest,
@@ -136,8 +137,9 @@ export function policyCovers(source: string, target: string): boolean {
 /** The extensions a view calls as `hearthscale/<extension>/…`, each only
  *  when its app names it in `uses`: the app's own conversations and
  *  projects, its store, its backend's events, its folders, its models,
- *  its jobs, its terminals, and opening a surface. Opening a file is
- *  OpenAI's `openai/files/open`, which `files.open` in `uses` gates. */
+ *  its jobs, its terminals, opening a surface, and its rooms. Opening a
+ *  file is OpenAI's `openai/files/open`, which `files.open` in `uses`
+ *  gates. */
 export const VIEW_EXTENSIONS = [
   'sessions',
   'store',
@@ -147,6 +149,7 @@ export const VIEW_EXTENSIONS = [
   'jobs',
   'terminals',
   'surfaces.open',
+  'peers',
 ] as const satisfies readonly Uses[];
 
 export type ViewExtension = (typeof VIEW_EXTENSIONS)[number];
@@ -593,9 +596,9 @@ export type WebDownload = {
  *  before the host answers it. A view acts as its app: what it reads and
  *  changes is its app's own, a terminal line it types goes at its app's
  *  level as one a page types, and the platform's log names the app. An
- *  act that sends the person's words, deletes what cannot come back or
- *  opens something on the person's screen runs only on a click inside the
- *  view. */
+ *  act that sends the person's words, deletes what cannot come back,
+ *  opens something on the person's screen or puts the app in a room runs
+ *  only on a click inside the view. */
 export interface ViewExtensionMethods {
   /** The app's own conversations, newest first; archived ones only when
    *  asked. Without `spawnedBy` the list holds the conversations no helper
@@ -776,6 +779,25 @@ export interface ViewExtensionMethods {
     params: { app?: string; surface?: string; session?: string; path?: string };
     result: Empty;
   };
+  /** The rooms the app is in. */
+  'hearthscale/peers/rooms': { uses: 'peers'; params: Empty; result: { rooms: Room[] } };
+  /** Opens a new room of the app, whose ticket the view shows the person
+   *  to pass on. Needs a click. */
+  'hearthscale/peers/create': { uses: 'peers'; params: Empty; result: { room: Room } };
+  /** Asks the person for the ticket of a room in a sheet the host draws,
+   *  at every level, and joins that room; null when the person cancels.
+   *  The view never names the ticket. Needs a click. */
+  'hearthscale/peers/join': { uses: 'peers'; params: Empty; result: { room: Room | null } };
+  /** Sends `data`, at most `PEER_MESSAGE_BYTES` as JSON, to every other
+   *  member of a room of the app; each member's app hears it as
+   *  `hearthscale/peers/message`, its views and its backend alike. */
+  'hearthscale/peers/send': {
+    uses: 'peers';
+    params: { room: string; data: unknown };
+    result: Empty;
+  };
+  /** Takes the app out of a room; a room it opened ends for every member. */
+  'hearthscale/peers/leave': { uses: 'peers'; params: { room: string }; result: Empty };
 }
 
 export type ViewExtensionMethod = keyof ViewExtensionMethods;
@@ -819,13 +841,18 @@ export const VIEW_EXTENSION_METHODS: {
   'hearthscale/terminals/close': 'terminals',
   'openai/files/open': 'files.open',
   'hearthscale/surfaces/open': 'surfaces.open',
+  'hearthscale/peers/rooms': 'peers',
+  'hearthscale/peers/create': 'peers',
+  'hearthscale/peers/join': 'peers',
+  'hearthscale/peers/send': 'peers',
+  'hearthscale/peers/leave': 'peers',
 };
 
 /** The notifications the host sends a view, each only to a view whose app
  *  names the extension in `uses`: a conversation of the app changed or
  *  went, a project of any app changed, the app's backend emitted an
  *  event, a completion or a terminal of the view moved, a job of the app
- *  moved. */
+ *  moved, a room of the app changed, ended or carried a message. */
 export type ViewExtensionNotification =
   | { method: 'hearthscale/sessions/changed'; params: { session: string } }
   | { method: 'hearthscale/sessions/deleted'; params: { id: string } }
@@ -837,4 +864,9 @@ export type ViewExtensionNotification =
     }
   | { method: 'hearthscale/models/delta'; params: { stream: string; delta: CompletionDelta } }
   | { method: 'hearthscale/jobs/progress'; params: { job: Job } }
-  | { method: 'hearthscale/terminals/frame'; params: { id: string; frame: TerminalFrame } };
+  | { method: 'hearthscale/terminals/frame'; params: { id: string; frame: TerminalFrame } }
+  /** The app entered a room, or a member came to it or left it. */
+  | { method: 'hearthscale/peers/changed'; params: { room: Room } }
+  /** The app is out of a room. */
+  | { method: 'hearthscale/peers/ended'; params: { room: string } }
+  | { method: 'hearthscale/peers/message'; params: { room: string; from: string; data: unknown } };

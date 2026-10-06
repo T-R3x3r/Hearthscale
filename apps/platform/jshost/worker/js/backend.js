@@ -303,6 +303,23 @@ function buildContext(params) {
   if (uses.has('sessions.create')) {
     ctx.projects = { list: (app) => rpc('projects.list', app ? { app } : {}) };
   }
+  if (uses.has('peers')) {
+    ctx.peers = {
+      list: () => rpc('peers.list', {}),
+      send: (room, data) => rpc('peers.send', { room, data }),
+      leave: (room) => rpc('peers.leave', { room }),
+      on: (event, fn) => {
+        switch (event) {
+          case 'message':
+            return onEvent('peers.message', fn);
+          case 'ended':
+            return onEvent('peers.ended', (d) => fn(d.room));
+          default:
+            return onEvent('peers.changed', (d) => fn(d.room));
+        }
+      },
+    };
+  }
   if (uses.has('readers')) {
     ctx.readers = {
       register: (format, read) => {

@@ -85,6 +85,11 @@ views/       the views a window hosts: a view's document and what it may
              chips with the removal rule, its messages and uploads, its
              store, and the window's calls on a view's behalf under
              /view/<instance>, each route opened by its app's `uses`
+peers/       rooms for apps over iroh and the routes under
+             /apps/<id>/rooms: a room opened on an endpoint of its own,
+             with a key made for it, that accepts only the room's protocol
+             and relays its members' messages; a room joined by its ticket
+             from an endpoint that accepts nothing; nothing of a room kept
 mcp/         MCP: the client of every MCP server (`rmcp`), a bundled one
              on its isolate's standard streams and a remote one over
              Streamable HTTP; the connectors, installed once and attached
@@ -242,6 +247,9 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   anything and waits for the answer. The terminals answer it themselves
   and keep the question out of the stream and the scrollback, so a window
   that replays the scrollback does not answer it a second time.
+- A room's endpoint waits up to five seconds for its relay before the
+  ticket reads its address: a ticket made with no internet names only this
+  machine's own addresses, which reach it on the same network alone.
 - The kit every view loads (`/ui/*`: the design system's sheets and
   fonts, and the MCP Apps SDK's browser build) is served from `ui/` beside
   the binary. `hearthp`'s build script copies it there from
