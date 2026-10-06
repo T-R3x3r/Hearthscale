@@ -1,12 +1,12 @@
 ---
 title: Write a message
-description: Send a request, steer a reply while it runs, answer the agent, and use the composer's menus, attachments, level and context ring.
+description: Send a request, steer a reply while it runs, answer the agent, and use the composer's menus, attachments, model, level and context ring.
 ---
 
-The composer is the box at the foot of a conversation. You type your request in it, and its footer holds the controls for the conversation: the permission level on the left, then **Attach**, the context ring, and **Send**.
+The composer is the box at the foot of a conversation. You type your request in it, and its footer holds the controls for the conversation: the permission level on the left, then on the right the model, **Attach**, the context ring and **Send**. Hearthscale draws the conversation and its composer for every app with an agent, so they work the same in Ash and in any other app.
 
-:::figure{caption="The composer with a skill and a file in the message, a picture and a document attached, and the footer's level, attach button, context ring and Send."}
-![The composer of an Ash conversation with a skill chip and a file chip in the text, a picture tile and a document row above it, and Supervised, the attach button, the context ring and Send in its footer.](/docs/images/composer.jpg)
+:::figure{caption="The composer of a new conversation in a project: a skill and a file in the message, a document attached, and the footer's level, model, Attach and Send."}
+![The composer under the heading New conversation in Balcony garden, with the skill chip summarise and the file chip garden-plan.md in the text, the attached planting-calendar.csv above it, and Supervised, the model picker, the attach button and Send in its footer.](/docs/images/composer-light.jpg)
 :::
 
 ## Send, steer and stop {#send}
@@ -31,14 +31,20 @@ A command runs at once and sends nothing. A command that cannot run yet, such as
 After the commands, the menu lists the [skills](/docs/app/extend/skills) this app's agent can use. A skill you pick becomes a chip in your message, and the agent follows its instructions for that request.
 
 :::figure{caption="Type / to list the composer's commands, then the skills the agent can use."}
-![The / menu above the composer with /compact and /fork, followed by Ash's skill Summarise with its description.](/docs/images/composer-commands.jpg)
+![The / menu above the composer with /compact and /fork, followed by Ash's skill Summarise with its description.](/docs/images/composer-commands-light.jpg)
 :::
 
-## Files and folders with @ {#mention}
+## Files, folders and app items with @ {#mention}
 
-Type **@** at the start of a word to search the files and folders the agent works in: the project's folder when the conversation is in a [project](/docs/app/use/conversations#projects), otherwise the app's own workspace. Pick one to put it in your message as a chip. The agent then knows exactly which file or folder you mean.
+Type **@** at the start of a word to search the files and folders the agent works in: the project's folder when the conversation is in a [project](/docs/app/use/conversations#projects), otherwise the app's own workspace. Apps can offer their own items here too, such as a page or a note, each with its app's name and mark. Pick one to put it in your message as a chip. The agent then knows exactly which file, folder or item you mean.
 
 To bring in a file from anywhere else on your computer, attach it instead.
+
+## Context from apps {#app-context}
+
+An app beside the conversation can hand it something to read: the file you chose **Add to chat** for in [Files](/docs/app/use/files#files-app), a [comment on a change](/docs/app/use/coding#diff), or your [notes on a web page](/docs/app/use/browser#annotate). Each one shows as a chip above your text, with the app's name, and goes to the model with your next message. Nothing an app hands over reaches the model without a chip you can see.
+
+Remove a chip with its **×**. It stays removed until you act in that app again, for example with another **Add to chat**.
 
 ## Attach files and folders {#attach}
 
@@ -49,6 +55,10 @@ Click **Attach** (the **+** in the footer) to open its menu:
 - Under **Connectors**, a switch for each connector attached to this app turns its tools on or off for the app. **Manage connectors** opens their settings.
 
 You can also drop files anywhere on the conversation, or paste a picture. Everything you attach waits above your text until you send it; remove one with its **×**. [Work with files](/docs/app/use/files) explains what attaching a file gives the agent.
+
+## The model {#model}
+
+The model's name sits in the footer, before **Attach**. Click it to choose another model for this conversation, or **Automatic** to let Hearthscale pick ([Choose a model](/docs/app/extend/models#picker)). Each tile's composer has its own picker, so two conversations side by side can run on different models.
 
 ## The permission level {#level}
 
@@ -71,7 +81,7 @@ Click the ring to see the share used in words and to **Compact** now. The answer
 The ring appears once the conversation has its first message.
 
 :::figure{caption="The context ring's panel, with Compact and the details of what fills the window."}
-![The context ring's panel open above the composer, showing 15 % used, the Compact button and the open Details with the summary field, the token counts and the prompt's parts.](/docs/images/context-ring.jpg)
+![The context ring's panel open above the composer, showing the share used, the Compact button and the open Details with the summary field, the token counts and the prompt's parts.](/docs/images/context-ring-light.jpg)
 :::
 
 ## Work that goes on beside the reply {#helpers}
@@ -82,10 +92,10 @@ Some of an agent's work runs beside its reply, and can go on after the reply end
 - **Programs.** The agent writes a short program that calls its tools, where it would otherwise make many calls one by one. The transcript shows **Running a program**, then **Ran a program**, with the calls the program made grouped under the row.
 - **Commands in the background.** A long command, such as a build, a test run or a server, keeps running after a few seconds, and the transcript shows **Running in the background** with the command's name. The agent reads its output as it goes, and can type an answer when the command asks for one.
 
-A running program or command has **Stop** on its row. While any of this work runs, a banner on top of the composer counts it, for example **2 helpers working, 1 program running, 1 command running**. **View** opens the first helper that still runs, or scrolls to the first running program or command, and **Stop** stops everything the banner counts. The banner stays after the conversation's own reply has ended, as long as something still runs. Programs and commands end when you delete the conversation, disable its app or quit Hearthscale. Helpers also show in the sidebar, under the conversation that started them ([Helpers in the sidebar](/docs/app/use/conversations#helpers)).
+A running program or command has **Stop** on its row. While any of this work runs, a banner on top of the composer counts it, for example **2 helpers working, 1 program running, 1 command running**. **View** opens the first helper that still runs, or scrolls to the first running program or command, and **Stop** stops everything the banner counts. The banner stays after the conversation's own reply has ended, as long as something still runs. Programs and commands end when you delete the conversation, disable its app or quit Hearthscale. In Ash, helpers also show in the sidebar, under the conversation that started them ([Helpers](/docs/app/use/conversations#helpers)).
 
-:::figure{caption="The helpers banner on the composer, and the helpers under their conversation in the sidebar."}
-![An Ash conversation with the banner "2 helpers working" and its View and Stop buttons on the composer, and two helper rows with the helper mark under the conversation in the sidebar.](/docs/images/helpers-at-work.jpg)
+:::figure{caption="The helpers banner on the composer, and the helpers under their conversation in Ash's sidebar."}
+![An Ash conversation with the banner "2 helpers working" and its View and Stop buttons on the composer, and two helper rows with the helper mark under the conversation in Ash's sidebar.](/docs/images/helpers-at-work-light.jpg)
 :::
 
 ## Answer a request {#requests}
@@ -100,10 +110,10 @@ The request says in one line what the agent wants, such as **Run a command?**, *
 
 A request from an app that asks you to choose lists its choices instead, each with its number key, and **Cancel**.
 
-A request ignores clicks for a short moment after it appears or moves, so a click meant for something else never answers it. A request of a conversation you are not looking at shows in the middle of the window instead, and the sidebar marks that conversation as waiting for you.
+A request ignores clicks for a short moment after it appears or moves, so a click meant for something else never answers it. It shows on the composer of every tile that shows its conversation. A request of a conversation that no tile shows floats over its app's tile, or over the whole window when the app has no tile open, and Ash's sidebar marks that conversation as waiting for you. No app's screen can cover a request.
 
 :::figure{caption="A request waits on the composer: the first answer, Not now, and the lasting answers under More."}
-![A request "Open a file outside Ash’s reach?" on top of an Ash composer, showing the file, Ash’s name on the right, the Enter and Esc keys, and the More, Not now and Allow once buttons.](/docs/images/composer-request.jpg)
+![A request on top of an Ash composer, showing what Ash wants to do, Ash's name on the right, the Enter and Esc keys, and the More, Not now and Allow once buttons.](/docs/images/composer-request-light.jpg)
 :::
 
 ## Answer a question {#questions}

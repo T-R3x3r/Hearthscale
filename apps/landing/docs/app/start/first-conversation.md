@@ -3,20 +3,22 @@ title: Your first conversation
 description: Choose a model, ask Ash for help and review the result.
 ---
 
-Start with a small task whose result you can check. You need a model that is ready to use; [connect one first](/docs/app/extend/models) if the conversation shows **No model**.
+Start with a small task whose result you can check. You need a model that is ready to use; [connect one first](/docs/app/extend/models) if the composer shows **No model**.
 
 ::::steps
 :::step
 
 ### Open Ash
 
-Select **Ash** in the sidebar. If the sidebar has no apps yet, choose **Marketplace**, open **Ash** and choose **Install** first. Use the **+** on Ash's row and choose **New conversation**.
+Click Ash's button on the rail, at the left edge of the window. If the rail has no apps yet, choose **Marketplace** at its foot, open **Ash** and choose **Install** first.
+
+Ash opens in a tile, ready for a new conversation. Later, its sidebar lists your conversations, and its **+** starts a new one.
 :::
 :::step
 
 ### Choose a model
 
-Click the model's name at the top right of the conversation. **Automatic** lets Hearthscale pick the model that fits; you can also choose a model from any available provider. A local model may take a moment to load before its first reply.
+Click the model's name in the composer's footer, beside **Send**. **Automatic** lets Hearthscale pick the model that fits; you can also choose a model from any available provider. A local model may take a moment to load before its first reply.
 :::
 :::step
 
@@ -26,7 +28,7 @@ Type a request in the composer and press **Enter**. Use **Shift+Enter** for a ne
 
 > Help me plan three dinners using rice, spinach, lemons and chickpeas. Make one shopping list for anything else I need.
 
-For a file-based task, attach your source material with the composer's **+** menu.
+For a task about a file, attach your source material with the composer's **+** menu.
 :::
 :::step
 
@@ -36,8 +38,8 @@ Ask a follow-up to refine the answer. If Ash needs your answer before it acts, a
 :::
 ::::
 
-:::figure{caption="Choose a model from the picker at the top of the conversation. The choices depend on your connected providers."}
-![The model picker open over an Ash conversation, with the providers on a rail at its left, the Automatic row first and the models of this computer below it.](/docs/images/header-model-picker.jpg)
+:::figure{caption="Choose a model from the picker in the composer. The choices depend on your connected providers."}
+![The model picker open above the composer of an Ash conversation, with the provider rail on its left, the Automatic row first and the models of a provider below it.](/docs/images/model-picker-light.jpg)
 :::
 
 ## Give useful context
@@ -50,6 +52,6 @@ You can stop a running reply from the composer, or send another message while it
 
 ## Continue later
 
-Your conversation appears under its app in the sidebar. Open it again to continue, or create a separate conversation for a different task.
+Your conversation appears in Ash's sidebar. Open it again to continue, or start a separate conversation for a different task.
 
-Next, learn to [organize conversations](/docs/app/use/conversations) or [work with files](/docs/app/use/files).
+Next, learn to [organize conversations](/docs/app/use/conversations), [work with files](/docs/app/use/files) or [put apps side by side](/docs/app/use/workspace).

@@ -21,7 +21,7 @@ If it reports that port **7283** is held by another program, identify that progr
 
 Check these in order:
 
-1. The app or plugin is enabled, and the plugin is attached to the app under **Plugins** on the app's settings page.
+1. The app that offers the tool is enabled. For a headless app, it is also switched on for your app under **Headless apps** on your app's settings page.
 2. The connector is connected and its tools are accepted.
 3. The connector is attached to the app.
 4. The connector is switched on for the app, in the composer's **+** menu or on the app's settings page.
@@ -35,7 +35,7 @@ Check the attachment and the folder access shown in Permissions. A file outside 
 
 ## A task an app ran on its own did not finish
 
-Open the conversation the task started, listed in the sidebar under the app it ran in, and read where it stopped. Check the computer was awake, the app was enabled, the model was reachable, and any required connector was signed in.
+Open the conversation the task started, in the app it ran in, and read where it stopped. In Schedules, a run's row opens its conversation. Check the computer was awake, the app was enabled, the model was reachable, and any required connector was signed in.
 
 ## Find the data folder {#data}
 

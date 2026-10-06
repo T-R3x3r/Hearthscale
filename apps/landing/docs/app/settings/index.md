@@ -3,23 +3,29 @@ title: Settings
 description: Find the controls for models, apps, appearance, access and updates.
 ---
 
-Open Settings with the gear in the title bar, or press **Ctrl+,**. Use the search field to find a setting by name, and **Back** to return to where you were.
+Open Settings from the system button near the foot of the rail, or press **Ctrl+,**. Settings opens as a tab in the tile you work in, with its pages in a column on the left. Use the search field at the top of the column to find a setting by name. Close the tab, or press **Ctrl+W**, when you are done.
 
-| Page                                          | What you can change                                                                        |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| General                                       | Opening at sign-in, starting the Server, the first-run steps, updates and background apps. |
-| [Appearance](/docs/app/settings/appearance)   | Light or dark mode, themes, colours, fonts and sizing.                                     |
-| [Keybindings](/docs/app/settings/keyboard)    | The keys that open panels, the sidebar and Settings.                                       |
-| [Providers](/docs/app/extend/models)          | Where models come from, and the default models.                                            |
-| [Permissions](/docs/app/settings/permissions) | The fence, the permission level and the access each app has.                               |
-| [Connectors](/docs/app/extend/connectors)     | Installed tool servers, their tools and the apps that use them.                            |
-| [Memory](/docs/app/settings/memory)           | The notes agents keep between conversations.                                               |
-| [Skills](/docs/app/extend/skills)             | The instructions available from your folders and apps.                                     |
-| [Privacy](/docs/app/settings/privacy)         | Whether this computer shares performance reports, and each report it sends.                |
+:::figure{caption="Settings in a tab beside Ash's conversation: the pages on the left, the General page on the right."}
+![A tile with Ash's conversation and Settings in its strip, showing the column of pages with General, Appearance and Keybindings, the Platform pages and the Apps, and the General page with its Startup, Updates and Web sections.](/docs/images/settings-light.jpg)
+:::
 
-## App and plugin pages
+| Page                                          | What you can change                                                                            |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| General                                       | Opening at sign-in, starting the Server, the first-run steps, updates, web links and services. |
+| [Appearance](/docs/app/settings/appearance)   | Light or dark mode, themes, colours, fonts and sizing.                                         |
+| [Keybindings](/docs/app/settings/keyboard)    | The keys for tiles and tabs, a new browser tab and Settings.                                   |
+| [Providers](/docs/app/extend/models)          | Where models come from, and the default models.                                                |
+| [Permissions](/docs/app/settings/permissions) | The fence, the permission level and the access each app has.                                   |
+| [Connectors](/docs/app/extend/connectors)     | Installed tool servers, their tools and the apps that use them.                                |
+| [Memory](/docs/app/settings/memory)           | The notes agents keep between conversations.                                                   |
+| [Skills](/docs/app/extend/skills)             | The instructions available from your folders and apps.                                         |
+| [Privacy](/docs/app/settings/privacy)         | Whether this computer shares performance reports, and each report it sends.                    |
 
-Select an app under **Apps**, or a plugin under **Plugins**, to manage it. Its page can hold its models, its permissions, its connectors, its plugins or the apps a plugin is attached to, its archived conversations, and the button that removes it. See [Apps and plugins](/docs/app/use/apps).
+In a narrow tile, the column folds to the pages' icons; point at an icon for its name. **Ctrl+B** folds and opens the column in any width.
+
+## App pages {#apps}
+
+Every installed app has a page under **Apps**. It holds the app's models, its own settings, its permissions and connectors, the headless apps it uses, its archived conversations, and the button that removes it. A right-click on an app's button on the rail, then **App settings**, opens the same page. See [Apps](/docs/app/use/apps#configure).
 
 ## Open Hearthscale when you sign in {#launch}
 
@@ -35,25 +41,25 @@ Hearthscale looks for a new version 15 seconds after it starts and every six hou
 
 You never have to wait for an update, and nothing interrupts your work:
 
-1. **A new version is found.** A gold download mark appears in the title bar, and **General** says the version is available, with **Download**.
-2. **It downloads in the background.** While **Check for updates automatically** is on, Hearthscale downloads it once no reply is running and your computer has been idle for ten minutes. Click the mark or **Download** to get it at once. While it downloads, the mark fills up as a ring.
-3. **It is ready.** The mark turns into a restart arrow, "Restart to install" and the version, and **General** says the version is ready to install, with **Restart**.
+1. **A new version is found.** A small dot appears on the system button near the foot of the rail. Open the system button, and an **Update** button sits at the top, with the version in its tip. **General** says the version is available, with **Download**.
+2. **It downloads in the background.** While **Check for updates automatically** is on, Hearthscale downloads it once no reply is running and your computer has been idle for ten minutes. **Update** or **Download** gets it at once. While it downloads, the button fills up, and its tip says how far it got, for example "Downloading 40 %".
+3. **It is ready.** The button turns into a restart arrow, **Restart to install** and the version, and **General** says the version is ready to install, with **Restart**.
 
 A ready update installs in one of three ways:
 
 - **When you quit.** Choose **Quit Hearthscale** from its icon in the system tray or menu bar, and the update installs silently as Hearthscale closes. The next time you start Hearthscale, you have the new version. Closing the window does not quit; Hearthscale keeps running in the tray.
 - **At the next start.** If Hearthscale ended without a quit, for example when you signed out, it crashed or the power failed, the update installs when Hearthscale next starts, before its window opens.
-- **Now.** Click the restart mark or **Restart**. A sheet says that running replies finish first, for up to 30 seconds, and that scheduled tasks do not run while Hearthscale restarts, with the release notes under it when the release has them. Choose **Restart**: the sheet counts the replies still finishing, then Hearthscale closes, installs the update and starts again.
-
-:::figure{caption="The restart sheet before Hearthscale installs a downloaded update."}
-![The sheet "Hearthscale restarts to install 0.1.1." over the window, with its text about running replies and scheduled turns, the Cancel and Restart buttons, and the gold restart mark in the title bar.](/docs/images/update-restart.jpg)
-:::
+- **Now.** Choose **Restart to install** or **Restart**. A sheet says that running replies finish first, for up to 30 seconds, and that scheduled tasks do not run while Hearthscale restarts, with the release notes under it when the release has them. Choose **Restart**: the sheet counts the replies still finishing, then Hearthscale closes, installs the update and starts again.
 
 A copy of Hearthscale that was not installed, such as one built from its source, does not update and says so under the version.
 
 ## Reopen setup
 
 Choose **General → Show onboarding** to see the first-run steps again. They read this computer's current state, so steps you completed may look different from a fresh install.
+
+## Web links {#web}
+
+**Open web links in** chooses where a web address opens when you click it in a reply or an app, or type it in a new tab: in a browser app such as the [Browser](/docs/app/use/browser), or in your **System browser**. With one browser app installed and no choice made, links open there.
 
 ## Apps that run in the background
 

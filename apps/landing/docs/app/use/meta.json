@@ -1,5 +1,15 @@
 {
   "title": "Work with Hearthscale",
   "defaultOpen": true,
-  "pages": ["composer", "conversations", "files", "panels", "coding", "browser", "apps"]
+  "pages": [
+    "workspace",
+    "conversations",
+    "composer",
+    "files",
+    "apps",
+    "browser",
+    "coding",
+    "schedules",
+    "artifacts"
+  ]
 }
