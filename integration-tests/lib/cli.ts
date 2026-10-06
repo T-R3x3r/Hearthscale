@@ -5,7 +5,7 @@
  * own. A command either runs to its end or is followed while it runs.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
-import { hearthpLaunch, repo } from './repo.ts';
+import { endTree, hearthpLaunch, repo } from './repo.ts';
 import { CLOSED_URL } from './daemon.ts';
 
 export interface CliOptions {
@@ -88,23 +88,26 @@ export function startCli(args: string[], options: CliOptions): RunningCli {
   };
 }
 
-/** Runs a command to its end; one that outlives the bound is killed and
- *  fails the test. */
+/** Runs a command to its end; one that outlives the bound fails the test
+ *  once it and every process it started have ended. */
 export async function runCli(args: string[], options: CliOptions, ms = 60_000): Promise<CliResult> {
   const running = startCli(args, options);
   if (options.input === undefined) running.child.stdin!.end();
   const code = await new Promise<number | null>((resolve, reject) => {
+    let outlived = false;
     const timer = setTimeout(() => {
-      running.child.kill();
-      reject(
-        new Error(
-          `hearthscale ${args.join(' ')} did not end in ${ms} ms:\n${running.stdout()}\n${running.stderr()}`,
+      outlived = true;
+      void endTree(running.child).then(() =>
+        reject(
+          new Error(
+            `hearthscale ${args.join(' ')} did not end in ${ms} ms:\n${running.stdout()}\n${running.stderr()}`,
+          ),
         ),
       );
     }, ms);
     running.child.once('close', (exitCode) => {
       clearTimeout(timer);
-      resolve(exitCode);
+      if (!outlived) resolve(exitCode);
     });
   });
   return { code, stdout: running.stdout(), stderr: running.stderr() };
