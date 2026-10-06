@@ -40,7 +40,7 @@ The four are independent. A person can wear your theme's shape with another colo
 }
 ```
 
-The `id` is lowercase kebab-case, and an installed theme's folder has the same name. `author` is optional. A Marketplace listing also needs `payment`; see [Package a theme](/docs/developers/publish/packaging#theme). The manifest takes no other fields.
+`id`, `name`, `version` and `description` are required, and none may be empty. The `id` is lowercase kebab-case, such as `soft-corners`. Hearthscale shows the `version` as you write it, and a release's tag must match it. `author` is optional. A Marketplace listing also needs `payment`; see [Package a theme](/docs/developers/publish/packaging#theme). The manifest takes no other fields.
 
 ## Write it in the development desktop {#develop}
 
@@ -122,7 +122,7 @@ Hearthscale reads a style sheet as text and puts it into the window, so a relati
 
 ## Install it {#install}
 
-To wear your theme in an installed Hearthscale, open **Settings → Appearance → Themes folder** and put your folder there, named after its `id`. A saved change to the sheets of the theme you wear there applies at once as well. After you change its icons or fonts, choose the theme again.
+To wear your theme in an installed Hearthscale, open **Settings → Appearance → Themes folder** and put your folder there, named after its `id`: Hearthscale lists a folder in the themes folder only when its name is the `id` its manifest names. A saved change to the sheets of the theme you wear there applies at once as well. After you change its icons or fonts, choose the theme again.
 
 To share it, [package it](/docs/developers/publish/packaging#theme) and [publish it to the Marketplace](/docs/developers/publish).
 

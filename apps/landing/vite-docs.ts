@@ -11,7 +11,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Plugin } from 'vite';
+import type { Plugin, ViteDevServer } from 'vite';
 import {
   includedFiles,
   markdownTwin,
@@ -182,6 +182,7 @@ function readDocs(): DocsRoot[] {
 
 /** The Vite plugin that serves the roots as a module and reloads on change. */
 export function docsPlugin(): Plugin {
+  let dev: ViteDevServer | null = null;
   return {
     name: 'hearthscale-docs',
     resolveId(id) {
@@ -190,10 +191,11 @@ export function docsPlugin(): Plugin {
     load(id) {
       if (id !== RESOLVED) return null;
       const roots = readDocs();
-      for (const file of included) this.addWatchFile(file);
+      dev?.watcher.add([...included]);
       return `export const roots = ${JSON.stringify(roots)};\nexport const pages = roots.flatMap((root) => root.pages);`;
     },
     configureServer(server) {
+      dev = server;
       // The Markdown twin of each page, at its address with `.md`
       // appended, as the built site serves it.
       server.middlewares.use((req, res, next) => {
@@ -208,7 +210,7 @@ export function docsPlugin(): Plugin {
       });
       server.watcher.add(ROOT);
       const changed = (file: string) => {
-        if (!file.startsWith(ROOT.replace(/[\\/]+$/, '') + sep)) return;
+        if (!file.startsWith(ROOT.replace(/[\\/]+$/, '') + sep) && !included.has(file)) return;
         const mod = server.moduleGraph.getModuleById(RESOLVED);
         if (mod) server.moduleGraph.invalidateModule(mod);
         server.ws.send({ type: 'full-reload' });

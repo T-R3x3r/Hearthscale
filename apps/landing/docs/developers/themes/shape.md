@@ -47,6 +47,7 @@ To set one family apart, set the token that sizes it. The table's **Note** colum
 | `--session-row-height`, `--subagent-row-height`, `--project-row-height` | The rows of a conversation list, such as Ash's sidebar.                                                |
 | `--w-rail`, `--icon-ctl-rail`                                           | The rail at the window's left edge, and its app icons.                                                 |
 | `--h-tab`, `--gap-tile`, `--edge`                                       | A tile's tabs, the gap between tiles, and the edge between the window's sides, the rail and the tiles. |
+| `--h-lane-low`                                                          | The row of tabs over a tile that is not at the window's top.                                           |
 | `--content-width`, `--w-sidebar`                                        | The column of the chat and Settings, and the navigation of Settings and Help.                          |
 
 A unit such as 3.5px puts some lengths between two pixels. Where a list should land on whole pixels, set its tokens to whole values, as [Compact](/docs/developers/themes/examples#compact) does for the rows of a conversation list.
@@ -55,13 +56,19 @@ A few lengths are not counted in the unit and stay as they are: hairlines and bo
 
 ## Type {#type}
 
-| Token                                                     | Sets                                                    |
-| --------------------------------------------------------- | ------------------------------------------------------- |
-| `--font-app`, `--font-mono`                               | The interface and code font stacks.                     |
-| `--fs-cap`, `--fs-sm`, `--fs-body`, `--fs-row`, `--fs-md` | Captions, small text, body text, rows and menus.        |
-| `--fs-dialog`, `--fs-lead`, `--fs-title`, `--fs-hero`     | Dialogs, lead lines, page titles and the largest title. |
-| `--fw-med`, `--fw-semi`, `--fw-strong`                    | The three weights above regular.                        |
-| `--lh-body`, `--chat-lh`                                  | The line height of the interface and of the chat.       |
+| Token                                                     | Sets                                                                       |
+| --------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `--font-app`, `--font-mono`                               | The interface and code font stacks.                                        |
+| `--fs-cap`, `--fs-sm`, `--fs-body`, `--fs-row`, `--fs-md` | Captions, small text, body text, rows and menus.                           |
+| `--fs-dialog`, `--fs-lead`, `--fs-title`, `--fs-hero`     | Dialogs, lead lines, page titles and the largest title.                    |
+| `--fw-med`, `--fw-semi`, `--fw-strong`                    | The three weights above regular.                                           |
+| `--lh-body`, `--chat-lh`                                  | The line height of the interface and of the chat.                          |
+| `--fs-mono`, `--fs-mono-xs`                               | Machine text in the interface, such as a path or a count.                  |
+| `--fs-page`, `--fs-page-hero`                             | A page's own title, and its large centred form.                            |
+| `--fs-wordmark`, `--fs-walk-title`, `--fs-code`           | The wordmark, a walkthrough card's title, and the boxes of a sign-in code. |
+| `--fs-docs-*`, `--fs-market-*`                            | The type of Help and of the Marketplace, which the website shares.         |
+
+When you scale the type, scale every size with it, the sizes of single places included, so that no title ends up smaller than the text under it.
 
 The chat's text size is the person's own **Chat text size** setting, `--chat-size`, so leave it to them. To bring a font with your theme, put it in [`fonts/`](/docs/developers/themes#sets) rather than setting `--font-app` to a font the person may not have.
 
@@ -77,7 +84,9 @@ The window is glass over a tinted background: a few soft colour blobs, a gloss, 
 | `--shadow-pop`, `--shadow-float`, `--shadow-modal`, `--shadow-drag`, `--shadow-raise`, `--wshadow` | The shadows of menus, floating cards, dialogs, a dragged part, a raised control and the window.                                 |
 | `--bw`, `--ring`, `--focus`, `--gloss-edge`                                                        | The border width, the inset ring of a card or a field, the ring of a focused control, and the light along a surface's top edge. |
 
-`--gloss-edge` is one shadow layer that rules list beside others, so turn it off with `0 0 transparent`, never `none`. The colours inside these tokens, such as the blobs' colours and the shadows' tint, belong to the [colourway](/docs/developers/themes/colourways), so a person's colourway recolours your depth without changing its shape.
+`--gloss-edge` is one shadow layer that rules list beside others, so turn it off with `0 0 transparent`, never `none`.
+
+Some of these tokens are built from colours that belong to the [colourway](/docs/developers/themes/colourways): the blobs' colours, the gloss's light and the tint of the window's shadow. A person's colourway recolours those without changing their shape. The shadows of menus, cards, dialogs and dragged parts are your theme's whole, colour included, so give them a value per scheme if one colour does not suit both, as [Cupertino](/docs/developers/themes/examples#cupertino) does.
 
 ## Motion {#motion}
 
@@ -88,12 +97,15 @@ Hearthscale has few moves, and every other change is a cut: a hover, a press, a 
 | `--dur`                   | A move inside a strip or the rail: the card that glides from tab to tab, a hovered tab growing, a tab closing, the switch. 150ms. |
 | `--dur-slow`              | A tile or a tab that opens. 230ms.                                                                                                |
 | `--dur-stagger`           | The delay between the rungs of the ladder as they rise.                                                                           |
+| `--dur-scroll`            | The time a label too long for its place takes to scroll by one pixel.                                                             |
 | `--ease-out`              | The curve of every move.                                                                                                          |
-| `--press`, `--press-fade` | What a pressed control does: a transform, and its opacity.                                                                        |
+| `--tab-grow-hover`        | How much wider a hovered tab grows, as a factor.                                                                                  |
+| `--press`, `--press-fade` | What the mark inside a pressed button does: a transform, and its opacity. `none` and `1` by default.                              |
+| `--hov-lift`              | What a hovered row or chip does: a transform. `none` by default.                                                                  |
 
-The loops, such as the spinning mark of a working conversation, have periods of their own (`--dur-spin`, `--dur-shine`, `--dur-flash`) and stop when the computer asks for reduced motion.
+The loops, such as the spinning mark of a working conversation, have periods of their own (`--dur-spin`, `--dur-shine`, `--dur-flash`). They stop when the computer asks for reduced motion, whatever period your theme gives them.
 
-When the computer asks for reduced motion, Hearthscale sets every move's duration to `0s`, so every change is a cut. A token you set on `.hs-shell` wins over that, so when your theme sets a duration, repeat it for reduced motion:
+When the computer asks for reduced motion, Hearthscale sets the duration of every move to `0s`: `--dur`, `--dur-slow`, `--dur-stagger` and `--dur-scroll`. Every change is then a cut. A token you set on `.hs-shell` wins over that, so repeat each of these four that your theme sets, and only those, for reduced motion. `--press` and `--hov-lift` are not moves, and turning them off there is your choice, as Cupertino does with its press:
 
 ```css title="theme.css"
 .hs-shell {

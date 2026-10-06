@@ -151,7 +151,7 @@ In light mode, an off switch draws its track from the ink rather than from `--ac
 
 ### Motion and reduced motion
 
-Because the theme sets `--dur` and `--dur-slow`, it repeats them for reduced motion, so a person who asks for no motion gets cuts:
+Because the theme sets `--dur` and `--dur-slow`, it repeats them for reduced motion, so a person who asks for no motion gets cuts. It also turns off its press, which shrinks a pressed mark; `0ms` is the same as `0s`:
 
 ```css title="theme.css"
 @media (prefers-reduced-motion: reduce) {

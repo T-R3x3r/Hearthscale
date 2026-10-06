@@ -19,13 +19,34 @@ Each sheet sets colour tokens on `.hs-shell`:
 }
 ```
 
-A colourway sets colours only: the tokens whose **Colourway** column says yes in the [token table](/docs/developers/themes/tokens#all). They are the background and its blobs' colour stops (`--bg`, `--fade-1` to `--fade-6`), the tints of the glass (`--glassrgb`, `--tiprgb`, `--panergb`), the surfaces and lines (`--win`, `--card`, `--line` and their borders), the text (`--text`, `--mut`, `--dim`), the states (`--hov`, `--act`, `--selection`, `--ok`, `--warn`, `--bad`), the accent and its gradients, glow and ink, the chat's bubble and chips, the diff, the scrims, and the colours inside the gloss and the window's shadow. How opaque the glass is, how far a shadow reaches and how the blobs are laid out belong to the theme, so a theme's depth stays whatever colourway a person wears.
+A colourway sets colours only: the tokens whose **Colourway** column says yes in the [token table](/docs/developers/themes/tokens#all). They are the background and the colours of its blobs (`--bg`, `--fade-1` to `--fade-6`), the tints of the glass (`--glassrgb`, `--tiprgb`, `--panergb`), the surfaces and lines, the text, the states, the accent with its gradients, glow and ink, the chat's bubble and chips, the diff, the scrims, the gloss, and the tint of the window's shadow. Some of these colours carry their own transparency, such as `--hov` or a blob's colour stops, and the accent's two gradients are whole gradients: they are still the colourway's. How opaque the glass is, the shadows of menus, cards and dialogs, the grain, and where the blobs sit and how large they are belong to the theme, so a theme's depth stays whatever colourway a person wears.
 
-A token you leave out keeps the built-in value of that scheme. Start from a whole palette when you change the background and the text together, so that no built-in colour is left on a background it was not chosen for.
+Hearthscale does not refuse a token that is not a colour in a colourway, but it would override the shape of every theme worn with it: keep to colours.
+
+A token you leave out keeps the value the worn theme gives it, or else the built-in value of that scheme. Start from a whole palette when you change the background and the text together, so that no built-in colour is left on a background it was not chosen for.
 
 :::callout{type="warn" title="Two colours must be plain"}
-Write `--bg` and `--capt` as plain colours, in hex such as `#10151b` or as `rgb()` or `rgba()`, never as `var()`, `color-mix()`, `hsl()` or a colour name. The window's frame paints `--bg` before any style sheet applies, and the window's caption buttons draw their symbols in `--capt`. Hearthscale refuses a sheet that writes either one any other way and names the file and the line.
+Write `--bg` and `--capt` as plain colours: in hex, with three to eight digits, or as `rgb()` or `rgba()`; never as `var()`, `color-mix()`, `hsl()`, `oklch()` or a colour name. The window's frame paints `--bg` before any style sheet applies, and the window's caption buttons draw their symbols in `--capt`. The frame reads the two only from the worn colourway, so set them there and not in `theme.css`. Hearthscale refuses a colourway that writes either one any other way, and names the file and the line.
 :::
+
+### The colours whose names say little {#names}
+
+| Token                                | Colours                                                                                                         |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `--win`, `--winb`                    | The solid surface of the window's panels, such as the chat and the terminal, and its border.                    |
+| `--card`, `--cardb`                  | A card or a field on that surface, and its border.                                                              |
+| `--line`, `--sline`                  | A divider, and a stronger line, such as the rule beside a quote.                                                |
+| `--hov`, `--hov-page`                | The plate under the pointer on glass, and on a page's own content such as Settings.                             |
+| `--act`, `--btnhov`                  | The plate of a pressed or active control, and of a hovered button. `--act` is white in light mode.              |
+| `--plate`, `--plate-menu`            | The fill of a settings card and its rows, and of a menu or dialog over the window.                              |
+| `--selection`, `--selection-ink`     | The fill and the ink of a selected row or menu item.                                                            |
+| `--bubu`, `--bubut`                  | The bubble of a sent message, and its text.                                                                     |
+| `--glimmer`, `--glossline`           | The light line along the top of a glass button and the switch, and along the top edge of glass.                 |
+| `--mark-hi`, `--mark-lo`             | The two stops of the Hearthscale mark's gradient, so the mark takes the colourway's accent.                     |
+| `--accent-grad`, `--accent-grad-off` | The accent as a fill, on the send button and a solid rung of the ladder, and on a send button that cannot send. |
+| `--barbg`                            | An address or search field while you type in it.                                                                |
+
+Each `--fade-1` to `--fade-6` is the colour stops of one blob, from its centre out, such as `rgba(31, 111, 209, 0.3) 0%, rgba(31, 111, 209, 0.16) 40%, rgba(31, 111, 209, 0) 85%`; write `transparent` for no blob. The token table cuts a long value short with `…`; your checkout holds every value whole in `packages/ui/src/theme.css`.
 
 ### Start from a palette {#start}
 
@@ -45,7 +66,7 @@ A token that your `theme.css` sets on `.hs-shell` holds in both schemes, and win
 }
 ```
 
-The root of the window and the root of every app's view carry `data-theme`, so the same rule reaches both.
+`data-theme` is always `light` or `dark`: the scheme in effect, also when the person follows the system. The root of the window and the root of every app's view carry it, so the same rule reaches both. To see the other scheme, choose **Light** or **Dark** in **Settings → Appearance**.
 
 A theme may also set colour tokens, as defaults: a colourway the person wears sets them again, in a later layer, and wins. Cupertino sets `--selection: var(--accent)`, so a selected row takes the accent of whatever colourway is worn.
 
@@ -53,8 +74,8 @@ A theme may also set colour tokens, as defaults: a colourway the person wears se
 
 Your theme will be worn with colourways you have never seen. Read every colour in your class rules through a token, such as `var(--accent)`, `var(--text)` or `color-mix(in srgb, var(--text) 10%, transparent)`, and write no colour of your own into a class rule. Then each colourway recolours your theme as a whole.
 
-Check what a token means before you rely on it. Cupertino draws an off switch on `--act`, which looks right under its own colourway, but some colourways set `--act` to white in light mode, where the switch then disappears on a white page. Cupertino draws it in light mode from the ink instead, with `color-mix(in srgb, var(--text) 9.4%, transparent)`, which reads on any light page.
+Check what a token means before you rely on it. Cupertino's own switch rule draws an off switch's track on `--act`. That looks right under Cupertino's colourway, but `--act` is white in light mode in Hearthscale's palette and in most colourways, and there the track disappears on a white page. So Cupertino draws the track in light mode from the ink instead, with `color-mix(in srgb, var(--text) 9.4%, transparent)`, which reads on any light page.
 
 [Check a theme](/docs/developers/themes/check) shows how to look at your theme in both schemes and under the colourways that ship with Hearthscale.
 
-The Hearthscale Server's window wears the colourway too, read from the themes folder; it does not wear a theme's shape.
+The Hearthscale Server's window wears the colourway too: it reads the worn colourway's `light.css` and `dark.css` from the themes folder, never from a development folder, and does not wear a theme's shape.

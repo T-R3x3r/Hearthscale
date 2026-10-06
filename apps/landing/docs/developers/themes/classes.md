@@ -3,7 +3,7 @@ title: Classes and layers
 description: Select Hearthscale's public hs-* classes, know which cascade layer wins, and keep a theme within what the lint and the guard allow.
 ---
 
-Tokens change what every part reads. When a part needs a change that no token reaches, such as a selected row filled with the accent, select its class. Every part of Hearthscale carries a public class whose name starts with `hs-`, and these names are a stable interface for themes.
+Tokens change what every part reads. When a part needs a change that no token reaches, such as a menu item that fills with the accent under the pointer, select its class. Every part of Hearthscale carries a public class whose name starts with `hs-`, and these names are a stable interface for themes.
 
 ## The public classes {#classes}
 
@@ -13,19 +13,18 @@ Your checkout lists every public class in `packages/ui/CLASSES.md`, with what it
 | ------------------ | ---------------------------------------------------------------------------------------------------------------- |
 | The frame          | `hs-shell`, `hs-rail`, `hs-rail-plate`, `hs-ladder`, `hs-workspace-tile`, `hs-lane`, `hs-lane-tab`, `hs-surface` |
 | The chat           | `hs-transcript`, `hs-turn`, `hs-user-bubble`, `hs-md`, `hs-work-row`, `hs-composer`, `hs-ask`                    |
+| Lists              | `hs-sessrow`, `hs-projrow` and `hs-plugrow`, the rows of a conversation list such as Ash's sidebar               |
 | Menus and overlays | `hs-menu`, `hs-mitem`, `hs-tip`, `hs-confirm`, `hs-sheet-*`, `hs-modal`                                          |
 | Controls           | `hs-button`, `hs-glassbtn`, `hs-chip`, `hs-tog`, `hs-select`, `hs-input`, `hs-url`, `hs-range`                   |
 | Settings and Help  | `hs-settings-*`, `hs-setrow`, `hs-navrow`, `hs-docs-*`                                                           |
 | States of any part | `hs-hovbox`, `hs-boxact`, `hs-boxsel`, and the inks `hs-inktext`, `hs-inkmut`, `hs-inkdim`                       |
 
-States are attributes, not classes: `data-sel="true"` on a selected item, `data-variant` and `data-size` on a button, `data-tone` on a status, `data-open` on an open menu's trigger, and ARIA states such as `aria-checked` and `disabled`. A rule from Cupertino that fills a selected row with the accent:
+States are attributes, not classes: `data-sel="true"` on a selected item, `data-on="true"` on a switch that is on, `data-variant` and `data-size` on a button, `data-tone` on a status, `data-open` on an open menu's trigger, and ARIA states such as `aria-pressed` and `disabled`. A selected row (`hs-boxsel`) and a selected menu item already take `--selection` and `--selection-ink`, so a token is enough to recolour them. A hovered menu item takes `--hov`; this rule from Cupertino fills it with the selection instead, which no token does:
 
 ```css title="theme.css"
-.hs-mitem[data-sel='true'],
-.hs-sessrow.hs-boxsel {
+.hs-menu .hs-mitem:not([data-disabled='true']):hover {
   background: var(--selection);
   color: var(--selection-ink);
-  box-shadow: none;
 }
 ```
 
