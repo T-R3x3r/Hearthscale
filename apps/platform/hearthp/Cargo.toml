@@ -33,6 +33,8 @@ url.workspace = true
 indexmap.workspace = true
 getrandom.workspace = true
 async-trait.workspace = true
+dunce.workspace = true
+regex = "1.13.1"
 clap = { version = "4.6.7", features = ["derive"] }
 esbuild_client = "0.7.2"
 notify = "8.2.0"

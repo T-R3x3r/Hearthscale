@@ -138,3 +138,12 @@ pub fn deny_read_roots(data_root: &Path) -> Vec<PathBuf> {
     }
     roots
 }
+
+/// The JS host's worker program, built beside this one.
+pub fn worker_program() -> std::io::Result<PathBuf> {
+    Ok(env::current_exe()?.with_file_name(if cfg!(windows) {
+        "hearthscale-jshost.exe"
+    } else {
+        "hearthscale-jshost"
+    }))
+}

@@ -8,7 +8,7 @@ use std::future::Future;
 use std::sync::{Arc, OnceLock};
 
 use futures_util::stream::BoxStream;
-use jshost::servers::Server;
+use jshost::servers::{Server, ServerSpec, Servers};
 use regex::Regex;
 use reqwest::header::{HeaderName, HeaderValue};
 use rmcp::RoleClient;
@@ -16,6 +16,7 @@ use rmcp::model::{ClientJsonRpcMessage, ServerJsonRpcMessage};
 use rmcp::service::{RxJsonRpcMessage, TxJsonRpcMessage};
 use rmcp::transport::StreamableHttpClientTransport;
 use rmcp::transport::Transport;
+use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig;
 use rmcp::transport::streamable_http_client::{
     SseError, StreamableHttpClient, StreamableHttpError, StreamableHttpPostResponse,
 };
@@ -24,7 +25,7 @@ use rustls_platform_verifier::BuilderVerifierExt;
 use sse_stream::Sse;
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use crate::server::BoxFuture;
+use crate::server::{BoxFuture, CONNECT_TIMEOUT, start_words};
 
 /// A transport the server's connection opened.
 pub enum Opened {
@@ -48,6 +49,27 @@ impl Opened {
             transport.server.close();
         }
     }
+}
+
+/// The transport to a remote server at its address, over Streamable HTTP
+/// with no sign-in.
+pub fn open_remote(url: &str) -> Result<Opened, String> {
+    let client = HttpClient::new(Arc::new(|| Box::pin(async { None })), Arc::new(|_| {}))?;
+    Ok(Opened::Http(Box::new(
+        StreamableHttpClientTransport::with_client(
+            client,
+            StreamableHttpClientTransportConfig::with_uri(url),
+        ),
+    )))
+}
+
+/// Starts a bundled server in its isolate and opens its standard streams;
+/// an entry that does not finish evaluating in time fails in words.
+pub async fn open_bundled(servers: &Servers, spec: ServerSpec) -> Result<Opened, String> {
+    let server = tokio::time::timeout(CONNECT_TIMEOUT, servers.start(spec))
+        .await
+        .map_err(|_| start_words())??;
+    Ok(Opened::Isolate(IsolateTransport::new(server)?))
 }
 
 /// A bundled server's standard streams.

@@ -425,7 +425,7 @@ fn live_tool(tool: &Value) -> Option<LiveTool> {
 }
 
 /// The words of a failed request, as the TypeScript SDK words them.
-fn request_words(e: &rmcp::ServiceError) -> String {
+pub(crate) fn request_words(e: &rmcp::ServiceError) -> String {
     match e {
         rmcp::ServiceError::McpError(error) => {
             format!("MCP error {}: {}", error.code.0, error.message)

@@ -117,7 +117,7 @@ pub fn parse_manifest_text(text: &str) -> Result<Manifest, String> {
 
 /// Parses and validates a manifest object as `JSON.parse` read it;
 /// refuses it with every problem it finds.
-pub(crate) fn parse_manifest(value: Value) -> Result<Manifest, String> {
+pub fn parse_manifest(value: Value) -> Result<Manifest, String> {
     let value = as_parsed(value);
     let issues = schema_issues(&value);
     if !issues.is_empty() {

@@ -20,7 +20,7 @@ use super::attach::with_daemon;
 use super::model::word;
 use crate::discovery::read_discovery;
 use crate::log::LocalLog;
-use crate::paths::deny_read_roots;
+use crate::paths::{deny_read_roots, worker_program};
 
 /// The probe of this machine's fence with no daemon up: a listener of the
 /// command's own answers the port try in the platform's place, so the try
@@ -38,13 +38,7 @@ async fn probe_alone(data_root: &Path) -> Result<SandboxReport, String> {
             .with_graceful_shutdown(async move { stop.cancelled().await })
             .await;
     });
-    let worker = std::env::current_exe()
-        .map_err(|e| e.to_string())?
-        .with_file_name(if cfg!(windows) {
-            "hearthscale-jshost.exe"
-        } else {
-            "hearthscale-jshost"
-        });
+    let worker = worker_program().map_err(|e| e.to_string())?;
     let fence = Fence::new(FenceOptions {
         data_root: data_root.to_path_buf(),
         deny_read: deny_read_roots(data_root),
