@@ -124,7 +124,8 @@ Respect these. Do not re-open them; do not invent the rest.
    a call is the level of the conversation's app. A fourth level, Bypass all
    permissions, is chosen only on an app's settings page after a warning:
    the agent runs with no sandbox, no checks and no floor.
-6. **Pricing, as the site states it**: Hearthscale and Ash are free; a
+6. **Pricing, as the site states it**: Hearthscale and its first-party apps
+   (Ash, Browser, Files, Diff, Terminal, Schedules and Artifacts) are free; a
    Supporter plan at 5 USD a month; a licence for organisations at 20 USD per
    user a month or 200 USD per user a year. Cloud models and every other paid
    service are undecided, and nothing invents a price for them.
