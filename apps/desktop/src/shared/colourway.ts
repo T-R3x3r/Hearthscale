@@ -139,6 +139,23 @@ function blobs(seed: Hsl, scheme: 'light' | 'dark'): string[] {
   ];
 }
 
+/** The Marketplace front's banner: its four blobs, `--market-blob-1` to
+ *  `--market-blob-4`, in the accent hue and its neighbours, over a wash of
+ *  the ground from `--market-wash-top` to `--market-wash-foot`. */
+function marketHero(seed: Hsl, scheme: 'light' | 'dark'): string[] {
+  const light = scheme === 'light';
+  const s = light ? Math.min(100, seed.s + 10) : seed.s * 0.65;
+  const tint = (turn: number, l: number, alpha: number) => rgba({ h: seed.h + turn, s, l }, alpha);
+  return [
+    `--market-blob-1: ${tint(0, light ? 74 : 40, light ? 0.68 : 0.6)};`,
+    `--market-blob-2: ${tint(-30, light ? 80 : 38, light ? 0.58 : 0.52)};`,
+    `--market-blob-3: ${tint(30, light ? 80 : 52, light ? 0.63 : 0.56)};`,
+    `--market-blob-4: ${tint(15, light ? 74 : 36, light ? 0.72 : 0.64)};`,
+    `--market-wash-top: ${hex({ ...seed, s: seed.s * 0.45, l: light ? 93 : 10 })};`,
+    `--market-wash-foot: ${hex({ ...seed, h: seed.h - 15, s: seed.s * 0.35, l: light ? 95 : 7 })};`,
+  ];
+}
+
 const ACCENT_OFFSETS = ['0%', '22%', '48%', '72%', '100%'];
 
 /** The five stops of the accent's own ramp, in `ACCENT_OFFSETS` order:
@@ -230,6 +247,7 @@ function sheet(accentHex: string, scheme: 'light' | 'dark', name: string): strin
     `--barbg: ${rgba(light ? at('capt') : at('bg'), light ? 0.3 : 0.32)};`,
     `--wshadow-near: ${light ? rgba(ink, 0.08) : 'rgba(0, 0, 0, 0.4)'};`,
     `--wshadow-far: ${light ? rgba(ink, 0.12) : 'rgba(0, 0, 0, 0.45)'};`,
+    ...marketHero(seed, scheme),
   ];
 
   return `/* ${name}, ${scheme}: generated from ${accentHex}. Colours only. */

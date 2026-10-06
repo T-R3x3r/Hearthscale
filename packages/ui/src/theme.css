@@ -444,6 +444,14 @@
     --fs-market-line: 18px;
     --fs-market-fact: 17px;
     --fw-market-name: 700;
+    /* The Marketplace front's banner: four soft blobs over a wash from its
+       top to its foot, which a colourway recolours. */
+    --market-blob-1: oklch(0.4 0.1 245 / 0.6);
+    --market-blob-2: oklch(0.4 0.08 185 / 0.52);
+    --market-blob-3: oklch(0.6 0.12 84 / 0.56);
+    --market-blob-4: oklch(0.38 0.1 300 / 0.64);
+    --market-wash-top: oklch(0.18 0.02 250);
+    --market-wash-foot: oklch(0.15 0.015 220);
     /* Set at run time on the element that reads them: the hue of a
        Marketplace plate, and the four blobs of an entry's banner, each its
        swatch's hue, lightness and chroma, its width and height, its offset
@@ -557,6 +565,12 @@
     --wshadow-near: rgba(95, 72, 40, 0.08);
     --wshadow-far: rgba(95, 72, 40, 0.12);
     --scrim-dialog: var(--scrim-soft);
+    --market-blob-1: oklch(0.8 0.11 245 / 0.68);
+    --market-blob-2: oklch(0.84 0.09 185 / 0.58);
+    --market-blob-3: oklch(0.86 0.13 80 / 0.63);
+    --market-blob-4: oklch(0.8 0.11 300 / 0.72);
+    --market-wash-top: oklch(0.94 0.02 240);
+    --market-wash-foot: oklch(0.95 0.015 200);
   }
 
   /* Shell structural rules — hover surfaces, popups, animation grammar. No rule
