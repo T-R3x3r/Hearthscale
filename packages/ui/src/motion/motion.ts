@@ -9,9 +9,15 @@
 import type { Rect } from '../workspace/types.js';
 
 /** A duration token as it stands where `el` sits, in milliseconds. */
-export function tokenMs(el: Element, token: '--dur-fast' | '--dur' | '--dur-slow'): number {
+export function tokenMs(el: Element, token: '--dur' | '--dur-slow' | '--dur-flash'): number {
   const value = getComputedStyle(el).getPropertyValue(token).trim();
   return value.endsWith('ms') ? parseFloat(value) : parseFloat(value) * 1000;
+}
+
+/** The decelerating curve every move runs on, as it stands where `el`
+ *  sits. */
+export function easeOut(el: Element): string {
+  return getComputedStyle(el).getPropertyValue('--ease-out').trim();
 }
 
 /** Lays `el` on `r` at once. */

@@ -1,11 +1,11 @@
 /**
  * The hover card of a strip's tabs: the tab's title and a picture of its
- * page, directly under the hovered tab. Moving to another tab does not
- * close and reopen it: the card glides there, dipping a little as it
- * moves, at the same size.
+ * page, directly under the hovered tab. It shows and leaves at once.
+ * Moving to another tab does not close and reopen it: the card glides
+ * there, dipping a little as it moves, at the same size.
  */
 import { useLayoutEffect, useRef } from 'react';
-import { tokenMs } from '../motion/motion.js';
+import { easeOut, tokenMs } from '../motion/motion.js';
 import type { TabDescriptor } from '../workspace/types.js';
 
 export function TabCard({
@@ -45,7 +45,7 @@ export function TabCard({
     if (before !== id) {
       el.animate([{ opacity: 1 }, { opacity: 0.82 }, { opacity: 1 }], {
         duration: tokenMs(el, '--dur'),
-        easing: 'ease-in-out',
+        easing: easeOut(el),
       });
     }
   }, [id, x, y]);

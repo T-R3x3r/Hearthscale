@@ -3,8 +3,9 @@
  * dividers between them, and one stable layer of surfaces beside them. The
  * tiles draw lanes and empty panels; each live surface lies over its tile's
  * panel by rectangle and never changes parent, so a guest keeps its page
- * through every change of the layout. A change of the tree moves tiles and
- * surfaces on the motion tokens; a divider drag resizes them live.
+ * through every change of the layout. A tile that opens slides open on the
+ * motion tokens while the tile it split from gives way; every other change
+ * of the tree is a cut, and a divider drag resizes the tiles live.
  */
 import {
   useEffect,
@@ -15,16 +16,20 @@ import {
   type CSSProperties,
   type PointerEvent,
 } from 'react';
+import { easeOut, tokenMs } from '../motion/motion.js';
 import { Tile } from '../tile/Tile.js';
 import { TabCard } from '../tabs/TabCard.js';
 import { Divider } from './Divider.js';
 import {
   atTop,
+  edgeOf,
   halfOf,
   hasRoom,
   laneOf,
   laneRules,
   lay,
+  sameRect,
+  sideOf,
   surfaceRect,
   workspaceLayout,
   zoneOf,
@@ -32,7 +37,14 @@ import {
   type Metrics,
 } from './geometry.js';
 import { SurfaceLayer } from './SurfaceLayer.js';
-import type { LayoutNode, Rect, TabDrop, TileNode, WorkspaceProps } from './types.js';
+import type {
+  Direction,
+  LayoutNode,
+  Rect,
+  TabDrop,
+  TileNode,
+  WorkspaceProps,
+} from './types.js';
 
 /** How far a press must move before it drags its tab. */
 const ARM_PX = 4;
@@ -85,6 +97,26 @@ const boxStyle = (r: Rect): CSSProperties => ({
   width: r.width,
   height: r.height,
 });
+
+/** A rectangle as the keyframe of a box laid by `left`, `top`, `width`
+ *  and `height`. */
+const boxOf = (r: Rect): Keyframe => ({
+  left: `${r.x}px`,
+  top: `${r.y}px`,
+  width: `${r.width}px`,
+  height: `${r.height}px`,
+});
+
+/** The clip a tile that opens toward a side starts from: nothing of it
+ *  shows, and its edge on that side is where it grows from. */
+const REVEAL: Record<Direction, string> = {
+  right: 'inset(0 0 0 100%)',
+  left: 'inset(0 100% 0 0)',
+  down: 'inset(100% 0 0 0)',
+  up: 'inset(0 0 100% 0)',
+};
+
+const ruleKey = (r: { x: number; y: number }) => `${r.x}:${r.y}`;
 
 interface TabDrag {
   tab: string;
@@ -156,24 +188,57 @@ export function Workspace(props: WorkspaceProps) {
     [tree, size, m, held],
   );
 
-  // What the last committed layout held: a change of the tree since moves
-  // the tiles and surfaces on the motion tokens, and a tile that was not
-  // there fades in.
+  // What the last committed layout held, and every tile it ever laid. A
+  // tile the workspace never laid before opens: it slides open from its
+  // edge on the side it opened toward while the tile it split from gives
+  // way. A tab that was nowhere before opens in its strip, and a tab that
+  // is nowhere now closes there. Every other change of the layout is a cut.
   const before = useRef<{
-    tree: LayoutNode;
-    maximized: boolean;
-    tiles: ReadonlySet<string>;
+    tiles: ReadonlyMap<string, Rect>;
+    tabs: ReadonlySet<string>;
+    rules: ReadonlySet<string>;
   } | null>(null);
-  const animate =
-    !!before.current &&
-    resizing === null &&
-    (before.current.tree !== tree || before.current.maximized !== maximized);
-  const enteringTiles = new Set<string>();
-  if (animate && laid) {
-    for (const id of laid.tiles.keys()) if (!before.current!.tiles.has(id)) enteringTiles.add(id);
-  }
+  const seen = useRef(new Set<string>());
+  const tabIds = new Set([...nodes.values()].flatMap((n) => n.tabs));
+  const was = before.current;
+  const opening = (() => {
+    if (!was || !laid || resizing !== null) return null;
+    const sides = new Map<string, Direction>();
+    for (const id of laid.tiles.keys()) {
+      const side = seen.current.has(id) ? null : sideOf(tree, id);
+      if (side) sides.set(id, side);
+    }
+    return sides.size ? sides : null;
+  })();
+  const opened = was ? [...tabIds].filter((t) => !was.tabs.has(t)) : [];
+  const closed = was ? [...was.tabs].filter((t) => !tabIds.has(t)) : [];
+  const rules = laid && m ? laneRules(laid.tiles, m) : [];
   useLayoutEffect(() => {
-    if (laid) before.current = { tree, maximized, tiles: new Set(laid.tiles.keys()) };
+    if (!laid) return;
+    for (const id of laid.tiles.keys()) seen.current.add(id);
+    before.current = { tiles: laid.tiles, tabs: tabIds, rules: new Set(rules.map(ruleKey)) };
+  });
+
+  // A tile that opens: its tile reveals from its edge, the tiles whose
+  // rectangle changed move from where they lay, and a lane rule the change
+  // brings shows once the move ends; all on the clock of the surfaces'
+  // clips.
+  useLayoutEffect(() => {
+    if (!opening || !was || !laid) return;
+    const el = root.current!;
+    const timing = { duration: tokenMs(el, '--dur-slow'), easing: easeOut(el) };
+    for (const [id, r] of laid.tiles) {
+      const tile = el.querySelector<HTMLElement>(`.hs-workspace-tile[data-tile="${CSS.escape(id)}"]`);
+      if (!tile) continue;
+      const side = opening.get(id);
+      const from = was.tiles.get(id);
+      if (side) tile.animate([{ clipPath: REVEAL[side] }, { clipPath: 'inset(0)' }], timing);
+      else if (from && !sameRect(from, r)) tile.animate([boxOf(from), boxOf(r)], timing);
+    }
+    for (const rule of el.querySelectorAll<HTMLElement>('.hs-lane-rule')) {
+      if (was.rules.has(rule.dataset.rule!)) continue;
+      rule.animate([{ visibility: 'hidden' }, { visibility: 'hidden' }], timing);
+    }
   });
 
   useEffect(() => {
@@ -181,15 +246,17 @@ export function Workspace(props: WorkspaceProps) {
   }, [laid, m, resizing]);
 
   const placements = new Map<string, Rect>();
-  const entering = new Set<string>();
+  const opens = new Map<string, Rect>();
   const shownBy = new Map<string, string>();
   if (laid && m) {
     for (const [id, r] of laid.tiles) {
       const surface = tabs[nodes.get(id)!.active]?.surface;
       if (!surface) continue;
-      placements.set(surface, surfaceRect(r, m, grid));
+      const placed = surfaceRect(r, m, grid);
+      placements.set(surface, placed);
       shownBy.set(surface, id);
-      if (enteringTiles.has(id)) entering.add(surface);
+      const side = opening?.get(id);
+      if (side) opens.set(surface, edgeOf(placed, side));
     }
   }
 
@@ -206,7 +273,7 @@ export function Workspace(props: WorkspaceProps) {
       if (py < r.y + lane) {
         if (alone) return null;
         const marks = root.current!.querySelectorAll<HTMLElement>(
-          `.hs-workspace-tile[data-tile="${CSS.escape(id)}"] .hs-lane [data-tab]`,
+          `.hs-workspace-tile[data-tile="${CSS.escape(id)}"] .hs-lane [data-tab]:not([data-leaving])`,
         );
         let index = 0;
         for (const el of marks) {
@@ -307,7 +374,6 @@ export function Workspace(props: WorkspaceProps) {
     <div
       ref={root}
       className="hs-workspace"
-      data-anim={animate ? 'true' : 'false'}
       data-drag={resizing ?? (drag ? 'tab' : undefined)}
     >
       <div ref={probe} className="hs-workspace-measure" aria-hidden="true">
@@ -326,11 +392,12 @@ export function Workspace(props: WorkspaceProps) {
               key={id}
               id={id}
               rect={r}
-              entering={enteringTiles.has(id)}
               onFocus={props.onFocus}
               lane={{
                 tabs: node.tabs.flatMap((t) => (tabs[t] ? [{ id: t, tab: tabs[t] }] : [])),
                 active: node.active,
+                opened,
+                closed,
                 top,
                 caption: top && Math.abs(r.x + r.width - size.width) < 0.5,
                 fill: maximized ? 'restore' : laid.tiles.size > 1 ? 'maximize' : null,
@@ -352,14 +419,18 @@ export function Workspace(props: WorkspaceProps) {
         })}
       {laid &&
         m &&
-        laneRules(laid.tiles, m).map((r) => (
-          <span key={`${r.x}:${r.y}`} className="hs-lane-rule" style={{ left: r.x, top: r.y }} />
+        rules.map((r) => (
+          <span
+            key={ruleKey(r)}
+            className="hs-lane-rule"
+            data-rule={ruleKey(r)}
+            style={{ left: r.x, top: r.y }}
+          />
         ))}
       <SurfaceLayer
         surfaces={surfaces}
         placements={placements}
-        animate={animate}
-        entering={entering}
+        opening={opening ? opens : null}
         dragging={resizing !== null || pressing}
         onFocusSurface={focusSurface}
       />

@@ -5,16 +5,6 @@
   flex-direction: column;
 }
 
-.hs-workspace-tile[data-enter='true'] {
-  animation: hsTileIn var(--dur-slow) var(--ease);
-}
-
-@keyframes hsTileIn {
-  from {
-    opacity: 0;
-  }
-}
-
 /* The inner window's panel, sized by its tile. */
 .hs-workspace-tile > .hs-tile-panel {
   flex: 1 1 0;

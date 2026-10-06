@@ -21,7 +21,6 @@ import { CheckGlyph, ChevronRightGlyph } from './shell-icons.js';
 export interface MenuAnchor {
   key: string;
   element: HTMLElement;
-  closing: boolean;
 }
 
 /** Popups share their dialog's stacking and focus scope without inheriting a scroll container. */
@@ -34,7 +33,6 @@ export function anchorFrom(key: string, e: ReactMouseEvent<HTMLElement>): MenuAn
   return {
     key,
     element: e.currentTarget,
-    closing: false,
   };
 }
 
@@ -72,7 +70,7 @@ export function MenuSurface({
 }) {
   const menu = useRef<HTMLDivElement>(null);
   // Taken when the menu opens: the anchor may leave the page while the
-  // menu closes.
+  // menu is open.
   const [root] = useState(() => popupRoot(anchor.element));
   const [pos, setPos] = useState<CSSProperties>({ visibility: 'hidden' });
   const focused = useRef(false);
@@ -228,7 +226,6 @@ export function MenuSurface({
       <div
         className="hs-menu hs-menu-surface"
         role={keyboard ? 'menu' : undefined}
-        data-closing={anchor.closing ? 'true' : 'false'}
         style={{ minWidth: `min(${minWidth}px, calc(100vw - var(--space) * 4))`, maxWidth }}
       >
         {children}

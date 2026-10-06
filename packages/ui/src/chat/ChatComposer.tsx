@@ -432,7 +432,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
     };
 
     const openAttach = (element: HTMLElement) => {
-      setAttach({ key: 'attach', element, closing: false });
+      setAttach({ key: 'attach', element });
       if (source.connectors) void source.connectors().then(setConnectors, () => setConnectors([]));
     };
 

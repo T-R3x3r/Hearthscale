@@ -177,7 +177,7 @@ export function PermissionLevelControl(props: PermissionLevelControlProps) {
           setMenu(
             menu
               ? null
-              : { anchor: { key: 'level', element, closing: false }, root: popupRoot(element) },
+              : { anchor: { key: 'level', element }, root: popupRoot(element) },
           )
         }
       />

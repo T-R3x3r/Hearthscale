@@ -51,6 +51,10 @@ function LaneButton({
 export interface LaneProps {
   tabs: readonly { id: string; tab: TabDescriptor }[];
   active: string;
+  /** The tabs that opened and closed with this layout: the strip widens
+   *  and narrows them. */
+  opened: readonly string[];
+  closed: readonly string[];
   /** The lane is the window's title row. */
   top: boolean;
   /** The lane ends under the system's caption buttons. */
@@ -122,6 +126,8 @@ export function Lane(props: LaneProps) {
         <TabStrip
           tabs={tabs}
           active={active}
+          opened={props.opened}
+          closed={props.closed}
           plus={plus}
           dragged={props.dragged}
           onPress={props.onPress}

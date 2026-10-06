@@ -45,7 +45,6 @@ export function useSessions({
       return [];
     }
   });
-  const [vswitch, setVswitch] = useState(false);
 
   // The helpers of the open conversation's family, for the requests they
   // raise: the open conversation's own, or, when a helper is open, those
@@ -61,14 +60,6 @@ export function useSessions({
   useEffect(() => {
     localStorage.setItem('shell:appOrder', JSON.stringify(appOrder));
   }, [appOrder]);
-
-  // The session switch is a clean cut: suppress the mount animations for
-  // one frame around the change.
-  useEffect(() => {
-    setVswitch(true);
-    const t = setTimeout(() => setVswitch(false), 80);
-    return () => clearTimeout(t);
-  }, [selSession]);
 
   /** An app as the rail draws it. */
   const shellApp = useCallback(
@@ -155,7 +146,6 @@ export function useSessions({
     selSession,
     appOrder,
     setAppOrder,
-    vswitch,
     shellApps,
     session,
     forkedFrom,

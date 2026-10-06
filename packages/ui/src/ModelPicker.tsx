@@ -243,7 +243,7 @@ export function ModelPicker({ kinds, providers, waiting, onPick }: ModelPickerPr
   const shared = kinds.slice(own.length);
   const entry = open ? kinds.find((k) => k.kind === open.kind) : undefined;
   const press = (kind: ModelKind, element: HTMLElement) =>
-    setOpen(open?.kind === kind ? null : { kind, anchor: { key: kind, element, closing: false } });
+    setOpen(open?.kind === kind ? null : { kind, anchor: { key: kind, element } });
   return (
     <span className="hs-model-picker">
       {own.map((k) => (
@@ -261,7 +261,7 @@ export function ModelPicker({ kinds, providers, waiting, onPick }: ModelPickerPr
           type="button"
           className={`hs-model-trigger hs-hovbox${more || (open && shared.some((k) => k.kind === open.kind)) ? ' hs-boxsel' : ''}`}
           onClick={(e) =>
-            setMore(more ? null : { key: 'more', element: e.currentTarget, closing: false })
+            setMore(more ? null : { key: 'more', element: e.currentTarget })
           }
         >
           <span className="hs-model-trigger-name">{shared.length} more models</span>
@@ -280,7 +280,7 @@ export function ModelPicker({ kinds, providers, waiting, onPick }: ModelPickerPr
               onClick={() => {
                 const element = more.element;
                 setMore(null);
-                setOpen({ kind: k.kind, anchor: { key: k.kind, element, closing: false } });
+                setOpen({ kind: k.kind, anchor: { key: k.kind, element } });
               }}
             >
               <CardMark card={k.current.card} size={20} />

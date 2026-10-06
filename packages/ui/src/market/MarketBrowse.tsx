@@ -278,7 +278,7 @@ export function MarketControls({
       )}
       {offered && field.current && (
         <MenuSurface
-          anchor={{ key: 'search', element: field.current, closing: false }}
+          anchor={{ key: 'search', element: field.current }}
           align="left"
           minWidth={field.current.offsetWidth}
           onDismiss={() => setOffering(false)}
