@@ -14,7 +14,7 @@ use contract::session::{AskKind, CoreAskKind};
 use hyper::Method;
 use notify::{EventKind, RecursiveMode, Watcher};
 use serde_json::{Value, json};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
 use toolkit::files::node_words;
 
@@ -29,12 +29,14 @@ use super::terminal::{answer, confirm, open_card};
 const SETTLE: Duration = Duration::from_millis(300);
 
 /// Answers the link card the daemon raises for the build folder, unless a
-/// window answers it first, and prints each change of the app.
+/// window answers it first, and prints each change of the app once the
+/// command has said that it watches.
 async fn follow(
     client: Client,
     app: String,
     built: String,
     mut events: mpsc::UnboundedReceiver<PlatformEvent>,
+    mut watching: watch::Receiver<bool>,
 ) {
     while let Some(event) = events.recv().await {
         match event {
@@ -56,6 +58,9 @@ async fn follow(
             PlatformEvent::AppChanged {
                 id, state, reason, ..
             } if id == app => {
+                if watching.wait_for(|on| *on).await.is_err() {
+                    return;
+                }
                 let reason = match reason.as_deref() {
                     Some(reason) if !reason.is_empty() => format!(" ({reason})"),
                     _ => String::new(),
@@ -105,11 +110,13 @@ async fn run(attached: &Attached, app: &str, source: &Path, built: &Path) -> Out
     let stop = CancellationToken::new();
     let hello: AttachedHello = client.call(Method::GET, "/hello", None).await?;
     let events = client.events(hello.seq, stop.clone()).await;
+    let (watching, watched) = watch::channel(false);
     tokio::spawn(follow(
         client.clone(),
         app.to_string(),
         built.to_string_lossy().into_owned(),
         events,
+        watched,
     ));
     let linked = link(client, source, built).await;
     let record = match linked {
@@ -139,6 +146,7 @@ async fn run(attached: &Attached, app: &str, source: &Path, built: &Path) -> Out
         .watch(source, RecursiveMode::Recursive)
         .map_err(|e| e.to_string())?;
     println!("watching {}; press Ctrl-C to stop", source.display());
+    let _ = watching.send(true);
     loop {
         tokio::select! {
             _ = tokio::signal::ctrl_c() => {
