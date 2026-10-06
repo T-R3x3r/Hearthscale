@@ -54,6 +54,7 @@ pub struct ModelsOptions {
 pub struct Models {
     registry: Arc<Registry>,
     jobs: Arc<Jobs>,
+    assets: Arc<AssetStore>,
     store: Arc<SessionStore>,
     apps: Arc<dyn AppCatalogue>,
     log: Arc<dyn Log>,
@@ -81,13 +82,14 @@ impl Models {
         .await?;
         let jobs = Arc::new(Jobs::new(
             registry.clone(),
-            options.assets,
+            options.assets.clone(),
             options.store.clone(),
             options.emit,
         ));
         Ok(Arc::new(Models {
             registry,
             jobs,
+            assets: options.assets,
             store: options.store,
             apps: options.apps,
             log: options.log,

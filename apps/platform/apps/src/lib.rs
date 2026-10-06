@@ -24,4 +24,5 @@ mod tools;
 mod watch;
 
 pub use manifest::{is_headless, read_manifest};
-pub use routes::{Apps, open_routes, routes};
+pub use package::tool_fact;
+pub use routes::{Apps, file_under, open_routes, routes};

@@ -49,6 +49,9 @@ pub struct Sessions {
     pub fence: Arc<Fence>,
     /// The windows that run the sessions' surface commands.
     pub surface: Arc<jshost::surface::Surface>,
+    /// The chips of the views each window hosts, which ride the window's
+    /// next message.
+    pub contexts: Arc<views::ViewContexts>,
     pub log: Arc<dyn Log>,
     pub emit: Emit,
 }

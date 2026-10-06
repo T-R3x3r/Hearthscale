@@ -81,10 +81,6 @@ const OWN_ONLY = { error: 'scope', message: 'a view reaches its own app only' };
 // ---- The apps every test reaches ---------------------------------------------
 
 const PAGES_BACKEND = `'use strict';
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const cp = require('node:child_process');
 let ctx;
 const code = (fn) => {
   try {
@@ -110,6 +106,18 @@ module.exports = {
       } catch (e) {
         reach = (e.cause && e.cause.code) || e.message;
       }
+      let node;
+      try {
+        node = {
+          fs: require('node:fs'),
+          os: require('node:os'),
+          path: require('node:path'),
+          cp: require('node:child_process'),
+        };
+      } catch (e) {
+        return { builtins: e.message, process: typeof process, reach };
+      }
+      const { fs, os, path, cp } = node;
       return {
         user: os.userInfo().username,
         readOutside: code(() => fs.readFileSync(params.outside, 'utf8')),
@@ -557,6 +565,17 @@ test('the backend is fenced: its files, its programs, its network and its enviro
   });
   const env = await daemon.client.apps.environment('pages');
   const report = probed.structured as Record<string, unknown>;
+  if ('builtins' in report) {
+    // A backend in an isolate loads no Node built-in and has no process:
+    // it reaches files, programs and the network only through its ctx.
+    assert.equal(
+      report.builtins,
+      'backend.js requires "node:fs", which a backend cannot load: hearthscale pack bundles what it imports',
+    );
+    assert.equal(report.process, 'undefined', "the daemon's own variables stay with the daemon");
+    assert.notEqual(report.reach, 'status 200', 'a fenced backend cannot reach the daemon');
+    return;
+  }
   assert.equal(report.readOutside, 'ERR_ACCESS_DENIED', 'a file outside the mounts is refused');
   assert.equal(report.readPackage, 'allowed', 'the package reads');
   assert.equal(report.writePackage, 'ERR_ACCESS_DENIED', 'the package is read-only');
@@ -1282,7 +1301,7 @@ test('an app reads the formats it claims for every app once the person promotes 
         'backend.js': `'use strict';
 module.exports = {
   activate(ctx) {
-    ctx.readers.register('note', (bytes, name) => 'NOTE ' + name + ': ' + Buffer.from(bytes).toString('utf8').toUpperCase());
+    ctx.readers.register('note', (bytes, name) => 'NOTE ' + name + ': ' + new TextDecoder().decode(bytes).toUpperCase());
     ctx.readers.register('bad', () => { throw new Error('cannot read this'); });
   },
 };

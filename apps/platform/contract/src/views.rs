@@ -1,4 +1,5 @@
-//! What a window learns of a view it hosts.
+//! What a window learns of a view it hosts, and what the view's calls
+//! answer.
 
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -24,9 +25,11 @@ pub struct ViewPolicy {
 /// `POST /views/instances`: the instance a window names on the view's
 /// behalf, and what it needs to frame the view: its title, the sizes it
 /// may take, what it may reach, the `uses` of its app, which gate the
-/// extensions it calls, and its app's settings when the app declares any.
+/// extensions it calls, its app's settings when the app declares any, and
+/// whether a `ui://` view's server asks for the host's border.
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct HostedView {
     pub instance: String,
     pub title: String,
@@ -35,4 +38,43 @@ pub struct HostedView {
     pub uses: Vec<Uses>,
     #[schemars(with = "Option<indexmap::IndexMap<String, SettingValue>>")]
     pub settings: Option<Map<String, Value>>,
+    pub prefers_border: Option<bool>,
+}
+
+/// One MCP content block as a view sent it, or an update's structured
+/// content as a block of type `structured`.
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+pub struct ContentBlock {
+    #[serde(rename = "type")]
+    pub kind: String,
+    #[serde(flatten)]
+    pub fields: Map<String, Value>,
+}
+
+/// One block a view pushed with `ui/update-model-context`, as a chip of the
+/// window that hosts the view: the app and the instance it came from, its
+/// label, the block's `openai/title`, and the block.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+pub struct ContextChip {
+    pub id: String,
+    pub app: String,
+    pub instance: String,
+    pub title: Option<String>,
+    pub block: ContentBlock,
+}
+
+/// What a view's `openai/resources/write` of an opened file did: saved
+/// with the new version's ETag; nothing written because the version on
+/// disk is another, which `etag` names; or nothing written because the
+/// bytes exceed `max_bytes`.
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[serde(tag = "outcome", rename_all_fields = "camelCase")]
+pub enum ResourceWriteResult {
+    #[serde(rename = "saved")]
+    Saved { etag: String },
+    #[serde(rename = "conflict")]
+    Conflict { etag: String },
+    #[serde(rename = "too-large")]
+    TooLarge { max_bytes: u64 },
 }
