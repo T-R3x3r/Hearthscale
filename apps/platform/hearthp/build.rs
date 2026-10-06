@@ -193,8 +193,7 @@ fn place_esbuild(out: &Path, profile: &Path) {
     let os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     let arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
     let target = format!("{os}-{arch}");
-    let Some((_, package, digest)) = ESBUILD_PACKAGES.iter().find(|(t, _, _)| *t == target)
-    else {
+    let Some((_, package, digest)) = ESBUILD_PACKAGES.iter().find(|(t, _, _)| *t == target) else {
         fail(format!("esbuild publishes no program for {target}"));
     };
     let (member, name) = if os == "windows" {
