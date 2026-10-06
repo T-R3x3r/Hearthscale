@@ -55,12 +55,15 @@ jshost/      the JS host, the daemon's side: the worker process, started
              unless a service, restarted on a new mount); the methods a
              backend's `ctx` reaches, each gated by `uses` and the calling
              body's flags; the tool port that sends an app's tool calls to
-             its backend; the cells `exec` programs run in; and the surface
-             commands a backend sends the session's window
+             its backend; the cells `exec` programs run in; the surface
+             commands a backend sends the session's window; and the bundled
+             MCP servers, each an isolate whose files, modules and fetch
+             the daemon answers
 jshost/worker/  `hearthscale-jshost`, the worker process: every V8 isolate
-             (`deno_core`) of the backends and the programs, each on a
-             thread of its own, with a heap cap, an array-buffer cap and
-             five ops; it is built beside `hearthp`
+             (`deno_core`) of the backends, the programs and the bundled
+             MCP servers, each on a thread of its own, with a heap cap and
+             an array-buffer cap, reaching the daemon only through its
+             channel; it is built beside `hearthp`
 hearthp/     the binary: `serve` boots the data root, builds the crates,
              runs the harness on the ladder and serves the api's router;
              `--dev` admits dev-links
@@ -112,6 +115,10 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
 - A program's calls are ordered when the worker hands them over, before
   their futures run, so calls that change something keep the order the
   program made them in.
+- A server's `require`, module resolution and sync `fs` block its isolate's
+  thread on the daemon's answer, which the worker's reader hands straight
+  to the waiting op (ids from 2^31 up), because a blocked isolate cannot
+  read its inbox: a daemon handler of a server never waits on that isolate.
 
 - The fence copies `target/release/srt-win.exe`, built beside `hearthp`,
   into `%ProgramData%\hearthscale` whenever the copy there differs, and

@@ -550,6 +550,7 @@ async fn boot(
             settings: settings.clone(),
             readers: readers.clone(),
             surface: surface.clone(),
+            logins: mcp.logins.clone(),
             emit: Arc::new(move |event| emit.emit(event)),
             harness: started_harness.clone(),
         },

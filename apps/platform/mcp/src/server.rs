@@ -1054,6 +1054,15 @@ fn close_client(client: Arc<Client>) {
     client.cancellation_token().cancel();
 }
 
+/// The words of a bundled server whose entry did not finish evaluating in
+/// time.
+pub fn start_words() -> String {
+    format!(
+        "the server did not start within {} seconds",
+        CONNECT_TIMEOUT.as_secs()
+    )
+}
+
 pub fn state_words(state: ConnectorState) -> &'static str {
     match state {
         ConnectorState::Disabled => "disabled",

@@ -31,7 +31,8 @@ use contract::surface::ErrorCode;
 use fence::hosts::{allows, bare};
 use fence::relay::Relay;
 use indexmap::IndexMap;
-use jshost::logins::{LoginAsk, LoginCaller, LoginCard, Logins};
+use jshost::channel::AppCard;
+use jshost::logins::{LoginAsk, LoginCaller, Logins};
 use ports::async_trait;
 use ports::{Log, LogLevel};
 use serde_json::{Value, json};
@@ -347,7 +348,7 @@ impl AppLogins {
         &self,
         caller: LoginCaller,
         raw: &Value,
-        ask: LoginAsk,
+        ask: &dyn LoginAsk,
         signal: CancellationToken,
     ) -> Result<bool, String> {
         let request = parse_login(raw)?;
@@ -711,7 +712,7 @@ impl AppLogins {
         &self,
         caller: LoginCaller,
         request: OAuthLogin,
-        ask: LoginAsk,
+        ask: &dyn LoginAsk,
         signal: CancellationToken,
     ) -> Result<bool, String> {
         let endpoints = self.endpoints_of(&caller, &request).await?;
@@ -774,7 +775,7 @@ impl AppLogins {
         caller: LoginCaller,
         request: OAuthLogin,
         endpoints: Endpoints,
-        ask: LoginAsk,
+        ask: &dyn LoginAsk,
         signal: CancellationToken,
     ) -> Result<bool, String> {
         let Some(authorization) = endpoints.authorization.clone() else {
@@ -794,7 +795,7 @@ impl AppLogins {
         let codes = pkce();
         let id = Uuid::new_v4().to_string();
         let (settle, landed) = oneshot::channel();
-        let card = LoginCard {
+        let card = AppCard {
             kind: AskKind::Core(CoreAskKind::AppLogin),
             facts: AskFacts {
                 issuer: Some(request.issuer.clone()),
@@ -827,7 +828,7 @@ impl AppLogins {
                 timer: None,
             },
         );
-        let answer = ask(card, signal.clone()).await;
+        let answer = ask.ask(card, signal.clone()).await;
         let landed = if !answer.allow {
             false
         } else if locked(&self.pending)
@@ -858,7 +859,7 @@ impl AppLogins {
         caller: LoginCaller,
         request: OAuthLogin,
         endpoints: Endpoints,
-        ask: LoginAsk,
+        ask: &dyn LoginAsk,
         signal: CancellationToken,
     ) -> Result<bool, String> {
         let Some(device) = endpoints.device.clone() else {
@@ -910,7 +911,7 @@ impl AppLogins {
         secure(&code.verification_uri)?;
         let answered_by: Arc<Mutex<Option<PrincipalRef>>> = Arc::default();
         let recorded = answered_by.clone();
-        let card = LoginCard {
+        let card = AppCard {
             kind: AskKind::Core(CoreAskKind::AppLogin),
             facts: AskFacts {
                 issuer: Some(request.issuer.clone()),
@@ -937,7 +938,7 @@ impl AppLogins {
                 ("resource", request.resource.as_deref()),
             ],
             move |until| async move {
-                let answer = ask(card, until).await;
+                let answer = ask.ask(card, until).await;
                 *locked(&recorded) = answer.answered_by.clone();
                 answer.allow
             },
@@ -1045,7 +1046,7 @@ impl Logins for AppLogins {
         &self,
         caller: LoginCaller,
         params: &Value,
-        ask: LoginAsk,
+        ask: &dyn LoginAsk,
         signal: CancellationToken,
     ) -> Result<bool, String> {
         self.sign_in(caller, params, ask, signal).await

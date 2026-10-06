@@ -798,12 +798,10 @@ async fn checked_address(url: &Url, local: bool) -> Result<Option<IpAddr>, Strin
         return Ok(None);
     }
     let addresses = resolve_all(&host).await?;
-    if !local {
-        if let Some(address) = addresses.iter().find(|a| is_private_address(**a)) {
-            return Err(format!(
-                "refused: {host} resolves into a private address range ({address})"
-            ));
-        }
+    if !local && let Some(address) = addresses.iter().find(|a| is_private_address(**a)) {
+        return Err(format!(
+            "refused: {host} resolves into a private address range ({address})"
+        ));
     }
     let inside = addresses.iter().all(|a| is_private_address(*a));
     if url.scheme() != "https" && !(url.scheme() == "http" && inside) {

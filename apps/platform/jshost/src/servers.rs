@@ -28,8 +28,9 @@ use folders::Folders;
 use modules::Modules;
 
 /// The most bytes a server's heap holds, and the most its array buffers
-/// hold.
-const HEAP_BYTES: usize = 256 * 1024 * 1024;
+/// hold: a server answers a resource whole from memory, a WebAssembly file
+/// as base64 text among them.
+const HEAP_BYTES: usize = 1024 * 1024 * 1024;
 
 /// The words a server closed by the daemon ends with.
 const CLOSED: &str = "the server was closed";
@@ -147,10 +148,12 @@ impl Servers {
         };
         let handler = {
             let reach = reach.clone();
-            Arc::new(move |method: String, params: Value, _call: Option<String>| {
-                let answering = reach.clone().answer(method, params);
-                Box::pin(answering) as crate::worker::Pending
-            })
+            Arc::new(
+                move |method: String, params: Value, _call: Option<String>| {
+                    let answering = reach.clone().answer(method, params);
+                    Box::pin(answering) as crate::worker::Pending
+                },
+            )
         };
         let isolate = self
             .worker
@@ -212,10 +215,10 @@ impl Server {
         self.isolate.ended()
     }
 
+    /// Ends the server; one that already ended keeps the words it ended
+    /// with, and the worker lets go of it.
     pub fn close(&self) {
-        if !self.isolate.is_ended() {
-            self.isolate.close(CLOSED);
-        }
+        self.isolate.close(CLOSED);
     }
 }
 

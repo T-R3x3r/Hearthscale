@@ -523,20 +523,27 @@ pub async fn device_grant<C, F>(
 ) -> Polled
 where
     C: FnOnce(CancellationToken) -> F,
-    F: Future<Output = bool> + Send + 'static,
+    F: Future<Output = bool>,
 {
     let until = signal.child_token();
     let asked = card(until.clone());
-    let stopper = until.clone();
-    let watcher = tokio::spawn(async move {
-        if !asked.await {
-            stopper.cancel();
+    tokio::pin!(asked);
+    let poll = poll_device(fetch, endpoint, code, fields, &until);
+    tokio::pin!(poll);
+    let mut open = true;
+    let polled = loop {
+        tokio::select! {
+            polled = &mut poll => break polled,
+            allowed = &mut asked, if open => {
+                open = false;
+                if !allowed {
+                    until.cancel();
+                }
+            }
         }
-    });
-    let polled = poll_device(fetch, endpoint, code, fields, &until).await;
+    };
     let stopped = until.is_cancelled();
     until.cancel();
-    watcher.abort();
     if stopped {
         Polled::Ended("the device grant was stopped".into())
     } else {

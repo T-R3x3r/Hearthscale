@@ -65,7 +65,7 @@ pub fn op_hs_atob(#[string] text: &str) -> Option<String> {
         .bytes()
         .filter(|c| !matches!(c, b' ' | b'\t' | b'\n' | b'\x0c' | b'\r'))
         .collect();
-    if clean.len() % 4 == 0 {
+    if clean.len().is_multiple_of(4) {
         for _ in 0..2 {
             if clean.last() == Some(&b'=') {
                 clean.pop();

@@ -13,9 +13,8 @@ use std::rc::Rc;
 use std::sync::LazyLock;
 
 use deno_core::{
-    ModuleLoadOptions, ModuleLoadReferrer, ModuleLoadResponse, ModuleLoader,
-    ModuleResolveResponse, ModuleSource, ModuleSourceCode, ModuleSpecifier, ModuleType, OpState,
-    ResolutionKind, op2,
+    ModuleLoadOptions, ModuleLoadReferrer, ModuleLoadResponse, ModuleLoader, ModuleResolveResponse,
+    ModuleSource, ModuleSourceCode, ModuleSpecifier, ModuleType, OpState, ResolutionKind, op2,
 };
 use deno_error::JsErrorBox;
 use regex::Regex;
@@ -85,7 +84,9 @@ impl Modules {
             source,
         } = self.link.ask("module", &params.to_string())?;
         if let Some(source) = source {
-            self.sources.borrow_mut().insert(path.clone(), source.into());
+            self.sources
+                .borrow_mut()
+                .insert(path.clone(), source.into());
         }
         Ok((path, format))
     }

@@ -65,7 +65,10 @@ use toolkit::kinds::media_type_of;
 use crate::names::model_names;
 use crate::oauth::relay::{OAuthRelay, OAuthRelayOptions};
 use crate::sdk::{ensure_sdk, link_sdk};
-use crate::server::{LiveTool, McpCallResult, McpServer, McpServerOptions, McpView, state_words};
+use crate::server::{
+    CONNECT_TIMEOUT, LiveTool, McpCallResult, McpServer, McpServerOptions, McpView, start_words,
+    state_words,
+};
 use crate::transport::{HttpClient, IsolateTransport, Opened, Refused};
 
 pub type Emit = Arc<dyn Fn(PlatformEvent) + Send + Sync>;
@@ -74,11 +77,13 @@ fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Whether the catalogue lists another version, the second argument being
+/// the version held, of the package a connector was installed from.
+pub type RegistryChanged = Box<dyn Fn(&str, &str) -> bool + Send + Sync>;
+
 /// What the market answers the supervisor about the packages it installs.
 pub struct MarketHooks {
-    /// Whether the catalogue lists another version of the package a
-    /// connector was installed from.
-    pub registry_changed: Box<dyn Fn(&str, &str) -> bool + Send + Sync>,
+    pub registry_changed: RegistryChanged,
     /// Drops a removed connector from what this machine took from the
     /// catalogue, so no fetch updates it.
     pub removed: Box<dyn Fn(&str) + Send + Sync>,
@@ -727,20 +732,19 @@ impl Connectors {
                 // platform's copy of them, which its isolate may read.
                 let tree = ensure_sdk(&self.options.data_root.join("connectors"))?;
                 link_sdk(&dir, &tree)?;
-                let server = self
-                    .options
-                    .servers
-                    .start(ServerSpec {
-                        label: format!("connector:{id}"),
-                        app: id.to_string(),
-                        network: config.endpoints.clone().unwrap_or_default(),
-                        package: dir.clone(),
-                        entry: entry.clone(),
-                        readable: vec![tree],
-                        data: dir.join("data"),
-                        env,
-                    })
-                    .await?;
+                let started = self.options.servers.start(ServerSpec {
+                    label: format!("connector:{id}"),
+                    app: id.to_string(),
+                    network: config.endpoints.clone().unwrap_or_default(),
+                    package: dir.clone(),
+                    entry: entry.clone(),
+                    readable: vec![tree],
+                    data: dir.join("data"),
+                    env,
+                });
+                let server = tokio::time::timeout(CONNECT_TIMEOUT, started)
+                    .await
+                    .map_err(|_| start_words())??;
                 Ok(Opened::Isolate(IsolateTransport::new(server)?))
             }
             ConnectorTransport::Http { url, headers } => {

@@ -128,7 +128,8 @@ impl Files {
             "unlink" => {
                 let path = text(params, "path")?;
                 let real = folders.locate(path, Reach::Write, false, "unlink")?;
-                std::fs::remove_file(&real).map_err(|e| node_words(&e, "unlink", Path::new(path)))?;
+                std::fs::remove_file(&real)
+                    .map_err(|e| node_words(&e, "unlink", Path::new(path)))?;
                 Ok(Value::Null)
             }
             "rmdir" => {
@@ -150,7 +151,9 @@ impl Files {
                 } else {
                     std::fs::symlink_metadata(&real)
                 };
-                Ok(stats(&meta.map_err(|e| node_words(&e, syscall, Path::new(path)))?))
+                Ok(stats(
+                    &meta.map_err(|e| node_words(&e, syscall, Path::new(path)))?,
+                ))
             }
             "readdir" => {
                 let path = text(params, "path")?;
@@ -160,7 +163,8 @@ impl Files {
                 for entry in std::fs::read_dir(&real).map_err(words)? {
                     let entry = entry.map_err(words)?;
                     let kind = entry.file_type().map_or("other", kind_of);
-                    entries.push(json!({ "name": entry.file_name().to_string_lossy(), "kind": kind }));
+                    entries
+                        .push(json!({ "name": entry.file_name().to_string_lossy(), "kind": kind }));
                 }
                 Ok(Value::Array(entries))
             }
@@ -208,9 +212,7 @@ impl Files {
             }
             "fstat" => {
                 let file = self.file(params, "fstat")?;
-                let meta = locked(&file)
-                    .metadata()
-                    .map_err(|e| unnamed(&e, "fstat"))?;
+                let meta = locked(&file).metadata().map_err(|e| unnamed(&e, "fstat"))?;
                 Ok(stats(&meta))
             }
             "close" => {

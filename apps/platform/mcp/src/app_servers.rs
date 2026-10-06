@@ -24,7 +24,9 @@ use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig
 use serde_json::{Map, Value};
 use tokio_util::sync::CancellationToken;
 
-use crate::server::{LiveTool, McpCallResult, McpServer, McpServerOptions, McpView};
+use crate::server::{
+    CONNECT_TIMEOUT, LiveTool, McpCallResult, McpServer, McpServerOptions, McpView, start_words,
+};
 use crate::transport::{HttpClient, IsolateTransport, Opened};
 
 fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -190,20 +192,19 @@ impl AppServers {
             .into_iter()
             .map(|h| h.0)
             .collect();
-        let server = self
-            .options
-            .servers
-            .start(ServerSpec {
-                label: format!("app:{app}"),
-                app: app.to_string(),
-                network,
-                package,
-                entry: bundled.entry.clone(),
-                readable: Vec::new(),
-                data: self.options.app_data_dir.join(app),
-                env,
-            })
-            .await?;
+        let started = self.options.servers.start(ServerSpec {
+            label: format!("app:{app}"),
+            app: app.to_string(),
+            network,
+            package,
+            entry: bundled.entry.clone(),
+            readable: Vec::new(),
+            data: self.options.app_data_dir.join(app),
+            env,
+        });
+        let server = tokio::time::timeout(CONNECT_TIMEOUT, started)
+            .await
+            .map_err(|_| start_words())??;
         Ok(Opened::Isolate(IsolateTransport::new(server)?))
     }
 

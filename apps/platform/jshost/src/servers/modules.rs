@@ -286,10 +286,7 @@ impl Resolution<'_> {
         Err(if self.require {
             self.missing(specifier)
         } else {
-            format!(
-                "Cannot find package '{name}' imported from {}",
-                self.from
-            )
+            format!("Cannot find package '{name}' imported from {}", self.from)
         })
     }
 
@@ -325,7 +322,9 @@ impl Resolution<'_> {
     /// The file a package's `exports` maps a subpath to.
     fn exports(&self, dir: &str, subpath: &str, exports: &Value) -> Result<String, String> {
         let not_exported = || {
-            format!("Package subpath '{subpath}' is not defined by \"exports\" in {dir}/package.json")
+            format!(
+                "Package subpath '{subpath}' is not defined by \"exports\" in {dir}/package.json"
+            )
         };
         let subpaths = exports
             .as_object()
@@ -362,11 +361,18 @@ impl Resolution<'_> {
 
     /// An export target: a path in the package, the first of an array
     /// that resolves, or the first condition of an object that applies.
-    fn target(&self, dir: &str, target: &Value, matched: Option<&str>) -> Result<Option<String>, String> {
+    fn target(
+        &self,
+        dir: &str,
+        target: &Value,
+        matched: Option<&str>,
+    ) -> Result<Option<String>, String> {
         match target {
             Value::String(path) => {
                 let Some(inside) = path.strip_prefix("./") else {
-                    return Err(format!("Invalid \"exports\" target \"{path}\" in {dir}/package.json"));
+                    return Err(format!(
+                        "Invalid \"exports\" target \"{path}\" in {dir}/package.json"
+                    ));
                 };
                 let inside = match matched {
                     Some(matched) => inside.replace('*', matched),
@@ -376,7 +382,9 @@ impl Resolution<'_> {
                 if resolved.starts_with(&format!("{dir}/")) {
                     Ok(Some(resolved))
                 } else {
-                    Err(format!("Invalid \"exports\" target \"{path}\" in {dir}/package.json"))
+                    Err(format!(
+                        "Invalid \"exports\" target \"{path}\" in {dir}/package.json"
+                    ))
                 }
             }
             Value::Array(items) => {
@@ -391,10 +399,10 @@ impl Resolution<'_> {
             }
             Value::Object(map) => {
                 for (condition, value) in map {
-                    if condition == "default" || self.conditions().contains(&condition.as_str()) {
-                        if let Some(found) = self.target(dir, value, matched)? {
-                            return Ok(Some(found));
-                        }
+                    if (condition == "default" || self.conditions().contains(&condition.as_str()))
+                        && let Some(found) = self.target(dir, value, matched)?
+                    {
+                        return Ok(Some(found));
                     }
                 }
                 Ok(None)
