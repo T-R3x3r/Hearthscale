@@ -1,6 +1,6 @@
 ---
 title: Permissions for extensions
-description: Ask for the namespaces, hosts and folders your extension actually needs.
+description: Ask for the namespaces, hosts and folders your app actually needs.
 ---
 
 Hearthscale separates what an app declares from what a person grants it. The manifest's environment, namespaces and tools are shown [when the app is enabled](/docs/developers/apps#from-folder-to-running-app); folders, connectors and risky tool calls are granted as the app uses them. Keep both narrow enough to explain in plain language.
@@ -109,4 +109,4 @@ A field's description shows in a tooltip. After **Send**, a problem shows under 
 
 The platform decides consent. A refusal, a cancellation or a missing namespace is a real outcome your app must handle.
 
-Keep secrets out of your views: a view reaches its backend through its tools, and the platform knows which app is calling. A path mentioned in a prompt is not proof that the app may read it. A permission level controls conversation actions; it never lets an extension enable another app, attach a connector or approve a Server connection.
+Keep secrets out of your views: a view reaches its backend through its tools, and the platform knows which app is calling. A path mentioned in a prompt is not proof that the app may read it. A permission level controls conversation actions; it never lets an app enable another app, attach a connector or approve a Server connection.

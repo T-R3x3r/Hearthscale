@@ -102,7 +102,7 @@ Throw an error when the operation failed, rather than reporting success because 
 
 ## Tools for your views {#visibility}
 
-`visibility` says who may call a tool, as MCP Apps names them: `["model"]` for the agents alone, `["app"]` for your app's own views alone, and both when it is absent. A tool for your views alone is how a view asks the backend for anything: the view calls it with `tools/call`, no agent sees it, and no other app can be offered it.
+`visibility`, as MCP Apps names it, says who may call a tool. `["app"]` makes it a tool for your app's own views alone: a view calls it with `tools/call`, no agent sees it, and no other app can be offered it. This is how a view asks the backend for anything. A view also calls the tools its app offers under `capabilities.tools`; a tool the app's agent uses and does not offer stays the agent's.
 
 ```json
 {
@@ -116,7 +116,7 @@ Throw an error when the operation failed, rather than reporting success because 
 }
 ```
 
-A tool for your views that changes something or reaches out runs on the person's click inside a view that fills a tab, at every level, because the person accepted it with the app; see [Call a tool](/docs/developers/views#tools). The same holds for the tools a quick action, a settings button and the `@` list call.
+A tool for your views that changes something or reaches out runs on the person's click inside a view that fills a tab, at every level, because the person accepted it with the app; see [Call a tool](/docs/developers/views#tools). The `@` list runs its tool at every level too. A [quick action](/docs/developers/apps/surfaces#quick-actions) and a [settings button](/docs/developers/apps/settings) are the person's own act as well, decided at the app's level: a tool that changes something or reaches out runs at Full access and Auto, asks once at Supervised, and in an app with no agent runs only when the person allowed it always.
 
 ## Offer it to other apps
 

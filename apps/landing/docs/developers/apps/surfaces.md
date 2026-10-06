@@ -22,14 +22,14 @@ A surface is a screen your app shows: a [view](/docs/developers/views) of your o
 
 ## Placements
 
-| Placement | Where the surface shows                                                                                                                           |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `rail`    | The app's button in the rail opens it in the focused tile. One surface of an app at most takes the rail, and its title names the app's window.    |
-| `tab`     | The launcher a new tab opens lists it under **More tools**, and links, file opens and other views open it in a tab beside theirs.                 |
-| `inline`  | A view only: it may render under a tool result in a transcript, when the result names it.                                                         |
-| `modal`   | A view only: another view of the app opens it over its tile with `hearthscale/ui/open-modal`. See [Modals](/docs/developers/views/display#modal). |
+| Placement | Where the surface shows                                                                                                                                                                                                                        |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rail`    | The app's button in the rail opens it in the focused tile. One surface of an app at most takes the rail, and its title names the app's button and tab.                                                                                         |
+| `tab`     | The launcher a new tab opens lists it under **More tools**, and links, file opens and other views open it in a tab.                                                                                                                            |
+| `inline`  | A view only: the size under a tool result. A tool's result renders in the view the tool names under `capabilities.views`, so a surface placed `inline` alone shows nowhere; see [Views under a result](/docs/developers/views/display#result). |
+| `modal`   | A view only: another view of the app opens it over its tile with `hearthscale/ui/open-modal`. See [Modals](/docs/developers/views/display#modal).                                                                                              |
 
-The rail shows a button for every enabled app with a surface placed in the `rail`, with the app's icon and its name in a tooltip. The person drags the buttons into the order they like. A press opens the surface in the focused tile, or brings the app's tab forward where it shows already.
+The rail shows a button for every enabled app with a surface placed in the `rail`: the app's icon, with the rail surface's title in a tooltip. The person drags the buttons into the order they like. A press opens the app's tab in the focused tile, or brings it forward where it shows already. The launcher lists the surfaces placed in a `tab` of every enabled app under **More tools**, those of the app on screen first, then the others under **From other apps**.
 
 ## Kinds
 
@@ -45,7 +45,9 @@ A view surface may name a `tool`, which Hearthscale calls when the view opens, w
 "quickActions": [{ "title": "Part reference", "tool": "cad.reference", "args": { "view": "table" } }]
 ```
 
-A result that names a view opens that view as a new tab of the focused tile. A text answer shows nothing, and a failure shows its words in a notice. The tool may be one only your views may call, or a tool of your MCP server, which may ask the person with a form; see [Forms](/docs/developers/apps/permissions#forms).
+A result that names a view opens that view as a new tab of the focused tile. A text answer shows nothing, and a failure shows its words in a notification. The tool may be one only your views may call, or a tool of your MCP server, which may ask the person with a form; see [Forms](/docs/developers/apps/permissions#forms).
+
+A quick action is the person's own act, decided at the app's [permission level](/docs/developers/apps/permissions#levels): a tool that only reads runs at once; one that changes something or reaches out runs at Full access and Auto, asks once at Supervised, and in an app with no agent runs only when the person allowed it always.
 
 ## Icons and names
 

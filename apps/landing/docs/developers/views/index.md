@@ -119,7 +119,7 @@ const result = await app.callServerTool({
 });
 ```
 
-A view calls the tools of its own app: the tools it offers other apps, the tools only its views may call, declared with `"visibility": ["app"]`, and the tools of its MCP servers. A tool only agents may call, and another app's tool, answer that the app offers no such tool.
+A view calls these tools of its own app: the tools it offers other apps under `capabilities.tools`, the tools for its views alone, declared with `"visibility": ["app"]`, and the tools of its MCP servers. Any other tool, also a tool of its agent that it does not offer, and another app's tool, answer that the app offers no such tool.
 
 A tool that neither changes anything nor reaches out runs at once, also with no click. Any other tool runs only on a click, and then, for a view that fills a tab:
 

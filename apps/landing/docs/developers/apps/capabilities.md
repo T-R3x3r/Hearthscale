@@ -36,10 +36,10 @@ An agent names the two bridge tools, and gets the whole bus:
 "agent": { "tools": ["tool_search", "tool_call"] }
 ```
 
-| Tool          | What it does                                                                                                                                                                |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tool_search` | Finds tools by what they do, and answers each one's whole definition. It never asks.                                                                                        |
-| `tool_call`   | Calls one: an offered tool of another app, or a tool of a connector the person attached to this app. A tool that does not reach this app is refused, in words that say why. |
+| Tool          | What it does                                                                                                                                                                                                                      |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tool_search` | Finds tools by what they do, and answers each one's whole definition. It never asks.                                                                                                                                              |
+| `tool_call`   | Calls found tools, one or more, each by name with its arguments: offered tools of other apps, and tools of the connectors the person attached to this app. A tool that does not reach this app is refused, in words that say why. |
 
 A definition is the tool's description, its input one field to a line with each field's description, and the type of its structured result:
 

@@ -65,7 +65,7 @@ See [Environments](/docs/developers/apps/environment) and [the network of a view
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `id`           | Lowercase letters, digits and dashes; unique in the app.                                                                                                                                        |
 | `kind`         | `view`: a document of yours in a sandboxed frame. `web`: a web page on the app's own browser storage.                                                                                           |
-| `title`        | The surface's name in its tab and in the launcher. The rail surface's title also names the app's window.                                                                                        |
+| `title`        | The surface's name in its tab and in the launcher. The rail surface's title also names the app's rail button.                                                                                   |
 | `icon`         | The mark of its tab and launcher row, as `icon` above; absent, the app's icon.                                                                                                                  |
 | `entry`        | For a view, a module in the package, such as `views/inbox.js`, or a `ui://` address one of the app's MCP servers serves. For a web page, an `https:` address that `environment.network` covers. |
 | `placements`   | Where it shows: `rail`, `tab`, `inline`, `modal`. One surface of an app at most takes the rail.                                                                                                 |
@@ -114,19 +114,19 @@ Each agent block:
 
 `tools` declares every tool the backend implements. The manifest holds the schema and the effects; the backend exports the body.
 
-| Field         | Value                                                                                                   |
-| ------------- | ------------------------------------------------------------------------------------------------------- |
-| `name`        | 1 to 64 letters, digits, `_` or `-`. Unique in the app; never a core tool's name.                       |
-| `title`       | The label in the transcript and on a card. A call keeps the title and the icon it ran with.             |
-| `description` | What the model reads to decide when to call it.                                                         |
-| `input`       | The JSON Schema of its input; every call is checked against it before the body runs.                    |
-| `output`      | The object schema of its structured result; a body that declares it answers one object that matches.    |
-| `mutating`    | `true` if it changes anything.                                                                          |
-| `outbound`    | `true` if it sends data off this computer.                                                              |
-| `timeoutMs`   | How long a call may run, not counting the time a card waits for the person. The default is 120 seconds. |
-| `view`        | The id of a view under `capabilities.views` that renders its result.                                    |
-| `icon`        | The tool's mark in the transcript: one of the [transcript icons](#chat-icons).                          |
-| `visibility`  | Who may call it: `["model"]`, the agents; `["app"]`, the app's own views; absent, both.                 |
+| Field         | Value                                                                                                                                                                 |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`        | 1 to 64 letters, digits, `_` or `-`. Unique in the app; never a core tool's name.                                                                                     |
+| `title`       | The label in the transcript and on a card. A call keeps the title and the icon it ran with.                                                                           |
+| `description` | What the model reads to decide when to call it.                                                                                                                       |
+| `input`       | The JSON Schema of its input; every call is checked against it before the body runs.                                                                                  |
+| `output`      | The object schema of its structured result; a body that declares it answers one object that matches.                                                                  |
+| `mutating`    | `true` if it changes anything.                                                                                                                                        |
+| `outbound`    | `true` if it sends data off this computer.                                                                                                                            |
+| `timeoutMs`   | How long a call may run, not counting the time a card waits for the person. The default is 120 seconds.                                                               |
+| `view`        | The id of a view under `capabilities.views` that renders its result.                                                                                                  |
+| `icon`        | The tool's mark in the transcript: one of the [transcript icons](#chat-icons).                                                                                        |
+| `visibility`  | `["app"]`: a tool for the app's own views alone, which no agent sees and no other app is offered. See [Tools for your views](/docs/developers/apps/tools#visibility). |
 
 A package with `tools` needs a `backend.js` and an `environment`. See [Build useful tools](/docs/developers/apps/tools).
 
@@ -135,7 +135,7 @@ A package with `tools` needs a `backend.js` and an `environment`. See [Build use
 `mcp` lists the MCP servers the app brings. Their tools, `ui://` views and resources are the app's own.
 
 ```json
-"mcp": [{ "entry": "dist/server.js", "env": ["API_KEY"] }, { "url": "https://mcp.example.com/mcp" }]
+"mcp": [{ "entry": "dist/server.mjs", "env": ["API_KEY"] }, { "url": "https://mcp.example.com/mcp" }]
 ```
 
 | Entry             | Value                                                                                                                                            |
@@ -188,7 +188,7 @@ An agent's core tools need no entry. See [permissions](/docs/developers/apps/per
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `settings` | `{ schema, layout? }`: the settings Hearthscale stores for the app and shows on its settings page. See [Settings](/docs/developers/apps/settings). |
 | `mentions` | `{ tool }`: the tool that answers the composer's `@` list with the app's items. See [Mentions](/docs/developers/apps/settings#mentions).           |
-| `examples` | Sample prompts, which the app's settings page shows.                                                                                               |
+| `examples` | Sample prompts, as OpenAI's `defaultPrompt`, which `hearthscale import` carries over. No part of Hearthscale shows them.                           |
 
 ## Devices, asks and formats
 

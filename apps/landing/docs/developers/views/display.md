@@ -7,7 +7,7 @@ A view shows in one of four places: filling its app's rail tab or a tab of a til
 
 ## Views in tabs
 
-A view surface placed in the `rail` or a `tab` fills its tab, and so does a view that a quick action or a `hearthscale:` link opens. Only such a view reserves [slots](/docs/developers/views/slots) and has a [web page](/docs/developers/views/web). Its host context says `displayMode: "fullscreen"` and offers no other mode.
+A view surface placed in the `rail` or a `tab` fills its tab, wherever it opens from: the rail, the launcher, a link, a file or another view. Only such a view reserves [slots](/docs/developers/views/slots) and has a [web page](/docs/developers/views/web). Its host context says `displayMode: "fullscreen"` and offers no other mode. A result's view that a quick action opens in a tab fills it too, with neither.
 
 When the view opens, Hearthscale gives it its tool input, `{}`, or a [file it opens](/docs/developers/apps/files). When the surface names a `tool`, Hearthscale calls it with that input as the view starts, and its result is the view's first tool result. That call comes with no click, so a tool that changes something or reaches out is refused then, and the view receives the refusal as an error result; give the surface a tool that only reads.
 

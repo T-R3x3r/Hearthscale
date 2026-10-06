@@ -60,7 +60,7 @@ facts the listing publishes:
   tool:greet
 ```
 
-It builds the package as `dev` does and writes `<id>-<version>.zip` beside the package's folder; a folder of packages gets each package's zip inside it. The facts are the consent facts the listing will show. A folder with no manifest of its own is packed package by package. See [Package an extension](/docs/developers/publish/packaging).
+It builds the package as `dev` does and writes `<id>-<version>.zip` beside the package's folder; a folder of packages gets each package's zip inside it. The facts are the consent facts the listing will show. A folder with no manifest of its own is packed package by package. See [Package an app](/docs/developers/publish/packaging).
 
 ## publish
 

@@ -7,14 +7,14 @@ An app can bring MCP servers beside, or instead of, a backend of its own. Their 
 
 ```json title="app.json"
 "environment": { "kind": "process", "network": ["api.example.com"] },
-"mcp": [{ "entry": "dist/server.js" }]
+"mcp": [{ "entry": "dist/server.mjs" }]
 ```
 
 Hearthscale starts the app's servers when the app is enabled and keeps them while it is. A server has 30 seconds to start.
 
 ## A bundled server {#bundled}
 
-`{ "entry": "dist/server.js" }` names a JavaScript file of the package: an ES module or a CommonJS script that speaks MCP over its standard streams, as any stdio server does. The package carries the folder that holds the entry, such as `dist/`, so the files the server reads beside it, such as the documents of its `ui://` views, come along. An entry at the package's root is carried alone.
+`{ "entry": "dist/server.mjs" }` names a JavaScript file of the package that speaks MCP over its standard streams, as any stdio server does. Its kind is read as Node reads it: a `.mjs` file is an ES module and a `.cjs` file a CommonJS script, and a `.js` file is whatever the `type` of the nearest `package.json` in the carried folder says, else CommonJS. The package carries the folder that holds the entry, such as `dist/`, so the files the server reads beside it, such as the documents of its `ui://` views, come along. An entry at the package's root is carried alone.
 
 The server runs in Hearthscale's own JavaScript engine, in the app's environment, with a confined part of Node, so a server built for ChatGPT runs unchanged:
 
@@ -31,14 +31,20 @@ The server sees two folders and no other path: `/app`, its package, which it rea
 
 Any other Node module is refused in words that name it, such as `a bundled MCP server cannot load node:child_process`: the server starts no program, opens no socket of its own and loads no native addon. `fetch` reaches only the hosts of `environment.network`, through Hearthscale's relay, and sends `user-agent: Hearthscale` when the request names none. Not supported: package imports such as `#x`, `require` of an ES module, the callback forms of `fs`, file streams, `fs.watch`, `performance` and `setImmediate`.
 
-Bundle the server and its dependencies into the entry's folder, with esbuild for `platform: "node"` or with the build your server already has. An uncaught error ends the server, and so does `process.exit`; Hearthscale starts it again, waiting longer after each failure, up to a minute.
+Bundle the server and its dependencies, the MCP SDK and `zod` included, into the entry's folder, with esbuild for `platform: "node"` or with the build your server already has:
+
+```sh
+npx esbuild src/server.mjs --bundle --platform=node --format=esm --outfile=dist/server.mjs
+```
+
+An uncaught error ends the server, and so does `process.exit`; Hearthscale starts it again, waiting longer after each failure, up to a minute.
 
 ### Secrets
 
 `env` names the environment variables the server reads, each a secret of the app:
 
 ```json title="app.json"
-"mcp": [{ "entry": "dist/server.js", "env": ["API_KEY"] }],
+"mcp": [{ "entry": "dist/server.mjs", "env": ["API_KEY"] }],
 "uses": ["secrets"]
 ```
 
@@ -54,7 +60,7 @@ Every tool a server lists is a tool of the app. An agent calls it by a name that
 
 Hearthscale reads a tool's effects from its MCP annotations: a tool changes something unless `readOnlyHint` is `true`, and reaches out unless `openWorldHint` is `false`. These decide what asks, at each [permission level](/docs/developers/apps/permissions#levels), as a declared tool's `mutating` and `outbound` do. `_meta.ui.visibility` says who may call it: `["model"]` for the agents alone, `["app"]` for the app's own views alone, both when absent.
 
-An agent of your app names the server's tools as it names its own, in `agent.tools`, or finds them on the capability bus. A click inside your app's own view that fills a tab runs a tool of your bundled server at every level, inside the environment the person accepted for the app.
+The server's tools are on the [capability bus](/docs/developers/apps/capabilities), with no entry in `capabilities.tools`: agents find them with `tool_search` and call them with `tool_call`, your app's own agent as well as, for an app with surfaces, every app's agent, and for a headless app, the agents of the apps it is attached to. `agent.tools` names only core tools and the tools your manifest declares. A click inside your app's own view that fills a tab runs a tool of your bundled server at every level, inside the environment the person accepted for the app.
 
 A call may run for 120 seconds; progress the server reports starts the clock again. A text part longer than 50,000 characters is cut, with the whole text kept as an asset, and so is a structured result read as JSON. A server's form elicitation, `elicitation/create` or `openai/elicitation/create`, shows as a card for the person to fill; see [Forms](/docs/developers/apps/permissions#forms).
 

@@ -21,7 +21,7 @@ scratch-echo/
   "name": "Scratch echo",
   "version": "1.0.0",
   "api": 6,
-  "description": "An echo tool and a shout tool.",
+  "description": "An echo tool.",
   "environment": { "kind": "process", "network": ["example.com"] },
   "mcp": [{ "entry": "server.mjs" }]
 }
@@ -95,7 +95,7 @@ An app reaches an attached connector's tools through the [capability bus](/docs/
 
 ## Publish it
 
-A connector is packed and listed like any package; see [Package an extension](/docs/developers/publish/packaging). A listed connector installs from the Marketplace with one click. That install asks for no secret, so a connector whose `env` names one does not start after it: the connector shows **failed** with the words that the secret is not in the keychain.
+A connector is packed and listed like any package; see [Package an app](/docs/developers/publish/packaging). A listed connector installs from the Marketplace with one click. That install asks for no secret, so a connector whose `env` names one does not start after it: the connector shows **failed** with the words that the secret is not in the keychain.
 
 ## If it does not connect
 

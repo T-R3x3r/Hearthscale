@@ -200,7 +200,7 @@ Change the text the tool returns and save `backend.js`. The terminal prints `reb
 | `no daemon is running on …`                                | No desktop was running. Start the development desktop first, then run the command again.                           |
 | A refusal that names development links                     | The command reached an installed Hearthscale. Quit it, including its tray icon, and start the development desktop. |
 | An error about `app.json`, and the command stops           | Fix the manifest field it names and run the command again.                                                         |
-| The view stays empty                                       | Open the view's developer tools from its tab menu and read the error, or check the import names.                   |
+| The view stays empty                                       | The module failed. [Debug the view](/docs/developers/start/workflow#views) to read its error.                      |
 | The view shows no count                                    | `uses` does not name `sessions`, so the extension call is refused.                                                 |
 | The tool call fails with `Hello Hearthscale did not start` | The backend failed to activate or a tool body is missing. `hearthscale logs hello-hearthscale` shows the log.      |
 | The reply never calls the tool                             | Choose a larger model that takes tool definitions.                                                                 |
