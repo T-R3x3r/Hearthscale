@@ -17,7 +17,7 @@ import { client } from '../platform.ts';
 import { appPicture } from './appPicture.ts';
 import { attachHeld, pickFiles, takeFiles } from './attach.ts';
 import type { PanelsState } from './panels.tsx';
-import type { PlatformState } from './platform.ts';
+import { openersOf, type PlatformState } from './platform.ts';
 import type { SessionsState } from './sessions.tsx';
 import { keptPlace } from './transcriptViews.tsx';
 
@@ -82,12 +82,18 @@ export function useChat({
       saveAsset: (asset, name) => void window.hearthscale.files.save(asset, name),
       openAsset: (asset, name) => void window.hearthscale.files.open(asset, name),
       canOpen: (mediaType) => openingExtension(mediaType) !== null,
-      openFile: async (session, handle, path) => {
+      openFile: async (session, handle, path, at) => {
         const root = (await client.sessions.get(session)).roots.find((r) => r.handle === handle);
         if (!root) return;
-        void window.hearthscale.openPath(root.kind === 'file' ? root.path : `${root.path}/${path}`);
+        chatLive.current.openFile(
+          root.kind === 'file' ? root.path : `${root.path}/${path}`,
+          session,
+          at,
+        );
       },
-      canOpenFile: (path) => openingExtension(mediaTypeOf(path)) !== null,
+      canOpenFile: (path) =>
+        openingExtension(mediaTypeOf(path)) !== null ||
+        openersOf(chatLive.current.apps, path).length > 0,
       changeCounts: async (paths) => {
         const app = chatLive.current.app ?? '';
         const counts: Record<string, { added: number; removed: number }> = {};

@@ -2,7 +2,8 @@ import type { Ask } from '@hearthscale/contract';
 import { AskPanel } from '@hearthscale/ui';
 
 // A request that waits for the person: one card in the warning hue, or the information hue for an
-// app's question. Docked, it is the top drawer of the composer; else it floats over the window.
+// app's question or a form. Docked, it is the top drawer of the composer; else it floats over the
+// window.
 
 const stage: React.CSSProperties = {
   width: 560,
@@ -47,6 +48,27 @@ const question: Ask = {
     { id: 'doc', label: 'A document' },
     { id: 'sheet', label: 'A sheet' },
   ],
+};
+
+const form: Ask = {
+  ...base,
+  id: 'a4',
+  kind: 'elicitation',
+  facts: {
+    title: 'Review a part',
+    text: 'Review a CAD reference',
+    schema: {
+      type: 'object',
+      required: ['reference', 'priority'],
+      properties: {
+        reference: { type: 'string', title: 'CAD or file URI', format: 'uri' },
+        priority: { type: 'string', title: 'Priority', enum: ['low', 'normal', 'high'] },
+        approved: { type: 'boolean', title: 'Approved' },
+        tolerance: { type: 'number', title: 'Tolerance (mm)', minimum: 0, maximum: 10 },
+      },
+    },
+  },
+  options: [{ id: 'yes', label: 'Send' }],
 };
 
 const noop = () => undefined;
@@ -96,6 +118,24 @@ export function Question() {
         ask={question}
         appName="Ash"
         helper="Quarterly report"
+        count={1}
+        placement="floating"
+        since={0}
+        keys={false}
+        onAnswer={noop}
+        onPick={pick}
+      />
+    </div>
+  );
+}
+
+/** A form an app's server asks the person to fill, each field by its kind. */
+export function Form() {
+  return (
+    <div className="hs-shell" style={stage}>
+      <AskPanel
+        ask={form}
+        appName="Bits & Bolts"
         count={1}
         placement="floating"
         since={0}

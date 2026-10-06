@@ -7,12 +7,21 @@
  * workspace. Beside them dock the catalogue entries an agent proposed.
  */
 import { useRef, useState, type ReactNode } from 'react';
-import type { Ask, AskAnswer } from '@hearthscale/contract';
+import { extensionsFor, type Ask, type AskAnswer } from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
-import { AskPanel, serviceOf, SuggestionDrawer } from '@hearthscale/ui';
+import {
+  AskPanel,
+  ownResource,
+  serviceOf,
+  SuggestionDrawer,
+  ViewFrame,
+  type FormResource,
+  type OwnResources,
+} from '@hearthscale/ui';
 import { client } from '../platform.ts';
 import type { ModalsState } from './modals.tsx';
 import type { PagesState } from './pages.ts';
+import type { PanelsState } from './panels.tsx';
 import { dropFrom, dropKey, onRail, railSurface, type PlatformState } from './platform.ts';
 import type { SessionsState } from './sessions.tsx';
 import { appPage } from './settings/corePages.tsx';
@@ -53,12 +62,14 @@ export function useAsks({
   pages: { openSettings },
   workspace,
   modals,
+  panels,
 }: {
   platform: PlatformState;
   sessions: SessionsState;
   pages: PagesState;
   workspace: WorkspaceHook;
   modals: ModalsState;
+  panels: PanelsState;
 }) {
   const {
     apps,
@@ -156,14 +167,31 @@ export function useAsks({
     else floatingAsks.push(ask);
   }
 
-  const answerAsk = (ask: Ask, answer: AskAnswer) => {
-    setAsks((open) => open.filter((a) => a.id !== ask.id));
+  /** Answers a request: it leaves the window at once, except a form the
+   *  person sends, which stays until the platform takes its values and
+   *  shows the platform's words when it refuses them. */
+  const answerAsk = async (ask: Ask, answer: AskAnswer): Promise<string | null> => {
+    const drop = () => setAsks((open) => open.filter((a) => a.id !== ask.id));
+    if (ask.kind === 'elicitation' && answer.allow) {
+      try {
+        await client.asks.answer(ask.id, answer);
+        drop();
+        return null;
+      } catch (e) {
+        if (e instanceof ClientError && e.code === 'not-found') {
+          drop();
+          return null;
+        }
+        return problemWords(e);
+      }
+    }
+    drop();
     // Sign in on an app's sign-in card is this window's to run: its start
     // answers the card, then the browser opens. A second press on the same
     // card starts nothing.
     const login = ask.kind === 'app.login' && answer.allow ? ask.facts.login : undefined;
     if (login) {
-      if (signingIn.current.has(login)) return;
+      if (signingIn.current.has(login)) return null;
       signingIn.current.add(login);
       void browserSignIn(async (redirectUri) => ({
         address: await client.apps.startLogin(login, redirectUri),
@@ -177,7 +205,7 @@ export function useAsks({
           });
         })
         .finally(() => signingIn.current.delete(login));
-      return;
+      return null;
     }
     // An answer to a request that is closed only drops it; any other
     // refusal leaves it open, and the notice gives the reason.
@@ -186,17 +214,58 @@ export function useAsks({
       if (e instanceof ClientError && e.code === 'not-found') return;
       window.hearthscale.notify({ title: 'Your answer was not saved', body: problemWords(e) });
     });
+    return null;
   };
   /** The words that answer the first of these requests, when it is the
    *  agent's question. */
   const wordsFor = (list: Ask[]) => {
     const ask = list[0];
     return ask?.kind === 'question'
-      ? (text: string) => answerAsk(ask, { allow: true, text })
+      ? (text: string) => void answerAsk(ask, { allow: true, text })
       : undefined;
   };
   const pickFor = (shape: 'folder' | 'file') =>
     shape === 'folder' ? window.hearthscale.pickFolder() : window.hearthscale.pickFile();
+  /** The person's own files or folders for a form's resource field, each
+   *  as its `file:` address under its name. */
+  const pickOwn = async (own: OwnResources, multiple: boolean): Promise<FormResource[]> => {
+    const extensions = own.accept ? extensionsFor(own.accept) : undefined;
+    const paths =
+      own.kind === 'directory'
+        ? [await window.hearthscale.pickFolder()].filter((p): p is string => p !== null)
+        : await window.hearthscale.pickFiles({
+            ...(extensions?.length && { extensions }),
+            multiple,
+          });
+    return paths.map(ownResource);
+  };
+  /** What the preview of a resource of a form shows: the view of the
+   *  result of the server's tool, with the tool's input, or the text of
+   *  the server's resource. */
+  const previewOf = async (ask: Ask, field: string, resource: FormResource) => {
+    const result = await client.asks.preview(ask.id, { field, uri: resource.uri });
+    if (!result.view) {
+      const text = result.content.flatMap((part) => (part.kind === 'text' ? [part.text] : []));
+      return <pre className="hs-ask-command hs-scroll">{text.join('\n')}</pre>;
+    }
+    return (
+      <div className="hs-ask-preview-view">
+        <ViewFrame
+          target={{
+            app: result.view.app,
+            view: result.view.id,
+            arguments: resource.preview?.kind === 'tool' ? resource.preview.arguments : {},
+            result: {
+              content: result.content,
+              ...(result.structured && { structured: result.structured }),
+              isError: false,
+            },
+          }}
+          source={panels.views}
+        />
+      </div>
+    );
+  };
   /** The panel of the first of several requests at one place, in one tab
    *  or over the workspace; a docked one counts presses from when it
    *  appeared or its place last moved. Only the panel of the focused tile,
@@ -227,6 +296,8 @@ export function useAsks({
         keys={place === null || (place === keyedTab && floatingAsks.length === 0)}
         onAnswer={(answer) => answerAsk(ask, answer)}
         onPick={pickFor}
+        onPickOwn={pickOwn}
+        renderPreview={(field, resource) => previewOf(ask, field, resource)}
       />
     );
   };

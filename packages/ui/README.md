@@ -34,9 +34,11 @@ the tokens and `hs-*` classes, and `remixicon/remixicon.css` with the
 Remix Icon font, which the build copies from the `remixicon` package. The view's document wears the
 host's appearance from its first paint (the daemon leaves a marker in its
 head that `ViewFrame` fills) and follows it through the host context. The
-desktop's chat draws the place the host keeps for a view (`ChatSource.views`),
-and the host moves the same frame into a tab of its own and back when the
-view asks for `fullscreen` or `inline` (`DisplayHost`).
+desktop's chat draws the place the host keeps for a view (`ChatSource.views`).
+A result's view shows the host's bar over it, with its app's name and, where
+the app allows `fullscreen`, the presses that move it; the host moves the same
+frame into a tab of its own or a modal over its tile and back when the person
+presses one or the view asks for `fullscreen` or `inline` (`DisplayHost`).
 
 The workspace lays each surface on the device pixels inside its tile's
 border (`surfaceRect`): the compositor draws a frame's document from a

@@ -63,9 +63,9 @@ there is one, comes before the rest.
 - **The changed files of a turn in the Diff app.** The chat's card of
   changed files has no Show changes; it would open the Diff app on an
   address that names the files (`openai/deepLink`).
-- **An app's menu on its rail plate.** App settings, Revoke permissions
-  and the Bypass all permissions mark of an app have no place in the
-  window: it draws no app row, and an app's own view draws its sidebar.
+- **The Bypass all permissions mark on the rail.** An app at Bypass all
+  permissions shows no mark on its rail plate; the window draws no app
+  row, and an app's own view draws its sidebar.
 - **Camera and microphone in a view.** A view whose app declares `camera`
   or `microphone` gets `SecurityError` from `getUserMedia`, though the
   frames' policy allows them; `clipboard-write` and `geolocation` work.
@@ -82,9 +82,10 @@ there is one, comes before the rest.
   MCP server, a place to enter the secrets a bundled server's `env` names,
   and a review of the tools an app's remote server changes after its
   enable card.
-- **App settings, mentions and quick actions.** Settings from an app's
-  JSON Schema, kept by the platform and drawn by the host; an app's items
-  in the composer's `@` list; quick actions on an app's rail icon.
+- **Pictures from the network in a form.** A form's choice or resource
+  whose picture is an `https:` address shows the field's own mark: the
+  shell loads no picture from the network for an app, and nothing yet
+  limits such a picture to the hosts the app declares.
 - **Importing an OpenAI plugin.** `hearthscale import <dir>`, run once by a
   person, writes an `app.json` from an OpenAI plugin's
   `.codex-plugin/plugin.json`, `.mcp.json` and `skills/`, beside a page

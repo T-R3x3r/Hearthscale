@@ -4,8 +4,8 @@
  * conversation of an app that places none, or its enable card), a page of
  * the shell's own (Settings, the documentation, the Marketplace, the
  * account), a view or web page an app places in a tab, a result's view in
- * a tab of its own, or the launcher; and the mark, the names and the
- * title its lane shows.
+ * a tab of its own, the view of a quick action's result, or the launcher;
+ * and the mark, the names and the title its lane shows.
  */
 import type { ReactNode } from 'react';
 import type { AppRecord } from '@hearthscale/contract';
@@ -17,6 +17,7 @@ import {
   PersonGlyph,
   TabPicture,
   UiIcon,
+  ViewFrame,
   type TabDescriptor,
 } from '@hearthscale/ui';
 import { AccountView } from '../account/AccountView.tsx';
@@ -34,10 +35,12 @@ import { ViewTab } from '../slots.tsx';
 import { KeptTab } from '../transcriptViews.tsx';
 import { WebSurface } from '../web.tsx';
 import type { TabHistory } from './history.ts';
+import { widgetStateOf } from './widgetState.ts';
 import {
   shownTiles,
   type AppTab,
   type PageTab,
+  type ResultTab,
   type ShellPage,
   type SurfaceTab,
   type Tab,
@@ -69,13 +72,16 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
       return { app: name, mark, title: tab.title ?? name, surface: tab.id };
     }
     const record = apps.find((a) => a.id === tab.app);
-    if (tab.kind === 'view') {
+    if (tab.kind === 'view' || tab.kind === 'result') {
       const name = record ? appTitle(record) : tab.app;
+      const own = (size: number) =>
+        record ? <AppMark app={record} size={size} /> : <UiIcon name="app" size={size} />;
       return {
         app: name,
         mark: (size) =>
-          record ? <AppMark app={record} size={size} /> : <UiIcon name="app" size={size} />,
+          tab.icon ? <TabPicture src={tab.icon} size={size} fallback={own(size)} /> : own(size),
         title:
+          tab.title ??
           record?.manifest.capabilities?.views?.find((v) => v.id === tab.target.view)?.title ??
           name,
         surface: tab.id,
@@ -128,7 +134,7 @@ function surfaceOf(app: AppRecord | undefined, placement: 'rail' | 'tab', id?: s
 export function reloadable(tab: Tab, apps: AppRecord[]): boolean {
   const usable = (id: string | undefined) =>
     apps.find((a) => a.id === id && a.state === 'enabled' && a.available);
-  if (tab.kind === 'view') return usable(tab.app) !== undefined;
+  if (tab.kind === 'view' || tab.kind === 'result') return usable(tab.app) !== undefined;
   if (tab.kind === 'app') return surfaceOf(usable(tab.app), 'rail') !== null;
   if (tab.kind !== 'surface') return false;
   return surfaceOf(usable(tab.app), 'tab', tab.surface) !== null;
@@ -293,6 +299,24 @@ function PlacedSurface({
   return <div className="hs-rview hs-panel-unavailable">This tab is no longer placed here.</div>;
 }
 
+/** The view of a result a quick action answered, in its tab: it fills
+ *  the tab, keeps its state, opens its app's modals over the tab, and
+ *  names the tab. */
+function ResultSurface({ tab }: { tab: ResultTab }) {
+  const { panels, modals, workspace } = useShell();
+  return (
+    <div className="hs-main-view">
+      <ViewFrame
+        target={tab.target}
+        source={panels.views}
+        widgetState={widgetStateOf(`tab:${tab.id}`)}
+        modal={{ open: (view, input) => modals.openSurface(tab.id, tab.app, view, input) }}
+        naming={(change) => workspace.nameView(tab.id, change)}
+      />
+    </div>
+  );
+}
+
 /** What a tab draws, over it the modal it holds, and over both the
  *  requests that float over its tile: `front` is whether it is in front of
  *  its tile. */
@@ -312,6 +336,8 @@ export function TabSurface({
         <Launcher tab={tab.id} />
       ) : tab.kind === 'view' ? (
         <KeptTab tab={tab} />
+      ) : tab.kind === 'result' ? (
+        <ResultSurface tab={tab} />
       ) : tab.kind === 'app' ? (
         <AppSurface tab={tab} front={front} history={history} />
       ) : tab.kind === 'page' ? (
