@@ -10,6 +10,7 @@ use std::process::Stdio;
 use std::sync::OnceLock;
 use std::time::Duration;
 
+use ports::CancellationToken;
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 
@@ -99,6 +100,18 @@ pub struct RunOutcome {
     pub code: Option<i32>,
     /// The wall ended the run.
     pub wall_timed_out: bool,
+    /// The caller's stop ended the run.
+    pub aborted: bool,
+}
+
+/// How often a run's output so far is handed to its watcher, at most.
+const SNAPSHOT: Duration = Duration::from_millis(250);
+
+/// What a run is stopped by and who hears its output while it runs.
+pub struct Watch<'a> {
+    pub stop: &'a CancellationToken,
+    /// Hears the clipped output so far, at most once per snapshot window.
+    pub on_update: Option<&'a (dyn Fn(String) + Send + Sync)>,
 }
 
 /// Chunks of output, the front dropped past the bound.
@@ -126,13 +139,14 @@ impl Capture {
 }
 
 /// Runs one argv to its end with exactly `env`; a nonzero exit is an
-/// outcome, not an error.
+/// outcome, not an error. The stop kills the whole process tree.
 pub async fn run(
     argv: &[String],
     env: &[(OsString, OsString)],
     cwd: &Path,
     wall: Duration,
     max_bytes: usize,
+    watch: Watch<'_>,
 ) -> std::io::Result<RunOutcome> {
     let (program, args) = argv
         .split_first()
@@ -160,6 +174,13 @@ pub async fn run(
     let deadline = tokio::time::sleep(wall);
     tokio::pin!(deadline);
     let mut wall_timed_out = false;
+    let mut aborted = watch.stop.is_cancelled();
+    if aborted && let Some(pid) = pid {
+        kill_tree(pid);
+    }
+    let snapshot = tokio::time::sleep(Duration::MAX);
+    tokio::pin!(snapshot);
+    let mut snapshot_armed = false;
     let (mut out_open, mut err_open) = (true, true);
     let mut out_buf = [0u8; 8192];
     let mut err_buf = [0u8; 8192];
@@ -182,6 +203,24 @@ pub async fn run(
                     kill_tree(pid);
                 }
             }
+            () = watch.stop.cancelled(), if !aborted => {
+                aborted = true;
+                if let Some(pid) = pid {
+                    kill_tree(pid);
+                }
+            }
+            () = &mut snapshot, if snapshot_armed => {
+                snapshot_armed = false;
+                if let Some(on_update) = watch.on_update {
+                    on_update(toolkit::files::clip_tail(&combined.text(), max_bytes).0);
+                }
+            }
+        }
+        if watch.on_update.is_some() && !snapshot_armed && combined.size > 0 {
+            snapshot_armed = true;
+            snapshot
+                .as_mut()
+                .reset(tokio::time::Instant::now() + SNAPSHOT);
         }
     }
     let status = child.wait().await?;
@@ -190,5 +229,6 @@ pub async fn run(
         stderr: errors.text(),
         code: status.code(),
         wall_timed_out,
+        aborted,
     })
 }

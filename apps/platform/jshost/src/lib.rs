@@ -9,6 +9,7 @@ mod backends;
 pub mod cells;
 pub mod channel;
 mod deadline;
+mod exec;
 pub mod hosts;
 pub mod surface;
 pub mod tools;

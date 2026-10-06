@@ -2934,6 +2934,7 @@ dependencies = [
  "consent",
  "contract",
  "fence",
+ "futures-util",
  "harness",
  "indexmap 2.14.2",
  "models",

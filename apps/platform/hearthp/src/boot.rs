@@ -508,6 +508,7 @@ async fn boot(
         })
     });
 
+    let program_levels = level_store.clone();
     let policy = Arc::new(Ladder::new(LadderOptions {
         levels: level_store,
         grants: grants.clone(),
@@ -557,6 +558,15 @@ async fn boot(
             grants: grants.clone(),
             catalogue: catalogue.clone(),
             capabilities: capabilities.clone(),
+            fence: fence.clone(),
+            levels: program_levels,
+            reviewer: Arc::new(Reviewer {
+                store: store.clone(),
+                agents: catalogue.clone(),
+                models: models.clone(),
+                log: log.clone(),
+            }),
+            deny_read: deny_read.clone(),
             settings: settings.clone(),
             readers: readers.clone(),
             surface: surface.clone(),
@@ -758,6 +768,7 @@ fn react(
         PlatformEvent::SettingsChanged { app, values } => {
             hosts.event(app, "settings.changed", json!({ "values": values }));
         }
+        PlatformEvent::SessionDeleted { id } => hosts.session_deleted(id),
         PlatformEvent::AppChanged { .. } => {
             let hosts = hosts.clone();
             let catalogue = catalogue.clone();
