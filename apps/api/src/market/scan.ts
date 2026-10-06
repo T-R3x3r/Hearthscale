@@ -246,7 +246,7 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
     if ('url' in server) {
       f.pass('network', `talks to the MCP server at ${server.url}, a consent fact of its own`);
     } else if (files[server.entry]) {
-      scanned(checkMcpServer(f, text(server.entry), server.entry, network));
+      scanned(checkMcpServer(f, text(server.entry), server.entry, network, kind === 'connector'));
     }
   }
   for (const surface of manifest.surfaces ?? []) {
@@ -554,17 +554,22 @@ function checkView(f: Findings, code: string, file: string, network: string[]): 
   return checkCodeAgainst(f, code, file, network);
 }
 
-/** A bundled MCP server: one JavaScript file the platform runs on its own
- *  Node in the app's environment, which imports only the MCP SDK, zod and
- *  Node's own modules and starts no program. Its dynamic code passes: the
- *  fence keeps it to its package, its data folder and the hosts the
- *  manifest declares. */
-function checkMcpServer(f: Findings, code: string, file: string, network: string[]): Address[] {
-  const allowed = (name: string) =>
-    name.startsWith('@modelcontextprotocol/sdk') ||
-    name === 'zod' ||
-    name.startsWith('zod/') ||
-    NODE_MODULES.has(name);
+/** A bundled MCP server: one JavaScript file the platform runs in the
+ *  app's environment, which starts no program. A connector's server
+ *  imports the MCP SDK and zod, which the platform lends it, and Node's
+ *  own modules; an app's server imports Node's own modules alone, with
+ *  the SDK and zod bundled into its file, as the platform lends them to
+ *  no app. Its dynamic code passes: the fence keeps it to its package,
+ *  its data folder and the hosts the manifest declares. */
+function checkMcpServer(
+  f: Findings,
+  code: string,
+  file: string,
+  network: string[],
+  connector: boolean,
+): Address[] {
+  const lent = (name: string) =>
+    name.startsWith('@modelcontextprotocol/sdk') || name === 'zod' || name.startsWith('zod/');
   const facts = readCode(f, code, file);
   if (facts) {
     let outside = 0;
@@ -576,17 +581,32 @@ function checkMcpServer(f: Findings, code: string, file: string, network: string
           file,
           lineAt(code, index),
         );
-      } else if (!allowed(name)) {
+      } else if (lent(name) && !connector) {
         outside += 1;
         f.error(
           'imports',
-          `imports "${name}"; a bundled MCP server is one file, and may import @modelcontextprotocol/sdk, zod and Node's own modules`,
+          `imports "${name}", which an app's MCP server bundles: Hearthscale lends the MCP SDK and zod to a connector's server alone, so build ${file} with them inside`,
+          file,
+          lineAt(code, index),
+        );
+      } else if (!lent(name) && !NODE_MODULES.has(name)) {
+        outside += 1;
+        f.error(
+          'imports',
+          connector
+            ? `imports "${name}"; a connector's MCP server is one file, and may import @modelcontextprotocol/sdk, zod and Node's own modules`
+            : `imports "${name}"; an app's MCP server is one file, and may import Node's own modules`,
           file,
           lineAt(code, index),
         );
       }
     }
-    if (outside === 0) f.pass('imports', `${file} imports only the MCP SDK, zod and Node`);
+    if (outside === 0) {
+      f.pass(
+        'imports',
+        connector ? `${file} imports only the MCP SDK, zod and Node` : `${file} imports only Node`,
+      );
+    }
   }
   return checkCodeAgainst(f, code, file, network);
 }

@@ -31,7 +31,7 @@ The server sees two folders and no other path: `/app`, its package, which it rea
 
 Any other Node module is refused in words that name it, such as `a bundled MCP server cannot load node:child_process`: the server starts no program, opens no socket of its own and loads no native addon. `fetch` reaches only the hosts of `environment.network`, through Hearthscale's relay, and sends `user-agent: Hearthscale` when the request names none. Not supported: package imports such as `#x`, `require` of an ES module, the callback forms of `fs`, file streams, `fs.watch`, `performance` and `setImmediate`.
 
-Bundle the server and its dependencies, the MCP SDK and `zod` included, into the entry's folder, with esbuild for `platform: "node"` or with the build your server already has:
+Bundle the server and its dependencies, the MCP SDK and `zod` included, into the entry's folder, with esbuild for `platform: "node"` or with the build your server already has. Hearthscale lends the MCP SDK and `zod` only to a [connector](/docs/developers/extensions/connectors)'s server, so the Marketplace scan refuses an app's server that imports them as they are:
 
 ```sh
 npx esbuild src/server.mjs --bundle --platform=node --format=esm --outfile=dist/server.mjs
