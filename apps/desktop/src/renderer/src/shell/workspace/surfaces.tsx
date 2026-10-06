@@ -1,11 +1,11 @@
 /**
  * What each tab of the workspace draws and says of itself: an app's own
- * surface (the view or web page it places in the rail, or its chat or its
- * enable card beside its conversations), a page of the shell's own
- * (Settings, the documentation, the Marketplace, the account), a panel
- * tab's body (a browser page, files, a diff, a terminal, or a view or web
- * page an app places in a tab), a result's view in a tab of its own, or
- * the launcher; and the mark, the names and the title its lane shows.
+ * surface (the view or web page it places in the rail, or the chat of a
+ * conversation of an app that places none, or its enable card), a page of
+ * the shell's own (Settings, the documentation, the Marketplace, the
+ * account), a view or web page an app places in a tab, a result's view in
+ * a tab of its own, or the launcher; and the mark, the names and the
+ * title its lane shows.
  */
 import type { ReactNode } from 'react';
 import type { AppRecord } from '@hearthscale/contract';
@@ -14,20 +14,15 @@ import {
   GearGlyph,
   GlobeGlyph,
   MarketGlyph,
-  PanelTabBody,
   PersonGlyph,
-  PanelTabMark,
-  survives,
   TabPicture,
   UiIcon,
-  type PanelHistory,
   type TabDescriptor,
 } from '@hearthscale/ui';
 import { AccountView } from '../account/AccountView.tsx';
 import { AppChat } from '../appChat.tsx';
-import { AppMark, PanelMark } from '../AppMark.tsx';
+import { AppMark, SurfaceMark } from '../AppMark.tsx';
 import { Launcher } from '../chrome/Launcher.tsx';
-import { SessionBlock } from '../chrome/SessionBlock.tsx';
 import { useShell } from '../context.ts';
 import { DocsView } from '../docs/DocsView.tsx';
 import { EnableCard } from '../EnableCard.tsx';
@@ -38,15 +33,15 @@ import { SettingsView } from '../settings/SettingsView.tsx';
 import { ViewTab } from '../slots.tsx';
 import { KeptTab } from '../transcriptViews.tsx';
 import { WebSurface } from '../web.tsx';
-import { shownTiles, type AppTab, type PageTab, type ShellPage, type Tab } from './model.ts';
-
-/** What a core panel tab is called in its lane. */
-const CORE_NAMES: Record<string, string> = {
-  browser: 'Browser',
-  files: 'Files',
-  diff: 'Diff',
-  terminal: 'Terminal',
-};
+import type { TabHistory } from './history.ts';
+import {
+  shownTiles,
+  type AppTab,
+  type PageTab,
+  type ShellPage,
+  type SurfaceTab,
+  type Tab,
+} from './model.ts';
 
 /** The name and the mark of each page of the shell's own. */
 const PAGES: Record<ShellPage['kind'], { name: string; mark: (size: number) => ReactNode }> = {
@@ -58,7 +53,7 @@ const PAGES: Record<ShellPage['kind'], { name: string; mark: (size: number) => R
 
 /** What a tab shows of itself in its lane and hover card. */
 export function useDescriptor(): (tab: Tab) => TabDescriptor {
-  const { platform, panels } = useShell();
+  const { platform } = useShell();
   const { apps, sessions } = platform;
   return (tab) => {
     if (tab.kind === 'launcher') {
@@ -100,28 +95,19 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
         surface: tab.id,
       };
     }
-    const { panel } = tab;
-    const owner = panel.kind === 'app' ? panel.app?.app : null;
-    const ownerRecord = owner ? apps.find((a) => a.id === owner) : undefined;
-    const target = panel.app;
     const own = (size: number) =>
-      panel.kind === 'app' && target && ownerRecord ? (
-        <PanelMark app={ownerRecord} panel={target.panel} size={size} />
+      record ? (
+        <SurfaceMark app={record} surface={tab.surface} size={size} />
       ) : (
-        <PanelTabMark tab={panel} source={panels.sourceFor(tab.app)} size={size} />
-      );
-    const mark = (size: number) =>
-      panel.kind === 'app' && panel.icon ? (
-        <TabPicture src={panel.icon} size={size} fallback={own(size)} />
-      ) : (
-        own(size)
+        <UiIcon name="app" size={size} />
       );
     return {
-      app: CORE_NAMES[panel.kind] ?? (ownerRecord ? appTitle(ownerRecord) : (owner ?? tab.app)),
-      mark,
-      title: panel.title,
+      app: record ? appTitle(record) : tab.app,
+      mark: (size) =>
+        tab.icon ? <TabPicture src={tab.icon} size={size} fallback={own(size)} /> : own(size),
+      title: tab.title,
       surface: tab.id,
-      ...(panel.driven && { driven: true }),
+      ...(tab.driven && { driven: true }),
     };
   };
 }
@@ -144,14 +130,14 @@ export function reloadable(tab: Tab, apps: AppRecord[]): boolean {
     apps.find((a) => a.id === id && a.state === 'enabled' && a.available);
   if (tab.kind === 'view') return usable(tab.app) !== undefined;
   if (tab.kind === 'app') return surfaceOf(usable(tab.app), 'rail') !== null;
-  if (tab.kind !== 'panel' || tab.panel.kind !== 'app' || !tab.panel.app) return false;
-  const { app, panel } = tab.panel.app;
-  return surfaceOf(usable(app), 'tab', panel) !== null;
+  if (tab.kind !== 'surface') return false;
+  return surfaceOf(usable(tab.app), 'tab', tab.surface) !== null;
 }
 
 /** An app's own surface in a tab: the view or web page it places in the
- *  rail, which draws all of the tab; or, beside the app's conversations,
- *  the chat of its agent, or its enable card until it is usable. */
+ *  rail, which draws all of the tab; or, for an app that places none, the
+ *  chat of its agent on the conversation a notification, a run or a link
+ *  opened; or its enable card until it is usable. */
 function AppSurface({
   tab,
   front,
@@ -159,7 +145,7 @@ function AppSurface({
 }: {
   tab: AppTab;
   front: boolean;
-  history: (h: PanelHistory | null) => void;
+  history: (h: TabHistory | null) => void;
 }) {
   const shell = useShell();
   const { apps, refreshApps } = shell.platform;
@@ -180,11 +166,10 @@ function AppSurface({
     );
   }
   if (usable && rail?.kind === 'web') {
-    return <WebSurface tab={tab.id} app={record.id} entry={rail.entry} panel={false} />;
+    return <WebSurface tab={tab.id} app={record.id} entry={rail.entry} />;
   }
   return (
     <div className="hs-app-surface">
-      <SessionBlock app={tab.app} tab={tab.id} />
       {usable && record.manifest.agent ? (
         <ChatSurface tab={tab} app={record} />
       ) : (
@@ -210,7 +195,6 @@ function ChatSurface({ tab, app }: { tab: AppTab; app: AppRecord }) {
         tab={tab.id}
         app={app}
         session={tab.session}
-        {...(tab.project && { project: tab.project })}
         current={workspace.current?.id === tab.id}
         onSession={(session) => workspace.showSession(tab.id, session)}
         onOpenSession={sessions.openSession}
@@ -276,74 +260,37 @@ function ShellPageSurface({ tab, front }: { tab: PageTab; front: boolean }) {
   }
 }
 
-/** A panel tab's body, read through the grants of the app it belongs to;
- *  what it hands to a composer goes to the conversation on screen. */
-function PanelSurface({
+/** A view or a web page an app places in a tab, while the app is usable
+ *  and still places it there. */
+function PlacedSurface({
   tab,
   front,
   history,
 }: {
-  tab: Extract<Tab, { kind: 'panel' }>;
+  tab: SurfaceTab;
   front: boolean;
-  history: (h: PanelHistory | null) => void;
+  history: (h: TabHistory | null) => void;
 }) {
-  const { platform, memory, panels, menus, workspace } = useShell();
-  const { apps } = platform;
-  const { panel } = tab;
-  if (panel.kind === 'app') {
-    const target = panel.app;
-    const owner = apps.find((a) => a.id === target?.app && a.state === 'enabled' && a.available);
-    const surface = target && surfaceOf(owner, 'tab', target.panel);
-    if (owner && surface?.kind === 'view') {
-      return (
-        <ViewTab
-          tab={tab.id}
-          app={owner}
-          surface={surface.id}
-          front={front}
-          history={history}
-          file={target?.file}
-          path={target?.path}
-        />
-      );
-    }
-    if (owner && surface?.kind === 'web') {
-      return <WebSurface tab={tab.id} app={owner.id} entry={surface.entry} panel />;
-    }
+  const { apps } = useShell().platform;
+  const owner = apps.find((a) => a.id === tab.app && a.state === 'enabled' && a.available);
+  const surface = surfaceOf(owner, 'tab', tab.surface);
+  if (owner && surface?.kind === 'view') {
     return (
-      <div className="hs-rview hs-panel-unavailable">This panel is no longer placed here.</div>
+      <ViewTab
+        tab={tab.id}
+        app={owner}
+        surface={surface.id}
+        front={front}
+        history={history}
+        file={tab.file}
+        path={tab.path}
+      />
     );
   }
-  return (
-    <PanelTabBody
-      tab={panel}
-      shown={front}
-      source={panels.sourceFor(tab.app)}
-      onPatch={(patch) => workspace.patchPanel(tab.id, patch)}
-      onNewTab={() =>
-        workspace.openBy(tab.id, {
-          kind: 'panel',
-          app: tab.app,
-          panel: { kind: 'browser', title: 'New tab' },
-        })
-      }
-      onHistory={history}
-      onAttach={memory.attachFromPanel}
-      onFileMenu={(path, e) => menus.openMenu('file', path, e)}
-      onQuote={(shell, text) =>
-        memory.addToShelf([{ kind: 'selection', id: crypto.randomUUID(), shell, text }])
-      }
-      onComment={(comment) => memory.addToShelf([{ kind: 'comment', comment }])}
-      onPatchRead={(diff, patch) =>
-        memory.patchShelfOf(memory.memKey, (items) => {
-          const kept = items.filter(
-            (i) => i.kind !== 'comment' || survives(patch, diff, i.comment),
-          );
-          return kept.length === items.length ? items : kept;
-        })
-      }
-    />
-  );
+  if (owner && surface?.kind === 'web') {
+    return <WebSurface tab={tab.id} app={owner.id} entry={surface.entry} named />;
+  }
+  return <div className="hs-rview hs-panel-unavailable">This tab is no longer placed here.</div>;
 }
 
 /** What a tab draws, over it the modal it holds, and over both the
@@ -356,7 +303,7 @@ export function TabSurface({
 }: {
   tab: Tab;
   front: boolean;
-  history: (h: PanelHistory | null) => void;
+  history: (h: TabHistory | null) => void;
 }) {
   const { asks } = useShell();
   return (
@@ -370,7 +317,7 @@ export function TabSurface({
       ) : tab.kind === 'page' ? (
         <ShellPageSurface tab={tab} front={front} />
       ) : (
-        <PanelSurface tab={tab} front={front} history={history} />
+        <PlacedSurface tab={tab} front={front} history={history} />
       )}
       <TabModal tab={tab.id} />
       {front && asks.floatOver(tab.id)}

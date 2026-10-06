@@ -1,9 +1,9 @@
 /**
  * The chat's composer and everything it drives: the `/` and `@` menus,
  * the attach menu, the shelf, the context ring, the helpers at work, and
- * the message a send assembles from the editor and the shelf. Review
- * comments and terminal lines ride the prompt as blocks before the
- * person's words; files ride as parts. ArrowUp on an empty editor recalls
+ * the message a send assembles from the editor and the shelf. Terminal
+ * lines ride the prompt as blocks before the person's words; files ride
+ * as parts. ArrowUp on an empty editor recalls
  * the conversation's earlier prompts.
  */
 import {
@@ -25,8 +25,7 @@ import type {
   SkillRow,
   UserPart,
 } from '@hearthscale/contract';
-import { SystemIcon } from '../panel/fileIcons.js';
-import { reviewBlock } from '../panel/review.js';
+import { SystemIcon } from '../fileIcons.js';
 import {
   AppsGlyph,
   AttachPlusGlyph,
@@ -342,13 +341,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
       if (p.answering) return;
       const message = edit.read();
       const shelf = p.shelf;
-      const blocks = shelf.flatMap((i) =>
-        i.kind === 'comment'
-          ? [reviewBlock(i.comment)]
-          : i.kind === 'selection'
-            ? [selectionBlock(i)]
-            : [],
-      );
+      const blocks = shelf.flatMap((i) => (i.kind === 'selection' ? [selectionBlock(i)] : []));
       const text = [...blocks, message.text].filter(Boolean).join('\n\n');
       const files = shelf.filter((i) => i.kind === 'part' || i.kind === 'held');
       if (!text && message.parts.length === 0 && files.length === 0) return;

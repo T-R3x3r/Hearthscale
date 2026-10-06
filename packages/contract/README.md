@@ -3,7 +3,7 @@
 The shapes every program implements against, and the rules both sides of a
 shape must apply alike: the inference contract between `hearthd` (Rust) and
 its requesters, the session API's wire vocabulary between the platform and
-every surface, the app manifest, the app channel, the realm bridge and the
+every surface, the app manifest, the app channel, the view bridge and the
 Marketplace's entries.
 
 - **Control** (`src/control.ts`) — the first-party API for what the OpenAI
@@ -34,8 +34,6 @@ Marketplace's entries.
 - **Channel** (`src/channel.ts`) — the app channel: the methods an app's host
   calls on the core, the methods the core calls on a host, and the events the
   core sends it.
-- **Bridge** (`src/bridge.ts`) — the realm bridge: what an app's `ui.js`
-  receives from the shell's preload.
 - **View** (`src/view.ts`) — the view bridge: what a view and its host say
   beyond MCP Apps, under OpenAI's `openai/*` names where those exist and
   `hearthscale/*` for the rest, the display modes, and the host slots a
@@ -187,9 +185,7 @@ tile has focus, and which tab is the conversation itself. The agent's
   and assets. `npm run contract` in `apps/platform/scripts` turns them
   into TypeScript and prints every difference from the types here; run it
   after a change to either side.
-- Code the desktop's realm or view-host preload bundles imports values only
-  from `@hearthscale/contract/file-kinds`, never from the package root.
-  Those preloads run under the Chromium sandbox and load nothing but
-  `electron`; a value from the root pulls Ajv into a shared chunk they
-  cannot load, and every app page loses its bridge. Types from the root
-  are erased and cost nothing.
+- `@hearthscale/contract/file-kinds` is the file-kinds module alone. The
+  client imports its values from there and only types from the package
+  root, so a bundle of the client, the window's preload among them, takes
+  no validator with it. Types from the root are erased and cost nothing.

@@ -18,13 +18,13 @@ import { join, resolve } from 'node:path';
 import type { PlatformEvent, SessionRoot, SkillRow } from '../../../packages/contract/src/index.ts';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ChatRequest, ScriptedModel } from '../../lib/model.ts';
-import { MANIFEST_API, chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
+import { MANIFEST_API, chatApp, linkApp, withPage, writeApp } from '../../lib/fixtures.ts';
 import {
   callResults,
   fencedBlocks,
+  hostView,
   isRefusal,
   lastUser,
-  realmToken,
   resultText,
   runTurn,
   startSession,
@@ -509,12 +509,14 @@ test('the memory routes refuse bad names, unknown stores and a path out of the r
   assert.equal(existsSync(join(rootsDir(), 'escape.md')), false);
   assert.equal(existsSync(join(routeStore, '..', 'escape.md')), false);
 
-  const realm = await realmToken(daemon, 'notes');
+  const page = withPage();
+  await chatApp(daemon, 'memory-viewer', {}, page.fields, page.files);
+  const view = await hostView(daemon, 'memory-viewer');
   isRefusal(
-    await daemon.raw('GET', '/memory', undefined, realm),
-    403,
-    'scope',
-    'this route is not open to the realm scope',
+    await daemon.raw('GET', view.path('/memory')),
+    404,
+    'not-found',
+    'a view reaches no GET /memory',
   );
 });
 
@@ -834,34 +836,22 @@ test('skills.of answers exactly the skills one target’s agent carries', async 
     'no such project in this app',
   );
 
-  const realm = await realmToken(daemon, 'skilled');
-  const own = await daemon.raw('GET', '/skills?app=skilled', undefined, realm);
-  assert.equal(own.status, 200, own.text);
-  assert.deepEqual(own.body, [MEETING(), TIDY(), PDF()]);
-  isRefusal(
-    await daemon.raw('GET', '/skills?app=plainskills', undefined, realm),
-    403,
-    'scope',
-    'a realm reaches its own app only',
-  );
-  isRefusal(
-    await daemon.raw('GET', '/skills', undefined, realm),
-    403,
-    'scope',
-    'every skill on this machine is not open to the realm scope',
-  );
-  isRefusal(
-    await daemon.raw('GET', '/skills/skilled/pdf-helper', undefined, realm),
-    403,
-    'scope',
-    'this route is not open to the realm scope',
-  );
-  isRefusal(
-    await daemon.raw('PATCH', '/skills/skilled/pdf-helper', { enabled: false }, realm),
-    403,
-    'scope',
-    'this route is not open to the realm scope',
-  );
+  const page = withPage();
+  await chatApp(daemon, 'skill-viewer', {}, page.fields, page.files);
+  const view = await hostView(daemon, 'skill-viewer');
+  for (const [method, path, body] of [
+    ['GET', '/skills?app=skill-viewer', undefined],
+    ['GET', '/skills', undefined],
+    ['GET', '/skills/skilled/pdf-helper', undefined],
+    ['PATCH', '/skills/skilled/pdf-helper', { enabled: false }],
+  ] as const) {
+    isRefusal(
+      await daemon.raw(method, view.path(path), body),
+      404,
+      'not-found',
+      `a view reaches no ${method} ${path.split('?')[0]}`,
+    );
+  }
 });
 
 test('skills.get answers one skill with the whole text of its SKILL.md', async () => {

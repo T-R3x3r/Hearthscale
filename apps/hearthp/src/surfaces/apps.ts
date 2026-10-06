@@ -2,24 +2,20 @@
  * The app routes: the catalogue and one record; the enable, disable,
  * revoke and remove acts; the leftovers; the dev-link with its card; an
  * app's environment; the services it is signed in to, a sign-out, and a
- * window's half of a sign-in; the realm's private call into its own
- * backend and its key-value store; and the realm token a window mints for
- * a guest.
+ * window's half of a sign-in; and the key-value store an app's view
+ * reads and writes.
  */
 import { Hono } from 'hono';
-import type { AppEnvironment, PrincipalRef, RealmTokenRequest } from '@hearthscale/contract';
+import type { AppEnvironment, PrincipalRef } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import { storeDelete, storeGet, storeSet } from '../apps/channel.ts';
 import type { HostSupervisor } from '../apps/hosts.ts';
 import type { AppLogins } from '../apps/logins.ts';
 import type { AppSettings } from '../apps/settings.ts';
 import type { ModelRegistry } from '../models/registry.ts';
-import type { AuthorityLog } from '../authority/log.ts';
 import { Refusal, ownApp, refusing, scoped, type Variables } from '../authority/principals.ts';
-import type { Attachments } from '../authority/tokens.ts';
 import type { Asks } from '../consent/asks.ts';
 import type { EnvironmentProvider } from '../env/provider.ts';
-import type { Dispatcher } from '../harness/dispatch.ts';
 
 export interface AppRoutesOptions {
   apps: AppCatalogue;
@@ -28,9 +24,6 @@ export interface AppRoutesOptions {
   models: ModelRegistry;
   provider: EnvironmentProvider;
   asks: Asks;
-  attachments: Attachments;
-  authority: AuthorityLog;
-  dispatcher: Dispatcher;
   appDataDir: string;
   settings: AppSettings;
 }
@@ -47,13 +40,7 @@ export function appRoutes(options: AppRoutesOptions): Hono<{ Variables: Variable
     return record;
   };
 
-  app.get('/', scoped('surface', 'realm'), (c) => {
-    const caller = c.get('caller');
-    const records = apps.records();
-    return c.json(
-      caller.scope === 'realm' ? records.filter((r) => r.id === caller.realm.app) : records,
-    );
-  });
+  app.get('/', scoped('surface'), (c) => c.json(apps.records()));
 
   app.get('/leftover', scoped('surface'), async (c) => c.json(await apps.leftovers()));
 
@@ -119,13 +106,9 @@ export function appRoutes(options: AppRoutesOptions): Hono<{ Variables: Variable
     return c.json(await refusing('refused', () => apps.devLink(path, by)), 201);
   });
 
-  app.get('/:id', scoped('surface', 'realm'), (c) => {
-    const id = c.req.param('id');
-    ownApp(c.get('caller'), id);
-    return c.json(recordOr404(id));
-  });
+  app.get('/:id', scoped('surface'), (c) => c.json(recordOr404(c.req.param('id'))));
 
-  app.get('/:id/environment', scoped('surface', 'realm'), (c) => {
+  app.get('/:id/environment', scoped('surface', 'view'), (c) => {
     const id = c.req.param('id');
     ownApp(c.get('caller'), id);
     const record = recordOr404(id);
@@ -201,25 +184,7 @@ export function appRoutes(options: AppRoutesOptions): Hono<{ Variables: Variable
     return c.json({ removed: true });
   });
 
-  // A private call from the app's own realm into its backend, attributed
-  // to the realm and never indexed.
-  app.post('/:id/invoke', scoped('realm'), async (c) => {
-    const id = c.req.param('id');
-    ownApp(c.get('caller'), id);
-    const body = (await c.req.json().catch(() => ({}))) as { method?: unknown; params?: unknown };
-    if (typeof body.method !== 'string' || !body.method)
-      throw new Refusal('invalid', 'method is required');
-    const principal: PrincipalRef = { kind: 'app', id };
-    const invocation = options.dispatcher.root(id, 'realm', new AbortController().signal);
-    const value = await refusing('refused', () =>
-      options.dispatcher.hold(invocation, [principal], (context) =>
-        hosts.invoke(id, body.method as string, body.params ?? null, context, invocation.signal),
-      ),
-    );
-    return c.json({ value: value ?? null });
-  });
-
-  app.get('/:id/store/:key', scoped('realm'), async (c) => {
+  app.get('/:id/store/:key', scoped('view'), async (c) => {
     const id = c.req.param('id');
     ownApp(c.get('caller'), id);
     const key = c.req.param('key');
@@ -228,7 +193,7 @@ export function appRoutes(options: AppRoutesOptions): Hono<{ Variables: Variable
     return c.json({ value: await storeGet(`${options.appDataDir}/${id}`, key) });
   });
 
-  app.put('/:id/store/:key', scoped('realm'), async (c) => {
+  app.put('/:id/store/:key', scoped('view'), async (c) => {
     const id = c.req.param('id');
     ownApp(c.get('caller'), id);
     const key = c.req.param('key');
@@ -239,7 +204,7 @@ export function appRoutes(options: AppRoutesOptions): Hono<{ Variables: Variable
     return c.json({ stored: true });
   });
 
-  app.delete('/:id/store/:key', scoped('realm'), async (c) => {
+  app.delete('/:id/store/:key', scoped('view'), async (c) => {
     const id = c.req.param('id');
     ownApp(c.get('caller'), id);
     const key = c.req.param('key');
@@ -249,30 +214,5 @@ export function appRoutes(options: AppRoutesOptions): Hono<{ Variables: Variable
     return c.json({ deleted: true });
   });
 
-  return app;
-}
-
-/** `POST /tokens`: a realm token for one app, bound to the calling
- *  attachment. The app must be runnable, and the host it belongs to stays
- *  up while the token lives. */
-export function tokenRoutes(options: AppRoutesOptions): Hono<{ Variables: Variables }> {
-  const app = new Hono<{ Variables: Variables }>();
-  app.use('*', scoped('surface'));
-  app.post('/', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as Partial<RealmTokenRequest>;
-    if (typeof body.app !== 'string' || !body.app) throw new Refusal('invalid', 'app is required');
-    const refused = options.apps.runnable(body.app);
-    if (refused) throw new Refusal('refused', refused);
-    const caller = c.get('caller');
-    const realm = options.attachments.mintRealm(caller.attachment.id, body.app);
-    if (!realm) throw new Refusal('unauthorized', 'the attachment has ended');
-    options.hosts.hold(body.app, realm.token);
-    await options.authority.append(caller.principal, {
-      type: 'token.minted',
-      kind: 'realm',
-      app: body.app,
-    });
-    return c.json({ token: realm.token }, 201);
-  });
   return app;
 }

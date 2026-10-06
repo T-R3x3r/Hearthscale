@@ -6,7 +6,7 @@
  * the tile of that app, which alone dims; else floating over the
  * workspace. Beside them dock the catalogue entries an agent proposed.
  */
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import type { Ask, AskAnswer } from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
 import { AskPanel, serviceOf, SuggestionDrawer } from '@hearthscale/ui';
@@ -156,10 +156,6 @@ export function useAsks({
     else floatingAsks.push(ask);
   }
 
-  const needsYou = useMemo(
-    () => new Set(asks.flatMap((a) => [a.session, a.authoritySession].filter(Boolean) as string[])),
-    [asks],
-  );
   const answerAsk = (ask: Ask, answer: AskAnswer) => {
     setAsks((open) => open.filter((a) => a.id !== ask.id));
     // Sign in on an app's sign-in card is this window's to run: its start
@@ -285,7 +281,6 @@ export function useAsks({
   return {
     reportPage,
     floatingAsks,
-    needsYou,
     askPanel,
     dockOf,
     pagedOf,

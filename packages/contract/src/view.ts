@@ -164,6 +164,21 @@ export type ModelContextState = {
   structuredContent?: Record<string, unknown>;
 } | null;
 
+/** The look a window wears, which it dresses its views in. */
+export interface ViewAppearance {
+  scheme: 'light' | 'dark';
+  /** The theme's own sheet and the colourway, as `@layer` bodies. */
+  theme: string;
+  colourway: string;
+  /** The `@font-face` rules of the worn font set. */
+  fontFaces: string;
+  fontApp: string | null;
+  fontMono: string | null;
+  glass: number;
+  chatSize: number;
+  zoom: number;
+}
+
 /** The keys the host adds to the MCP Apps host context, set when the view
  *  starts and changed by `ui/notifications/host-context-changed`. */
 export interface ViewHostContext {

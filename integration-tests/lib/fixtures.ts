@@ -55,14 +55,41 @@ export async function linkApp(daemon: Daemon, dir: string): Promise<AppRecord> {
   return linking;
 }
 
-/** A chat app with one agent on the chat model, and a prompt file. It
- *  places no surface, so it is a headless app: the window shows its
- *  conversations only when one of them opens. */
+/** The view an app places in a tab for a window to host, so the window
+ *  calls the platform as the app; `withPage` adds it to a manifest. */
+export const PAGE_SURFACE = {
+  id: 'page',
+  kind: 'view',
+  title: 'Page',
+  entry: 'views/page.js',
+  placements: ['tab'],
+};
+
+/** The manifest fields and the file of an app's `page` view, whose app
+ *  names `uses`, when it names any. */
+export function withPage(uses: string[] = []): {
+  fields: Record<string, unknown>;
+  files: Record<string, string>;
+} {
+  return {
+    fields: {
+      environment: { kind: 'process' },
+      ...(uses.length > 0 && { uses }),
+      surfaces: [PAGE_SURFACE],
+    },
+    files: { 'views/page.js': 'export {};\n' },
+  };
+}
+
+/** A chat app with one agent on the chat model, a prompt file and the
+ *  files `files` names. With no surface in `extra` it is a headless app:
+ *  the window shows its conversations only when one of them opens. */
 export async function chatApp(
   daemon: Daemon,
   id: string,
   agent: Record<string, unknown> = {},
   extra: Record<string, unknown> = {},
+  files: Record<string, string> = {},
 ): Promise<AppRecord> {
   const dir = await writeApp(
     daemon,
@@ -79,7 +106,7 @@ export async function chatApp(
       },
       ...extra,
     },
-    { 'prompt.md': `You are the test agent of ${id}.` },
+    { 'prompt.md': `You are the test agent of ${id}.`, ...files },
   );
   return linkApp(daemon, dir);
 }

@@ -160,19 +160,16 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       await authority.append({ kind: 'core' }, { type: 'token.minted', kind: 'bootstrap' });
     }
     const terminals = new Terminals();
-    const attachments = new Attachments(
-      (attachment, reason) => {
-        terminals.closeFor(attachment.id);
-        surface.ended(attachment.id);
-        workspaces.ended(attachment.id);
-        contexts.ended(attachment.id);
-        void authority.append(
-          { kind: 'core' },
-          { type: 'surface.detached', id: attachment.id, reason },
-        );
-      },
-      (realm) => hosts.unhold(realm.app, realm.token),
-    );
+    const attachments = new Attachments((attachment, reason) => {
+      terminals.closeFor(attachment.id);
+      surface.ended(attachment.id);
+      workspaces.ended(attachment.id);
+      contexts.ended(attachment.id);
+      void authority.append(
+        { kind: 'core' },
+        { type: 'surface.detached', id: attachment.id, reason },
+      );
+    });
 
     // The judge's table is checked at every boot; a wrong rule stops the
     // daemon loudly rather than running a command it should not.
@@ -291,8 +288,8 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       enforces: () => provider.enforces(),
       onEnabled: (id) => roots.ensureWorkspace(id),
       // A change that stops the app's host also ends its turns with the
-      // reason and closes its realms, so nothing runs on a definition
-      // that is gone.
+      // reason and closes its views, so nothing runs on a definition that
+      // is gone.
       onChanged: async (id, change) => {
         if (change === 'update' || change === 'review') await stopRuns(id, 'app_update');
         if (change === 'disabled' || change === 'removed') await stopRuns(id, 'app_disabled');
@@ -308,7 +305,6 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
         }
         await hosts.stop(id, change);
         await appServers.stop(id);
-        attachments.endRealmsOf(id);
         attachments.endViewsOf(id);
       },
       releaseAssets: (id) => assets.releaseAll({ kind: 'app', id }),

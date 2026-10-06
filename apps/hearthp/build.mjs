@@ -49,7 +49,7 @@ await build({
 
 // The app and connector hosts with the channel they share, the iroh
 // worker and the program worker run outside the bundle, from `host/`
-// beside it, and the design system's build is served to realms from `ui/`
+// beside it, and the design system's build is served to views from `ui/`
 // beside it.
 const dist = fileURLToPath(new URL('dist/', import.meta.url));
 mkdirSync(`${dist}host`, { recursive: true });

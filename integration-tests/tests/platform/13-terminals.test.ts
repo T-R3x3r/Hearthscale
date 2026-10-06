@@ -3,10 +3,11 @@
  * stream, a command typed into it and its exact output, resize, the exit
  * frame and close, the id a window re-attaches by, the binding of a
  * terminal to the attachment that opened it, and the ends of a shell (the
- * attachment ending, the daemon stopping). An app's page opens one at its
- * app's level: a card at Supervised, the review at Auto, nothing at Full
- * access and Bypass, a grant for an app with no agent; every line it
- * types is gated the same way and written to the authority log.
+ * attachment ending, the daemon stopping). An app's view, through the
+ * window that hosts it, opens one at its app's level: a card at
+ * Supervised, the review at Auto, nothing at Full access and Bypass, a
+ * grant for an app with no agent; every line it types is gated the same
+ * way and written to the authority log.
  */
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,13 +16,13 @@ import { join } from 'node:path';
 import { userInfo } from 'node:os';
 import { startDaemon, startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
-import { answerAsk, chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
+import { answerAsk, chatApp, linkApp, withPage, writeApp } from '../../lib/fixtures.ts';
 import { attach, authorityMark, authoritySince, openStream } from '../../lib/attach.ts';
 import { ASK_DEADLINE_MS } from '../../lib/consent.ts';
 import { localLog } from '../../lib/extensions.ts';
 import { refused } from '../../lib/sessions.ts';
-import { isRefusal } from '../../lib/workspace.ts';
-import { ClientError, connect, type Client } from '../../../packages/client/src/index.ts';
+import { hostView, isRefusal } from '../../lib/workspace.ts';
+import { ClientError, type Client } from '../../../packages/client/src/index.ts';
 import type { Ask, TerminalFrame, TerminalSnapshot } from '../../../packages/contract/src/index.ts';
 
 const SHELL_PATH = join(
@@ -160,12 +161,6 @@ async function openShell(
 async function shellPid(client: Client, id: string, folder: string, name: string): Promise<number> {
   await client.terminals.write(id, `Set-Content -Path ${name} -Value $PID\r`);
   return Number((await fileLine(join(folder, name))).trim());
-}
-
-/** A client on a realm token of an app's page inside the daemon's window. */
-async function page(daemon: Daemon, app: string) {
-  const token = await daemon.client.tokens.realm(app);
-  return { token, client: connect({ url: daemon.url, token }) };
 }
 
 async function folder(daemon: Daemon, name: string): Promise<string> {
@@ -556,14 +551,15 @@ describe('a window opens the person’s own shell', () => {
   });
 });
 
-describe('an app page opens a shell at its app level', () => {
+describe('an app view opens a shell at its app level', () => {
   let daemon: Daemon;
   let model: ScriptedModel;
   const tails: Tail[] = [];
+  const page = withPage(['terminals']);
 
   before(async () => {
     ({ daemon, model } = await startWithModel());
-    await chatApp(daemon, 'page-app');
+    await chatApp(daemon, 'page-app', {}, page.fields, page.files);
     await chatApp(daemon, 'window-app');
     const dir = await writeApp(
       daemon,
@@ -571,9 +567,10 @@ describe('an app page opens a shell at its app level', () => {
         id: 'page-only',
         name: 'Page only',
         version: '1.0.0',
-        description: 'A page with no agent.',
+        description: 'A view with no agent.',
+        ...page.fields,
       },
-      { 'ui.js': 'export default () => {};\n' },
+      page.files,
     );
     await linkApp(daemon, dir);
   });
@@ -583,36 +580,37 @@ describe('an app page opens a shell at its app level', () => {
     await daemon?.stop();
   });
 
-  test('a page reaches the terminals of its own app only', async () => {
-    const { client } = await page(daemon, 'page-app');
+  test('a view reaches the terminals of its own app only', async () => {
+    const { client } = await hostView(daemon, 'page-app');
     const cwd = await folder(daemon, 'scope');
     await refused(
       client.terminals.open({ id: 'p-scope', app: 'window-app', cwd, cols: 80, rows: 24 }),
       403,
       'scope',
-      'a realm reaches its own app only',
+      'a view reaches its own app only',
     );
     await noAsks(daemon);
   });
 
-  test('a page cannot attach to, read, type into, resize or close a shell its window opened for another app', async () => {
+  test('a view cannot attach to, read, type into, resize or close a shell its window opened for another app', async () => {
     await daemon.client.levels.set('page-app', 'skip');
     const cwd = await folder(daemon, 'cross');
     const { tail } = await openShell(daemon.client, { id: 'win-y', app: 'window-app', cwd });
     tails.push(tail);
-    const { token } = await page(daemon, 'page-app');
+    const view = await hostView(daemon, 'page-app');
     const answers: Record<string, [number, string]> = {};
     const code = (body: unknown) => (body as { error?: string } | null)?.error ?? 'none';
-    const opened = await daemon.raw(
-      'POST',
-      '/terminals',
-      { id: 'win-y', app: 'page-app', cwd, cols: 80, rows: 24 },
-      token,
-    );
+    const opened = await daemon.raw('POST', view.path('/terminals'), {
+      id: 'win-y',
+      app: 'page-app',
+      cwd,
+      cols: 80,
+      rows: 24,
+    });
     answers.open = [opened.status, code(opened.body)];
     const reading = new AbortController();
-    const stream = await fetch(`${daemon.url}/terminals/win-y/stream`, {
-      headers: { authorization: `Bearer ${token}` },
+    const stream = await fetch(`${daemon.url}${view.path('/terminals/win-y/stream')}`, {
+      headers: { authorization: `Bearer ${daemon.token}` },
       signal: reading.signal,
     });
     answers.stream = [
@@ -620,21 +618,16 @@ describe('an app page opens a shell at its app level', () => {
       stream.ok ? 'none' : code(JSON.parse(await stream.text()) as unknown),
     ];
     reading.abort();
-    const wrote = await daemon.raw(
-      'POST',
-      '/terminals/win-y/write',
-      { data: 'Set-Content -Path leaked.txt -Value 1\r' },
-      token,
-    );
+    const wrote = await daemon.raw('POST', view.path('/terminals/win-y/write'), {
+      data: 'Set-Content -Path leaked.txt -Value 1\r',
+    });
     answers.write = [wrote.status, code(wrote.body)];
-    const resized = await daemon.raw(
-      'POST',
-      '/terminals/win-y/resize',
-      { cols: 40, rows: 10 },
-      token,
-    );
+    const resized = await daemon.raw('POST', view.path('/terminals/win-y/resize'), {
+      cols: 40,
+      rows: 10,
+    });
     answers.resize = [resized.status, code(resized.body)];
-    const closed = await daemon.raw('DELETE', '/terminals/win-y', undefined, token);
+    const closed = await daemon.raw('DELETE', view.path('/terminals/win-y'));
     answers.close = [closed.status, code(closed.body)];
     await daemon.client.levels.set('page-app', null);
     assert.deepEqual(answers, {
@@ -646,17 +639,17 @@ describe('an app page opens a shell at its app level', () => {
     });
     await daemon.client.terminals.write('win-y', 'Write-Output "mine-$((1+1))"\r');
     await tail.waitLine('mine-2');
-    await assert.rejects(stat(join(cwd, 'leaked.txt')), 'the page typed nothing into the shell');
+    await assert.rejects(stat(join(cwd, 'leaked.txt')), 'the view typed nothing into the shell');
   });
 
-  test('a page that opens a shell another window holds is told so before any card', async () => {
+  test('a view that opens a shell another window holds is told so before any card', async () => {
     await daemon.client.levels.set('page-app', 'manual');
     const other = await attach(daemon.url, daemon.dataRoot, false);
     const holding = await openStream(daemon.url, other.token);
     try {
       const cwd = await folder(daemon, 'held');
       await other.client.terminals.open({ id: 'p-held', app: 'page-app', cwd, cols: 80, rows: 24 });
-      const { client } = await page(daemon, 'page-app');
+      const { client } = await hostView(daemon, 'page-app');
       await refused(
         client.terminals.open({ id: 'p-held', app: 'page-app', cwd, cols: 80, rows: 24 }),
         409,
@@ -671,24 +664,21 @@ describe('an app page opens a shell at its app level', () => {
     }
   });
 
-  test('a shell opened again under an id takes none of the input a page left for the shell before it', async () => {
+  test('a shell opened again under an id takes none of the input a view left for the shell before it', async () => {
     await daemon.client.levels.set('page-app', 'skip');
     const cwd = await folder(daemon, 'reopened');
     const mark = await authorityMark(daemon);
     const other = await attach(daemon.url, daemon.dataRoot, false);
     const holding = await openStream(daemon.url, other.token);
     try {
-      const left = connect({
-        url: daemon.url,
-        token: await other.client.tokens.realm('page-app'),
-      });
+      const left = (await hostView(daemon, 'page-app', other)).client;
       await left.terminals.open({ id: 'p-again', app: 'page-app', cwd, cols: 80, rows: 24 });
       await left.terminals.write('p-again', 'Set-Content -Path left.txt -Value ');
       await other.client.detach(other.id);
     } finally {
       await holding.close();
     }
-    const { client } = await page(daemon, 'page-app');
+    const { client } = await hostView(daemon, 'page-app');
     await client.terminals.open({ id: 'p-again', app: 'page-app', cwd, cols: 80, rows: 24 });
     const tail = await Tail.open(daemon.client, 'p-again');
     tails.push(tail);
@@ -706,7 +696,7 @@ describe('an app page opens a shell at its app level', () => {
 
   test('at Supervised the open asks with the folder and the shell, and a no keeps the shell closed', async () => {
     await daemon.client.levels.set('page-app', 'manual');
-    const { client } = await page(daemon, 'page-app');
+    const { client } = await hostView(daemon, 'page-app');
     const cwd = await folder(daemon, 'supervised');
     const mark = await authorityMark(daemon);
     const opening = client.terminals.open({ id: 'p-no', app: 'page-app', cwd, cols: 80, rows: 24 });
@@ -736,7 +726,7 @@ describe('an app page opens a shell at its app level', () => {
   });
 
   test('at Supervised "Allow once" opens the shell and grants nothing', async () => {
-    const { client } = await page(daemon, 'page-app');
+    const { client } = await hostView(daemon, 'page-app');
     const cwd = join(daemon.scratch, 'terminals', 'supervised');
     const opening = client.terminals.open({
       id: 'p-once',
@@ -752,12 +742,12 @@ describe('an app page opens a shell at its app level', () => {
     const grants = (await daemon.client.grants.list()).filter((g) => g.right === 'terminal');
     assert.deepEqual(grants, []);
     const again = client.terminals.open({ id: 'p-once', app: 'page-app', cwd, cols: 90, rows: 20 });
-    assert.equal((await again).status, 'running', 'the page re-attaches its own shell');
+    assert.equal((await again).status, 'running', 'the view re-attaches its own shell');
     await noAsks(daemon);
   });
 
-  test('at Supervised each line a page types asks with the line, and waits for its line end', async () => {
-    const { client } = await page(daemon, 'page-app');
+  test('at Supervised each line a view types asks with the line, and waits for its line end', async () => {
+    const { client } = await hostView(daemon, 'page-app');
     const cwd = join(daemon.scratch, 'terminals', 'supervised');
     const tail = await Tail.open(daemon.client, 'p-once');
     tails.push(tail);
@@ -802,7 +792,7 @@ describe('an app page opens a shell at its app level', () => {
   });
 
   test('at Supervised "Always allow" grants a shell in that folder only', async () => {
-    const { client } = await page(daemon, 'page-app');
+    const { client } = await hostView(daemon, 'page-app');
     const cwd = await folder(daemon, 'always');
     const opening = client.terminals.open({
       id: 'p-always-1',
@@ -850,7 +840,7 @@ describe('an app page opens a shell at its app level', () => {
 
   test('at Auto the open goes to the review, and a refusing verdict keeps the shell closed', async () => {
     await daemon.client.levels.set('page-app', 'auto');
-    const { client } = await page(daemon, 'page-app');
+    const { client } = await hostView(daemon, 'page-app');
     const cwd = await folder(daemon, 'auto');
     const before = verdicts(model).length;
     const snapshot = await client.terminals.open({
@@ -897,7 +887,7 @@ describe('an app page opens a shell at its app level', () => {
   });
 
   test('at Auto a line the judge covers runs unreviewed, and every other line goes to the review', async () => {
-    const { client } = await page(daemon, 'page-app');
+    const { client } = await hostView(daemon, 'page-app');
     const cwd = join(daemon.scratch, 'terminals', 'auto');
     const tail = await Tail.open(daemon.client, 'p-auto');
     tails.push(tail);
@@ -978,9 +968,9 @@ describe('an app page opens a shell at its app level', () => {
   });
 
   for (const level of ['skip', 'bypass'] as const) {
-    test(`at ${level === 'skip' ? 'Full access' : 'Bypass all permissions'} a page opens and types with no card and no review, and every line is logged`, async () => {
+    test(`at ${level === 'skip' ? 'Full access' : 'Bypass all permissions'} a view opens and types with no card and no review, and every line is logged`, async () => {
       await daemon.client.levels.set('page-app', level);
-      const { client } = await page(daemon, 'page-app');
+      const { client } = await hostView(daemon, 'page-app');
       const cwd = await folder(daemon, level);
       const before = verdicts(model).length;
       const mark = await authorityMark(daemon);
@@ -1009,7 +999,7 @@ describe('an app page opens a shell at its app level', () => {
   }
 
   test('an app with no agent opens a shell only in a folder the person granted it', async () => {
-    const { client } = await page(daemon, 'page-only');
+    const { client } = await hostView(daemon, 'page-only');
     const cwd = await folder(daemon, 'no-agent');
     await refused(
       client.terminals.open({ id: 'n-1', app: 'page-only', cwd, cols: 80, rows: 24 }),
@@ -1059,7 +1049,7 @@ describe('an app page opens a shell at its app level', () => {
     await daemon.client.terminals.close('n-1');
   });
 
-  test('a removed app loses its page and its shells: the page token ends on every terminal route, and every shell opened for the app ends', async () => {
+  test('a removed app loses its view and its shells: the view ends on every terminal route, and every shell opened for the app ends', async () => {
     const dir = await writeApp(
       daemon,
       {
@@ -1068,12 +1058,14 @@ describe('an app page opens a shell at its app level', () => {
         version: '1.0.0',
         description: 'An app that is removed.',
         agent: { name: 'Gone', model: { kind: 'chat' } },
+        ...page.fields,
       },
-      {},
+      page.files,
     );
     await linkApp(daemon, dir);
     await daemon.client.levels.set('gone-app', 'skip');
-    const { client, token } = await page(daemon, 'gone-app');
+    const view = await hostView(daemon, 'gone-app');
+    const { client } = view;
     const cwd = await folder(daemon, 'gone');
     await client.terminals.open({ id: 'g-1', app: 'gone-app', cwd, cols: 80, rows: 24 });
     const pagePid = await shellPid(client, 'g-1', cwd, 'page-pid.txt');
@@ -1114,9 +1106,12 @@ describe('an app page opens a shell at its app level', () => {
       ['DELETE', '/terminals/g-1', undefined],
       ['POST', '/terminals', { id: 'g-2', app: 'gone-app', cwd, cols: 80, rows: 24 }],
     ] as const) {
-      const answer = await daemon.raw(method, path, body, token);
-      assert.equal(answer.status, 401, `${method} ${path}`);
-      assert.equal((answer.body as { error: string }).error, 'unauthorized');
+      isRefusal(
+        await daemon.raw(method, view.path(path), body),
+        404,
+        'not-found',
+        'this window hosts no such view',
+      );
     }
     await refused(daemon.client.terminals.close('g-1'), 404, 'not-found', 'no such terminal');
   });

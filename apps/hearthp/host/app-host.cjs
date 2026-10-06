@@ -40,9 +40,9 @@ require.cache['@hearthscale/app'] = {
 
 // ---- The channel ---------------------------------------------------------
 
-/** The running call, a tool body, a reader or a private invoke, so a
- *  request it makes names it and the core holds the call's flags against
- *  what it asks for. */
+/** The running call, a tool body or a reader, so a request it makes
+ *  names it and the core holds the call's flags against what it asks
+ *  for. */
 const calls = new AsyncLocalStorage();
 /** callId -> the AbortController of each tool body running now. */
 const runningTools = new Map();
@@ -425,12 +425,6 @@ handlers.set('tool.execute', async ({ callId, name, input, context: callContext 
 handlers.set('tool.cancel', ({ callId }) => {
   runningTools.get(callId)?.abort();
   return null;
-});
-
-handlers.set('invoke', async ({ callId, method, params }) => {
-  const handler = backend?.invoke?.[method];
-  if (typeof handler !== 'function') throw new Error(`no invoke method "${method}"`);
-  return (await calls.run({ callId }, () => handler(params, context))) ?? null;
 });
 
 handlers.set('dispose', async () => {

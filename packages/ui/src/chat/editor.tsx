@@ -25,7 +25,7 @@ import {
 } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import type { MentionItem, UserPart } from '@hearthscale/contract';
-import { SystemIcon, type FileIconSource } from '../panel/fileIcons.js';
+import { SystemIcon, type FileIconSource } from '../fileIcons.js';
 import { AppsGlyph, DocGlyph, FolderGlyph, SkillGlyph } from '../shell-icons.js';
 import { baseName } from './tool-words.js';
 
