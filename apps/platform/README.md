@@ -185,10 +185,12 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   structured content, a resource's `_meta`) is in them, but a content part
   of a kind `rmcp` does not know fails the whole answer.
 
-- The fence copies `target/release/srt-win.exe`, built beside `hearthp`,
-  into `%ProgramData%\hearthscale` whenever the copy there differs, and
-  every fenced command starts through that copy; the grants are kept in
-  the daemon's own process. Its checks run only from a shell outside
+- The fence places `target/release/srt-win.exe`, built beside `hearthp`,
+  in `%ProgramData%\hearthscale` as `srt-win-<16 hex of its SHA-256>.exe`
+  and holds that file open while the daemon runs, so a helper of another
+  build that still runs a command is never written over, and every fenced
+  command starts through that copy; the grants are kept in the daemon's
+  own process. Its checks run only from a shell outside
   Claude Code's sandbox, in a folder the run is given.
 - The keychain crates are the ones `@napi-rs/keyring` 2 links
   (keyring-core 1, windows-native-keyring-store 1.1), so a token one
