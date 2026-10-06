@@ -1,8 +1,8 @@
 /**
  * The person's browser, as the main process keeps it: the person's pick
  * and the app the window last named as their browser, both in
- * `browser.json` of the client's shared folder. Ad blocking acts in the
- * pages of that app only.
+ * `browser.json` of the client's shared folder. Ad blocking and dark pages
+ * act in the pages of that app only.
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

@@ -351,7 +351,7 @@ const bridge = {
   setBrowserPick: (pick: string | null): Promise<void> =>
     ipcRenderer.invoke('hs:browser-set-pick', pick),
   /** Names the app that is the person's browser now, whose pages ad
-   *  blocking acts in; null for the system's browser. */
+   *  blocking and dark pages act in; null for the system's browser. */
   setBrowserApp: (app: string | null): Promise<void> => ipcRenderer.invoke('hs:browser-app', app),
   /** Whether ad blocking is on in an app's pages; null unless it is the
    *  person's browser. */
@@ -359,6 +359,12 @@ const bridge = {
     ipcRenderer.invoke('hs:web-ad-blocking', app),
   webSetAdBlocking: (app: string, on: boolean): Promise<void> =>
     ipcRenderer.invoke('hs:web-set-ad-blocking', app, on),
+  /** Whether an app's pages draw dark; null unless it is the person's
+   *  browser. */
+  webDarkPages: (app: string): Promise<boolean | null> =>
+    ipcRenderer.invoke('hs:web-dark-pages', app),
+  webSetDarkPages: (app: string, on: boolean): Promise<void> =>
+    ipcRenderer.invoke('hs:web-set-dark-pages', app, on),
   /** The origins and accounts the keychain keeps an app's passwords for. */
   webPasswords: (app: string): Promise<{ origin: string; username: string }[]> =>
     ipcRenderer.invoke('hs:web-passwords', app),
