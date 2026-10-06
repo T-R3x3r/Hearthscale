@@ -176,8 +176,8 @@ export class Daemon {
             `The platform on ${url} speaks API ${answer.api}; this client speaks API ${PLATFORM_API}.`,
           );
         }
-        console.log(`attached to the daemon on ${url}`);
         await this.becomeRunning(url, answer.instanceId, false);
+        console.log(`attached to the daemon on ${url}`);
         return;
       }
     }
@@ -237,8 +237,8 @@ export class Daemon {
         try {
           const answer = await hello(url, AbortSignal.timeout(CALL_MS));
           if (answer.instanceId === discovery.instanceId) {
-            console.log(`started the daemon on ${url}`);
             await this.becomeRunning(url, answer.instanceId, true);
+            console.log(`started the daemon on ${url}`);
             return;
           }
         } catch {
