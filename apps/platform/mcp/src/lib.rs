@@ -21,6 +21,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 use apps::catalogue::Catalogue;
+use apps::mcp::ServedView;
 use authority::levels::LevelStore;
 use authority::log::AuthorityLog;
 use authority::secrets::KeychainStore;
@@ -34,11 +35,11 @@ use jshost::servers::Servers;
 use ports::Log;
 use ports::async_trait;
 use ports::tools::RemoteTool;
+use serde_json::{Map, Value};
 
 pub use connectors::{Emit, MarketHooks};
 pub use oauth::logins::{AppLogins, AppLoginsOptions};
 pub use routes::routes;
-pub use server::{McpView, ViewCsp};
 pub use tools::PlatformTools;
 
 use crate::app_servers::{AppServers, AppServersOptions};
@@ -197,5 +198,22 @@ impl apps::mcp::Mcp for Mcp {
 
     async fn forget_logins(&self, app: &str) -> Option<String> {
         self.logins.forget_all(app).await
+    }
+
+    async fn view(&self, source: &str, uri: &str) -> Result<Option<ServedView>, String> {
+        self.served_view(source, uri).await
+    }
+
+    async fn read(
+        &self,
+        source: &str,
+        uri: &str,
+        meta: Option<Map<String, Value>>,
+    ) -> Result<Value, String> {
+        self.read_resource(source, uri, meta).await
+    }
+
+    fn bundles(&self, app: &str, tool: &str) -> bool {
+        self.serves_bundled(app, tool)
     }
 }

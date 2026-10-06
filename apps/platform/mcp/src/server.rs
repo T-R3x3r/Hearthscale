@@ -16,7 +16,7 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
-use contract::app::ToolVisibility;
+use contract::app::{ToolVisibility, ViewSize};
 use contract::connectors::ConnectorState;
 use contract::session::Content;
 use indexmap::IndexMap;
@@ -63,7 +63,10 @@ const OPENAI_ELICITATION_CREATE: &str = "openai/elicitation/create";
 const VIEW_MIME: &str = "text/html;profile=mcp-app";
 
 /// The display modes a view may take, as MCP Apps names them.
-const VIEW_MODES: [&str; 2] = ["inline", "fullscreen"];
+const VIEW_MODES: [(&str, ViewSize); 2] = [
+    ("inline", ViewSize::Inline),
+    ("fullscreen", ViewSize::Fullscreen),
+];
 
 fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -99,7 +102,6 @@ pub struct ViewCsp {
     pub connect_domains: Vec<String>,
     pub resource_domains: Vec<String>,
     pub frame_domains: Vec<String>,
-    pub base_uri_domains: Vec<String>,
 }
 
 /// A `ui://` view as its server serves it: the whole document and what its
@@ -111,7 +113,7 @@ pub struct McpView {
     pub prefers_border: Option<bool>,
     /// The modes the host offers, narrowed to the ones the resource's
     /// `_meta["openai/ui"].availableDisplayModes` names.
-    pub modes: Vec<String>,
+    pub modes: Vec<ViewSize>,
 }
 
 /// What a call answers: the content and the structured object, the values
@@ -318,15 +320,15 @@ impl Handler {
 }
 
 /// The modes a view's resource `_meta` allows.
-fn view_modes(meta: &Map<String, Value>) -> Vec<String> {
+fn view_modes(meta: &Map<String, Value>) -> Vec<ViewSize> {
     let named = meta
         .get("openai/ui")
         .and_then(|ui| ui.get("availableDisplayModes"))
         .and_then(Value::as_array);
     VIEW_MODES
         .iter()
-        .filter(|mode| named.is_none_or(|named| named.iter().any(|n| n == **mode)))
-        .map(|mode| (*mode).to_string())
+        .filter(|(mode, _)| named.is_none_or(|named| named.iter().any(|n| n == mode)))
+        .map(|(_, size)| *size)
         .collect()
 }
 
@@ -808,7 +810,6 @@ impl McpServer {
                 connect_domains: origins(csp.and_then(|c| c.get("connectDomains"))),
                 resource_domains: origins(csp.and_then(|c| c.get("resourceDomains"))),
                 frame_domains: origins(csp.and_then(|c| c.get("frameDomains"))),
-                base_uri_domains: origins(csp.and_then(|c| c.get("baseUriDomains"))),
             },
             prefers_border: ui.get("prefersBorder").and_then(Value::as_bool),
             modes: view_modes(&meta),
