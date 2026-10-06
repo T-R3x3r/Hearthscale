@@ -185,7 +185,8 @@ export interface ViewSource {
   show(session: string): void;
   /** Saves a file where the person picks; false when the person cancels. */
   download(file: ViewDownload): Promise<boolean>;
-  openLink(url: string): void;
+  /** Opens a web address a view links to; `from` is the view's app. */
+  openLink(url: string, from: string): void;
   /** Serves the `hearthscale/*` extensions and `openai/files/open` to one
    *  view; `notify` sends the view one notification. */
   extensions(
@@ -241,7 +242,7 @@ export interface ModalHost {
 }
 
 /** The most a view's saved state may take, as JSON text. */
-const WIDGET_STATE_MAX = 64 * 1024;
+export const WIDGET_STATE_MAX = 64 * 1024;
 
 /** Where a view's saved state is kept: the value it saved last, which a
  *  view loaded again starts with, and the keeping of a new one. */
@@ -648,6 +649,7 @@ export function ViewFrame({
     bridge.oninitialized = () => {
       if (disposed) return;
       latest.current.slots?.place([]);
+      latest.current.slots?.started();
       void (async () => {
         await bridge.sendToolInput({ arguments: target.arguments });
         if (rendered) await bridge.sendToolResult(mcpResult(rendered.result));
@@ -798,6 +800,11 @@ export function ViewFrame({
         case 'openai/resources/write':
           return live.write(instance, params as unknown as ResourceWrite);
       }
+      if (request.method.startsWith('hearthscale/web/')) {
+        if (!latest.current.slots) throw new Error('only a view that fills a tab has a web page');
+        const { _meta: meta, ...rest } = params;
+        return latest.current.slots.web(request.method, rest, clicked(meta));
+      }
       // An extension answers a view whose app names its entry in `uses`;
       // the proxy reports whether a click inside the view started it.
       if (Object.hasOwn(VIEW_EXTENSION_METHODS, request.method)) {
@@ -854,7 +861,7 @@ export function ViewFrame({
     };
     bridge.onopenlink = async (params) => {
       if (!/^https:\/\//i.test(params.url)) throw new Error('only an https: link opens');
-      latest.current.source.openLink(params.url);
+      latest.current.source.openLink(params.url, target.app);
       return { isError: false };
     };
     // A result's view moves between its result and a tab of its own; a

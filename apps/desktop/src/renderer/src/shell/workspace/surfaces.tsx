@@ -152,7 +152,15 @@ export function reloadable(tab: Tab, apps: AppRecord[]): boolean {
 /** An app's own surface in a tab: the view or web page it places in the
  *  rail, which draws all of the tab; or, beside the app's conversations,
  *  the chat of its agent, or its enable card until it is usable. */
-function AppSurface({ tab, front }: { tab: AppTab; front: boolean }) {
+function AppSurface({
+  tab,
+  front,
+  history,
+}: {
+  tab: AppTab;
+  front: boolean;
+  history: (h: PanelHistory | null) => void;
+}) {
   const shell = useShell();
   const { apps, refreshApps } = shell.platform;
   const record = apps.find((a) => a.id === tab.app);
@@ -160,7 +168,16 @@ function AppSurface({ tab, front }: { tab: AppTab; front: boolean }) {
   const usable = record.state === 'enabled' && record.available;
   const rail = surfaceOf(record, 'rail');
   if (usable && rail?.kind === 'view') {
-    return <ViewTab tab={tab.id} app={record} surface={rail.id} front={front} path={tab.path} />;
+    return (
+      <ViewTab
+        tab={tab.id}
+        app={record}
+        surface={rail.id}
+        front={front}
+        history={history}
+        path={tab.path}
+      />
+    );
   }
   if (usable && rail?.kind === 'web') {
     return <WebSurface tab={tab.id} app={record.id} entry={rail.entry} panel={false} />;
@@ -284,6 +301,7 @@ function PanelSurface({
           app={owner}
           surface={surface.id}
           front={front}
+          history={history}
           file={target?.file}
           path={target?.path}
         />
@@ -348,7 +366,7 @@ export function TabSurface({
       ) : tab.kind === 'view' ? (
         <KeptTab tab={tab} />
       ) : tab.kind === 'app' ? (
-        <AppSurface tab={tab} front={front} />
+        <AppSurface tab={tab} front={front} history={history} />
       ) : tab.kind === 'page' ? (
         <ShellPageSurface tab={tab} front={front} />
       ) : (

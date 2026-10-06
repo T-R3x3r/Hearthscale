@@ -80,14 +80,16 @@ asks.tsx         where a request shows: docked on every tile in front that
                  over its app's tile, or over the workspace
 appChat.tsx      the shell's chat of one conversation, in a chat tab or a
                  slot
-web.tsx          an app's web surface: its page on the app's partition,
-                 registered for the commands of the app's tools
+web.tsx          an app's web pages on the app's partition: a web surface,
+                 and the page of a view's tab, registered for the
+                 commands of the app's tools
 transcriptViews.tsx  the owner of each view that renders a tool result:
                  its frame moves between its place under the result and a
                  tab of its own with `moveBefore`, which keeps its document
-slots.tsx        a view surface that fills its tab, and the chat, composer,
+slots.tsx        a view surface that fills its tab, the chat, composer,
                  cards or live terminal the shell draws in the slots the
-                 view reserves; the view's messages go to its chat slot
+                 view reserves, and the tab's web page the view drives;
+                 the view's messages go to its chat slot
 modals.tsx       the modal over a tab: a view of the tab's app, or the
                  view a settings button's result names; while it shows,
                  the tab's requests float above it
@@ -165,7 +167,8 @@ Main's `will-attach-webview` sets every `<webview>` guest's preferences
 itself and admits three kinds, told by partition and address: a browser
 tab (the default session), an app's web surface (its partition
 `persist:web-<id>`) and the Files tab's preview of one file the shell named
-(its own partition), none with a preload; it refuses every other request.
+(its own partition), none with a guest preload of its own; it refuses every
+other request.
 `did-attach-webview` keeps every guest but a browser tab and a web surface
 on its document. The window draws no app page in a realm: an app shows
 the view or web page it places in the rail or a tab, and an app with an
@@ -173,35 +176,63 @@ agent and no rail surface shows its conversations and the shell's chat.
 
 ## Browser pages
 
-Every browser tab's page is one `<webview>` guest on the default session
-in the page layer (`BrowserPages` in `@hearthscale/ui`), the inner
-window's first child, which stays mounted while the window lives. It holds
-a page for each browser tab of the workspace, and for each tab an agent
-opened hidden, which stays muted until `show` lists it beside the
-conversation; a page ends when its tab closes, when the conversation of an
-agent's hidden tab is archived or deleted, or when the renderer goes.
-The tab in front of its tile lays its page over the slot it keeps there
+Every core browser tab's page is one `<webview>` guest on the default
+session in the page layer (`BrowserPages` in `@hearthscale/ui`), the inner
+window's first child, which stays mounted while the window lives. The tab
+in front of its tile lays its page over the slot it keeps there
 (`PageHost.place`); every other page keeps its last box, unseen, as a
 background page. A move of the tiles that keeps every size lays the pages
 again (`PageHost.lay`). The layer lies above the tiles and under the
 window's toolbar, so a popover of a tab that can lie over a page draws in
 the popup root, and no page takes the pointer while the workspace drags a
-divider or a tab. The surface executor (`src/renderer/src/shell/surfaceExecutor.ts`)
-drives the same page for an agent's commands, and a turn keeps the pages
-it drives running at full speed and drawing out of sight until it ends
-(`hs:browser-awake`).
+divider or a tab. No agent drives these pages.
 
-## Web surfaces
+## Apps' web pages
 
-An app's `web` surface is one `<webview>` guest on the app's own
-partition, `persist:web-<app>`, with no preload, drawn by its tab in the
-stable layer (`src/renderer/src/shell/web.tsx`). The main process holds
-the partition to the hosts the app declares in `environment.network`
-(`src/main/web-surfaces.ts`): every request, the top document's
-included, to another host is refused before it leaves the machine, and a
-page gets only the device capabilities the manifest declares. The page
-opens on the address its tab kept last. The commands of the app's tools
-drive this page, not a browser tab.
+An app's web page is one `<webview>` guest on the app's own partition,
+`persist:web-<app>`, drawn by its tab in the stable layer
+(`src/renderer/src/shell/web.tsx`): the page of a `web` surface, which
+fills its tab, or the page of a view surface's tab, which lies under the
+view and over the view's `web` slot, and under the view's own popups while
+the view covers it. The main process holds the partition to the hosts the
+app declares in `environment.network` (`src/main/web-surfaces.ts`): every
+request, the top document's included, to another host is refused before
+it leaves the machine, and a page gets only the device capabilities the
+manifest declares. A window a page asks for goes to the shell
+(`hs:web-window`), which opens its address in a new tab of the view's
+surface. A page opens on the address its tab kept last, and names its
+tab: its title, and its icon as a `data:` picture read on the partition
+(`hs:web-icon`). The shell's frame preload of the partition
+(`src/preload/web-page.ts`, in an isolated world) offers a password a
+form sends and fills a kept one; the keychain of the OS keeps them
+(`src/main/web-credentials.ts`), and a password is kept only on a click
+in the app's view.
+
+The surface executor (`src/renderer/src/shell/surfaceExecutor.ts`) runs
+an app's commands on the page of its first surface placed in a tab or
+the rail. A view surface's tab that an agent opens with a navigation
+stays out of the workspace: its surface is loaded and unseen in the stable
+layer, its page muted, until `show` lists the same tab beside the
+conversation. A turn keeps the pages it drives running at full speed and
+drawing out of sight until it ends (`hs:browser-awake`, `data-awake`).
+
+## The person's browser
+
+The person's browser is an app whose view surface, placed in a tab,
+opens `https:` or `http:` (`src/shared/browser.ts`). The person picks it
+in Settings, General; with no pick, it is the one such app when exactly
+one is usable, and with none, web links go to the system's browser. A
+chat's links, the launcher's address field and its New page row open a new
+tab of it. The main process keeps the pick and the app the window names
+in `browser.json` of the shared folder (`src/main/browser-choice.ts`).
+
+Ad blocking acts only in that app's pages (`src/main/ad-blocking.ts`):
+`@ghostery/adblocker-electron` with EasyList, its engine kept in the
+profile's `ad-blocking/` and built again once the list's own `Expires`
+time has passed. Electron keeps one request listener per event, so the
+partition's own filter in `web-surfaces.ts` hands each request it admits
+to the engine. The switch is the Browser's Block ads row, kept in
+`ad-blocking.json`; it is on until the person turns it off.
 
 ## Tab previews and the surface lifecycle
 

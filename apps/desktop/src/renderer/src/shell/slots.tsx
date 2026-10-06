@@ -1,14 +1,14 @@
 /**
  * A view surface that fills its tab, and the slots it reserves: what the
  * shell draws over the view in each, the chat or the composer alone on a
- * conversation of the view's app, the app's requests alone, or the
- * person's own live shell. Each part lies on its slot, anchored to the
- * view's edges by the slot's insets, so it follows its tile in the same
- * frame; the composer and the cards lie on the slot's bottom edge and grow
- * upward, and the view hears their height. A slot below the least size,
- * one that names a conversation of another app, or a shell in a folder
- * outside the ones the person gave the app, stays empty, and the requests
- * it would dock go elsewhere.
+ * conversation of the view's app, the app's requests alone, the person's
+ * own live shell, or the tab's web page. Each part lies on its slot,
+ * anchored to the view's edges by the slot's insets, so it follows its
+ * tile in the same frame; the composer and the cards lie on the slot's
+ * bottom edge and grow upward, and the view hears their height. A slot
+ * below the least size, one that names a conversation of another app, or
+ * a shell in a folder outside the ones the person gave the app, stays
+ * empty, and the requests it would dock go elsewhere.
  */
 import {
   useCallback,
@@ -25,6 +25,7 @@ import {
   SLOT_MIN_WIDTH,
   type AppRecord,
   type HostSlot,
+  type HostSlotKind,
   type HostSlotNotification,
   type OpenedFile,
 } from '@hearthscale/contract';
@@ -32,6 +33,7 @@ import {
   TerminalTab,
   textDraft,
   ViewFrame,
+  type PanelHistory,
   type PanelTab,
   type SlotHost,
   type TabViewTarget,
@@ -43,6 +45,7 @@ import { useShell } from './context.ts';
 import { keyOf } from './memory.ts';
 import { holds } from './paths.ts';
 import { slotShell } from './slotShells.ts';
+import { useTabPage } from './web.tsx';
 import { widgetStateOf } from './workspace/widgetState.ts';
 
 /** Whether a slot has the least size the shell draws it at, in a box of
@@ -165,6 +168,10 @@ function SlotBox({
   );
 }
 
+/** A slot the slot layer draws a part of the shell in: every kind but the
+ *  tab's web page, which lies under the view. */
+type PartSlot = HostSlot & { kind: Exclude<HostSlotKind, 'web'> };
+
 /** The chat a view's messages go to: the conversation its first `chat`
  *  or `composer` slot shows, null for a new one, the project a new one is
  *  born in, and the move of that slot to another conversation. */
@@ -186,7 +193,7 @@ function SlotLayer({
 }: {
   tab: string;
   app: AppRecord;
-  slots: HostSlot[];
+  slots: PartSlot[];
   front: boolean;
   tell: (note: HostSlotNotification) => void;
   layer: RefObject<HTMLDivElement | null>;
@@ -350,12 +357,15 @@ function SlotLayer({
 /** A view surface that fills its tab: one frame over the whole panel, and
  *  over it the parts the shell draws in the view's slots. The view keeps
  *  its saved state and the name it gives its tab under its tab, and its
- *  messages go to the conversation of its slots. */
+ *  messages go to the conversation of its slots. The tab's web page, once
+ *  the view or an agent loads one, lies under the frame and over its
+ *  slot. */
 export function ViewTab({
   tab,
   app,
   surface,
   front,
+  history,
   file,
   path,
 }: {
@@ -363,6 +373,7 @@ export function ViewTab({
   app: AppRecord;
   surface: string;
   front: boolean;
+  history: (h: PanelHistory | null) => void;
   /** The file the surface opened, its tool input. */
   file?: OpenedFile | undefined;
   /** The app-relative address a link opened the surface on. */
@@ -372,6 +383,12 @@ export function ViewTab({
   const [slots, setSlots] = useState<HostSlot[]>([]);
   const listeners = useRef(new Set<(note: HostSlotNotification) => void>());
   const layer = useRef<HTMLDivElement | null>(null);
+  const tell = useCallback((note: HostSlotNotification) => {
+    for (const send of listeners.current) send(note);
+  }, []);
+  const page = useTabPage({ tab, app, surface, tell, history });
+  const pageRef = useRef(page);
+  pageRef.current = page;
   const talk = useRef<Talk | null>(null);
   const live = useRef({ tab, app, memory, workspace, views: panels.views });
   live.current = { tab, app, memory, workspace, views: panels.views };
@@ -407,8 +424,11 @@ export function ViewTab({
   };
   const host = useMemo<SlotHost>(
     () => ({
-      place: (next) =>
-        setSlots((held) => (JSON.stringify(held) === JSON.stringify(next) ? held : next)),
+      place: (next) => {
+        setSlots((held) => (JSON.stringify(held) === JSON.stringify(next) ? held : next));
+        pageRef.current.tellState();
+      },
+      started: () => pageRef.current.started(),
       focus: (id) =>
         layer.current
           ?.querySelector<HTMLElement>(`[data-slot="${CSS.escape(id)}"] [contenteditable="true"]`)
@@ -417,14 +437,12 @@ export function ViewTab({
         listeners.current.add(send);
         return () => listeners.current.delete(send);
       },
+      web: (method, params, clicked) => pageRef.current.web(method, params, clicked),
       message: (instance, said) => message(instance, said),
       name: (change) => live.current.workspace.nameView(live.current.tab, change),
     }),
     [],
   );
-  const tell = useCallback((note: HostSlotNotification) => {
-    for (const send of listeners.current) send(note);
-  }, []);
   const declared = app.manifest.surfaces?.find((s) => s.id === surface);
   const tool = declared?.kind === 'view' ? declared.tool : undefined;
   const target = useMemo<TabViewTarget>(
@@ -438,7 +456,8 @@ export function ViewTab({
     [app.id, surface, tool, file?.resourceUri, path],
   );
   return (
-    <div className="hs-main-view">
+    <div className="hs-main-view" data-web={page.paged ? 'true' : undefined}>
+      {page.page(slots.find((s) => s.kind === 'web') ?? null)}
       <ViewFrame
         target={target}
         source={panels.views}
@@ -449,7 +468,7 @@ export function ViewTab({
       <SlotLayer
         tab={tab}
         app={app}
-        slots={slots}
+        slots={slots.filter((s): s is PartSlot => s.kind !== 'web')}
         front={front}
         tell={tell}
         layer={layer}

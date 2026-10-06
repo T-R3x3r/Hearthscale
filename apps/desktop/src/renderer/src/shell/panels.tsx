@@ -5,7 +5,7 @@
  * follows, the changes a turn made, and the surfaces apps place in a tab.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { networkCovers, type VcsRepo } from '@hearthscale/contract';
+import type { VcsRepo } from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
 import {
   createPageHost,
@@ -27,9 +27,11 @@ import type { PagesState } from './pages.ts';
 import { dropKey, type PlatformState } from './platform.ts';
 import { writeComposer } from './records.ts';
 import type { SessionsState } from './sessions.tsx';
-import { useSurfaceExecutor } from './surfaceExecutor.ts';
+import { useSurfaceExecutor, type PageSurface } from './surfaceExecutor.ts';
 import { viewExtensions } from './view-extensions.ts';
-import { createWebPages } from './web.tsx';
+import { createWebPages, keepPageAddress, pageAddress, reaches } from './web.tsx';
+import { browserOf, browserSurface, type BrowserPick } from '../../../shared/browser.ts';
+import type { TabContent } from './workspace/model.ts';
 import { shownTiles } from './workspace/model.ts';
 import type { WorkspaceHook } from './workspace/useWorkspace.ts';
 
@@ -93,13 +95,16 @@ export function usePanels({
   const [webPages] = useState(createWebPages);
   const appsRef = useRef(apps);
   appsRef.current = apps;
-  /** The web surface an app declares in the rail or a tab. */
-  const webSurfaceOf = (app: string) =>
-    appsRef.current
+  /** The surface an app's commands drive: its first surface placed in a
+   *  tab or the rail, a web surface's page or a view tab's page. */
+  const pageSurfaceOf = (app: string): PageSurface | null => {
+    const surface = appsRef.current
       .find((a) => a.id === app)
       ?.manifest.surfaces?.find(
-        (s) => s.kind === 'web' && (s.placements.includes('rail') || s.placements.includes('tab')),
-      ) ?? null;
+        (s) => s.placements.includes('tab') || s.placements.includes('rail'),
+      );
+    return surface ? { id: surface.id, kind: surface.kind, title: surface.title } : null;
+  };
   /** Ends what the window keeps of a conversation in the archive; set
    *  where the surface executor mounts. */
   const archivePages = useRef<(key: string) => void>(() => {});
@@ -119,16 +124,45 @@ export function usePanels({
   const openTab = (panel: Omit<PanelTab, 'id'>) => {
     if (selAppId) workspaceRef.current.openHere({ kind: 'panel', app: selAppId, panel });
   };
-  /** A web address a reply or a view links to: a browser tab near the
-   *  conversation of the app on screen, else the system's browser. */
-  const openLink = (url: string) => {
+  // The person's pick of a browser, read once from the client's shared
+  // folder; undefined until read. The app it names now goes to the main
+  // process, which blocks ads in that app's pages.
+  const [browserPick, setBrowserPick] = useState<BrowserPick | undefined>(undefined);
+  useEffect(() => {
+    void window.hearthscale.browserPick().then(setBrowserPick);
+  }, []);
+  const browser = browserPick === undefined ? null : browserOf(apps, browserPick);
+  const browserId = browser?.id ?? null;
+  useEffect(() => {
+    if (browserPick !== undefined) void window.hearthscale.setBrowserApp(browserId);
+  }, [browserPick, browserId]);
+  const pickBrowser = (pick: BrowserPick) => {
+    setBrowserPick(pick);
+    void window.hearthscale.setBrowserPick(pick);
+  };
+  const browserRef = useRef(browser);
+  browserRef.current = browser;
+  /** What a tab of the person's browser shows: its surface that opens web
+   *  addresses; null while the system's browser is theirs. */
+  const browserTab = (): TabContent | null => {
+    const app = browserRef.current;
+    const surface = app && browserSurface(app);
+    return app && surface
+      ? {
+          kind: 'panel',
+          app: app.id,
+          panel: { kind: 'app', title: surface.title, app: { app: app.id, panel: surface.id } },
+        }
+      : null;
+  };
+  /** A web address a reply or a view links to: a new tab of the person's
+   *  browser near the conversation on screen, else the system's browser,
+   *  which a link from the person's browser itself also goes to. */
+  const openLink = (url: string, from?: string) => {
     if (!/^https?:\/\//i.test(url)) return;
-    if (selAppId) {
-      workspaceRef.current.openNear({
-        kind: 'panel',
-        app: selAppId,
-        panel: { kind: 'browser', title: new URL(url).host, url },
-      });
+    const content = browserTab();
+    if (content && from !== browserRef.current?.id) {
+      keepPageAddress(workspaceRef.current.openNear(content), url);
     } else void window.hearthscale.openExternal(url);
   };
   /** What a turn changed, in a Diff tab of the repository that holds the
@@ -246,55 +280,53 @@ export function usePanels({
   };
 
   // The window executes the daemon's surface commands for any app, against
-  // the browser tabs of the workspace.
+  // the web pages of its tabs.
   const { hiddenTabs, forget: forgetSurface } = useSurfaceExecutor({
     subscribe: subscribeTurn,
-    pages: pageHost,
-    listed: (tab) => tab in workspaceRef.current.state.tabs,
-    adoptable: () => {
-      const { state } = workspaceRef.current;
-      const paged = (id: string) => {
-        const tab = state.tabs[id];
-        return tab?.kind === 'panel' && tab.panel.kind === 'browser' && !!tab.panel.url;
-      };
-      const tiles = shownTiles(state);
-      return (
-        tiles.map((t) => t.active).find(paged) ?? tiles.flatMap((t) => t.tabs).find(paged) ?? null
-      );
-    },
-    patchTab: (tab, patch) => workspaceRef.current.patchPanel(tab, patch),
-    closeTab: (tab) => workspaceRef.current.closeTab(tab),
-    list: (session, app, panel) =>
-      workspaceRef.current.openNear({ kind: 'panel', app, panel }, { id: panel.id, session }),
-    front: (tab) => workspaceRef.current.front(tab),
     webPages,
-    webSurface: (app) => webSurfaceOf(app)?.id ?? null,
+    listed: (tab) => tab in workspaceRef.current.state.tabs,
+    pageSurface: pageSurfaceOf,
     reaches: (app, url) => {
-      const network = appsRef.current.find((a) => a.id === app)?.manifest.environment?.network;
-      try {
-        const at = new URL(url);
-        const port = Number(at.port) || (at.protocol === 'https:' ? 443 : 80);
-        return networkCovers(network ?? [], at.hostname, port);
-      } catch {
-        return false;
-      }
+      const record = appsRef.current.find((a) => a.id === app);
+      return record !== undefined && reaches(record, url);
     },
-    webTab: (app, surface) => {
+    shownTab: (app, surface, paged) => {
       const { state } = workspaceRef.current;
       const rail = appsRef.current
         .find((a) => a.id === app)
         ?.manifest.surfaces?.find((s) => s.placements.includes('rail'))?.id;
       const shows = (id: string) => {
         const tab = state.tabs[id];
-        return tab?.kind === 'app'
-          ? tab.app === app && rail === surface
-          : tab?.kind === 'panel' && tab.panel.app?.app === app && tab.panel.app.panel === surface;
+        const ofSurface =
+          tab?.kind === 'app'
+            ? tab.app === app && rail === surface
+            : tab?.kind === 'panel' &&
+              tab.panel.app?.app === app &&
+              tab.panel.app.panel === surface;
+        return ofSurface && (!paged || pageAddress(id) !== null);
       };
       const tiles = shownTiles(state);
       return (
         tiles.map((t) => t.active).find(shows) ?? tiles.flatMap((t) => t.tabs).find(shows) ?? null
       );
     },
+    patchTab: (tab, patch) => workspaceRef.current.patchPanel(tab, patch),
+    closeTab: (tab) => workspaceRef.current.closeTab(tab),
+    list: (session, hidden) =>
+      workspaceRef.current.openNear(
+        {
+          kind: 'panel',
+          app: hidden.app,
+          panel: {
+            kind: 'app',
+            title: hidden.title,
+            driven: true,
+            app: { app: hidden.app, panel: hidden.surface },
+          },
+        },
+        { id: hidden.tab, session },
+      ),
+    front: (tab) => workspaceRef.current.front(tab),
     openWeb: (app, surface, session) => workspaceRef.current.openSurface(app, surface, session),
   });
   // An archived conversation keeps no composer in the window: its record
@@ -306,18 +338,15 @@ export function usePanels({
     kept.setMemory((m) => dropKey(m, key));
     forgetSurface(key);
   };
-  /** Every browser tab with a page: those of the workspace, and the
-   *  agent's tabs that it does not list. */
+  /** Every browser tab with a page. */
   const browserPages = useMemo(
-    () => [
-      ...Object.values(workspace.state.tabs).flatMap((t) =>
+    () =>
+      Object.values(workspace.state.tabs).flatMap((t) =>
         t.kind === 'panel' && t.panel.kind === 'browser' && t.panel.url
           ? [{ tab: t.id, url: t.panel.url }]
           : [],
       ),
-      ...hiddenTabs.map((tab) => ({ tab, url: 'about:blank' })),
-    ],
-    [workspace.state.tabs, hiddenTabs],
+    [workspace.state.tabs],
   );
   /** What a page tells of itself, for its tab. */
   const patchPage = useCallback(
@@ -373,7 +402,7 @@ export function usePanels({
       draft: (text) => draftRef.current(textDraft(text)),
       show: (session) => openSessionRef.current(session),
       download: (file) => window.hearthscale.views.download(file),
-      openLink: (url) => chatLive.current.openLink(url),
+      openLink: (url, from) => chatLive.current.openLink(url, from),
       extensions,
       appearance: guestAppearance,
     }),
@@ -383,6 +412,11 @@ export function usePanels({
   return {
     pageHost,
     webPages,
+    hiddenTabs,
+    browser,
+    browserPick,
+    pickBrowser,
+    browserTab,
     archivePages,
     guestAppearance,
     openTab,

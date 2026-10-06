@@ -95,13 +95,15 @@ there is one, comes before the rest.
   `.codex-plugin/plugin.json`, `.mcp.json` and `skills/`, beside a page
   that maps each OpenAI key to ours. The check is that OpenAI's sample
   plugin Bits & Bolts runs with its views after the import.
-- **The browser, version 2.** Each page a tab in the tile's lane with the
-  preview card; find, print, zoom, the device toolbar and screenshots;
-  history, downloads, passwords and autofill kept in the OS keychain, and
-  browser settings; a switch for agent control and annotations for the
-  agent; a curated set of unpacked Chrome extensions, loaded again at each
-  start, with no store-wide support and no password managers; and an
-  import from Chrome that reads an export file.
+- **The Browser's curated extensions.** The set of unpacked extensions
+  the client loads again at each start into the person's browser waits on
+  an Electron that runs its members: uBO Lite needs enforced declarative
+  net request rules, and Dark Reader needs `chrome.permissions`, which
+  Electron 43 lacks.
+- **The rest of the Browser.** Contact details filled into forms; a
+  downloads folder of the person's choice; the browser's own keys (find,
+  the address, a new tab) while a page has the keyboard; a popup that
+  needs its opener, as some sign-ins do, opens as a tab without it.
 - **The rest of the token contract.** One control-height and one spacing
   scale, and no colour, alpha, blur, size or duration hardcoded in a
   component, checked in light and dark. Corners read one radius through

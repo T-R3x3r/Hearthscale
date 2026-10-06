@@ -5124,6 +5124,32 @@ span.hs-chip[data-tone]:hover {
   background: var(--win);
 }
 
+/* The web page of a view's tab: on the view's web slot, over the view, or
+   under it while the view covers it, where it shows through the view and
+   takes no pointer. A page with no slot keeps loaded and unseen. The view
+   draws its own ground, so the page shows through it. */
+.hs-tab-page {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 0;
+  background: #fff;
+  visibility: hidden;
+}
+
+.hs-tab-page[data-placed='true'] {
+  visibility: visible;
+}
+
+.hs-tab-page[data-covered='true'] {
+  z-index: auto;
+  pointer-events: none;
+}
+
+.hs-main-view[data-web='true'] > .hs-view-frame {
+  background: transparent;
+}
+
 /* No page takes the pointer while the workspace drags a divider or a tab:
    it would swallow the drag's moves. */
 .hs-shell-frame:has(.hs-surfaces[data-drag='true']) .hs-browser-page {

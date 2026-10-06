@@ -38,6 +38,7 @@ installer.
 | ------------------------------------------------------------------------------------------- | --------------------- |
 | @anthropic-ai/sandbox-runtime                                                               | Apache-2.0            |
 | @floating-ui/dom                                                                            | MIT                   |
+| @ghostery/adblocker-electron, its preload, and the @ghostery and @remusao packages they use | MPL-2.0               |
 | @modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps                                   | MIT                   |
 | @napi-rs/keyring                                                                            | MIT                   |
 | @number0/iroh                                                                               | MIT OR Apache-2.0     |
@@ -63,6 +64,7 @@ installer.
 | remark-parse, unified                                                                       | MIT                   |
 | Shiki                                                                                       | MIT                   |
 | stemmer                                                                                     | MIT                   |
+| tldts-experimental, tldts-core                                                              | MIT                   |
 | tree-sitter-bash, web-tree-sitter                                                           | MIT                   |
 | undici                                                                                      | MIT                   |
 | unpdf                                                                                       | MIT                   |
