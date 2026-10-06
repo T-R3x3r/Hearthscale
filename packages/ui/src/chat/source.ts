@@ -73,8 +73,6 @@ export interface ChatSource {
   openFile?(session: string, root: string, path: string): void;
   /** Whether a file of this name may open in the system's own app. */
   canOpenFile?(path: string): boolean;
-  /** Shows what a turn changed, in the panel's Diff. */
-  showChanges?(paths: string[]): void;
   /** How many lines each changed file gained and lost, for the files in a
    *  repository. */
   changeCounts?(paths: string[]): Promise<Record<string, { added: number; removed: number }>>;

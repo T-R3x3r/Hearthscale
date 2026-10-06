@@ -48,29 +48,24 @@ there is one, comes before the rest.
 
 ### Apps and the frame
 
-- **The end of realm pages.** The window draws no realm; the daemon's
-  realm document and page routes, the realm chat it serves
-  (`packages/ui/src/realm`, `ViewSlot`) and the page types (`RealmClient`,
-  `RealmSlot`, the page half of `@hearthscale/app`) are still there.
 - **Apps that ship their own UI.** Browser as an app whose view lives in
   its own repository; Files, Diff and Terminal published from theirs; and
   the views of Ash (its sidebar beside the chat slot) and Schedules on the
   `main` of their repositories (today on their `parity/c3` and `parity/c4`
-  branches). Then the client's session sidebar (`Sidebar.tsx`,
-  `chrome/SessionBlock.tsx`), which an app with an agent and no rail
-  surface still shows, `Panel`, `CORE_PANELS` and the core rows the
-  launcher offers with every app go.
+  branches).
+- **A key for an app's surface.** No binding opens a surface an app places
+  in a tab, such as the Files app's or the Terminal app's.
 - **Files and Terminal name their tabs.** The Files view names the file it
   shows and the Terminal view its folder, with `hearthscale/ui/set-tab`.
 - **More kinds of file opened from a view.** `openai/files/open` opens
   only the kinds `file-kinds.ts` marks as opening, so the Files app opens
   no archive, older Office document or source file in the system's app.
 - **The changed files of a turn in the Diff app.** The chat's card of
-  changed files opens the core diff panel narrowed to those files, not the
-  Diff app on an address that names them (`openai/deepLink`).
+  changed files has no Show changes; it would open the Diff app on an
+  address that names the files (`openai/deepLink`).
 - **An app's menu on its rail plate.** App settings, Revoke permissions
-  and the Bypass all permissions mark of the client's app row, for an app
-  that draws its own sidebar and so has no app row.
+  and the Bypass all permissions mark of an app have no place in the
+  window: it draws no app row, and an app's own view draws its sidebar.
 - **Camera and microphone in a view.** A view whose app declares `camera`
   or `microphone` gets `SecurityError` from `getUserMedia`, though the
   frames' policy allows them; `clipboard-write` and `geolocation` work.
@@ -283,23 +278,11 @@ there is one, comes before the rest.
   computer with only the CLI an app's `ctx.oauth.login` cannot finish. A
   `hearthscale app login` would take the card, open the browser and take
   the callback, as `connector login` does.
-- **The standard chat out of the page's reach.** The chat a page mounts with
-  `client.chat` runs in the page's own document, so the page's code reaches
-  the chat's whole bridge, `window.hearthscale.chat`: it can post to its
-  app's conversations, attach pictures and sounds it made, open the file
-  picker without the person's click, read and write what the shell keeps
-  for each chat, and hear the platform-wide notices of the chat's event
-  stream. The chat's calls belong where the page's code cannot reach them;
-  the change goes with the work on the realm's routes.
-- **Closing browser pages that stay idle.** Every browser tab keeps its page
-  loaded until the tab closes, its conversation is archived or deleted or
-  Hearthscale quits, also while nobody looks at it; a page idle for a long
-  time could close and load its address again when the person comes back to
-  its tab.
-- **A site's permission request in a browser tab.** A site in a browser tab
-  is refused the camera, the microphone, the location, notifications and
-  clipboard reads with no question; a card on the tab would let the person
-  allow one for that site, as a browser asks.
+- **A site's permission request in an app's web page.** A site in an app's
+  web page gets the camera, the microphone, the location and clipboard
+  writes as its app declares them, for every site alike, with no question; a card
+  on the tab would let the person allow one for that site, as a browser
+  asks.
 - **A per-entry character count cached by entry id for the composer's
   context ring.** The ring measures the transcript tail since the last
   reported usage.
@@ -467,7 +450,7 @@ there is one, comes before the rest.
 - **A virtual transcript.** Every row of a long conversation is mounted;
   the grouping of the work log keeps the count down.
 - **Media rows for video**, once a video model kind exists.
-- **Syntax highlighting, split view and word wrap in the diff panel; a
+- **Syntax highlighting, split view and word wrap in the Diff app; a
   pull-request surface of any kind.**
 - **A product tour; importing data from another AI app; restoring a
   profile from another machine.**
@@ -485,7 +468,7 @@ there is one, comes before the rest.
   insets, some small labels are monospace, scrims, blurs and durations are
   one-offs, the Marketplace's colours are outside the tokens, and the theme
   root carries defaults only the linter wants.
-- **The Files preview's cut note for a file that is not UTF-8.** "This file
+- **The Files app's cut note for a file that is not UTF-8.** "This file
   is long, and only its first part shows here." can be missing for such a
   file; the daemon needs a contract field that says the preview was cut.
 - **One state table for the enable card and the App page.** `EnableCard`
@@ -494,7 +477,7 @@ there is one, comes before the rest.
 - **`SettingsButton` on the settings pages.** It is "a glass action button
   on a settings page", but no settings page uses it; the Marketplace,
   onboarding, the enable card and the Server dashboard do.
-- **The desktop client's OS branches behind `Platform`.** Seven files
+- **The desktop client's OS branches behind `Platform`.** Six files
   outside `src/main/platform/` branch on `process.platform`, as the desktop
   README lists them; they move behind the `Platform` interface.
 - **Adding a Server by its endpoint id.** Settings → Providers → Add a
@@ -508,18 +491,20 @@ there is one, comes before the rest.
 - **The theme update over a broken Marketplace theme.** The update at start
   and every six hours lists only the Marketplace theme folders with a whole
   manifest, so it never repairs a broken one; Install on its page does.
-- **Words for a file "Add to chat" cannot attach.** The Files panel's Add
-  to chat drops the refused list of `attachFromPanel` in `shell/memory.ts`,
-  so a folder, a file that is gone or a failed upload attaches nothing,
-  with no words.
 
 ### Site, documentation and marketplace
 
 - **`llms-full.txt`.**
 - **The developer pages of one package type.** `developers/apps/manifest.md`,
   `apps/ui.md`, `extensions/plugins.md`, `start/first-app.md`,
-  `reference/bridge.md` and `developers/index.md` still describe
-  `contributes`, plugins and pages in a realm, which `api` 6 does not have.
+  `reference/bridge.md`, `reference/context.md` and `developers/index.md`
+  still describe `contributes`, plugins, pages in a realm and `invoke`
+  handlers, which `api` 6 does not have.
+- **The user pages of the window's own panels.** `app/use/panels.md`,
+  `app/use/coding.md`, `app/use/files.md`, `app/use/browser.md` and
+  `app/settings/keyboard.md` describe Files, Diff, Terminal and browser
+  tabs of the window's own, the session sidebar and their shortcuts, which
+  the window does not have.
 - **The install page's platform lines.** `docs/app/start/install.md` names
   neither the versioned NSIS package, nor libfuse2, nor the AppArmor
   command, nor the `apt` line for bubblewrap, socat and ripgrep, nor "run

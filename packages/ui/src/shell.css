@@ -2764,19 +2764,6 @@
   color: var(--text);
 }
 
-.hs-changed-show {
-  padding: 3px 8px;
-  border-radius: var(--r-sm);
-  font-size: var(--fs-body);
-  color: var(--mut);
-  cursor: pointer;
-}
-
-.hs-changed-show:hover {
-  background: var(--hov);
-  color: var(--text);
-}
-
 .hs-changed-files {
   display: flex;
   flex-wrap: wrap;
