@@ -22,8 +22,8 @@ not carried:
   interface.capabilities: the consent facts of the app say what it does
   interface.composerIcon: the composer shows no app's icon
   mcpServers.bits-and-bolts.cwd: the platform starts a bundled server in the app's data folder, so the server reads its own files relative to its entry
-  mcpServers.bits-and-bolts: the server reaches only the hosts "environment.network" names, and the plugin names none for it
-  capabilities["openai/settings"] (bits-and-bolts): the server keeps its own settings, and Hearthscale's settings page shows the settings an app.json declares; the plugin's settings stay in its own views
+  mcpServers.bits-and-bolts: the server reaches only the hosts "environment.network" names, and OpenAI's package names none for it
+  capabilities["openai/settings"] (bits-and-bolts): the server keeps its own settings, and Hearthscale's settings page shows the settings an app.json declares; the OpenAI app's settings stay in its own views
   _meta["openai/iconStyle"] (cad.library, cad.tray, cad.settings, cad.view, cad.configureView, cad.open, cad.pickFile): the rail shows the app's icon as it is
   quickAction.icons (cad.library): a quick action is a row of the rail button's menu, which shows no icon
   settings entrypoint (cad.settings): the settings page opens an app's view only from a button among the settings its app.json declares; the view opens from the launcher

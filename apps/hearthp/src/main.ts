@@ -17,7 +17,7 @@
  *   hearthscale logs [app]                               follow the daemon's local log
  *   hearthscale pack [dir]                               the release zips, the tag and the consent facts
  *   hearthscale publish [dir]                            pack, tag, push and create the GitHub release
- *   hearthscale import <dir>                             the app.json of an OpenAI plugin folder
+ *   hearthscale import <dir>                             the app.json of an OpenAI app's folder
  *   hearthscale sandbox status|setup                     the fence's probe; the one elevated step
  *   hearthscale fsck                                     check and repair a data root, alone
  */
