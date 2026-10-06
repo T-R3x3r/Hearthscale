@@ -293,6 +293,10 @@ or the address the page showed.
   touches the window before its first wait, and every late event checks
   `quitting`: a main-process throw on the destroyed window is the "A
   JavaScript error occurred in the main process" dialog.
+- Calls a window has in flight when the quit detaches it from a daemon
+  another process started come back `unauthorized`. `Daemon` registers no
+  window once that detach begins, and waits for a registration already
+  under way; otherwise the new attachment outlives the client.
 - Keys pressed in a guest page never reach the shell's DOM; main reads them
   with `before-input-event` against `src/shared/commands.ts` and the
   bindings file, and sends the command on `hs:command`.
