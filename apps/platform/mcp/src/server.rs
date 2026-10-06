@@ -662,6 +662,9 @@ impl McpServer {
         let retry = tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(delay)).await;
             if let Some(server) = me.upgrade() {
+                // The retry that fired lets go of its own handle, so the
+                // connect does not end the task it runs in.
+                locked(&server.inner).retry.take();
                 server.connect().await;
             }
         });
