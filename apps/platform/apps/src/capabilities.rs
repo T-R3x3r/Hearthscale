@@ -2,17 +2,18 @@
 //! apps, every connector's tools attached or not, and the tools the
 //! Marketplace lists for packages that are not installed, each with its
 //! availability, its attachment to the calling app and its pin,
-//! discoverable before any consent. Private tools stay absent; a listing
-//! that is not installed and an app whose enable card is unanswered carry
-//! a summary and no schema. Discovery never invokes tool code. The
-//! catalogue is read fresh on every question, so an app installed, a
-//! connector reconnected or a listing refreshed is in the next answer.
+//! discoverable before any consent. A listing that is not installed and an
+//! app whose enable card is unanswered carry a summary and no schema.
+//! Discovery never invokes tool code. The catalogue is read fresh on every
+//! question, so an app installed, a connector reconnected or a listing
+//! refreshed is in the next answer.
 //!
 //! The model sees a tool as `<source>_<name>`; the wire name of an app's
 //! tool is `app:<id>/<name>`, also for one its MCP servers serve, and a
-//! connector's `connector:<id>/<tool>`. A tool shown only to the app's own
-//! screens stays out of every listing and search an agent reads; the one
-//! lookup by name finds it, for those screens to call.
+//! connector's `connector:<id>/<tool>`. A declared tool the app does not
+//! offer, and a tool shown only to the app's own screens, stay out of
+//! every listing and search an agent reads; the one lookup by name finds
+//! them, for those screens to call.
 
 use std::sync::Arc;
 
@@ -121,8 +122,9 @@ pub struct Capabilities {
 
 impl Capabilities {
     /// Every entry, seen from the calling app, with the tools only an
-    /// app's own screens may call: the ones it declares for them, and the
-    /// ones its MCP servers show only to them.
+    /// app's own screens reach through the catalogue: the declared ones it
+    /// does not offer, unless only agents may call them, and the ones its
+    /// MCP servers show only to them.
     fn all(&self, caller: &str) -> Vec<CapabilityEntry> {
         let mut out = Vec::new();
         let records = self.catalogue.records();
@@ -162,27 +164,34 @@ impl Capabilities {
                 }
             };
             let capabilities = manifest.capabilities.as_ref();
-            for name in capabilities
+            let offered: Vec<&String> = capabilities
                 .and_then(|c| c.tools.as_ref())
                 .into_iter()
                 .flatten()
-            {
-                let Some(tool) = manifest.tools.iter().flatten().find(|t| &t.name == name) else {
+                .collect();
+            for name in &offered {
+                let Some(tool) = manifest.tools.iter().flatten().find(|t| &&t.name == name) else {
                     continue;
                 };
-                out.push(entry_of(tool, attached));
+                out.push(CapabilityEntry {
+                    visibility: tool.visibility.clone(),
+                    ..entry_of(tool, attached)
+                });
             }
-            // A tool only the app's own screens call: no agent sees it, and
-            // no other app attaches to it.
+            // A tool the app does not offer reaches its own views alone
+            // through the catalogue: no other app's agent sees it or
+            // attaches to it.
             for tool in manifest.tools.iter().flatten() {
-                let Some(visibility) = &tool.visibility else {
-                    continue;
-                };
-                if visibility.contains(&ToolVisibility::Model) {
+                if offered.contains(&&tool.name)
+                    || tool
+                        .visibility
+                        .as_ref()
+                        .is_some_and(|v| !v.contains(&ToolVisibility::App))
+                {
                     continue;
                 }
                 out.push(CapabilityEntry {
-                    visibility: Some(visibility.clone()),
+                    visibility: Some(vec![ToolVisibility::App]),
                     ..entry_of(tool, true)
                 });
             }

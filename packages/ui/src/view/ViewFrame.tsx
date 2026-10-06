@@ -480,10 +480,11 @@ function downloadOf(content: unknown): ViewDownload {
  * app's own origin, the `AppBridge` speaking the SDK's protocol over
  * `postMessage`, and the host's answers to what the view asks, each one
  * through the source the shell fills. The view sees the tool's input and
- * result, its app's offered tools, the resources the platform lets it
- * read, and what its chips hold; it pushes context, sends or drafts a
- * message, saves a file, opens an `https:` page or a `hearthscale:` link,
- * names its tab, and calls the extensions its app names in `uses`. A call
+ * result, the tools of its app that its views may call, the resources the
+ * platform lets it read, and what its chips hold; it pushes context, sends
+ * or drafts a message, saves a file, opens an `https:` page or a
+ * `hearthscale:` link, names its tab, and calls the extensions its app
+ * names in `uses`. A call
  * that changes something or reaches out, a message that is sent, a file
  * that is saved, a `hearthscale:` link and an extension call that sends,
  * deletes or opens need a click inside the view, which the proxy reports

@@ -102,7 +102,7 @@ Throw an error when the operation failed, rather than reporting success because 
 
 ## Tools for your views {#visibility}
 
-`visibility`, as MCP Apps names it, says who may call a tool. `["app"]` makes it a tool for your app's own views alone: a view calls it with `tools/call`, no agent sees it, and no other app can be offered it. This is how a view asks the backend for anything. A view also calls the tools its app offers under `capabilities.tools`; a tool the app's agent uses and does not offer stays the agent's.
+`visibility`, as MCP Apps names it, says who may call a tool: `model`, the agents, and `app`, your app's own views. Without it, both may: your agent names the tool in `agent.tools`, and a view calls it with `tools/call`. `["app"]` makes it a tool for your views alone: no agent sees it, and no other app can be offered it. This is how a view asks the backend for anything it computes for the view alone. `["model"]` keeps a tool from your views.
 
 ```json
 {

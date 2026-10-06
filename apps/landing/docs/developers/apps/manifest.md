@@ -114,19 +114,19 @@ Each agent block:
 
 `tools` declares every tool the backend implements. The manifest holds the schema and the effects; the backend exports the body.
 
-| Field         | Value                                                                                                                                                                 |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`        | 1 to 64 letters, digits, `_` or `-`. Unique in the app; never a core tool's name.                                                                                     |
-| `title`       | The label in the transcript and on a card. A call keeps the title and the icon it ran with.                                                                           |
-| `description` | What the model reads to decide when to call it.                                                                                                                       |
-| `input`       | The JSON Schema of its input; every call is checked against it before the body runs.                                                                                  |
-| `output`      | The object schema of its structured result; a body that declares it answers one object that matches.                                                                  |
-| `mutating`    | `true` if it changes anything.                                                                                                                                        |
-| `outbound`    | `true` if it sends data off this computer.                                                                                                                            |
-| `timeoutMs`   | How long a call may run, not counting the time a card waits for the person. The default is 120 seconds.                                                               |
-| `view`        | The id of a view under `capabilities.views` that renders its result.                                                                                                  |
-| `icon`        | The tool's mark in the transcript: one of the [transcript icons](#chat-icons).                                                                                        |
-| `visibility`  | `["app"]`: a tool for the app's own views alone, which no agent sees and no other app is offered. See [Tools for your views](/docs/developers/apps/tools#visibility). |
+| Field         | Value                                                                                                                                                                                                                    |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`        | 1 to 64 letters, digits, `_` or `-`. Unique in the app; never a core tool's name.                                                                                                                                        |
+| `title`       | The label in the transcript and on a card. A call keeps the title and the icon it ran with.                                                                                                                              |
+| `description` | What the model reads to decide when to call it.                                                                                                                                                                          |
+| `input`       | The JSON Schema of its input; every call is checked against it before the body runs.                                                                                                                                     |
+| `output`      | The object schema of its structured result; a body that declares it answers one object that matches.                                                                                                                     |
+| `mutating`    | `true` if it changes anything.                                                                                                                                                                                           |
+| `outbound`    | `true` if it sends data off this computer.                                                                                                                                                                               |
+| `timeoutMs`   | How long a call may run, not counting the time a card waits for the person. The default is 120 seconds.                                                                                                                  |
+| `view`        | The id of a view under `capabilities.views` that renders its result.                                                                                                                                                     |
+| `icon`        | The tool's mark in the transcript: one of the [transcript icons](#chat-icons).                                                                                                                                           |
+| `visibility`  | Who may call it: `["app"]`, the app's own views alone, which no agent sees and no other app is offered; `["model"]`, agents alone. Without it, both. See [Tools for your views](/docs/developers/apps/tools#visibility). |
 
 A package with `tools` needs a `backend.js` and an `environment`. See [Build useful tools](/docs/developers/apps/tools).
 

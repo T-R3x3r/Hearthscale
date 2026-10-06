@@ -90,9 +90,12 @@ the difference.
 - `POST /opens` (`FileOpenRequest`) answers the view surface whose `opens`
   names a file's extension and the `OpenedFile` it receives (`FileOpen`);
   `POST /opens/link` checks a `hearthscale://open` link (`LinkOpen`).
-- A tool with `visibility: ["app"]` serves the app's views and the host's
-  calls for them (settings buttons, quick actions, mentions, a surface's
-  `tool`); no agent sees it. A click inside a view that fills its tab
+- A declared tool without `visibility` serves the app's agents and its
+  views alike; the capability bus lists it to other apps only when
+  `capabilities.tools` offers it. A tool with `visibility: ["app"]`
+  serves the app's views and the host's calls for them (settings
+  buttons, quick actions, mentions, a surface's `tool`); no agent sees
+  it. A click inside a view that fills its tab
   runs such a tool its app declares inside its accepted consent fact
   (`toolFact`), at every level. A result's `meta` reaches the view only. A
   tool the host calls may carry an MCP name with a dot when the app has
