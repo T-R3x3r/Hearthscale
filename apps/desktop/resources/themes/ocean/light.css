@@ -59,4 +59,10 @@
   --barbg: rgba(172, 185, 200, 0.3);
   --wshadow-near: rgba(26, 39, 56, 0.08);
   --wshadow-far: rgba(26, 39, 56, 0.12);
+  --market-blob-1: rgba(133, 183, 245, 0.68);
+  --market-blob-2: rgba(161, 243, 247, 0.58);
+  --market-blob-3: rgba(165, 161, 247, 0.63);
+  --market-blob-4: rgba(133, 155, 245, 0.72);
+  --market-wash-top: #e7edf3;
+  --market-wash-foot: #eff4f6;
 }
