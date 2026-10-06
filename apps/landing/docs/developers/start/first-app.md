@@ -184,7 +184,7 @@ A linked app is enabled at once: you are its author, so no enable card appears a
 The transcript shows the tool call. Open it to see the arguments and the result, **Hello, Morgan!**, and the view's bar now reads **1 conversation**.
 
 :::figure{caption="The view's bar, the chat Hearthscale draws in the view's slot, and the tool call, opened."}
-![The Hello view in a tile: the bar with 1 conversation and New conversation, the request, the Greet call with the argument name Morgan and the result Hello, Morgan!, and the reply.](/docs/images/dev-first-app.jpg)
+![The Hello view in a tile: the bar with 1 conversation and New conversation, the request, the Greet call opened with its result Hello, Morgan!, and the reply.](/docs/images/dev-first-app.jpg)
 :::
 
 ## Change it

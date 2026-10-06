@@ -130,6 +130,10 @@ For a view under a result, the tool runs in that conversation at the level of th
 
 The card names the act by the tool's `title` and quotes the label your view sends in `_meta["hearthscale/label"]`, up to 200 characters: "The button said: Send thanks". The label is your view's own words, so the card never shows it as the act itself. Name the control the person pressed.
 
+:::figure{caption="A click in a view under Supervised: the card names the tool and quotes the label the view sent."}
+![The Board view with its sidebar of buttons, and a card docked on the composer of its chat slot: Remember?, The button said: Remember, the argument text Water the tomatoes, and More, Not now and Allow once.](/docs/images/dev-view-card.jpg)
+:::
+
 A tool's [structured result](/docs/developers/apps/tools#answer-a-useful-result) arrives as `structuredContent`, its text and assets as `content`.
 
 ## Read a resource {#resources}

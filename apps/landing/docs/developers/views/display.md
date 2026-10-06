@@ -39,6 +39,10 @@ A tool's result can render in a view under the call, in whichever app's conversa
 
 `entry` is a module under `views/`, built as any view is. A body that answers `{ content, view }` names that same view; an answer that names another view shows none. A tool of your MCP server names its `ui://` view in its own `_meta.ui.resourceUri`, as MCP Apps does. Ordinary results need no view: text, structured results and assets show in the transcript on their own, and a result stays readable there whether or not its view loads.
 
+:::figure{caption="A result's view under its call, with the bar that names its app and offers to move it."}
+![A Board conversation: the request Find my plans, the result's view under the call with the rows Garden plan and Quarterly plan, the bar with the app's name and its two presses, and the reply Two notes.](/docs/images/dev-view-result.jpg)
+:::
+
 ```javascript title="views/message-list.js"
 import { App, PostMessageTransport } from '@modelcontextprotocol/ext-apps';
 

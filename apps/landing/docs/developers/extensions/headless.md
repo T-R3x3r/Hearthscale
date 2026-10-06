@@ -43,6 +43,10 @@ It declares no `surfaces`, so it is headless, and no `agent`, because the agents
 
 In the folder, run `hearthscale dev .` and answer the card. The app is enabled at once. It has no rail button: find it under **Settings**, in the **Apps** group, where its page shows its kind, **Headless app**, what it offers and the apps it is attached to.
 
+:::figure{caption="A headless app's settings page: its kind, what it offers, and the apps it is attached to."}
+![The settings page of Greeting tools: State Enabled, Kind Headless app, linked from a development folder, agreed to offer its tool Greet to other apps, and Attached to Caller with its switch on.](/docs/images/dev-headless.jpg)
+:::
+
 ## Call it from an app
 
 An enabled headless app is attached to every app with an agent, and an app with an agent that is enabled later is attached to every enabled headless app. The person switches one attachment off on either app's settings page: under **Headless apps** on the app's page, or under **Attached to** on the headless app's page. An attached app whose agent names `tool_search` and `tool_call` reaches what the headless app offers; a call from an app it is not attached to is refused, in words the agent can pass on.

@@ -22,7 +22,7 @@ scratch-echo/
   "version": "1.0.0",
   "api": 6,
   "description": "An echo tool.",
-  "environment": { "kind": "process", "network": ["example.com"] },
+  "environment": { "kind": "process" },
   "mcp": [{ "entry": "server.mjs" }]
 }
 ```

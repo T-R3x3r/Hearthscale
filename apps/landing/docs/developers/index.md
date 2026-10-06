@@ -6,7 +6,7 @@ description: Build apps, headless apps, connectors, skills and themes.
 Hearthscale runs apps the way ChatGPT runs them: your app brings its own screens, its tools and, if you want one, an assistant, and Hearthscale gives it a place in the window, a bridge to the platform and the person's models. An app built with OpenAI's Apps SDK runs here too, after [one command](/docs/developers/start/port).
 
 :::figure{caption="An app of your own: a view in the rail with the chat Hearthscale draws in it, and the app's tool in the conversation."}
-![The Hello app in a tile: its view with the chat Hearthscale draws in it, the Greet tool call with the argument name Morgan and the result Hello, Morgan!, and the reply.](/docs/images/dev-first-app.jpg)
+![The Hello app in a tile: its bar with 1 conversation and New conversation, the chat Hearthscale draws under it, the Greet call opened with its result Hello, Morgan!, and the reply.](/docs/images/dev-first-app.jpg)
 :::
 
 ## Choose what to build

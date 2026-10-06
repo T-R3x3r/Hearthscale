@@ -70,8 +70,8 @@ At every level below Bypass all permissions, three limits hold for the agent's f
 
 An app with no agent has no level of its own. Its backend and its views run what the facts of its enable card and the person's grants cover, and anything else is refused in words. The programs its backend runs outside another app's call follow the global level: they reach every address while it is Full access, and when the sandbox keeps one from a path or a host, Supervised asks with a card, Auto sends it to the review, and Full access allows it for the app's later programs.
 
-:::figure{caption="A tool call under Supervised. The card names the app, the tool and the app that offers it, and shows the call's arguments; More holds the lasting answer."}
-![A permission card docked on the composer of an Ash conversation, under the turn's rows: Let Ash use Send mail?, Ash wants to use Send mail from Scratch Note, the arguments to, subject and body, and More, Not now and Allow once.](/docs/images/dev-connector-card.jpg)
+:::figure{caption="A tool call under Supervised. The card names the app, the tool and the package that offers it, and shows the call's arguments; More holds the lasting answer."}
+![A permission card docked on the composer of a Caller conversation, under the turn's rows: Let Caller use echo?, Caller wants to use echo from Scratch echo, the argument text, and More, Not now and Allow once.](/docs/images/dev-connector-card.jpg)
 :::
 
 ### Bypass all permissions {#bypass}
