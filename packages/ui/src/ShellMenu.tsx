@@ -229,7 +229,7 @@ export function MenuSurface({
         className="hs-menu hs-menu-surface"
         role={keyboard ? 'menu' : undefined}
         data-closing={anchor.closing ? 'true' : 'false'}
-        style={{ minWidth: `min(${minWidth}px, calc(100vw - 16px))`, maxWidth }}
+        style={{ minWidth: `min(${minWidth}px, calc(100vw - var(--space) * 4))`, maxWidth }}
       >
         {children}
       </div>

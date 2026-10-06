@@ -338,7 +338,7 @@ export function AppearancePage() {
         }}
       >
         <TrashGlyph size={12} />
-        <Tip style={{ top: 22, right: 0 }} title={`Remove ${name}`} />
+        <Tip style={{ top: 'calc(var(--space) * 5.5)', right: 0 }} title={`Remove ${name}`} />
       </span>
     ) : undefined;
 
