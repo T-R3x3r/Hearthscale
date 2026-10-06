@@ -484,16 +484,6 @@ there is one, comes before the rest.
 ### Site, documentation and marketplace
 
 - **`llms-full.txt`.**
-- **The developer pages of one package type.** `developers/apps/manifest.md`,
-  `apps/ui.md`, `extensions/plugins.md`, `start/first-app.md`,
-  `reference/bridge.md`, `reference/context.md` and `developers/index.md`
-  still describe `contributes`, plugins, pages in a realm and `invoke`
-  handlers, which `api` 6 does not have.
-- **The user pages of the window's own panels.** `app/use/panels.md`,
-  `app/use/coding.md`, `app/use/files.md`, `app/use/browser.md` and
-  `app/settings/keyboard.md` describe Files, Diff, Terminal and browser
-  tabs of the window's own, the session sidebar and their shortcuts, which
-  the window does not have.
 - **The install page's platform lines.** `docs/app/start/install.md` names
   neither the versioned NSIS package, nor libfuse2, nor the AppArmor
   command, nor the `apt` line for bubblewrap, socat and ripgrep, nor "run
