@@ -26,7 +26,7 @@ use apps::calls::AppCalls;
 use apps::capabilities::Capabilities;
 use apps::catalogue::{AppChange, Catalogue, CatalogueOptions};
 use apps::market::{Market, MarketOptions};
-use apps::mcp::Mcp;
+use apps::mcp::{Mcp, ServedView};
 use apps::opens::Opens;
 use apps::projects::ProjectStore;
 use apps::readers::Readers;
@@ -64,7 +64,7 @@ use jshost::worker::{Worker, WorkerOptions};
 use models::{AppCatalogue, Models, ModelsOptions};
 use ports::tools::RemoteTool;
 use ports::{Log, LogLevel, Ports, async_trait};
-use serde_json::json;
+use serde_json::{Map, Value, json};
 use sessions::Sessions;
 use store::assets::AssetStore;
 use store::lock::DataRootLock;
@@ -171,6 +171,23 @@ impl Mcp for NoConnectors {
 
     async fn forget_logins(&self, _app: &str) -> Option<String> {
         None
+    }
+
+    async fn view(&self, source: &str, _uri: &str) -> Result<Option<ServedView>, String> {
+        Err(format!("the connector {source} is not installed"))
+    }
+
+    async fn read(
+        &self,
+        source: &str,
+        _uri: &str,
+        _meta: Option<Map<String, Value>>,
+    ) -> Result<Value, String> {
+        Err(format!("the connector {source} is not installed"))
+    }
+
+    fn bundles(&self, _app: &str, _tool: &str) -> bool {
+        false
     }
 }
 
