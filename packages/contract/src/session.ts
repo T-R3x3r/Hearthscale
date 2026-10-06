@@ -1239,6 +1239,14 @@ export interface FileOpenRequest {
  *  the file in the system's own app. */
 export type FileOpen = { app: string; surface: string; file: OpenedFile } | { app: null };
 
+/** The body of `POST /opens/picked`: files the person picked in the
+ *  system's dialog for an app, by their absolute paths on the platform's
+ *  machine. It answers each as an `OpenedFile` of that app. */
+export interface PickedFiles {
+  app: string;
+  paths: string[];
+}
+
 /** What `POST /opens/link` answers for a link
  *  `hearthscale://open?app=<id>&surface=<id>&path=<address>`: the surface
  *  the window opens in its focused tile, and the app-relative address it

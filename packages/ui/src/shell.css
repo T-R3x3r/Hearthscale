@@ -4111,6 +4111,20 @@ span.hs-chip[data-tone]:hover {
   color: var(--bad);
 }
 
+/* A view in a modal over its tile: the tile dims under it, the view fills
+   the tile on a clear plate and draws its own box, and the requests that
+   float over the tile draw above it. */
+.hs-view-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: var(--scrim-soft);
+}
+
+.hs-view-modal > .hs-view-frame {
+  background: transparent;
+}
+
 .hs-menu-position {
   position: absolute;
   z-index: 40;

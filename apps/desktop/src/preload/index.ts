@@ -216,7 +216,8 @@ const bridge = {
   /** The OS file picker for one file; null when the person cancelled. */
   pickFile: (): Promise<string | null> => ipcRenderer.invoke('hs:pick-file'),
   /** The OS file picker; empty when the person cancelled. */
-  pickFiles: (): Promise<string[]> => ipcRenderer.invoke('hs:pick-files'),
+  pickFiles: (only?: { extensions?: string[]; multiple?: boolean }): Promise<string[]> =>
+    ipcRenderer.invoke('hs:pick-files', only),
   /** Starts a loopback listener a sign-in's browser page comes back to;
    *  the answer is the redirect address to hand the daemon. */
   oauthLoopback: (): Promise<string> => ipcRenderer.invoke('hs:oauth-loopback'),

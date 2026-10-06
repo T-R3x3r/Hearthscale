@@ -34,6 +34,7 @@ import {
   type ViewPolicy,
   type ViewSize,
   VIEW_ASSET_SCHEME,
+  VIEW_RAW_BYTES,
 } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { AppSettings } from '../apps/settings.ts';
@@ -505,15 +506,18 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     c.json((await framing(c.req.param('app'), c.req.param('view'))).policy),
   );
 
-  /** A window hosts one view for one tool result, or one view surface
-   *  that fills a tab: the instance the host names on the view's behalf,
-   *  and what `framing` answers. */
+  /** A window hosts one view for one tool result of a session, or one
+   *  view outside any conversation: a view surface that fills a tab or a
+   *  modal, or the view of a result the window got from a settings
+   *  button. The answer is the instance the host names on the view's
+   *  behalf, and what `framing` answers. */
   app.post('/views/instances', scoped('surface'), async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as {
       app?: unknown;
       view?: unknown;
       session?: unknown;
       call?: unknown;
+      input?: unknown;
     };
     if (typeof body.app !== 'string' || typeof body.view !== 'string')
       throw new Refusal('invalid', 'app and view name the view');
@@ -521,18 +525,25 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     if (body.session === undefined && body.call === undefined) {
       const refused = apps.runnable(body.app);
       if (refused) throw new Refusal('refused', refused);
-      const surface = apps
-        .manifest(body.app)
-        ?.surfaces?.find(
-          (s) =>
-            s.id === body.view &&
-            s.kind === 'view' &&
-            (s.placements.includes('rail') || s.placements.includes('tab')),
+      const manifest = apps.manifest(body.app);
+      const surface = manifest?.surfaces?.find(
+        (s) => s.id === body.view && s.kind === 'view' && s.placements.some((p) => p !== 'inline'),
+      );
+      const result = manifest?.capabilities?.views?.some((v) => v.id === body.view);
+      if (!surface && !result)
+        throw new Refusal(
+          'not-found',
+          `${body.app} places no view ${body.view} in a tab or a modal`,
         );
-      if (!surface)
-        throw new Refusal('not-found', `${body.app} places no view ${body.view} in a tab`);
+      const input = body.input ?? {};
+      if (typeof input !== 'object' || input === null || Array.isArray(input))
+        throw new Refusal('invalid', 'input is the tool input the view opens with, an object');
       const framed = await framing(body.app, body.view);
-      const minted = attachments.mintView(caller.attachment.id, { app: body.app, host: body.app });
+      const minted = attachments.mintView(caller.attachment.id, {
+        app: body.app,
+        host: body.app,
+        input: JSON.stringify(input),
+      });
       if (!minted) throw new Refusal('unauthorized', 'the attachment has ended');
       await options.authority.append(caller.principal, {
         type: 'token.minted',
@@ -570,6 +581,13 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     });
     return c.json({ instance: minted.instance, ...framed }, 201);
   });
+
+  /** Whose assets a view reads and uploads: the conversation it belongs
+   *  to, else its app's. */
+  const ownerOf = (view: ViewInstance) =>
+    view.session
+      ? { kind: 'session' as const, id: view.session }
+      : { kind: 'app' as const, id: view.app };
 
   /** The instance a window names, or a refusal for one it does not host. */
   const instanceOf = (c: { get(key: 'caller'): Variables['caller'] }, raw: unknown) => {
@@ -616,13 +634,15 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
         `${body.name} changes something or reaches out; it runs on a click inside the view`,
       );
     }
-    // A view surface in a tab calls as its app's own screen, outside any
-    // conversation. On a click there, a tool only the app's screens may
-    // call runs inside the consent fact the person accepted for it, and a
-    // tool of the app's bundled MCP server inside the environment fact
-    // that server runs under.
+    // A view outside any conversation calls as its app's own screen. On a
+    // click there, a tool only the app's screens may call runs inside the
+    // consent fact the person accepted for it, and a tool of the app's
+    // bundled MCP server inside the environment fact that server runs
+    // under. A call of a view that opened a file carries the file's path
+    // to the app's MCP server.
     if (view.session === undefined || view.call === undefined) {
       const manifest = apps.manifest(view.app);
+      const openedPath = view.input ? mcp.pathOf(view.app, view.input) : null;
       const screensOnly =
         entry.visibility?.includes('model') === false
           ? manifest?.tools?.find((t) => t.name === body.name)
@@ -640,6 +660,7 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
         ],
         ...(activation && { activation }),
         ...(activation && given && apps.record(view.app)?.facts?.includes(given) && { given }),
+        ...(openedPath && { openedPath }),
       };
       const settled = await dispatcher.callNamed(invocation, name, input);
       return c.json({
@@ -704,12 +725,35 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     }
     const id = uri.slice(VIEW_ASSET_SCHEME.length);
     const held = assets.get(id);
-    if (!held || !view.session || !assets.held(id, { kind: 'session', id: view.session }))
-      throw new Refusal('not-found', 'the session references no such asset');
+    if (!held || !assets.held(id, ownerOf(view)))
+      throw new Refusal(
+        'not-found',
+        view.session ? 'the session references no such asset' : `${view.app} holds no such asset`,
+      );
     const bytes = await readFile(assets.path(id));
     return c.json({
       contents: [{ uri, mimeType: held.mediaType, blob: bytes.toString('base64') }],
     });
+  });
+
+  /** A hosted view's `hearthscale/ui/upload-file`: its bytes become an
+   *  asset of the conversation it belongs to, else of its app. */
+  app.post('/views/assets', scoped('surface'), async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      instance?: unknown;
+      name?: unknown;
+      mediaType?: unknown;
+      blob?: unknown;
+    };
+    const view = instanceOf(c, body.instance);
+    const { name, mediaType, blob } = body;
+    if (typeof name !== 'string' || typeof mediaType !== 'string' || typeof blob !== 'string')
+      throw new Refusal('invalid', 'the body is { instance, name, mediaType, blob }');
+    const bytes = Buffer.from(blob, 'base64');
+    if (bytes.length > VIEW_RAW_BYTES)
+      throw new Refusal('invalid', `a view uploads at most ${VIEW_RAW_BYTES} bytes`);
+    const asset = await assets.publish(bytes, mediaType, ownerOf(view), name);
+    return c.json({ asset: asset.id }, 201);
   });
 
   /** A hosted view's `ui/update-model-context`: its blocks become chips
@@ -748,9 +792,11 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
    *  text and its untitled pictures are attached to it; every other block
    *  is a chip of the view. Sent, the message carries the window's chips
    *  as well and goes, as the view's words, to the conversation that
-   *  shows the view, or with `target: 'new'` to a new conversation of the
-   *  same app and agent; it is sent only on a click inside the view. Not
-   *  sent, its text comes back as the composer's draft. */
+   *  shows the view, or for a view that fills a tab to the conversation
+   *  of its app that `session` names, or with `target: 'new'` to a new
+   *  conversation of the same app and agent; it is sent only on a click
+   *  inside the view. Not sent, its text comes back as the composer's
+   *  draft. */
   app.post('/views/messages', scoped('surface'), async (c) => {
     const raw = await c.req.text();
     if (raw.length > CONTEXT_CHARS) {
@@ -762,13 +808,14 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
       target?: unknown;
       send?: unknown;
       activation?: unknown;
+      session?: unknown;
     };
     try {
       body = JSON.parse(raw) as typeof body;
     } catch {
       throw new Refusal(
         'invalid',
-        'the body is { instance, content, target?, send?, activation? }',
+        'the body is { instance, content, target?, send?, activation?, session? }',
       );
     }
     const view = instanceOf(c, body.instance);
@@ -793,14 +840,24 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     if (body.activation !== true) {
       throw new Refusal('refused', `${view.app} sends a message only on a click inside the view`);
     }
-    if (!view.session) {
+    if (body.session !== undefined && (view.session || typeof body.session !== 'string')) {
+      throw new Refusal(
+        'invalid',
+        'session names a conversation, for a view that fills a tab and belongs to none',
+      );
+    }
+    const home = view.session ?? (body.session as string | undefined);
+    if (!home) {
       throw new Refusal(
         'refused',
         `${view.app} belongs to no conversation; it can leave its words in the composer`,
       );
     }
-    const shown = store.summary(view.session);
+    const shown = store.summary(home);
     if (!shown) throw new Refusal('not-found', 'the conversation this view belongs to is gone');
+    if (!view.session && shown.app !== view.app) {
+      throw new Refusal('refused', `${home} is no conversation of ${view.app}`);
+    }
     const agent = apps.agentOf(shown.app, shown.agent);
     if (typeof agent === 'string') throw new Refusal('refused', agent);
     const caller = c.get('caller');
@@ -814,7 +871,7 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
             by,
             origin: 'view',
           })
-        : view.session;
+        : home;
     if (chips.length > 0) options.contexts.add(view, chips, true);
     const parts: UserPart[] = [
       ...(words ? [{ kind: 'text' as const, text: words }] : []),

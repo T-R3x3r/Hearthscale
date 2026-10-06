@@ -219,16 +219,22 @@ export {
   type DisplayHost,
   type DisplayPlace,
   type ExtensionView,
+  type ModalHost,
+  type SampledMessage,
+  type SampleRequest,
   type TabViewTarget,
   type ViewDownload,
   type ViewExtensions,
   type ViewInstance,
+  type ViewMessage,
+  type ViewResult,
   type ViewSource,
   type ViewTarget,
   type WidgetStateHost,
 } from './view/ViewFrame.js';
-export type { SlotHost } from './chat/slots.js';
-export { PanelTabBody, PanelTabMark, type PanelTabBodyProps } from './panel/TabBody.js';
+export { ViewModal } from './view/ViewModal.js';
+export type { SlotHost, TabName } from './chat/slots.js';
+export { PanelTabBody, PanelTabMark, TabPicture, type PanelTabBodyProps } from './panel/TabBody.js';
 export type { PanelHistory } from './panel/history.js';
 export { BrowserPages, createPageHost } from './panel/BrowserPages.js';
 export { addressOf } from './panel/BrowserTab.js';

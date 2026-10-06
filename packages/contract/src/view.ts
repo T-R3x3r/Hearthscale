@@ -56,12 +56,14 @@ import type {
 // ---------- Display modes ----------
 
 /** Where a view is drawn: `inline` under the tool result it renders in a
- *  transcript, `tab` as a tab of a tile, filling the tile's panel. A
- *  surface's placements name the modes it allows. */
+ *  transcript, `tab` as a tab of a tile, filling the tile's panel, `modal`
+ *  over its tile, which it dims. A surface's placements name the modes it
+ *  allows. */
 export type DisplayMode = Exclude<Placement, 'rail'>;
 
 /** The MCP Apps display mode a view is told for each of ours: a tab fills
- *  its tile as `fullscreen` fills a window. The host offers no `pip`.
+ *  its tile as `fullscreen` fills a window, and so does a modal, on a clear
+ *  plate over the dimmed tile. The host offers no `pip`.
  *  `ui/request-display-mode` for `fullscreen` moves the same view, never a
  *  copy, into a tab beside the chat that shows it; for `inline`, it moves
  *  a view back under the tool result it renders. A mode the surface does
@@ -69,6 +71,7 @@ export type DisplayMode = Exclude<Placement, 'rail'>;
 export const MCP_DISPLAY_MODES: Record<DisplayMode, 'inline' | 'fullscreen'> = {
   inline: 'inline',
   tab: 'fullscreen',
+  modal: 'fullscreen',
 };
 
 /** The address a view reads an asset of its conversation by, with
@@ -217,8 +220,12 @@ export interface ContextChip {
 /** `_meta['openai/message']` on a `ui/message` request. */
 export interface MessageOptions {
   /** `active`, also when absent: the conversation whose transcript shows
-   *  the view, else the chat in the window's focused tile; `new`: a new
-   *  conversation of that chat's app. */
+   *  the view; for a view that fills a tab, the conversation of its app
+   *  that its first `chat` or `composer` slot shows, made there by the
+   *  message when the slot shows a new one. `new`: a new conversation of
+   *  that app, which the slot then shows. A view that fills a tab and
+   *  shows no such slot sends no message, and drafts its words in the
+   *  composer of the conversation on screen. */
   target?: 'active' | 'new';
   /** True, also when absent, sends the message; false leaves it in the
    *  composer for the person to send. */
@@ -383,6 +390,10 @@ export type WebPageState = {
 
 type Empty = Record<never, never>;
 
+/** The longest title and mark `hearthscale/ui/set-tab` takes. */
+export const TAB_TITLE_CHARS = 200;
+export const TAB_ICON_CHARS = 64 * 1024;
+
 /** The host methods beyond MCP Apps that every view may call. */
 export interface ViewHostMethods {
   /** Reserves rectangles of a view that fills a tab, each for a part the
@@ -399,10 +410,25 @@ export interface ViewHostMethods {
   /** Gives the keyboard focus to the composer of a `chat` or `composer`
    *  slot, right after the person's own click or key press in the view. */
   'hearthscale/ui/focus-slot': { params: { id: string }; result: Empty };
+  /** Names the tab a view fills, in its lane and its hover card: `title`
+   *  its title, at most `TAB_TITLE_CHARS` characters, and `icon` its mark,
+   *  a picture as a `data:` address of at most `TAB_ICON_CHARS`
+   *  characters. A field left out stays as it is; null gives back the
+   *  tab's own: the surface's title or its conversation's, and the
+   *  surface's mark or its app's. The tab keeps its name through a
+   *  restart. */
+  'hearthscale/ui/set-tab': {
+    params: { title?: string | null; icon?: string | null };
+    result: Empty;
+  };
 
-  /** Shows a view surface of the same app in a modal over the asking
-   *  view's tile, which it dims; the modal's view takes `input` as its
-   *  tool input. One modal per tile. */
+  /** Shows a view surface of the same app that its manifest places in
+   *  `modal` over the asking view's tile, on a click inside the view. The
+   *  tile dims under the modal, and the modal's view fills the tile on a
+   *  clear plate and draws its own box. It takes `input` as its tool
+   *  input, `{}` when absent, and the tool its surface names is called
+   *  with it. One modal per tile: another replaces it. The app's
+   *  requests draw above the modal. */
   'hearthscale/ui/open-modal': {
     params: { surface: string; input?: Record<string, unknown> };
     result: Empty;
@@ -413,16 +439,19 @@ export interface ViewHostMethods {
    *  `hearthscale/widgetState`; it never reaches a model. The value takes
    *  at most 64 KiB as JSON text. */
   'hearthscale/ui/set-widget-state': { params: { state: unknown }; result: Empty };
-  /** Lets the person pick files with the system's dialog, filtered by
-   *  extension or media type; the files read through `resources/read`.
-   *  A cancelled dialog answers none. */
+  /** Lets the person pick files with the system's dialog, on a click
+   *  inside the view and at every level, filtered by extension (`.png`),
+   *  media type (`image/png`) or a family of types (`image/*`); the files
+   *  read through `resources/read`, as files the app opened. A cancelled
+   *  dialog answers none. */
   'hearthscale/ui/select-files': {
     params: { accept?: string[]; multiple?: boolean };
     result: { files: OpenedFile[] };
   };
-  /** Stores `blob`, base64, as an asset of the conversation the view
-   *  belongs to, else of its app; the view reads it back as
-   *  `hearthscale-asset://<asset>` and hands `asset` to its tools. */
+  /** Stores `blob`, base64 of at most `VIEW_RAW_BYTES` bytes, as an
+   *  asset of the conversation the view belongs to, else of its app; the
+   *  view reads it back as `hearthscale-asset://<asset>` and hands `asset`
+   *  to its tools. */
   'hearthscale/ui/upload-file': {
     params: { name: string; mediaType: string; blob: string };
     result: { asset: string };
@@ -713,7 +742,9 @@ export interface ViewExtensionMethods {
   'hearthscale/terminals/close': { uses: 'terminals'; params: { id: string }; result: Empty };
   /** Opens a file by its absolute path on the platform's machine in the
    *  surface that opens its extension, else in the system's own app when
-   *  the system shows its kind without running it; needs a click. */
+   *  the system shows its kind without running it; and shows a folder of
+   *  the app's own, one the person gave it, its data folder or a folder of
+   *  one of its projects, in the system's file manager. Needs a click. */
   'openai/files/open': { uses: 'files.open'; params: { path: string }; result: Empty };
   /** Opens a surface of this app, or of `app`, that its manifest places
    *  in the rail or a tab, beside the view's tile; `session` is a

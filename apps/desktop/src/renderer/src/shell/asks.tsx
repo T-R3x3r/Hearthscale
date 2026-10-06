@@ -11,6 +11,7 @@ import type { Ask, AskAnswer } from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
 import { AskPanel, serviceOf, SuggestionDrawer } from '@hearthscale/ui';
 import { client } from '../platform.ts';
+import type { ModalsState } from './modals.tsx';
 import type { PagesState } from './pages.ts';
 import { dropFrom, dropKey, onRail, railSurface, type PlatformState } from './platform.ts';
 import type { SessionsState } from './sessions.tsx';
@@ -51,11 +52,13 @@ export function useAsks({
   sessions,
   pages: { openSettings },
   workspace,
+  modals,
 }: {
   platform: PlatformState;
   sessions: SessionsState;
   pages: PagesState;
   workspace: WorkspaceHook;
+  modals: ModalsState;
 }) {
   const {
     apps,
@@ -106,7 +109,8 @@ export function useAsks({
 
   // What the tiles show in front: the conversations of chats and slots,
   // the pages that dock their app's requests, and each app's tab, the one
-  // in the focused tile first.
+  // in the focused tile first. A tab a modal covers docks nothing, so its
+  // requests float over its tile, above the modal.
   const { state } = workspace;
   const tiles = shownTiles(state);
   const ordered = [
@@ -123,6 +127,7 @@ export function useAsks({
     const page = pages[tab.id];
     const app = page?.app ?? (tab.kind === 'app' ? tab.app : null);
     if (app && !tabOfApp.has(app)) tabOfApp.set(app, tab.id);
+    if (modals.of(tab.id)) continue;
     if (page) {
       for (const s of page.sessions) shownSessions.add(s);
       if (page.docks && !pageOf.has(page.app)) pageOf.set(page.app, tab.id);
@@ -239,6 +244,7 @@ export function useAsks({
     extra: Ask[] = [],
     movedAt = 0,
   ): ChatDock => {
+    if (modals.of(tab)) return { answering: false };
     const own = session
       ? asks.filter((a) => a.session === session || a.authoritySession === session)
       : [];

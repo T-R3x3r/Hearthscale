@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppRecord, OpenedFile, Session, WorkspaceTab } from '@hearthscale/contract';
-import type { Direction, PanelTab, TabDrop, WorkspaceLayout } from '@hearthscale/ui';
+import type { Direction, PanelTab, TabDrop, TabName, WorkspaceLayout } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
 import { onRail, railSurface, type PlatformState } from '../platform.ts';
 import { shellsOf } from '../slotShells.ts';
@@ -21,6 +21,8 @@ import {
   focusTile,
   makeTab,
   maximize,
+  viewOf,
+  withPath,
   openBeside,
   pageTab,
   parseWorkspace,
@@ -194,7 +196,9 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
         return tab?.kind === 'app' && tab.app === app;
       };
       const held = ofApp(here.active) ? here.active : here.tabs.find(ofApp);
-      if (held) return activate(setTab(s, tabOf(held, content)), held);
+      if (held) {
+        return activate(setTab(s, tabOf(held, { ...content, ...viewOf(s.tabs[held]) })), held);
+      }
       const inFront = s.tabs[here.active];
       if (inFront?.kind === 'launcher') {
         return activate(setTab(s, tabOf(inFront.id, content)), inFront.id);
@@ -209,7 +213,14 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
       const held = s.tabs[tab];
       if (held?.kind !== 'app') return s;
       return activate(
-        setTab(s, { id: tab, kind: 'app', app: held.app, session, ...(project && { project }) }),
+        setTab(s, {
+          id: tab,
+          kind: 'app',
+          app: held.app,
+          session,
+          ...(project && { project }),
+          ...viewOf(held),
+        }),
         tab,
       );
     });
@@ -300,6 +311,40 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     });
   }, []);
 
+  /** Names a view's tab as the view asks: an app's own tab keeps the
+   *  view's title and mark beside the conversation it shows; a panel tab
+   *  takes them in place of its surface's. A field left out stays; null
+   *  gives back the tab's own. */
+  const nameView = useCallback((tab: string, change: TabName) => {
+    setState((s) => {
+      const held = s.tabs[tab];
+      if (held?.kind === 'app') {
+        const { title, icon, ...rest } = held;
+        const next = { title, icon, ...change };
+        return setTab(s, {
+          ...rest,
+          ...(next.title && { title: next.title }),
+          ...(next.icon && { icon: next.icon }),
+        });
+      }
+      const target = held?.kind === 'panel' ? held.panel.app : undefined;
+      if (held?.kind !== 'panel' || !target) return s;
+      const declared = appsRef.current
+        .find((a) => a.id === target.app)
+        ?.manifest.surfaces?.find((x) => x.id === target.panel)?.title;
+      const { icon, ...rest } = held.panel;
+      const next = { icon, ...change };
+      return setTab(s, {
+        ...held,
+        panel: {
+          ...rest,
+          ...(change.title !== undefined && { title: change.title ?? declared ?? rest.title }),
+          ...(next.icon && { icon: next.icon }),
+        },
+      });
+    });
+  }, []);
+
   /** Names the place a page tab shows, as its page reads it. */
   const titlePage = useCallback((tab: string, title: string) => {
     setState((s) => {
@@ -382,6 +427,7 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     openPage,
     setPage,
     titlePage,
+    nameView,
   };
 
   /** Runs a bound command of the tiles; answers whether it applied. */
@@ -468,17 +514,19 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
 
   /** Opens a surface an app's manifest places in the rail or a tab, beside
    *  the tile that shows the conversation `near`, else beside the focused
-   *  tile, by the split rules; the focus stays where it is. A tab that
-   *  shows the surface comes forward. The rail's surface opens as the
-   *  app's own tab, a view or web page placed in a tab as a panel tab;
-   *  no surface shows a conversation. Answers why the window cannot open
-   *  it, or null. */
+   *  tile, by the split rules, and the focus stays where it is; or with
+   *  `here`, in the focused tile, as the app opens there. A tab that shows
+   *  the surface comes forward, on the address `path` names when it names
+   *  one. The rail's surface opens as the app's own tab, a view or web
+   *  page placed in a tab as a panel tab; a view opens a file in a tab of
+   *  its own for each file. No surface shows a conversation. Answers why
+   *  the window cannot open it, or null. */
   const openSurface = useRef<
     (
       app: string,
       surface: string,
       near: string | null,
-      at?: { session?: string; path?: string; file?: OpenedFile },
+      at?: { session?: string; path?: string; file?: OpenedFile; here?: boolean },
     ) => string | null
   >(() => null);
   openSurface.current = (app, surface, near, at = {}) => {
@@ -489,31 +537,59 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     if (!record || !declared) {
       return `${record?.manifest.name ?? app} places no surface "${surface}" in the rail or a tab`;
     }
-    const content: TabContent =
-      railSurface(record)?.id === surface
-        ? appContent(app)
-        : {
-            kind: 'panel',
-            app,
-            panel: { kind: 'app', title: declared.title, app: { app, panel: surface } },
-          };
-    if (at.path !== undefined) return `this window opens "${declared.title}" on no address`;
-    if (at.file !== undefined) return `this window opens no file in "${declared.title}"`;
     if (at.session !== undefined) return `"${declared.title}" shows no conversation`;
+    const { path, file } = at;
+    if (path !== undefined && declared.kind !== 'view') {
+      return `"${declared.title}" is a web page, which opens on no address`;
+    }
+    const own = railSurface(record)?.id === surface && file === undefined;
+    const content: TabContent = own
+      ? { ...appContent(app), ...(path !== undefined && { path }) }
+      : {
+          kind: 'panel',
+          app,
+          panel: {
+            kind: 'app',
+            title: declared.title,
+            app: {
+              app,
+              panel: surface,
+              ...(file && { file }),
+              ...(path !== undefined && { path }),
+            },
+          },
+        };
     setState((s) => {
       const shows = (tab: Tab | undefined) =>
-        content.kind === 'app'
+        own
           ? tab?.kind === 'app' && tab.app === app
-          : tab?.kind === 'panel' && tab.panel.app?.app === app && tab.panel.app.panel === surface;
+          : tab?.kind === 'panel' &&
+            tab.panel.app?.app === app &&
+            tab.panel.app.panel === surface &&
+            tab.panel.app.file?.resourceUri === file?.resourceUri;
       const open = shownTiles(s)
         .flatMap((t) => t.tabs)
         .find((id) => shows(s.tabs[id]));
-      if (open) return activate(s, open, false);
+      if (open) {
+        const moved = path === undefined ? s : setTab(s, withPath(s.tabs[open]!, path));
+        return activate(moved, open, at.here === true);
+      }
+      const tab = makeTab(content);
+      if (at.here) {
+        const here = shownTiles(s).find((t) => t.id === s.focus)!;
+        const inFront = s.tabs[here.active];
+        if (inFront?.kind === 'launcher') {
+          return activate(setTab(s, tabOf(inFront.id, content)), inFront.id);
+        }
+        return s.max
+          ? openBeside(s, rules(s), s.max.tile, splitSide(rules(s), s.max.tile), tab)
+          : addTab(s, here.id, tab);
+      }
       const showing = near
         ? shownTiles(s).find((t) => t.tabs.some((id) => sessionOf(s.tabs[id]) === near))
         : undefined;
       const asking = showing?.id ?? s.focus;
-      return openBeside(s, rules(s), asking, splitSide(rules(s), asking), makeTab(content), false);
+      return openBeside(s, rules(s), asking, splitSide(rules(s), asking), tab, false);
     });
     return null;
   };

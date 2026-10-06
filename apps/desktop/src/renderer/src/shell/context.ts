@@ -10,6 +10,7 @@ import type { ComposerState } from './composer.ts';
 import type { FrameState } from './frame.ts';
 import type { MemoryState } from './memory.ts';
 import type { MenusState } from './menus.tsx';
+import type { ModalsState } from './modals.tsx';
 import type { WalkState } from './onboarding/walk.tsx';
 import type { PagesState } from './pages.ts';
 import type { PanelsState } from './panels.tsx';
@@ -30,6 +31,7 @@ export interface ShellState {
   composer: ComposerState;
   panels: PanelsState;
   chat: ChatState;
+  modals: ModalsState;
   asks: AsksState;
   commands: CommandsState;
 }

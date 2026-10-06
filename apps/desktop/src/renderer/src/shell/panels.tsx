@@ -377,7 +377,7 @@ export function usePanels({
         client.views.instance(
           'call' in target
             ? { app: target.app, view: target.view, session: target.session, call: target.call }
-            : { app: target.app, view: target.view },
+            : { app: target.app, view: target.view, input: target.arguments },
         ),
       call: (instance, name, input, activation) =>
         client.views.call(instance, name, input, activation),

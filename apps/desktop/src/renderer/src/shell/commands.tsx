@@ -16,8 +16,10 @@ import {
 import type { MemoryState } from './memory.ts';
 import type { PagesState } from './pages.ts';
 import type { PanelsState } from './panels.tsx';
+import { client } from '../platform.ts';
 import { readShellRecord } from './records.ts';
 import type { SessionsState } from './sessions.tsx';
+import { problemWords } from './words.ts';
 import type { WorkspaceHook } from './workspace/useWorkspace.ts';
 
 export function useKeyChips() {
@@ -102,7 +104,9 @@ export function useCommands({
   // A prompt handed in from outside the conversation, a
   // `hearthscale://prompt?text=…` link from elsewhere on the machine or
   // the documentation's Ask, starts a session in the named app, else the
-  // open one, else the first, with the text as its draft.
+  // open one, else the first, with the text as its draft. A
+  // `hearthscale://open?app=…&surface=…&path=…` link opens an app's surface
+  // in the focused tile, on the address it names.
   const openPrompt = useRef<(text: string, app?: string) => void>(() => {});
   openPrompt.current = (text, named) => {
     const app = named ?? selAppId ?? shellApps[0]?.id;
@@ -129,6 +133,17 @@ export function useCommands({
           openPrompt.current(text);
         const id = url.searchParams.get('id');
         if (url.protocol === 'hearthscale:' && url.host === 'install' && id) openMarket(id);
+        if (url.protocol === 'hearthscale:' && url.host === 'open') {
+          void client.opens.link(link).then(
+            (open) =>
+              workspace.openSurface(open.app, open.surface, null, {
+                ...(open.path !== undefined && { path: open.path }),
+                here: true,
+              }),
+            (e: unknown) =>
+              window.hearthscale.notify({ title: 'The link did not open', body: problemWords(e) }),
+          );
+        }
       }),
     [],
   );

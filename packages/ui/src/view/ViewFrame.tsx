@@ -10,6 +10,7 @@ import {
   type Content,
   type HearthscaleHostCapability,
   type ModelContextState,
+  type OpenedFile,
   type RealmAppearance,
   type ResourceWrite,
   type ResourceWriteResult,
@@ -22,7 +23,7 @@ import {
   type ViewResourceRead,
   type ViewSize,
 } from '@hearthscale/contract';
-import { readSlots, type SlotHost } from '../chat/slots.js';
+import { readSlots, readTabName, type SlotHost } from '../chat/slots.js';
 
 /** One tool result a view renders, and where it came from. */
 export interface ViewTarget {
@@ -34,16 +35,23 @@ export interface ViewTarget {
   result: ViewResult;
 }
 
-/** A view surface that fills a tab: its app, the surface's id, and the
- *  tool input it opens with. It renders no tool result. */
+/** A view outside any transcript, a view surface that fills a tab or a
+ *  modal: its app, the view's id, the tool input it opens with, and its
+ *  first tool result: `result` where the window has one, else what the
+ *  tool its surface names answers for that input; and the app-relative
+ *  address a link opened it on, which it reads as `openai/deepLink`. It
+ *  renders no tool result of a conversation. */
 export interface TabViewTarget {
   app: string;
   view: string;
   arguments: Record<string, unknown>;
+  tool?: string;
+  result?: ViewResult;
+  path?: string;
 }
 
 /** A tool result as a view receives it. */
-interface ViewResult {
+export interface ViewResult {
   content: Content[];
   structured?: Structured;
   isError: boolean;
@@ -73,6 +81,23 @@ export interface ExtensionView {
   uses: Uses[];
 }
 
+/** What a view's `sampling/createMessage` asks the model to write on:
+ *  the conversation so far, as text, the system prompt, and the most
+ *  tokens and the temperature. */
+export interface SampleRequest {
+  messages: { role: 'user' | 'assistant'; text: string }[];
+  system?: string;
+  maxTokens: number;
+  temperature?: number;
+}
+
+/** The message the model wrote, the card it ran on, and why it stopped. */
+export interface SampledMessage {
+  text: string;
+  model: string;
+  stop: 'endTurn' | 'maxTokens';
+}
+
 /** The extensions of one hosted view, as its host serves them. */
 export interface ViewExtensions {
   /** One call whose `uses` entry the view's app names, and that a click
@@ -82,6 +107,16 @@ export interface ViewExtensions {
     method: ViewExtensionMethod,
     params: Record<string, unknown>,
   ): Promise<Record<string, unknown>>;
+  /** One message the model writes for a view whose app names `models`
+   *  in `uses`, on its app's chat card. */
+  sample(request: SampleRequest): Promise<SampledMessage>;
+  /** The files the person picks in the system's dialog, of the kinds
+   *  `accept` names, as files the view's app opened; none when the person
+   *  cancels. */
+  selectFiles(options: { accept?: string[]; multiple: boolean }): Promise<OpenedFile[]>;
+  /** Keeps bytes the view hands over as an asset of its conversation,
+   *  else of its app; answers the asset's id. */
+  upload(file: { name: string; mediaType: string; blob: string }): Promise<string>;
   /** Ends the view's completions, terminal streams and notifications. */
   close(): void;
 }
@@ -198,6 +233,14 @@ export interface DisplayHost {
   request(mode: DisplayPlace): DisplayPlace;
 }
 
+/** The modal over a view's tile: `open` shows a view surface of the
+ *  view's app in it and answers why it cannot, or null; `close`, which
+ *  only the view the modal shows has, closes it. */
+export interface ModalHost {
+  open(surface: string, input: Record<string, unknown>): string | null;
+  close?(): void;
+}
+
 /** The most a view's saved state may take, as JSON text. */
 export const WIDGET_STATE_MAX = 64 * 1024;
 
@@ -286,8 +329,8 @@ function dressed(html: string, a: RealmAppearance): string {
 
 /** What the view follows besides the look: whether it is a surface that
  *  fills a tab, where a result's view is drawn and whether it may move,
- *  what its chips hold, its app's settings, and the state it saved before
- *  it loaded. */
+ *  what its chips hold, its app's settings, the state it saved before it
+ *  loaded, and the address a link opened it on. */
 interface ViewState {
   tab: boolean;
   mode: DisplayPlace;
@@ -295,11 +338,13 @@ interface ViewState {
   modelContext: ModelContextState;
   settings: SettingValues | undefined;
   widgetState: unknown;
+  deepLink: string | undefined;
 }
 
 /** What the view starts with and follows: the scheme, its placement, the
  *  standard variables and faces, the whole look for the document's own
- *  script, what its chips hold, its app's settings, and its saved state. */
+ *  script, what its chips hold, its app's settings, its saved state, and
+ *  the address a link opened it on. */
 function hostContext(a: RealmAppearance, element: Element, state: ViewState): HostContext {
   const computed = getComputedStyle(element);
   const variables: Record<string, string> = {};
@@ -320,6 +365,7 @@ function hostContext(a: RealmAppearance, element: Element, state: ViewState): Ho
     'openai/modelContext': state.modelContext,
     ...(state.settings && { 'hearthscale/settings': state.settings }),
     'hearthscale/widgetState': state.widgetState,
+    ...(state.deepLink !== undefined && { 'openai/deepLink': { url: state.deepLink } }),
   };
 }
 
@@ -447,6 +493,7 @@ export function ViewFrame({
   slots,
   widgetState,
   display,
+  modal,
 }: {
   target: ViewTarget | TabViewTarget;
   source: ViewSource;
@@ -459,9 +506,13 @@ export function ViewFrame({
   /** What moves a result's view into a tab of its own and back; without
    *  it the view stays under its result. */
   display?: DisplayHost;
+  /** The modal over the view's tile; without it the view opens none. */
+  modal?: ModalHost;
 }) {
   /** The tool result the view renders; null for a view that fills a tab. */
   const rendered = 'call' in target ? target : null;
+  /** The view surface; null for a view that renders a tool result. */
+  const surface = 'call' in target ? null : target;
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const bridgeRef = useRef<AppBridge | null>(null);
   const [height, setHeight] = useState(START_HEIGHT);
@@ -471,8 +522,8 @@ export function ViewFrame({
   const [settings, setSettings] = useState<SettingValues | undefined>(undefined);
   /** Where a result's view is drawn now. */
   const mode: DisplayPlace = display?.mode ?? 'inline';
-  const latest = useRef({ source, mode, slots, widgetState, display });
-  latest.current = { source, mode, slots, widgetState, display };
+  const latest = useRef({ source, mode, slots, widgetState, display, modal });
+  latest.current = { source, mode, slots, widgetState, display, modal };
   /** The state the view saved before this document loaded. */
   const started = useRef<unknown>(null);
 
@@ -528,6 +579,7 @@ export function ViewFrame({
         updateModelContext: { ...blocks, structuredContent: {} },
         serverTools: { listChanged: false },
         serverResources: {},
+        ...(uses.includes('models') && { sampling: {} }),
         sandbox: {
           csp: {
             connectDomains: policy.connectDomains,
@@ -552,6 +604,7 @@ export function ViewFrame({
           modelContext: null,
           settings: minted.settings,
           widgetState: started.current,
+          deepLink: surface?.path,
         }),
       },
     );
@@ -586,6 +639,13 @@ export function ViewFrame({
         }
       })();
     };
+    /** What the tool a view surface names answers for its input, or why
+     *  it failed. */
+    const opening = (tool: string): Promise<ViewResult> =>
+      latest.current.source.call(instance, tool, target.arguments, null).catch((e: unknown) => ({
+        content: [{ kind: 'text', text: words(e) }],
+        isError: true,
+      }));
     bridge.oninitialized = () => {
       if (disposed) return;
       latest.current.slots?.place([]);
@@ -593,8 +653,40 @@ export function ViewFrame({
       void (async () => {
         await bridge.sendToolInput({ arguments: target.arguments });
         if (rendered) await bridge.sendToolResult(mcpResult(rendered.result));
+        else if (surface?.result) await bridge.sendToolResult(mcpResult(surface.result));
+        else if (surface?.tool) {
+          const first = await opening(surface.tool);
+          if (!disposed) await bridge.sendToolResult(mcpResult(first));
+        }
       })();
     };
+    if (uses.includes('models')) {
+      bridge.oncreatesamplingmessage = async (params) => {
+        if (params.tools?.length) throw new Error('the host samples no tool calls');
+        const textOf = (content: unknown): string => {
+          const blocks = Array.isArray(content) ? content : [content];
+          return blocks
+            .map((block: { type?: unknown; text?: unknown }) => {
+              if (block.type !== 'text' || typeof block.text !== 'string')
+                throw new Error('a sampled message holds text only');
+              return block.text;
+            })
+            .join('');
+        };
+        const answer = await served.sample({
+          messages: params.messages.map((m) => ({ role: m.role, text: textOf(m.content) })),
+          ...(params.systemPrompt && { system: params.systemPrompt }),
+          maxTokens: params.maxTokens,
+          ...(params.temperature !== undefined && { temperature: params.temperature }),
+        });
+        return {
+          role: 'assistant',
+          content: { type: 'text', text: answer.text },
+          model: answer.model,
+          stopReason: answer.stop,
+        };
+      };
+    }
     bridge.onsizechange = (params) => {
       if (typeof params.height === 'number' && rendered && latest.current.mode === 'inline') {
         setHeight(viewHeight(params.height));
@@ -638,6 +730,55 @@ export function ViewFrame({
             throw new Error('the focus moves right after a click or key press in the view');
           latest.current.slots?.focus(params.id);
           return {};
+        case 'hearthscale/ui/set-tab': {
+          if (!latest.current.slots) throw new Error('only a view that fills a tab names it');
+          const named = readTabName(params);
+          if (typeof named === 'string') throw new Error(named);
+          latest.current.slots.name(named);
+          return {};
+        }
+        case 'hearthscale/ui/open-modal': {
+          const host = latest.current.modal;
+          if (!host) throw new Error('this view opens no modal');
+          if (!clicked(params._meta)) throw new Error('a modal opens on a click inside the view');
+          const input = params.input ?? {};
+          if (
+            typeof params.surface !== 'string' ||
+            typeof input !== 'object' ||
+            input === null ||
+            Array.isArray(input)
+          )
+            throw new Error('the body is { surface, input? } with an object for input');
+          const refused = host.open(params.surface, input as Record<string, unknown>);
+          if (refused) throw new Error(refused);
+          return {};
+        }
+        case 'hearthscale/ui/close-modal':
+          if (!latest.current.modal?.close) throw new Error('this view is in no modal');
+          latest.current.modal.close();
+          return {};
+        case 'hearthscale/ui/select-files': {
+          if (!clicked(params._meta))
+            throw new Error('the picker opens on a click inside the view');
+          const accept = params.accept;
+          if (
+            accept !== undefined &&
+            (!Array.isArray(accept) || !accept.every((a) => typeof a === 'string'))
+          )
+            throw new Error('accept is a list of extensions and media types');
+          return {
+            files: await served.selectFiles({
+              ...(accept && { accept: accept as string[] }),
+              multiple: params.multiple === true,
+            }),
+          };
+        }
+        case 'hearthscale/ui/upload-file': {
+          const { name, mediaType, blob } = params;
+          if (typeof name !== 'string' || typeof mediaType !== 'string' || typeof blob !== 'string')
+            throw new Error('the body is { name, mediaType, blob }');
+          return { asset: await served.upload({ name, mediaType, blob }) };
+        }
         case 'hearthscale/ui/set-widget-state': {
           const keep = latest.current.widgetState;
           if (!keep) throw new Error('this host keeps no state for the view');
@@ -694,12 +835,18 @@ export function ViewFrame({
       const meta = extra._meta as Record<string, unknown> | undefined;
       const options = (meta?.['openai/message'] ?? {}) as { target?: unknown; send?: unknown };
       const newOne = options.target === 'new';
-      const answer = await latest.current.source.message(instance, {
+      const message: ViewMessage = {
         content: params.content as object[],
         ...(newOne && { target: 'new' as const }),
         ...(options.send === false && { send: false }),
         activation: clicked(meta),
-      });
+      };
+      if (surface) {
+        if (!latest.current.slots) throw new Error('this view sends no message');
+        await latest.current.slots.message(instance, message);
+        return { isError: false };
+      }
+      const answer = await latest.current.source.message(instance, message);
       if ('draft' in answer) {
         if (answer.draft) latest.current.source.draft(answer.draft);
       } else if (newOne) latest.current.source.show(answer.session);
@@ -782,9 +929,10 @@ export function ViewFrame({
         modelContext,
         settings,
         widgetState: started.current,
+        deepLink: surface?.path,
       }),
     );
-  }, [source.appearance, mode, movable, modelContext, settings, minted]);
+  }, [source.appearance, mode, movable, modelContext, settings, minted, surface?.path]);
 
   return (
     <div

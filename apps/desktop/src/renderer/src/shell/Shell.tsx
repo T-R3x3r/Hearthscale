@@ -19,6 +19,7 @@ import { ShellContext } from './context.ts';
 import { useFrame } from './frame.ts';
 import { InnerWindow } from './InnerWindow.tsx';
 import { useMemory } from './memory.ts';
+import { useModals } from './modals.tsx';
 import {
   AppMenu,
   DeleteProjectSheet,
@@ -55,7 +56,8 @@ export function Shell() {
   const composer = useComposer({ platform, sessions, memory });
   const panels = usePanels({ platform, sessions, pages, memory, keys, workspace });
   const chat = useChat({ platform, sessions, panels });
-  const asks = useAsks({ platform, sessions, pages, workspace });
+  const modals = useModals({ platform, workspace });
+  const asks = useAsks({ platform, sessions, pages, workspace, modals });
   const commands = useCommands({ frame, pages, sessions, memory, panels, workspace });
   usePlatformStream({ platform, sessions, memory, panels, workspace });
 
@@ -76,6 +78,7 @@ export function Shell() {
           composer,
           panels,
           chat,
+          modals,
           asks,
           commands,
         }}
