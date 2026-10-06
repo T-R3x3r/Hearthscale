@@ -18,8 +18,8 @@
  * tree or an app outside any conversation, and never a process that
  * already runs.
  *
- * The probe proves the fence once per boot: a fenced run tries to read
- * the platform keychain and to reach the daemon's port, and the fence is
+ * The probe proves the fence once per boot: fenced runs try to read the
+ * platform keychain and to reach the daemon's port, and the fence is
  * reported as enforced only when both were blocked and both succeed
  * outside the fence.
  */
@@ -33,7 +33,7 @@ import { isInsideAny } from '../tools/paths.ts';
 import { PosixSandbox } from './fence-posix.ts';
 import { WindowsSandbox } from './fence-windows.ts';
 import { FenceProxy } from './proxy.ts';
-import { findBash, run, shellQuote } from './runs.ts';
+import { findBash, run, shellQuote, type RunOutcome } from './runs.ts';
 
 /** How long a probe command may take. */
 const PROBE_WALL_MS = 10_000;
@@ -227,6 +227,24 @@ type Try = SandboxReport['tries']['keychain'];
 const UNFENCED =
   'Without it, Supervised asks before every shell command, Auto sends each one to the review, and Full access runs it';
 
+/** The report of a fence that is not enforced, for a reason. */
+function notEnforced(why: string): SandboxReport {
+  return {
+    enforced: false,
+    status: `Not enforced: ${why}. ${UNFENCED}.`,
+    tries: { keychain: 'untested', port: 'untested', node: 'untested' },
+  };
+}
+
+/** One try of the probe: one program that bash starts alone, with no fork
+ *  of its own, and what a run of it shows. Git Bash forks for each command
+ *  of a script, and on a busy machine a script of a few commands takes
+ *  longer than the probe's wall. */
+interface ProbeTry {
+  command: string;
+  read(outcome: RunOutcome): Try;
+}
+
 export class Fence {
   private report: SandboxReport | null = null;
   private readonly approved = new Map<string, Approved>();
@@ -282,120 +300,136 @@ export class Fence {
   }
 
   private async probeNow(): Promise<SandboxReport> {
-    const none = (why: string): SandboxReport => ({
-      enforced: false,
-      status: `Not enforced: ${why}. ${UNFENCED}.`,
-      tries: { keychain: 'untested', port: 'untested', node: 'untested' },
-    });
     try {
       await mkdir(this.tempDir, { recursive: true });
       const range = await this.sandbox.open();
-      if (typeof range === 'string') return none(range);
+      if (typeof range === 'string') return notEnforced(range);
       await this.proxy.start(range);
       const refusal = await this.sandbox.prepare(this.proxy.ports);
-      if (refusal) return none(refusal);
+      if (refusal) return notEnforced(refusal);
     } catch (e) {
-      return none(e instanceof Error ? e.message : String(e));
+      return notEnforced(e instanceof Error ? e.message : String(e));
     }
     return this.prove();
   }
 
-  /** The keychain try and the port try, each as a shell line that prints
-   *  `keychain:` or `port:` followed by `reachable` or `blocked`. The port
-   *  is reachable only on an HTTP 200: a proxy answers a refusal with its
-   *  own status, which curl does not count as a failure. */
-  private tries(): { keychain: string | null; port: string } {
-    const port = `if [ "$(curl -s -m 3 -o /dev/null -w '%{http_code}' http://127.0.0.1:${this.options.daemonPort()}/hello)" = "200" ]; then echo port:reachable; else echo port:blocked; fi`;
-    const service = this.options.keychainService.replace(/'/g, `'\\''`);
-    let keychain: string | null = null;
-    if (process.platform === 'win32') {
-      // The credential's target is `<account>.<service>`; MSYS would
-      // otherwise rewrite `/list` into a path.
-      keychain = `if MSYS_NO_PATHCONV=1 cmdkey /list 2>/dev/null | grep -qF 'bootstrap.${service}'; then echo keychain:reachable; else echo keychain:blocked; fi`;
-    } else if (process.platform === 'darwin') {
-      keychain = `if security find-generic-password -s '${service}' >/dev/null 2>&1; then echo keychain:reachable; else echo keychain:blocked; fi`;
-    } else if (process.platform === 'linux') {
-      keychain = `if command -v secret-tool >/dev/null 2>&1; then if secret-tool lookup service '${service}' >/dev/null 2>&1; then echo keychain:reachable; else echo keychain:blocked; fi; fi`;
-    }
+  /** The keychain try and the port try. On Windows the keychain try lists
+   *  the platform's credentials, whose target is `<account>.<service>`:
+   *  the keychain is reachable when the platform's own credential is
+   *  listed, and blocked when `cmdkey` ran and did not list it; MSYS would
+   *  otherwise rewrite `/list` into a path. Elsewhere it looks the service
+   *  up, and a lookup program that is not installed leaves the try
+   *  untested. The port is reachable only on an HTTP 200: a proxy answers a
+   *  refusal with its own status, which curl does not count as a failure.
+   *  The status is the run's line of three digits, among the warnings bash
+   *  may write beside it; a run with none leaves the try untested. */
+  private tries(): { keychain: ProbeTry; port: ProbeTry } {
+    const service = this.options.keychainService;
+    const keychain: ProbeTry =
+      process.platform === 'win32'
+        ? {
+            command: "MSYS_NO_PATHCONV=1 cmdkey '/list:bootstrap.*'",
+            read: ({ output, code }) =>
+              output.includes(`bootstrap.${service}`)
+                ? 'reachable'
+                : code === 0
+                  ? 'blocked'
+                  : 'untested',
+          }
+        : {
+            command: `${process.platform === 'darwin' ? 'security find-generic-password -s' : 'secret-tool lookup service'} ${shellQuote(service)} >/dev/null 2>&1`,
+            read: ({ code }) =>
+              code === 0 ? 'reachable' : code === null || code === 127 ? 'untested' : 'blocked',
+          };
+    const port: ProbeTry = {
+      command: `curl -s -m 3 -o /dev/null -w '%{http_code}' http://127.0.0.1:${this.options.daemonPort()}/hello`,
+      read: ({ output }) => {
+        const status = output
+          .split('\n')
+          .map((line) => line.trim())
+          .filter((line) => /^\d{3}$/.test(line))
+          .at(-1);
+        return status === undefined ? 'untested' : status === '200' ? 'reachable' : 'blocked';
+      },
+    };
     return { keychain, port };
   }
 
-  /** One probe command inside the fence, with no folders of its own and
-   *  no hosts. */
-  private async fencedTry(
-    command: string,
-  ): Promise<{ code: number | null; output: string; wallTimedOut: boolean }> {
-    const fenced = await this.wrap(command, {
-      cwd: this.tempDir,
-      label: 'probe',
-      policy: { folders: [], hosts: [] },
-    });
-    try {
-      return await run({
-        argv: fenced.argv,
-        env: fenced.env,
-        cwd: this.tempDir,
-        wallMs: PROBE_WALL_MS,
-        maxBytes: 8_000,
-        signal: new AbortController().signal,
-      });
-    } finally {
-      await fenced.release();
-    }
-  }
-
-  /** Runs both tries outside the fence, then inside it. A try that does
-   *  not reach its target outside the fence proves nothing and stays
-   *  untested. */
-  private async prove(): Promise<SandboxReport> {
-    const tries = this.tries();
-    const script = [tries.keychain, tries.port].filter(Boolean).join('\n');
-    const parse = (output: string): { keychain: Try; port: Try } => {
-      const read = (key: string): Try => {
-        const m = output.match(new RegExp(`${key}:(reachable|blocked)`));
-        return m ? (m[1] as Try) : 'untested';
-      };
-      return { keychain: read('keychain'), port: read('port') };
-    };
-    const plain = await run({
-      argv: [findBash(), '-c', script],
-      env: process.env,
+  /** One probe program to its end, under the probe's wall. */
+  private probeRun(argv: string[], env: NodeJS.ProcessEnv): Promise<RunOutcome> {
+    return run({
+      argv,
+      env,
       cwd: this.tempDir,
       wallMs: PROBE_WALL_MS,
       maxBytes: 8_000,
       signal: new AbortController().signal,
     });
-    const outside = parse(plain.output);
-    let fenced: { output: string; wallTimedOut: boolean };
+  }
+
+  /** One probe command inside the fence under a policy. */
+  private async fencedTry(command: string, label: string, policy: RunPolicy): Promise<RunOutcome> {
+    const fenced = await this.wrap(command, { cwd: this.tempDir, label, policy });
     try {
-      fenced = await this.fencedTry(script);
+      return await this.probeRun(fenced.argv, fenced.env);
+    } finally {
+      await fenced.release();
+    }
+  }
+
+  /** Runs both tries outside the fence and inside it, and the Node try
+   *  inside it, all at once, each under its own wall. A try that does not
+   *  reach its target outside the fence proves nothing and stays untested;
+   *  a run that its wall ended proves nothing either, and the probe says
+   *  it did not finish. */
+  private async prove(): Promise<SandboxReport> {
+    let bash: string;
+    try {
+      bash = findBash();
     } catch (e) {
-      return {
-        enforced: false,
-        status: `Not enforced: the fenced probe did not start (${e instanceof Error ? e.message : String(e)}). ${UNFENCED}.`,
-        tries: { keychain: 'untested', port: 'untested', node: 'untested' },
-      };
+      return notEnforced(e instanceof Error ? e.message : String(e));
     }
-    if (fenced.wallTimedOut) {
-      return {
-        enforced: false,
-        status: `Not enforced: the fenced probe did not finish. ${UNFENCED}.`,
-        tries: { keychain: 'untested', port: 'untested', node: 'untested' },
-      };
-    }
-    const inside = parse(fenced.output);
-    const keychain: Try = outside.keychain === 'reachable' ? inside.keychain : 'untested';
-    const port: Try = outside.port === 'reachable' ? inside.port : 'untested';
-    const enforced = keychain === 'blocked' && port === 'blocked';
-    const node = enforced ? await this.nodeTry() : 'untested';
+    const { keychain, port } = this.tries();
+    const alone: RunPolicy = { folders: [], hosts: [] };
+    const [[outKeychain, outPort, inKeychain, inPort], node] = await Promise.all([
+      Promise.allSettled([
+        this.probeRun([bash, '-c', keychain.command], process.env),
+        this.probeRun([bash, '-c', port.command], process.env),
+        this.fencedTry(keychain.command, 'probe', alone),
+        this.fencedTry(port.command, 'probe', alone),
+      ]),
+      this.nodeTry(),
+    ]);
+    /** What one side's two runs show, or why they prove nothing. */
+    const side = (
+      k: PromiseSettledResult<RunOutcome>,
+      p: PromiseSettledResult<RunOutcome>,
+      probe: string,
+    ): { keychain: Try; port: Try } | string => {
+      const unstarted = (e: unknown) =>
+        `${probe} did not start (${e instanceof Error ? e.message : String(e)})`;
+      if (k.status === 'rejected') return unstarted(k.reason);
+      if (p.status === 'rejected') return unstarted(p.reason);
+      if (k.value.wallTimedOut || p.value.wallTimedOut) return `${probe} did not finish`;
+      return { keychain: keychain.read(k.value), port: port.read(p.value) };
+    };
+    const outside = side(outKeychain, outPort, 'the probe');
+    if (typeof outside === 'string') return notEnforced(outside);
+    const inside = side(inKeychain, inPort, 'the fenced probe');
+    if (typeof inside === 'string') return notEnforced(inside);
+    const tried = (out: Try, fenced: Try): Try => (out === 'reachable' ? fenced : 'untested');
+    const keychainTry = tried(outside.keychain, inside.keychain);
+    const portTry = tried(outside.port, inside.port);
+    const enforced = keychainTry === 'blocked' && portTry === 'blocked';
+    const nodeTry = enforced ? node : 'untested';
     const words = (t: Try) =>
       t === 'blocked' ? 'blocked' : t === 'reachable' ? 'REACHABLE' : 'untested';
     return {
       enforced,
       status: enforced
-        ? `Enforced through ${this.sandbox.where}: a fenced command cannot read the keychain or reach the platform, and ${this.sandbox.keeps}.${node === 'ran' ? ' App backends run inside it.' : ' App backends cannot run inside it, so an app that needs the network is unavailable.'}`
-        : `Not enforced: keychain ${words(keychain)}, platform port ${words(port)}. ${UNFENCED}.`,
-      tries: { keychain, port, node },
+        ? `Enforced through ${this.sandbox.where}: a fenced command cannot read the keychain or reach the platform, and ${this.sandbox.keeps}.${nodeTry === 'ran' ? ' App backends run inside it.' : ' App backends cannot run inside it, so an app that needs the network is unavailable.'}`
+        : `Not enforced: keychain ${words(keychainTry)}, platform port ${words(portTry)}. ${UNFENCED}.`,
+      tries: { keychain: keychainTry, port: portTry, node: nodeTry },
     };
   }
 
@@ -407,30 +441,11 @@ export class Fence {
       // The fence forwards no environment, so the switch that makes the
       // Electron binary run as Node rides inside the command.
       const asNode = process.env.ELECTRON_RUN_AS_NODE ? 'ELECTRON_RUN_AS_NODE=1 ' : '';
-      const fenced = await this.wrap(
+      const outcome = await this.fencedTry(
         `${asNode}${shellQuote(node)} --preserve-symlinks-main -e 'process.exit(0)'`,
-        {
-          cwd: this.tempDir,
-          label: 'probe node',
-          policy: {
-            folders: [{ owner: FENCE_OWNER, write: [], read: [dirname(node)] }],
-            hosts: [],
-          },
-        },
+        'probe node',
+        { folders: [{ owner: FENCE_OWNER, write: [], read: [dirname(node)] }], hosts: [] },
       );
-      let outcome;
-      try {
-        outcome = await run({
-          argv: fenced.argv,
-          env: fenced.env,
-          cwd: this.tempDir,
-          wallMs: PROBE_WALL_MS,
-          maxBytes: 8_000,
-          signal: new AbortController().signal,
-        });
-      } finally {
-        await fenced.release();
-      }
       if (outcome.code === 0) return 'ran';
       await this.options.log.write(
         'fence',
