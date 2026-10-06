@@ -39,4 +39,4 @@ Choose a font and icon set from their sections. **Fonts folder** and **Icons fol
 
 If a colour or font makes reading difficult, select the built-in Hearthscale theme and colourway, then adjust sizing separately.
 
-To create a theme, see [Make a theme](/docs/app/extend/themes).
+To create a theme, see [Make a theme](/docs/developers/themes).

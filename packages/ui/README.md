@@ -175,8 +175,11 @@ carry them.
 
 ## The theme API
 
-A theme is a folder. Dropped into `<shared>/themes`, it is worn from the
-desktop client's Appearance page:
+A theme is a folder. Dropped into `<shared>/themes`, or named in
+`HEARTHSCALE_DEV_THEME` for a development run of the desktop client, it is
+worn from the client's Appearance page. The theme guide of the developer
+documentation (`apps/landing/docs/developers/themes`) tells theme authors
+what this section, `TOKENS.md` and `CLASSES.md` hold; change it with them.
 
 ```text
 <shared>/themes/<folder>/

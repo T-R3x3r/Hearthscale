@@ -106,7 +106,7 @@ A theme has `manifest.json` and no `app.json`:
 
 The id matches the installed folder's name. `author` and `payment` are optional for a local theme; a listing needs `payment`. The archive holds the manifest, any `theme.css`, `light.css` and `dark.css`, and any `icons/` and `fonts/` folders; nothing else is allowed. The stylesheets must pass the theme lint, and a listed theme must provide at least one of these.
 
-See [Make a theme](/docs/app/extend/themes) for the stylesheet format.
+See [Make a theme](/docs/developers/themes) for what the files hold, and [Check a theme](/docs/developers/themes/check) before you publish it.
 
 ## Prepare the listing files {#pictures}
 

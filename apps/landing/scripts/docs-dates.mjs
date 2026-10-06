@@ -1,15 +1,18 @@
 /**
- * Writes `docs/last-updated.json`: the date each documentation page was
- * last committed, by its path under `docs/`, from the git history. The
- * docs plugin reads this file, so it runs before every build — on the
- * machine that holds the history, since the image build has none.
+ * Writes `docs/last-updated.json`: the date each documentation page or a
+ * file it includes was last committed, by the page's path under `docs/`,
+ * from the git history. The docs plugin reads this file, so it runs
+ * before every build — on the machine that holds the history, since the
+ * image build has none.
  */
 import { execFileSync } from 'node:child_process';
-import { readdirSync, statSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { includedFiles } from '@hearthscale/ui/docs';
 
 const root = fileURLToPath(new URL('../docs/', import.meta.url));
+const repo = fileURLToPath(new URL('../../../', import.meta.url));
 
 function* pages(dir) {
   for (const name of readdirSync(dir)) {
@@ -21,7 +24,11 @@ function* pages(dir) {
 
 const dates = {};
 for (const file of pages(root)) {
-  const date = execFileSync('git', ['log', '-1', '--format=%cI', '--', file], {
+  const sources = [
+    file,
+    ...includedFiles(readFileSync(file, 'utf8')).map((name) => join(repo, name)),
+  ];
+  const date = execFileSync('git', ['log', '-1', '--format=%cI', '--', ...sources], {
     cwd: root,
     encoding: 'utf8',
   }).trim();

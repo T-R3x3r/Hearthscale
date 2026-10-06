@@ -19,7 +19,11 @@ task-focused: short introductions, descriptive headings and one action or idea
 per paragraph. Use the same numbered-step layout as the desktop guides.
 
 Use the supported directives listed in packages/ui/src/docs/DocsMarkdown.tsx.
-Nested containers need more colons than their children. A figure wraps an
+Nested containers need more colons than their children. A generated
+reference is never copied into a page: a line
+`::include{file="packages/ui/TOKENS.md" section="Every token"}` takes that
+`##` section of a repository file when the docs are read, and the page's
+date follows the file's commits too. A figure wraps an
 ordinary Markdown image and requires a caption; images open at full size.
 Use absolute site paths for links and images so Markdown twins also work in
 the desktop help view. Keep desktop help paths and anchors in sync with

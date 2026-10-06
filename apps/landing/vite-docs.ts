@@ -2,20 +2,33 @@
  * The documentation as a module: `virtual:hearthscale-docs` holds every
  * root under `docs/` with its pages and the sidebar tree its `meta.json`
  * files lay out, in Fumadocs' content conventions. Read again whenever a
- * file under `docs/` changes. Dates come from `docs/last-updated.json`,
- * which `scripts/docs-dates.mjs` writes.
+ * file under `docs/` or a file a page includes changes. A page's
+ * `::include{file="…" section="…"}` line takes a section of a Markdown
+ * file of the repository, named by its path from the repository's root.
+ * Dates come from `docs/last-updated.json`, which `scripts/docs-dates.mjs`
+ * writes.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
-import { markdownTwin, outline, parseFrontMatter } from '@hearthscale/ui/docs';
+import {
+  includedFiles,
+  markdownTwin,
+  outline,
+  parseFrontMatter,
+  withIncludes,
+} from '@hearthscale/ui/docs';
 import type { DocsNode, DocsPage, DocsRoot } from './src/docs/model.ts';
 
 const ID = 'virtual:hearthscale-docs';
 const RESOLVED = '\0' + ID;
 const ROOT = fileURLToPath(new URL('./docs/', import.meta.url));
+const REPO = fileURLToPath(new URL('../../', import.meta.url));
 const ORIGIN = 'https://hearthscale.com';
+
+/** Every file a page has included, by its full path. */
+const included = new Set<string>();
 
 interface Meta {
   title?: string;
@@ -40,10 +53,12 @@ function readPage(
   crumbs: string[],
   dates: Record<string, string>,
 ): DocsPage {
-  const { data, body } = parseFrontMatter(readFileSync(file, 'utf8'));
+  const { data, body: source } = parseFrontMatter(readFileSync(file, 'utf8'));
   const key = relative(ROOT, file).split(sep).join('/');
   if (!data.title || !data.description)
     throw new Error(`docs: ${key} names no title or no description in its front matter`);
+  for (const name of includedFiles(source)) included.add(join(REPO, name));
+  const body = withIncludes(source, (name) => readFileSync(join(REPO, name), 'utf8'));
   const { headings, sections } = outline(body, data.title);
   const lastModified = dates[key];
   if (!lastModified) throw new Error(`docs: last-updated.json has no date for ${key}`);
@@ -175,6 +190,7 @@ export function docsPlugin(): Plugin {
     load(id) {
       if (id !== RESOLVED) return null;
       const roots = readDocs();
+      for (const file of included) this.addWatchFile(file);
       return `export const roots = ${JSON.stringify(roots)};\nexport const pages = roots.flatMap((root) => root.pages);`;
     },
     configureServer(server) {
