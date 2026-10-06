@@ -7,6 +7,7 @@ mod capabilities;
 pub mod catalogue;
 mod issues;
 mod manifest;
+pub mod mcp;
 mod package;
 mod routes;
 mod stem;
