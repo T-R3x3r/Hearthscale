@@ -26,6 +26,7 @@ use tokio::task::JoinHandle;
 
 use crate::channel::Deps;
 use crate::deadline::Deadline;
+use crate::exec::Program;
 use crate::wire::{Kind, Open};
 use crate::worker::{Isolate, Worker};
 
@@ -84,6 +85,11 @@ pub struct Running {
     /// answered: like calls, they keep the backend up and hold back its
     /// restart.
     requests: AtomicUsize,
+    /// The programs the backend started, by their ids.
+    programs: Mutex<HashMap<String, Program>>,
+    next_program: AtomicUsize,
+    /// Cancelled when the backend ends, for what it asked outside any call.
+    ended: CancellationToken,
     hosts: Weak<Hosts>,
     idle: Mutex<Option<JoinHandle<()>>>,
     stopping: AtomicBool,
@@ -105,6 +111,20 @@ impl Running {
         locked(&self.capability_calls)
     }
 
+    pub(crate) fn programs(&self) -> std::sync::MutexGuard<'_, HashMap<String, Program>> {
+        locked(&self.programs)
+    }
+
+    /// The id of the next program the backend starts.
+    pub(crate) fn next_program(&self) -> String {
+        format!("r{}", self.next_program.fetch_add(1, Ordering::SeqCst) + 1)
+    }
+
+    /// A token cancelled when the backend ends.
+    pub(crate) fn ended_token(&self) -> CancellationToken {
+        self.ended.clone()
+    }
+
     /// Whether a call or a request outside any call is answered now.
     fn busy(&self) -> bool {
         !locked(&self.calls).is_empty() || self.requests.load(Ordering::SeqCst) > 0
@@ -123,6 +143,10 @@ impl Running {
 
     /// Ends what the backend started outside the calls it ran.
     fn end_requests(&self) {
+        self.ended.cancel();
+        for program in locked(&self.programs).values() {
+            program.stop.cancel();
+        }
         for stream in locked(&self.streams).values() {
             stream.cancel();
         }
@@ -215,7 +239,12 @@ impl Hosts {
         })
     }
 
-    fn this(&self) -> Arc<Hosts> {
+    /// Every backend that runs now.
+    pub(crate) fn all_running(&self) -> Vec<Arc<Running>> {
+        locked(&self.running).values().cloned().collect()
+    }
+
+    pub(crate) fn this(&self) -> Arc<Hosts> {
         self.me
             .upgrade()
             .expect("the hosts outlive their own calls")
@@ -367,6 +396,9 @@ impl Hosts {
             streams: Mutex::new(HashMap::new()),
             capability_calls: Mutex::new(HashMap::new()),
             requests: AtomicUsize::new(0),
+            programs: Mutex::new(HashMap::new()),
+            next_program: AtomicUsize::new(0),
+            ended: CancellationToken::new(),
             hosts: self.me.clone(),
             idle: Mutex::new(None),
             stopping: AtomicBool::new(false),

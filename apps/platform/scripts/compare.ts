@@ -38,6 +38,27 @@ import type * as GLS from '../target/contract/level-state.ts';
 import type * as GCI from '../target/contract/connector-info.ts';
 import type * as GCL from '../target/contract/connector-login.ts';
 import type * as GAS from '../target/contract/app-sign-in.ts';
+import type * as GAL from '../target/contract/app-leftover.ts';
+import type * as GAE from '../target/contract/app-environment.ts';
+import type * as GPR from '../target/contract/project-record.ts';
+import type * as GRC from '../target/contract/reader-claim.ts';
+import type * as GML from '../target/contract/market-listing.ts';
+import type * as GMR from '../target/contract/market-refresh.ts';
+import type * as GAC from '../target/contract/app-call-result.ts';
+import type * as GMG from '../target/contract/mention-group.ts';
+import type * as GFO from '../target/contract/file-open.ts';
+import type * as GLO from '../target/contract/link-open.ts';
+import type * as GFL from '../target/contract/fs-listing.ts';
+import type * as GFR from '../target/contract/fs-read.ts';
+import type * as GFF from '../target/contract/found-files.ts';
+import type * as GVR from '../target/contract/vcs-repo.ts';
+import type * as GVF from '../target/contract/vcs-refs.ts';
+import type * as GVD from '../target/contract/vcs-diff.ts';
+import type * as GVL from '../target/contract/vcs-file.ts';
+import type * as GTF from '../target/contract/terminal-frame.ts';
+import type * as GVP from '../target/contract/view-policy.ts';
+import type * as GHW from '../target/contract/hosted-view.ts';
+import type { Client } from '../../../packages/client/src/index.ts';
 
 type Eq<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 type Keys<A, B> = keyof A | keyof B;
@@ -201,3 +222,45 @@ export type D_SkillDetail = DiffKeys<H.SkillDetail, GSD.SkillDetail>;
 export type D_MemoryState = DiffKeys<H.MemoryState, GMS.MemoryState>;
 export type D_MemoryStore = DiffKeys<H.MemoryStore, GMS.MemoryStore>;
 export type D_MemoryFile = DiffKeys<H.MemoryFile, GMS.MemoryFile>;
+
+export type D_AppLeftover = DiffKeys<H.AppLeftover, GAL.AppLeftover>;
+export type D_AppEnvironment = DiffKeys<H.AppEnvironment, GAE.AppEnvironment>;
+export type A_AppEnvironment = Both<H.AppEnvironment, GAE.AppEnvironment>;
+export type D_Mount = DiffKeys<H.Mount, GAE.Mount>;
+export type D_ProjectRecord = DiffKeys<H.ProjectRecord, GPR.ProjectRecord>;
+export type D_ReaderClaim = DiffKeys<H.ReaderClaim, GRC.ReaderClaim>;
+export type D_MarketListing = DiffKeys<Omit<H.MarketListing, 'entries'>, Omit<GML.MarketListing, 'entries'>>;
+export type A_MarketEntry = Both<H.MarketEntry, Element<GML.MarketListing['entries']>>;
+export type D_MarketPackageEntry = DiffKeys<
+  H.MarketPackageEntry,
+  Extract<Element<GML.MarketListing['entries']>, { kind: 'app' | 'headless' | 'connector' }>
+>;
+export type D_MarketThemeEntry = DiffKeys<
+  H.MarketThemeEntry,
+  Extract<Element<GML.MarketListing['entries']>, { kind: 'theme' }>
+>;
+export type D_MarketRefresh = DiffKeys<H.MarketRefresh, GMR.MarketRefresh>;
+export type D_AppCallResult = DiffKeys<H.AppCallResult, GAC.AppCallResult>;
+export type D_MentionGroup = DiffKeys<H.MentionGroup, GMG.MentionGroup>;
+export type D_MentionItem = DiffKeys<H.MentionItem, GMG.MentionItem>;
+export type A_FileOpen = Both<H.FileOpen, GFO.FileOpen>;
+export type D_OpenedFile = DiffKeys<H.OpenedFile, GFO.OpenedFile>;
+export type D_LinkOpen = DiffKeys<H.LinkOpen, GLO.LinkOpen>;
+export type D_FsListing = DiffKeys<H.FsListing, GFL.FsListing>;
+export type D_FsRead = DiffKeys<H.FsRead, GFR.FsRead>;
+export type D_FoundFiles = DiffKeys<H.FoundFiles, GFF.FoundFiles>;
+export type A_FoundFiles = Both<H.FoundFiles, GFF.FoundFiles>;
+export type D_VcsRepo = DiffKeys<H.VcsRepo, GVR.VcsRepo>;
+export type D_VcsRefs = DiffKeys<H.VcsRefs, GVF.VcsRefs>;
+export type D_VcsDiff = DiffKeys<H.VcsDiff, GVD.VcsDiff>;
+export type D_VcsFile = DiffKeys<H.VcsFile, GVL.VcsFile>;
+export type D_TerminalFrame_types = Eq<H.TerminalFrame['type'], GTF.TerminalFrame['type']>;
+export type D_TerminalFrame_variants = VariantDiff<H.TerminalFrame, GTF.TerminalFrame>;
+export type D_TerminalSnapshot = DiffKeys<H.TerminalSnapshot, GTF.TerminalSnapshot>;
+export type A_TerminalFrame = Both<H.TerminalFrame, GTF.TerminalFrame>;
+export type D_ViewPolicy = DiffKeys<H.ViewPolicy, GVP.ViewPolicy>;
+// Only a view an MCP server serves sets `prefersBorder`, and the platform
+// frames no such view.
+type Hosted = Omit<Awaited<ReturnType<Client['views']['instance']>>, 'prefersBorder'>;
+export type D_HostedView = DiffKeys<Hosted, GHW.HostedView>;
+export type A_HostedView = Both<Hosted, GHW.HostedView>;

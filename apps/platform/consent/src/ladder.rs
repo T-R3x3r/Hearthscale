@@ -165,7 +165,7 @@ fn tool_action(tool: &ToolFacts, arguments_text: &str) -> String {
 /// The floor's refusal of what the fence kept a run from, in words, or
 /// none: no level below Bypass all permissions opens a path in the
 /// deny-read set to a run.
-fn kept_floor(paths: Option<&[String]>, deny_read: &[PathBuf]) -> Option<String> {
+pub fn kept_floor(paths: Option<&[String]>, deny_read: &[PathBuf]) -> Option<String> {
     paths?
         .iter()
         .find(|p| inside_any(p, deny_read))
@@ -173,7 +173,7 @@ fn kept_floor(paths: Option<&[String]>, deny_read: &[PathBuf]) -> Option<String>
 }
 
 /// What the fence kept a run from, in words.
-fn kept_from(kept: &Kept) -> String {
+pub fn kept_from(kept: &Kept) -> String {
     let paths = kept
         .paths
         .iter()
@@ -234,7 +234,7 @@ async fn landing(host: &str) -> String {
 
 /// What the fence kept a run from, as the review and the card read it:
 /// each host with where it lands.
-async fn landed(kept: Kept) -> Kept {
+pub async fn landed(kept: Kept) -> Kept {
     let Some(hosts) = &kept.hosts else {
         return kept;
     };
@@ -343,6 +343,21 @@ impl<'a> Card<'a> {
 impl Ladder {
     pub fn new(options: LadderOptions) -> Ladder {
         Ladder { options }
+    }
+
+    /// Auto's answer for an act outside any conversation: the judge for a
+    /// command, then the review; the refusal in words, or none to run it.
+    pub async fn review_outside(
+        &self,
+        app: &str,
+        command: Option<&str>,
+        action: &str,
+    ) -> Option<String> {
+        let signal = CancellationToken::new();
+        match self.verdict(app, None, command, action, &signal).await {
+            Gate::Run(_) => None,
+            Gate::Refused(refused) => Some(refused.reason),
+        }
     }
 
     /// Raises a card, or waits on the one the log holds open for the call,
@@ -942,5 +957,21 @@ impl Policy for Ladder {
         self.options
             .grants
             .for_principal(principal, authority_session)
+    }
+}
+
+/// What the review answers of an act at Auto: none when it runs, else the
+/// refusal in words, a review that could not be had included.
+pub async fn review_refusal(
+    reviewer: &Reviewer,
+    app: &str,
+    session: Option<&str>,
+    action: &str,
+    signal: &CancellationToken,
+) -> Option<String> {
+    match reviewer.review(app, session, action, signal).await {
+        Err(detail) => Some(unreviewed(&detail)),
+        Ok(record) if review_runs(&record) => None,
+        Ok(record) => Some(format!("refused by the review: {}", record.reason)),
     }
 }

@@ -48,11 +48,12 @@ use tokio::sync::OnceCell;
 use toolkit::paths::{is_inside_any, resolve};
 
 use crate::proxy::{EveryHost, FenceProxy, ProxyPass};
-use crate::runs::{find_bash, run, shell_quote};
+use crate::runs::{Watch, find_bash, run, shell_quote};
 #[cfg(not(windows))]
 use crate::unsupported as sandbox;
 #[cfg(windows)]
 use crate::windows as sandbox;
+use ports::CancellationToken;
 
 /// How long a probe command may take.
 const PROBE_WALL: Duration = Duration::from_secs(10);
@@ -433,6 +434,10 @@ impl Fence {
             &self.temp_dir,
             PROBE_WALL,
             PROBE_BYTES,
+            Watch {
+                stop: &CancellationToken::new(),
+                on_update: None,
+            },
         )
         .await;
         fenced.release().await;
@@ -468,6 +473,10 @@ impl Fence {
             &self.temp_dir,
             PROBE_WALL,
             PROBE_BYTES,
+            Watch {
+                stop: &CancellationToken::new(),
+                on_update: None,
+            },
         )
         .await
         {

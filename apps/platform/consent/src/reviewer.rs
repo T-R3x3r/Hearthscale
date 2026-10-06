@@ -279,6 +279,18 @@ fn text_of(entry: &Entry) -> String {
 /// action, with every quoted text fenced as data; and the ids of the
 /// person's messages it carries.
 fn transcript(app: &str, action: &str, entries: &[Entry]) -> (String, Vec<String>) {
+    if entries.is_empty() {
+        let text = [
+            format!(
+                "No conversation is open. The {app} app acts on its own, outside any conversation, and nothing the person wrote asked for it."
+            ),
+            String::new(),
+            format!("What the {app} app does:"),
+            fence(action),
+        ]
+        .join("\n");
+        return (text, Vec::new());
+    }
     let mut user: Vec<(String, String)> = Vec::new();
     let mut assistant: Vec<String> = Vec::new();
     for entry in entries {

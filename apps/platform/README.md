@@ -36,8 +36,13 @@ consent/     the policy port: the ladder every call of a turn climbs at
              its rule table, checked at boot) and reviewer
 apps/        the manifest read and checked against the generated schema
              and the checks that are code, the consent facts, the
-             catalogue of installed folders and dev-links, and the routes
-             under /apps that read it and link a folder
+             catalogue of installed folders and dev-links with its folder
+             watch and its lifecycle, the capability bus, settings,
+             projects, readers, the Marketplace's client, the calls a
+             window makes of the apps' tools, file opens and deep links,
+             and their routes; what it reaches of the backends and of the
+             MCP side are two traits the JS host and the MCP crate
+             implement
 models/      the model registry (providers.json, this device's Server, a
              paired Server dialled over iroh, Ollama and LM Studio found on
              their ports, OpenAI-compatible records), roles and app cards,
@@ -45,7 +50,8 @@ models/      the model registry (providers.json, this device's Server, a
 fence/       the fence: the probe, each fenced command's policy and the
              refusals it read, the approvals of a scope, the proxy (HTTP
              and SOCKS5) every fenced process reaches the network through,
-             the relay an app's backend reaches it through, and on Windows
+             the relay an app's backend reaches it through, the pinned
+             downloads the platform makes itself, and on Windows
              `apps/srt-win` linked as a library; it builds the `srt-win`
              helper beside `hearthp`. macOS and Linux have no sandbox here
              yet, so the fence reports itself not enforced there
@@ -64,6 +70,17 @@ jshost/worker/  `hearthscale-jshost`, the worker process: every V8 isolate
              MCP servers, each on a thread of its own, with a heap cap and
              an array-buffer cap, reaching the daemon only through its
              channel; it is built beside `hearthp`
+files/       the routes under /fs and /vcs: a folder's listing, a file's
+             head and bytes, the composer's search, and what `git` says
+             about a repository, with the deny-read set and, for a view,
+             its app's mounts
+terminals/   the person's own shell on a pseudo-terminal (portable-pty,
+             ConPTY on Windows) and the routes under /terminals: the byte
+             stream with its keepalive and bound queue, and a view's open
+             and lines at its app's level
+views/       the instances a window mints for the views it hosts, and the
+             window's calls on a view's behalf under /view/<instance>,
+             each route opened by its app's `uses`
 hearthp/     the binary: `serve` boots the data root, builds the crates,
              runs the harness on the ladder and serves the api's router;
              `--dev` admits dev-links
@@ -168,6 +185,23 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   (`ENOENT: no such file or directory, open '<path>'`), because the
   prompt, the tool results and the suite's assertions carry them
   (`toolkit/src/js.rs`, `toolkit/src/files.rs`).
+- Every backend runs in one worker process, so a restarted backend keeps
+  its `pid` in `GET /apps/:id/environment`; its `since` moves.
+- A call outside a running turn has no scope: the policy port's `outside`
+  decides it, and it records nothing in a session unless it names one.
+  A call made inside a body runs under that body's invocation, which the
+  dispatcher holds in its running set only while the body runs.
 - The harness depends on `ports`, `toolkit` and plain libraries only; a
   platform crate reaches a turn through `Harness`'s methods, never the
   other way round.
+- portable-pty creates a Windows pseudo-console that inherits the
+  cursor's position: ConPTY asks for it (`ESC[6n`) before it draws
+  anything and waits for the answer. The terminals answer it themselves
+  and keep the question out of the stream and the scrollback, so a window
+  that replays the scrollback does not answer it a second time.
+- A route a view reaches answers under `/view/<instance>` too, where axum
+  nests the view's own parameter beside the route's: a handler reads its
+  path parameters by name, never as one tuple. A path no route under the
+  prefix serves is answered by a catch-all route of the nested router: a
+  fallback there would run past the authentication, which the api lays on
+  routes alone.

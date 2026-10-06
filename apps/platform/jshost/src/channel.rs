@@ -13,10 +13,12 @@ use apps::catalogue::Catalogue;
 use apps::readers::Readers;
 use apps::settings::AppSettings;
 use authority::grants::GrantStore;
+use authority::levels::LevelStore;
 use authority::secrets::KeychainStore;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use consent::asks::Asks;
+use consent::reviewer::Reviewer;
 use contract::app::{Manifest, ModelKind, Schemed, Uses};
 use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::authority::{Grant, Right};
@@ -27,6 +29,7 @@ use contract::relay::FetchParams;
 use contract::session::{
     AppAskKind, AskFacts, AskKind, AskOption, CoreAskKind, EntryBody, PathShape, UserPart,
 };
+use fence::Fence;
 use fence::relay::Relay;
 use harness::{Harness, StartMessage};
 use models::Models;
@@ -68,6 +71,13 @@ pub struct Deps {
     pub grants: Arc<GrantStore>,
     pub catalogue: Arc<Catalogue>,
     pub capabilities: Arc<Capabilities>,
+    pub fence: Arc<Fence>,
+    pub levels: Arc<LevelStore>,
+    /// Reviews what the fence kept a program from at Auto.
+    pub reviewer: Arc<Reviewer>,
+    /// The folders that hold credentials or a browser profile, which no
+    /// program is given below Bypass all permissions.
+    pub deny_read: Vec<PathBuf>,
     pub settings: Arc<AppSettings>,
     pub readers: Arc<Readers>,
     pub surface: Arc<Surface>,
@@ -539,6 +549,20 @@ impl Hosts {
                 ))
             }
             "capabilities.call" => self.capabilities_call(running, &params, call).await,
+            "exec.run" => {
+                needs(manifest, Uses::Exec)?;
+                mutating(call)?;
+                let cwd = in_mount(running, params.get("cwd").unwrap_or(&Value::Null), false)?;
+                let held = running.call_of(call.map(|c| c.call_id.as_str()));
+                self.exec_run(running, &params, held.as_ref(), cwd)
+            }
+            "exec.wait" => self.exec_wait(running, str_of(&params, "run")?).await,
+            "exec.cancel" => {
+                if let Some(program) = running.programs().get(str_of(&params, "run")?) {
+                    program.stop.cancel();
+                }
+                Ok(Value::Null)
+            }
             "capabilities.cancel" => {
                 if let Some(token) = running.capability_calls().get(str_of(&params, "id")?) {
                     token.cancel();
@@ -676,7 +700,7 @@ impl Hosts {
                 };
                 match deps.surface.dispatch(call, app, op, args).await {
                     Ok(mut answer) => {
-                        answer.remove("id");
+                        answer.shift_remove("id");
                         Ok(Value::Object(answer))
                     }
                     Err(Unanswered::Failed(words)) => Err(words),

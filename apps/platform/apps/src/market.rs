@@ -641,6 +641,13 @@ impl Market {
     /// One conditional GET. A 200 replaces the entries and starts the
     /// updates it calls for; a 304 leaves them.
     pub async fn refresh(&self) -> Result<MarketRefresh, String> {
+        self.fetch().await.map_err(|(words, _)| words)
+    }
+
+    /// The conditional GET; a failure in words, with the transport's own
+    /// words beside a fetch that failed.
+    async fn fetch(&self) -> Result<MarketRefresh, (String, Option<String>)> {
+        let failed = |cause: String| ("fetch failed".to_string(), Some(cause));
         let etag = self.cache().etag.clone();
         let headers: Vec<(&str, String)> = etag
             .map(|tag| vec![("if-none-match", tag)])
@@ -653,34 +660,31 @@ impl Market {
             None,
         )
         .await
-        .map_err(|_| "fetch failed".to_string())?;
+        .map_err(failed)?;
         let fetched_at = now_iso();
         if answer.status == 304 {
             self.cache().fetched_at = Some(fetched_at.clone());
-            self.save()?;
+            self.save().map_err(|e| (e, None))?;
             return Ok(MarketRefresh {
                 status: 304,
                 fetched_at,
             });
         }
         if !answer.ok() {
-            return Err(format!("the catalogue answered {}", answer.status));
+            return Err((format!("the catalogue answered {}", answer.status), None));
         }
         let etag = answer
             .headers
             .get(hyper::header::ETAG)
             .and_then(|v| v.to_str().ok())
             .map(String::from);
-        let bytes = answer
-            .bytes(None)
-            .await
-            .map_err(|_| "fetch failed".to_string())?;
-        let body: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        let bytes = answer.bytes(None).await.map_err(failed)?;
+        let body: Value = serde_json::from_slice(&bytes).map_err(|e| (e.to_string(), None))?;
         let Some(Value::Array(entries)) = body.get("entries") else {
-            return Err("the catalogue carries no entries".into());
+            return Err(("the catalogue carries no entries".into(), None));
         };
-        let entries: Vec<MarketEntry> =
-            serde_json::from_value(Value::Array(entries.clone())).map_err(|e| e.to_string())?;
+        let entries: Vec<MarketEntry> = serde_json::from_value(Value::Array(entries.clone()))
+            .map_err(|e| (e.to_string(), None))?;
         let count = entries.len();
         {
             let mut cache = self.cache();
@@ -688,7 +692,7 @@ impl Market {
             cache.etag = etag;
             cache.fetched_at = Some(fetched_at.clone());
         }
-        self.save()?;
+        self.save().map_err(|e| (e, None))?;
         self.log(&format!("the catalogue holds {count} entries"));
         if let Some(market) = self.me.upgrade() {
             tokio::spawn(async move { market.apply_updates().await });
@@ -727,8 +731,11 @@ impl Market {
 
     /// An unreachable registry is a log line, never a start-up failure.
     async fn refresh_logged(&self) {
-        if let Err(e) = self.refresh().await {
-            self.log(&format!("the catalogue could not be fetched: {e}"));
+        if let Err((words, cause)) = self.fetch().await {
+            let cause = cause.map(|c| format!(": {c}")).unwrap_or_default();
+            self.log(&format!(
+                "the catalogue could not be fetched: {words}{cause}"
+            ));
         }
     }
 
