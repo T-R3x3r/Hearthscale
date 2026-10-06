@@ -95,7 +95,7 @@ one for `[data-theme='light']`:
 | Corners  | `--r` `--r-ctl` `--r-card` `--r-tile` `--r-sm` `--r-round` `--r-pill` `--r-icon` `--switch-radius` `--switch-thumb-radius`                                                                                                                               |
 | Depth    | `--bw` `--ring` `--gloss-edge` `--shadow-pop` `--shadow-float` `--shadow-modal` `--shadow-drag` `--shadow-raise` `--wshadow`                                                                                                                             |
 | Material | `--blur-surface` `--blur-overlay` `--blur-sheet` `--blur-tip` `--grain` `--grain-image` `--gs`                                                                                                                                                           |
-| Space    | `--pad-*` `--gap-*` `--h-ctl*` `--icon-ctl-*` `--drawer-inset` `--content-width` `--sidebar-*` `--*-row-height` `--selection-bar-height`                                                                                                                 |
+| Space    | `--space` `--pad-*` `--gap-*` `--h-ctl*` `--icon-ctl-*` `--drawer-inset` `--content-width` `--sidebar-*` `--*-row-height` `--selection-bar-height`                                                                                                       |
 | Frame    | `--w-rail` `--icon-ctl-rail` `--gap-rail` `--edge` `--h-lane` `--h-lane-low` `--h-tab` `--tabcard-w` `--tab-grow-hover` `--h-lane-rule` `--gap-tile` `--grab-inset` `--w-tile-min` `--h-tile-min` `--w-sidebar`                                          |
 | Ladder   | `--pad-ladder` `--gap-ladder` `--dur-stagger`                                                                                                                                                                                                            |
 | Motion   | `--dur-fast` `--dur` `--dur-slow` `--ease` `--ease-out` `--press` `--press-fade` `--hov-lift`                                                                                                                                                            |
@@ -116,6 +116,13 @@ takes `--r-sm`, half the control corner, because the control corner would
 turn it into a pill. Tags, badges and avatars are pills (`--r-pill`), dots
 and round buttons are circles (`--r-round`), and an app icon's corner
 scales with the icon (`--r-icon`). The switch keeps corners of its own.
+
+**Space.** `--space` (4px) is the scale's unit. Every inset, gap, offset,
+line box and part size is a count of it, written `calc(var(--space) * n)`,
+and so are the space and frame tokens, so a theme that sets the unit
+changes the density of the whole app. A literal length stays only where it
+is not a design length: a hairline or a stroke, the switch, the travel of a
+motion, a picture drawn at its own size, and the top lane.
 
 **Frame and motion.** A lane at the window's top is the caption controls'
 height, `--h-lane` (42px); the main process draws those controls at the same

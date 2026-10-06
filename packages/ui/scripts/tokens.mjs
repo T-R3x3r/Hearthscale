@@ -79,12 +79,25 @@ const cell = (value) => {
   return `\`${short.replace(/\|/g, '\\|')}\``;
 };
 
+/** What a length counted in the scale's unit holds at the unit's default,
+ *  or undefined for a value that reads any other token. */
+const UNIT = parseFloat(base.get('--space'));
+function atUnit(value) {
+  if (!value.includes('var(--space)')) return undefined;
+  const px = value
+    .replace(/calc\(var\(--space\) \* (-?[\d.]+)\)/g, (_, n) => `${+(n * UNIT).toFixed(4)}px`)
+    .replace(/var\(--space\)/g, `${UNIT}px`);
+  return /var\(|calc\(/.test(px) ? undefined : px;
+}
+
 const rows = [...base].map(([name, value]) => {
   const runtime = RUNTIME.test(name);
   const built = /var\(--gs\)/.test(value);
+  const counted = atUnit(value);
   const notes = [
     runtime && 'written at run time',
     built && 'built from `--gs`: set its inputs',
+    counted && `${cell(counted)} at the default \`--space\``,
     reduced.has(name) && `reduced motion: ${cell(reduced.get(name))}`,
   ].filter(Boolean);
   return `| \`${name}\` | ${cell(value)} | ${cell(light.get(name))} | ${runtime || built ? 'no' : 'yes'} | ${
@@ -134,6 +147,12 @@ Every token is set on \`.hs-shell\`. **Theme** says whether a theme's
 the alphas, shadows, grain and gradient geometry belong to the theme.
 **Light** is the value under \`[data-theme='light']\` where it differs.
 The README groups the tokens by role.
+
+\`--space\` is the scale's unit: every inset, gap, offset, line box and
+part size in the shell is a count of it, \`calc(var(--space) * n)\`. A
+theme that sets it changes the density of the whole app; the tokens
+counted in it (the Note gives what each holds at the default unit) set
+one family apart.
 
 | Token | Default | Light | Theme | Colourway | Note |
 | --- | --- | --- | --- | --- | --- |

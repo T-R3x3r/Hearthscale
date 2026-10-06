@@ -110,7 +110,10 @@ export function MarketDetail({
               {recommended.map((rec) =>
                 typeof rec === 'string' ? (
                   <span key={rec} className="hs-market-recommended-row">
-                    <span className="hs-market-logo" style={{ width: 36, height: 36 }} />
+                    <span
+                      className="hs-market-logo"
+                      style={{ width: 'calc(var(--space) * 9)', height: 'calc(var(--space) * 9)' }}
+                    />
                     <span className="hs-market-recommended-text">
                       <strong>{rec}</strong>
                       <span>Not in the catalogue</span>

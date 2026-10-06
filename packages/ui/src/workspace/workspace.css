@@ -154,8 +154,10 @@
   position: absolute;
   left: 0;
   top: 0;
+  /* stylelint-disable declaration-property-value-disallowed-list -- the size a hidden surface holds until the workspace places it */
   width: 1280px;
   height: 800px;
+  /* stylelint-enable declaration-property-value-disallowed-list */
   display: flex;
   border-radius: calc(var(--r-tile) - var(--bw));
   overflow: hidden;
