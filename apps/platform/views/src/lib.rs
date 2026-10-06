@@ -17,7 +17,7 @@ use axum::extract::{OriginalUri, Request, State};
 use axum::http::{Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::post;
+use axum::routing::{any, post};
 use axum::{Extension, Json, Router};
 use contract::app::{Manifest, Placement, SurfaceDeclaration, Uses, ViewSize};
 use contract::authority::{AuthorityAct, TokenKind};
@@ -48,7 +48,7 @@ pub fn routes(views: Views, reachable: Router) -> Router {
         .nest(
             "/view/{instance}",
             reachable
-                .fallback(unserved)
+                .route("/{*rest}", any(unserved))
                 .layer(middleware::from_fn_with_state(shared, view_caller)),
         )
 }

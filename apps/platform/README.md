@@ -182,6 +182,7 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   that replays the scrollback does not answer it a second time.
 - A route a view reaches answers under `/view/<instance>` too, where axum
   nests the view's own parameter beside the route's: a handler reads its
-  path parameters by name, never as one tuple. The nested router keeps a
-  fallback of its own, because axum sends a path no nested route matches
-  to the outer fallback, past the nested router's layers.
+  path parameters by name, never as one tuple. A path no route under the
+  prefix serves is answered by a catch-all route of the nested router: a
+  fallback there would run past the authentication, which the api lays on
+  routes alone.
