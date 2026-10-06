@@ -46,15 +46,18 @@ function tokenValue(css: string, token: string, depth = 0): string | undefined {
 }
 
 /** The preview shape of a shape sheet: its own declarations where it makes
- *  them, and the built-in look's — `packages/ui/src/theme.css` — where it
- *  does not. */
+ *  them, the first of the tokens named that it sets, and the built-in
+ *  look's — `packages/ui/src/theme.css` — where it sets none. A card's
+ *  corner reads `--r-card`, which defaults to the one corner `--r`. */
 export function shapeOf(css: string | null): Shape {
-  const value = (token: string, builtIn: string) =>
-    (css ? tokenValue(css, token) : undefined) ?? builtIn;
+  const value = (tokens: string[], builtIn: string) =>
+    (css
+      ? tokens.map((token) => tokenValue(css, token)).find((v) => v !== undefined)
+      : undefined) ?? builtIn;
   return {
-    radius: value('r-card', '12px'),
-    shadow: value('shadow-modal', '0 18px 48px rgba(0, 0, 0, 0.25)'),
-    grain: value('grain', '0.016'),
+    radius: value(['r-card', 'r'], '12px'),
+    shadow: value(['shadow-modal'], '0 18px 48px rgba(0, 0, 0, 0.25)'),
+    grain: value(['grain'], '0.016'),
   };
 }
 

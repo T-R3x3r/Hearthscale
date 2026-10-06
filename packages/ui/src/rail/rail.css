@@ -41,9 +41,7 @@
 .hs-rail-plate[data-lifted='true'] {
   z-index: 1;
   background: var(--hov);
-  box-shadow:
-    inset 0 1px 0 var(--glossline),
-    var(--shadow-drag);
+  box-shadow: var(--gloss-edge), var(--shadow-drag);
 }
 
 .hs-rail[data-lifting='true'],
@@ -85,9 +83,7 @@
   border-radius: var(--r-card);
   background: var(--tipbg);
   border: var(--bw) solid var(--tipline);
-  box-shadow:
-    inset 0 1px 0 var(--glossline),
-    var(--shadow-pop);
+  box-shadow: var(--gloss-edge), var(--shadow-pop);
   backdrop-filter: var(--blur-overlay);
   -webkit-backdrop-filter: var(--blur-overlay);
   animation: hsTileIn var(--dur-fast) ease-out;

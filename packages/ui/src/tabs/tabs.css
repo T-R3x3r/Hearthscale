@@ -57,9 +57,7 @@
   border-radius: var(--r-card);
   background: var(--tipbg);
   border: var(--bw) solid var(--tipline);
-  box-shadow:
-    inset 0 1px 0 var(--glossline),
-    var(--shadow-pop);
+  box-shadow: var(--gloss-edge), var(--shadow-pop);
   backdrop-filter: var(--blur-overlay);
   -webkit-backdrop-filter: var(--blur-overlay);
   opacity: 0;

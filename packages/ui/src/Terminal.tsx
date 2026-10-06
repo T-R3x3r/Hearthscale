@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { Terminal as Grid, type ITheme } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
+import { useLook } from './ThemeRoot.js';
 
 export interface TerminalHandle {
   /** Writes what the shell sent into the grid, escape sequences and all. */
@@ -23,9 +24,6 @@ export interface TerminalProps {
   onResize: (cols: number, rows: number) => void;
   /** An address the shell printed, clicked. */
   onLink: (url: string) => void;
-  /** A key that changes when the theme's tokens do, so the palette is read
-   *  again. The values themselves come from the tokens in force. */
-  paint: string;
 }
 
 /** The sixteen ANSI colours, fixed per scheme. A program picks these by
@@ -128,9 +126,10 @@ function manners(term: Grid): (event: KeyboardEvent) => boolean {
  * @category Shell
  */
 export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Terminal(
-  { onData, onResize, onLink, paint },
+  { onData, onResize, onLink },
   ref,
 ) {
+  const look = useLook();
   const host = useRef<HTMLDivElement | null>(null);
   const grid = useRef<Grid | null>(null);
   const refit = useRef<() => void>(() => {});
@@ -217,7 +216,7 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
     term.options.theme = paletteOf(element);
     term.options.fontSize = fontSize(element);
     refit.current();
-  }, [paint]);
+  }, [look]);
 
   return <div ref={host} className="hs-terminal" style={{ width: '100%', height: '100%' }} />;
 });
