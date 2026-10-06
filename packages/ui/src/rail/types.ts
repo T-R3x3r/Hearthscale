@@ -2,7 +2,7 @@
  * The rail's words: the apps it lists, the rungs of the system ladder, and
  * what the rail tells its owner.
  */
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 
 /** An app on the rail: a square plate with its mark and a tip with its
  *  name. */
@@ -39,6 +39,8 @@ export interface RailProps {
   /** The app whose plate is lit; null lights none. */
   active: string | null;
   onOpen: (app: string) => void;
+  /** A plate's right click, which opens the app's menu at the plate. */
+  onMenu: (app: string, e: MouseEvent<HTMLElement>) => void;
   /** A plate was dragged to a new place; the ids in the new order. */
   onReorder: (apps: string[]) => void;
   /** A plate's drag began or ended. While it lasts no guest may take the

@@ -1,6 +1,7 @@
 /**
  * The side column: the rail, which marks the app in front unless a page
- * of the shell's own is in front of the focused tile.
+ * of the shell's own is in front of the focused tile, and opens an app's
+ * menu on a right click of its plate.
  */
 import { Mark, Rail } from '@hearthscale/ui';
 import { useShell } from './context.ts';
@@ -12,6 +13,7 @@ export function Side() {
   const { openMarket } = shell.pages;
   const { frontPage } = shell.workspace;
   const { shellApps, setAppOrder, selAppId, openApp } = shell.sessions;
+  const { openMenu } = shell.menus;
   const ladder = useLadder();
   return (
     <div className="hs-side">
@@ -20,6 +22,7 @@ export function Side() {
         apps={shellApps.map((a) => ({ id: a.id, name: a.name, mark: a.logo }))}
         active={frontPage ? null : selAppId}
         onOpen={openApp}
+        onMenu={(app, e) => openMenu('rail', app, e)}
         onReorder={setAppOrder}
         onDragging={setSdrag}
         ladder={ladder.rungs}

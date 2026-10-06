@@ -5,7 +5,7 @@
  * Copy, Edit, Regenerate and the branch pager. An answer's actions, on
  * the final answer of a settled turn, are Copy and Fork from here.
  */
-import { memo, useState, type ReactNode } from 'react';
+import { memo, useState, type MouseEvent, type ReactNode } from 'react';
 import type { DescriptionFailure, Entry, UserPart } from '@hearthscale/contract';
 import type { LightboxItem } from '../Lightbox.js';
 import { SystemIcon } from '../fileIcons.js';
@@ -70,7 +70,7 @@ function Action({
   children,
 }: {
   label: string;
-  onClick: () => void;
+  onClick: (e: MouseEvent<HTMLElement>) => void;
   children: ReactNode;
 }) {
   const tips = useFloatingTips();
@@ -438,7 +438,10 @@ export function UserRow(props: UserRowProps) {
                   {tip}
                 </span>
                 {session && source.canOpenFile?.(f.path) && (
-                  <Action label="Open" onClick={() => source.openFile?.(session, f.root, f.path)}>
+                  <Action
+                    label="Open"
+                    onClick={(e) => source.openFile?.(session, f.root, f.path, e.currentTarget)}
+                  >
                     <ExternalGlyph size={13} />
                   </Action>
                 )}

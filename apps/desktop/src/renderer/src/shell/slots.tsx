@@ -434,7 +434,6 @@ export function ViewTab({
       },
       web: (method, params, clicked) => pageRef.current.web(method, params, clicked),
       message: (instance, said) => message(instance, said),
-      name: (change) => live.current.workspace.nameView(live.current.tab, change),
     }),
     [],
   );
@@ -459,6 +458,7 @@ export function ViewTab({
         slots={host}
         widgetState={widgetStateOf(`tab:${tab}`)}
         modal={{ open: (view, input) => modals.openSurface(tab, app.id, view, input) }}
+        naming={(change) => workspace.nameView(tab, change)}
       />
       <SlotLayer
         tab={tab}

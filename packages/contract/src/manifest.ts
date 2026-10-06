@@ -340,7 +340,10 @@ const toolSchema = z.strictObject({
     .optional(),
 });
 
-const VIEW_SIZES = ['inline', 'panel', 'fullscreen'] as const;
+/** Where a view that renders a tool result may show: under its result,
+ *  and with `fullscreen` also in a tab of its own or a modal over its
+ *  tile. */
+const VIEW_SIZES = ['inline', 'fullscreen'] as const;
 
 export type ViewSize = (typeof VIEW_SIZES)[number];
 

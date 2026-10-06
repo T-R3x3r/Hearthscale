@@ -13,10 +13,10 @@ use std::time::Duration;
 use axum::Router;
 use axum::extract::Query;
 use axum::routing::get;
+use contract::connectors::ConnectorLogin;
 use contract::events::{AttachedHello, PlatformEvent};
 use contract::session::{AskKind, CoreAskKind};
 use hyper::Method;
-use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -28,22 +28,6 @@ use super::terminal::{answer, confirm, open_card};
 
 /// How long the browser may take to come back.
 const CALLBACK_WAIT: Duration = Duration::from_secs(10 * 60);
-
-/// What a started sign-in answers.
-#[derive(Deserialize)]
-#[serde(tag = "kind", rename_all = "lowercase")]
-enum Started {
-    #[serde(rename_all = "camelCase")]
-    Loopback {
-        login_id: String,
-        authorization_url: String,
-    },
-    #[serde(rename_all = "camelCase")]
-    Device {
-        user_code: String,
-        verification_uri: String,
-    },
-}
 
 /// Hands an https address to the desktop's browser, with no shell that
 /// could read a character of the address as its own. The address is also
@@ -149,7 +133,7 @@ async fn sign_in(
         card.clone(),
     ));
     let started = client
-        .call::<Started>(
+        .call::<ConnectorLogin>(
             Method::POST,
             &format!("/connectors/{id}/login"),
             Some(&json!({ "redirectUri": format!("http://127.0.0.1:{port}/callback") })),
@@ -158,7 +142,7 @@ async fn sign_in(
     card.cancel();
     let _ = answering.await;
     match started? {
-        Started::Device {
+        ConnectorLogin::Device {
             user_code,
             verification_uri,
         } => {
@@ -166,7 +150,7 @@ async fn sign_in(
             println!("the daemon finishes the sign-in when the server confirms the code");
             Ok(ExitCode::SUCCESS)
         }
-        Started::Loopback {
+        ConnectorLogin::Loopback {
             login_id,
             authorization_url,
         } => {

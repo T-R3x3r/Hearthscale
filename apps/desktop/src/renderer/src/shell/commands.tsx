@@ -1,7 +1,8 @@
 /**
  * The window's commands: the key chips that name what a binding runs, and
  * what runs on a bound key, pressed in the window or in a guest page, or
- * on a `hearthscale://` link from elsewhere on the machine.
+ * on a `hearthscale://` link from elsewhere on the machine, a reply or a
+ * view.
  */
 import { useEffect, useRef } from 'react';
 import { textDraft } from '@hearthscale/ui';
@@ -91,11 +92,13 @@ export function useCommands({
   commandRef.current = runCommand;
 
   // A prompt handed in from outside the conversation, a
-  // `hearthscale://prompt?text=…` link from elsewhere on the machine or
-  // the documentation's Ask, starts a session in the named app, else the
-  // open one, else the first, with the text as its draft. A
-  // `hearthscale://open?app=…&surface=…&path=…` link opens an app's surface
-  // in the focused tile, on the address it names.
+  // `hearthscale://prompt?text=…` link or the documentation's Ask, starts
+  // a session in the named app, else the open one, else the first, with
+  // the text as its draft. A `hearthscale://install?id=…` link opens the
+  // entry in the Marketplace. A `hearthscale://open?app=…&surface=…&path=…`
+  // link opens an app's surface in the focused tile, on the address it
+  // names. Each comes from elsewhere on the machine, from a reply, or from
+  // a view.
   const openPrompt = useRef<(text: string, app?: string) => void>(() => {});
   openPrompt.current = (text, named) => {
     const app = named ?? selAppId ?? shellApps[0]?.id;
@@ -108,34 +111,34 @@ export function useCommands({
     }));
     keepComposer(key);
   };
-  useEffect(
-    () =>
-      window.hearthscale.onOpenUrl((link) => {
-        let url: URL;
-        try {
-          url = new URL(link);
-        } catch {
-          return;
-        }
-        const text = url.searchParams.get('text');
-        if (url.protocol === 'hearthscale:' && url.host === 'prompt' && text)
-          openPrompt.current(text);
-        const id = url.searchParams.get('id');
-        if (url.protocol === 'hearthscale:' && url.host === 'install' && id) openMarket(id);
-        if (url.protocol === 'hearthscale:' && url.host === 'open') {
-          void client.opens.link(link).then(
-            (open) =>
-              workspace.openSurface(open.app, open.surface, null, {
-                ...(open.path !== undefined && { path: open.path }),
-                here: true,
-              }),
-            (e: unknown) =>
-              window.hearthscale.notify({ title: 'The link did not open', body: problemWords(e) }),
-          );
-        }
-      }),
-    [],
-  );
+  const openAppLink = (link: string) => {
+    let url: URL;
+    try {
+      url = new URL(link);
+    } catch {
+      return;
+    }
+    if (url.protocol !== 'hearthscale:') return;
+    const text = url.searchParams.get('text');
+    if (url.host === 'prompt' && text) openPrompt.current(text);
+    const id = url.searchParams.get('id');
+    if (url.host === 'install' && id) openMarket(id);
+    if (url.host === 'open') {
+      void client.opens.link(link).then(
+        (open) => {
+          const refused = workspace.openSurface(open.app, open.surface, null, {
+            ...(open.path !== undefined && { path: open.path }),
+            here: true,
+          });
+          if (refused) window.hearthscale.notify({ title: 'The link did not open', body: refused });
+        },
+        (e: unknown) =>
+          window.hearthscale.notify({ title: 'The link did not open', body: problemWords(e) }),
+      );
+    }
+  };
+  panels.appLink.current = openAppLink;
+  useEffect(() => window.hearthscale.onOpenUrl((link) => panels.appLink.current(link)), []);
   return { openPrompt };
 }
 

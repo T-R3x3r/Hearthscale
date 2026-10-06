@@ -108,7 +108,8 @@ src/
                settings, the calls the shell makes of an app's own tools
                (quick actions, settings buttons, the `@` search of
                `/mentions`, which the accepted fact `mentions:<tool>` lets
-               run at every level), and `/opens`: a file opened in the view
+               run at every level, and the previews of an open form's
+               resources), and `/opens`: a file opened in the view
                surface that opens its extension, and a `hearthscale://open`
                link checked
   commands/    the CLI commands

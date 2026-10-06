@@ -27,6 +27,7 @@ use ports::CancellationToken;
 use ports::agents::Agents;
 use ports::policy::Target;
 use ports::sessions::{AppendOptions, CreateOptions};
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use store::index::SpawnedBy;
 use store::sessions::SessionRecord;
@@ -52,6 +53,13 @@ pub fn routes() -> Router<Shared> {
         .route("/{id}/leaf", post(leaf))
 }
 
+/// The session a route names; the routes a view reaches also answer
+/// under its prefix, whose own parameter is beside it.
+#[derive(Deserialize)]
+struct Named {
+    id: String,
+}
+
 /// A session id is a UUID; anything else names no session.
 fn checked(id: &str) -> Result<(), No> {
     let shaped = id.len() == 36
@@ -71,6 +79,15 @@ fn as_user(by: &PrincipalRef, fsync: bool) -> AppendOptions {
         by: by.clone(),
         origin: Origin::User,
         fsync,
+    }
+}
+
+/// An append by a caller: the person on a window, or an app's view.
+fn by_caller(caller: &Caller) -> AppendOptions {
+    AppendOptions {
+        by: caller.principal.clone(),
+        origin: caller.origin(),
+        fsync: false,
     }
 }
 
@@ -143,6 +160,22 @@ impl Sessions {
             .summary(id)
             .map_err(|e| self.fault("/sessions", e))?
             .ok_or_else(|| no(ErrorCode::NotFound, "no such session"))
+    }
+
+    /// The session a route names, which a view reaches only for its own
+    /// app.
+    fn own_for(&self, caller: &Caller, id: &str) -> Result<SessionRecord, No> {
+        let summary = self.own(id)?;
+        caller.own_app(&summary.app)?;
+        Ok(summary)
+    }
+
+    /// The chips the calling window holds, as parts of the message it
+    /// sends to a session; they ride that message.
+    fn chips_for(&self, caller: &Caller, session: &str) -> Result<Vec<UserPart>, No> {
+        self.contexts
+            .take(&caller.attachment.id, session)
+            .map_err(No::Failed)
     }
 
     /// The parts of a posted message, checked: text, attachments the
@@ -431,6 +464,7 @@ async fn create(
     else {
         return Err(no(ErrorCode::Invalid, "app is required"));
     };
+    caller.own_app(app)?;
     let agent_key = match body.get("agent") {
         None => "agent".to_string(),
         Some(Value::String(a)) if !a.is_empty() => a.clone(),
@@ -450,6 +484,7 @@ async fn create(
         .agent_of(app, &agent_key)
         .map_err(|words| no(ErrorCode::Refused, words))?;
     let by = caller.principal.clone();
+    let origin = caller.origin();
     let id = s
         .store
         .create(CreateOptions {
@@ -462,7 +497,7 @@ async fn create(
             spawned_by: None,
             authority_session: None,
             by: by.clone(),
-            origin: Origin::User,
+            origin,
         })
         .map_err(|e| s.fault("POST /sessions", e))?;
     // The files and skills a message names are checked against the new
@@ -492,7 +527,7 @@ async fn create(
                 EntryBody::SessionTitle {
                     title: js::slice(js::trim(title), 0, 200),
                 },
-                as_user(&by, false),
+                by_caller(&caller),
             )
             .map_err(|e| s.fault("POST /sessions", e))?;
         s.emit(PlatformEvent::Entry {
@@ -502,22 +537,20 @@ async fn create(
     s.emit(PlatformEvent::SessionChanged {
         session: id.clone(),
     });
-    if let Some(parts) = parts {
+    if let Some(mut parts) = parts {
+        parts.extend(s.chips_for(&caller, &id)?);
         s.harness
-            .post(
-                &id,
-                StartMessage {
-                    parts,
-                    by,
-                    origin: Origin::User,
-                },
-            )
+            .post(&id, StartMessage { parts, by, origin })
             .map_err(No::Failed)?;
     }
     status(StatusCode::CREATED, s.present_id(&id)?)
 }
 
-async fn list(State(s): State<Shared>, Query(query): Query<HashMap<String, String>>) -> Answer {
+async fn list(
+    State(s): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Answer {
     let spawned_by = match query.get("spawnedBy") {
         None => SpawnedBy::None,
         Some(parent) if parent.is_empty() => SpawnedBy::Any,
@@ -526,7 +559,10 @@ async fn list(State(s): State<Shared>, Query(query): Query<HashMap<String, Strin
     let listed = s
         .store
         .list(&store::index::ListOptions {
-            app: query.get("app").filter(|a| !a.is_empty()).cloned(),
+            app: match &caller.view {
+                Some(view) => Some(view.app.clone()),
+                None => query.get("app").filter(|a| !a.is_empty()).cloned(),
+            },
             archived: query.get("archived").map(String::as_str) == Some("true"),
             spawned_by,
         })
@@ -564,10 +600,10 @@ async fn read(State(s): State<Shared>, RouteId(id): RouteId<String>) -> Answer {
 async fn entries(
     State(s): State<Shared>,
     Extension(caller): Extension<Caller>,
-    RouteId(id): RouteId<String>,
+    RouteId(Named { id }): RouteId<Named>,
     Query(query): Query<HashMap<String, String>>,
 ) -> Answer {
-    s.own(&id)?;
+    s.own_for(&caller, &id)?;
     // A window that reads a session runs its surface commands as the
     // window's own chat would.
     s.surface.note_reader(&id, &caller.attachment);
@@ -631,12 +667,13 @@ async fn stop_process(
 async fn events(
     State(s): State<Shared>,
     Extension(caller): Extension<Caller>,
-    RouteId(id): RouteId<String>,
+    RouteId(Named { id }): RouteId<Named>,
     body: Bytes,
 ) -> Answer {
-    let summary = s.own(&id)?;
+    let summary = s.own_for(&caller, &id)?;
     let event = body_of(&body);
     let by = caller.principal.clone();
+    let origin = caller.origin();
     match event.get("type").and_then(Value::as_str) {
         Some("user.interrupt") => {
             let interrupted = s.harness.interrupt(&id);
@@ -692,16 +729,12 @@ async fn events(
                     );
                 }
             }
+            // The chips the window holds ride the message it sends.
+            let mut parts = parts;
+            parts.extend(s.chips_for(&caller, &id)?);
             let posted = s
                 .harness
-                .post(
-                    &id,
-                    StartMessage {
-                        parts,
-                        by,
-                        origin: Origin::User,
-                    },
-                )
+                .post(&id, StartMessage { parts, by, origin })
                 .map_err(No::Failed)?;
             s.surface.note_message(&id, &caller.attachment);
             s.emit(PlatformEvent::SessionChanged {
@@ -765,10 +798,10 @@ async fn harness_view(State(s): State<Shared>, RouteId(id): RouteId<String>) -> 
 async fn fork(
     State(s): State<Shared>,
     Extension(caller): Extension<Caller>,
-    RouteId(id): RouteId<String>,
+    RouteId(Named { id }): RouteId<Named>,
     body: Bytes,
 ) -> Answer {
-    s.own(&id)?;
+    s.own_for(&caller, &id)?;
     let body = body_of(&body);
     let leaf = match body.get("leaf") {
         None => None,
@@ -988,13 +1021,18 @@ async fn leaf(
 async fn patch(
     State(s): State<Shared>,
     Extension(caller): Extension<Caller>,
-    RouteId(id): RouteId<String>,
+    RouteId(Named { id }): RouteId<Named>,
     body: Bytes,
 ) -> Answer {
     let route = "PATCH /sessions";
-    let summary = s.own(&id)?;
+    let summary = s.own_for(&caller, &id)?;
     let body = body_of(&body);
-    let by = caller.principal.clone();
+    if body.get("model").is_some() && caller.view.is_some() {
+        return Err(no(
+            ErrorCode::Scope,
+            "a surface alone sets the model of a conversation",
+        ));
+    }
     let filing = ["project", "pinned", "archived", "rank"]
         .iter()
         .any(|k| body.get(*k).is_some());
@@ -1073,7 +1111,7 @@ async fn patch(
     if let Some(title) = title {
         let entry = s
             .store
-            .append(&id, EntryBody::SessionTitle { title }, as_user(&by, false))
+            .append(&id, EntryBody::SessionTitle { title }, by_caller(&caller))
             .map_err(|e| s.fault(route, e))?;
         s.emit(PlatformEvent::Entry {
             entry: Box::new(entry),
@@ -1085,7 +1123,7 @@ async fn patch(
             .append(
                 &id,
                 EntryBody::SessionSettings { model: Some(model) },
-                as_user(&by, false),
+                by_caller(&caller),
             )
             .map_err(|e| s.fault(route, e))?;
         s.emit(PlatformEvent::Entry {
@@ -1103,7 +1141,7 @@ async fn patch(
                     archived,
                     rank: JsNumber(rank),
                 },
-                as_user(&by, false),
+                by_caller(&caller),
             )
             .map_err(|e| s.fault(route, e))?;
         s.emit(PlatformEvent::Entry {
@@ -1128,7 +1166,7 @@ async fn patch(
                             archived,
                             rank: helper.rank,
                         },
-                        as_user(&by, false),
+                        by_caller(&caller),
                     )
                     .map_err(|e| s.fault(route, e))?;
                 s.emit(PlatformEvent::Entry {
@@ -1149,9 +1187,9 @@ async fn patch(
 async fn delete_one(
     State(s): State<Shared>,
     Extension(caller): Extension<Caller>,
-    RouteId(id): RouteId<String>,
+    RouteId(Named { id }): RouteId<Named>,
 ) -> Answer {
-    s.own(&id)?;
+    s.own_for(&caller, &id)?;
     s.remove_session(&id, &caller.principal).await?;
     ok(json!({ "deleted": true }))
 }

@@ -19,6 +19,7 @@ use contract::asset::{Asset, AssetOwner, AssetOwnerKind, AssetReference};
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
+use crate::sessions::SessionStore;
 use crate::{Error, Result};
 use toolkit::ids::random_hex;
 
@@ -347,4 +348,20 @@ fn total_bytes(db: &Connection) -> Result<u64> {
         r.get(0)
     })?;
     Ok(total as u64)
+}
+
+/// Whether an app, or one of its own sessions, holds an asset: a helper's
+/// and an archived one's count.
+pub fn app_holds(assets: &AssetStore, sessions: &SessionStore, app: &str, id: &str) -> bool {
+    let Ok(Some(asset)) = assets.get(id) else {
+        return false;
+    };
+    asset.references.iter().any(|r| match r.owner.kind {
+        AssetOwnerKind::App => r.owner.id == app,
+        AssetOwnerKind::Session => sessions
+            .summary(&r.owner.id)
+            .ok()
+            .flatten()
+            .is_some_and(|s| s.app == app),
+    })
 }

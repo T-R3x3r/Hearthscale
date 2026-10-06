@@ -393,11 +393,13 @@ pub struct ToolDeclaration {
     pub visibility: Option<Vec<ToolVisibility>>,
 }
 
+/// Where a view that renders a tool result may show: under its result,
+/// and with `fullscreen` also in a tab of its own or a modal over its
+/// tile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum ViewSize {
     Inline,
-    Panel,
     Fullscreen,
 }
 
@@ -844,6 +846,16 @@ pub enum Uses {
     SurfacesOpen,
     #[serde(rename = "peers")]
     Peers,
+}
+
+impl EnvironmentKind {
+    /// The word the kind is written as.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            EnvironmentKind::Process => "process",
+            EnvironmentKind::Vm => "vm",
+        }
+    }
 }
 
 impl Uses {

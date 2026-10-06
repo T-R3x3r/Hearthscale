@@ -29,6 +29,7 @@ mod connector;
 mod dev;
 mod doctor;
 mod fsck;
+mod import;
 mod level;
 mod logs;
 mod model;
@@ -277,7 +278,7 @@ async fn dispatch(command: Command) -> Outcome {
             let [dir] = dirs.as_slice() else {
                 return Err("usage: hearthscale import <dir>".into());
             };
-            Err(format!("IMPORT PENDING {}", resolve(dir).display()))
+            import::import(&resolve(dir)).await
         }
         Command::Sandbox { verb } => with_root(|root| sandbox::sandbox(root, verb)).await,
         Command::Fsck => fsck::fsck(&data_root()?),

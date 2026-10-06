@@ -356,7 +356,12 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
             }
             // The kept grants name the account's SID; take them back
             // while it still resolves.
-            match crate::keep::forget(&[String::new()]) {
+            let mut warnings = Vec::new();
+            let released = crate::keep::forget(&[String::new()], &mut warnings);
+            for line in &warnings {
+                eprintln!("{line}");
+            }
+            match released {
                 Ok(n) => eprintln!("srt-win: released {n} holder(s) of kept grants"),
                 Err(e) => eprintln!("srt-win: warning: releasing kept grants: {e:#}"),
             }
@@ -453,15 +458,24 @@ fn run(cli: Cli, args: &[OsString]) -> anyhow::Result<()> {
             let sid = account_sid_or_exit("keep");
             let input: KeepInput = serde_json::from_reader(std::io::stdin().lock())
                 .context("read the holders from stdin")?;
-            for line in crate::keep::keep_all(&input.holders, &sid)? {
+            let mut warnings = Vec::new();
+            let kept = crate::keep::keep_all(&input.holders, &sid, &mut warnings);
+            for line in &warnings {
+                eprintln!("{line}");
+            }
+            for line in kept? {
                 eprintln!("srt-win: {line} (best-effort, skipped)");
             }
         }
 
         // ─── forget ────────────────────────────────────────────────
         Cmd::Forget { prefix } => {
-            let n = crate::keep::forget(&prefix)?;
-            eprintln!("srt-win: released {n} holder(s)");
+            let mut warnings = Vec::new();
+            let released = crate::keep::forget(&prefix, &mut warnings);
+            for line in &warnings {
+                eprintln!("{line}");
+            }
+            eprintln!("srt-win: released {} holder(s)", released?);
         }
 
         // ─── runner ────────────────────────────────────────────────

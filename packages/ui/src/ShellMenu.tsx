@@ -390,8 +390,8 @@ export function Tip({
 }
 
 /** A tip floated over the shell from its mark: under it and from its left
- *  edge where there is room, or beside it on its right, else on the other
- *  side, and never cut by the box the mark sits in. */
+ *  edge where there is room, or beside it on its right, or over it, else
+ *  on the other side, and never cut by the box the mark sits in. */
 function FloatingTip({
   anchor,
   text,
@@ -431,7 +431,7 @@ function FloatingTip({
 }
 
 /** Where a floating tip sits against its mark. */
-type TipPlacement = 'bottom-start' | 'bottom' | 'right';
+type TipPlacement = 'bottom-start' | 'bottom' | 'top' | 'right';
 
 /** The hover wiring of a `FloatingTip` for the marks of one component,
  *  a list of them included. `tips(key, text, chip)` names one mark: spread

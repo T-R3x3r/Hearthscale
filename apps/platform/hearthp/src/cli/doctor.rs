@@ -191,7 +191,8 @@ async fn engine_line(data_root: &Path) -> String {
 }
 
 /// The Server's health, or its refusal's status and words, or why it did
-/// not answer.
+/// not answer: a request that got no answer fails in the words of Node's
+/// fetch.
 async fn health(root: &Path) -> Result<Result<HealthStatus, (u16, Option<String>)>, String> {
     let token = read_inference_token(root)?;
     let http = client()?;
@@ -202,7 +203,8 @@ async fn health(root: &Path) -> Result<Result<HealthStatus, (u16, Option<String>
         &[("authorization", format!("Bearer {token}"))],
         None,
     )
-    .await?;
+    .await
+    .map_err(|_| "fetch failed".to_string())?;
     let status = answer.status;
     let ok = answer.ok();
     let bytes = answer.bytes(None).await?;

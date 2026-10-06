@@ -17,6 +17,7 @@ import type {
   LayoutNode,
   SplitNode,
   TabDrop,
+  TabViewTarget,
   TileNode,
   ViewTarget,
   WorkspaceLayout,
@@ -27,10 +28,11 @@ export const newTabId = () => crypto.randomUUID().slice(0, 8);
 
 /** What a tab shows: the launcher; an app's own surface (its chat, its
  *  page or its enable card) on one of its conversations or a new one; a
- *  page of the shell's own; a surface an app places in a tab; or a
- *  result's view that moved out of its transcript. */
+ *  page of the shell's own; a surface an app places in a tab; a result's
+ *  view that moved out of its transcript; or the view of a result the
+ *  window got outside any conversation. */
 export type TabContent =
-  { kind: 'launcher' } | AppContent | PageContent | SurfaceContent | ViewContent;
+  { kind: 'launcher' } | AppContent | PageContent | SurfaceContent | ViewContent | ResultContent;
 
 /** A surface an app places in a tab, a view or a web page, by its id: the
  *  title and the mark the tab shows, the file a view opened in it, and the
@@ -66,11 +68,26 @@ interface PageContent {
 }
 
 /** A view that renders a tool result, in a tab of its own: the same view
- *  its transcript shows under the result, which its tab keeps whole. */
+ *  its transcript shows under the result, which its tab keeps whole, and
+ *  the title and the mark, a picture address, the view gave its tab. */
 interface ViewContent {
   kind: 'view';
   app: string;
   target: ViewTarget;
+  title?: string;
+  icon?: string;
+}
+
+/** The view of a result a quick action of an app's rail button answered,
+ *  in a tab of its own: the view, the tool input and the result, which
+ *  the tab keeps whole, and the title and the mark, a picture address,
+ *  the view gave its tab. */
+interface ResultContent {
+  kind: 'result';
+  app: string;
+  target: TabViewTarget;
+  title?: string;
+  icon?: string;
 }
 
 /** An app's own surface on one of its conversations, or on a new one. */
@@ -118,6 +135,9 @@ export type PageTab = Extract<Tab, { kind: 'page' }>;
 
 /** A tab of a result's view. */
 export type ViewTab = Extract<Tab, { kind: 'view' }>;
+
+/** A tab of the view of a result outside any conversation. */
+export type ResultTab = Extract<Tab, { kind: 'result' }>;
 
 /** A tab of a surface an app places in a tab. */
 export type SurfaceTab = Extract<Tab, { kind: 'surface' }>;
@@ -577,7 +597,20 @@ function isTab(value: unknown, id: string): value is Tab {
       typeof target.session === 'string' &&
       typeof target.call === 'string' &&
       isObject(target.arguments) &&
-      isObject(target.result)
+      isObject(target.result) &&
+      [value.title, value.icon].every((field) => field === undefined || typeof field === 'string')
+    );
+  }
+  if (value.kind === 'result') {
+    const target = value.target;
+    return (
+      typeof value.app === 'string' &&
+      isObject(target) &&
+      target.app === value.app &&
+      typeof target.view === 'string' &&
+      isObject(target.arguments) &&
+      isObject(target.result) &&
+      [value.title, value.icon].every((field) => field === undefined || typeof field === 'string')
     );
   }
   return (
