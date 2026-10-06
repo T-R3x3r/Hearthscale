@@ -2,11 +2,14 @@
  * The theme folder: a folder holding `manifest.json`, whose `id` equals
  * the folder name, and any of `theme.css`, `light.css`, `dark.css`,
  * `icons/` and `fonts/`. The files present decide which pickers offer
- * the folder. Folders are looked up in each directory given, in order.
- * A sheet that fails the lint leaves its reasons in `problems`; the
- * folder is still listed and never worn. A folder the Marketplace put in
- * place holds `MARKET_MARK`, which no theme archive may carry; when its
- * manifest does not make it a theme, it is listed apart as broken.
+ * the folder. Folders are looked up in each place given, in order: a
+ * directory of theme folders, or one theme folder of any name, known by
+ * its manifest's `id`, which is how a development build reads the theme
+ * being written. A sheet that fails the lint leaves its reasons in
+ * `problems`; the folder is still listed and never worn. A folder the
+ * Marketplace put in place holds `MARKET_MARK`, which no theme archive
+ * may carry; when its manifest does not make it a theme, it is listed
+ * apart as broken.
  */
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -23,6 +26,10 @@ import { themeColor, themeValue } from './palette.ts';
 
 /** The file a Marketplace install writes into the theme's folder. */
 export const MARKET_MARK = 'marketplace.json';
+
+/** A place theme folders are read from: a directory whose folders are
+ *  themes, or `{ folder }`, one theme folder whatever its name. */
+export type ThemeDir = string | { folder: string };
 
 export interface ThemeData {
   folder: string;
@@ -68,7 +75,7 @@ function frameProblems(file: string, css: string): string[] {
 }
 
 /** The folder's manifest, or the words for why it has none that parses. */
-function manifestOf(path: string): ThemeManifest | string {
+export function manifestOf(path: string): ThemeManifest | string {
   if (!existsSync(path)) return 'manifest.json is missing';
   try {
     return parseThemeManifest(JSON.parse(readUtf8(path)));
@@ -103,10 +110,18 @@ function sheetProblems(css: string | null, light: string | null, dark: string | 
   ];
 }
 
-/** The folder inside one directory, or null when it holds no manifest
- *  naming it — which is what makes a directory a theme at all. */
-function themeIn(dir: string, folder: string): ThemeData | null {
-  const base = join(dir, folder);
+/** Where the theme folder of this id would sit in one place, or null where
+ *  the place cannot hold it. */
+export function themePath(dir: ThemeDir, folder: string): string | null {
+  if (typeof dir === 'string') return join(dir, folder);
+  return readManifest(join(dir.folder, 'manifest.json'))?.id === folder ? dir.folder : null;
+}
+
+/** The theme folder of this id in one place, or null when the place holds
+ *  no manifest naming it — which is what makes a directory a theme at all. */
+function themeIn(dir: ThemeDir, folder: string): ThemeData | null {
+  const base = themePath(dir, folder);
+  if (!base) return null;
   const manifest = readManifest(join(base, 'manifest.json'));
   if (!manifest || manifest.id !== folder) return null;
   const css = readText(base, 'theme.css');
@@ -120,14 +135,14 @@ function themeIn(dir: string, folder: string): ThemeData | null {
     css,
     light,
     dark,
-    icons: readIconSet([], [dir], folder),
-    font: readFontSet([], [dir], folder),
+    icons: readIconSet([], [base], folder),
+    font: readFontSet([], [base], folder),
     problems: sheetProblems(css, light, dark),
     market: existsSync(join(base, MARKET_MARK)),
   };
 }
 
-export function readTheme(dirs: string[], folder: string): ThemeData | null {
+export function readTheme(dirs: ThemeDir[], folder: string): ThemeData | null {
   for (const dir of dirs) {
     const theme = themeIn(dir, folder);
     if (theme) return theme;
@@ -135,8 +150,13 @@ export function readTheme(dirs: string[], folder: string): ThemeData | null {
   return null;
 }
 
-/** The names of the folders in one directory. */
-function foldersIn(dir: string): string[] {
+/** The names of the folders in one directory, or the id a single theme
+ *  folder's manifest names. */
+function foldersIn(dir: ThemeDir): string[] {
+  if (typeof dir !== 'string') {
+    const id = readManifest(join(dir.folder, 'manifest.json'))?.id;
+    return id ? [id] : [];
+  }
   try {
     return readdirSync(dir, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
@@ -187,12 +207,12 @@ export function brokenMarketThemes(dir: string): { folder: string; problem: stri
   });
 }
 
-/** Every theme folder across the directories, the first directory winning a
- *  name that appears in several. */
-export function listThemes(dirs: string[]): ThemeData[] {
+/** Every theme folder across the places, the first place winning a name
+ *  that appears in several. */
+export function listThemes(dirs: ThemeDir[]): ThemeData[] {
   const found = new Map<string, ThemeData>();
   for (const dir of dirs) {
-    for (const folder of themeFolders(dir)) {
+    for (const folder of foldersIn(dir)) {
       if (found.has(folder)) continue;
       const theme = themeIn(dir, folder);
       if (theme) found.set(folder, theme);
@@ -212,14 +232,15 @@ export interface ThemeKinds {
   font: boolean;
 }
 
-/** Every theme folder across the directories, as `listThemes` finds them,
- *  read no further than the manifests and the sheets. */
-export function listThemeKinds(dirs: string[]): ThemeKinds[] {
+/** Every theme folder across the places, as `listThemes` finds them, read
+ *  no further than the manifests and the sheets. */
+export function listThemeKinds(dirs: ThemeDir[]): ThemeKinds[] {
   const found = new Map<string, ThemeKinds>();
   for (const dir of dirs) {
     for (const folder of foldersIn(dir)) {
       if (found.has(folder)) continue;
-      const base = join(dir, folder);
+      const base = themePath(dir, folder);
+      if (!base) continue;
       const manifest = readManifest(join(base, 'manifest.json'));
       if (!manifest || manifest.id !== folder) continue;
       const css = readText(base, 'theme.css');

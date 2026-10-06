@@ -79,18 +79,18 @@ export function listSets(dirs: string[]): { folder: string; name: string }[] {
 }
 
 /** The directory a named set sits in: a drop-in folder of its own first,
- *  then the subfolder of the theme folder of that name. */
+ *  then the subfolder of a theme folder of that name, given by its path. */
 function setDir(
   dirs: string[],
-  themeDirs: string[],
+  themeFolders: string[],
   folder: string,
   kind: 'icons' | 'fonts',
 ): string | null {
   for (const dir of dirs) {
     if (manifestName(join(dir, folder))) return join(dir, folder);
   }
-  for (const dir of themeDirs) {
-    if (manifestName(join(dir, folder, kind))) return join(dir, folder, kind);
+  for (const base of themeFolders) {
+    if (manifestName(join(base, kind))) return join(base, kind);
   }
   return null;
 }
@@ -122,10 +122,10 @@ function svgsIn(dir: string): Record<string, string> {
 
 export function readIconSet(
   iconDirs: string[],
-  themeDirs: string[],
+  themeFolders: string[],
   folder: string,
 ): IconSetData | null {
-  const base = setDir(iconDirs, themeDirs, folder, 'icons');
+  const base = setDir(iconDirs, themeFolders, folder, 'icons');
   const name = base && manifestName(base);
   if (!base || !name) return null;
   return { folder, name, icons: svgsIn(base), chat: svgsIn(join(base, 'chat')) };
@@ -163,10 +163,10 @@ export function themeSets(base: string): { icons: boolean; font: boolean } {
 
 export function readFontSet(
   fontDirs: string[],
-  themeDirs: string[],
+  themeFolders: string[],
   folder: string,
 ): FontSetData | null {
-  const base = setDir(fontDirs, themeDirs, folder, 'fonts');
+  const base = setDir(fontDirs, themeFolders, folder, 'fonts');
   const manifest = base && fontManifest(base);
   if (!base || !manifest) return null;
   const faces: FontFace[] = [];

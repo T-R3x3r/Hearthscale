@@ -34,6 +34,8 @@ import {
   marketThemes,
   readTheme,
   themeFolders,
+  themePath,
+  type ThemeDir,
 } from '../shared/theme.ts';
 import { readWornAppearance, type WornAppearance } from '../shared/worn-appearance.ts';
 
@@ -47,7 +49,13 @@ function named(variable: string): string {
 const sharedDir = named('HEARTHSCALE_SHARED_DIR');
 const appearance = readAppearance(sharedDir);
 const themesDir = join(sharedDir, 'themes');
-const themeDirs = [themesDir, named('HEARTHSCALE_BUNDLED_THEMES_DIR')];
+/** The theme folder a development build reads ahead of every other. */
+const devTheme = process.env.HEARTHSCALE_DEV_THEME;
+const themeDirs: ThemeDir[] = [
+  ...(devTheme ? [{ folder: devTheme }] : []),
+  themesDir,
+  named('HEARTHSCALE_BUNDLED_THEMES_DIR'),
+];
 // The drop-in folders exist from the first run, so the buttons that open
 // them always have somewhere to go.
 const iconsDir = join(sharedDir, 'icons');
@@ -69,12 +77,18 @@ const docsOrigin = named('HEARTHSCALE_DOCS_ORIGIN');
 
 const worn = (prefs: Appearance) => readWornAppearance(prefs, themeDirs, [iconsDir], fontDirs);
 
-/** Whether a colourway name's folder is taken: the user's or the bundled
- *  themes hold a folder of that name, theme or not. A name that makes no
+/** Whether a colourway name's folder is taken: a place themes are read
+ *  from holds a folder of that name, theme or not. A name that makes no
  *  folder name takes nothing. */
 const colourwayTaken = (name: string): boolean => {
   const folder = colourwayFolder(name);
-  return folder !== '' && themeDirs.some((dir) => existsSync(join(dir, folder)));
+  return (
+    folder !== '' &&
+    themeDirs.some((dir) => {
+      const path = themePath(dir, folder);
+      return path !== null && existsSync(path);
+    })
+  );
 };
 
 interface OverlayGeometry {
@@ -417,7 +431,8 @@ const bridge = {
   theme: (prefs: Appearance): WornAppearance => worn(prefs),
   /** One theme folder, problems and all, for a tile that names them. */
   readTheme: (folder: string) => readTheme(themeDirs, folder),
-  /** Every theme folder, the user's first, then the bundled. */
+  /** Every theme folder: a development build's own first, then the
+   *  user's, then the bundled. */
   listThemes: () => listThemes(themeDirs),
   /** Every theme folder's name and the pickers that offer it, read no
    *  further than its manifests and sheets. */
