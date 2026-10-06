@@ -80,16 +80,6 @@
   width: var(--tabcard-w);
 }
 
-/* A change of the tree moves every tile and divider on one clock with the
-   surfaces' clips. */
-.hs-workspace[data-anim='true'] :is(.hs-workspace-tile, .hs-divider) {
-  transition:
-    left var(--dur-slow) var(--ease),
-    top var(--dur-slow) var(--ease),
-    width var(--dur-slow) var(--ease),
-    height var(--dur-slow) var(--ease);
-}
-
 /* The hairline between the lanes of two tiles side by side. */
 .hs-lane-rule {
   position: absolute;
@@ -133,11 +123,6 @@
   border-radius: var(--r-tile);
   background: var(--scrim-soft);
   pointer-events: none;
-  transition:
-    left var(--dur-fast) var(--ease-out),
-    top var(--dur-fast) var(--ease-out),
-    width var(--dur-fast) var(--ease-out),
-    height var(--dur-fast) var(--ease-out);
 }
 
 /* The stable layer. Only a live surface is seen and takes the pointer; a
@@ -192,15 +177,5 @@
 }
 
 .hs-surface[data-clip='run'] {
-  transition: clip-path var(--dur-slow) var(--ease);
-}
-
-.hs-surface[data-enter='true'] {
-  animation: hsSurfaceIn var(--dur-slow) var(--ease);
-}
-
-@keyframes hsSurfaceIn {
-  from {
-    opacity: 0;
-  }
+  transition: clip-path var(--dur-slow) var(--ease-out);
 }

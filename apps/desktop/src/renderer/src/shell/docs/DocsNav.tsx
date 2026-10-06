@@ -133,7 +133,7 @@ function Row({
           style={{
             display: 'inline-block',
             transform: `translateX(-${shift}px)`,
-            transition: `transform ${Math.max(0.3, shift / 40)}s linear`,
+            transition: `transform max(calc(var(--dur) * 2), calc(var(--dur-scroll) * ${shift})) linear`,
           }}
         >
           {name}

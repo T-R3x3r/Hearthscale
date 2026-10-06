@@ -226,6 +226,26 @@ export function halfOf(r: Rect, side: Direction): Rect {
   };
 }
 
+/** The side of its split a tile lies on, which is the side it opened
+ *  toward: the right or lower part of a split, or the left or upper one.
+ *  Null for a tile that is the whole tree. */
+export function sideOf(node: LayoutNode, tile: string): Direction | null {
+  if (node.kind === 'tile') return null;
+  if (node.a.kind === 'tile' && node.a.id === tile) return node.axis === 'row' ? 'left' : 'up';
+  if (node.b.kind === 'tile' && node.b.id === tile) return node.axis === 'row' ? 'right' : 'down';
+  return sideOf(node.a, tile) ?? sideOf(node.b, tile);
+}
+
+/** The edge of `r` on `side`, as a rectangle of no width or no height. */
+export function edgeOf(r: Rect, side: Direction): Rect {
+  return {
+    x: side === 'right' ? r.x + r.width : r.x,
+    y: side === 'down' ? r.y + r.height : r.y,
+    width: across(side) ? 0 : r.width,
+    height: across(side) ? r.height : 0,
+  };
+}
+
 export const sameRect = (a: Rect, b: Rect) =>
   Math.abs(a.x - b.x) < 0.5 &&
   Math.abs(a.y - b.y) < 0.5 &&

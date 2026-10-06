@@ -32,10 +32,17 @@
   touch-action: none;
 }
 
+/* An app's picture on a plate starts no drag of its own, which would
+   cancel the plate's drag along the rail. */
+.hs-rail-plate img {
+  -webkit-user-drag: none;
+}
+
 /* A dragged plate rides over the others with the drag's shadow; the
-   others slide out of its way and it slides into its slot. */
-.hs-rail-plate[data-slide='true'] {
-  transition: transform var(--dur-fast) var(--ease);
+   others step out of its way, and at the release it settles into its
+   slot. */
+.hs-rail-plate[data-settle='true'] {
+  transition: transform var(--dur) var(--ease-out);
 }
 
 .hs-rail-plate[data-lifted='true'] {
@@ -86,19 +93,25 @@
   box-shadow: var(--gloss-edge), var(--shadow-pop);
   backdrop-filter: var(--blur-overlay);
   -webkit-backdrop-filter: var(--blur-overlay);
-  animation: hsTileIn var(--dur-fast) ease-out;
+  animation: hsLadderIn var(--dur) var(--ease-out);
+}
+
+@keyframes hsLadderIn {
+  from {
+    opacity: 0;
+  }
 }
 
 .hs-ladder-rung {
   position: relative;
   color: var(--text);
-  animation: hsRungIn var(--dur-fast) ease-out backwards;
+  animation: hsRungIn var(--dur) var(--ease-out) backwards;
 }
 
 @keyframes hsRungIn {
   from {
     opacity: 0;
-    transform: translateY(5px);
+    transform: translateY(calc(var(--space) * 1.25));
   }
 }
 

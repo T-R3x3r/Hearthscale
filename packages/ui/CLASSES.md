@@ -102,24 +102,24 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 
 ## The frame: rail, tiles and surfaces
 
-| Class                                                       | Marks                                                                                               |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `hs-rail`                                                   | the rail at the window's left edge, with `hs-sidebar-rail`; `data-lifting` while a plate is dragged |
-| `hs-rail-top`, `hs-rail-plate`                              | the mark's zone at the top, an app's plate; `data-lifted`, `data-slide` during a drag               |
-| `hs-ladder`, `hs-ladder-button`, `hs-ladder-dot`            | the system button and its ladder (`data-open`), the button, its dot when a rung waits               |
-| `hs-ladder-rungs`, `hs-ladder-rung`                         | the ladder's glass backing, one rung; `data-solid`, `data-active`, `data-pressed`                   |
-| `hs-workspace`                                              | the tiles' box; `data-anim` while a change of layout moves, `data-drag` is `row`, `column` or `tab` |
-| `hs-workspace-tile`, `hs-tile-panel`                        | a tile (`data-tile`, `data-enter` as it comes), its panel                                           |
-| `hs-lane`                                                   | a tile's lane; `data-row` is `top` or `low`, `data-caption` where it ends under the caption buttons |
-| `hs-lane-crumb`, `hs-lane-crumb-app`, `hs-lane-crumb-title` | a lone tab's breadcrumb, its app's name, its title                                                  |
-| `hs-lane-tabs`, `hs-lane-tab`, `hs-lane-tab-mark`           | the strip from the second tab on, with the panel tab classes; a tab (`data-hover`), its mark        |
-| `hs-lane-button`, `hs-lane-plus`, `hs-lane-title-field`     | a lane control (`data-control`), the plus, a title edited in place                                  |
-| `hs-lane-rule`                                              | the hairline between two lanes side by side                                                         |
-| `hs-tab-card`, `hs-tab-card-title`, `hs-tab-card-preview`   | the hover card under a strip's tab (`data-open`), its title, its picture                            |
-| `hs-divider`                                                | the invisible divider of a split; `data-axis` is `row` or `column`                                  |
-| `hs-tile-drop`                                              | where a dragged tab would land                                                                      |
-| `hs-surfaces`, `hs-surface`                                 | the stable layer (`data-drag`), one surface (`data-surface`; `data-state` is `live` or `warm`)      |
-| `hs-web-page`                                               | an app's web surface: its page, which fills its surface                                             |
+| Class                                                       | Marks                                                                                                                        |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `hs-rail`                                                   | the rail at the window's left edge, with `hs-sidebar-rail`; `data-lifting` while a plate is dragged                          |
+| `hs-rail-top`, `hs-rail-plate`                              | the mark's zone at the top, an app's plate; `data-lifted` during a drag, `data-settle` at its end                            |
+| `hs-ladder`, `hs-ladder-button`, `hs-ladder-dot`            | the system button and its ladder (`data-open`), the button, its dot when a rung waits                                        |
+| `hs-ladder-rungs`, `hs-ladder-rung`                         | the ladder's glass backing, one rung; `data-solid`, `data-active`, `data-pressed`                                            |
+| `hs-workspace`                                              | the tiles' box; `data-drag` is `row`, `column` or `tab`                                                                      |
+| `hs-workspace-tile`, `hs-tile-panel`                        | a tile (`data-tile`), its panel                                                                                              |
+| `hs-lane`                                                   | a tile's lane; `data-row` is `top` or `low`, `data-caption` where it ends under the caption buttons                          |
+| `hs-lane-crumb`, `hs-lane-crumb-app`, `hs-lane-crumb-title` | a lone tab's breadcrumb, its app's name, its title                                                                           |
+| `hs-lane-tabs`, `hs-lane-tab`, `hs-lane-tab-mark`           | the strip from the second tab on, with the panel tab classes; a tab (`data-hover`; `data-leaving` while it closes), its mark |
+| `hs-lane-button`, `hs-lane-plus`, `hs-lane-title-field`     | a lane control (`data-control`), the plus, a title edited in place                                                           |
+| `hs-lane-rule`                                              | the hairline between two lanes side by side                                                                                  |
+| `hs-tab-card`, `hs-tab-card-title`, `hs-tab-card-preview`   | the hover card under a strip's tab (`data-open`), its title, its picture                                                     |
+| `hs-divider`                                                | the invisible divider of a split; `data-axis` is `row` or `column`                                                           |
+| `hs-tile-drop`                                              | where a dragged tab would land                                                                                               |
+| `hs-surfaces`, `hs-surface`                                 | the stable layer (`data-drag`), one surface (`data-surface`; `data-state` is `live` or `warm`)                               |
+| `hs-web-page`                                               | an app's web surface: its page, which fills its surface                                                                      |
 
 ## Shell interaction states
 

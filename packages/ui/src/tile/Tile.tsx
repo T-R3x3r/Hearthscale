@@ -10,14 +10,11 @@ import { Lane, type LaneProps } from './Lane.js';
 export function Tile({
   id,
   rect,
-  entering,
   lane,
   onFocus,
 }: {
   id: string;
   rect: Rect;
-  /** The tile came with this layout and fades in. */
-  entering: boolean;
   lane: LaneProps;
   onFocus: (tile: string) => void;
 }) {
@@ -31,7 +28,6 @@ export function Tile({
     <div
       className="hs-workspace-tile"
       data-tile={id}
-      data-enter={entering ? 'true' : undefined}
       style={style}
       onPointerDown={() => onFocus(id)}
     >

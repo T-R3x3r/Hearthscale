@@ -39,37 +39,26 @@ export function useMenus() {
   /** What the open menu acts on: the tile whose menu it is. */
   const [menuTarget, setMenuTarget] = useState<string | null>(null);
 
-  const menuTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
   const closeMenus = useCallback(() => {
-    setMenu((m) => {
-      if (!m || m.closing) return m;
-      clearTimeout(menuTimer.current);
-      menuTimer.current = setTimeout(() => {
-        setMenu(null);
-        setMenuTarget(null);
-      }, 140);
-      return { ...m, closing: true };
-    });
+    setMenu(null);
+    setMenuTarget(null);
   }, []);
 
   /** Opens the menu of one key on one target, or closes it when the same
    *  menu is open. */
   const openMenu = (key: string, target: string, e: ReactMouseEvent<HTMLElement>) => {
     e.stopPropagation();
-    clearTimeout(menuTimer.current);
-    setMenuTarget(target);
-    if (menu?.key === key && !menu.closing) {
+    if (menu?.key === key) {
       closeMenus();
       return;
     }
+    setMenuTarget(target);
     setMenu(anchorFrom(key, e));
   };
   /** Opens the menu of one key on one target at an element. */
   const openAt = (key: string, target: string, element: HTMLElement) => {
-    clearTimeout(menuTimer.current);
     setMenuTarget(target);
-    setMenu({ key, element, closing: false });
+    setMenu({ key, element });
   };
   /** The point a menu over a large element opens at, while it is open. */
   const spot = useRef<HTMLElement | null>(null);

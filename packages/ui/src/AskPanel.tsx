@@ -495,9 +495,7 @@ export function AskPanel({
                 size="sm"
                 variant="ghost"
                 trailingIcon={<ChevronDownGlyph size={10} />}
-                onClick={(e) =>
-                  setMore(more ? null : { key: 'more', element: e.currentTarget, closing: false })
-                }
+                onClick={(e) => setMore(more ? null : { key: 'more', element: e.currentTarget })}
               >
                 More
               </Button>

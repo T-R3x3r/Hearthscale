@@ -8,7 +8,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { AppRecord, PlatformEvent } from '@hearthscale/contract';
-import { SettingsDocs, SettingsTitle, useEscape, useNarrow } from '@hearthscale/ui';
+import { SettingsDocs, SettingsTitle, tokenMs, useEscape, useNarrow } from '@hearthscale/ui';
 import { rowDocs, type DocsTarget } from '../docs/targets.ts';
 import { NARROW_PAGE } from '../pages.ts';
 import { plural } from '../words.ts';
@@ -80,7 +80,7 @@ export function SettingsView(props: {
         clearInterval(timer);
         shown.scrollIntoView({ block: 'center' });
         shown.classList.add('hs-flash');
-        setTimeout(() => setFlash(null), 1200);
+        setTimeout(() => setFlash(null), tokenMs(shown, '--dur-flash'));
       } else if (++tries > 30) {
         clearInterval(timer);
         setFlash(null);
