@@ -729,8 +729,9 @@
       linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02) 60%), var(--pane);
   }
   /* A hover lifts the control, a press moves and fades the mark inside it
-   * rather than the plate under it. A built-in mark is an inline `svg` and
-   * a drop-in set's is `.hs-mask`, so the press names both. */
+   * rather than the plate under it. A built-in mark is an inline `svg`, a
+   * drop-in set's is `.hs-mask` and a font mark is `.hs-icon`, so the
+   * press names all three. */
   .hs-shell .hs-glassbtn:hover,
   .hs-shell .hs-hovbox:hover,
   .hs-shell .hs-hovbox-ink:hover,
@@ -742,11 +743,11 @@
   .hs-shell .hs-plugrow:hover {
     transform: var(--hov-lift);
   }
-  .hs-shell .hs-glassbtn:active :is(svg, .hs-mask),
-  .hs-shell .hs-hovbox:active :is(svg, .hs-mask),
-  .hs-shell .hs-hovbox-ink:active :is(svg, .hs-mask),
-  .hs-shell .hs-hovmut:active :is(svg, .hs-mask),
-  .hs-shell .hs-chip:active :is(svg, .hs-mask) {
+  .hs-shell .hs-glassbtn:active :is(svg, .hs-mask, .hs-icon),
+  .hs-shell .hs-hovbox:active :is(svg, .hs-mask, .hs-icon),
+  .hs-shell .hs-hovbox-ink:active :is(svg, .hs-mask, .hs-icon),
+  .hs-shell .hs-hovmut:active :is(svg, .hs-mask, .hs-icon),
+  .hs-shell .hs-chip:active :is(svg, .hs-mask, .hs-icon) {
     transform: var(--press);
     opacity: var(--press-fade);
   }

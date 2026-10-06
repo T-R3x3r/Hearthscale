@@ -128,8 +128,9 @@ the standard streams and relays them over the app channel. A bundled
 server's home folder is its app's data folder, the one folder it writes. `host/iroh-endpoint.cjs` is the iroh
 dialer's worker. `host/program-worker.mjs` runs one program cell: QuickJS
 compiled to WebAssembly, reaching nothing but the functions it is given.
-`build.mjs` copies the four to `dist/host/`, the design system's build and
-the MCP Apps SDK's browser build, `mcp-apps.js`, to `dist/ui/`, and on
+`build.mjs` copies the four to `dist/host/`; the app UI kit's sheets and
+fonts (`packages/app-ui/dist`), the MCP Apps SDK's browser build,
+`mcp-apps.js`, and the views' sandbox proxy page to `dist/ui/`; and on
 Windows the sandbox helper `srt-win.exe` to `dist/sandbox/`, all beside the
 bundle.
 

@@ -95,13 +95,13 @@ installer.
 
 ## Fonts and icons
 
-| Component                    | Licence                                              |
-| ---------------------------- | ---------------------------------------------------- |
-| Inter                        | SIL Open Font License 1.1                            |
-| JetBrains Mono               | SIL Open Font License 1.1                            |
-| Remix Icon                   | Apache-2.0 declared; Remix Icon License v1.0 shipped |
-| LobeHub icons (vendor logos) | MIT; each logo its owner's mark                      |
-| Simple Icons (vendor logos)  | CC0-1.0; each logo its owner's mark                  |
+| Component                    | Licence                             |
+| ---------------------------- | ----------------------------------- |
+| Inter                        | SIL Open Font License 1.1           |
+| JetBrains Mono               | SIL Open Font License 1.1           |
+| Remix Icon                   | Apache-2.0                          |
+| LobeHub icons (vendor logos) | MIT; each logo its owner's mark     |
+| Simple Icons (vendor logos)  | CC0-1.0; each logo its owner's mark |
 
 ## Notices that travel with copied material
 
@@ -342,12 +342,10 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 ### Remix Icon
 
-Every icon the client draws is a Remix Icon path. The pinned package declares
-`Apache-2.0` in its `package.json` and ships the text of the Remix Icon License
-v1.0, whose own suggested notice is:
-
-> This project uses icons from Remix Icon (https://remixicon.com), licensed
-> under the Remix Icon License v1.0.
+Every icon the client draws, and the font every app view loads, come from the
+`remixicon` package pinned at 4.8.0, Copyright Remix Design, under the Apache
+License 2.0, whose full text is under Paper Shaders below. Later releases ship
+the Remix Icon License v1.0 instead.
 
 ### LobeHub vendor logos
 

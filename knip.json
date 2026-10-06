@@ -50,10 +50,17 @@
       "project": ["src/**/*.{ts,tsx}"]
     },
     "packages/ui": {
-      "entry": ["src/{index,shaders,server,docs}.ts", "scripts/*.mjs"],
+      "entry": ["src/{index,shaders,server,docs,kit}.ts", "scripts/*.mjs"],
       "project": ["src/**/*.{ts,tsx,css}", "scripts/*.mjs"],
       // Loaded through a `createRequire` the analysis cannot follow.
       "ignoreDependencies": ["simple-icons"]
+    },
+    "packages/app-ui": {
+      "entry": ["src/index.ts", "scripts/*.mjs"],
+      "project": ["src/**/*.{ts,tsx}", "scripts/*.mjs"],
+      // Imported by the parts of the design system that the build bundles
+      // into `dist/index.js`, which leaves it to the app.
+      "ignoreDependencies": ["@floating-ui/dom"]
     },
     "packages/contract": {
       "project": ["src/**/*.ts"]

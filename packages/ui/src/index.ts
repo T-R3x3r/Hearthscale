@@ -27,6 +27,7 @@ export {
 export { Notice } from './Notice.js';
 
 export { Card, type CardProps } from './Card.js';
+export { EmptyState, type EmptyStateProps } from './EmptyState.js';
 
 export { Label, Mono, PageTitle, type PageTitleProps } from './Typography.js';
 
@@ -178,6 +179,7 @@ export {
   SettingsButton,
   SettingsNote,
   SettingsActions,
+  SettingsTabs,
 } from './settings.js';
 
 export {
@@ -247,7 +249,6 @@ export type {
 export type { RailApp, RailProps, RailRung } from './rail/types.js';
 export { Markdown } from './chat/markdown.js';
 export {
-  SettingsTabs,
   SettingsBreadcrumbs,
   SettingsFileInput,
   SettingsInput,
