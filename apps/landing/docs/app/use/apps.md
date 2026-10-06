@@ -27,12 +27,11 @@ If the app needs a model, Hearthscale checks that one fits. Connect a suitable p
 
 ## The menu of an app's button {#rail-menu}
 
-Right-click an app's button on the rail. The menu lists the app's quick actions, if it has any, and **App settings**.
+Right-click an app's button on the rail. The menu lists the app's quick actions, if it has any, and **App settings**. A quick action runs as if you had pressed it in the app; when it has something to show, it opens as a tab of the tile you work in.
 
 :::figure{caption="The menu of Schedules' button on the rail."}
 ![The rail with the menu of the Schedules button open beside it, holding App settings.](/docs/images/rail-menu-light.jpg)
 :::
-A quick action runs as if you had pressed it in the app; when it has something to show, it opens as a tab of the tile you work in.
 
 ## An app's screens in a conversation {#views}
 
