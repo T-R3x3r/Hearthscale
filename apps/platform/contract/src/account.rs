@@ -1,0 +1,45 @@
+//! What the account routes answer.
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// `GET /account`: local state only, answered offline.
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+pub struct AccountState {
+    pub linked: bool,
+    /// The approval URL while a link is in flight, and null otherwise.
+    pub linking: Option<String>,
+    /// The account service's origin.
+    pub origin: String,
+}
+
+/// The identity a machine linked: its platform key or its inference key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum DeviceKind {
+    Platform,
+    Inference,
+}
+
+/// One device on the account. The name comes from another machine, so a
+/// surface renders it as plain text.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountDevice {
+    pub endpoint_id: String,
+    pub kind: DeviceKind,
+    pub name: String,
+}
+
+/// The account a directory lists, by the name the person gave it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AccountName {
+    pub name: String,
+}
+
+/// `GET /account/directory`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AccountDirectory {
+    pub account: AccountName,
+    pub devices: Vec<AccountDevice>,
+}

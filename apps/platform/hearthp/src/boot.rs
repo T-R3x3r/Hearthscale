@@ -2,7 +2,8 @@
 //! format, the lock, the local log, the keychain and the bootstrap token,
 //! the judge's table, the authority log, the grants and the levels, the
 //! session store and the assets, the listener's port and the fence, the app
-//! catalogue and the asks, the model registry and the levels' routes, the
+//! catalogue and the asks, the model registry, the account link and the
+//! levels' routes, the
 //! ladder and the agent harness with the recovery of the turns the log
 //! holds open, the listener, the fence's probe, the discovery file, and
 //! last the turns that resume. Close: nothing new starts, the running
@@ -19,6 +20,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use account::Account;
 use api::events::{EventBus, Subscription};
 use api::{Platform, router};
 use apps::Apps;
@@ -422,6 +424,8 @@ async fn boot(
     .await
     .map_err(BootError::Failed)?;
     started.models = Some(models.clone());
+    let account =
+        Account::new(secrets.clone(), authority.clone(), log.clone()).map_err(BootError::Failed)?;
     let worker = Arc::new(Worker::new(WorkerOptions {
         program: worker_program,
         fence: fence.clone(),
@@ -705,6 +709,7 @@ async fn boot(
             log: log.clone(),
         }))
         .nest("/models", models::routes(models.clone()))
+        .merge(account::routes(account))
         .merge(jshost::surface::routes(surface.clone()))
         .merge(mcp::routes(mcp.clone(), hosts.clone()))
         .merge(sessions::routes(Sessions {

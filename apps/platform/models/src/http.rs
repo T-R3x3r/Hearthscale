@@ -25,9 +25,9 @@ use tokio::net::{TcpSocket, TcpStream};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
-/// The words a request ended by its own deadline reads in once its answer
-/// has begun.
-const DEADLINE_WORDS: &str = "The operation was aborted due to timeout";
+/// The words a request ended by its own deadline reads in: the words fetch
+/// gives a request an `AbortSignal.timeout` ended.
+pub const DEADLINE_WORDS: &str = "The operation was aborted due to timeout";
 
 /// The words a body read its caller ended reads in.
 const ABORTED_WORDS: &str = "This operation was aborted";

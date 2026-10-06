@@ -89,6 +89,10 @@ mcp/         MCP: the client of every MCP server (`rmcp`), a bundled one
              and of the apps' sign-ins (`ctx.oauth`); the catalogue entries
              of their tools, the calls of them, their `ui://` views, and the
              routes under /connectors and /apps/login
+account/     the account link and the routes under /account: the state
+             answered offline, a link signed with the machine's iroh key
+             and proved with PKCE, its poll until the approval, the device
+             token in the keychain, the directory and the unlink
 hearthp/     the binary: `serve` boots the data root, builds the crates,
              runs the harness on the ladder and serves the api's router;
              `--dev` admits dev-links

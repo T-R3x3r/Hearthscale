@@ -10,6 +10,7 @@ use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 
+use crate::account::{AccountDirectory, AccountState};
 use crate::app::{AppRecord, Manifest};
 use crate::asset::Asset;
 use crate::authority::AuthorityEntry;
@@ -267,5 +268,7 @@ pub fn documents() -> Vec<(&'static str, Schema)> {
         ("terminal-frame", written::<TerminalFrame>()),
         ("view-policy", written::<ViewPolicy>()),
         ("hosted-view", written::<HostedView>()),
+        ("account-state", written::<AccountState>()),
+        ("account-directory", written::<AccountDirectory>()),
     ]
 }
