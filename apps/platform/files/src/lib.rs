@@ -26,6 +26,7 @@ use harness::Roots;
 use ports::agents::Agents;
 use serde_json::json;
 use store::sessions::SessionStore;
+use toolkit::files::{Kind, NOT_A_FILE, read_words};
 use toolkit::paths::{is_inside_any, resolve};
 
 /// The folders and files the person gave an app, by its id.
@@ -59,9 +60,6 @@ const DENY_READ_WORDS: &str =
 
 /// The refusal of a path a view names outside its app's mounts.
 const OUTSIDE_WORDS: &str = "This path is outside the folders and files the person gave this app.";
-
-/// The refusal of a folder where a file was asked for.
-const NOT_A_FILE: &str = "This is a folder, not a file.";
 
 /// A route's refusal, or a fault answered in words.
 enum No {
@@ -190,34 +188,7 @@ fn refuse_denied(path: &Path, denied: &[PathBuf]) -> Result<(), No> {
     Ok(())
 }
 
-/// What a panel reads: a folder or a file.
-#[derive(Clone, Copy)]
-enum Kind {
-    Folder,
-    File,
-}
-
-impl Kind {
-    fn word(self) -> &'static str {
-        match self {
-            Kind::Folder => "folder",
-            Kind::File => "file",
-        }
-    }
-}
-
-/// A failed read of a folder or a file, refused in the panel's words; a
-/// failure of another kind keeps Node's words for it.
+/// A failed read of a folder or a file, refused in the panel's words.
 fn read_refusal(e: &std::io::Error, kind: Kind, syscall: &str, path: &Path) -> No {
-    use std::io::ErrorKind::*;
-    let what = kind.word();
-    let words = match e.kind() {
-        NotFound => format!("This {what} does not exist."),
-        NotADirectory => "This is a file, not a folder.".into(),
-        IsADirectory => NOT_A_FILE.into(),
-        PermissionDenied => format!("You do not have permission to open this {what}."),
-        ResourceBusy => format!("Another program is using this {what}."),
-        _ => toolkit::files::node_words(e, syscall, path),
-    };
-    no(ErrorCode::Invalid, words)
+    no(ErrorCode::Invalid, read_words(e, kind, syscall, path))
 }

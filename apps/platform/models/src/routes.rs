@@ -7,20 +7,21 @@
 use std::convert::Infallible;
 use std::sync::Arc;
 
-use authority::principals::Refusal;
-use axum::Json;
+use authority::principals::{Caller, Refusal};
 use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::extract::{Path, State};
 use axum::http::{HeaderValue, Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post, put};
+use axum::{Extension, Json};
 use contract::app::ModelKind;
 use contract::models::{CompletionDelta, CompletionStop, JobKind, model_kind};
 use contract::schema::True;
 use contract::surface::ErrorCode;
 use futures_util::StreamExt;
 use ports::LogLevel;
+use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -31,6 +32,22 @@ use crate::openai::{Call, send, truthy};
 use crate::registry::{Error, is_role, model_of};
 
 type Shared = Arc<Models>;
+
+/// The job a route names; the routes a view reaches also answer under its
+/// prefix, whose own parameter is beside it.
+#[derive(Deserialize)]
+struct Named {
+    id: String,
+}
+
+/// The app a caller names: a view's own app whatever it names, else the
+/// app the body names.
+fn app_of<'a>(caller: &'a Caller, body: &'a Value) -> Option<&'a str> {
+    match &caller.view {
+        Some(view) => Some(view.app.as_str()),
+        None => named(body, "app"),
+    }
+}
 
 /// The routes under `/models`, for the daemon to nest behind its
 /// authentication.
@@ -286,21 +303,30 @@ fn frame(delta: &CompletionDelta) -> Bytes {
 }
 
 /// One completion on the app's chosen chat card or the chat role; a
-/// surface may name the card outright.
-async fn complete(State(models): State<Shared>, body: Bytes) -> Response {
+/// surface may name the card outright, and a view completes on its own
+/// app's card only.
+async fn complete(
+    State(models): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    body: Bytes,
+) -> Response {
     let body = body_of(&body);
     let request = match completion_of(&body) {
         Ok(request) => request,
         Err(words) => return refuse(ErrorCode::Invalid, words),
     };
-    let card = match body.get("model").and_then(Value::as_str) {
+    let named_card = body
+        .get("model")
+        .and_then(Value::as_str)
+        .filter(|_| caller.view.is_none());
+    let card = match named_card {
         Some(model) => models
             .registry
             .usable_chat(model)
             .map_err(|words| format!("{model} cannot run: {words}")),
         None => models
             .registry
-            .card_for(named(&body, "app"), ModelKind::Chat),
+            .card_for(app_of(&caller, &body), ModelKind::Chat),
     };
     let card = match card {
         Ok(card) => card,
@@ -397,7 +423,13 @@ async fn check(State(models): State<Shared>, Path(id): Path<String>) -> Response
     }
 }
 
-async fn submit(State(models): State<Shared>, method: Method, uri: Uri, body: Bytes) -> Response {
+async fn submit(
+    State(models): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    method: Method,
+    uri: Uri,
+    body: Bytes,
+) -> Response {
     let body = body_of(&body);
     let Some(kind) = body
         .get("kind")
@@ -413,13 +445,26 @@ async fn submit(State(models): State<Shared>, method: Method, uri: Uri, body: By
     let Some(input) = input else {
         return refuse(ErrorCode::Invalid, "input is an object");
     };
-    let Some(app) = named(&body, "app") else {
+    let Some(app) = app_of(&caller, &body) else {
         return refuse(ErrorCode::Invalid, "app is required");
     };
+    // A view reads only what its app or the app's sessions hold.
+    let audio = (kind == JobKind::Transcription)
+        .then(|| input.get("audio").and_then(Value::as_str))
+        .flatten();
+    if caller.view.is_some()
+        && audio.is_some_and(|id| !store::assets::app_holds(&models.assets, &models.store, app, id))
+    {
+        return refuse(ErrorCode::NotFound, "no such asset");
+    }
     let session = named(&body, "session");
     if let Some(session) = session {
         match models.store.summary(session) {
-            Ok(Some(_)) => {}
+            Ok(Some(summary)) => {
+                if let Err(refusal) = caller.own_app(&summary.app) {
+                    return refuse(refusal.code, refusal.message);
+                }
+            }
             Ok(None) => return refuse(ErrorCode::NotFound, "no such session"),
             Err(e) => return failed(&models, &method, &uri, e.to_string()),
         }
@@ -432,14 +477,31 @@ async fn submit(State(models): State<Shared>, method: Method, uri: Uri, body: By
     (StatusCode::ACCEPTED, Json(job)).into_response()
 }
 
-async fn job(State(models): State<Shared>, Path(id): Path<String>) -> Response {
-    match models.jobs.get(&id) {
-        Some(job) => Json(job).into_response(),
-        None => refuse(ErrorCode::NotFound, "no such job"),
+async fn job(
+    State(models): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    Path(Named { id }): Path<Named>,
+) -> Response {
+    let Some(job) = models.jobs.get(&id) else {
+        return refuse(ErrorCode::NotFound, "no such job");
+    };
+    match caller.own_app(&job.app) {
+        Ok(()) => Json(job).into_response(),
+        Err(refusal) => refuse(refusal.code, refusal.message),
     }
 }
 
-async fn cancel(State(models): State<Shared>, Path(id): Path<String>) -> Response {
+async fn cancel(
+    State(models): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    Path(Named { id }): Path<Named>,
+) -> Response {
+    let Some(job) = models.jobs.get(&id) else {
+        return refuse(ErrorCode::NotFound, "no such job");
+    };
+    if let Err(refusal) = caller.own_app(&job.app) {
+        return refuse(refusal.code, refusal.message);
+    }
     match models.jobs.cancel(&id) {
         Some(job) => Json(job).into_response(),
         None => refuse(ErrorCode::NotFound, "no such job"),

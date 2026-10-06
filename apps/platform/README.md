@@ -78,9 +78,13 @@ terminals/   the person's own shell on a pseudo-terminal (portable-pty,
              ConPTY on Windows) and the routes under /terminals: the byte
              stream with its keepalive and bound queue, and a view's open
              and lines at its app's level
-views/       the instances a window mints for the views it hosts, and the
-             window's calls on a view's behalf under /view/<instance>,
-             each route opened by its app's `uses`
+views/       the views a window hosts: a view's document and what it may
+             reach, the instances a window mints, a view's calls with the
+             click rule, the resources it reads, writes and watches (assets,
+             files opened in its app, its source's MCP resources), its
+             chips with the removal rule, its messages and uploads, its
+             store, and the window's calls on a view's behalf under
+             /view/<instance>, each route opened by its app's `uses`
 mcp/         MCP: the client of every MCP server (`rmcp`), a bundled one
              on its isolate's standard streams and a remote one over
              Streamable HTTP; the connectors, installed once and attached
@@ -96,7 +100,8 @@ hearthp/     the binary and the `hearthscale` command: `serve` boots the
              `sandbox`, `fsck`, `logs`, `pack`, `publish` and `import` run
              alone; every other command attaches to the running daemon
              through the discovery file and the bootstrap token. Its build
-             places esbuild beside it, which `pack` and `dev` bundle with
+             places beside it the kit every view loads, as `ui/`, and
+             esbuild, which `pack` and `dev` bundle with
 scripts/     the contract pipeline's Node half (its own npm package)
 ```
 
@@ -233,6 +238,11 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   anything and waits for the answer. The terminals answer it themselves
   and keep the question out of the stream and the scrollback, so a window
   that replays the scrollback does not answer it a second time.
+- The kit every view loads (`/ui/*`: the design system's sheets and
+  fonts, and the MCP Apps SDK's browser build) is served from `ui/` beside
+  the binary. `hearthp`'s build script copies it there from
+  `packages/ui/dist` and the SDK's package, so the workspace's `pnpm build`
+  runs before `cargo build`; a build without it warns and serves no kit.
 - A route a view reaches answers under `/view/<instance>` too, where axum
   nests the view's own parameter beside the route's: a handler reads its
   path parameters by name, never as one tuple. A path no route under the

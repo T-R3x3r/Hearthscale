@@ -5106,10 +5106,12 @@ dependencies = [
  "libc",
  "models",
  "ports",
+ "serde",
  "serde_json",
  "store",
  "tokio",
  "toolkit",
+ "views",
  "windows-sys 0.61.2",
 ]
 
@@ -6229,9 +6231,20 @@ dependencies = [
  "apps",
  "authority",
  "axum",
+ "base64 0.22.1",
+ "consent",
  "contract",
+ "harness",
+ "indexmap 2.14.2",
+ "jshost",
+ "notify",
+ "ports",
+ "serde",
  "serde_json",
+ "sha2",
  "store",
+ "tokio",
+ "toolkit",
 ]
 
 [[package]]

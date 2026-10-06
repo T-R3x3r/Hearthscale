@@ -37,7 +37,24 @@ pub struct ViewInstance {
     pub instance: String,
     pub app: String,
     pub host: String,
+    /// The session and the call whose result the view renders; none for a
+    /// view outside any conversation.
+    pub session: Option<String>,
+    pub call: Option<String>,
+    /// The tool input, as JSON, a view outside any conversation opened with.
+    pub input: Option<String>,
     pub attachment: String,
+}
+
+/// What a window hosts a view for: the view's app, the app whose session
+/// hosts it, the result it renders or the input it opens with.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Hosting {
+    pub app: String,
+    pub host: String,
+    pub session: Option<String>,
+    pub call: Option<String>,
+    pub input: Option<String>,
 }
 
 #[derive(Default)]
@@ -175,15 +192,18 @@ impl Attachments {
 
     /// Registers one view a window hosts; the instance answers only to
     /// that attachment. None once the attachment has ended.
-    pub fn mint_view(&self, attachment: &str, app: &str, host: &str) -> Option<ViewInstance> {
+    pub fn mint_view(&self, attachment: &str, hosting: Hosting) -> Option<ViewInstance> {
         let mut state = self.lock();
         if !state.by_id.contains_key(attachment) {
             return None;
         }
         let view = ViewInstance {
             instance: random_hex(16),
-            app: app.into(),
-            host: host.into(),
+            app: hosting.app,
+            host: hosting.host,
+            session: hosting.session,
+            call: hosting.call,
+            input: hosting.input,
             attachment: attachment.into(),
         };
         state.views.insert(view.instance.clone(), view.clone());
