@@ -134,7 +134,9 @@ async fn bytes(
         .get(header::RANGE)
         .and_then(|v| v.to_str().ok())
         .map(String::from);
-    let mut answer = ranged_body(&path, size, range.as_deref()).await?;
+    let mut answer = ranged_body(&path, size, range.as_deref())
+        .await
+        .map_err(|e| No::Failed(e.to_string()))?;
     let out = answer.headers_mut();
     if let Ok(value) = asset.media_type.parse() {
         out.insert(header::CONTENT_TYPE, value);
@@ -173,9 +175,9 @@ fn range_of(header: Option<&str>, size: u64) -> Option<(u64, u64, bool)> {
 /// The whole file, or the one range a `Range` header names, as the
 /// answer's body; the caller sets the type. A range past the end answers
 /// 416 with the size.
-async fn ranged_body(path: &Path, size: u64, range: Option<&str>) -> Result<Response, No> {
+pub async fn ranged_body(path: &Path, size: u64, range: Option<&str>) -> std::io::Result<Response> {
     let builder = Response::builder().header(header::ACCEPT_RANGES, "bytes");
-    let failed = |e: axum::http::Error| No::Failed(e.to_string());
+    let failed = std::io::Error::other;
     if size == 0 {
         return builder
             .header(header::CONTENT_LENGTH, "0")
@@ -189,12 +191,8 @@ async fn ranged_body(path: &Path, size: u64, range: Option<&str>) -> Result<Resp
             .body(Body::empty())
             .map_err(failed);
     };
-    let mut file = tokio::fs::File::open(path)
-        .await
-        .map_err(|e| No::Failed(e.to_string()))?;
-    file.seek(SeekFrom::Start(start))
-        .await
-        .map_err(|e| No::Failed(e.to_string()))?;
+    let mut file = tokio::fs::File::open(path).await?;
+    file.seek(SeekFrom::Start(start)).await?;
     let length = end - start + 1;
     let stream = futures_util::stream::unfold((file, length), |(mut file, left)| async move {
         if left == 0 {

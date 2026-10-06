@@ -67,6 +67,17 @@ jshost/worker/  `hearthscale-jshost`, the worker process: every V8 isolate
              (`deno_core`) of the backends and the programs, each on a
              thread of its own, with a heap cap, an array-buffer cap and
              five ops; it is built beside `hearthp`
+files/       the routes under /fs and /vcs: a folder's listing, a file's
+             head and bytes, the composer's search, and what `git` says
+             about a repository, with the deny-read set and, for a view,
+             its app's mounts
+terminals/   the person's own shell on a pseudo-terminal (portable-pty,
+             ConPTY on Windows) and the routes under /terminals: the byte
+             stream with its keepalive and bound queue, and a view's open
+             and lines at its app's level
+views/       the instances a window mints for the views it hosts, and the
+             window's calls on a view's behalf under /view/<instance>,
+             each route opened by its app's `uses`
 hearthp/     the binary: `serve` boots the data root, builds the crates,
              runs the harness on the ladder and serves the api's router;
              `--dev` admits dev-links
@@ -176,3 +187,14 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
 - The harness depends on `ports`, `toolkit` and plain libraries only; a
   platform crate reaches a turn through `Harness`'s methods, never the
   other way round.
+- portable-pty creates a Windows pseudo-console that inherits the
+  cursor's position: ConPTY asks for it (`ESC[6n`) before it draws
+  anything and waits for the answer. The terminals answer it themselves
+  and keep the question out of the stream and the scrollback, so a window
+  that replays the scrollback does not answer it a second time.
+- A route a view reaches answers under `/view/<instance>` too, where axum
+  nests the view's own parameter beside the route's: a handler reads its
+  path parameters by name, never as one tuple. A path no route under the
+  prefix serves is answered by a catch-all route of the nested router: a
+  fallback there would run past the authentication, which the api lays on
+  routes alone.

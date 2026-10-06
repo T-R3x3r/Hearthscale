@@ -54,6 +54,7 @@ use contract::session::{EntryBody, StopReason};
 use contract::surface::DiscoveryFile;
 use fence::relay::Relay;
 use fence::{Fence, FenceOptions};
+use files::Files;
 use harness::{Config, Harness};
 use jshost::channel::Deps;
 use jshost::hosts::{Hosts, HostsOptions};
@@ -68,10 +69,12 @@ use sessions::Sessions;
 use store::assets::AssetStore;
 use store::lock::DataRootLock;
 use store::sessions::SessionStore;
+use terminals::Terminals;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use toolkit::ids::random_hex;
 use uuid::Uuid;
+use views::Views;
 
 use crate::discovery::{describe_holder, remove_discovery, write_discovery};
 use crate::format::ensure_format;
@@ -200,6 +203,7 @@ struct Started {
     models: Option<Arc<Models>>,
     worker: Option<Arc<Worker>>,
     hosts: Option<Arc<Hosts>>,
+    terminals: Option<Arc<Terminals>>,
     reactions: Option<Subscription>,
     harness: Option<Arc<Harness>>,
     listener: Option<(watch::Sender<bool>, JoinHandle<()>)>,
@@ -278,10 +282,15 @@ async fn boot(
     // daemon loudly rather than running a command it should not.
     consent::judge::check_table().map_err(BootError::Failed)?;
     let detached = authority.clone();
-    // A window that ends takes the surface commands it held with it.
+    // A window that ends takes its shells and the surface commands it
+    // held with it.
     let surface: Arc<OnceLock<Arc<Surface>>> = Arc::new(OnceLock::new());
     let executors = surface.clone();
+    let terminals = Arc::new(Terminals::default());
+    started.terminals = Some(terminals.clone());
+    let shells = terminals.clone();
     let attachments = Attachments::new(move |attachment, reason| {
+        shells.close_for(&attachment.id);
         if let Some(surface) = executors.get() {
             surface.ended(&attachment.id);
         }
@@ -374,10 +383,14 @@ async fn boot(
             let stops = stops.clone();
             let fence = fence.clone();
             let mcp = mcp.clone();
+            let shells = terminals.clone();
+            let windows = attachments.clone();
             Box::new(move |id, change| {
                 let stops = stops.clone();
                 let fence = fence.clone();
                 let mcp = mcp.clone();
+                let shells = shells.clone();
+                let windows = windows.clone();
                 Box::pin(async move {
                     let Some(stops) = stops.get() else {
                         return;
@@ -393,6 +406,7 @@ async fn boot(
                     }
                     if change == AppChange::Removed {
                         fence.forget(&fence::app_owner(&id));
+                        shells.close_app(&id);
                         let _ = stops.market.drop_installed(&id);
                     }
                     stops.hosts.stop(&id, change.words()).await;
@@ -401,6 +415,7 @@ async fn boot(
                     } else {
                         mcp.app_stopped(&id).await;
                     }
+                    windows.end_views_of(&id);
                 })
             })
         },
@@ -510,7 +525,7 @@ async fn boot(
 
     let program_levels = level_store.clone();
     let policy = Arc::new(Ladder::new(LadderOptions {
-        levels: level_store,
+        levels: level_store.clone(),
         grants: grants.clone(),
         fence: fence.clone(),
         asks: asks.clone(),
@@ -588,7 +603,7 @@ async fn boot(
         }),
         agents: catalogue.clone(),
         capabilities: capabilities.clone(),
-        policy,
+        policy: policy.clone(),
         sandbox: fence.clone(),
         cells: Arc::new(jshost::cells::Programs { worker }),
         outlet: Arc::new(Outlet {
@@ -600,7 +615,7 @@ async fn boot(
         ports,
         Config {
             data_root: data_root.to_path_buf(),
-            deny_read,
+            deny_read: deny_read.clone(),
             instance_id: instance_id.clone(),
         },
     )
@@ -637,7 +652,7 @@ async fn boot(
             harness: harness.clone(),
             log: log.clone(),
         },
-        settings,
+        settings: settings.clone(),
         projects,
         readers,
         market,
@@ -647,8 +662,47 @@ async fn boot(
         emit: Arc::new(move |event| emit.emit(event)),
     });
     let open = apps::open_routes(catalogue.clone());
+    // The routes a view reaches through the window that hosts it, which a
+    // window reaches itself too.
+    let reachable = Router::new()
+        .merge(files::routes(Files {
+            levels: level_store.clone(),
+            deny_read,
+            mounts_of: {
+                let hosts = hosts.clone();
+                Box::new(move |app| {
+                    hosts
+                        .mounts_of(app)
+                        .into_iter()
+                        .map(|mount| PathBuf::from(mount.path))
+                        .collect()
+                })
+            },
+            store: store.clone(),
+            agents: catalogue.clone(),
+            roots: harness::Roots::new(data_root.to_path_buf()),
+        }))
+        .merge(terminals::routes(
+            terminals,
+            catalogue.clone(),
+            grants.clone(),
+            level_store,
+            policy,
+            authority.clone(),
+        ));
     let emit = events.clone();
     let modules = Router::new()
+        .merge(reachable.clone())
+        .merge(views::routes(
+            Views {
+                attachments: attachments.clone(),
+                catalogue: catalogue.clone(),
+                settings,
+                store: store.clone(),
+                authority: authority.clone(),
+            },
+            reachable,
+        ))
         .merge(apps::routes(apps))
         .merge(consent::routes(Consent {
             asks,
@@ -897,6 +951,11 @@ impl Daemon {
             logged(&self.log, "the programs", Ok(()));
             harness.stop_all_commands().await;
             logged(&self.log, "the commands", Ok(()));
+        }
+        // The person's shells end before the process does.
+        if let Some(terminals) = &self.started.terminals {
+            terminals.close_all().await;
+            logged(&self.log, "the terminals", Ok(()));
         }
         self.attachments.end_all(DetachReason::Restart);
         logged(&self.log, "the attachments", Ok(()));

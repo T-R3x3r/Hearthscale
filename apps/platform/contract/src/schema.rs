@@ -19,6 +19,9 @@ use crate::catalogue::{
 };
 use crate::consent::LevelState;
 use crate::events::{AttachedHello, PlatformEvent};
+use crate::files::{
+    FoundFiles, FsListing, FsRead, TerminalFrame, VcsDiff, VcsFile, VcsRefs, VcsRepo,
+};
 use crate::harness::{
     CapabilityEntry, CompactResult, CompletionRequest, HarnessView, MemoryState, SkillDetail,
     SkillIndex,
@@ -27,6 +30,7 @@ use crate::models::{CompletionDelta, Job, ModelEvent, ModelsAnswer};
 use crate::relay::{Conn, FetchAnswer, FetchParams, NetEvent};
 use crate::session::{Entry, SessionCell, SessionProcess, SessionStatus};
 use crate::surface::{DiscoveryFile, ErrorBody, Hello, SurfaceAttachment};
+use crate::views::{HostedView, ViewPolicy};
 
 /// The literal `true`, for a flag that is either set or absent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -249,5 +253,15 @@ pub fn documents() -> Vec<(&'static str, Schema)> {
         ("mention-group", written::<MentionGroup>()),
         ("file-open", written::<FileOpen>()),
         ("link-open", written::<LinkOpen>()),
+        ("fs-listing", written::<FsListing>()),
+        ("fs-read", written::<FsRead>()),
+        ("found-files", written::<FoundFiles>()),
+        ("vcs-repo", written::<VcsRepo>()),
+        ("vcs-refs", written::<VcsRefs>()),
+        ("vcs-diff", written::<VcsDiff>()),
+        ("vcs-file", written::<VcsFile>()),
+        ("terminal-frame", written::<TerminalFrame>()),
+        ("view-policy", written::<ViewPolicy>()),
+        ("hosted-view", written::<HostedView>()),
     ]
 }
