@@ -11,7 +11,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises';
 import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { hearthpLaunch, removeTree, repo, requireFrom } from './repo.ts';
+import { endTree, hearthpLaunch, removeTree, repo, requireFrom } from './repo.ts';
 import { ScriptedModel } from './model.ts';
 import { connect, register, type Client } from '../../packages/client/src/index.ts';
 import type { Entry, PlatformEvent } from '../../packages/contract/src/index.ts';
@@ -151,10 +151,10 @@ export async function startDaemon(options: StartOptions = {}): Promise<Daemon> {
   const output: string[] = [];
   const started = new Promise<{ port: number; root: string }>((resolve, reject) => {
     let seen = '';
-    const deadline = setTimeout(() => {
-      child.kill();
-      reject(new Error(`the daemon did not listen in 60 s:\n${output.join('')}`));
-    }, 60_000);
+    const deadline = setTimeout(
+      () => reject(new Error(`the daemon did not listen in 60 s:\n${output.join('')}`)),
+      60_000,
+    );
     const onData = (chunk: Buffer) => {
       const text = chunk.toString('utf8');
       output.push(text);
@@ -173,11 +173,18 @@ export async function startDaemon(options: StartOptions = {}): Promise<Daemon> {
       reject(new Error(`the daemon exited with ${code} before it listened:\n${output.join('')}`));
     });
   });
-  const { port, root } = await started;
-  const url = `http://127.0.0.1:${port}`;
-  const bootstrap = new keyring.Entry(platformService(root), 'bootstrap').getPassword();
-  if (!bootstrap) throw new Error(`no bootstrap token for ${root} in the keychain`);
-  const registered = await register(url, bootstrap, { commands: true });
+  // A start that fails ends the daemon and every process it started before
+  // it reports.
+  const { port, root, url, registered } = await (async () => {
+    const { port, root } = await started;
+    const url = `http://127.0.0.1:${port}`;
+    const bootstrap = new keyring.Entry(platformService(root), 'bootstrap').getPassword();
+    if (!bootstrap) throw new Error(`no bootstrap token for ${root} in the keychain`);
+    return { port, root, url, registered: await register(url, bootstrap, { commands: true }) };
+  })().catch(async (e: unknown) => {
+    await endTree(child);
+    throw e;
+  });
   const client = connect({ url, token: registered.token });
 
   // The attachment holds an event stream as a window does: without one the

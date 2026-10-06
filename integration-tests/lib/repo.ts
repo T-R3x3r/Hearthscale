@@ -3,6 +3,7 @@
  * built daemon bundle and the built desktop client, so a missing build is
  * refused up front instead of failing somewhere deep inside a test.
  */
+import { spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -55,4 +56,16 @@ export async function removeTree(path: string): Promise<void> {
       await new Promise((r) => setTimeout(r, 300));
     }
   }
+}
+
+/** Ends a process and every process it started, and waits until it has
+ *  exited. */
+export async function endTree(child: ChildProcess): Promise<void> {
+  if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+  const exited = new Promise<void>((done) => child.once('exit', () => done()));
+  spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
+    stdio: 'ignore',
+    windowsHide: true,
+  });
+  await exited;
 }
