@@ -23,4 +23,5 @@ mod stem;
 mod tools;
 mod watch;
 
+pub use manifest::{is_headless, read_manifest};
 pub use routes::{Apps, open_routes, routes};

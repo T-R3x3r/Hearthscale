@@ -33,21 +33,14 @@ function ask(method, params) {
   });
 }
 
-/** The error a program ended with, in words. */
-function failure(e) {
-  if (e instanceof Error) {
-    const where = typeof e.stack === 'string' ? e.stack.split('\n').find((l) => l.trim().startsWith('at ')) : undefined;
-    return `${e.name}: ${e.message}${where ? ` (${where.trim()})` : ''}`;
-  }
-  return String(e);
-}
-
 const call = (name, input) => ask('call', { name: String(name), input: input ?? {} });
 const known = {};
 for (const name of JSON.parse(core.ops.op_hs_tools())) known[name] = (input) => call(name, input);
 globalThis.tools = new Proxy(known, {
   get: (held, name) =>
-    typeof name !== 'string' || name === 'then' || name in held ? held[name] : (input) => call(name, input),
+    typeof name !== 'string' || name === 'then' || name in held
+      ? held[name]
+      : (input) => call(name, input),
 });
 globalThis.text = (value) => {
   const shown = typeof value === 'string' ? value : JSON.stringify(value, null, 2);

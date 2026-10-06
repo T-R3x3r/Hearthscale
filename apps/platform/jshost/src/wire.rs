@@ -39,6 +39,9 @@ pub enum Kind {
     Backend,
     /// The JavaScript of one `exec` call, as an ES module.
     Program,
+    /// A bundled MCP server: a package's entry, loaded as Node loads it,
+    /// whose standard streams are its channel.
+    Server,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
