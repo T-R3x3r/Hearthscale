@@ -28,7 +28,7 @@ use authority::log::AuthorityLog;
 use authority::principals::{Caller, Refusal};
 use authority::tokens::{Attachments, Hosting, ViewInstance};
 use axum::body::Bytes;
-use axum::extract::{OriginalUri, Request, State};
+use axum::extract::{DefaultBodyLimit, OriginalUri, Request, State};
 use axum::http::{Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -91,6 +91,9 @@ pub fn routes(views: Views, reachable: Router) -> Router {
         .route("/views/context", get(contexts::list).post(contexts::update))
         .route("/views/context/{chip}", delete(contexts::remove))
         .route("/views/messages", post(messages::message))
+        // A view's own requests check their size themselves: a context or a
+        // message by its characters, a write or an upload by its bytes.
+        .layer(DefaultBodyLimit::disable())
         .with_state(shared.clone())
         .merge(reachable.clone())
         .nest(
