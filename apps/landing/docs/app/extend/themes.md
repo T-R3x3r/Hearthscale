@@ -45,6 +45,8 @@ A **theme.css** file makes the folder available as a theme. Use published tokens
 
 Select the theme in Appearance. This example makes every corner rounder and keeps the current colours. **--r** sets every corner at once, and **--r-ctl**, **--r-card** and **--r-tile** set the corners of controls, cards and tiles apart.
 
+**--space** is the density of the whole app: every gap, padding and row height is a count of it. The default is 4px; a value such as 3.5px makes everything a little tighter.
+
 ## Add colourways {#colours}
 
 Use **light.css** and **dark.css** for the two palettes. Colourway tiles can be chosen independently of the shape theme.
@@ -71,7 +73,7 @@ Fonts and icon sets can be included in **fonts/** and **icons/** with their own 
 
 ## Check the result {#limits}
 
-Read a long conversation, open Settings and inspect an approval card in both schemes. Check keyboard focus, selected rows, disabled controls, error text and narrow panels.
+Read a long conversation, open Settings and inspect an approval card in both schemes. Check keyboard focus, selected rows, disabled controls, error text and narrow tiles.
 
 Changing a theme must not hide an approval's meaning or controls. Browser pages, document contents and native operating-system controls are separate surfaces.
 

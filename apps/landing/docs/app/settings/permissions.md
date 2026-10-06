@@ -3,15 +3,15 @@ title: Permissions and approvals
 description: Choose how much an app's agent may do without asking, and what it may reach.
 ---
 
-Open **Settings → Permissions** to see the fence that holds the agent's commands, the permission level every app follows, the access each app has, the file readers, and what removed apps left behind.
+Open **Settings → Permissions** to see the fence that holds the agent's commands, the permission level every app follows, the network of app screens, the access each app has, the file readers, and what removed apps left behind.
 
 :::figure{caption="The fence and its checks, the global permission level, and the access of each app."}
-![The Permissions page with The fence section and its three checks, the Permission level row set to Supervised, the Grant access button and the access grouped by app.](/docs/images/permissions-page.jpg)
+![The Permissions page in a Settings tab with The fence section and its three checks, the Permission level row set to Supervised, Keep app views offline, the Grant access button and the access grouped by app.](/docs/images/permissions-page-light.jpg)
 :::
 
 ## Choose a permission level {#level}
 
-Every app with an agent runs at a permission level. The level decides what its agent does without asking you. Everything an agent calls in a conversation runs at the level of that conversation's app, also a tool that comes from a plugin or a connector.
+Every app with an agent runs at a permission level. The level decides what its agent does without asking you. Everything an agent calls in a conversation runs at the level of that conversation's app, also a tool that comes from another app, a headless app or a connector.
 
 | Level                  | What the agent does                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -29,7 +29,7 @@ A fresh install uses **Supervised**. The level on this page is the global one, w
 - With the switch in the composer ([The permission level](/docs/app/use/composer#level)), which offers the three levels. It sets the level of the conversation's app, so it applies to every conversation of that app.
 
 :::figure{caption="The level menu on an app's settings page: follow the global level, one of the three levels, or Bypass all permissions."}
-![The Permission level menu open on Ash's settings page, listing Follow the global level, Supervised, Auto and Full access with a line on each, and Bypass all permissions last in the error colour.](/docs/images/permission-levels.jpg)
+![The Permission level menu open on Ash's settings page, listing Follow the global level, Supervised, Auto and Full access with a line on each, and Bypass all permissions last in the error colour.](/docs/images/permission-levels-light.jpg)
 :::
 
 **Auto** needs a model for its reviews, the [Utility model](/docs/app/extend/models#defaults). While no Utility model is available, **Auto** shows as unavailable, with the reason.
@@ -39,14 +39,16 @@ These are the things **Supervised** asks you about. **Auto** sends the same thin
 - A file or folder outside the folders it reaches: **Open a folder outside Ash’s reach?**
 - A change to a file where it may not write: **Change a file?**
 - A command when no fence is enforced, or a command the fence stopped: **Run a command?**, **The sandbox stopped a command**.
-- A tool that changes something or sends data out, also one of a plugin or a connector: **Let Ash use** and the tool's name.
-- An app's page that opens your own shell, or types into it: **Use your own shell?**
+- A tool that changes something or sends data out, also one of another app or a connector: **Let Ash use** and the tool's name.
+- An app's screen that opens your own shell, or types a line into it: **Open your shell**, **Type a line into your shell**.
 
 **Allow** on **The sandbox stopped a command** lets the conversation's later commands write the path it names, or create it if it does not exist yet, and reach the address it names, also one on this computer or your local network. The review at **Auto** and **Full access** give the same, and the agent runs the command again. A command the fence kept from reading a file asks nothing: the agent is told to read that file with its file tools.
 
 A lasting answer on a request, such as **Always allow** a tool, becomes a permission. The agent does not ask again for what it covers, at any level.
 
-Some cards are not permission requests: you act on them yourself, such as a sign-in to a service or the folder an app asks you to pick. They show at every level.
+Some cards are not permission requests: you act on them yourself, such as a sign-in to a service, the folder an app asks you to pick, or the invitation you paste to [join a room](/docs/app/use/apps#rooms). They show at every level.
+
+A click of yours inside an app's own screen is your act too: the app's tools that only its screens may use, such as Schedules' **Run now**, run at every level within what the app was agreed to do.
 
 ## Bypass all permissions {#bypass}
 
@@ -59,14 +61,14 @@ Nothing asks, nothing is reviewed, and the [limits that remain](#floor) at every
 You choose it only for one app, never as the global level. On the app's settings page, or in the app's group under **Access** on this page, open **Permission level**, choose **Bypass all permissions**, read the warning, and confirm with **Bypass all permissions**. The composer never offers it. The [`hearthscale level`](/docs/developers/reference/cli#level) command sets it too, after the same warning.
 
 :::figure{caption="The warning you read before an app goes to Bypass all permissions."}
-![The dialog "Bypass all permissions for Ash?" over Ash's settings page, with the warning text and the Cancel and Bypass all permissions buttons.](/docs/images/bypass-warning.jpg)
+![The dialog "Bypass all permissions for Ash?" over Ash's settings page, with the warning text and the Cancel and Bypass all permissions buttons.](/docs/images/bypass-warning-light.jpg)
 :::
 
-While an app is at this level, its row in the sidebar carries a warning mark, and the composer's switch shows the level in the error colour. To leave it, choose any other level in the composer, on the app's settings page or in its group on this page. The change applies at once.
+While an app is at this level, the composer's switch shows the level in the error colour. To leave it, choose any other level in the composer, on the app's settings page or in its group on this page. The change applies at once.
 
 ## Understand Auto review {#review}
 
-At **Auto**, what **Supervised** would ask you about goes to a review by the Utility model instead: a file outside the folders the app reaches, a change where it may not write, a path or an address the fence kept a command from, a tool that changes something or sends data out, and an app page's use of your own shell. What runs without a card at **Supervised** runs without a review here, such as a command inside the fence or a tool that only reads. When no fence is enforced, a command first meets a quick built-in check, which lets common harmless commands run at once, and every other command goes to the review.
+At **Auto**, what **Supervised** would ask you about goes to a review by the Utility model instead: a file outside the folders the app reaches, a change where it may not write, a path or an address the fence kept a command from, a tool that changes something or sends data out, and an app screen's use of your own shell. What runs without a card at **Supervised** runs without a review here, such as a command inside the fence or a tool that only reads. When no fence is enforced, a command first meets a quick built-in check, which lets common harmless commands run at once, and every other command goes to the review.
 
 - A low risk runs, unless you said in the conversation that you do not want it.
 - A high risk runs only when you asked for it in the conversation. Reaching an address on this computer or your local network counts as a high risk, as does reading or sending out credentials.
@@ -84,7 +86,7 @@ The access each app has is grouped by app on this page. Remove a permission when
 
 To give access yourself, choose **Grant access**, then **File** or **Folder**, and pick it. Choose the apps that may use it and **Read only** or **Read and write**, then **Grant access**.
 
-An app's settings page shows the same permissions for that app, with **Revoke every permission of this app**. **Revoke permissions** in the app's **⋯** menu in the sidebar does the same. The app asks again when it next needs something.
+An app's settings page shows the same permissions for that app, with **Revoke every permission of this app**. The app asks again when it next needs something.
 
 Access to files and folders, to the tools of a connector or another app, and to your terminal are separate permissions. Giving one does not give the others.
 
@@ -110,7 +112,7 @@ A fenced command reaches only the addresses allowed for it: at **Supervised** th
 
 Read that status rather than assuming a command is fenced. A request for a command that no fence holds says so: "No sandbox holds this command: it runs with your own access."
 
-The [terminal panel](/docs/app/use/panels#terminal) is your own shell and runs outside the fence.
+The [Terminal app](/docs/app/use/coding#terminal) is your own shell and runs outside the fence.
 
 ## Limits that remain {#floor}
 
@@ -119,6 +121,10 @@ At every level below **Bypass all permissions**, three limits hold for the agent
 Where no fence is enforced, a command runs with your own access, and these limits do not hold for it: **Supervised** asks before it runs, **Auto** checks it as [Understand Auto review](#review) describes, and **Full access** runs it.
 
 A permission level also does not replace enabling an app, approving a computer that shares its models, or the other separate prompts you meet when you set up those connections.
+
+## App screens and the network {#views}
+
+An app's own screens, in its tabs and in conversations, reach only the internet addresses the app declares; you saw them on its card when you enabled it. An app that declares none keeps its screens offline. **Keep app views offline** takes every address away from every app's screens at once, until you switch it off. It does not change the pages you open in the [Browser](/docs/app/use/browser).
 
 ## File readers {#readers}
 

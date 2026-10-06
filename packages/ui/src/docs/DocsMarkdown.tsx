@@ -27,6 +27,7 @@ import { DocsIcon } from './icons.js';
  *   ::::steps / :::step                     numbered steps
  *   :::accordion{title}                     a heading that opens
  *   :::figure{caption}                      an image with a visible caption
+ *   ![alt](/docs/images/name-light.png)     with `name-dark.png` beside it, one per scheme
  *   ```ts title="file.ts" lineNumbers noCopy   a code block with a name, numbers, no copy button
  *   ```sh tab="npm" … ```sh tab="pnpm"       fences side by side become tabs
  *   ## Heading {#id}                        a heading with an id of its own
@@ -106,7 +107,15 @@ export function DocsMarkdown({
       );
     },
     img({ node: _node, ...rest }) {
-      return <DocsImage {...rest} {...(onExternal && { onExternal })} />;
+      const host = onExternal && { onExternal };
+      const dark = rest.src?.replace(/-light(\.\w+)$/, '-dark$1');
+      if (!dark || dark === rest.src) return <DocsImage {...rest} {...host} />;
+      return (
+        <>
+          <DocsImage {...rest} {...host} only="light" />
+          <DocsImage {...rest} src={dark} {...host} only="dark" />
+        </>
+      );
     },
     table({ children }) {
       return (
@@ -202,16 +211,21 @@ export function DocsMarkdown({
   );
 }
 
-/** A picture in a page, and a link to it at full size. */
+/** A picture in a page, and a link to it at full size; one of a pair is
+ *  shown in its own colour scheme only. */
 function DocsImage({
   onExternal,
+  only,
   ...rest
-}: ComponentPropsWithoutRef<'img'> & { onExternal?: (href: string) => void }) {
+}: ComponentPropsWithoutRef<'img'> & {
+  onExternal?: (href: string) => void;
+  only?: 'light' | 'dark';
+}) {
   const tips = useFloatingTips();
   const { hover, tip } = tips('image', 'Open full-size image');
   return (
     <a
-      className="hs-docs-image-link"
+      className={only ? `hs-docs-image-link hs-${only}-only` : 'hs-docs-image-link'}
       href={rest.src}
       target="_blank"
       rel="noreferrer"

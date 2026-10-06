@@ -1,30 +1,88 @@
 ---
-title: Browse with an agent
-description: Let an agent research the web, show you the pages behind its answer, and hand a page to you when it needs you.
+title: Browse the web
+description: Browse in a tab of your own, let an agent research the web, and choose where web links open.
 ---
 
-The Browser plugin gives agents tools to search the web, read pages and act on them. Install it from the [Marketplace](/docs/marketplace), which also offers it when you install Ash. Once enabled, it is attached to every app with an agent, and you can detach it from one app on that app's settings page ([Plugins](/docs/app/use/apps#plugins)).
+The **Browser** app is a web browser in Hearthscale's tabs. You browse in it yourself, and an app's agent, such as Ash, uses the same browser to search the web, read pages and act on them in front of you. Install it from the [Marketplace](/docs/marketplace); Ash recommends it when you install Ash.
 
-## Ask for research
+:::figure{caption="The Browser in a tile beside Ash: the toolbar, the address resting as the site's name, and the page."}
+![Hearthscale with an Ash conversation in the left tile and the Browser in the right tile, showing a web page about tomatoes under the Browser's toolbar with back, forward, reload, the site's name, the annotate button and the menu.](/docs/images/browser-light.jpg)
+:::
+
+## Open a page {#open}
+
+Click the Browser's button on the rail, or press **Ctrl+T** for a new page in the tile you work in. In a [new tab](/docs/app/use/workspace#launcher), type an address in **Search or enter an address** and press **Enter**: an address opens as you typed it, and any other words search Google.
+
+Links you click in a reply or in another app open in a new Browser tab beside the conversation, as long as the Browser is your browser app ([Choose where web links open](#links)).
+
+## The toolbar {#toolbar}
+
+The buttons before the address go back, forward and reload; the back and forward buttons of your mouse work too. The address rests as the site's name. Point at it to see the whole address, to check whether the connection is encrypted with the site button on its left, or to open the page in your own browser with the arrow on its right. Click the address to edit it; **Escape** puts it back.
+
+The **⋯** menu holds:
+
+- **Find in page**, **Print…** and the zoom.
+- **Show device toolbar**, which draws the page at the size of a phone, a tablet or a laptop, and **Take a screenshot**, which saves a picture of the visible page.
+- **Passwords and autofill**, **Downloads**, **History**, **Clear browsing data** and **Browser settings**, each of which opens as a page in a new tab.
+- **Open in your browser** and **New tab**.
+
+:::figure{caption="The Browser's menu."}
+![The Browser's menu open over a web page, with Find in page, Print…, the zoom, Show device toolbar, Take a screenshot, Passwords and autofill, Downloads, History, Clear browsing data, Browser settings, Open in your browser and New tab.](/docs/images/browser-menu-light.jpg)
+:::
+
+A page that tries to open a new window opens as a new Browser tab in the same tile. A site cannot use your camera, microphone or location, show notifications or write to your clipboard.
+
+## Show an agent what you mean {#annotate}
+
+Press **Annotate for the agent**, the markup button in the toolbar, then click any part of the page and write a note about it. Each note gets a number. **Add to chat** puts your notes, and a screenshot with the noted parts marked, above the composer of the conversation beside it as [context](/docs/app/use/composer#app-context), and they go with your next message.
+
+## Browser settings {#settings}
+
+Open **⋯ → Browser settings**:
+
+| Setting                           | What it does                                                                                        |
+| --------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Let the agent control the browser | On by default. Off, every tool the Browser gives agents refuses, and the agent answers without it.  |
+| Offer to save passwords           | Offers to keep the password of a sign-in form you send.                                             |
+| Show full URLs                    | Shows the whole address in the toolbar, not only the site's name.                                   |
+| Add a screenshot to annotations   | Sends a screenshot with your notes.                                                                 |
+| Ask where to save each file       | Asks for a folder for each download; otherwise files go to your Downloads folder.                   |
+| Clear                             | Clears the download history, the browsing history, cookies and site data, or cached files, at once. |
+| Dark web pages                    | Draws web pages dark. A site that has its own dark look uses it; other pages are darkened.          |
+| Block ads                         | On by default. Blocks ads and the requests that load them, with the EasyList filter list.           |
+
+**Dark web pages** and **Block ads** show only while the Browser is your browser app, and they act only on its pages: your other apps and Hearthscale itself keep their look.
+
+:::figure{caption="Browser settings opens in a tab of its own."}
+![The Browser settings page in a Browser tab beside Ash, with the Downloads, Browsing data, Appearance and Ads sections, the switches Dark web pages and Block ads among them.](/docs/images/browser-settings-light.jpg)
+:::
+
+## Passwords {#passwords}
+
+When you sign in on a site, the Browser offers to save the password: **Save** or **Not now**. A saved password goes to your operating system's keychain, never to a file, and fills the sign-in form of that same site the next time. **Passwords and autofill** lists the sites and accounts with **Remove**, and **Import** reads a passwords export file from another browser. An agent never sees a password.
+
+## Choose where web links open {#links}
+
+Open **Settings → General** and choose under **Open web links in**: the Browser, another browser app you installed, or your **System browser**. With one browser app installed and no choice made, links open there. With the system browser, web links leave Hearthscale, and **Ctrl+T** does nothing.
+
+## Browse with an agent {#agent}
 
 Give the agent a question and the kind of evidence you need.
 
 > Find the official documentation for this library's timeout option. Explain what it controls and include the source link.
 
-The agent searches with Google unless you ask for another search engine, and reads pages in the background, with their sound off. Its steps show in the transcript in plain words, such as "Search the web", "Go to a page" and "Click on the page". Ask it to show you the page when you want to see it: the page opens in a browser tab of the [right panel](/docs/app/use/panels#browser), marked "An agent is driving this tab" for as long as the tab stays open.
+The agent searches with Google unless you ask for another search engine. Its steps show in the transcript in plain words, such as "Search the web", "Go to a page" and "Click on the page". It reads pages in a tab you do not see, with the sound off, until you ask to see the page: then **Show the page** puts that tab beside the conversation, exactly as the agent left it. A tab an agent drives shows a dot, "An agent is driving this tab", so a page never changes without a sign.
 
-The page you see is the page the agent works in, with what it typed and where it scrolled, and nothing loads again. What you do in that tab, such as filling in a field, is what the agent reads next. Your browser tabs keep their pages while you switch conversations or open Settings, until you close the tab, archive or delete the conversation, or quit Hearthscale. When you close the agent's tab, its page is gone, and the agent opens a new one when it goes to a page or searches again. Until then, when it reads or shows a page, it takes a browser tab you have open in the conversation, the one in front if that is a browser tab, and marks it as driven by the agent.
+When you ask about a page you already have open, the agent takes the Browser tab in front and works in it from then on. What you do there, such as filling in a field, is what the agent reads next.
 
 At **Supervised**, a browser tool that reaches the web asks you before it runs: **Allow once**, or **Always allow** that tool under **More**. At **Auto** nothing asks, and each of those steps is reviewed first. At **Full access** nothing asks and nothing is reviewed ([Permission levels](/docs/app/settings/permissions#level)).
 
-## Signed-in websites
+## Signed-in websites {#sign-in}
 
-The agent browses as you: it uses the sign-ins of the browser tabs in Hearthscale's right panel. The agent never types a password and never solves a check for you. When a page asks you to sign in, or looks like a check only a person can pass, the agent shows you the tab with a request, "The page needs you to sign in" or "The page needs a human". Sign in or solve the check in the tab yourself, then press **Done**, and the agent continues. **Cancel** stops that step.
+The agent browses as you: it uses the sign-ins of your Browser tabs. It never types a password and never solves a check for you. When a page asks you to sign in, or looks like a check only a person can pass, the agent shows you the tab with a request, "The page needs you to sign in" or "The page needs a human". Sign in or solve the check in the tab yourself, then press **Done**, and the agent goes on. **Cancel** lets it go on with the page as it is.
 
 Read any request for an action that changes something or sends data to a site.
 
-A site in a browser tab cannot use your camera, microphone or location, show notifications or read your clipboard.
-
 ## If browsing is unavailable
 
-Check that the Browser plugin is installed and enabled under **Settings → Plugins**, and that it is attached to the app you use. A browsing task needs a Hearthscale window: a conversation started while every window is closed waits until one opens and shows it.
+Check that the Browser is installed and enabled: its page under **Settings → Apps** says why when it cannot run. The Browser reaches the web only where the [fence](/docs/app/settings/permissions#sandbox) is enforced; on Windows, set it up under **Settings → Permissions**. If the agent says the browser is turned off, switch on **Let the agent control the browser** in the Browser's settings.

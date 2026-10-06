@@ -7,7 +7,7 @@ The model does the reasoning and writes the reply. Hearthscale supplies the conv
 
 ## Choose a model for a conversation {#picker}
 
-The model picker sits at the top right of the conversation, before the panel button. It shows the model in use with its maker's mark; point at it to see which kind of model it is, such as **Chat model**, and where it runs, such as **This computer**. **Automatic** followed by a model's name means Hearthscale picked that model for you.
+The model picker sits in the composer's footer, beside **Attach**. It shows the model in use with its maker's mark; point at it to see which kind of model it is, such as **Chat model**, and where it runs, such as **This computer**. **Automatic** followed by a model's name means Hearthscale picked that model for you. Each tile's composer has a picker of its own.
 
 Click it to open the picker:
 
@@ -24,12 +24,12 @@ What your choice changes depends on the model:
 The picker lists only the models that meet the app's needs, such as tool support when the app uses tools. If it shows **No model**, open **Settings → Providers** and check the providers. While the local Server starts, the picker says "Starting the Server…".
 
 :::figure{caption="The model picker: providers on the rail, Automatic first, and where each model runs."}
-![The model picker open over an Ash conversation, with the provider rail on the left, the Automatic row and its model, and the models of this computer, each with where it runs.](/docs/images/header-model-picker.jpg)
+![The model picker open above the composer of an Ash conversation, with the provider rail on the left, the Automatic row and its model, and the models of a provider, each with where it runs.](/docs/images/model-picker-light.jpg)
 :::
 
 ## Models on this computer {#device}
 
-Hearthscale Server runs the local models. **Settings → Providers → This device** lists them with their size, quantization and state. Their settings belong to the Server: choose **Settings in the Server** on a model's row to open the Server's window at that model, or open the dashboard from the Server control in Hearthscale's title bar to download and manage models.
+Hearthscale Server runs the local models. **Settings → Providers → This device** lists them with their size, quantization and state. Their settings belong to the Server: choose **Settings in the Server** on a model's row to open the Server's window at that model, or open the system button near the foot of the rail and choose **Server** to download and manage models.
 
 Use **Explore** to find a model, **My models** to manage downloads, and **Loaded** to see what is in memory. Follow [Find and download models](/docs/server/models/explore) for the full walkthrough.
 

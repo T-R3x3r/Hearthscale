@@ -306,10 +306,10 @@ console.log(
 );
 
 // The link check: every link and picture of the Markdown files and of
-// llms.txt, every link of the documentation's sidebars, and every page and
-// row anchor of the desktop client's Help map must land on a page and, with
-// a `#`, on an id of it, or on a file of the built site. An address on
-// another site is not followed.
+// llms.txt, the dark twin of every `-light` picture, every link of the
+// documentation's sidebars, and every page and row anchor of the desktop
+// client's Help map must land on a page and, with a `#`, on an id of it, or
+// on a file of the built site. An address on another site is not followed.
 const helpMap = JSON.parse(
   readFileSync(
     new URL('../../desktop/src/renderer/src/shell/docs/map.json', import.meta.url),
@@ -318,7 +318,12 @@ const helpMap = JSON.parse(
 );
 const targets = [
   ...twins.flatMap(({ source, path, text }) =>
-    linksIn(text).map((href) => ({ source, href, base: `${ORIGIN}${path}` })),
+    linksIn(text)
+      .flatMap((href) => {
+        const dark = href.replace(/-light(\.\w+)$/, '-dark$1');
+        return dark === href ? [href] : [href, dark];
+      })
+      .map((href) => ({ source, href, base: `${ORIGIN}${path}` })),
   ),
   ...linksIn(llms).map((href) => ({ source: 'llms.txt', href, base: ORIGIN })),
   ...roots.flatMap((root) =>

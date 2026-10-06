@@ -26,10 +26,12 @@ the desktop help view. Keep desktop help paths and anchors in sync with
 apps/desktop/src/renderer/src/shell/docs/map.json.
 
 Product screenshots live in public/docs/images and are captured from the real
-Windows desktop and Server in light mode. Capture settled views, keep tokens
-and account details hidden, and pair images with descriptive alternative text.
-Do not manufacture product states or substitute design mockups. The existing
-public/shots/chat-light.png is also used by the introductory guide.
+Windows desktop and Server. A picture named `name-light.jpg` has a twin
+`name-dark.jpg` of the same scene in dark mode: a page shows the one that
+matches the reader's colour scheme, and the build's link check requires the
+twin. Capture settled views, keep tokens and account details hidden, and pair
+images with descriptive alternative text. Do not manufacture product states or
+substitute design mockups.
 
 ## Verification
 

@@ -6,7 +6,7 @@ description: Choose your colours, theme, font and interface size.
 Open **Settings → Appearance**. Changes apply as you make them, including to app views and the Hearthscale Server window.
 
 :::figure{caption="Choose a colour scheme, then a theme and colourway."}
-![Appearance settings with Light selected, the Hearthscale theme and several colourways.](/docs/images/appearance.jpg)
+![The Appearance page in a Settings tab, with the colour scheme previews, the Hearthscale theme and the colourway orbs.](/docs/images/appearance-light.jpg)
 :::
 
 ## Light, dark or system {#scheme}
