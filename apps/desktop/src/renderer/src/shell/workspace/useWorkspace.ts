@@ -311,13 +311,14 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
   }, []);
 
   /** Names a view's tab as the view asks: an app's own tab keeps the
-   *  view's title and mark beside the conversation it shows; a surface's
-   *  tab takes them in place of its surface's. A field left out stays;
-   *  null gives back the tab's own. */
+   *  view's title and mark beside the conversation it shows, and so does
+   *  the tab of a result's view; a surface's tab takes them in place of
+   *  its surface's. A field left out stays; null gives back the tab's
+   *  own. */
   const nameView = useCallback((tab: string, change: TabName) => {
     setState((s) => {
       const held = s.tabs[tab];
-      if (held?.kind === 'app') {
+      if (held?.kind === 'app' || held?.kind === 'view' || held?.kind === 'result') {
         const { title, icon, ...rest } = held;
         const next = { title, icon, ...change };
         return setTab(s, {

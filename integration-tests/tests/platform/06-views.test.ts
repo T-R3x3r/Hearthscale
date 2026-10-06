@@ -810,7 +810,7 @@ async function linkViewer(): Promise<void> {
         capabilities: {
           tools: ['search', 'send'],
           views: [
-            { id: 'hits', title: 'Hits', entry: 'views/hits.js', sizes: ['inline', 'panel'] },
+            { id: 'hits', title: 'Hits', entry: 'views/hits.js', sizes: ['inline', 'fullscreen'] },
             { id: 'list', title: 'List', entry: 'views/list.js', sizes: ['inline'] },
           ],
         },
@@ -963,7 +963,7 @@ test('a window hosts a view for one tool result, and the view calls only what it
     call: result.callId,
   });
   assert.match(hosted.instance, /^[0-9a-f]{32}$/);
-  assert.deepEqual(hosted.sizes, ['inline', 'panel']);
+  assert.deepEqual(hosted.sizes, ['inline', 'fullscreen']);
   assert.equal(hosted.title, 'Hits');
   assert.deepEqual(await actsSince(mark), [
     {

@@ -20,7 +20,7 @@ import { useFrame } from './frame.ts';
 import { InnerWindow } from './InnerWindow.tsx';
 import { useMemory } from './memory.ts';
 import { useModals } from './modals.tsx';
-import { TileMenu, useMenus } from './menus.tsx';
+import { OpenWithMenu, RailMenu, TileMenu, useMenus } from './menus.tsx';
 import { useWalk, Walk } from './onboarding/walk.tsx';
 import { usePages } from './pages.ts';
 import { usePanels } from './panels.tsx';
@@ -41,10 +41,10 @@ export function Shell() {
   const memory = useMemory({ platform, sessions, workspace });
   const keys = useKeyChips();
   const composer = useComposer({ platform, sessions, memory });
-  const panels = usePanels({ platform, sessions, pages, memory, workspace });
+  const panels = usePanels({ platform, sessions, pages, memory, workspace, menus });
   const chat = useChat({ platform, sessions, panels });
   const modals = useModals({ platform, workspace });
-  const asks = useAsks({ platform, sessions, pages, workspace, modals });
+  const asks = useAsks({ platform, sessions, pages, workspace, modals, panels });
   const commands = useCommands({ frame, pages, sessions, memory, panels, workspace });
   usePlatformStream({ platform, sessions, memory, panels, workspace });
 
@@ -88,6 +88,8 @@ export function Shell() {
           <Caption />
 
           <TileMenu />
+          <RailMenu />
+          <OpenWithMenu />
           <QuitSheet />
           <Walk />
         </div>
