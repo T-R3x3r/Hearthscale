@@ -56,13 +56,12 @@ pub trait Cell: Send + Sync {
 
 #[async_trait]
 pub trait Cells: Send + Sync {
-    /// Starts a program with the tool names it may call and its heap cap
-    /// in bytes; its requests and what it tells reach `handler`.
+    /// Starts a program with the tool names it may call; its requests and
+    /// what it tells reach `handler`.
     async fn start(
         &self,
         code: &str,
         tools: Vec<String>,
-        heap: usize,
         handler: Arc<dyn CellHandler>,
     ) -> Result<Box<dyn Cell>, String>;
 }

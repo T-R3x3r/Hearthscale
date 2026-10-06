@@ -95,7 +95,7 @@ Inline, the frame starts 240 pixels high and then takes the height the view's do
 | `openLink`           | Opens an `https:` address in the person's browser.                                                                                                                                                                                                                                                                                                     |
 | `requestDisplayMode` | Asks for the right panel or full screen; a mode the view declares opens a copy of the view there.                                                                                                                                                                                                                                                      |
 
-A view holds no token and no session: it cannot list conversations, read the transcript, reach the network or touch another app. Its frame has no `allow-same-origin`, and its document loads only from the daemon.
+A view holds no token and no session: it cannot list conversations, read the transcript, reach the network or touch another app. Its frame has no `allow-same-origin`, and its document loads only from the daemon. A view whose app declares `camera` or `microphone` in `permissions` runs on an origin of its app's own, because the browser engine opens no device for an opaque origin; that origin is shared by the app's views and no other app.
 
 ## A click that changes something
 

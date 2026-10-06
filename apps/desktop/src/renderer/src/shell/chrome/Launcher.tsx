@@ -10,6 +10,7 @@ import { useState } from 'react';
 import {
   Button,
   DotsGlyph,
+  EmptyState,
   GlobeGlyph,
   LauncherRow,
   MarketGlyph,
@@ -45,14 +46,12 @@ export function Launcher({ tab }: { tab: string }) {
 
   if (sessions.shellApps.length === 0) {
     return (
-      <div className="hs-empty-view">
-        <UiIcon name="app" size={30} />
-        <span className="hs-empty-view-title">No apps yet</span>
+      <EmptyState icon={<UiIcon name="app" size={30} />} title="No apps yet">
         <span>Install your first app from the Marketplace.</span>
         <Button size="sm" icon={<MarketGlyph size={14} />} onClick={() => pages.openMarket()}>
           Marketplace
         </Button>
-      </div>
+      </EmptyState>
     );
   }
 

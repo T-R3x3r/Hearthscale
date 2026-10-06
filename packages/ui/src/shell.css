@@ -122,8 +122,8 @@
   flex: none;
 }
 
-.hs-select > svg,
-.hs-settings-search > svg {
+.hs-select > :is(svg, .hs-icon),
+.hs-settings-search > :is(svg, .hs-icon) {
   flex: none;
   color: var(--dim);
 }
@@ -684,8 +684,8 @@
   color: var(--text);
 }
 
-/* The main view with no app to draw: a glyph, a title and one line that
-   points at the Marketplace, centred on the view. */
+/* A place with nothing in it yet: a mark, a title and what fills it,
+   centred in its box. */
 .hs-empty-view {
   height: 100%;
   display: flex;
@@ -696,7 +696,7 @@
   font-size: var(--fs-body);
   color: var(--mut);
 }
-.hs-empty-view > svg {
+.hs-empty-view > :is(svg, .hs-icon) {
   color: var(--dim);
   margin-bottom: var(--space);
 }
@@ -5630,6 +5630,15 @@ html.hs-view .hs-tooltip {
   display: inline-block;
   flex: none;
   background: currentColor;
+}
+/* A mark of the Remix Icon font: a box of its font size, as a drawn mark
+   takes the box of its size. */
+.hs-icon {
+  display: inline-block;
+  flex: none;
+  width: 1em;
+  height: 1em;
+  line-height: 1;
 }
 
 /* One of a pair of pictures, worn in one colour scheme only. */

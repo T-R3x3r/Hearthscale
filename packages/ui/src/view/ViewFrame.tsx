@@ -8,6 +8,7 @@ import {
   VIEW_ASSET_SCHEME,
   VIEW_EXTENSION_METHODS,
   VIEW_EXTENSIONS,
+  viewCaptures,
   type Content,
   type DisplayMode,
   type HearthscaleHostCapability,
@@ -982,7 +983,9 @@ export function ViewFrame({
                 ref={frameRef}
                 className="hs-view-iframe"
                 src={source.proxyUrl(target.app, target.view)}
-                sandbox="allow-scripts"
+                sandbox={
+                  viewCaptures(minted.policy) ? 'allow-scripts allow-same-origin' : 'allow-scripts'
+                }
                 allow={[NO_FOCUS_THEFT, ...minted.policy.permissions].join('; ')}
                 title={minted.title}
                 aria-label={minted.title}

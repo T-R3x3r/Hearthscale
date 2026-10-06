@@ -1,15 +1,19 @@
 /**
  * The network of views. A view's sandbox proxy loads as
- * `hs-view://<app>/sandbox.html?view=<id>`, an origin per app, and its
- * answer carries the view's content security policy as a header, which
- * the view's document inherits: the daemon's origin for scripts, styles,
- * pictures, fonts and media, WebAssembly, workers from `blob:`, and the
- * hosts its app declares. A request filter on every session that frames
- * views is the enforcement that holds whatever policy a document carries:
- * a request from inside a proxy reaches the daemon's origin for those
- * resources and the hosts the view's app declares, and nothing else. The
- * offline switch, a preference of this client, takes every declared host
- * away from every view at once.
+ * `hs-view://<app>/sandbox.html?view=<id>`, and its answer carries the
+ * view's content security policy as a header, which the view's document
+ * inherits. A view whose app declares the camera or the microphone runs on
+ * an origin of its app's own, which capture needs: its document starts
+ * from `hs-view://view.<app>/view.html?view=<id>`, whose answer carries the
+ * same header; no app id holds a dot, so no app takes that host. The
+ * policy names the daemon's origin for scripts, styles, pictures, fonts
+ * and media, WebAssembly, workers from `blob:`, and the hosts its app
+ * declares. A request filter on every session that frames views is the
+ * enforcement that holds whatever policy a document carries: a request
+ * from inside a view reaches the daemon's origin for those resources and
+ * the hosts the view's app declares, and nothing else. The offline switch,
+ * a preference of this client, takes every declared host away from every
+ * view at once.
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
@@ -21,7 +25,7 @@ import {
   type Session,
   type WebFrameMain,
 } from 'electron';
-import { APP_ID_PATTERN, policyCovers, type ViewPolicy } from '@hearthscale/contract';
+import { APP_ID_PATTERN, policyCovers, viewCaptures, type ViewPolicy } from '@hearthscale/contract';
 import type { Daemon } from './daemon.ts';
 
 const SCHEME = 'hs-view';
@@ -37,19 +41,35 @@ const NOTHING: ViewPolicy = {
 /** The request types a view loads from the daemon's origin. */
 const FROM_DAEMON = new Set(['script', 'stylesheet', 'image', 'font', 'media']);
 
-/** The view a proxy address names, or null for any other address. */
-function viewOf(url: string): { app: string; view: string } | null {
+/** The pages of a view: its sandbox proxy, and the first document of a
+ *  view that runs on an origin of its app's own. */
+type ViewPage = 'sandbox.html' | 'view.html';
+
+/** The host of the first document of a view that runs on an origin of its
+ *  app's own. */
+const OWN = 'view.';
+
+/** The view and its page an address names, or null for any other
+ *  address. */
+function viewOf(url: string): { app: string; view: string; page: ViewPage } | null {
   if (!url.startsWith(`${SCHEME}://`)) return null;
   const parsed = new URL(url);
   const view = parsed.searchParams.get('view');
-  if (!APP_ID_PATTERN.test(parsed.hostname) || parsed.pathname !== '/sandbox.html' || !view) {
-    return null;
-  }
-  return { app: parsed.hostname, view };
+  if (!view) return null;
+  const own = parsed.hostname.startsWith(OWN);
+  const app = own ? parsed.hostname.slice(OWN.length) : parsed.hostname;
+  const page = own ? 'view.html' : 'sandbox.html';
+  if (!APP_ID_PATTERN.test(app) || parsed.pathname !== `/${page}`) return null;
+  return { app, view, page };
 }
 
-/** The view whose proxy holds a frame: the frame itself, or the nearest
- *  ancestor that is a proxy. */
+/** Whether an address is a view's sandbox proxy. */
+export function isViewProxy(url: string): boolean {
+  return viewOf(url)?.page === 'sandbox.html';
+}
+
+/** The view that holds a frame: the frame itself, or the nearest ancestor
+ *  that is a page of a view. */
 function viewAbove(frame: WebFrameMain | null | undefined): { app: string; view: string } | null {
   for (let at = frame; at; at = at.parent) {
     const view = viewOf(at.url);
@@ -65,8 +85,7 @@ function sourcesFor(policy: ViewPolicy, type: string): string[] {
   return policy.resourceDomains;
 }
 
-/** The policy header of a view's proxy, which the view's document
- *  inherits. */
+/** The policy header of a view's page. */
 function policyHeader(daemon: string, policy: ViewPolicy): string {
   const resources = policy.resourceDomains.join(' ');
   const listed = (sources: string[]) => (sources.length > 0 ? sources.join(' ') : "'none'");
@@ -142,8 +161,10 @@ export class ViewNetwork {
     );
   }
 
-  /** The proxy document of one view, with the view's policy as its
-   *  header. */
+  /** The proxy document of one view, or the first document of a view that
+   *  runs on an origin of its app's own, with the view's policy as its
+   *  header. The proxy of such a view frames that first document and
+   *  nothing else. */
   private async proxy(request: Request): Promise<Response> {
     const named = viewOf(request.url);
     const daemon = this.daemonOrigin();
@@ -152,19 +173,28 @@ export class ViewNetwork {
     if (!daemon || !client) return new Response('the platform is not running', { status: 503 });
     const policy = await client.views.policy(named.app, named.view).catch(() => null);
     if (!policy) return new Response('no such view', { status: 404 });
+    const captures = viewCaptures(policy);
+    if (named.page === 'view.html' && !captures) {
+      return new Response('this view runs on an opaque origin', { status: 404 });
+    }
     this.policies.set(`${named.app}\n${named.view}`, policy);
-    const html = await readFile(join(this.options.pages, 'sandbox.html'), 'utf8');
+    const html = await readFile(join(this.options.pages, named.page), 'utf8');
+    const reach = this.reach(named.app, named.view);
+    const header =
+      named.page === 'sandbox.html' && captures
+        ? policyHeader(daemon, { ...reach, frameDomains: [`${SCHEME}://${OWN}${named.app}`] })
+        : policyHeader(daemon, reach);
     return new Response(html, {
       headers: {
         'content-type': 'text/html',
         'cache-control': 'no-store',
-        'content-security-policy': policyHeader(daemon, this.reach(named.app, named.view)),
+        'content-security-policy': header,
       },
     });
   }
 
-  /** Whether a request may go: anything outside a view's proxy, and from
-   *  inside one the daemon's resources and the declared hosts. */
+  /** Whether a request may go: anything outside a view, and from inside
+   *  one the daemon's resources and the declared hosts. */
   private admits(details: OnBeforeRequestListenerDetails): boolean {
     const view = viewAbove(details.frame);
     if (!view) return true;

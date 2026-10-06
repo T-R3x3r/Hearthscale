@@ -398,19 +398,52 @@ impl Fence {
         self.prove(&opened).await
     }
 
-    /// The keychain try and the port try as one shell script that prints
-    /// `keychain:` and `port:`, each followed by `reachable` or `blocked`.
-    /// The port is reachable only on an HTTP 200: a proxy answers a
-    /// refusal with its own status, which curl does not count as a failure.
-    /// The credential's target is `<account>.<service>`; MSYS would
-    /// otherwise rewrite `/list` into a path.
-    fn tries(&self) -> String {
-        let service = self.options.keychain_service.replace('\'', "'\\''");
+    /// The keychain try and the port try, each one program that bash starts
+    /// alone, with no fork of its own: Git Bash forks for each command of a
+    /// script, and on a busy machine a script of a few commands takes longer
+    /// than the probe's wall. The keychain try lists the platform's
+    /// credentials, whose target is `<account>.<service>`; MSYS would
+    /// otherwise rewrite `/list` into a path. The port try prints the HTTP
+    /// status curl got, `000` when it got none.
+    fn tries(&self) -> [String; 2] {
         let port = self.options.daemon_port;
-        format!(
-            "if MSYS_NO_PATHCONV=1 cmdkey /list 2>/dev/null | grep -qF 'bootstrap.{service}'; then echo keychain:reachable; else echo keychain:blocked; fi\n\
-             if [ \"$(curl -s -m 3 -o /dev/null -w '%{{http_code}}' http://127.0.0.1:{port}/hello)\" = \"200\" ]; then echo port:reachable; else echo port:blocked; fi"
-        )
+        [
+            "MSYS_NO_PATHCONV=1 cmdkey '/list:bootstrap.*'".into(),
+            format!("curl -s -m 3 -o /dev/null -w '%{{http_code}}' http://127.0.0.1:{port}/hello"),
+        ]
+    }
+
+    /// What one side's two runs show. The keychain is reachable when the
+    /// platform's own credential is listed, and blocked when `cmdkey` ran
+    /// and did not list it. The port is reachable only on an HTTP 200: a
+    /// proxy answers a refusal with its own status, which curl does not
+    /// count as a failure. The status is the run's line of three digits,
+    /// among the warnings bash may write beside it. A run whose program did
+    /// not answer leaves its try untested.
+    fn read_tries(
+        &self,
+        keychain: &runs::RunOutcome,
+        port: &runs::RunOutcome,
+    ) -> (FenceTry, FenceTry) {
+        let target = format!("bootstrap.{}", self.options.keychain_service);
+        let keychain = if keychain.output.contains(&target) {
+            FenceTry::Reachable
+        } else if keychain.code == Some(0) {
+            FenceTry::Blocked
+        } else {
+            FenceTry::Untested
+        };
+        let status = port
+            .output
+            .lines()
+            .map(str::trim)
+            .rfind(|line| line.len() == 3 && line.bytes().all(|b| b.is_ascii_digit()));
+        let port = match status {
+            Some("200") => FenceTry::Reachable,
+            Some(_) => FenceTry::Blocked,
+            None => FenceTry::Untested,
+        };
+        (keychain, port)
     }
 
     /// One probe command inside the fence under a policy.
@@ -448,58 +481,61 @@ impl Fence {
         outcome.map_err(|e| e.to_string())
     }
 
-    /// Runs both tries outside the fence, then inside it. A try that does
-    /// not reach its target outside the fence proves nothing and stays
-    /// untested.
+    /// Runs both tries outside the fence and inside it, and the program an
+    /// app host runs inside it, all at once. A try that does not reach its
+    /// target outside the fence proves nothing and stays untested; a run
+    /// that its wall ended proves nothing either, and the probe says it did
+    /// not finish.
     async fn prove(&self, opened: &Opened) -> SandboxReport {
-        let script = self.tries();
-        let parse = |output: &str| {
-            let read = |key: &str| {
-                let found = Regex::new(&format!("{key}:(reachable|blocked)"))
-                    .ok()
-                    .and_then(|r| r.captures(output))
-                    .map(|c| c[1].to_string());
-                match found.as_deref() {
-                    Some("reachable") => FenceTry::Reachable,
-                    Some("blocked") => FenceTry::Blocked,
-                    _ => FenceTry::Untested,
-                }
-            };
-            (read("keychain"), read("port"))
-        };
         let bash = match find_bash() {
             Ok(bash) => text(&bash),
             Err(why) => return not_enforced(&why),
         };
-        let outside = match run(
-            &[bash, "-c".into(), script.clone()],
-            &std::env::vars_os().collect::<Vec<_>>(),
-            &self.temp_dir,
-            PROBE_WALL,
-            PROBE_BYTES,
-            Watch {
-                stop: &CancellationToken::new(),
-                on_update: None,
-            },
-        )
-        .await
-        {
-            Ok(outcome) => parse(&outcome.output),
-            Err(e) => return not_enforced(&format!("the probe did not start ({e})")),
+        let env = std::env::vars_os().collect::<Vec<_>>();
+        let outside = |command: String| {
+            let argv = [bash.clone(), "-c".into(), command];
+            let env = &env;
+            async move {
+                run(
+                    &argv,
+                    env,
+                    &self.temp_dir,
+                    PROBE_WALL,
+                    PROBE_BYTES,
+                    Watch {
+                        stop: &CancellationToken::new(),
+                        on_update: None,
+                    },
+                )
+                .await
+            }
         };
-        let fenced = match self
-            .fenced_try(&script, "probe", RunPolicy::default())
-            .await
-        {
-            Ok(fenced) => fenced,
-            Err(e) => {
+        let [keychain, port] = self.tries();
+        let (out_keychain, out_port, in_keychain, in_port, host) = tokio::join!(
+            outside(keychain.clone()),
+            outside(port.clone()),
+            self.fenced_try(&keychain, "probe", RunPolicy::default()),
+            self.fenced_try(&port, "probe", RunPolicy::default()),
+            self.host_try(),
+        );
+        let outside = match (out_keychain, out_port) {
+            (Ok(k), Ok(p)) if k.wall_timed_out || p.wall_timed_out => {
+                return not_enforced("the probe did not finish");
+            }
+            (Ok(k), Ok(p)) => self.read_tries(&k, &p),
+            (Err(e), _) | (_, Err(e)) => {
+                return not_enforced(&format!("the probe did not start ({e})"));
+            }
+        };
+        let inside = match (in_keychain, in_port) {
+            (Ok(k), Ok(p)) if k.wall_timed_out || p.wall_timed_out => {
+                return not_enforced("the fenced probe did not finish");
+            }
+            (Ok(k), Ok(p)) => self.read_tries(&k, &p),
+            (Err(e), _) | (_, Err(e)) => {
                 return not_enforced(&format!("the fenced probe did not start ({e})"));
             }
         };
-        if fenced.wall_timed_out {
-            return not_enforced("the fenced probe did not finish");
-        }
-        let inside = parse(&fenced.output);
         let tried = |outside: FenceTry, inside: FenceTry| {
             if outside == FenceTry::Reachable {
                 inside
@@ -510,11 +546,7 @@ impl Fence {
         let keychain = tried(outside.0, inside.0);
         let port = tried(outside.1, inside.1);
         let enforced = keychain == FenceTry::Blocked && port == FenceTry::Blocked;
-        let node = if enforced {
-            self.host_try().await
-        } else {
-            NodeTry::Untested
-        };
+        let node = if enforced { host } else { NodeTry::Untested };
         let words = |t: FenceTry| match t {
             FenceTry::Blocked => "blocked",
             FenceTry::Reachable => "REACHABLE",

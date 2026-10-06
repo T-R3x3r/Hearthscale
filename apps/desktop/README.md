@@ -158,8 +158,8 @@ pnpm --filter @hearthscale/desktop package  the Windows installer, the whole lis
 ```
 
 `dev` fetches the Electron binary when it is missing (Electron 43 fetches it
-on first use, which electron-vite never triggers), builds the design system
-and the daemon's bundle, and runs `tools/release/link-resources.mjs`, which
+on first use, which electron-vite never triggers), builds the design system,
+the app UI kit and the daemon's bundle, and runs `tools/release/link-resources.mjs`, which
 links `hearthp` to the daemon's build: the bundle, its host scripts, the
 Windows sandbox helper and the design system's build, which the views'
 sandbox proxy page is read from. Without the inference programs a development run

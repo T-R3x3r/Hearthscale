@@ -4,7 +4,7 @@
 # the cloud service, landing = the site); packages/* are the shared
 # libraries (ui = the design system, contract = the shared contracts,
 # client = the typed client of the session API, app = the types an app
-# imports, db = the Postgres layer).
+# imports, app-ui = the UI kit of an app's view, db = the Postgres layer).
 #
 # `apps/inference` and `apps/installer` are separate Cargo workspaces; pnpm's
 # only business inside them is `shell/ui` and `ui`, the two Tauri programs'

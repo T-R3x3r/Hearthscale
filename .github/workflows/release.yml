@@ -131,6 +131,10 @@ jobs:
 
       - run: pnpm --filter @hearthscale/ui build
 
+      # The kit every view loads, which the platform's build stages beside
+      # its bundle.
+      - run: pnpm --filter @hearthscale/app-ui build
+
       # The platform's build copies the Windows sandbox helper beside its
       # bundle, so the helper precedes it.
       - name: The Windows sandbox helper

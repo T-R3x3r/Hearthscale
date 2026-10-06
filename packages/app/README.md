@@ -11,6 +11,10 @@ platform.
 from the manifest parser in `@hearthscale/contract`; the schema is never
 edited by hand.
 
+A view draws with the UI kit, `@hearthscale/app-ui` beside this package:
+the tokens, the `hs-*` classes, React parts and the Remix Icon font the host
+loads into every view.
+
 A view calls the `hearthscale/*` extensions and `openai/files/open`
 (`ViewExtensionMethods`) as requests of its MCP Apps `App`, and hears the
 host's notifications (`ViewExtensionNotification`) on

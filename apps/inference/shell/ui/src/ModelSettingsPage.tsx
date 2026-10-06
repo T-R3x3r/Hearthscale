@@ -533,7 +533,13 @@ export function ModelSettingsPage({
         if (!auxiliary) void save(false);
       }}
     >
-      <SettingsTabs value={tab} tabs={tabs} onPick={setTab} panelRef={panel} />
+      <SettingsTabs
+        label="Settings category"
+        value={tab}
+        tabs={tabs}
+        onPick={setTab}
+        panelRef={panel}
+      />
       <div
         ref={panel}
         className="hs-scroll hs-settings-scroll"

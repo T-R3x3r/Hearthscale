@@ -67,9 +67,6 @@ there is one, comes before the rest.
 - **The Bypass all permissions mark on the rail.** An app at Bypass all
   permissions shows no mark on its rail plate; the window draws no app
   row, and an app's own view draws its sidebar.
-- **Camera and microphone in a view.** A view whose app declares `camera`
-  or `microphone` gets `SecurityError` from `getUserMedia`, though the
-  frames' policy allows them; `clipboard-write` and `geolocation` work.
 - **Network for views.** A view reaches the hosts its app declares, through
   a CSP header and a request filter on the view's partition, each host a
   consent fact on the enable card, with one offline switch over all of
@@ -108,11 +105,6 @@ there is one, comes before the rest.
   still set the eight tokens that belong to a theme (`--glassa`, `--tipa`,
   `--grain`, `--wshadow`, `--accent-shadow`, `--accent-glow`, `--fadeL`,
   `--gloss`).
-- **The app UI kit.** `@hearthscale/app-ui`, published beside
-  `@hearthscale/app`: the tokens, the `hs-*` classes a view may use, React
-  components built from `packages/ui`, the rules for rail icons, and the
-  whole Remix Icon set as the `remixicon` font with its `ri-*` classes and
-  an `Icon` component.
 
 ### Next platform layers, in this order
 

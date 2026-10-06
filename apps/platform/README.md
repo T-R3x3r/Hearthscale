@@ -68,8 +68,9 @@ jshost/      the JS host, the daemon's side: the worker process, started
 jshost/worker/  `hearthscale-jshost`, the worker process: every V8 isolate
              (`deno_core`) of the backends, the programs and the bundled
              MCP servers, each on a thread of its own, with a heap cap and
-             an array-buffer cap, reaching the daemon only through its
-             channel; it is built beside `hearthp`
+             an array-buffer cap of an eighth each of the memory the machine
+             has available when the worker starts, reaching the daemon only
+             through its channel; it is built beside `hearthp`
 files/       the routes under /fs and /vcs: a folder's listing, a file's
              head and bytes, the composer's search, and what `git` says
              about a repository, with the deny-read set and, for a view,
@@ -252,11 +253,12 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
 - A room's endpoint waits up to five seconds for its relay before the
   ticket reads its address: a ticket made with no internet names only this
   machine's own addresses, which reach it on the same network alone.
-- The kit every view loads (`/ui/*`: the design system's sheets and
-  fonts, and the MCP Apps SDK's browser build) is served from `ui/` beside
-  the binary. `hearthp`'s build script copies it there from
-  `packages/ui/dist` and the SDK's package, so the workspace's `pnpm build`
-  runs before `cargo build`; a build without it warns and serves no kit.
+- The kit every view loads (`/ui/*`: the app UI kit's sheets and fonts,
+  and the MCP Apps SDK's browser build) is served from `ui/` beside the
+  binary. `hearthp`'s build script copies it there from
+  `packages/app-ui/dist` and the SDK's package, so the workspace's
+  `pnpm build` runs before `cargo build`; a build without it warns and
+  serves no kit.
 - A route a view reaches answers under `/view/<instance>` too, where axum
   nests the view's own parameter beside the route's: a handler reads its
   path parameters by name, never as one tuple. A path no route under the

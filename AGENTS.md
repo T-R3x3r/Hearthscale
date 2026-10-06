@@ -271,6 +271,10 @@ packages/
                for the desktop, the CLI and any surface.
   db/          The Drizzle/Postgres layer behind apps/api.
   app/         @hearthscale/app — the types an app's backend and page import.
+  app-ui/      @hearthscale/app-ui — the UI kit of the app SDK: the tokens and
+               `hs-*` classes a view may use, the Remix Icon font and React
+               parts, built from `packages/ui`; the view host serves the
+               same build.
 tools/         Person-run scripts: release/ (the version stamp, the resources
                link and staging, the catalogue staging, the Windows package,
                the mock update server, a local release rehearsal) and
