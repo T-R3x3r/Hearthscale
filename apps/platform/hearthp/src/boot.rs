@@ -3,10 +3,9 @@
 //! the judge's table, the authority log, the grants and the levels, the
 //! session store and the assets, the listener's port and the fence, the app
 //! catalogue and the asks, the model registry, the account link and the
-//! levels' routes, the
-//! ladder and the agent harness with the recovery of the turns the log
-//! holds open, the listener, the fence's probe, the discovery file, and
-//! last the turns that resume. Close: nothing new starts, the running
+//! levels' routes, the ladder and the agent harness with the recovery of
+//! the turns the log holds open, the listener, the fence's probe, the
+//! discovery file, and last the turns that resume. Close: nothing new starts, the running
 //! turns drain under a bound and what is left is stopped, the commands
 //! end, the attachments end, the discovery file goes, everything is torn
 //! down in the reverse order of start, and the lock goes last; each step is

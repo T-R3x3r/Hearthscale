@@ -260,9 +260,9 @@ impl Account {
     /// approved, refused or expired, or until its flow is no longer the one
     /// in flight.
     async fn poll(self: Arc<Self>, flow: Arc<Flow>, started: Started) {
-        let signed = started.key.sign(
-            format!("hearthscale-link:{}:{}", started.link_id, started.nonce).as_bytes(),
-        );
+        let signed = started
+            .key
+            .sign(format!("hearthscale-link:{}:{}", started.link_id, started.nonce).as_bytes());
         let proof = json!({
             "linkId": started.link_id,
             "codeVerifier": started.verifier,
