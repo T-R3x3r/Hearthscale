@@ -159,7 +159,7 @@ export const NO_PAGE: WebPageState = {
  *  view, or under it while the view covers it; with no slot it stays
  *  loaded and out of sight, in the whole surface. It tells the view its
  *  state at each change, the matches of a find, and gives its tab its
- *  title and icon. */
+ *  title. */
 export function TabPage({
   tab,
   app,
@@ -178,7 +178,7 @@ export function TabPage({
   covered: boolean;
   onState: (state: WebPageState) => void;
   onFound: (found: { active: number; total: number }) => void;
-  onTitle: (title: string, icon?: string) => void;
+  onTitle: (title: string) => void;
 }) {
   const { panels } = useShell();
   const ref = useRef<BrowserPage | null>(null);
@@ -219,7 +219,7 @@ export function TabPage({
     const onTitle = () => {
       report();
       const title = page.getTitle();
-      if (title) latest.current.onTitle(title, icon);
+      if (title) latest.current.onTitle(title);
     };
     const onIcon = (e: Event) => {
       icon = (e as unknown as { favicons?: string[] }).favicons?.[0];
@@ -648,7 +648,7 @@ export function useTabPage({
             tell({ method: 'hearthscale/web/page', params: state });
           }}
           onFound={(found) => tell({ method: 'hearthscale/web/found', params: found })}
-          onTitle={(title) => workspace.patchPanel(tab, { title })}
+          onTitle={(title) => workspace.nameView(tab, { title })}
         />
       ),
   };
