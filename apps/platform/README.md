@@ -61,12 +61,15 @@ jshost/      the JS host, the daemon's side: the worker process, started
              unless a service, restarted on a new mount); the methods a
              backend's `ctx` reaches, each gated by `uses` and the calling
              body's flags; the tool port that sends an app's tool calls to
-             its backend; the cells `exec` programs run in; and the surface
-             commands a backend sends the session's window
+             its backend; the cells `exec` programs run in; the surface
+             commands a backend sends the session's window; and the bundled
+             MCP servers, each an isolate whose files, modules and fetch
+             the daemon answers
 jshost/worker/  `hearthscale-jshost`, the worker process: every V8 isolate
-             (`deno_core`) of the backends and the programs, each on a
-             thread of its own, with a heap cap, an array-buffer cap and
-             five ops; it is built beside `hearthp`
+             (`deno_core`) of the backends, the programs and the bundled
+             MCP servers, each on a thread of its own, with a heap cap and
+             an array-buffer cap, reaching the daemon only through its
+             channel; it is built beside `hearthp`
 files/       the routes under /fs and /vcs: a folder's listing, a file's
              head and bytes, the composer's search, and what `git` says
              about a repository, with the deny-read set and, for a view,
@@ -82,6 +85,14 @@ views/       the views a window hosts: a view's document and what it may
              chips with the removal rule, its messages and uploads, its
              store, and the window's calls on a view's behalf under
              /view/<instance>, each route opened by its app's `uses`
+mcp/         MCP: the client of every MCP server (`rmcp`), a bundled one
+             on its isolate's standard streams and a remote one over
+             Streamable HTTP; the connectors, installed once and attached
+             per app, with their pins and the review of tools that change;
+             an app's own `mcp` servers; the OAuth of the http connectors
+             and of the apps' sign-ins (`ctx.oauth`); the catalogue entries
+             of their tools, the calls of them, their `ui://` views, and the
+             routes under /connectors and /apps/login
 hearthp/     the binary: `serve` boots the data root, builds the crates,
              runs the harness on the ladder and serves the api's router;
              `--dev` admits dev-links. Its build places the kit every view
@@ -134,6 +145,21 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
 - A program's calls are ordered when the worker hands them over, before
   their futures run, so calls that change something keep the order the
   program made them in.
+- A server's `require`, module resolution and sync `fs` block its isolate's
+  thread on the daemon's answer, which the worker's reader hands straight
+  to the waiting op (ids from 2^31 up), because a blocked isolate cannot
+  read its inbox: a daemon handler of a server never waits on that isolate.
+
+- A connector's entry imports the MCP SDK and zod the platform lends it:
+  `mcp` copies them into `<data>/connectors/.sdk` from the
+  `node_modules/@modelcontextprotocol/sdk` it finds upward from its own
+  program's folder (the workspace's root in a build), so a release ships
+  that tree beside `hearthp`.
+- `rmcp` sends the `initialize` handshake of 2025-11-25 and reads each
+  answer into its own types before the platform reads it as JSON: what the
+  platform reads (a tool's annotations and `_meta`, the content parts, the
+  structured content, a resource's `_meta`) is in them, but a content part
+  of a kind `rmcp` does not know fails the whole answer.
 
 - The fence copies `target/release/srt-win.exe`, built beside `hearthp`,
   into `%ProgramData%\hearthscale` whenever the copy there differs, and

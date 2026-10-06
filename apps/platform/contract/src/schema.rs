@@ -17,6 +17,7 @@ use crate::catalogue::{
     AppCallResult, AppEnvironment, AppLeftover, FileOpen, LinkOpen, MarketListing, MarketRefresh,
     MentionGroup, ProjectRecord, ReaderClaim,
 };
+use crate::connectors::{AppSignIn, ConnectorInfo, ConnectorLogin};
 use crate::consent::LevelState;
 use crate::events::{AttachedHello, PlatformEvent};
 use crate::files::{
@@ -243,6 +244,9 @@ pub fn documents() -> Vec<(&'static str, Schema)> {
         ("skill-detail", written::<SkillDetail>()),
         ("memory-state", written::<MemoryState>()),
         ("level-state", written::<LevelState>()),
+        ("connector-info", written::<ConnectorInfo>()),
+        ("connector-login", written::<ConnectorLogin>()),
+        ("app-sign-in", written::<AppSignIn>()),
         ("app-leftover", written::<AppLeftover>()),
         ("app-environment", written::<AppEnvironment>()),
         ("project-record", written::<ProjectRecord>()),

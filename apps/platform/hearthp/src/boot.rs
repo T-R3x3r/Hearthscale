@@ -26,7 +26,7 @@ use apps::calls::AppCalls;
 use apps::capabilities::Capabilities;
 use apps::catalogue::{AppChange, Catalogue, CatalogueOptions};
 use apps::market::{Market, MarketOptions};
-use apps::mcp::{Mcp, ServedView};
+use apps::mcp::Mcp as _;
 use apps::opens::Opens;
 use apps::projects::ProjectStore;
 use apps::readers::Readers;
@@ -43,11 +43,10 @@ use consent::ladder::{Ladder, LadderOptions};
 use consent::levels::{Levels, LevelsOptions};
 use consent::reviewer::Reviewer;
 use contract::PLATFORM_API;
-use contract::app::{AgentDefinition, AppState, Manifest};
+use contract::app::{AgentDefinition, AppState};
 use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::authority::{AuthorityAct, DetachReason, TokenKind};
 use contract::events::PlatformEvent;
-use contract::harness::CapabilityEntry;
 use contract::models::ModelEvent;
 use contract::principal::PrincipalRef;
 use contract::session::{EntryBody, StopReason};
@@ -58,13 +57,14 @@ use files::Files;
 use harness::{Config, Harness};
 use jshost::channel::Deps;
 use jshost::hosts::{Hosts, HostsOptions};
+use jshost::servers::Servers;
 use jshost::surface::Surface;
 use jshost::tools::AppTools;
 use jshost::worker::{Worker, WorkerOptions};
+use mcp::{AppLogins, AppLoginsOptions, MarketHooks, Mcp, McpOptions, PlatformTools};
 use models::{AppCatalogue, Models, ModelsOptions};
-use ports::tools::RemoteTool;
-use ports::{Log, LogLevel, Ports, async_trait};
-use serde_json::{Map, Value, json};
+use ports::{Log, LogLevel, Ports};
+use serde_json::json;
 use sessions::Sessions;
 use store::assets::AssetStore;
 use store::lock::DataRootLock;
@@ -113,84 +113,6 @@ impl AppCatalogue for CatalogueApps {
     }
 }
 
-/// The MCP side while no connector and no server an app brings runs on
-/// this platform: the connectors' lane replaces it at its merge.
-struct NoConnectors {
-    data_root: PathBuf,
-}
-
-#[async_trait]
-impl Mcp for NoConnectors {
-    fn connector_entries(&self, _caller: &str) -> Vec<CapabilityEntry> {
-        Vec::new()
-    }
-
-    fn server_entries(&self, _app: &str, _attached: bool) -> Vec<CapabilityEntry> {
-        Vec::new()
-    }
-
-    fn tool_of(&self, entry: &CapabilityEntry) -> Result<RemoteTool, String> {
-        Err(format!(
-            "refused: {} no longer declares {}",
-            entry.source_name, entry.name
-        ))
-    }
-
-    async fn app_removed(&self, _app: &str) {}
-
-    async fn app_stopped(&self, _app: &str) {}
-
-    fn has_connector(&self, _id: &str) -> bool {
-        false
-    }
-
-    fn connector_enabled(&self, _id: &str) -> Option<bool> {
-        None
-    }
-
-    fn connector_folder(&self, id: &str) -> PathBuf {
-        self.data_root.join("connectors").join(id)
-    }
-
-    async fn disconnect(&self, _id: &str) {}
-
-    async fn reconnect(&self, _id: &str) {}
-
-    async fn upsert_package(&self, manifest: &Manifest, _by: PrincipalRef) -> Result<(), String> {
-        Err(format!(
-            "{} is a connector, and this platform runs no connectors",
-            manifest.name
-        ))
-    }
-
-    async fn attach(&self, _app: &str, connector: &str, _by: PrincipalRef) -> Result<(), String> {
-        Err(format!(
-            "no connector \"{connector}\": this platform runs no connectors"
-        ))
-    }
-
-    async fn forget_logins(&self, _app: &str) -> Option<String> {
-        None
-    }
-
-    async fn view(&self, source: &str, _uri: &str) -> Result<Option<ServedView>, String> {
-        Err(format!("the connector {source} is not installed"))
-    }
-
-    async fn read(
-        &self,
-        source: &str,
-        _uri: &str,
-        _meta: Option<Map<String, Value>>,
-    ) -> Result<Value, String> {
-        Err(format!("the connector {source} is not installed"))
-    }
-
-    fn bundles(&self, _app: &str, _tool: &str) -> bool {
-        false
-    }
-}
-
 /// What the stop of an app's runs reaches, once boot has built it.
 struct Stops {
     harness: Arc<Harness>,
@@ -220,6 +142,7 @@ struct Started {
     models: Option<Arc<Models>>,
     worker: Option<Arc<Worker>>,
     hosts: Option<Arc<Hosts>>,
+    mcp: Option<Arc<Mcp>>,
     terminals: Option<Arc<Terminals>>,
     opened: Option<Arc<OpenedFiles>>,
     reactions: Option<Subscription>,
@@ -377,9 +300,7 @@ async fn boot(
         ProjectStore::load(data_root.join("projects.json"), workspace.clone())
             .map_err(BootError::Failed)?,
     );
-    let mcp: Arc<dyn Mcp> = Arc::new(NoConnectors {
-        data_root: data_root.to_path_buf(),
-    });
+    let late_mcp: Arc<OnceLock<Arc<Mcp>>> = Arc::new(OnceLock::new());
     // A change that stops an app's backend also ends its turns, programs
     // and commands with the reason, so nothing runs on a definition that is
     // gone; a removed app's connectors and sandbox folders go with it.
@@ -406,13 +327,13 @@ async fn boot(
         on_changed: {
             let stops = stops.clone();
             let fence = fence.clone();
-            let mcp = mcp.clone();
+            let late_mcp = late_mcp.clone();
             let shells = terminals.clone();
             let windows = attachments.clone();
             Box::new(move |id, change| {
                 let stops = stops.clone();
                 let fence = fence.clone();
-                let mcp = mcp.clone();
+                let mcp = late_mcp.get().cloned();
                 let shells = shells.clone();
                 let windows = windows.clone();
                 Box::pin(async move {
@@ -434,10 +355,12 @@ async fn boot(
                         let _ = stops.market.drop_installed(&id);
                     }
                     stops.hosts.stop(&id, change.words()).await;
-                    if change == AppChange::Removed {
-                        mcp.app_removed(&id).await;
-                    } else {
-                        mcp.app_stopped(&id).await;
+                    if let Some(mcp) = mcp {
+                        if change == AppChange::Removed {
+                            mcp.app_removed(&id).await;
+                        } else {
+                            mcp.app_stopped(&id).await;
+                        }
                     }
                     windows.end_views_of(&id);
                 })
@@ -491,33 +414,6 @@ async fn boot(
         Box::new(move |event| emit.emit(event)),
     ));
     let emit = events.clone();
-    let market = Market::new(MarketOptions {
-        data_root: data_root.to_path_buf(),
-        catalogue: catalogue.clone(),
-        mcp: mcp.clone(),
-        log: log.clone(),
-        emit: Box::new(move |event| emit.emit(event)),
-        stop_for_update: {
-            let stops = stops.clone();
-            Box::new(move |id| {
-                let stops = stops.clone();
-                Box::pin(async move {
-                    if let Some(stops) = stops.get() {
-                        stops.harness.stop_runs(&id, StopReason::AppUpdate).await;
-                        stops.hosts.stop(&id, "update").await;
-                    }
-                })
-            })
-        },
-    })
-    .map_err(BootError::Failed)?;
-    market.init().map_err(BootError::Failed)?;
-    let capabilities = Arc::new(Capabilities {
-        catalogue: catalogue.clone(),
-        mcp: mcp.clone(),
-        market: market.clone(),
-    });
-    let emit = events.clone();
     let windows = attachments.clone();
     let asks = Asks::new(AsksOptions {
         store: store.clone(),
@@ -550,6 +446,89 @@ async fn boot(
     .await
     .map_err(BootError::Failed)?;
     started.models = Some(models.clone());
+    let worker = Arc::new(Worker::new(WorkerOptions {
+        program: worker_program,
+        fence: fence.clone(),
+        log: log.clone(),
+    }));
+    started.worker = Some(worker.clone());
+    let app_secrets = Arc::new(apps_secrets(data_root));
+    let logins = AppLogins::new(AppLoginsOptions {
+        secrets: app_secrets.clone(),
+        relay: relay.clone(),
+        asks: asks.clone(),
+        authority: authority.clone(),
+        log: log.clone(),
+    });
+    let emit = events.clone();
+    let mcp = Mcp::new(McpOptions {
+        data_root: data_root.to_path_buf(),
+        catalogue: catalogue.clone(),
+        secrets: secrets.clone(),
+        app_secrets: app_secrets.clone(),
+        asks: asks.clone(),
+        levels: levels.clone(),
+        reviewer: Arc::new(Reviewer {
+            store: store.clone(),
+            agents: catalogue.clone(),
+            models: models.clone(),
+            log: log.clone(),
+        }),
+        authority: authority.clone(),
+        log: log.clone(),
+        fence: fence.clone(),
+        servers: Servers::new(worker.clone(), relay.clone(), log.clone()),
+        logins,
+        emit: Arc::new(move |event| emit.emit(event)),
+    })
+    .map_err(BootError::Failed)?;
+    started.mcp = Some(mcp.clone());
+    let _ = late_mcp.set(mcp.clone());
+    let emit = events.clone();
+    let market = Market::new(MarketOptions {
+        data_root: data_root.to_path_buf(),
+        catalogue: catalogue.clone(),
+        mcp: mcp.clone(),
+        log: log.clone(),
+        emit: Box::new(move |event| emit.emit(event)),
+        stop_for_update: {
+            let stops = stops.clone();
+            Box::new(move |id| {
+                let stops = stops.clone();
+                Box::pin(async move {
+                    if let Some(stops) = stops.get() {
+                        stops.harness.stop_runs(&id, StopReason::AppUpdate).await;
+                        stops.hosts.stop(&id, "update").await;
+                    }
+                })
+            })
+        },
+    })
+    .map_err(BootError::Failed)?;
+    market.init().map_err(BootError::Failed)?;
+    mcp.set_market(MarketHooks {
+        registry_changed: {
+            let market = Arc::downgrade(&market);
+            Box::new(move |id, version| {
+                market
+                    .upgrade()
+                    .is_some_and(|market| market.connector_changed(id, version))
+            })
+        },
+        removed: {
+            let market = Arc::downgrade(&market);
+            Box::new(move |id| {
+                if let Some(market) = market.upgrade() {
+                    let _ = market.drop_installed(id);
+                }
+            })
+        },
+    });
+    let capabilities = Arc::new(Capabilities {
+        catalogue: catalogue.clone(),
+        mcp: mcp.clone(),
+        market: market.clone(),
+    });
     let emit = events.clone();
     let utility = models.clone();
     let manifests = catalogue.clone();
@@ -579,12 +558,6 @@ async fn boot(
         deny_read: deny_read.clone(),
         deny_write: protected_data_root_entries(data_root),
     }));
-    let worker = Arc::new(Worker::new(WorkerOptions {
-        program: worker_program,
-        fence: fence.clone(),
-        log: log.clone(),
-    }));
-    started.worker = Some(worker.clone());
     let started_harness: Arc<OnceLock<Arc<Harness>>> = Arc::new(OnceLock::new());
     let emit = events.clone();
     let surface = surface
@@ -607,8 +580,8 @@ async fn boot(
         deps: Deps {
             store: store.clone(),
             assets: assets.clone(),
-            relay,
-            secrets: Arc::new(apps_secrets(data_root)),
+            relay: relay.clone(),
+            secrets: app_secrets.clone(),
             asks: asks.clone(),
             models: models.clone(),
             grants: grants.clone(),
@@ -626,21 +599,25 @@ async fn boot(
             settings: settings.clone(),
             readers: readers.clone(),
             surface: surface.clone(),
+            logins: mcp.logins.clone(),
             emit: Arc::new(move |event| emit.emit(event)),
             harness: started_harness.clone(),
         },
     });
     started.hosts = Some(hosts.clone());
-    started.reactions = Some(react(&events, &hosts, &catalogue, &store));
+    started.reactions = Some(react(&events, &hosts, &catalogue, &store, &mcp));
     let ports = Ports {
         log: log.clone(),
         sessions: store.clone(),
         models: models.clone(),
-        tools: Arc::new(AppTools {
-            catalogue: catalogue.clone(),
-            capabilities: capabilities.clone(),
-            readers: readers.clone(),
-            hosts: hosts.clone(),
+        tools: Arc::new(PlatformTools {
+            backends: Arc::new(AppTools {
+                catalogue: catalogue.clone(),
+                capabilities: capabilities.clone(),
+                readers: readers.clone(),
+                hosts: hosts.clone(),
+            }),
+            mcp: mcp.clone(),
         }),
         agents: catalogue.clone(),
         capabilities: capabilities.clone(),
@@ -704,7 +681,7 @@ async fn boot(
         capabilities,
         asks: asks.clone(),
         backends: hosts.clone(),
-        mcp,
+        mcp: mcp.clone(),
         calls: AppCalls {
             catalogue: catalogue.clone(),
             harness: harness.clone(),
@@ -778,7 +755,8 @@ async fn boot(
             grants: grants.clone(),
             log: log.clone(),
         }))
-        .merge(jshost::surface::routes(surface));
+        .merge(jshost::surface::routes(surface))
+        .merge(mcp::routes(mcp.clone(), hosts.clone()));
 
     let (closing, closed) = watch::channel(false);
     let (shutdown, asked) = mpsc::channel(1);
@@ -817,6 +795,9 @@ async fn boot(
         LogLevel::Warn
     };
     log.write("fence", level, &report.status);
+    // The connectors and the apps' MCP servers connect once the fence is
+    // known.
+    mcp.start();
 
     write_discovery(
         data_root,
@@ -859,8 +840,10 @@ fn react(
     hosts: &Arc<Hosts>,
     catalogue: &Arc<Catalogue>,
     store: &Arc<SessionStore>,
+    mcp: &Arc<Mcp>,
 ) -> Subscription {
     let hosts = hosts.clone();
+    let mcp = mcp.clone();
     let catalogue = catalogue.clone();
     let store = store.clone();
     let enabled = Arc::new(Mutex::new(enabled_apps(&catalogue)));
@@ -877,6 +860,8 @@ fn react(
         }
         PlatformEvent::SessionDeleted { id } => hosts.session_deleted(id),
         PlatformEvent::AppChanged { .. } => {
+            let servers = mcp.clone();
+            tokio::spawn(async move { servers.apps_changed().await });
             let hosts = hosts.clone();
             let catalogue = catalogue.clone();
             let enabled = enabled.clone();
@@ -946,6 +931,10 @@ async fn teardown(log: &LocalLog, started: Started) {
     if let Some(opened) = started.opened {
         opened.close_all();
         logged(log, "the watches of opened files", Ok(()));
+    }
+    if let Some(mcp) = started.mcp {
+        mcp.close_all().await;
+        logged(log, "the MCP servers", Ok(()));
     }
     if let Some(hosts) = started.hosts {
         hosts.stop_all("shutdown").await;
