@@ -67,11 +67,6 @@ there is one, comes before the rest.
 - **The Bypass all permissions mark on the rail.** An app at Bypass all
   permissions shows no mark on its rail plate; the window draws no app
   row, and an app's own view draws its sidebar.
-- **Network for views.** A view reaches the hosts its app declares, through
-  a CSP header and a request filter on the view's partition, each host a
-  consent fact on the enable card, with one offline switch over all of
-  them, and its policy allows `'wasm-unsafe-eval'` and `worker-src blob:`;
-  every view has `connect-src 'none'` and allows neither.
 - **MCP apps: opened files, sign-ins and secrets.** The view host passes a
   view's `resources/subscribe`, `resources/unsubscribe` and
   `openai/resources/write` to the platform and its `view.resource.updated`
@@ -84,11 +79,6 @@ there is one, comes before the rest.
   whose picture is an `https:` address shows the field's own mark: the
   shell loads no picture from the network for an app, and nothing yet
   limits such a picture to the hosts the app declares.
-- **Importing an OpenAI plugin.** `hearthscale import <dir>`, run once by a
-  person, writes an `app.json` from an OpenAI plugin's
-  `.codex-plugin/plugin.json`, `.mcp.json` and `skills/`, beside a page
-  that maps each OpenAI key to ours. The check is that OpenAI's sample
-  plugin Bits & Bolts runs with its views after the import.
 - **The Browser's curated extensions.** The set of unpacked extensions
   the client loads again at each start into the person's browser waits on
   an Electron that runs its members: uBO Lite needs enforced declarative
