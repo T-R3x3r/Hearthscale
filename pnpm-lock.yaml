@@ -407,8 +407,8 @@ importers:
         specifier: ^0.24.0
         version: 0.24.2
       remixicon:
-        specifier: ^4.9.1
-        version: 4.9.1
+        specifier: 4.8.0
+        version: 4.8.0
       rollup:
         specifier: ^4.62.2
         version: 4.62.2
@@ -573,8 +573,8 @@ importers:
         specifier: ^19.3.0
         version: 19.3.0(react@19.3.0)
       remixicon:
-        specifier: ^4.9.1
-        version: 4.9.1
+        specifier: 4.8.0
+        version: 4.8.0
       simple-icons:
         specifier: 16.30.0
         version: 16.30.0
@@ -5573,8 +5573,8 @@ packages:
   remark-stringify@11.0.0:
     resolution: {integrity: sha512-1OSmLd3awB/t8qdoEOMazZkNsfVTeY4fTsgzcQFdXNq8ToTN4ZGwrMnlda4K6smTFKD+GRV6O48i6Z4iKgPPpw==}
 
-  remixicon@4.9.1:
-    resolution: {integrity: sha512-36gLSoujkabnCFZFDyP17VNh9piuBA/rsXUb4auSJWLGsHVXtmxLj/EM5FjaEAGnk8oIAj1Azob/DZ2N+90lAQ==}
+  remixicon@4.8.0:
+    resolution: {integrity: sha512-8qTM/bWkmsAWitvcL9XrVPVdqHRrdmnNp4zCFBdmIHBygxfHWwoK6NzitbiMyRzjcXKBMlS/ab5M65/ZlxJTVA==}
 
   require-directory@2.1.1:
     resolution: {integrity: sha512-fGxEI7+wsG9xrvdjsrlmL22OMTTiHRwAMroiEeMgq8gzoLC/PQr7RsRDSTLUg/bZAZtF+TVIkHc6/4RIKrui+Q==}
@@ -11532,7 +11532,7 @@ snapshots:
       mdast-util-to-markdown: 2.1.2
       unified: 11.0.5
 
-  remixicon@4.9.1: {}
+  remixicon@4.8.0: {}
 
   require-directory@2.1.1: {}
 

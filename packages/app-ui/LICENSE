@@ -22,4 +22,4 @@ SOFTWARE.
 
 The fonts in `dist/fonts` are licensed under the SIL Open Font License 1.1
 (`dist/fonts/OFL.txt`). The Remix Icon font in `dist/remixicon` is licensed
-under the Remix Icon License v1.0 (`dist/remixicon/License`).
+under the Apache License 2.0 (`dist/remixicon/License`).
