@@ -235,7 +235,8 @@ in an open area, surface it for a human decision instead of guessing.
 apps/
   desktop/     The Electron client. It attaches to a running platform through
                the discovery file, otherwise starts it as a child process.
-               One realm (a `<webview>` guest) per app draws that app's UI.
+               The rail and the tiles frame the apps, whose views and web
+               pages one stable surface layer places over their tabs.
   hearthp/     The TypeScript `hearthp` daemon and the `hearthscale` CLI,
                one bundle with one entry: `serve` runs the daemon, and every
                other command is a client of it except `sandbox`, `fsck`,
