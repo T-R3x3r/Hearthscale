@@ -19,15 +19,11 @@ use fence::Fence;
 use jshost::servers::{ServerSpec, Servers};
 use ports::Log;
 use ports::tools::RemoteRun;
-use rmcp::transport::StreamableHttpClientTransport;
-use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig;
 use serde_json::{Map, Value};
 use tokio_util::sync::CancellationToken;
 
-use crate::server::{
-    CONNECT_TIMEOUT, LiveTool, McpCallResult, McpServer, McpServerOptions, McpView, start_words,
-};
-use crate::transport::{HttpClient, IsolateTransport, Opened};
+use crate::server::{LiveTool, McpCallResult, McpServer, McpServerOptions, McpView};
+use crate::transport::{Opened, open_bundled, open_remote};
 
 fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -143,18 +139,7 @@ impl AppServers {
 
     async fn open(&self, app: &str, declaration: &McpServerDeclaration) -> Result<Opened, String> {
         let bundled = match declaration {
-            McpServerDeclaration::Remote(remote) => {
-                let client = HttpClient::new(
-                    std::sync::Arc::new(|| Box::pin(async { None })),
-                    std::sync::Arc::new(|_| {}),
-                )?;
-                return Ok(Opened::Http(Box::new(
-                    StreamableHttpClientTransport::with_client(
-                        client,
-                        StreamableHttpClientTransportConfig::with_uri(remote.url.as_str()),
-                    ),
-                )));
-            }
+            McpServerDeclaration::Remote(remote) => return open_remote(remote.url.as_str()),
             McpServerDeclaration::Bundled(bundled) => bundled,
         };
         let catalogue = &self.options.catalogue;
@@ -192,20 +177,20 @@ impl AppServers {
             .into_iter()
             .map(|h| h.0)
             .collect();
-        let started = self.options.servers.start(ServerSpec {
-            label: format!("app:{app}"),
-            app: app.to_string(),
-            network,
-            package,
-            entry: bundled.entry.clone(),
-            readable: Vec::new(),
-            data: self.options.app_data_dir.join(app),
-            env,
-        });
-        let server = tokio::time::timeout(CONNECT_TIMEOUT, started)
-            .await
-            .map_err(|_| start_words())??;
-        Ok(Opened::Isolate(IsolateTransport::new(server)?))
+        open_bundled(
+            &self.options.servers,
+            ServerSpec {
+                label: format!("app:{app}"),
+                app: app.to_string(),
+                network,
+                package,
+                entry: bundled.entry.clone(),
+                readable: Vec::new(),
+                data: self.options.app_data_dir.join(app),
+                env,
+            },
+        )
+        .await
     }
 
     /// Stops an app's servers until the next sync wants them.

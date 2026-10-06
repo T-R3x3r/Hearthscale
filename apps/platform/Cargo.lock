@@ -1636,6 +1636,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "esbuild_client"
+version = "0.7.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4aad340fec9a377656190d6fbf205d589c322484c6a1d37ebbf328fe6f541720"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "deno_unsync",
+ "indexmap 2.14.2",
+ "log",
+ "parking_lot",
+ "paste",
+ "tokio",
+]
+
+[[package]]
 name = "event-listener"
 version = "5.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1745,6 +1761,16 @@ dependencies = [
  "tokio",
  "toolkit",
  "url",
+]
+
+[[package]]
+name = "filetime"
+version = "0.2.29"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5c287a33c7f0a620c38e641e7f60827713987b3c0f26e8ddc9462cc69cf75759"
+dependencies = [
+ "cfg-if",
+ "libc",
 ]
 
 [[package]]
@@ -2127,28 +2153,47 @@ version = "0.1.0"
 dependencies = [
  "api",
  "apps",
+ "async-trait",
  "authority",
  "axum",
+ "base64 0.22.1",
+ "clap",
  "consent",
  "contract",
+ "dunce",
+ "esbuild_client",
  "fence",
  "files",
+ "flate2",
+ "getrandom 0.4.3",
  "harness",
+ "http-body-util",
+ "hyper",
+ "indexmap 2.14.2",
  "jshost",
  "libc",
  "mcp",
  "models",
+ "notify",
  "peers",
  "ports",
+ "regex",
+ "serde",
  "serde_json",
  "sessions",
+ "sha2",
  "store",
+ "tar",
  "terminals",
  "tokio",
+ "tokio-util",
  "toolkit",
+ "ureq",
+ "url",
  "uuid",
  "views",
  "windows-sys 0.61.2",
+ "zip",
 ]
 
 [[package]]
@@ -2800,7 +2845,7 @@ dependencies = [
  "tokio-websockets",
  "tracing",
  "url",
- "webpki-roots",
+ "webpki-roots 1.0.9",
  "ws_stream_wasm",
 ]
 
@@ -3438,7 +3483,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tracing",
- "webpki-roots",
+ "webpki-roots 1.0.9",
 ]
 
 [[package]]
@@ -5081,10 +5126,12 @@ dependencies = [
  "libc",
  "models",
  "ports",
+ "serde",
  "serde_json",
  "store",
  "tokio",
  "toolkit",
+ "views",
  "windows-sys 0.61.2",
 ]
 
@@ -5526,6 +5573,17 @@ name = "tap"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "55937e1799185b12863d447f42597ed69d9928686b8d88a1df17376a097d8369"
+
+[[package]]
+name = "tar"
+version = "0.4.46"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3f6221d9a6003c78398e3b239969f352578258df48c8eb051caadae0015bc840"
+dependencies = [
+ "filetime",
+ "libc",
+ "xattr",
+]
 
 [[package]]
 name = "tempfile"
@@ -6068,6 +6126,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
+name = "ureq"
+version = "2.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "02d1a66277ed75f640d608235660df48c8e3c19f3b4edb6a263315626cc3c01d"
+dependencies = [
+ "base64 0.22.1",
+ "flate2",
+ "log",
+ "once_cell",
+ "rustls",
+ "rustls-pki-types",
+ "url",
+ "webpki-roots 0.26.11",
+]
+
+[[package]]
 name = "url"
 version = "2.5.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6177,9 +6251,20 @@ dependencies = [
  "apps",
  "authority",
  "axum",
+ "base64 0.22.1",
+ "consent",
  "contract",
+ "harness",
+ "indexmap 2.14.2",
+ "jshost",
+ "notify",
+ "ports",
+ "serde",
  "serde_json",
+ "sha2",
  "store",
+ "tokio",
+ "toolkit",
 ]
 
 [[package]]
@@ -6328,6 +6413,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b96554aa2acc8ccdb7e1c9a58a7a68dd5d13bccc69cd124cb09406db612a1c9b"
 dependencies = [
  "rustls-pki-types",
+]
+
+[[package]]
+name = "webpki-roots"
+version = "0.26.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "521bc38abb08001b01866da9f51eb7c5d647a19260e00054a8c7fd5f9e57f7a9"
+dependencies = [
+ "webpki-roots 1.0.9",
 ]
 
 [[package]]
@@ -6842,6 +6936,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "05f360fc0b24296329c78fda852a1e9ae82de9cf7b27dae4b7f62f118f77b9ed"
 dependencies = [
  "tap",
+]
+
+[[package]]
+name = "xattr"
+version = "1.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32e45ad4206f6d2479085147f02bc2ef834ac85886624a23575ae137c8aa8156"
+dependencies = [
+ "libc",
+ "rustix 1.1.5",
 ]
 
 [[package]]

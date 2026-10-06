@@ -59,16 +59,19 @@ import type {
 /** Where a view is drawn: `inline` under the tool result it renders in a
  *  transcript, `tab` as a tab of a tile, filling the tile's panel, `modal`
  *  over its tile, which it dims. A surface's placements name the modes it
- *  allows. */
+ *  allows; a result's view may move into a tab or a modal where its app
+ *  allows `fullscreen`, and the person moves it with the presses of the
+ *  bar the host draws over it. */
 export type DisplayMode = Exclude<Placement, 'rail'>;
 
 /** The MCP Apps display mode a view is told for each of ours: a tab fills
- *  its tile as `fullscreen` fills a window, and so does a modal, on a clear
- *  plate over the dimmed tile. The host offers no `pip`.
- *  `ui/request-display-mode` for `fullscreen` moves the same view, never a
- *  copy, into a tab beside the chat that shows it; for `inline`, it moves
- *  a view back under the tool result it renders. A mode the surface does
- *  not allow answers the mode the view is in. */
+ *  its tile as `fullscreen` fills a window, and so does a modal over the
+ *  dimmed tile. The host offers no `pip`. `ui/request-display-mode` for
+ *  `fullscreen` moves the same view, never a copy, from under its result
+ *  into a tab beside the chat that shows it, and keeps one in a tab or a
+ *  modal where it is; for `inline`, it moves a view back under the tool
+ *  result it renders. A mode the view may not take answers the mode the
+ *  view is in. */
 export const MCP_DISPLAY_MODES: Record<DisplayMode, 'inline' | 'fullscreen'> = {
   inline: 'inline',
   tab: 'fullscreen',
@@ -434,7 +437,8 @@ export interface ViewHostMethods {
    *  characters. A field left out stays as it is; null gives back the
    *  tab's own: the surface's title or its conversation's, and the
    *  surface's mark or its app's. The tab keeps its name through a
-   *  restart. */
+   *  restart. A result's view names the tab it moves into, whenever it
+   *  moves. */
   'hearthscale/ui/set-tab': {
     params: { title?: string | null; icon?: string | null };
     result: Empty;

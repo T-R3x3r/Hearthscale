@@ -8,6 +8,7 @@
 //! `app.dev` card, answered on any window or by the command itself; a path
 //! linked before links again without one.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use authority::principals::{Caller, Refusal};
@@ -21,7 +22,7 @@ use consent::asks::Asks;
 use contract::app::EnvironmentKind;
 use contract::catalogue::AppEnvironment;
 use contract::events::PlatformEvent;
-use contract::principal::{Origin, PrincipalRef};
+use contract::principal::PrincipalRef;
 use contract::session::{AskFacts, AskKind, AskOption, CoreAskKind, EntryBody};
 use contract::surface::ErrorCode;
 use ports::CancellationToken;
@@ -43,6 +44,13 @@ use crate::opens::Opens;
 use crate::projects::ProjectStore;
 use crate::readers::Readers;
 use crate::settings::AppSettings;
+
+/// The app or the project a route names; the routes a view reaches also
+/// answer under its prefix, whose own parameter is beside it.
+#[derive(Deserialize)]
+struct Named {
+    id: String,
+}
 
 /// What the routes reach.
 pub struct Apps {
@@ -101,11 +109,18 @@ pub fn routes(apps: Arc<Apps>) -> Router {
 }
 
 /// The routes that answer before any token: the fixed names an app's
-/// package serves, by the app's id.
-pub fn open_routes(catalogue: Arc<Catalogue>) -> Router {
+/// package serves, by the app's id; and the kit every view loads from
+/// `kit`, the design system's sheets and fonts and the MCP Apps SDK's
+/// browser build.
+pub fn open_routes(catalogue: Arc<Catalogue>, kit: PathBuf) -> Router {
     Router::new()
         .route("/apps/{id}/ui/{*name}", get(file))
         .with_state(catalogue)
+        .merge(
+            Router::new()
+                .route("/ui/{*name}", get(kit_file))
+                .with_state(Arc::new(kit)),
+        )
 }
 
 fn refused(code: ErrorCode, message: impl Into<String>) -> Response {
@@ -245,7 +260,14 @@ async fn dev(
     }
 }
 
-async fn environment(State(apps): State<Shared>, Path(id): Path<String>) -> Response {
+async fn environment(
+    State(apps): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    Path(Named { id }): Path<Named>,
+) -> Response {
+    if let Err(no) = caller.own_app(&id) {
+        return refusal(no);
+    }
     let Some(record) = apps.catalogue.record(&id) else {
         return not_found(&id);
     };
@@ -391,12 +413,23 @@ async fn capability_call(
     answer(apps.calls.capability(&app, &name, input).await)
 }
 
-async fn projects(State(apps): State<Shared>, Query(query): Query<AppQuery>) -> Response {
-    let app = query.app.filter(|a| !a.is_empty());
+async fn projects(
+    State(apps): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    Query(query): Query<AppQuery>,
+) -> Response {
+    let app = match caller.view {
+        Some(view) => Some(view.app),
+        None => query.app.filter(|a| !a.is_empty()),
+    };
     Json(apps.projects.list(app.as_deref())).into_response()
 }
 
-async fn create_project(State(apps): State<Shared>, body: Bytes) -> Response {
+async fn create_project(
+    State(apps): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    body: Bytes,
+) -> Response {
     let body = body_of(&body);
     let app = match body.get("app") {
         Some(Value::String(app)) if !app.is_empty() => app.clone(),
@@ -406,6 +439,9 @@ async fn create_project(State(apps): State<Shared>, body: Bytes) -> Response {
         Some(Value::String(name)) if !blank(name) => toolkit::js::trim(name).to_string(),
         _ => return refused(ErrorCode::Invalid, "name is required"),
     };
+    if let Err(no) = caller.own_app(&app) {
+        return refusal(no);
+    }
     let manifest = apps.catalogue.manifest(&app);
     let files = manifest
         .as_ref()
@@ -430,11 +466,15 @@ async fn create_project(State(apps): State<Shared>, body: Bytes) -> Response {
 
 async fn patch_project(
     State(apps): State<Shared>,
-    Path(id): Path<String>,
+    Extension(caller): Extension<Caller>,
+    Path(Named { id }): Path<Named>,
     body: Bytes,
 ) -> Response {
-    if apps.projects.get(&id).is_none() {
+    let Some(project) = apps.projects.get(&id) else {
         return refused(ErrorCode::NotFound, "no such project");
+    };
+    if let Err(no) = caller.own_app(&project.app) {
+        return refusal(no);
     }
     let body = body_of(&body);
     let name = match body.get("name") {
@@ -476,11 +516,14 @@ async fn patch_project(
 async fn delete_project(
     State(apps): State<Shared>,
     Extension(caller): Extension<Caller>,
-    Path(id): Path<String>,
+    Path(Named { id }): Path<Named>,
 ) -> Response {
     let Some(project) = apps.projects.get(&id) else {
         return refused(ErrorCode::NotFound, "no such project");
     };
+    if let Err(no) = caller.own_app(&project.app) {
+        return refusal(no);
+    }
     let members = match apps
         .store
         .list_all(Some(project.app.clone()), SpawnedBy::None)
@@ -502,7 +545,7 @@ async fn delete_project(
             },
             AppendOptions {
                 by: caller.principal.clone(),
-                origin: Origin::User,
+                origin: caller.origin(),
                 fsync: false,
             },
         );
@@ -640,21 +683,52 @@ async fn picked(State(apps): State<Shared>, body: Bytes) -> Response {
     answer(apps.opens.picked(&body))
 }
 
-/// The fixed names an app's package serves, with a tag of their content:
-/// its icons and the files under `assets`. A request that already holds
-/// the tag is answered 304.
+/// A file no open route serves, in words.
+fn missing(message: &str) -> Response {
+    (
+        StatusCode::NOT_FOUND,
+        Json(json!({ "error": "not-found", "message": message })),
+    )
+        .into_response()
+}
+
+/// A file's bytes with its type and a tag of its content; a request that
+/// already holds the tag is answered 304. A file of the kit is checked
+/// again on every use.
+fn tagged(bytes: Vec<u8>, name: &str, asked: &HeaderMap, kit: bool) -> Response {
+    let digest: String = Sha256::digest(&bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let etag = format!("\"{}\"", &digest[..32]);
+    if asked
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+        == Some(etag.as_str())
+    {
+        return StatusCode::NOT_MODIFIED.into_response();
+    }
+    let mut response = (StatusCode::OK, bytes).into_response();
+    let headers = response.headers_mut();
+    if let Ok(kind) = HeaderValue::from_str(toolkit::kinds::media_type_of(name)) {
+        headers.insert(header::CONTENT_TYPE, kind);
+    }
+    if kit {
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    }
+    if let Ok(tag) = HeaderValue::from_str(&etag) {
+        headers.insert(header::ETAG, tag);
+    }
+    response
+}
+
+/// The fixed names an app's package serves: its icons and the files under
+/// `assets`.
 async fn file(
     State(catalogue): State<Arc<Catalogue>>,
     Path((id, name)): Path<(String, String)>,
     headers: HeaderMap,
 ) -> Response {
-    let missing = |message: &str| {
-        (
-            StatusCode::NOT_FOUND,
-            Json(json!({ "error": "not-found", "message": message })),
-        )
-            .into_response()
-    };
     let dir = crate::manifest::is_app_id(&id)
         .then(|| catalogue.dir_of(&id))
         .flatten();
@@ -666,31 +740,26 @@ async fn file(
     let Some(bytes) = bytes else {
         return missing("no such file");
     };
-    let digest: String = Sha256::digest(&bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    let etag = format!("\"{}\"", &digest[..32]);
-    if headers
-        .get(header::IF_NONE_MATCH)
-        .and_then(|v| v.to_str().ok())
-        == Some(etag.as_str())
-    {
-        return StatusCode::NOT_MODIFIED.into_response();
-    }
-    let mut response = (StatusCode::OK, bytes).into_response();
-    let headers = response.headers_mut();
-    if let Ok(kind) = HeaderValue::from_str(toolkit::kinds::media_type_of(&name)) {
-        headers.insert(header::CONTENT_TYPE, kind);
-    }
-    if let Ok(tag) = HeaderValue::from_str(&etag) {
-        headers.insert(header::ETAG, tag);
-    }
-    response
+    tagged(bytes, &name, &headers, false)
+}
+
+/// The kit a view loads: the design system's sheets and fonts, and the
+/// MCP Apps SDK's browser build.
+async fn kit_file(
+    State(kit): State<Arc<PathBuf>>,
+    Path(name): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let served = name.ends_with(".css") || name.ends_with(".woff2") || name == "mcp-apps.js";
+    let bytes = served.then(|| file_under(&kit, &name)).flatten();
+    let Some(bytes) = bytes else {
+        return missing("no such file");
+    };
+    tagged(bytes, &name, &headers, true)
 }
 
 /// A file under a folder, resolved and confined; none for one outside.
-fn file_under(root: &std::path::Path, name: &str) -> Option<Vec<u8>> {
+pub fn file_under(root: &std::path::Path, name: &str) -> Option<Vec<u8>> {
     if name.contains("..") || name.contains('\0') {
         return None;
     }

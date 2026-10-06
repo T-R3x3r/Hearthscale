@@ -1,10 +1,10 @@
 /**
  * What opens in the workspace's tabs and how it reaches the platform: the
- * person's browser and the links a reply follows, the surfaces apps place
- * in a tab as the launcher offers them, the window's web pages and the
- * surface commands an agent drives them with, the source of the views of
- * hosted results and of view surfaces, and the live terminals of a view's
- * terminal slots.
+ * person's browser and the links a reply or a view follows, the files the
+ * person opens, the surfaces apps place in a tab as the launcher offers
+ * them, the window's web pages and the surface commands an agent drives
+ * them with, the source of the views of hosted results and of view
+ * surfaces, and the live terminals of a view's terminal slots.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ClientError } from '@hearthscale/client';
@@ -14,13 +14,15 @@ import { client } from '../platform.ts';
 import { viewProxyUrl } from '../../../shared/view-host.ts';
 import { TERMINAL_KEYS } from './keybindings.ts';
 import type { MemoryState } from './memory.ts';
+import type { MenusState } from './menus.tsx';
 import type { PagesState } from './pages.ts';
-import { dropKey, type PlatformState } from './platform.ts';
+import { dropKey, openersOf, type PlatformState } from './platform.ts';
 import { writeComposer } from './records.ts';
 import type { SessionsState } from './sessions.tsx';
 import { useSurfaceExecutor, type PageSurface } from './surfaceExecutor.ts';
 import type { TicketsState } from './rooms.tsx';
 import { viewExtensions } from './view-extensions.ts';
+import { problemWords } from './words.ts';
 import { createWebPages, keepPageAddress, pageAddress, reaches } from './web.tsx';
 import { browserOf, browserSurface, type BrowserPick } from '../../../shared/browser.ts';
 import type { SurfaceTab, TabContent } from './workspace/model.ts';
@@ -42,6 +44,7 @@ export function usePanels({
   pages,
   memory: kept,
   workspace,
+  menus,
   tickets,
 }: {
   platform: PlatformState;
@@ -49,6 +52,7 @@ export function usePanels({
   pages: PagesState;
   memory: MemoryState;
   workspace: WorkspaceHook;
+  menus: MenusState;
   tickets: TicketsState;
 }) {
   const { apps, models, subscribeTurn } = platform;
@@ -114,18 +118,54 @@ export function usePanels({
       ? { kind: 'surface', app: app.id, surface: surface.id, title: surface.title }
       : null;
   };
-  /** A web address a reply or a view links to: a new tab of the person's
-   *  browser near the conversation on screen, else the system's browser,
-   *  which a link from the person's browser itself also goes to. */
+  /** Opens a `hearthscale:` link; set where the window's commands are
+   *  made. */
+  const appLink = useRef<(url: string) => void>(() => {});
+  /** An address a reply or a view links to: a `hearthscale:` link opens
+   *  what it names in the window; a web address opens in a new tab of the
+   *  person's browser near the conversation on screen, else in the
+   *  system's browser, which a link from the person's browser itself also
+   *  goes to. */
   const openLink = (url: string, from?: string) => {
+    if (/^hearthscale:/i.test(url)) {
+      appLink.current(url);
+      return;
+    }
     if (!/^https?:\/\//i.test(url)) return;
     const content = browserTab();
     if (content && from !== browserRef.current?.id) {
       keepPageAddress(workspaceRef.current.openNear(content), url);
     } else void window.hearthscale.openExternal(url);
   };
+  /** Opens a file of this machine in the app that opens its kind, or in
+   *  the one the person names: in a tab of its view beside the
+   *  conversation; with no such app, in the system's own app. */
+  const openFileIn = async (path: string, session: string | null, app?: string) => {
+    try {
+      const opened = await client.opens.open({ path, ...(app && { app }) });
+      const refused =
+        opened.app === null
+          ? await window.hearthscale.openPath(path)
+          : workspaceRef.current.openSurface(opened.app, opened.surface, session, {
+              file: opened.file,
+            });
+      if (refused) window.hearthscale.notify({ title: 'The file did not open', body: refused });
+    } catch (e) {
+      window.hearthscale.notify({ title: 'The file did not open', body: problemWords(e) });
+    }
+  };
+  /** Opens a file the person pressed Open for: in its one app, or, where
+   *  several apps open its kind, in the one the person picks from a menu
+   *  at the press. */
+  const openFile = (path: string, session: string | null, at: HTMLElement) => {
+    if (openersOf(appsRef.current, path).length > 1) {
+      menus.openAt('open-with', JSON.stringify({ path, session }), at);
+      return;
+    }
+    void openFileIn(path, session);
+  };
   const scheme = useScheme();
-  const chatState = { app: selAppId, apps, models, scheme, openLink, openSettings };
+  const chatState = { app: selAppId, apps, models, scheme, openLink, openFile, openSettings };
   const chatLive = useRef(chatState);
   chatLive.current = chatState;
   // The surfaces the launcher offers to open in a tab: those of the app on
@@ -239,6 +279,14 @@ export function usePanels({
         subscribe: subscribeTurn,
         openSurface: (...args) => workspaceRef.current.openSurface(...args),
         openSession: (session) => openSessionRef.current(session),
+        openers: (path) => openersOf(appsRef.current, path).length,
+        chooseOpener: (path, near) => {
+          // A view's open follows the person's click in it, so its frame
+          // holds the focus.
+          const frame = document.activeElement;
+          if (frame instanceof HTMLIFrameElement)
+            menus.openOver('open-with', JSON.stringify({ path, session: near }), frame);
+        },
         askTicket: tickets.ask,
       }),
     [subscribeTurn, tickets.ask],
@@ -290,6 +338,8 @@ export function usePanels({
   );
 
   return {
+    appLink,
+    openFileIn,
     webPages,
     hiddenTabs,
     browser,

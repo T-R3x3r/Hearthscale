@@ -69,6 +69,7 @@ import { workspaceRoutes, type Workspaces } from './workspace.ts';
 import { AppCalls, appCallRoutes } from './app-calls.ts';
 import { mentionRoutes } from './mentions.ts';
 import { openRoutes, type Opens } from './opens.ts';
+import { previewRoutes } from './previews.ts';
 import { settingsRoutes } from './settings.ts';
 import type { AppSettings } from '../apps/settings.ts';
 import type { ProjectStore } from '../projects/projects.ts';
@@ -479,6 +480,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   });
   app.route('/apps', settingsRoutes({ apps: options.apps, settings: options.settings, calls }));
   app.route('/apps', appCallRoutes(calls, options.apps));
+  app.route('/asks', previewRoutes({ asks: options.asks, calls, mcp: options.mcp }));
   app.route('/mentions', mentionRoutes({ apps: options.apps, calls, log }));
   app.route('/opens', openRoutes(options.opens));
   app.route(

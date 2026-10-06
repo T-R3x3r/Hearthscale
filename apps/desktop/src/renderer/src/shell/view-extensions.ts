@@ -39,6 +39,10 @@ interface ExtensionWindow {
     near: string | null,
     at?: { session?: string; path?: string; file?: OpenedFile },
   ): string | null;
+  /** The number of apps whose view opens a file of this name. */
+  openers(path: string): number;
+  /** Lets the person pick which of several apps opens a file. */
+  chooseOpener(path: string, near: string | null): void;
 }
 
 /** The app each conversation belongs to, which never changes. */
@@ -469,6 +473,10 @@ export function viewExtensions(
             }
             const failed = await window.hearthscale.openPath(path);
             if (failed) throw new Error(failed);
+            return {};
+          }
+          if (host.openers(path) > 1) {
+            host.chooseOpener(path, view.session ?? null);
             return {};
           }
           const opener = await client.opens.open({ path });

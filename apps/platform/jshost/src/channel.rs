@@ -41,7 +41,7 @@ use ports::sessions::{AppendOptions, CreateOptions};
 use serde_json::{Map, Value, json};
 use store::assets::AssetStore;
 use store::clock::now_iso;
-use store::index::SpawnedBy;
+use store::index::ListOptions;
 use store::sessions::SessionStore;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -138,27 +138,15 @@ fn app_owner(app: &str) -> AssetOwner {
     }
 }
 
-/// Whether an app, or one of its own sessions, holds an asset: a helper's
-/// and an archived one's count.
+/// Whether an app, or one of its own sessions, holds an asset.
 fn app_holds(deps: &Deps, app: &str, id: &str) -> bool {
-    let Ok(Some(asset)) = deps.assets.get(id) else {
-        return false;
-    };
-    asset.references.iter().any(|r| match r.owner.kind {
-        AssetOwnerKind::App => r.owner.id == app,
-        AssetOwnerKind::Session => deps
-            .store
-            .summary(&r.owner.id)
-            .ok()
-            .flatten()
-            .is_some_and(|s| s.app == app),
-    })
+    store::assets::app_holds(&deps.assets, &deps.store, app, id)
 }
 
 /// The app's key-value store, `app-data/<id>/store.json`: empty while the
 /// file does not exist, and refused with its path when it does not parse,
 /// rather than read as empty and overwritten.
-fn read_store(data: &Path) -> Result<Map<String, Value>, String> {
+pub fn read_store(data: &Path) -> Result<Map<String, Value>, String> {
     let file = data.join("store.json");
     let text = match std::fs::read_to_string(&file) {
         Ok(text) => text,
@@ -168,7 +156,7 @@ fn read_store(data: &Path) -> Result<Map<String, Value>, String> {
     serde_json::from_str(&text).map_err(|e| format!("{} does not parse ({e})", file.display()))
 }
 
-fn write_store(data: &Path, values: &Map<String, Value>) -> Result<(), String> {
+pub fn write_store(data: &Path, values: &Map<String, Value>) -> Result<(), String> {
     std::fs::create_dir_all(data).map_err(|e| format!("{}: {e}", data.display()))?;
     let text = js::stringify_pretty(&Value::Object(values.clone())) + "\n";
     let file = data.join("store.json");
@@ -798,7 +786,7 @@ impl Hosts {
                 needs(manifest, Uses::Sessions)?;
                 let all = deps
                     .store
-                    .list_all(None, SpawnedBy::Any)
+                    .list(&ListOptions::default())
                     .map_err(|e| e.to_string())?;
                 Ok(Value::Array(
                     all.into_iter()

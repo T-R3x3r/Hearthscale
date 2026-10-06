@@ -3,14 +3,14 @@
 //! app defines and nothing else.
 
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// The most bytes one message's `data` takes as JSON text.
 pub const PEER_MESSAGE_BYTES: usize = 64 * 1024;
 
 /// One room an app of this platform is in. A member is a platform in the
 /// room, named by its peer id, which is new for each room.
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Room {
     /// The same on every member's platform.
     pub id: String,

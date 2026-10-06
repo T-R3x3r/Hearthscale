@@ -1939,6 +1939,194 @@
   cursor: pointer;
 }
 
+/* A form an app asks the person to fill: its words keep their lines, and
+   its words, fields and preview scroll as one inside the card when they
+   are taller than half the window. */
+.hs-ask-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+  max-height: 50vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.hs-ask-message {
+  white-space: pre-wrap;
+}
+
+.hs-ask-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-row);
+}
+
+.hs-ask-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-inline);
+  min-width: 0;
+}
+
+.hs-ask-field-head {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  min-height: var(--icon-ctl-sm);
+}
+
+.hs-ask-field-title {
+  min-width: 0;
+  font-weight: var(--fw-med);
+  color: var(--text);
+}
+
+.hs-ask-field-switch {
+  display: flex;
+  margin-left: auto;
+}
+
+.hs-ask-field[data-problem='true'] .hs-input {
+  border-color: var(--bad);
+}
+
+.hs-ask-problem,
+.hs-ask-refusal {
+  font-size: var(--fs-cap);
+  color: var(--bad);
+}
+
+.hs-ask-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-inline);
+}
+
+/* A form's choice is the card's answer press without a key, on the
+   chosen plate while it is on. */
+.hs-ask-chips > .hs-ask-option {
+  padding: var(--pad-ctl);
+}
+
+.hs-ask-option[data-sel='true'] {
+  border-color: var(--tipline);
+  background: var(--hov);
+  box-shadow: var(--gloss-edge);
+  font-weight: var(--fw-semi);
+}
+
+.hs-ask-picks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-label);
+}
+
+.hs-ask-pick {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-label);
+  border-radius: var(--r-ctl);
+}
+
+.hs-ask-pick[data-sel='true'] {
+  background: var(--hov);
+}
+
+.hs-ask-pick-press {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--gap-stack);
+  min-width: 0;
+  min-height: var(--h-ctl-md);
+  padding: var(--gap-label) var(--gap-stack) var(--gap-label) var(--gap-label);
+  border: none;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.hs-ask-pick-press:disabled {
+  cursor: default;
+}
+
+.hs-ask-picture {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--icon-ctl-md);
+  height: var(--icon-ctl-md);
+  overflow: hidden;
+  border-radius: var(--r-sm);
+  background: var(--hov);
+  color: var(--dim);
+}
+
+.hs-ask-picture > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.hs-ask-pick-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hs-ask-pick-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--dim);
+}
+
+.hs-ask-pick[data-sel='true'] .hs-ask-pick-mark {
+  color: var(--accent);
+}
+
+.hs-ask-add {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+}
+
+/* The preview of a resource a form offers, under its fields: a view of the
+   server's tool fills its box; a resource's text reads as a command does. */
+.hs-ask-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-inline);
+}
+
+.hs-ask-preview-head {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+}
+
+.hs-ask-preview-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--fw-med);
+}
+
+.hs-ask-preview-view {
+  position: relative;
+  height: min(40vh, 320px);
+  overflow: hidden;
+  border: var(--bw) solid var(--line);
+  border-radius: var(--r-card);
+}
+
 /* The parts the shell draws over the slots of a view that fills its tab:
    each part on its slot, which the view's edges anchor. A chat and a
    terminal fill their slot; the composer and the cards lie on its bottom
@@ -4027,10 +4215,53 @@ span.hs-chip[data-tone]:hover {
 
 /* A view surface, or a result's view moved into a tab of its own, fills
    its tab under the tile's own corner. */
-.hs-view-frame:is([data-mode='tab'], [data-mode='fullscreen']) {
+.hs-view-frame[data-mode='tab'] {
   position: absolute;
   inset: 0;
   border-radius: 0;
+}
+
+/* A result's view in a modal fills the modal's plate under its bar. */
+.hs-view-frame[data-mode='modal'] {
+  flex: 1;
+  min-height: 0;
+  border-radius: 0;
+}
+
+/* The host's bar of a result's view: the app's mark and name, and the
+   presses that move the view. Under its result it stands over the view;
+   in a modal it heads the plate. */
+.hs-view-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--gap-label);
+  min-height: var(--h-ctl);
+  font-size: var(--fs-sm);
+  color: var(--mut);
+}
+
+.hs-view-bar[data-mode='modal'] {
+  height: var(--h-lane-low);
+  padding: 0 var(--gap-inline) 0 var(--gap-row);
+  border-bottom: var(--bw) solid var(--line);
+}
+
+.hs-view-bar-head {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--gap-inline);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The element a result's view renders into, which moves between its
+   homes; it adds no box of its own. */
+.hs-view-home {
+  display: contents;
 }
 
 /* A view whose server draws its own edge: no plate and no border. */
@@ -4086,10 +4317,31 @@ span.hs-chip[data-tone]:hover {
   background: transparent;
 }
 
+/* A result's view the person moved over the chat: the host draws its box,
+   a window-coloured plate inset from the tile's edges. */
+.hs-view-modal-plate {
+  position: absolute;
+  inset: var(--gap-page);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: var(--bw) solid var(--cardb);
+  border-radius: var(--r-tile);
+  background: var(--win);
+  box-shadow: var(--gloss-edge), var(--shadow-modal);
+}
+
 .hs-menu-position {
   position: absolute;
   z-index: 40;
   width: max-content;
+}
+
+/* The point a menu over a large element opens at. */
+.hs-menu-spot {
+  position: fixed;
+  width: 0;
+  height: 0;
 }
 .hs-menu-position::before {
   content: '';
@@ -4185,6 +4437,12 @@ span.hs-chip[data-tone]:hover {
   flex-direction: row;
   gap: 8px;
   padding: 8px 11px;
+}
+
+/* Inside a view a tip may float over any page the view draws, so it
+   takes the menu's plate, which covers what lies under it. */
+html.hs-view .hs-tooltip {
+  background: var(--plate-menu);
 }
 
 .hs-tooltip-title {

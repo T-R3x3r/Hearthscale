@@ -42,6 +42,7 @@ export { SelectionDialog } from './SelectionDialog.js';
 
 /* The agent surface: the requests it puts in the person's way. */
 export { AskPanel, askTitle, serviceOf, type AskPanelProps } from './AskPanel.js';
+export { ownResource, type FormResource, type OwnResources } from './form/fields.js';
 export { ThreadMark } from './ThreadMark.js';
 export {
   LevelMark,
@@ -207,7 +208,6 @@ export {
   ViewFrame,
   WIDGET_STATE_MAX,
   type DisplayHost,
-  type DisplayPlace,
   type ExtensionView,
   type ModalHost,
   type SampledMessage,
@@ -287,6 +287,7 @@ export {
   Tip,
   useFloatingTips,
   anchorFrom,
+  popupRoot,
   type MenuAnchor,
 } from './ShellMenu.js';
 export * from './UnknownPart.js';

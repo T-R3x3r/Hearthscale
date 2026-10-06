@@ -10,6 +10,7 @@ use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 
+use crate::account::{AccountDirectory, AccountState};
 use crate::app::{AppRecord, Manifest};
 use crate::asset::Asset;
 use crate::authority::AuthorityEntry;
@@ -32,7 +33,7 @@ use crate::peers::Room;
 use crate::relay::{Conn, FetchAnswer, FetchParams, NetEvent};
 use crate::session::{Entry, SessionCell, SessionProcess, SessionStatus};
 use crate::surface::{DiscoveryFile, ErrorBody, Hello, SurfaceAttachment};
-use crate::views::{HostedView, ViewPolicy};
+use crate::views::{ContextChip, HostedView, ResourceWriteResult, ViewPolicy};
 
 /// The literal `true`, for a flag that is either set or absent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -269,5 +270,9 @@ pub fn documents() -> Vec<(&'static str, Schema)> {
         ("view-policy", written::<ViewPolicy>()),
         ("hosted-view", written::<HostedView>()),
         ("room", written::<Room>()),
+        ("account-state", written::<AccountState>()),
+        ("account-directory", written::<AccountDirectory>()),
+        ("context-chip", written::<ContextChip>()),
+        ("resource-write-result", written::<ResourceWriteResult>()),
     ]
 }

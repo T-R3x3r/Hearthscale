@@ -59,6 +59,10 @@ import type * as GTF from '../target/contract/terminal-frame.ts';
 import type * as GVP from '../target/contract/view-policy.ts';
 import type * as GHW from '../target/contract/hosted-view.ts';
 import type * as GRO from '../target/contract/room.ts';
+import type * as GAT from '../target/contract/account-state.ts';
+import type * as GAD from '../target/contract/account-directory.ts';
+import type * as GCC from '../target/contract/context-chip.ts';
+import type * as GRW from '../target/contract/resource-write-result.ts';
 import type { Client } from '../../../packages/client/src/index.ts';
 
 type Eq<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
@@ -263,9 +267,16 @@ export type D_TerminalFrame_variants = VariantDiff<H.TerminalFrame, GTF.Terminal
 export type D_TerminalSnapshot = DiffKeys<H.TerminalSnapshot, GTF.TerminalSnapshot>;
 export type A_TerminalFrame = Both<H.TerminalFrame, GTF.TerminalFrame>;
 export type D_ViewPolicy = DiffKeys<H.ViewPolicy, GVP.ViewPolicy>;
-// Only a view an MCP server serves sets `prefersBorder`, and the platform
-// frames no such view.
-type Hosted = Omit<Awaited<ReturnType<Client['views']['instance']>>, 'prefersBorder'>;
+type Hosted = Awaited<ReturnType<Client['views']['instance']>>;
 export type D_HostedView = DiffKeys<Hosted, GHW.HostedView>;
 export type A_HostedView = Both<Hosted, GHW.HostedView>;
 export type D_Room = DiffKeys<H.Room, GRO.Room>;
+export type D_ContextChip = DiffKeys<H.ContextChip, GCC.ContextChip>;
+export type A_ContextChip = Both<H.ContextChip, GCC.ContextChip>;
+export type A_ResourceWriteResult = Both<H.ResourceWriteResult, GRW.ResourceWriteResult>;
+
+export type D_AccountState = DiffKeys<H.AccountState, GAT.AccountState>;
+export type A_AccountState = Both<H.AccountState, GAT.AccountState>;
+export type D_AccountDirectory = DiffKeys<H.AccountDirectory, GAD.AccountDirectory>;
+export type D_AccountDevice = DiffKeys<H.AccountDevice, GAD.AccountDevice>;
+export type A_AccountDirectory = Both<H.AccountDirectory, GAD.AccountDirectory>;

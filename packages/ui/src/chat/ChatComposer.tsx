@@ -25,9 +25,9 @@ import type {
   SkillRow,
   UserPart,
 } from '@hearthscale/contract';
+import { AppIcon } from '../AppIcon.js';
 import { SystemIcon } from '../fileIcons.js';
 import {
-  AppsGlyph,
   AttachPlusGlyph,
   CommandGlyph,
   DocGlyph,
@@ -46,6 +46,7 @@ import {
   type MenuAnchor,
 } from '../ShellMenu.js';
 import { Toggle } from '../Toggle.js';
+import { useAppIcon } from './ActivityRows.js';
 import { COMMANDS, rank, type CommandContext } from './commands.js';
 import { Composer } from './Composer.js';
 import { ComposerMenu, type MenuRow } from './ComposerMenu.js';
@@ -129,6 +130,11 @@ export interface ChatContext {
 /** What the chat hands the composer: files dropped anywhere on it. */
 export interface ChatComposerHandle {
   take(files: File[]): void;
+}
+
+/** The icon of the app an item of the `@` list comes from. */
+function AppItemMark({ app }: { app: string }) {
+  return <AppIcon src={useAppIcon(app)} size={14} />;
 }
 
 export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
@@ -287,7 +293,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
           const itemRows: MenuRow[] = offered.flatMap((group) =>
             group.items.map((item) => ({
               key: `mention:${group.app}:${item.uri}`,
-              icon: <AppsGlyph size={14} />,
+              icon: <AppItemMark app={group.app} />,
               label: item.title ?? item.name,
               sub: source.appName(group.app) ?? group.app,
               run: () =>

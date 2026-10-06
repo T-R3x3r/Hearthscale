@@ -1,31 +1,57 @@
-//! The views a window hosts: the instance a window mints for a view that
-//! fills a tab or a modal, or for the view of a tool result, with what it
-//! needs to frame the view; and the window's calls on a view's behalf
-//! under `/view/<instance>`. The view never holds a token: behind the
-//! prefix the window's call acts as the view's app, on the routes of the
-//! extensions its app names in `uses`.
+//! The views a window hosts: the document a view runs in and what it may
+//! reach; the instance a window mints for a view that fills a tab or a
+//! modal, or for the view of a tool result, with what it needs to frame
+//! the view; the calls a hosted view makes of its app's tools; the
+//! resources it reads, writes and watches; the context it pushes, which
+//! becomes the window's chips; the messages it sends; and the window's
+//! calls on a view's behalf under `/view/<instance>`. The view never holds
+//! a token: behind the prefix the window's call acts as the view's app, on
+//! the routes of the extensions its app names in `uses`.
 
+mod app_store;
+mod calls;
+mod contexts;
+mod framing;
+mod messages;
+mod previews;
+mod resources;
+
+pub use contexts::ViewContexts;
+pub use resources::OpenedFiles;
+
+use std::path::PathBuf;
 use std::sync::Arc;
 
+use apps::calls::AppCalls;
 use apps::catalogue::Catalogue;
+use apps::mcp::Mcp;
 use apps::settings::AppSettings;
 use authority::log::AuthorityLog;
 use authority::principals::{Caller, Refusal};
-use authority::tokens::Attachments;
+use authority::tokens::{Attachments, Hosting, ViewInstance};
 use axum::body::Bytes;
-use axum::extract::{OriginalUri, Request, State};
+use axum::extract::{DefaultBodyLimit, OriginalUri, Request, State};
 use axum::http::{Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{any, post};
+use axum::routing::{any, delete, get, post};
 use axum::{Extension, Json, Router};
-use contract::app::{Manifest, Placement, SurfaceDeclaration, Uses, ViewSize};
+use consent::asks::Asks;
+use contract::app::{Placement, SurfaceDeclaration, Uses};
 use contract::authority::{AuthorityAct, TokenKind};
+use contract::events::PlatformEvent;
 use contract::session::EntryBody;
 use contract::surface::ErrorCode;
-use contract::views::{HostedView, ViewPolicy};
+use contract::views::HostedView;
+use harness::Harness;
+use jshost::surface::Surface;
+use ports::capabilities::CapabilityIndex;
 use serde_json::{Value, json};
+use store::assets::AssetStore;
 use store::sessions::SessionStore;
+
+/// Hands one event to the event stream.
+pub type Emit = Arc<dyn Fn(PlatformEvent) + Send + Sync>;
 
 /// What the routes reach.
 pub struct Views {
@@ -33,18 +59,51 @@ pub struct Views {
     pub catalogue: Arc<Catalogue>,
     pub settings: Arc<AppSettings>,
     pub store: Arc<SessionStore>,
+    pub assets: Arc<AssetStore>,
     pub authority: Arc<AuthorityLog>,
+    pub harness: Arc<Harness>,
+    pub capabilities: Arc<dyn CapabilityIndex>,
+    pub mcp: Arc<dyn Mcp>,
+    /// The open cards, whose forms name their previews.
+    pub asks: Arc<Asks>,
+    /// The calls a person's act makes of an app's tools.
+    pub calls: AppCalls,
+    pub contexts: Arc<ViewContexts>,
+    pub opened: Arc<OpenedFiles>,
+    /// The windows that run the sessions' surface commands.
+    pub surface: Arc<Surface>,
+    /// `app-data`: each app's data folder, which holds its store.
+    pub app_data_dir: PathBuf,
+    pub emit: Emit,
 }
 
 type Shared = Arc<Views>;
 
-/// `POST /views/instances`, and `reachable`, the routes a view reaches,
-/// under `/view/<instance>`.
+/// The view routes, and `reachable`, the routes a view reaches, with the
+/// store a view alone reaches: at the root for the window itself, and
+/// under `/view/<instance>` for the views it hosts.
 pub fn routes(views: Views, reachable: Router) -> Router {
     let shared = Arc::new(views);
+    let reachable = reachable.merge(app_store::routes().with_state(shared.clone()));
     Router::new()
         .route("/views/instances", post(mint))
+        .route("/views/policy/{app}/{view}", get(framing::policy))
+        .route("/views/{app}/{view}", get(framing::document))
+        .route("/views/calls", post(calls::call))
+        .route("/views/resources/read", post(resources::read))
+        .route("/views/resources/write", post(resources::write))
+        .route("/views/resources/subscribe", post(resources::subscribe))
+        .route("/views/resources/unsubscribe", post(resources::unsubscribe))
+        .route("/views/assets", post(messages::upload))
+        .route("/views/context", get(contexts::list).post(contexts::update))
+        .route("/views/context/{chip}", delete(contexts::remove))
+        .route("/views/messages", post(messages::message))
+        .route("/asks/{id}/previews", post(previews::preview))
+        // A view's own requests check their size themselves: a context or a
+        // message by its characters, a write or an upload by its bytes.
+        .layer(DefaultBodyLimit::disable())
         .with_state(shared.clone())
+        .merge(reachable.clone())
         .nest(
             "/view/{instance}",
             reachable
@@ -68,10 +127,28 @@ fn failed(message: impl std::fmt::Display) -> Response {
 }
 
 fn refused(code: ErrorCode, message: impl Into<String>) -> Response {
-    let refusal = Refusal::new(code, message);
+    refusal(Refusal::new(code, message))
+}
+
+fn refusal(refusal: Refusal) -> Response {
     let status =
         StatusCode::from_u16(refusal.status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     (status, Json(refusal.body())).into_response()
+}
+
+/// The body of a request as JSON, or an empty object when it is none.
+fn body_of(bytes: &Bytes) -> Value {
+    serde_json::from_slice(bytes).unwrap_or_else(|_| json!({}))
+}
+
+impl Views {
+    /// The instance a window names in a body, or the refusal for one it
+    /// does not host.
+    fn instance_of(&self, caller: &Caller, raw: Option<&Value>) -> Result<ViewInstance, Refusal> {
+        raw.and_then(Value::as_str)
+            .and_then(|instance| self.attachments.view_of(&caller.attachment.id, instance))
+            .ok_or_else(|| Refusal::new(ErrorCode::NotFound, "this window hosts no such view"))
+    }
 }
 
 /// The `uses` entry that opens a route to a view, by method and path; none
@@ -146,134 +223,26 @@ async fn view_caller(
     next.run(request).await
 }
 
-/// The local host names a view may reach over plain `http:` and `ws:`.
-const LOOPBACK: [&str; 2] = ["localhost", "127.0.0.1"];
-
-/// What a view of an app may reach: each host its manifest's
-/// `environment.network` declares, over `https:` and `wss:`, on the port
-/// the entry names or else on any port; a host of this machine also over
-/// `http:` and `ws:`; `*` any host over `https:` and `wss:`; and the
-/// device capabilities the manifest names.
-fn view_policy(manifest: &Manifest) -> ViewPolicy {
-    let mut connect = Vec::new();
-    let mut pages = Vec::new();
-    let network = manifest
-        .environment
-        .as_ref()
-        .and_then(|e| e.network.as_ref());
-    for entry in network.into_iter().flatten() {
-        let entry = entry.0.as_str();
-        if entry == "*" {
-            connect.extend(["https:".to_string(), "wss:".to_string()]);
-            pages.push("https:".to_string());
-            continue;
-        }
-        let port = entry.rfind(':').filter(|&at| {
-            at + 1 < entry.len() && entry[at + 1..].bytes().all(|b| b.is_ascii_digit())
-        });
-        let host = match port {
-            Some(_) => entry.to_string(),
-            None => format!("{entry}:*"),
-        };
-        connect.push(format!("https://{host}"));
-        connect.push(format!("wss://{host}"));
-        pages.push(format!("https://{host}"));
-        let name = port.map_or(entry, |at| &entry[..at]);
-        if LOOPBACK.contains(&name) {
-            connect.push(format!("http://{host}"));
-            connect.push(format!("ws://{host}"));
-            pages.push(format!("http://{host}"));
-        }
-    }
-    ViewPolicy {
-        connect_domains: connect,
-        frame_domains: pages.clone(),
-        resource_domains: pages,
-        permissions: manifest.permissions.clone().unwrap_or_default(),
-    }
-}
-
-/// The sizes a view surface may take: under a tool result where it is
-/// placed inline, the whole of its tile where it is placed in the rail or
-/// a tab.
-fn surface_sizes(placements: &[Placement]) -> Vec<ViewSize> {
-    let mut sizes = Vec::new();
-    for placement in placements {
-        let size = if *placement == Placement::Inline {
-            ViewSize::Inline
-        } else {
-            ViewSize::Fullscreen
-        };
-        if !sizes.contains(&size) {
-            sizes.push(size);
-        }
-    }
-    sizes
-}
-
-/// What a host needs to frame a view an app declares: one of its views
-/// or a surface of kind `view`; or why there is no such view.
-fn framing(views: &Views, app: &str, view: &str) -> Result<Framed, String> {
-    if view.starts_with("ui://") {
-        return Err(format!("{app} serves no view {view}"));
-    }
-    let manifest = views.catalogue.manifest(app);
-    let declared = manifest
-        .as_ref()
-        .and_then(|m| m.capabilities.as_ref())
-        .and_then(|c| c.views.as_ref())
-        .and_then(|all| all.iter().find(|v| v.id == view))
-        .map(|v| (v.title.clone(), v.sizes.clone(), v.entry.0.clone()));
-    let surface = manifest
-        .as_ref()
-        .and_then(|m| m.surfaces.as_ref())
-        .and_then(|all| all.iter().find(|s| s.id() == view))
-        .and_then(|s| match s {
-            SurfaceDeclaration::View(v) => Some((
-                v.title.clone(),
-                surface_sizes(&v.placements),
-                v.entry.clone(),
-            )),
-            SurfaceDeclaration::Web(_) => None,
-        });
-    let (Some(manifest), Some((title, sizes, entry))) = (manifest, declared.or(surface)) else {
-        return Err(format!("{app} declares no view {view}"));
-    };
-    if entry.starts_with("ui://") {
-        return Err(format!("{app} serves no view {entry}"));
-    }
-    Ok(Framed {
-        title,
-        sizes,
-        manifest,
-    })
-}
-
-/// A view's title and sizes, and the manifest of its app.
-struct Framed {
-    title: String,
-    sizes: Vec<ViewSize>,
-    manifest: Manifest,
-}
-
 /// A window hosts one view for one tool result of a session, or one view
 /// outside any conversation: a view surface that fills a tab or a modal,
-/// or the view of a result the window got from a settings button. The
-/// answer is the instance the window names on the view's behalf, and what
-/// framing the view needs.
+/// or the view of a result the window got from a settings button, a quick
+/// action or a form's preview, one the app declares or a `ui://` view its
+/// MCP server serves, with the tool input it opens with. The answer is the
+/// instance the window names on the view's behalf, and what framing the
+/// view needs.
 async fn mint(
     State(views): State<Shared>,
     Extension(caller): Extension<Caller>,
     body: Bytes,
 ) -> Response {
-    let body: Value = serde_json::from_slice(&body).unwrap_or_else(|_| json!({}));
+    let body = body_of(&body);
     let (Some(app), Some(view)) = (
         body.get("app").and_then(Value::as_str),
         body.get("view").and_then(Value::as_str),
     ) else {
         return refused(ErrorCode::Invalid, "app and view name the view");
     };
-    let (host, framed) = if body.get("session").is_none() && body.get("call").is_none() {
+    let (hosting, framed) = if body.get("session").is_none() && body.get("call").is_none() {
         if let Some(words) = views.catalogue.runnable(app) {
             return refused(ErrorCode::Refused, words);
         }
@@ -287,30 +256,42 @@ async fn mint(
                         && v.placements.iter().any(|p| *p != Placement::Inline))
                 })
             });
-        let result = manifest
+        let declared = manifest
             .as_ref()
             .and_then(|m| m.capabilities.as_ref())
             .and_then(|c| c.views.as_ref())
             .is_some_and(|all| all.iter().any(|v| v.id == view));
+        let result = declared
+            || (view.starts_with("ui://")
+                && matches!(views.mcp.view(app, view).await, Ok(Some(_))));
         if !placed && !result {
             return refused(
                 ErrorCode::NotFound,
                 format!("{app} places no view {view} in a tab or a modal"),
             );
         }
-        if body
-            .get("input")
-            .is_some_and(|input| !input.is_null() && !input.is_object())
-        {
-            return refused(
-                ErrorCode::Invalid,
-                "input is the tool input the view opens with, an object",
-            );
-        }
-        match framing(&views, app, view) {
-            Ok(framed) => (app.to_string(), framed),
-            Err(words) => return refused(ErrorCode::NotFound, words),
-        }
+        let input = match body.get("input") {
+            None | Some(Value::Null) => json!({}),
+            Some(input) if input.is_object() => input.clone(),
+            Some(_) => {
+                return refused(
+                    ErrorCode::Invalid,
+                    "input is the tool input the view opens with, an object",
+                );
+            }
+        };
+        let framed = match framing::framing(&views, app, view).await {
+            Ok(framed) => framed,
+            Err(no) => return refusal(no),
+        };
+        let hosting = Hosting {
+            app: app.to_string(),
+            host: app.to_string(),
+            session: None,
+            call: None,
+            input: Some(toolkit::js::stringify(&input)),
+        };
+        (hosting, framed)
     } else {
         let (Some(session), Some(call)) = (
             body.get("session").and_then(Value::as_str),
@@ -321,9 +302,9 @@ async fn mint(
                 "session and call name the tool result the view renders",
             );
         };
-        let framed = match framing(&views, app, view) {
+        let framed = match framing::framing(&views, app, view).await {
             Ok(framed) => framed,
-            Err(words) => return refused(ErrorCode::NotFound, words),
+            Err(no) => return refusal(no),
         };
         let summary = match views.store.summary(session) {
             Ok(Some(summary)) => summary,
@@ -344,24 +325,16 @@ async fn mint(
                 "the session holds no result that renders this view",
             );
         }
-        (summary.app, framed)
+        let hosting = Hosting {
+            app: app.to_string(),
+            host: summary.app,
+            session: Some(session.to_string()),
+            call: Some(call.to_string()),
+            input: None,
+        };
+        (hosting, framed)
     };
-    let Framed {
-        title,
-        sizes,
-        manifest,
-    } = framed;
-    let settings = match manifest.settings {
-        Some(_) => match views.settings.values(app) {
-            Ok(values) => Some(values),
-            Err(refusal) => return refused(refusal.code, refusal.message),
-        },
-        None => None,
-    };
-    let Some(minted) = views
-        .attachments
-        .mint_view(&caller.attachment.id, app, &host)
-    else {
+    let Some(minted) = views.attachments.mint_view(&caller.attachment.id, hosting) else {
         return refused(ErrorCode::Unauthorized, "the attachment has ended");
     };
     if let Err(e) = views.authority.append(
@@ -377,11 +350,12 @@ async fn mint(
         StatusCode::CREATED,
         Json(HostedView {
             instance: minted.instance,
-            title,
-            sizes,
-            policy: view_policy(&manifest),
-            uses: manifest.uses.unwrap_or_default(),
-            settings,
+            title: framed.title,
+            sizes: framed.sizes,
+            policy: framed.policy,
+            uses: framed.uses,
+            settings: framed.settings,
+            prefers_border: framed.prefers_border,
         }),
     )
         .into_response()

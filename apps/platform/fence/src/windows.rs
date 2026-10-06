@@ -16,9 +16,11 @@
 //! helper built beside this program is copied into ProgramData first.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use indexmap::{IndexMap, IndexSet};
+use ports::{Log, LogLevel};
 use sha2::{Digest, Sha256};
 use toolkit::ids::random_hex;
 use toolkit::paths::is_inside_any;
@@ -65,6 +67,46 @@ fn place_helper() -> Result<PathBuf, String> {
     Ok(target)
 }
 
+/// The one elevated step: the helper provisions the sandbox account and
+/// its network fence behind one administrator prompt. Answers whether the
+/// person dismissed the prompt, and the outcome in words.
+pub async fn setup() -> Result<(bool, String), String> {
+    let helper = tokio::task::spawn_blocking(place_helper)
+        .await
+        .map_err(|e| e.to_string())??;
+    let installed = tokio::process::Command::new(&helper)
+        .arg("install")
+        .stdin(std::process::Stdio::null())
+        .creation_flags(crate::runs::CREATE_NO_WINDOW)
+        .output()
+        .await
+        .map_err(|e| format!("the sandbox set-up failed: {e}"))?;
+    match installed.status.code() {
+        Some(0) => {}
+        Some(10) => return Ok((true, "The administrator prompt was dismissed.".into())),
+        code => {
+            return Err(format!(
+                "the sandbox set-up failed (exit {}): {}",
+                code.map_or_else(|| "undefined".to_string(), |c| c.to_string()),
+                String::from_utf8_lossy(&installed.stderr).trim()
+            ));
+        }
+    }
+    let status = tokio::task::spawn_blocking(srt_win::status)
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("{e:#}"))?;
+    Ok((
+        false,
+        if status.provisioned {
+            "The sandbox account and the network fence are installed."
+        } else {
+            "The set-up ran but the sandbox account is still missing."
+        }
+        .into(),
+    ))
+}
+
 fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
@@ -72,13 +114,23 @@ fn text(path: &Path) -> String {
 pub struct Sandbox {
     floor: Floor,
     helper: std::sync::OnceLock<PathBuf>,
+    /// Where the helper library's warnings go.
+    log: Arc<dyn Log>,
 }
 
 impl Sandbox {
-    pub fn new(floor: Floor) -> Sandbox {
+    pub fn new(floor: Floor, log: Arc<dyn Log>) -> Sandbox {
         Sandbox {
             floor,
             helper: std::sync::OnceLock::new(),
+            log,
+        }
+    }
+
+    /// Writes what the helper library left for a later run to the log.
+    fn report(&self, warnings: &[String]) {
+        for line in warnings {
+            self.log.write("fence", LogLevel::Warn, line);
         }
     }
 
@@ -168,10 +220,14 @@ impl Sandbox {
     /// and a policy, kept for their owners.
     pub async fn ready(&self, label: &str, policy: &RunPolicy) -> Result<(), String> {
         let holders = self.holders(policy, label);
-        tokio::task::spawn_blocking(move || srt_win::keep(&holders))
-            .await
-            .map_err(|e| e.to_string())?
-            .map(|_| ())
+        let (kept, warnings) = tokio::task::spawn_blocking(move || {
+            let mut warnings = Vec::new();
+            (srt_win::keep(&holders, &mut warnings), warnings)
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+        self.report(&warnings);
+        kept.map(|_| ())
             .map_err(|e| format!("the sandbox helper could not keep: {e:#}"))
     }
 
@@ -259,10 +315,13 @@ impl Sandbox {
     /// every owner inside it.
     pub async fn forget(&self, owner: &str) -> Result<(), String> {
         let prefixes = vec![format!("{owner} "), format!("{owner}/")];
-        tokio::task::spawn_blocking(move || srt_win::forget(&prefixes))
-            .await
-            .map_err(|e| e.to_string())?
-            .map(|_| ())
-            .map_err(|e| format!("{e:#}"))
+        let (released, warnings) = tokio::task::spawn_blocking(move || {
+            let mut warnings = Vec::new();
+            (srt_win::forget(&prefixes, &mut warnings), warnings)
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+        self.report(&warnings);
+        released.map(|_| ()).map_err(|e| format!("{e:#}"))
     }
 }

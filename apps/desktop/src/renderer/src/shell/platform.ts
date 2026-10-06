@@ -47,6 +47,19 @@ export function appTitle(app: AppRecord): string {
   return railSurface(app)?.title ?? app.manifest.name;
 }
 
+/** The apps whose view opens a file of this name in a tab: the usable
+ *  ones whose view surface names its extension in `opens`. */
+export function openersOf(apps: AppRecord[], path: string): AppRecord[] {
+  const extension = /\.[^./\\]+$/.exec(path)?.[0].toLowerCase();
+  if (!extension) return [];
+  return apps.filter(
+    (app) =>
+      app.state === 'enabled' &&
+      app.available &&
+      app.manifest.surfaces?.some((s) => s.kind === 'view' && s.opens?.includes(extension)),
+  );
+}
+
 /** Whether the rail shows an app: it is enabled and places a surface in
  *  the rail. */
 export function onRail(app: AppRecord): boolean {

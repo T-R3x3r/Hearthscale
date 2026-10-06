@@ -10,6 +10,7 @@ mod connectors;
 mod entries;
 mod names;
 mod oauth;
+pub mod once;
 mod routes;
 mod sdk;
 mod server;
@@ -41,6 +42,7 @@ pub use connectors::{Emit, MarketHooks};
 pub use oauth::logins::{AppLogins, AppLoginsOptions};
 pub use routes::routes;
 pub use tools::PlatformTools;
+pub use transport::{Opened, open_bundled, open_remote};
 
 use crate::app_servers::{AppServers, AppServersOptions};
 use crate::connectors::{Connectors, ConnectorsOptions, connector_config};

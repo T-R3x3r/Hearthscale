@@ -7,7 +7,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use contract::app::{Manifest, ModelRequirement, Schemed, SurfaceDeclaration};
+use contract::app::{Manifest, ModelRequirement, Schemed, SurfaceDeclaration, ToolDeclaration};
 use sha2::{Digest, Sha256};
 use toolkit::paths::{is_inside, resolve};
 
@@ -266,17 +266,31 @@ fn model_fact(model: &ModelRequirement) -> String {
     }
 }
 
+/// The consent fact of a tool an app declares: its name and its flags.
+/// With it accepted, the tool runs at every level when the app's own
+/// screens call it on a click.
+pub fn tool_fact(tool: &ToolDeclaration) -> String {
+    let mut flags = Vec::new();
+    if tool.mutating {
+        flags.push("mutating");
+    }
+    if tool.outbound {
+        flags.push("outbound");
+    }
+    if flags.is_empty() {
+        format!("tool:{}", tool.name)
+    } else {
+        format!("tool:{}:{}", tool.name, flags.join(","))
+    }
+}
+
 /// The consent facts the manifest states by itself, sorted. Offered skills
 /// are the bare fact `capability:skills`, which `consent_facts` names by
 /// the hash of the package's skill files.
 pub fn declared_facts(manifest: &Manifest) -> Vec<String> {
     let mut facts = Vec::new();
     if let Some(environment) = &manifest.environment {
-        let kind = match environment.kind {
-            contract::app::EnvironmentKind::Process => "process",
-            contract::app::EnvironmentKind::Vm => "vm",
-        };
-        facts.push(format!("environment:{kind}"));
+        facts.push(format!("environment:{}", environment.kind.as_str()));
         for host in environment.network.iter().flatten() {
             facts.push(format!("network:{}", host.0));
         }
@@ -307,18 +321,7 @@ pub fn declared_facts(manifest: &Manifest) -> Vec<String> {
         facts.push(format!("models:{}{required}", kind.as_str()));
     }
     for tool in manifest.tools.iter().flatten() {
-        let mut flags = Vec::new();
-        if tool.mutating {
-            flags.push("mutating");
-        }
-        if tool.outbound {
-            flags.push("outbound");
-        }
-        if flags.is_empty() {
-            facts.push(format!("tool:{}", tool.name));
-        } else {
-            facts.push(format!("tool:{}:{}", tool.name, flags.join(",")));
-        }
+        facts.push(tool_fact(tool));
     }
     if let Some(capabilities) = &manifest.capabilities {
         for name in capabilities.tools.iter().flatten() {

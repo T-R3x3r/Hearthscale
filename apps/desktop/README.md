@@ -81,26 +81,31 @@ composer.ts      each chat's model picker, its model's load, and the level
                  change with its refusal
 asks.tsx         where a request shows: docked on every tile in front that
                  shows its conversation, in its app's page slots, floating
-                 over its app's tile, or over the workspace
+                 over its app's tile, or over the workspace; a form's
+                 answer, its own files and the previews of its resources
 appChat.tsx      the shell's chat of one conversation, in an app's own tab
                  or a slot
 web.tsx          an app's web pages on the app's partition: a web surface,
                  and the page of a view's tab, registered for the
                  commands of the app's tools
 transcriptViews.tsx  the owner of each view that renders a tool result:
-                 its frame moves between its place under the result and a
-                 tab of its own with `moveBefore`, which keeps its document
+                 its frame moves between its place under the result, a
+                 tab of its own and a modal over its tile with
+                 `moveBefore`, which keeps its document
 slots.tsx        a view surface that fills its tab, the chat, composer,
                  cards or live terminal the shell draws in the slots the
                  view reserves, and the tab's web page the view drives;
                  the view's messages go to its chat slot
-modals.tsx       the modal over a tab: a view of the tab's app, or the
-                 view a settings button's result names; while it shows,
-                 the tab's requests float above it
+modals.tsx       the modal over a tab: a view of the tab's app, the view a
+                 settings button's result names, or a result's view of the
+                 tab's transcript; while it shows, the tab's requests float
+                 above it
 slotShells.ts    the shells of each tab's terminal slots, which end with
                  the tab
 commands.tsx     key chips, bound keys, guest keys, hearthscale:// links
-menus.tsx        the tile menu
+                 from the system, a reply or a view
+menus.tsx        the tile menu, an app's rail plate menu (its quick
+                 actions, App settings), the apps a file may open in
 frame.ts         the Settings navigation's fold and the drag flags
 Side.tsx         the side column: the rail, the enabled apps that place a
                  surface in it
