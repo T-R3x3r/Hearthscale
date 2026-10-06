@@ -316,12 +316,12 @@ function Hero({ scheme, os }: { scheme: Scheme; os: Os | null }) {
       >
         <div className="site-shot">
           <img
-            src={scheme === 'light' ? '/shots/chat-light.png' : '/shots/chat.png'}
+            src={scheme === 'light' ? '/shots/chat-light.png' : '/shots/chat-dark.png'}
             data-src-light="/shots/chat-light.png"
-            data-src-dark="/shots/chat.png"
+            data-src-dark="/shots/chat-dark.png"
             width={2040}
-            height={1292}
-            alt="The Hearthscale desktop app: a sidebar of chats on the left, and Ash answering a question about dinner from what is in the fridge"
+            height={1290}
+            alt="The Hearthscale desktop app: the rail of apps on the left, Ash's projects and conversations beside it, and Ash answering a question about dinner from what is in the fridge"
           />
         </div>
       </div>
@@ -525,7 +525,7 @@ export const FAQ: { question: string; answer: string }[] = [
   {
     question: 'Are the apps in the Marketplace free?',
     answer:
-      'Some are, and Ash always is. Each developer sets the price of their own app, and a purchase pays that developer.',
+      'Some are, and Hearthscale’s own apps always are: Ash, Browser, Files, Diff, Terminal, Schedules and Artifacts. Each developer sets the price of their own app, and a purchase pays that developer.',
   },
   {
     question: 'Do you store, access or process my data?',
@@ -583,9 +583,10 @@ function Pricing() {
           className="site-note site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
-          Hearthscale ships with Ash, a free and powerful general-purpose agent, built for
-          Hearthscale and local models. Other apps can be downloaded or purchased from the App
-          Marketplace. Pricing is up to the developer, and purchases support third-party developers.
+          Hearthscale’s own apps are free: Ash, a powerful general-purpose agent built for
+          Hearthscale and local models, and the Browser, Files, Diff, Terminal, Schedules and
+          Artifacts. Other apps can be downloaded or purchased from the App Marketplace. Pricing is
+          up to the developer, and purchases support third-party developers.
         </p>
         <a
           href="/marketplace"

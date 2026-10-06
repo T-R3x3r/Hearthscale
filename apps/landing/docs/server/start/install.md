@@ -7,7 +7,7 @@ Install Server on the computer that runs the models. It needs free disk space fo
 
 ::::tabs
 :::tab{title="With the desktop app"}
-The desktop app includes Server. Click **Server** in the title bar to open its window.
+The desktop app includes Server. Click the system button near the foot of the rail and choose **Server** to open its window.
 
 Hearthscale starts the Server for you while **Settings → General → Start Server automatically** is on. With it off, choose **Start Server** at the bottom left of the Server window.
 :::
