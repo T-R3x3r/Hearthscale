@@ -22,7 +22,9 @@
  * `uses`, and `hearthscale` holds `HearthscaleHostCapability`. In the host
  * context, `displayMode` and `availableDisplayModes` follow
  * `MCP_DISPLAY_MODES` and the surface's placements, and
- * `containerDimensions` is the size of the view's tile or inline box.
+ * `containerDimensions` is the size of the view's frame, `width` and
+ * `height` in a tab or a modal and `width` and `maxHeight` under a
+ * result, sent again on each change.
  *
  * Every block a view sends with `ui/update-model-context` shows as a
  * removable chip above the composer of each chat on screen in the same

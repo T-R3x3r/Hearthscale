@@ -334,22 +334,40 @@ function dressed(html: string, a: ViewAppearance): string {
 
 /** What the view follows besides the look: whether it is a surface that
  *  fills a tab, where a result's view is drawn and whether it may move,
- *  what its chips hold, its app's settings, the state it saved before it
- *  loaded, and the address a link opened it on. */
+ *  the size of its frame once laid out, what its chips hold, its app's
+ *  settings, the state it saved before it loaded, and the address a link
+ *  opened it on. */
 interface ViewState {
   tab: boolean;
   mode: DisplayMode;
   movable: boolean;
+  size: FrameSize | null;
   modelContext: ModelContextState;
   settings: SettingValues | undefined;
   widgetState: unknown;
   deepLink: string | undefined;
 }
 
+/** The width and height of a view's frame, in whole pixels. */
+interface FrameSize {
+  width: number;
+  height: number;
+}
+
+/** The size of the container a view is drawn in, as MCP Apps names it: a
+ *  result's view under its call takes the height it asks for, up to the
+ *  most an inline view may take; a view in a tab or a modal fills its
+ *  frame. */
+function containerOf(state: ViewState, size: FrameSize): HostContext['containerDimensions'] {
+  return !state.tab && state.mode === 'inline'
+    ? { width: size.width, maxHeight: MAX_HEIGHT }
+    : size;
+}
+
 /** What the view starts with and follows: the scheme, its placement, the
- *  standard variables and faces, the whole look for the document's own
- *  script, what its chips hold, its app's settings, its saved state, and
- *  the address a link opened it on. */
+ *  size of its container, the standard variables and faces, the whole
+ *  look for the document's own script, what its chips hold, its app's
+ *  settings, its saved state, and the address a link opened it on. */
 function hostContext(a: ViewAppearance, element: Element, state: ViewState): HostContext {
   const computed = getComputedStyle(element);
   const variables: Record<string, string> = {};
@@ -365,6 +383,7 @@ function hostContext(a: ViewAppearance, element: Element, state: ViewState): Hos
       : state.movable
         ? ['inline', 'fullscreen']
         : ['inline'],
+    ...(state.size && { containerDimensions: containerOf(state, state.size) }),
     styles: { variables, css: { fonts: a.fontFaces } },
     'hearthscale/appearance': appearanceSheet(a),
     'openai/modelContext': state.modelContext,
@@ -535,6 +554,9 @@ export function ViewFrame({
   const [minted, setMinted] = useState<ViewInstance | null>(null);
   const [modelContext, setModelContext] = useState<ModelContextState>(null);
   const [settings, setSettings] = useState<SettingValues | undefined>(undefined);
+  /** The size of the view's frame, which the view reads as its
+   *  container's. */
+  const [size, setSize] = useState<FrameSize | null>(null);
   /** Where a result's view is drawn now. */
   const mode: DisplayMode = display?.mode ?? 'inline';
   const latest = useRef({ source, mode, slots, widgetState, display, modal, naming });
@@ -617,6 +639,7 @@ export function ViewFrame({
           tab: rendered === null,
           mode: latest.current.mode,
           movable,
+          size: null,
           modelContext: null,
           settings: minted.settings,
           widgetState: started.current,
@@ -946,8 +969,22 @@ export function ViewFrame({
     };
   }, [minted]);
 
-  // A change of look, of placement, of the chips or of the settings
-  // reaches the running view.
+  // The frame's size follows its box: its tile, its modal, or the width of
+  // the transcript and the height the view asked for.
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!minted || !frame) return;
+    const observer = new ResizeObserver(() => {
+      const width = Math.round(frame.clientWidth);
+      const height = Math.round(frame.clientHeight);
+      setSize((was) => (was?.width === width && was.height === height ? was : { width, height }));
+    });
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, [minted]);
+
+  // A change of look, of placement, of the frame's size, of the chips or
+  // of the settings reaches the running view.
   useEffect(() => {
     const frame = frameRef.current;
     if (!minted || !frame) return;
@@ -956,13 +993,14 @@ export function ViewFrame({
         tab: rendered === null,
         mode,
         movable,
+        size,
         modelContext,
         settings,
         widgetState: started.current,
         deepLink: surface?.path,
       }),
     );
-  }, [source.appearance, mode, movable, modelContext, settings, minted, surface?.path]);
+  }, [source.appearance, mode, movable, size, modelContext, settings, minted, surface?.path]);
 
   return (
     <>
