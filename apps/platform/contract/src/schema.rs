@@ -13,6 +13,10 @@ use serde_json::Value;
 use crate::app::{AppRecord, Manifest};
 use crate::asset::Asset;
 use crate::authority::AuthorityEntry;
+use crate::catalogue::{
+    AppCallResult, AppEnvironment, AppLeftover, FileOpen, LinkOpen, MarketListing, MarketRefresh,
+    MentionGroup, ProjectRecord, ReaderClaim,
+};
 use crate::consent::LevelState;
 use crate::events::{AttachedHello, PlatformEvent};
 use crate::harness::{
@@ -235,5 +239,15 @@ pub fn documents() -> Vec<(&'static str, Schema)> {
         ("skill-detail", written::<SkillDetail>()),
         ("memory-state", written::<MemoryState>()),
         ("level-state", written::<LevelState>()),
+        ("app-leftover", written::<AppLeftover>()),
+        ("app-environment", written::<AppEnvironment>()),
+        ("project-record", written::<ProjectRecord>()),
+        ("reader-claim", written::<ReaderClaim>()),
+        ("market-listing", written::<MarketListing>()),
+        ("market-refresh", written::<MarketRefresh>()),
+        ("app-call-result", written::<AppCallResult>()),
+        ("mention-group", written::<MentionGroup>()),
+        ("file-open", written::<FileOpen>()),
+        ("link-open", written::<LinkOpen>()),
     ]
 }

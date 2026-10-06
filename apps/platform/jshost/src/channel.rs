@@ -8,12 +8,17 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
+use apps::capabilities::Capabilities;
 use apps::catalogue::Catalogue;
+use apps::readers::Readers;
+use apps::settings::AppSettings;
 use authority::grants::GrantStore;
+use authority::levels::LevelStore;
 use authority::secrets::KeychainStore;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use consent::asks::Asks;
+use consent::reviewer::Reviewer;
 use contract::app::{Manifest, ModelKind, Schemed, Uses};
 use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::authority::{Grant, Right};
@@ -24,12 +29,13 @@ use contract::relay::FetchParams;
 use contract::session::{
     AppAskKind, AskFacts, AskKind, AskOption, CoreAskKind, EntryBody, PathShape, UserPart,
 };
+use fence::Fence;
 use fence::relay::Relay;
 use harness::{Harness, StartMessage};
 use models::Models;
 use ports::LogLevel;
 use ports::capabilities::CapabilityIndex;
-use ports::policy::OpenAsk;
+use ports::policy::{OpenAsk, OutsideCard, Resolution};
 use ports::sessions::{AppendOptions, CreateOptions};
 use serde_json::{Map, Value, json};
 use store::assets::AssetStore;
@@ -63,6 +69,16 @@ pub struct Deps {
     pub models: Arc<Models>,
     pub grants: Arc<GrantStore>,
     pub catalogue: Arc<Catalogue>,
+    pub capabilities: Arc<Capabilities>,
+    pub fence: Arc<Fence>,
+    pub levels: Arc<LevelStore>,
+    /// Reviews what the fence kept a program from at Auto.
+    pub reviewer: Arc<Reviewer>,
+    /// The folders that hold credentials or a browser profile, which no
+    /// program is given below Bypass all permissions.
+    pub deny_read: Vec<PathBuf>,
+    pub settings: Arc<AppSettings>,
+    pub readers: Arc<Readers>,
     pub surface: Arc<Surface>,
     pub emit: Emit,
     /// The harness, once it started: it runs the turns a backend's
@@ -470,8 +486,65 @@ impl Hosts {
                 }
                 let limit = params.get("limit").and_then(Value::as_f64);
                 Ok(Value::String(
-                    CapabilityIndex::search(&*deps.catalogue, app, &queries, limit).text,
+                    CapabilityIndex::search(&*deps.capabilities, app, &queries, limit).text,
                 ))
+            }
+            "capabilities.call" => self.capabilities_call(running, &params, call).await,
+            "exec.run" => {
+                needs(manifest, Uses::Exec)?;
+                mutating(call)?;
+                let cwd = in_mount(running, params.get("cwd").unwrap_or(&Value::Null), false)?;
+                let held = running.call_of(call.map(|c| c.call_id.as_str()));
+                self.exec_run(running, &params, held.as_ref(), cwd)
+            }
+            "exec.wait" => self.exec_wait(running, str_of(&params, "run")?).await,
+            "exec.cancel" => {
+                if let Some(program) = running.programs().get(str_of(&params, "run")?) {
+                    program.stop.cancel();
+                }
+                Ok(Value::Null)
+            }
+            "capabilities.cancel" => {
+                if let Some(token) = running.capability_calls().get(str_of(&params, "id")?) {
+                    token.cancel();
+                }
+                Ok(Value::Null)
+            }
+            "settings.get" => deps
+                .settings
+                .values(app)
+                .map(Value::Object)
+                .map_err(|refusal| refusal.message),
+            "projects.list" => {
+                let target = self.creatable_in(manifest, app, params.get("app"))?;
+                let target = target.as_str().unwrap_or(app).to_string();
+                Ok(Value::Array(
+                    deps.catalogue
+                        .projects()
+                        .list(Some(&target))
+                        .into_iter()
+                        .map(|p| json!({ "id": p.id, "name": p.name, "folder": p.folder }))
+                        .collect(),
+                ))
+            }
+            "readers.register" => {
+                needs(manifest, Uses::Readers)?;
+                let format = str_of(&params, "format")?;
+                let declared = manifest
+                    .formats
+                    .iter()
+                    .flatten()
+                    .any(|f| f.id == format);
+                if !declared {
+                    return Err(format!("the manifest declares no format \"{format}\""));
+                }
+                deps.readers.register(self, app, format);
+                Ok(Value::Null)
+            }
+            "readers.unregister" => {
+                needs(manifest, Uses::Readers)?;
+                deps.readers.unregister(app, str_of(&params, "format")?);
+                Ok(Value::Null)
             }
             "models.complete" => self.models_complete(running, &params, call).await,
             "models.cancel" => {
@@ -732,6 +805,55 @@ impl Hosts {
             }
             _ => Err(denied(&format!("no method {method}"))),
         }
+    }
+
+    /// A call made inside a running call runs under it, in its
+    /// conversation and at its level, and the outer call's time stands
+    /// still meanwhile; a call the backend makes on its own is a root
+    /// outside any conversation.
+    async fn capabilities_call(
+        &self,
+        running: &Arc<Running>,
+        params: &Value,
+        call: Option<&RunningCall>,
+    ) -> Answer {
+        needs(&running.manifest, Uses::Catalogue)?;
+        let app = running.app.as_str();
+        let id = str_of(params, "id")?.to_string();
+        let name = str_of(params, "name")?.to_string();
+        let input = match params.get("input") {
+            None | Some(Value::Null) => Map::new(),
+            Some(Value::Object(input)) => input.clone(),
+            Some(_) => return Err("params is an object".into()),
+        };
+        let harness = self.harness()?;
+        let token = CancellationToken::new();
+        let invocation = match call {
+            Some(call) => harness
+                .nested(&call.call_id, app, Origin::App, &token)
+                .ok_or_else(|| "the call this request was made in has ended".to_string())?,
+            None => harness.root(app, Origin::App, token.clone()),
+        };
+        running.capability_calls().insert(id.clone(), token);
+        let settling = harness.call_named(&invocation, &name, input);
+        let settled = match call {
+            Some(call) => call.deadline.hold(settling).await,
+            None => settling.await,
+        };
+        running.capability_calls().remove(&id);
+        if settled.is_error {
+            let words = settled.words();
+            return Err(if words.is_empty() {
+                format!("{name} reported an error")
+            } else {
+                words
+            });
+        }
+        let mut answer = json!({ "content": settled.content });
+        if let Some(structured) = settled.structured {
+            answer["structured"] = Value::Object(structured);
+        }
+        Ok(answer)
     }
 
     fn harness(&self) -> Result<Arc<Harness>, String> {
@@ -1112,13 +1234,89 @@ impl Hosts {
         Ok(answer)
     }
 
+    /// Asks inside the call that raised the request, so the card docks on
+    /// its conversation and the call waits on it; outside any call, as a
+    /// card of no conversation. The call's time stands still meanwhile.
+    /// The signal, when given, closes the card too.
+    pub(crate) async fn ask_for(
+        &self,
+        app: &str,
+        call: Option<&RunningCall>,
+        card: AppCard,
+        signal: Option<CancellationToken>,
+    ) -> Resolution {
+        let asks = &self.options.deps.asks;
+        let principal = PrincipalRef::App { id: app.into() };
+        let until = match (&signal, call) {
+            (Some(signal), Some(call)) => {
+                let both = call.signal.child_token();
+                let own = signal.clone();
+                let cut = both.clone();
+                tokio::spawn(async move {
+                    tokio::select! {
+                        () = own.cancelled() => cut.cancel(),
+                        () = cut.cancelled() => {}
+                    }
+                });
+                Some(both)
+            }
+            (signal, _) => signal.clone(),
+        };
+        let in_call = call.and_then(|c| {
+            Some((
+                c,
+                c.context.session.clone()?,
+                c.context.turn.clone()?,
+                c.context.call.clone()?,
+            ))
+        });
+        match in_call {
+            Some((call, session, turn, call_id)) => {
+                let asked = asks.ask(OpenAsk {
+                    authority_session: call
+                        .context
+                        .authority_session
+                        .clone()
+                        .unwrap_or_else(|| session.clone()),
+                    session,
+                    turn,
+                    call_id,
+                    kind: card.kind,
+                    principal: principal.clone(),
+                    chain: vec![principal],
+                    facts: card.facts,
+                    options: card.options,
+                    origin: Origin::App,
+                    signal: until.unwrap_or_else(|| call.signal.clone()),
+                });
+                call.deadline.hold(asked).await
+            }
+            None => {
+                let asked = asks.ask_outside(OutsideCard {
+                    kind: card.kind,
+                    principal: principal.clone(),
+                    chain: vec![principal],
+                    facts: card.facts,
+                    options: card.options,
+                    deadline: card.deadline,
+                    signal: until.unwrap_or_default(),
+                });
+                match call {
+                    Some(call) => call.deadline.hold(asked).await,
+                    None => asked.await,
+                }
+            }
+        }
+    }
+
     /// The card offers the pick; what the person picks becomes a grant,
-    /// and the grant a mount when the backend restarts after the call. A
-    /// request from a tool body declared mutating asks to write what is
-    /// picked; any other asks to read it.
+    /// and the grant a mount when the backend restarts after the call, or
+    /// the answer of a request made outside any call. A request from a tool
+    /// body declared mutating asks to write what is picked; any other asks
+    /// to read it.
     async fn roots_request(
         &self,
-        running: &Running,
+        running: &Arc<Running>,
         params: &Value,
         call: Option<&RunningCall>,
     ) -> Answer {
@@ -1131,27 +1329,9 @@ impl Hosts {
             _ => return Err("\"shape\" is \"folder\" or \"file\"".into()),
         };
         let purpose = str_of(params, "purpose")?.to_string();
-        let (Some(call), Some(session), Some(turn)) = (
-            call,
-            call.and_then(|c| c.context.session.clone()),
-            call.and_then(|c| c.context.turn.clone()),
-        ) else {
-            return Err("roots.request runs inside a tool call of a conversation".into());
-        };
-        let deps = &self.options.deps;
-        let principal = PrincipalRef::App { id: app.into() };
-        let asked = deps.asks.ask(OpenAsk {
-            authority_session: call
-                .context
-                .authority_session
-                .clone()
-                .unwrap_or_else(|| session.clone()),
-            session,
-            turn,
-            call_id: call.call_id.clone(),
+        let _answering = call.is_none().then(|| running.answering());
+        let card = AppCard {
             kind: AskKind::Core(CoreAskKind::Root),
-            principal: principal.clone(),
-            chain: vec![principal.clone()],
             facts: AskFacts {
                 purpose: Some(purpose),
                 shape: Some(shape),
@@ -1166,19 +1346,21 @@ impl Hosts {
                 pick: Some(shape),
                 grant: None,
             }],
-            origin: Origin::App,
-            signal: call.signal.clone(),
-        });
-        let resolution = call.deadline.hold(asked).await;
+            deadline: None,
+        };
+        let resolution = self.ask_for(app, call, card, None).await;
         let Some(path) = resolution.path.filter(|_| resolution.allow) else {
             return Ok(Value::Null);
         };
-        let (right, may) = if call.flags.mutating {
+        let principal = PrincipalRef::App { id: app.into() };
+        let (right, may) = if call.is_some_and(|c| c.flags.mutating) {
             (Right::FsWrite, "read and write")
         } else {
             (Right::FsRead, "read")
         };
-        deps.asks
+        self.options
+            .deps
+            .asks
             .mint(
                 Grant {
                     principal: principal.clone(),
@@ -1198,6 +1380,16 @@ impl Hosts {
             .find(|m| same_path(Path::new(&m.path), Path::new(&path)));
         serde_json::to_value(mount).map_err(|e| e.to_string())
     }
+}
+
+/// A card a backend's request raises: its kind, facts and options, and
+/// when it expires, in milliseconds since the epoch; none for the
+/// platform's own deadline.
+pub struct AppCard {
+    pub kind: AskKind,
+    pub facts: AskFacts,
+    pub options: Vec<AskOption>,
+    pub deadline: Option<i64>,
 }
 
 /// An icon as one picture per colour scheme.

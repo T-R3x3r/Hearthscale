@@ -20,3 +20,15 @@ axum.workspace = true
 jsonschema.workspace = true
 url.workspace = true
 fancy-regex = "0.19.2"
+tokio.workspace = true
+futures-util.workspace = true
+notify = "8.2.0"
+harness.workspace = true
+models.workspace = true
+fence.workspace = true
+dunce.workspace = true
+uuid.workspace = true
+base64 = "0.22.1"
+http-body-util = "0.1.5"
+hyper = "1.11.1"
+zip = { version = "8.6.0", default-features = false, features = ["deflate-flate2"] }

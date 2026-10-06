@@ -32,7 +32,7 @@ impl Agents for Catalogue {
             if record.id == app || record.state != AppState::Enabled {
                 continue;
             }
-            if is_headless(&record.manifest) && !record.attached_to.iter().any(|a| a == app) {
+            if is_headless(&record.manifest) && !self.attached(&record.id, app) {
                 continue;
             }
             let Some(dir) = self.dir_of(&record.id) else {
@@ -50,7 +50,12 @@ impl Agents for Catalogue {
         offered
     }
 
-    fn project(&self, _id: &str) -> Option<Project> {
-        None
+    fn project(&self, id: &str) -> Option<Project> {
+        self.projects().get(id).map(|p| Project {
+            id: p.id,
+            app: p.app,
+            folder: p.folder,
+            instructions: p.instructions,
+        })
     }
 }

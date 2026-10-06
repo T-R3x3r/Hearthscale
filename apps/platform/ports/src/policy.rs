@@ -148,6 +148,50 @@ pub struct OpenAsk {
     pub signal: CancellationToken,
 }
 
+/// A person's act that made a call: a click inside a view or a control
+/// of a window, with the label the control reported.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Activation {
+    pub label: Option<String>,
+}
+
+/// One call outside a running turn at the gate: an app's own call, or a
+/// call a window or a view makes for an app.
+#[derive(Debug, Clone)]
+pub struct OutsideInput {
+    pub tool: ToolFacts,
+    /// The arguments as written.
+    pub arguments_text: String,
+    /// The app the call runs for: its level and its grants apply.
+    pub app: String,
+    /// The principals the call went through, outermost first.
+    pub chain: Vec<PrincipalRef>,
+    /// The names of the apps between the calling app and the tool's
+    /// source, which its card names.
+    pub via: Vec<String>,
+    pub activation: Option<Activation>,
+    /// The consent fact the person accepted on the app's enable card that
+    /// covers this call.
+    pub given: Option<String>,
+    pub signal: CancellationToken,
+}
+
+/// A card outside every conversation: what a call outside any turn asks
+/// the person while it runs.
+#[derive(Debug, Clone)]
+pub struct OutsideCard {
+    pub kind: AskKind,
+    pub principal: PrincipalRef,
+    pub chain: Vec<PrincipalRef>,
+    pub facts: AskFacts,
+    pub options: Vec<AskOption>,
+    /// When the card expires, in milliseconds since the epoch; none for
+    /// the platform's own deadline.
+    pub deadline: Option<i64>,
+    /// Closes the card.
+    pub signal: CancellationToken,
+}
+
 /// How a card closed.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Resolution {
@@ -171,6 +215,11 @@ pub trait Policy: Send + Sync {
     fn level(&self, app: &str) -> PermissionLevel;
     /// The ladder of one call of a running turn.
     async fn gate(&self, input: GateInput) -> Gate;
+    /// The consent of a call outside a running turn, at the level of the
+    /// app it runs for.
+    async fn outside(&self, input: OutsideInput) -> Gate;
+    /// Raises a card outside every conversation and waits for it to close.
+    async fn ask_outside(&self, card: OutsideCard) -> Resolution;
     /// What a fenced command was kept from: allowed for the later commands
     /// of the conversation, or refused with the reason.
     async fn violation(&self, input: ViolationInput, kept: Kept) -> Gate;

@@ -35,6 +35,16 @@ import type * as GSI from '../target/contract/skill-index.ts';
 import type * as GSD from '../target/contract/skill-detail.ts';
 import type * as GMS from '../target/contract/memory-state.ts';
 import type * as GLS from '../target/contract/level-state.ts';
+import type * as GAL from '../target/contract/app-leftover.ts';
+import type * as GAE from '../target/contract/app-environment.ts';
+import type * as GPR from '../target/contract/project-record.ts';
+import type * as GRC from '../target/contract/reader-claim.ts';
+import type * as GML from '../target/contract/market-listing.ts';
+import type * as GMR from '../target/contract/market-refresh.ts';
+import type * as GAC from '../target/contract/app-call-result.ts';
+import type * as GMG from '../target/contract/mention-group.ts';
+import type * as GFO from '../target/contract/file-open.ts';
+import type * as GLO from '../target/contract/link-open.ts';
 
 type Eq<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 type Keys<A, B> = keyof A | keyof B;
@@ -190,3 +200,27 @@ export type D_SkillDetail = DiffKeys<H.SkillDetail, GSD.SkillDetail>;
 export type D_MemoryState = DiffKeys<H.MemoryState, GMS.MemoryState>;
 export type D_MemoryStore = DiffKeys<H.MemoryStore, GMS.MemoryStore>;
 export type D_MemoryFile = DiffKeys<H.MemoryFile, GMS.MemoryFile>;
+
+export type D_AppLeftover = DiffKeys<H.AppLeftover, GAL.AppLeftover>;
+export type D_AppEnvironment = DiffKeys<H.AppEnvironment, GAE.AppEnvironment>;
+export type A_AppEnvironment = Both<H.AppEnvironment, GAE.AppEnvironment>;
+export type D_Mount = DiffKeys<H.Mount, GAE.Mount>;
+export type D_ProjectRecord = DiffKeys<H.ProjectRecord, GPR.ProjectRecord>;
+export type D_ReaderClaim = DiffKeys<H.ReaderClaim, GRC.ReaderClaim>;
+export type D_MarketListing = DiffKeys<Omit<H.MarketListing, 'entries'>, Omit<GML.MarketListing, 'entries'>>;
+export type A_MarketEntry = Both<H.MarketEntry, Element<GML.MarketListing['entries']>>;
+export type D_MarketPackageEntry = DiffKeys<
+  H.MarketPackageEntry,
+  Extract<Element<GML.MarketListing['entries']>, { kind: 'app' | 'headless' | 'connector' }>
+>;
+export type D_MarketThemeEntry = DiffKeys<
+  H.MarketThemeEntry,
+  Extract<Element<GML.MarketListing['entries']>, { kind: 'theme' }>
+>;
+export type D_MarketRefresh = DiffKeys<H.MarketRefresh, GMR.MarketRefresh>;
+export type D_AppCallResult = DiffKeys<H.AppCallResult, GAC.AppCallResult>;
+export type D_MentionGroup = DiffKeys<H.MentionGroup, GMG.MentionGroup>;
+export type D_MentionItem = DiffKeys<H.MentionItem, GMG.MentionItem>;
+export type A_FileOpen = Both<H.FileOpen, GFO.FileOpen>;
+export type D_OpenedFile = DiffKeys<H.OpenedFile, GFO.OpenedFile>;
+export type D_LinkOpen = DiffKeys<H.LinkOpen, GLO.LinkOpen>;

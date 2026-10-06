@@ -123,7 +123,7 @@ fn tls() -> Result<TlsConnector, String> {
         .map(TlsConnector::from)
 }
 
-async fn tls_over(plain: TcpStream, host: &str) -> io::Result<TlsStream<TcpStream>> {
+pub(crate) async fn tls_over(plain: TcpStream, host: &str) -> io::Result<TlsStream<TcpStream>> {
     let name = ServerName::try_from(bare(host).to_string())
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
     tls().map_err(io::Error::other)?.connect(name, plain).await

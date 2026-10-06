@@ -22,4 +22,5 @@ axum.workspace = true
 uuid.workspace = true
 models.workspace = true
 tokio-util.workspace = true
+futures-util.workspace = true
 base64 = "0.22.1"

@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
@@ -16,16 +16,17 @@ use apps::catalogue::Catalogue;
 use authority::grants::GrantStore;
 use contract::app::{AppState, Lifetime, Manifest};
 use contract::authority::Right;
+use contract::catalogue::{Mount, RunningHost};
 use contract::principal::{CallContext, PrincipalRef};
 use contract::session::{MountMode, Usage};
 use ports::{CancellationToken, Log, LogLevel};
-use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
 use crate::channel::Deps;
 use crate::deadline::Deadline;
+use crate::exec::Program;
 use crate::wire::{Kind, Open};
 use crate::worker::{Isolate, Worker};
 
@@ -39,14 +40,6 @@ const HEAP_BYTES: usize = 256 * 1024 * 1024;
 
 fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// A folder or file a backend reaches by its handle.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Mount {
-    pub handle: String,
-    pub path: String,
-    pub mode: MountMode,
 }
 
 /// The flags a body's requests are held to.
@@ -78,12 +71,26 @@ pub struct RunningCall {
 pub struct Running {
     pub app: String,
     pub isolate: Isolate,
+    /// When the backend started.
+    pub since: String,
     pub manifest: Manifest,
     pub mounts: Vec<Mount>,
     pub network: Vec<String>,
     calls: Mutex<HashMap<String, Arc<RunningCall>>>,
     /// The completions in flight, by the stream id the backend chose.
     pub(crate) streams: Mutex<HashMap<String, CancellationToken>>,
+    /// The capability calls in flight, by the id the backend chose.
+    capability_calls: Mutex<HashMap<String, CancellationToken>>,
+    /// How many `roots.request`s made outside any call are being
+    /// answered: like calls, they keep the backend up and hold back its
+    /// restart.
+    requests: AtomicUsize,
+    /// The programs the backend started, by their ids.
+    programs: Mutex<HashMap<String, Program>>,
+    next_program: AtomicUsize,
+    /// Cancelled when the backend ends, for what it asked outside any call.
+    ended: CancellationToken,
+    hosts: Weak<Hosts>,
     idle: Mutex<Option<JoinHandle<()>>>,
     stopping: AtomicBool,
     /// Mounts were added while calls ran: the backend restarts with them
@@ -98,6 +105,74 @@ impl Running {
         locked(&self.streams)
     }
 
+    pub(crate) fn capability_calls(
+        &self,
+    ) -> std::sync::MutexGuard<'_, HashMap<String, CancellationToken>> {
+        locked(&self.capability_calls)
+    }
+
+    pub(crate) fn programs(&self) -> std::sync::MutexGuard<'_, HashMap<String, Program>> {
+        locked(&self.programs)
+    }
+
+    /// The id of the next program the backend starts.
+    pub(crate) fn next_program(&self) -> String {
+        format!("r{}", self.next_program.fetch_add(1, Ordering::SeqCst) + 1)
+    }
+
+    /// A token cancelled when the backend ends.
+    pub(crate) fn ended_token(&self) -> CancellationToken {
+        self.ended.clone()
+    }
+
+    /// Whether a call or a request outside any call is answered now.
+    fn busy(&self) -> bool {
+        !locked(&self.calls).is_empty() || self.requests.load(Ordering::SeqCst) > 0
+    }
+
+    /// Holds the backend up while a request made outside any call is
+    /// answered; the restart its new mount causes waits until the answer
+    /// has gone to the backend.
+    pub(crate) fn answering(self: &Arc<Self>) -> Answering {
+        self.requests.fetch_add(1, Ordering::SeqCst);
+        if let Some(idle) = locked(&self.idle).take() {
+            idle.abort();
+        }
+        Answering(self.clone())
+    }
+
+    /// Ends what the backend started outside the calls it ran.
+    fn end_requests(&self) {
+        self.ended.cancel();
+        for program in locked(&self.programs).values() {
+            program.stop.cancel();
+        }
+        for stream in locked(&self.streams).values() {
+            stream.cancel();
+        }
+        for call in locked(&self.capability_calls).values() {
+            call.cancel();
+        }
+    }
+}
+
+/// A request outside any call being answered.
+pub(crate) struct Answering(Arc<Running>);
+
+impl Drop for Answering {
+    fn drop(&mut self) {
+        let running = self.0.clone();
+        running.requests.fetch_sub(1, Ordering::SeqCst);
+        if let Some(hosts) = running.hosts.upgrade() {
+            tokio::spawn(async move {
+                tokio::task::yield_now().await;
+                hosts.settle(&running);
+            });
+        }
+    }
+}
+
+impl Running {
     /// The running call a request names, when it names one of this
     /// backend's.
     pub fn call_of(&self, call: Option<&str>) -> Option<Arc<RunningCall>> {
@@ -164,7 +239,12 @@ impl Hosts {
         })
     }
 
-    fn this(&self) -> Arc<Hosts> {
+    /// Every backend that runs now.
+    pub(crate) fn all_running(&self) -> Vec<Arc<Running>> {
+        locked(&self.running).values().cloned().collect()
+    }
+
+    pub(crate) fn this(&self) -> Arc<Hosts> {
         self.me
             .upgrade()
             .expect("the hosts outlive their own calls")
@@ -308,11 +388,18 @@ impl Hosts {
         let running = Arc::new(Running {
             app: app.to_string(),
             isolate: isolate.clone(),
+            since: store::clock::now_iso(),
             manifest: manifest.clone(),
             mounts: mounts.clone(),
             network: network.clone(),
             calls: Mutex::new(HashMap::new()),
             streams: Mutex::new(HashMap::new()),
+            capability_calls: Mutex::new(HashMap::new()),
+            requests: AtomicUsize::new(0),
+            programs: Mutex::new(HashMap::new()),
+            next_program: AtomicUsize::new(0),
+            ended: CancellationToken::new(),
+            hosts: self.me.clone(),
             idle: Mutex::new(None),
             stopping: AtomicBool::new(false),
             behind: AtomicBool::new(false),
@@ -333,12 +420,14 @@ impl Hosts {
             if let Some(idle) = locked(&watch.idle).take() {
                 idle.abort();
             }
+            watch.end_requests();
             if !watch.stopping.load(Ordering::SeqCst) {
                 hosts.log(
                     &watch.app,
                     LogLevel::Error,
                     &format!("the host ended: {why}"),
                 );
+                hosts.options.catalogue.crashed(&watch.app);
             }
         });
 
@@ -391,7 +480,7 @@ impl Hosts {
             .environment
             .as_ref()
             .is_some_and(|e| e.lifetime == Some(Lifetime::Service));
-        if service || !locked(&running.calls).is_empty() {
+        if service || running.busy() {
             return;
         }
         let hosts = self.me.clone();
@@ -413,7 +502,7 @@ impl Hosts {
         if !current || running.stopping.load(Ordering::SeqCst) {
             return;
         }
-        if running.behind.load(Ordering::SeqCst) && locked(&running.calls).is_empty() {
+        if running.behind.load(Ordering::SeqCst) && !running.busy() {
             let hosts = self.this();
             let app = running.app.clone();
             tokio::spawn(async move { hosts.stop(&app, "mounts.changed").await });
@@ -442,28 +531,72 @@ impl Hosts {
             signal,
             progress,
         } = call;
-        let app = app.as_str();
-        let running = self.ensure(app).await.map_err(Failure::Refused)?;
+        let running = self.ensure(&app).await.map_err(Failure::Refused)?;
         let call_id = context.call.clone().unwrap_or_default();
+        let params = json!({ "callId": call_id, "name": tool, "input": input, "context": context });
         let call = Arc::new(RunningCall {
-            call_id: call_id.clone(),
-            context: context.clone(),
+            call_id,
+            context,
             flags,
-            signal: signal.clone(),
+            signal,
             progress,
             deadline: Arc::new(Deadline::new(timeout_ms.unwrap_or(TOOL_MS))),
             lost: AtomicBool::new(false),
             usage: Mutex::new(None),
         });
+        let answer = self.bound(&running, &call, "tool.execute", params).await?;
+        Ok((answer, locked(&call.usage).take()))
+    }
+
+    /// A file of a claimed format, read through the app's reader, as a
+    /// call that changes nothing and reaches nowhere.
+    pub async fn reader_invoke(
+        &self,
+        app: &str,
+        params: Value,
+        context: CallContext,
+        signal: CancellationToken,
+    ) -> Result<Value, Failure> {
+        let running = self.ensure(app).await.map_err(Failure::Refused)?;
+        let call_id = context.call.clone().unwrap_or_default();
+        let (progress, _) = mpsc::unbounded_channel();
+        let mut params = params;
+        params["callId"] = Value::String(call_id.clone());
+        let call = Arc::new(RunningCall {
+            call_id,
+            context,
+            flags: Flags {
+                mutating: false,
+                outbound: false,
+            },
+            signal,
+            progress,
+            deadline: Arc::new(Deadline::new(TOOL_MS)),
+            lost: AtomicBool::new(false),
+            usage: Mutex::new(None),
+        });
+        self.bound(&running, &call, "reader.invoke", params).await
+    }
+
+    /// One request of a call bound to the backend that takes it: the call
+    /// is held for the requests its body makes, a cancel of its signal
+    /// reaches the body, and its time limit ends the code that runs then.
+    async fn bound(
+        &self,
+        running: &Arc<Running>,
+        call: &Arc<RunningCall>,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, Failure> {
+        let call_id = call.call_id.clone();
         locked(&running.calls).insert(call_id.clone(), call.clone());
         if let Some(idle) = locked(&running.idle).take() {
             idle.abort();
         }
-        let params = json!({ "callId": call_id, "name": tool, "input": input, "context": context });
-        let answer = running.isolate.request("tool.execute", params);
+        let answer = running.isolate.request(method, params);
         let cancel = {
             let isolate = running.isolate.clone();
-            let signal = signal.clone();
+            let signal = call.signal.clone();
             let call_id = call_id.clone();
             tokio::spawn(async move {
                 signal.cancelled().await;
@@ -478,7 +611,7 @@ impl Hosts {
             answer = answer => answer,
             () = call.deadline.expired() => {
                 running.isolate.interrupt();
-                Err(format!("tool.execute timed out after {} ms", call.deadline.ms()))
+                Err(format!("{method} timed out after {} ms", call.deadline.ms()))
             }
         };
         cancel.abort();
@@ -486,17 +619,33 @@ impl Hosts {
         let lost = running.isolate.is_ended()
             || running.stopping.load(Ordering::SeqCst)
             || !locked(&self.running)
-                .get(app)
-                .is_some_and(|r| Arc::ptr_eq(r, &running));
-        self.settle(&running);
+                .get(&running.app)
+                .is_some_and(|r| Arc::ptr_eq(r, running));
+        self.settle(running);
         if call.lost.load(Ordering::SeqCst) {
             return Err(Failure::LostExecutor);
         }
         match outcome {
-            Ok(value) => Ok((value, locked(&call.usage).take())),
+            Ok(value) => Ok(value),
             Err(_) if lost => Err(Failure::Lost),
             Err(words) => Err(Failure::Refused(words)),
         }
+    }
+
+    /// The backend of an app that runs now: its process, when it started,
+    /// and the instance a call binds to.
+    pub fn running_host(&self, app: &str) -> Option<(RunningHost, String)> {
+        let running = locked(&self.running).get(app).cloned()?;
+        if running.stopping.load(Ordering::SeqCst) {
+            return None;
+        }
+        Some((
+            RunningHost {
+                pid: u64::from(running.isolate.pid()),
+                since: running.since.clone(),
+            },
+            running.isolate.instance(),
+        ))
     }
 
     /// Starts every enabled service that is not up, so its timers run
@@ -556,9 +705,7 @@ impl Hosts {
             running.isolate.request("dispose", json!({})),
         )
         .await;
-        for stream in locked(&running.streams).values() {
-            stream.cancel();
-        }
+        running.end_requests();
         running.isolate.close("the app host ended");
         let current = locked(&self.running)
             .get(app)
@@ -587,7 +734,7 @@ impl Hosts {
                         && (n.mode == m.mode || n.mode == MountMode::ReadWrite)
                 })
             });
-            if added && !locked(&one.calls).is_empty() {
+            if added && one.busy() {
                 one.behind.store(true, Ordering::SeqCst);
             } else {
                 self.stop(&one.app, "mounts.changed").await;

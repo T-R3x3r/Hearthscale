@@ -4,9 +4,13 @@
 
 use std::sync::Arc;
 
+use apps::capabilities::Capabilities;
 use apps::catalogue::Catalogue;
+use apps::readers::{ReaderOwner, Readers};
 use contract::harness::CapabilityEntry;
+use contract::principal::CallContext;
 use contract::session::{Content, ViewRef};
+use ports::CancellationToken;
 use ports::async_trait;
 use ports::tools::{
     RemoteAddress, RemoteAnswer, RemoteCall, RemoteFailure, RemoteRun, RemoteTool, Tools,
@@ -22,6 +26,8 @@ const LOST_EXECUTOR: &str =
 
 pub struct AppTools {
     pub catalogue: Arc<Catalogue>,
+    pub capabilities: Arc<Capabilities>,
+    pub readers: Arc<Readers>,
     pub hosts: Arc<Hosts>,
 }
 
@@ -74,7 +80,40 @@ impl Tools for AppTools {
     }
 
     fn of(&self, entry: &CapabilityEntry) -> Result<RemoteTool, String> {
-        self.catalogue.tool_of(entry)
+        self.capabilities.tool_of(entry)
+    }
+
+    fn reader_for(&self, app: &str, extension: &str) -> Option<(String, String)> {
+        self.readers
+            .owner_for(app, extension)
+            .map(|owner| (owner.app, owner.format))
+    }
+
+    async fn read_with(
+        &self,
+        reader: &str,
+        format: &str,
+        extension: &str,
+        name: &str,
+        bytes: &[u8],
+        context: &CallContext,
+        signal: CancellationToken,
+    ) -> Result<String, String> {
+        let owner = ReaderOwner {
+            app: reader.to_string(),
+            format: format.to_string(),
+        };
+        self.readers
+            .convert(
+                self.hosts.as_ref(),
+                &owner,
+                extension,
+                name,
+                bytes,
+                context,
+                signal,
+            )
+            .await
     }
 
     async fn executor(&self, tool: &RemoteTool) -> Result<Option<String>, String> {

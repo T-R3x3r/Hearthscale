@@ -1208,6 +1208,24 @@ impl Registry {
         Ok(apps)
     }
 
+    /// Clears every card an app chose, with what it left behind.
+    pub fn forget_app(&self, app: &str) -> Result<(), Error> {
+        let kinds: Vec<String> = self
+            .lock()
+            .file
+            .apps
+            .get(app)
+            .map(|cards| cards.keys().cloned().collect())
+            .unwrap_or_default();
+        for kind in kinds {
+            let Ok(kind) = serde_json::from_value::<ModelKind>(Value::String(kind)) else {
+                continue;
+            };
+            self.set_app_card(app, kind, None)?;
+        }
+        Ok(())
+    }
+
     /// Creates a record the person brought and probes it once. The id is a
     /// slug of the label, or the paired endpoint's first eight characters,
     /// because it names the keychain entry and every card the record

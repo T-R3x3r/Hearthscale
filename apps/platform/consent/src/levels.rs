@@ -36,7 +36,7 @@ pub struct Levels {
 }
 
 /// The words a level is named by.
-fn label(level: PermissionLevel) -> &'static str {
+pub fn label(level: PermissionLevel) -> &'static str {
     match level {
         PermissionLevel::Manual => "Supervised",
         PermissionLevel::Auto => "Auto",

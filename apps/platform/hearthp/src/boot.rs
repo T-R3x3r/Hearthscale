@@ -21,7 +21,16 @@ use std::time::Duration;
 
 use api::events::{EventBus, Subscription};
 use api::{Platform, router};
-use apps::catalogue::{Catalogue, CatalogueOptions};
+use apps::Apps;
+use apps::calls::AppCalls;
+use apps::capabilities::Capabilities;
+use apps::catalogue::{AppChange, Catalogue, CatalogueOptions};
+use apps::market::{Market, MarketOptions};
+use apps::mcp::Mcp;
+use apps::opens::Opens;
+use apps::projects::ProjectStore;
+use apps::readers::Readers;
+use apps::settings::AppSettings;
 use authority::grants::GrantStore;
 use authority::levels::LevelStore;
 use authority::log::AuthorityLog;
@@ -34,12 +43,14 @@ use consent::ladder::{Ladder, LadderOptions};
 use consent::levels::{Levels, LevelsOptions};
 use consent::reviewer::Reviewer;
 use contract::PLATFORM_API;
-use contract::app::{AgentDefinition, AppState};
+use contract::app::{AgentDefinition, AppState, Manifest};
+use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::authority::{AuthorityAct, DetachReason, TokenKind};
 use contract::events::PlatformEvent;
+use contract::harness::CapabilityEntry;
 use contract::models::ModelEvent;
 use contract::principal::PrincipalRef;
-use contract::session::EntryBody;
+use contract::session::{EntryBody, StopReason};
 use contract::surface::DiscoveryFile;
 use fence::relay::Relay;
 use fence::{Fence, FenceOptions};
@@ -50,7 +61,8 @@ use jshost::surface::Surface;
 use jshost::tools::AppTools;
 use jshost::worker::{Worker, WorkerOptions};
 use models::{AppCatalogue, Models, ModelsOptions};
-use ports::{Log, LogLevel, Ports};
+use ports::tools::RemoteTool;
+use ports::{Log, LogLevel, Ports, async_trait};
 use serde_json::json;
 use sessions::Sessions;
 use store::assets::AssetStore;
@@ -96,6 +108,74 @@ impl AppCatalogue for CatalogueApps {
     fn agent_of(&self, app: &str, agent: &str) -> Result<AgentDefinition, String> {
         self.0.agent_of(app, agent).map(|pinned| pinned.agent)
     }
+}
+
+/// The MCP side while no connector and no server an app brings runs on
+/// this platform: the connectors' lane replaces it at its merge.
+struct NoConnectors {
+    data_root: PathBuf,
+}
+
+#[async_trait]
+impl Mcp for NoConnectors {
+    fn connector_entries(&self, _caller: &str) -> Vec<CapabilityEntry> {
+        Vec::new()
+    }
+
+    fn server_entries(&self, _app: &str, _attached: bool) -> Vec<CapabilityEntry> {
+        Vec::new()
+    }
+
+    fn tool_of(&self, entry: &CapabilityEntry) -> Result<RemoteTool, String> {
+        Err(format!(
+            "refused: {} no longer declares {}",
+            entry.source_name, entry.name
+        ))
+    }
+
+    async fn app_removed(&self, _app: &str) {}
+
+    async fn app_stopped(&self, _app: &str) {}
+
+    fn has_connector(&self, _id: &str) -> bool {
+        false
+    }
+
+    fn connector_enabled(&self, _id: &str) -> Option<bool> {
+        None
+    }
+
+    fn connector_folder(&self, id: &str) -> PathBuf {
+        self.data_root.join("connectors").join(id)
+    }
+
+    async fn disconnect(&self, _id: &str) {}
+
+    async fn reconnect(&self, _id: &str) {}
+
+    async fn upsert_package(&self, manifest: &Manifest, _by: PrincipalRef) -> Result<(), String> {
+        Err(format!(
+            "{} is a connector, and this platform runs no connectors",
+            manifest.name
+        ))
+    }
+
+    async fn attach(&self, _app: &str, connector: &str, _by: PrincipalRef) -> Result<(), String> {
+        Err(format!(
+            "no connector \"{connector}\": this platform runs no connectors"
+        ))
+    }
+
+    async fn forget_logins(&self, _app: &str) -> Option<String> {
+        None
+    }
+}
+
+/// What the stop of an app's runs reaches, once boot has built it.
+struct Stops {
+    harness: Arc<Harness>,
+    hosts: Arc<Hosts>,
+    market: Arc<Market>,
 }
 
 pub enum BootError {
@@ -260,7 +340,19 @@ async fn boot(
 
     let emit = events.clone();
     let workspace = data_root.join("workspace");
-    let catalogue = Arc::new(Catalogue::new(CatalogueOptions {
+    let projects = Arc::new(
+        ProjectStore::load(data_root.join("projects.json"), workspace.clone())
+            .map_err(BootError::Failed)?,
+    );
+    let mcp: Arc<dyn Mcp> = Arc::new(NoConnectors {
+        data_root: data_root.to_path_buf(),
+    });
+    // A change that stops an app's backend also ends its turns, programs
+    // and commands with the reason, so nothing runs on a definition that is
+    // gone; a removed app's connectors and sandbox folders go with it.
+    let stops: Arc<OnceLock<Stops>> = Arc::new(OnceLock::new());
+    let held = assets.clone();
+    let catalogue = Catalogue::new(CatalogueOptions {
         apps_dir: data_root.join("apps"),
         app_data_dir: data_root.join("app-data"),
         state_file: data_root.join("apps.json"),
@@ -268,6 +360,8 @@ async fn boot(
         log: log.clone(),
         authority: authority.clone(),
         grants: grants.clone(),
+        levels: levels.clone(),
+        secrets: Arc::new(apps_secrets(data_root)),
         emit: Box::new(move |event| emit.emit(event)),
         enforces: {
             let fence = fence.clone();
@@ -276,8 +370,97 @@ async fn boot(
         on_enabled: Box::new(move |id| {
             fs::create_dir_all(workspace.join(id)).map_err(|e| e.to_string())
         }),
-    }));
-    catalogue.init().map_err(BootError::Failed)?;
+        on_changed: {
+            let stops = stops.clone();
+            let fence = fence.clone();
+            let mcp = mcp.clone();
+            Box::new(move |id, change| {
+                let stops = stops.clone();
+                let fence = fence.clone();
+                let mcp = mcp.clone();
+                Box::pin(async move {
+                    let Some(stops) = stops.get() else {
+                        return;
+                    };
+                    match change {
+                        AppChange::Update | AppChange::Review => {
+                            stops.harness.stop_runs(&id, StopReason::AppUpdate).await;
+                        }
+                        AppChange::Disabled | AppChange::Removed => {
+                            stops.harness.stop_runs(&id, StopReason::AppDisabled).await;
+                        }
+                        AppChange::Prompt => {}
+                    }
+                    if change == AppChange::Removed {
+                        fence.forget(&fence::app_owner(&id));
+                        let _ = stops.market.drop_installed(&id);
+                    }
+                    stops.hosts.stop(&id, change.words()).await;
+                    if change == AppChange::Removed {
+                        mcp.app_removed(&id).await;
+                    } else {
+                        mcp.app_stopped(&id).await;
+                    }
+                })
+            })
+        },
+        release_assets: Box::new(move |id| {
+            let _ = held.release_all(&AssetOwner {
+                kind: AssetOwnerKind::App,
+                id: id.to_string(),
+            });
+        }),
+        projects: projects.clone(),
+    });
+    catalogue.init().await.map_err(BootError::Failed)?;
+    let emit = events.clone();
+    let settings = Arc::new(
+        AppSettings::load(
+            data_root.join("app-settings.json"),
+            catalogue.clone(),
+            Box::new(move |event| emit.emit(event)),
+        )
+        .map_err(BootError::Failed)?,
+    );
+    let opens = Arc::new(Opens::new(
+        catalogue.clone(),
+        levels.clone(),
+        deny_read.clone(),
+    ));
+    let emit = events.clone();
+    let readers = Arc::new(Readers::new(
+        catalogue.clone(),
+        grants.clone(),
+        authority.clone(),
+        Box::new(move |event| emit.emit(event)),
+    ));
+    let emit = events.clone();
+    let market = Market::new(MarketOptions {
+        data_root: data_root.to_path_buf(),
+        catalogue: catalogue.clone(),
+        mcp: mcp.clone(),
+        log: log.clone(),
+        emit: Box::new(move |event| emit.emit(event)),
+        stop_for_update: {
+            let stops = stops.clone();
+            Box::new(move |id| {
+                let stops = stops.clone();
+                Box::pin(async move {
+                    if let Some(stops) = stops.get() {
+                        stops.harness.stop_runs(&id, StopReason::AppUpdate).await;
+                        stops.hosts.stop(&id, "update").await;
+                    }
+                })
+            })
+        },
+    })
+    .map_err(BootError::Failed)?;
+    market.init().map_err(BootError::Failed)?;
+    let capabilities = Arc::new(Capabilities {
+        catalogue: catalogue.clone(),
+        mcp: mcp.clone(),
+        market: market.clone(),
+    });
     let emit = events.clone();
     let windows = attachments.clone();
     let asks = Asks::new(AsksOptions {
@@ -325,6 +508,7 @@ async fn boot(
         })
     });
 
+    let program_levels = level_store.clone();
     let policy = Arc::new(Ladder::new(LadderOptions {
         levels: level_store,
         grants: grants.clone(),
@@ -373,6 +557,18 @@ async fn boot(
             models: models.clone(),
             grants: grants.clone(),
             catalogue: catalogue.clone(),
+            capabilities: capabilities.clone(),
+            fence: fence.clone(),
+            levels: program_levels,
+            reviewer: Arc::new(Reviewer {
+                store: store.clone(),
+                agents: catalogue.clone(),
+                models: models.clone(),
+                log: log.clone(),
+            }),
+            deny_read: deny_read.clone(),
+            settings: settings.clone(),
+            readers: readers.clone(),
             surface: surface.clone(),
             emit: Arc::new(move |event| emit.emit(event)),
             harness: started_harness.clone(),
@@ -386,10 +582,12 @@ async fn boot(
         models: models.clone(),
         tools: Arc::new(AppTools {
             catalogue: catalogue.clone(),
+            capabilities: capabilities.clone(),
+            readers: readers.clone(),
             hosts: hosts.clone(),
         }),
         agents: catalogue.clone(),
-        capabilities: catalogue.clone(),
+        capabilities: capabilities.clone(),
         policy,
         sandbox: fence.clone(),
         cells: Arc::new(jshost::cells::Programs { worker }),
@@ -409,6 +607,11 @@ async fn boot(
     .map_err(BootError::Failed)?;
     started.harness = Some(harness.clone());
     let _ = started_harness.set(harness.clone());
+    let _ = stops.set(Stops {
+        harness: harness.clone(),
+        hosts: hosts.clone(),
+        market: market.clone(),
+    });
     let resumed = harness.recover().await.map_err(BootError::Failed)?;
     // A transcript nobody reads leaves memory; one with a running turn
     // stays.
@@ -423,8 +626,30 @@ async fn boot(
     }));
 
     let emit = events.clone();
+    let apps = Arc::new(Apps {
+        catalogue: catalogue.clone(),
+        capabilities,
+        asks: asks.clone(),
+        backends: hosts.clone(),
+        mcp,
+        calls: AppCalls {
+            catalogue: catalogue.clone(),
+            harness: harness.clone(),
+            log: log.clone(),
+        },
+        settings,
+        projects,
+        readers,
+        market,
+        opens,
+        models: models.clone(),
+        store: store.clone(),
+        emit: Arc::new(move |event| emit.emit(event)),
+    });
+    let open = apps::open_routes(catalogue.clone());
+    let emit = events.clone();
     let modules = Router::new()
-        .nest("/apps", apps::routes(catalogue.clone(), asks.clone()))
+        .merge(apps::routes(apps))
         .merge(consent::routes(Consent {
             asks,
             levels: levels.clone(),
@@ -469,7 +694,7 @@ async fn boot(
     });
     let mut until = closed;
     let serving = tokio::spawn(async move {
-        let _ = axum::serve(listener, router(platform, modules))
+        let _ = axum::serve(listener, router(platform, open, modules))
             .with_graceful_shutdown(async move {
                 let _ = until.wait_for(|closing| *closing).await;
             })
@@ -540,6 +765,10 @@ fn react(
         PlatformEvent::Models(ModelEvent::JobProgress { job }) => {
             hosts.event(&job.app, "job.progress", json!({ "job": job }));
         }
+        PlatformEvent::SettingsChanged { app, values } => {
+            hosts.event(app, "settings.changed", json!({ "values": values }));
+        }
+        PlatformEvent::SessionDeleted { id } => hosts.session_deleted(id),
         PlatformEvent::AppChanged { .. } => {
             let hosts = hosts.clone();
             let catalogue = catalogue.clone();
