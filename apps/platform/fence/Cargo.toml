@@ -30,7 +30,7 @@ tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring
 [target.'cfg(windows)'.dependencies]
 srt-win = { path = "../../srt-win" }
 sha2.workspace = true
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Threading"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Threading"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.189"

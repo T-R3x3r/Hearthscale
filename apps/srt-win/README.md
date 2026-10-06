@@ -30,9 +30,12 @@ database per Windows user.
 - **Build the release helper first.** `pnpm --filter hearthp build` copies
   `target/release/srt-win.exe` beside the bundle.
 - **The daemon runs a copy.** The account cannot read the user's profile, so
-  `hearthp` copies the helper into `%ProgramData%\hearthscale\srt-win.exe`
-  whenever the copy there differs from its own build. `exec` share-locks the
-  file it runs, so the copy of another build fails while a fenced command
+  the daemon places the helper in `%ProgramData%\hearthscale` under a name
+  that carries its digest, `srt-win-<16 hex>.exe`, and holds it open while
+  it runs. `exec` share-locks the file it runs, so one copy is never written
+  over: each build has its own, and a daemon removes the copies of other
+  builds that nothing holds. The TypeScript daemon copies to `srt-win.exe`
+  instead, and that copy fails for another build while a fenced command
   runs.
 - **`status` cannot read WFP.** It runs without elevation, and the filter
   engine refuses a non-elevated caller: its `wfp` object is always

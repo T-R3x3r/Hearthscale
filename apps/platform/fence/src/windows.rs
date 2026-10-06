@@ -13,8 +13,12 @@
 //! The grants are kept in this process. A command starts through the
 //! helper's `exec`, which logs on as the account: the account must read
 //! the program it starts, and it cannot read the user's profile, so the
-//! helper built beside this program is copied into ProgramData first.
+//! helper built beside this program is placed in ProgramData first.
 
+use std::fmt::Write as _;
+use std::fs::{File, OpenOptions};
+use std::io::{Read, Write as _};
+use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -24,6 +28,9 @@ use ports::{Log, LogLevel};
 use sha2::{Digest, Sha256};
 use toolkit::ids::random_hex;
 use toolkit::paths::is_inside_any;
+use windows_sys::Win32::Storage::FileSystem::{
+    DELETE, FILE_FLAG_DELETE_ON_CLOSE, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+};
 
 use crate::runs::find_bash;
 use crate::{Floor, Opened, RunPolicy, Wrapped};
@@ -35,46 +42,137 @@ const SLOW_KEEP: Duration = Duration::from_secs(2);
 /// files than a grant can walk, and the file tools read it.
 pub const REACHES_HOME: bool = false;
 
-/// Where the sandbox account reads the helper from.
-fn helper_home() -> PathBuf {
+/// Where the sandbox account reads the helpers from.
+fn helper_dir() -> PathBuf {
     std::env::var_os("ProgramData")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("C:\\ProgramData"))
         .join("hearthscale")
-        .join("srt-win.exe")
 }
 
-fn digest(path: &Path) -> Option<Vec<u8>> {
-    std::fs::read(path)
-        .ok()
-        .map(|bytes| Sha256::digest(bytes).to_vec())
+/// The start of a placed helper's file name; the rest is its digest.
+const PLACED: &str = "srt-win-";
+
+/// This build's helper where the sandbox account reads it, held open for
+/// as long as the fence lives. The hold shares the file with readers
+/// only, so while it is open nothing writes, renames or removes the file,
+/// and a fence of another build leaves it in place.
+struct Placed {
+    path: PathBuf,
+    _held: File,
 }
 
-/// Copies the helper built beside this program into ProgramData when the
-/// copy there differs; the path of the copy, or the reason there is none.
-fn place_helper() -> Result<PathBuf, String> {
+/// Opens a file for reading, shared with readers alone, when its bytes
+/// have the digest.
+fn hold(path: &Path, digest: &[u8]) -> Option<File> {
+    let mut file = OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .open(path)
+        .ok()?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).ok()?;
+    (Sha256::digest(&bytes).as_slice() == digest).then_some(file)
+}
+
+/// Writes the helper's bytes beside its place and renames them into it.
+/// From its creation to its hold the new file always has a handle open,
+/// so no other fence's clearing removes it in between; a fence of the
+/// same build that places it at the same moment leaves the same bytes.
+fn write_into(dir: &Path, path: &Path, bytes: &[u8], digest: &[u8]) -> Result<File, String> {
+    let at = |p: &Path, e: std::io::Error| format!("{}: {e}", p.display());
+    std::fs::create_dir_all(dir).map_err(|e| at(dir, e))?;
+    let part = path.with_extension(format!("{}.part", random_hex(4)));
+    let mut written = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_DELETE)
+        .open(&part)
+        .map_err(|e| at(&part, e))?;
+    if let Err(e) = written.write_all(bytes).and_then(|()| written.sync_all()) {
+        let _ = std::fs::remove_file(&part);
+        return Err(at(&part, e));
+    }
+    if let Err(e) = std::fs::rename(&part, path) {
+        let _ = std::fs::remove_file(&part);
+        drop(written);
+        return hold(path, digest).ok_or_else(|| at(path, e));
+    }
+    let bridge = OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+        .open(path);
+    drop(written);
+    let held = hold(path, digest);
+    drop(bridge);
+    held.ok_or_else(|| {
+        format!(
+            "{}: the placed helper differs from this build's",
+            path.display()
+        )
+    })
+}
+
+/// Removes the placed helpers of other builds, and the copies a stopped
+/// placement left, that nothing holds: a file a fence, a placement or a
+/// running helper holds does not open alone, and stays.
+fn clear_others(dir: &Path, own: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if path != own
+            && name.starts_with(PLACED)
+            && (name.ends_with(".exe") || name.ends_with(".part"))
+        {
+            drop(
+                OpenOptions::new()
+                    .access_mode(DELETE)
+                    .share_mode(0)
+                    .custom_flags(FILE_FLAG_DELETE_ON_CLOSE)
+                    .open(&path),
+            );
+        }
+    }
+}
+
+/// Places the helper built beside this program in ProgramData, under a
+/// name that carries its digest, and holds it: a copy with the same bytes
+/// already there is kept, so a helper that still runs a command is never
+/// written over; the placed helpers of other builds that nothing holds
+/// are removed. Answers the placed helper, or the reason there is none.
+fn place_helper() -> Result<Placed, String> {
     let source = std::env::current_exe()
         .map_err(|e| e.to_string())?
         .with_file_name("srt-win.exe");
-    let target = helper_home();
-    let built = digest(&source).ok_or("the sandbox helper is not in this build of Hearthscale")?;
-    if digest(&target).as_ref() != Some(&built) {
-        if let Some(dir) = target.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        }
-        std::fs::copy(&source, &target).map_err(|e| format!("{}: {e}", target.display()))?;
-    }
-    Ok(target)
+    let bytes = std::fs::read(&source)
+        .map_err(|_| "the sandbox helper is not in this build of Hearthscale".to_string())?;
+    let digest = Sha256::digest(&bytes);
+    let name = digest[..8].iter().fold(PLACED.to_string(), |mut name, b| {
+        let _ = write!(name, "{b:02x}");
+        name
+    });
+    let dir = helper_dir();
+    let path = dir.join(format!("{name}.exe"));
+    let held = match hold(&path, &digest) {
+        Some(held) => held,
+        None => write_into(&dir, &path, &bytes, &digest)?,
+    };
+    clear_others(&dir, &path);
+    Ok(Placed { path, _held: held })
 }
 
 /// The one elevated step: the helper provisions the sandbox account and
 /// its network fence behind one administrator prompt. Answers whether the
 /// person dismissed the prompt, and the outcome in words.
 pub async fn setup() -> Result<(bool, String), String> {
-    let helper = tokio::task::spawn_blocking(place_helper)
+    let placed = tokio::task::spawn_blocking(place_helper)
         .await
         .map_err(|e| e.to_string())??;
-    let installed = tokio::process::Command::new(&helper)
+    let installed = tokio::process::Command::new(&placed.path)
         .arg("install")
         .stdin(std::process::Stdio::null())
         .creation_flags(crate::runs::CREATE_NO_WINDOW)
@@ -113,7 +211,7 @@ fn text(path: &Path) -> String {
 
 pub struct Sandbox {
     floor: Floor,
-    helper: std::sync::OnceLock<PathBuf>,
+    helper: std::sync::OnceLock<Placed>,
     /// Where the helper library's warnings go.
     log: Arc<dyn Log>,
 }
@@ -137,10 +235,10 @@ impl Sandbox {
     /// The loopback ports the fence's proxy may listen on, or the reason
     /// the sandbox cannot run on this machine.
     pub async fn open(&self) -> Result<Opened, String> {
-        let helper = tokio::task::spawn_blocking(place_helper)
+        let placed = tokio::task::spawn_blocking(place_helper)
             .await
             .map_err(|e| e.to_string())??;
-        let _ = self.helper.set(helper);
+        let _ = self.helper.set(placed);
         let status = tokio::task::spawn_blocking(srt_win::status)
             .await
             .map_err(|e| e.to_string())?
@@ -247,6 +345,7 @@ impl Sandbox {
             .helper
             .get()
             .ok_or("the sandbox helper is not placed")?
+            .path
             .clone();
         let keeping = self.ready(label, policy);
         tokio::pin!(keeping);
