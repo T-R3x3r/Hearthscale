@@ -38,9 +38,9 @@ insets, gaps, faces and sizes are rules on its `hs-*` class in `shell.css` or
 at run time: a position, a size a person dragged, a value from content.
 
 `styles.css` is a **compiled** stylesheet and contains no utility classes: a
-utility class you invent will not exist. An app's own page (a realm) is the
-one place where no theme selects on the elements, because the elements are
-the app's. There, for the app's own layout and glue, use inline styles that
+utility class you invent will not exist. An app's own view is the one
+place where no theme selects on the elements, because the elements are the
+app's. There, for the app's own layout and glue, use inline styles that
 read the tokens:
 
 ```jsx
@@ -294,7 +294,7 @@ hover. Switch tracks and thumbs have their own radius and colour tokens
 `--switch-thumb-on`, `--switch-gloss`). Virtual sidebar slots use
 `--session-row-height`, `--subagent-row-height`, `--project-row-height` and
 `--selection-bar-height`; theme authors must keep them a positive, uniform
-height per role. Embedded app realms receive the same theme sheet, colourway,
+height per role. An app's views receive the same theme sheet, colourway,
 font faces, glass factor, text size and page zoom.
 
 ### The house style binds us, not a theme
@@ -375,8 +375,8 @@ uppercase` and no letter-spacing on labels; headers are in sentence case.
   `scrollbar-width` or `scrollbar-color` anywhere makes Chromium drop every
   `::-webkit-scrollbar` rule, so the shell styles the pseudo-elements only,
   and stylelint refuses the two standard properties.
-- **Every document knows its scheme.** The shell, a realm page, a view
-  document, the view host and the sandbox proxy each carry `.hs-shell` and
+- **Every document knows its scheme.** The shell, a view document and the
+  sandbox proxy each carry `.hs-shell` and
   `color-scheme` on their root element, so native controls and scrollbars
   paint in the scheme the window shows. The renderer resolves the scheme in
   one place, `<ThemeRoot>`, and reads it with `useScheme()`.

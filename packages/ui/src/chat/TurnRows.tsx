@@ -196,8 +196,8 @@ export function AppEntryRow({ row }: { row: Extract<TimelineRow, { kind: 'app-en
   );
 }
 
-/** The files a turn changed, with their system icons, how many lines each
- *  gained and lost where they are in a repository, and the Diff. */
+/** The files a turn changed, with their system icons and how many lines
+ *  each gained and lost where they are in a repository. */
 export function ChangedFilesCard({
   row,
 }: {
@@ -224,15 +224,6 @@ export function ChangedFilesCard({
     <div className="hs-changed">
       <div className="hs-changed-head">
         <span className="hs-changed-title">Changed {n === 1 ? '1 file' : `${n} files`}</span>
-        {source.showChanges && Object.keys(counts).length > 0 && (
-          <button
-            type="button"
-            className="hs-changed-show"
-            onClick={() => source.showChanges?.(row.paths)}
-          >
-            Show changes
-          </button>
-        )}
       </div>
       <div className="hs-changed-files">
         {row.paths.map((path) => {

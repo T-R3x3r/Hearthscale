@@ -429,12 +429,6 @@ export class Daemon {
     return this.rawOnWindow(`/assets/${encodeURIComponent(id)}`, range);
   }
 
-  /** One file's bytes for the panel's preview, read with the window's
-   *  attachment for the window's app. */
-  fileResponse(path: string, app: string, range: string | null): Promise<Response> {
-    return this.rawOnWindow(`/fs/raw?${new URLSearchParams({ path, app })}`, range);
-  }
-
   /** One read answered as the daemon sent it, on the first window that
    *  holds an attachment, for a scheme this process serves. */
   private async rawOnWindow(path: string, range: string | null): Promise<Response> {

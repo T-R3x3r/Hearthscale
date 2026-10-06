@@ -87,17 +87,18 @@ src/
                the authority (asks, grants, levels, the sandbox setup), the
                assets, projects, memory, skills, readers, connectors, the
                capabilities, the Marketplace, the account, the files,
-               repositories and terminals a window's panel reads with the
-               path rule of those reads (a view reads only inside its
-               app's mounts, and only a repository whose top lies in
-               one), the realm
-               documents with the design system's build and the chat a
-               realm mounts, the views: an app's `ui://` resources, the
+               repositories and terminals a window and its views read,
+               with the path rule of those reads (a view reads only inside
+               its app's mounts, and only a repository whose top lies in
+               one), the files that answer before any token (an app's
+               pictures, the design system's and the MCP Apps SDK's
+               builds), the views: an app's `ui://` resources, the
                instances a window hosts for a tool result or a view
                surface in a tab, the calls a hosted view makes, a view's
                own calls under `/view/<instance>`, where the window's
                attachment calls the routes of the extensions its app's
-               `uses` names as that app's realm (`view-caller.ts`), and
+               `uses` names as that app, in the `view` scope
+               (`view-caller.ts`), and
                the chips of their context, which a view whose chip the
                person removed adds again only after a click in it,
                and the workspace: the report each window sends with
