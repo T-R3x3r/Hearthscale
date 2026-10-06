@@ -30,16 +30,17 @@ const client = connect({ url, token: registered.token });
 
 ## Groups
 
-| Group                                                        | What it reaches                                                                                                                                                                                    |
-| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sessions`                                                   | Create, list, get, entries, post a message or an interrupt, stop a program or a background command, move the leaf, patch, delete, fork, compact, pin, attach a folder or a file, the harness view. |
-| `projects`, `memory`                                         | Projects and their folders; the memory stores.                                                                                                                                                     |
-| `asks`, `grants`, `levels`                                   | The open cards and their answers; every grant; the permission levels.                                                                                                                              |
-| `apps`, `market`                                             | Installed apps and their state, enable and disable, plugin attachments, dev links; the catalogue and installs.                                                                                     |
-| `connectors`, `capabilities`                                 | Connectors, their tools and attachments; the bus, as an app's agent sees it.                                                                                                                       |
-| `models`, `providers`, `jobs`                                | Cards, roles and completions; providers; jobs.                                                                                                                                                     |
-| `assets`, `fs`, `vcs`, `terminals`                           | Assets; the files, repositories and terminals a window's panel reads, and the composer's file search.                                                                                              |
-| `skills`, `readers`, `account`, `sandbox`, `tokens`, `views` | Every skill on the machine and the skills one conversation's agent carries; the rest of the surface's routes.                                                                                      |
+| Group                                              | What it reaches                                                                                                                                                                                    |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sessions`                                         | Create, list, get, entries, post a message or an interrupt, stop a program or a background command, move the leaf, patch, delete, fork, compact, pin, attach a folder or a file, the harness view. |
+| `projects`, `memory`                               | Projects and their folders; the memory stores.                                                                                                                                                     |
+| `asks`, `grants`, `levels`                         | The open cards and their answers; every grant; the permission levels.                                                                                                                              |
+| `apps`, `market`                                   | Installed apps and their state, enable and disable, headless app attachments, quick actions, dev links; the catalogue and installs.                                                                |
+| `connectors`, `capabilities`                       | Connectors, their tools and attachments; the bus, as an app's agent sees it.                                                                                                                       |
+| `models`, `providers`, `jobs`                      | Cards, roles and completions; providers; jobs.                                                                                                                                                     |
+| `assets`, `fs`, `vcs`, `terminals`                 | Assets; the files, repositories and terminals a window reads for its views, and the composer's file search.                                                                                        |
+| `skills`, `readers`, `account`, `sandbox`, `views` | Every skill on the machine and the skills one conversation's agent carries; the account; the sandbox; the views a window hosts.                                                                    |
+| `workspace`, `opens`, `mentions`, `store`, `peers` | What a window shows, files and links it opens, the composer's `@` list, an app's store and its rooms.                                                                                              |
 
 Every method answers the route's JSON or throws a `ClientError` with the daemon's error code, message and status.
 
@@ -49,6 +50,6 @@ Every method answers the route's JSON or throws a `ClientError` with the daemon'
 
 `client.capabilities.call(app, name, input)` runs a tool from the bus outside any conversation, with `app` as the caller and at that app's permission level; an app with no agent runs only the tools the person granted it. `name` is the tool as that app's agent finds it, such as `lookup_find_word`, and the answer is the tool's content and structured result.
 
-## What a page gets instead
+## What a view gets instead
 
-An app's page never holds a surface token. It receives the realm's client, a narrower bridge served by the desktop; see [the realm bridge](/docs/developers/reference/bridge).
+An app's view never holds a surface token. It talks to the window over the MCP Apps bridge, and the window calls the platform for it as its app, only on the routes of the extensions the app's `uses` names; see [the view bridge](/docs/developers/reference/bridge).

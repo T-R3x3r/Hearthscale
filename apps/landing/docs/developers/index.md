@@ -1,35 +1,36 @@
 ---
 title: Build for Hearthscale
-description: Create apps, plugins, connectors, skills and themes.
+description: Build apps, headless apps, connectors, skills and themes.
 ---
 
-Extend Hearthscale with an assistant of your own, tools other apps can call, a connector to a service, or instructions that make a workflow repeatable.
+Hearthscale runs apps the way ChatGPT runs them: your app brings its own screens, its tools and, if you want one, an assistant, and Hearthscale gives it a place in the window, a bridge to the platform and the person's models. An app built with OpenAI's Apps SDK runs here too, after [one command](/docs/developers/start/port).
 
-:::figure{caption="An app of your own: its tool in a conversation Hearthscale draws for it."}
-![The Hello app: a conversation in which the Greet tool answered Hello, Morgan!](/docs/images/dev-first-app.jpg)
+:::figure{caption="An app of your own: a view in the rail with the chat Hearthscale draws in it, and the app's tool in the conversation."}
+![The Hello app in a tile: its view with the chat Hearthscale draws in it, the Greet tool call with the argument name Morgan and the result Hello, Morgan!, and the reply.](/docs/images/dev-first-app.jpg)
 :::
 
 ## Choose what to build
 
-| Extension     | Choose it when you need                                                                    |
-| ------------- | ------------------------------------------------------------------------------------------ |
-| App           | Your own assistant, conversations, a main view or panels.                                  |
-| Plugin        | Tools, views, skills or panels for the apps it is attached to, with no window of its own.  |
-| MCP connector | A tool server other MCP clients can use too, installed and attached to apps by the person. |
-| Skill         | Reusable instructions and supporting files.                                                |
-| Theme         | A different appearance using CSS and local assets.                                         |
+Every package is a folder with an `app.json`. What the package holds decides its kind:
 
-Apps and plugins are the same kind of package: a folder with `app.json` and code. A plugin is a package with no `contributes.main`; what it offers under `capabilities` is what the agents of the apps it is attached to find and call, and its panels show in those apps' windows.
+| Kind         | It holds                                                     | Choose it when you need                                                      |
+| ------------ | ------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| App          | Surfaces: views or web pages                                 | Screens of your own in the rail or in tabs, with or without an assistant.    |
+| Headless app | Tools, skills or an agent, and no surface                    | Tools and skills for the apps that have an agent, with no screen of its own. |
+| Connector    | One MCP server and nothing else                              | A tool server that other MCP clients can use too, which the person attaches. |
+| Theme        | A `manifest.json` and style sheets, instead of an `app.json` | A different look for the whole window.                                       |
+
+A skill is a folder with a `SKILL.md`, which an app or a headless app carries for its agent, or which the person keeps for every app.
 
 ::::cards
 :::card{title="Set up your environment" href="/docs/developers/start/setup" icon="terminal-line"}
 The development desktop and the `hearthscale` command.
 :::
 :::card{title="Build your first app" href="/docs/developers/start/first-app" icon="apps-2-line"}
-A complete app with one tool, in two files.
+A view in the rail with a chat in it, an assistant and one tool.
 :::
-:::card{title="Offer tools to other apps" href="/docs/developers/apps/capabilities" icon="link"}
-The capability bus: what apps offer each other.
+:::card{title="Port an OpenAI app" href="/docs/developers/start/port" icon="link"}
+Run a ChatGPT app in Hearthscale with the files you already ship.
 :::
 :::card{title="Publish to the Marketplace" href="/docs/developers/publish" icon="download-2-line"}
 Release it from GitHub and list it.
@@ -38,13 +39,13 @@ Release it from GitHub and list it.
 
 ## How an app runs
 
-Hearthscale reads the manifest first and shows the person what the app asks for. The app's code runs only after the app is enabled.
+Hearthscale reads the manifest first and shows the person what the app asks for. None of the app's code runs before the person enables it.
 
-The backend, `backend.js`, runs in an environment of its own that Hearthscale starts when the app is first needed, with the folders, hosts and namespaces the manifest declares and nothing else. It exports the bodies of the tools the manifest declares. Hearthscale draws the whole conversation for an app with an agent: the transcript, the composer, the model picker and the approval cards.
+An app's screens are **views**: documents that run in sandboxed frames and speak the [MCP Apps](https://modelcontextprotocol.io/) standard. A view reaches the platform only through the bridge, where Hearthscale answers OpenAI's `openai/*` keys and its own `hearthscale/*` extensions, each one only when the manifest names it. The view draws with the [UI kit](/docs/developers/views/kit), so it wears the person's theme. Where a view needs a conversation, it leaves a rectangle for the chat, and Hearthscale draws the transcript, the composer and the approval cards there itself. A view never reads what the person types into that chat, and no app can draw over an approval card.
 
-A page of its own, `ui.js`, runs in the app's realm: a guest page inside the Hearthscale window, loading the app's page with a bridge as its only way out. Credentials and the platform's tokens never reach it. The page can mount the standard chat inside its own layout.
+An app's **backend**, `backend.js`, runs its tools in an isolated JavaScript engine with no Node built-ins, reaching the person's folders, the network and the platform only through the `ctx` it receives. An app can also bring **MCP servers**, bundled in the package or remote, whose tools and `ui://` views become the app's own.
 
-Every app runs on the models the person has. An app states what kind of model it needs; Hearthscale picks one that fits, and the person can change it.
+Every app runs on the models the person has. An app says what kind of model it needs; Hearthscale picks one that fits, and the person can change it.
 
 ## Before you start
 

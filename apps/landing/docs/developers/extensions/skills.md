@@ -51,7 +51,7 @@ Put skill folders under `skills/` in the app's folder, and name that folder in t
 
 `hearthscale dev` and `hearthscale pack` copy `skills/` into the build and leave other folders out, so a skill folder elsewhere does not reach the package. Each agent carries the skills of the folders its own `skills` names. Hearthscale reads those folders at every turn: after you add a skill to a linked app, send a message, and the next turn carries it.
 
-To let other apps' agents read the same skills, name the folder under `capabilities.skills` as well. Every agent of another enabled app then carries them after its own and the person's, read-only, where no skill of the same name comes first; a plugin's skills reach only the apps it is attached to.
+To let other apps' agents read the same skills, name the folder under `capabilities.skills` as well. Every agent of another enabled app then carries them after its own and the person's, read-only, where no skill of the same name comes first; a headless app's skills reach only the apps it is attached to.
 
 ## Install it for yourself
 

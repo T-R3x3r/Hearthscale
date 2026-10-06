@@ -1,0 +1,56 @@
+---
+title: Rooms
+description: Let your app talk to itself on other computers, in rooms the person opens or joins.
+---
+
+A room joins your app on this computer with the same app on other computers, for a shared board, a game or a document two people edit together. The members exchange the messages your app defines, as JSON, and nothing else: no file, process or credential of either computer crosses a room, and no member reaches the other's platform. Rooms run over an encrypted connection between the computers.
+
+Name `peers` in `uses`. The enable card says that the app talks to itself on other computers, in rooms the person opens or joins.
+
+```json title="app.json"
+"uses": ["peers"]
+```
+
+## Open a room
+
+A view opens a room on the person's click, and shows its ticket for the person to pass on:
+
+```javascript
+const { room } = await call('hearthscale/peers/create');
+ticketField.value = room.ticket;
+```
+
+A room is `{ id, app, ticket, me, opener, peers }`: its id, the same on every member's computer, the ticket, this computer's member id in the room, the member that opened it, and the other members in the order they came. Each member id is new for each room.
+
+## Join a room
+
+A view asks to join on the person's click, and Hearthscale asks the person for the ticket in a sheet of its own, **Join a room with** your app, at every permission level:
+
+```javascript
+const { room } = await call('hearthscale/peers/join');
+if (room === null) return; // The person cancelled.
+```
+
+The ticket never passes through your app before the join, so your app cannot choose a room for the person. A ticket admits only the same app, by its id: a member of another app is turned away.
+
+## Send and hear messages
+
+```javascript
+await call('hearthscale/peers/send', { room: room.id, data: { stroke: [12, 40, 18, 44] } });
+
+app.fallbackNotificationHandler = ({ method, params }) => {
+  if (method === 'hearthscale/peers/message') draw(params.room, params.from, params.data);
+  if (method === 'hearthscale/peers/changed') showMembers(params.room);
+  if (method === 'hearthscale/peers/ended') closeRoom(params.room);
+};
+```
+
+`send` delivers `data`, at most 64 KiB as JSON, to every other member, whose views and backend hear it; the sender does not hear itself. `hearthscale/peers/changed` comes when the app enters a room and when a member comes or goes, and `hearthscale/peers/ended` when the app is out of a room. `hearthscale/peers/rooms` lists the rooms the app is in, and `hearthscale/peers/leave` takes it out of one.
+
+The backend does the same with `ctx.peers`: `list()`, `send(room, data)`, `leave(room)`, and `on('message')`, `on('changed')` and `on('ended')`. A backend cannot open or join a room; the person does that through a view. Inside a tool body, `send` needs a tool declared `outbound`. While the app is in a room, a message starts the backend when it is not running.
+
+## How a room ends
+
+A room ends for every member when the computer that opened it leaves it. The app leaves its rooms when the person disables, updates or removes it. A member that leaves, or whose connection drops, is out of the room, and joins again only with the ticket. A member that falls far behind the room's messages is let go. Nothing of a room is kept: no message is stored, and after a restart the app is in no room.
+
+The person sees the app's rooms on its settings page under **Rooms**, one row per room, such as **With 1 other computer** or **No one else yet**, with **End room** for a room this computer opened and **Leave** for one it joined.

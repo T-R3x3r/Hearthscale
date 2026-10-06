@@ -3,18 +3,21 @@
   "defaultOpen": true,
   "pages": [
     "manifest",
+    "surfaces",
     "agent",
     "tools",
+    "mcp",
     "capabilities",
-    "views",
     "permissions",
     "environment",
+    "settings",
+    "files",
     "roots",
     "storage",
     "sign-in",
-    "ui",
     "models",
     "jobs",
-    "sessions"
+    "sessions",
+    "peers"
   ]
 }

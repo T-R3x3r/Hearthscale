@@ -16,7 +16,7 @@ The manifest says what the agent needs of a model, not which model to use:
 }
 ```
 
-The person can pick a model for one conversation in the header's model picker, or for the app on its settings page. When neither is set, the conversation runs on the default model the person set for the kind under **Settings → Providers**. With no default either, Hearthscale takes a model the app recommends that meets the requirement, else the first model on the computer that does, and the picker shows **Automatic** with its name. `recommend` names models the app is known to run well on, as a catalogue spells them; a name that matches nothing costs nothing.
+The person can pick a model for one conversation in the composer's model picker, or for the app on its settings page. When neither is set, the conversation runs on the default model the person set for the kind under **Settings → Providers**. With no default either, Hearthscale takes a model the app recommends that meets the requirement, else the first model on the computer that does, and the picker shows **Automatic** with its name. `recommend` names models the app is known to run well on, as a catalogue spells them; a name that matches nothing costs nothing.
 
 `vision: true` says the agent works with pictures, and the enable card tells the person so. People can send pictures in every conversation either way; a model that cannot read them gets a description from this computer's picture model instead, when there is one.
 
@@ -32,7 +32,7 @@ The agent's instructions are files under `prompt/`, named in order:
 }
 ```
 
-Hearthscale builds the prompt in layers: its own rules, then your files, then the skills list, then what belongs to one conversation, such as the project's instructions and an `AGENTS.md` at the project folder's root, and last what changes every turn. Text that stays the same keeps the start of the prompt identical from turn to turn, which lets the model reuse its work.
+Hearthscale builds the prompt in layers: its own rules, then your files, then the skills list, then what belongs to one conversation, such as the project's instructions and an `AGENTS.md` at the project folder's root, and last what changes every turn, such as the apps the window shows in each tile and which one has the focus, with their ids for `workspace_open`. Text that stays the same keeps the start of the prompt identical from turn to turn, which lets the model reuse its work.
 
 `compaction.focus` says what a summary must keep when a long conversation is folded to fit the model's window.
 
@@ -57,6 +57,7 @@ The core tools Hearthscale implements:
 | `spawn_agent`, `message_agent`, `wait_agents`, `stop_agent` | Start and steer [helpers](#helpers).                                                                                                                                |
 | `ask`                                                       | Put a [question](#questions) to the person and wait for the answer.                                                                                                 |
 | `tool_search`, `tool_call`                                  | Reach the [capability bus](/docs/developers/apps/capabilities): other apps' offered tools and the connectors the person attached.                                   |
+| `workspace_open`                                            | Open a surface of an installed app beside the conversation, in a new tile, or as a tab when the window already holds four tiles. It runs at every level.            |
 
 Two more core tools come another way, and `tools` refuses their names: `finish`, which an agent gets by declaring a [result](#result), and `memory`, which it gets in a project by naming `memory` in its [roots](#memory).
 
@@ -78,7 +79,7 @@ for (const path of found.text.split('\n').slice(0, 20)) {
 
 A tool resolves to `{ text, structured, assets }`, with the fields of its structured result beside them, and a refused or failed call rejects with the reason. Every call a program makes is an ordinary call of that tool: it runs at the app's level, a card it needs asks the person, and it shows in the transcript under the program's row. `picture(assetId)` shows a picture, and `store(key, value)` and `load(key)` keep JSON values between the programs of one conversation.
 
-A program still running after `yield_s` seconds answers with its cell number and keeps running; `exec_wait` collects it, or stops it. A program can run past its turn: a call it makes while no turn runs waits for the next one. It stops at its end, when the person stops it, when the conversation is deleted, when the app is updated, disabled or removed, and when Hearthscale stops; it never resumes after a restart. One program has 256 MB of memory, ten minutes, 200 calls and 1 MB of output, and four run in a conversation at once.
+A program still running after `yield_s` seconds answers with its cell number and keeps running; `exec_wait` collects it, or stops it. A program can run past its turn: a call it makes while no turn runs waits for the next one. It stops at its end, when the person stops it, when the conversation is deleted, when the app is updated, disabled or removed, and when Hearthscale stops; it never resumes after a restart. One program has ten minutes, 200 calls and 1 MB of output, and four run in a conversation at once; the values a conversation's programs keep with `store` hold 1 MB together. A program's heap may hold an eighth of the memory the computer had free when Hearthscale's worker started, and its array buffers another eighth.
 
 ## Helpers {#helpers}
 
@@ -149,4 +150,4 @@ The default agent's `spawn_agent` tool can start a helper on a named agent: the 
 
 ## Conversations and projects
 
-An app with an agent has a list of conversations in the sidebar. With `projects: true`, people can group them into projects. Each project is a folder under the app's workspace, and the agent works in it: the `project` root and the folder's `AGENTS.md` belong to that conversation. See [Roots](/docs/developers/apps/roots).
+An app's conversations show where its views show them: a view lists them with [`hearthscale/sessions/list`](/docs/developers/reference/bridge#sessions) and shows one in a [`chat` slot](/docs/developers/views/slots#chat), in a sidebar of its own or any other way. With `projects: true`, people can group them into projects. Each project is a folder under the app's workspace, and the agent works in it: the `project` root and the folder's `AGENTS.md` belong to that conversation. See [Roots](/docs/developers/apps/roots).
