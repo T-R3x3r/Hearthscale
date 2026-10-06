@@ -396,6 +396,8 @@ export interface Client {
     setSettings(id: string, set: SettingValues): Promise<SettingValues>;
     /** Runs the tool a button of the app's settings names. */
     settingsTool(id: string, tool: string): Promise<AppCallResult>;
+    /** Runs the quick action at this place on the app's rail surface. */
+    quickAction(id: string, index: number): Promise<AppCallResult>;
   };
   views: {
     /** The view's document, for the host that frames it. */
@@ -854,6 +856,7 @@ export function connect(
       setSettings: (id, set) => call('PATCH', `/apps/${id}/settings`, { set }),
       settingsTool: (id, tool) =>
         call('POST', `/apps/${id}/settings/tools/${encodeURIComponent(tool)}`),
+      quickAction: (id, index) => call('POST', `/apps/${id}/quick-actions/${index}`),
     },
     views: {
       resource: async (app, view) => {

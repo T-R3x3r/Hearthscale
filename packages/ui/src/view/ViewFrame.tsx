@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppBridge } from '@modelcontextprotocol/ext-apps/app-bridge';
 import { PostMessageTransport } from '@modelcontextprotocol/ext-apps';
 import type { Protocol } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import type { Notification, Request, Result } from '@modelcontextprotocol/sdk/types.js';
 import {
+  MCP_DISPLAY_MODES,
   VIEW_ASSET_SCHEME,
   VIEW_EXTENSION_METHODS,
   VIEW_EXTENSIONS,
   type Content,
+  type DisplayMode,
   type HearthscaleHostCapability,
   type ModelContextState,
   type OpenedFile,
@@ -23,7 +25,9 @@ import {
   type ViewResourceRead,
   type ViewSize,
 } from '@hearthscale/contract';
-import { readSlots, readTabName, type SlotHost } from '../chat/slots.js';
+import { readSlots, readTabName, type SlotHost, type TabName } from '../chat/slots.js';
+import { useFloatingTips } from '../ShellMenu.js';
+import { CloseGlyph, ExpandGlyph, ModalGlyph } from '../shell-icons.js';
 
 /** One tool result a view renders, and where it came from. */
 export interface ViewTarget {
@@ -185,7 +189,8 @@ export interface ViewSource {
   show(session: string): void;
   /** Saves a file where the person picks; false when the person cancels. */
   download(file: ViewDownload): Promise<boolean>;
-  /** Opens a web address a view links to; `from` is the view's app. */
+  /** Opens a web address or a `hearthscale:` link a view links to; `from`
+   *  is the view's app. */
   openLink(url: string, from: string): void;
   /** Serves the `hearthscale/*` extensions and `openai/files/open` to one
    *  view; `notify` sends the view one notification. */
@@ -221,16 +226,15 @@ const APPEARANCE_MARKER = '<!--hearthscale:appearance-->';
  *  feature `BlockingFocusWithoutUserActivation`. */
 const NO_FOCUS_THEFT = "focus-without-user-activation 'none'";
 
-/** Where a view that renders a tool result is drawn: under the result,
- *  or filling a tab of its own. */
-export type DisplayPlace = 'inline' | 'fullscreen';
-
-/** The host that moves a view between its result and a tab of its own:
- *  where the view is drawn, and the move the view asks for, which answers
- *  where the view is drawn after it. */
+/** The host that moves a view that renders a tool result between its
+ *  result, a tab of its own and a modal over its tile: where the view is
+ *  drawn, the move the view or the person asks for, which answers where
+ *  the view is drawn after it, and the app's mark and name, which the
+ *  view's bar shows under its result and in its modal. */
 export interface DisplayHost {
-  mode: DisplayPlace;
-  request(mode: DisplayPlace): DisplayPlace;
+  mode: DisplayMode;
+  request(mode: DisplayMode): DisplayMode;
+  head: ReactNode;
 }
 
 /** The modal over a view's tile: `open` shows a view surface of the
@@ -333,7 +337,7 @@ function dressed(html: string, a: ViewAppearance): string {
  *  loaded, and the address a link opened it on. */
 interface ViewState {
   tab: boolean;
-  mode: DisplayPlace;
+  mode: DisplayMode;
   movable: boolean;
   modelContext: ModelContextState;
   settings: SettingValues | undefined;
@@ -354,12 +358,12 @@ function hostContext(a: ViewAppearance, element: Element, state: ViewState): Hos
   }
   return {
     theme: a.scheme,
-    displayMode: state.tab ? 'fullscreen' : state.mode,
+    displayMode: state.tab ? 'fullscreen' : MCP_DISPLAY_MODES[state.mode],
     availableDisplayModes: state.tab
       ? ['fullscreen']
       : state.movable
         ? ['inline', 'fullscreen']
-        : [state.mode],
+        : ['inline'],
     styles: { variables, css: { fonts: a.fontFaces } },
     'hearthscale/appearance': appearanceSheet(a),
     'openai/modelContext': state.modelContext,
@@ -494,6 +498,7 @@ export function ViewFrame({
   widgetState,
   display,
   modal,
+  naming,
 }: {
   target: ViewTarget | TabViewTarget;
   source: ViewSource;
@@ -508,6 +513,9 @@ export function ViewFrame({
   display?: DisplayHost;
   /** The modal over the view's tile; without it the view opens none. */
   modal?: ModalHost;
+  /** Names the tab the view shows in, or will show in; without it the
+   *  view names none. */
+  naming?: (change: TabName) => void;
 }) {
   /** The tool result the view renders; null for a view that fills a tab. */
   const rendered = 'call' in target ? target : null;
@@ -521,9 +529,9 @@ export function ViewFrame({
   const [modelContext, setModelContext] = useState<ModelContextState>(null);
   const [settings, setSettings] = useState<SettingValues | undefined>(undefined);
   /** Where a result's view is drawn now. */
-  const mode: DisplayPlace = display?.mode ?? 'inline';
-  const latest = useRef({ source, mode, slots, widgetState, display, modal });
-  latest.current = { source, mode, slots, widgetState, display, modal };
+  const mode: DisplayMode = display?.mode ?? 'inline';
+  const latest = useRef({ source, mode, slots, widgetState, display, modal, naming });
+  latest.current = { source, mode, slots, widgetState, display, modal, naming };
   /** The state the view saved before this document loaded. */
   const started = useRef<unknown>(null);
 
@@ -548,7 +556,8 @@ export function ViewFrame({
     };
   }, [rendered?.session, rendered?.call, target.app, target.view]);
 
-  /** Whether a result's view may move between its result and a tab. */
+  /** Whether a result's view may move out from under its result, into a
+   *  tab or a modal. */
   const movable =
     rendered !== null && display !== undefined && minted?.sizes.includes('fullscreen') === true;
 
@@ -731,10 +740,11 @@ export function ViewFrame({
           latest.current.slots?.focus(params.id);
           return {};
         case 'hearthscale/ui/set-tab': {
-          if (!latest.current.slots) throw new Error('only a view that fills a tab names it');
+          const { naming } = latest.current;
+          if (!naming) throw new Error('this view has no tab to name');
           const named = readTabName(params);
           if (typeof named === 'string') throw new Error(named);
-          latest.current.slots.name(named);
+          naming(named);
           return {};
         }
         case 'hearthscale/ui/open-modal': {
@@ -859,22 +869,35 @@ export function ViewFrame({
       }
       return { isError: false };
     };
-    bridge.onopenlink = async (params) => {
-      if (!/^https:\/\//i.test(params.url)) throw new Error('only an https: link opens');
+    // An `https:` page opens in the person's browser; a `hearthscale:` link
+    // opens what it names in the window, on a click inside the view.
+    bridge.onopenlink = async (params, extra) => {
+      const own = /^hearthscale:/i.test(params.url);
+      if (!own && !/^https:\/\//i.test(params.url))
+        throw new Error('only an https: or a hearthscale: link opens');
+      if (own && !clicked(extra._meta))
+        throw new Error('a hearthscale: link opens on a click inside the view');
       latest.current.source.openLink(params.url, target.app);
       return { isError: false };
     };
     // A result's view moves between its result and a tab of its own; a
     // mode it cannot take answers the mode it is in.
+    // `fullscreen` moves a view under its result into a tab of its own and
+    // keeps one in a tab or a modal where it is; `inline` brings it back
+    // under its result.
     bridge.onrequestdisplaymode = async (params) => {
       if (!rendered) return { mode: 'fullscreen' };
       const { display: host, mode: now } = latest.current;
       const want =
-        params.mode === 'fullscreen' ? 'fullscreen' : params.mode === 'inline' ? 'inline' : null;
-      if (!host || !want || (want === 'fullscreen' && !minted.sizes.includes('fullscreen'))) {
-        return { mode: now };
-      }
-      return { mode: host.request(want) };
+        params.mode === 'inline'
+          ? 'inline'
+          : params.mode === 'fullscreen' && minted.sizes.includes('fullscreen')
+            ? now === 'inline'
+              ? 'tab'
+              : now
+            : null;
+      if (!host || !want) return { mode: MCP_DISPLAY_MODES[now] };
+      return { mode: MCP_DISPLAY_MODES[host.request(want)] };
     };
     const unhearContext = latest.current.source.onContext(instance, (state) => {
       if (!disposed) setModelContext(state);
@@ -935,28 +958,101 @@ export function ViewFrame({
   }, [source.appearance, mode, movable, modelContext, settings, minted, surface?.path]);
 
   return (
-    <div
-      className="hs-view-frame"
-      data-mode={rendered ? mode : 'tab'}
-      data-border={minted?.prefersBorder === false ? 'false' : undefined}
-      style={rendered && mode === 'inline' ? { height } : undefined}
+    <>
+      {rendered && display && mode !== 'tab' && (
+        <ViewBar head={display.head} mode={mode} movable={movable} request={display.request} />
+      )}
+      <div
+        className="hs-view-frame"
+        data-mode={rendered ? mode : 'tab'}
+        data-border={minted?.prefersBorder === false ? 'false' : undefined}
+        style={rendered && mode === 'inline' ? { height } : undefined}
+      >
+        {failure ? (
+          <div className="hs-view-failure">{failure}</div>
+        ) : (
+          minted && (
+            <div className="hs-view-sheet">
+              <iframe
+                ref={frameRef}
+                className="hs-view-iframe"
+                src={source.proxyUrl(target.app, target.view)}
+                sandbox="allow-scripts"
+                allow={[NO_FOCUS_THEFT, ...minted.policy.permissions].join('; ')}
+                title={minted.title}
+                aria-label={minted.title}
+              />
+            </div>
+          )
+        )}
+      </div>
+    </>
+  );
+}
+
+/** A press of a view's bar, its name in a tooltip. */
+function BarPress({
+  label,
+  onPress,
+  children,
+}: {
+  label: string;
+  onPress: () => void;
+  children: ReactNode;
+}) {
+  const { hover, tip } = useFloatingTips('top')(label, label);
+  return (
+    <span
+      className="hs-hovbox-ink hs-inkdim hs-panel-button"
+      role="button"
+      tabIndex={0}
+      aria-label={label}
+      onClick={onPress}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        onPress();
+      }}
+      {...hover}
     >
-      {failure ? (
-        <div className="hs-view-failure">{failure}</div>
-      ) : (
-        minted && (
-          <div className="hs-view-sheet">
-            <iframe
-              ref={frameRef}
-              className="hs-view-iframe"
-              src={source.proxyUrl(target.app, target.view)}
-              sandbox="allow-scripts"
-              allow={[NO_FOCUS_THEFT, ...minted.policy.permissions].join('; ')}
-              title={minted.title}
-              aria-label={minted.title}
-            />
-          </div>
-        )
+      {children}
+      {tip}
+    </span>
+  );
+}
+
+/** The host's bar of a view that renders a tool result, under its result
+ *  and in its modal: the app's mark and name, then the presses that move
+ *  the view where its app allows it, into a tab of its own or a modal over
+ *  its tile, and back under its result. */
+function ViewBar({
+  head,
+  mode,
+  movable,
+  request,
+}: {
+  head: ReactNode;
+  mode: DisplayMode;
+  movable: boolean;
+  request: (mode: DisplayMode) => DisplayMode;
+}) {
+  return (
+    <div className="hs-view-bar" data-mode={mode}>
+      <span className="hs-view-bar-head">{head}</span>
+      {movable && (
+        <BarPress label="Open in a tab" onPress={() => request('tab')}>
+          <ExpandGlyph size={14} />
+        </BarPress>
+      )}
+      {movable && mode === 'inline' && (
+        <BarPress label="Open over the chat" onPress={() => request('modal')}>
+          <ModalGlyph size={14} />
+        </BarPress>
+      )}
+      {mode === 'modal' && (
+        <BarPress label="Back to the chat" onPress={() => request('inline')}>
+          <CloseGlyph size={12} />
+        </BarPress>
       )}
     </div>
   );

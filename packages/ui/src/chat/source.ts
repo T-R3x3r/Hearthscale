@@ -46,7 +46,7 @@ export interface ChatSource {
   describe(session: string, asset: string): Promise<void>;
   /** The helpers a conversation started. */
   children(session: string): Promise<Session[]>;
-  /** A web address an answer links to. */
+  /** A web address or a `hearthscale:` link an answer links to. */
   openLink(url: string): void;
   /** The place the host draws a result's view in, under the result;
    *  absent, a result stays readable text. */
@@ -69,9 +69,11 @@ export interface ChatSource {
   /** Whether a file of this type may open in the system's own app. */
   canOpen?(mediaType: string): boolean;
   /** Opens a file the person sent by its path, on a root of the
-   *  conversation, in the system's own app. */
-  openFile?(session: string, root: string, path: string): void;
-  /** Whether a file of this name may open in the system's own app. */
+   *  conversation: in the view of an app that opens its kind, or in the
+   *  system's own app; `at` is the press that opened it. */
+  openFile?(session: string, root: string, path: string, at: HTMLElement): void;
+  /** Whether a file of this name opens in an app's view or in the
+   *  system's own app. */
   canOpenFile?(path: string): boolean;
   /** How many lines each changed file gained and lost, for the files in a
    *  repository. */
