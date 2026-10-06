@@ -1,18 +1,21 @@
 //! One isolate: a `deno_core` runtime on a thread of its own with its own
-//! event loop. It gets five ops and nothing else: one to post a message of
-//! its channel, one that waits for the answer to a request it posted, one
-//! to print a line, and two that read what it was opened with. Its heap is
-//! capped when it is made, and its array buffers, which live outside the
-//! heap, have a cap of the same size; past either cap it ends. The daemon
-//! ends the code it runs at a moment through `interrupt`, which reaches
-//! only code that runs then, never a later run.
+//! event loop. Its ops post a message of its channel, wait for the answer
+//! to a request it posted, block on the answer to a request (which the
+//! worker's reader hands straight to the waiting op), print a line, read
+//! what it was opened with, end it in words, and compute what touches
+//! neither a file nor the network; a server's isolate also loads its
+//! modules through the daemon (`modules`). Its heap is capped when it is
+//! made, and its array buffers, which live outside the heap, have a cap of
+//! the same size; past either cap it ends. The daemon ends the code it
+//! runs at a moment through `interrupt`, which reaches only code that runs
+//! then, never a later run.
 
 use std::alloc::Layout;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::Poll;
@@ -25,17 +28,99 @@ use deno_core::{
 use deno_error::JsErrorBox;
 use jshost::wire::{self, Kind, Open, What};
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot;
 
+use crate::{compute, modules};
+
 const COMMON: &str = include_str!("../js/common.js");
+const WEB: &str = include_str!("../js/web.js");
 const BACKEND: &str = include_str!("../js/backend.js");
 const PROGRAM: &str = include_str!("../js/program.js");
+const NODE: &str = include_str!("../js/node.js");
+const SERVER: &str = include_str!("../js/server.js");
+
+/// The ids of the requests an op blocks on start here, above every id
+/// the prelude's own requests reach.
+const BLOCKING: u32 = 1 << 31;
+
+fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The requests an op blocks the isolate's thread on: the worker's reader
+/// hands each answer straight to its waiter, because the isolate cannot
+/// read its own inbox while it waits.
+#[derive(Default)]
+pub struct Blocked {
+    next: AtomicU32,
+    waiting: Mutex<HashMap<u32, std::sync::mpsc::Sender<String>>>,
+}
+
+impl Blocked {
+    fn answer(&self, id: u32, text: String) {
+        if let Some(waiter) = locked(&self.waiting).remove(&id) {
+            let _ = waiter.send(text);
+        }
+    }
+
+    /// Fails every request an op waits for.
+    fn release(&self) {
+        locked(&self.waiting).clear();
+    }
+}
+
+/// How an isolate's thread reaches the daemon.
+#[derive(Clone)]
+pub struct Link {
+    id: String,
+    out: Sender<String>,
+    blocked: Arc<Blocked>,
+}
+
+/// The daemon's answer to a request.
+#[derive(Deserialize)]
+struct Settled<T> {
+    ok: bool,
+    value: Option<T>,
+    error: Option<String>,
+}
+
+impl Link {
+    /// One request to the daemon that blocks this thread until it is
+    /// answered; the answer is the channel's `res` message as written.
+    fn ask_text(&self, method: &str, params: &str) -> Result<String, String> {
+        let id = BLOCKING + self.blocked.next.fetch_add(1, Ordering::Relaxed);
+        let (waiter, answer) = std::sync::mpsc::channel();
+        locked(&self.blocked.waiting).insert(id, waiter);
+        let method = serde_json::Value::String(method.to_string());
+        let message = format!(r#"{{"hs":"req","id":{id},"method":{method},"params":{params}}}"#);
+        let _ = self.out.send(wire::message(&self.id, &message));
+        answer.recv().map_err(|_| "the isolate ended".to_string())
+    }
+
+    /// One blocking request whose answer is read as `T`; a refusal fails
+    /// in its words.
+    pub fn ask<T: DeserializeOwned>(&self, method: &str, params: &str) -> Result<T, String> {
+        let text = self.ask_text(method, params)?;
+        match serde_json::from_str::<Settled<T>>(&text).map_err(|e| e.to_string())? {
+            Settled {
+                ok: true,
+                value: Some(value),
+                ..
+            } => Ok(value),
+            Settled { error, .. } => {
+                Err(error.unwrap_or_else(|| "the core refused the call".into()))
+            }
+        }
+    }
+}
 
 /// What an isolate's ops reach.
 struct Opened {
-    id: String,
-    out: Sender<String>,
+    link: Link,
+    guard: Arc<Guard>,
     source: String,
     tools: String,
     /// The requests waiting for their answers, by id.
@@ -44,8 +129,8 @@ struct Opened {
 
 #[op2(fast)]
 fn op_hs_post(state: &mut OpState, #[string] text: &str) {
-    let opened = state.borrow::<Opened>();
-    let _ = opened.out.send(wire::message(&opened.id, text));
+    let link = &state.borrow::<Opened>().link;
+    let _ = link.out.send(wire::message(&link.id, text));
 }
 
 #[op2]
@@ -62,12 +147,31 @@ async fn op_hs_answer(state: Rc<RefCell<OpState>>, #[smi] id: u32) -> String {
         .unwrap_or_else(|_| r#"{"hs":"res","ok":false,"error":"the isolate ended"}"#.to_string())
 }
 
+/// A request to the daemon that blocks until it is answered, for the
+/// sync forms of a server's `fs`; the answer as `op_hs_answer` gives it.
+#[op2]
+#[string]
+fn op_hs_sync(
+    state: &mut OpState,
+    #[string] method: &str,
+    #[string] params: &str,
+) -> Result<String, JsErrorBox> {
+    let link = state.borrow::<Opened>().link.clone();
+    link.ask_text(method, params).map_err(JsErrorBox::generic)
+}
+
+/// Ends the isolate in these words.
+#[op2(fast)]
+fn op_hs_exit(state: &mut OpState, #[string] words: String) {
+    state.borrow::<Opened>().guard.exit(words);
+}
+
 #[op2(fast)]
 fn op_hs_print(state: &mut OpState, #[string] text: String, error: bool) {
-    let opened = state.borrow::<Opened>();
-    let _ = opened
+    let link = &state.borrow::<Opened>().link;
+    let _ = link
         .out
-        .send(wire::line(&opened.id, What::Print { text, error }));
+        .send(wire::line(&link.id, What::Print { text, error }));
 }
 
 #[op2]
@@ -84,18 +188,43 @@ fn op_hs_tools(state: &mut OpState) -> String {
 
 extension!(
     hs,
-    ops = [op_hs_post, op_hs_answer, op_hs_print, op_hs_source, op_hs_tools],
-    options = { opened: Opened },
+    ops = [
+        op_hs_post,
+        op_hs_answer,
+        op_hs_sync,
+        op_hs_exit,
+        op_hs_print,
+        op_hs_source,
+        op_hs_tools,
+        compute::op_hs_base64_encode,
+        compute::op_hs_base64_decode,
+        compute::op_hs_atob,
+        compute::op_hs_btoa,
+        compute::op_hs_hash,
+        compute::op_hs_random,
+        compute::op_hs_url_parse,
+        compute::op_hs_url_set,
+        compute::op_hs_form_parse,
+        compute::op_hs_form_serialize,
+        modules::op_hs_resolve,
+        modules::op_hs_module,
+        modules::op_hs_builtins,
+    ],
+    options = { opened: Opened, modules: Option<Rc<modules::Modules>> },
     state = |state, options| {
         state.put(options.opened);
+        if let Some(modules) = options.modules {
+            state.put(modules);
+        }
     },
 );
 
-/// The one module an isolate loads, and the empty types-only package an
-/// app's code may name; every other import is refused in words.
+/// The one module a backend's or a program's isolate loads, and the empty
+/// types-only package a backend's code may name; every other import is
+/// refused in words.
 struct Package {
     main: ModuleSpecifier,
-    kind: Kind,
+    backend: bool,
     source: RefCell<Option<String>>,
 }
 
@@ -111,16 +240,17 @@ impl ModuleLoader for Package {
         if specifier == self.main.as_str() {
             return Ok(self.main.clone());
         }
-        if specifier == "@hearthscale/app" && self.kind == Kind::Backend {
+        if specifier == "@hearthscale/app" && self.backend {
             return ModuleSpecifier::parse(TYPES).map_err(JsErrorBox::from_err);
         }
-        Err(JsErrorBox::generic(match self.kind {
-            Kind::Backend => format!(
+        Err(JsErrorBox::generic(if self.backend {
+            format!(
                 "backend.js imports \"{specifier}\", which a backend cannot load: hearthscale pack bundles what it imports"
-            ),
-            Kind::Program => format!(
+            )
+        } else {
+            format!(
                 "a program imports nothing, and \"{specifier}\" is no exception: it reaches everything through tools"
-            ),
+            )
         }))
     }
 
@@ -235,9 +365,9 @@ fn capped(cap: usize) -> v8::UniqueRef<v8::Allocator> {
     unsafe { v8::new_rust_allocator(Arc::into_raw(budget), &BUDGETED) }
 }
 
-/// Whether the isolate's code runs now, and whether the daemon or the
-/// heap cap ended that run, so an end requested between two runs never
-/// reaches the next one.
+/// Whether the isolate's code runs now, and whether the daemon, the heap
+/// cap or the isolate's own exit ended that run, so an end requested
+/// between two runs never reaches the next one.
 #[derive(Default)]
 pub struct Guard {
     state: Mutex<GuardState>,
@@ -248,12 +378,14 @@ struct GuardState {
     running: bool,
     ended: bool,
     over_heap: bool,
+    /// The words the isolate's code ended it with.
+    exit: Option<String>,
     handle: Option<v8::IsolateHandle>,
 }
 
 impl Guard {
     fn held(&self) -> std::sync::MutexGuard<'_, GuardState> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+        locked(&self.state)
     }
 
     fn attach(&self, handle: v8::IsolateHandle) {
@@ -299,10 +431,23 @@ impl Guard {
     fn over_heap(&self) -> bool {
         self.held().over_heap
     }
+
+    /// Ends the isolate in the words of its own code, which runs no
+    /// further.
+    fn exit(&self, words: String) {
+        self.held().exit.get_or_insert(words);
+        self.end_run();
+    }
+
+    fn exited(&self) -> Option<String> {
+        self.held().exit.clone()
+    }
 }
 
 enum Inbound {
     Message(String),
+    /// The answer to a request the prelude made, by its id.
+    Answer(u32, String),
     Close,
 }
 
@@ -313,36 +458,28 @@ struct Head {
     id: Option<u32>,
 }
 
-/// Hands an answer to the request it answers; false for any other
-/// message.
-fn answered(js: &mut JsRuntime, text: &str) -> bool {
-    let Ok(Head { hs, id: Some(id) }) = serde_json::from_str::<Head>(text) else {
-        return false;
-    };
-    if hs != "res" {
-        return false;
-    }
-    let state = js.op_state();
-    let waiter = state
-        .borrow_mut()
-        .borrow_mut::<Opened>()
-        .answers
-        .remove(&id);
-    if let Some(waiter) = waiter {
-        let _ = waiter.send(text.to_string());
-    }
-    true
-}
-
 /// An isolate as the worker's reader drives it.
 pub struct Isolate {
     inbox: UnboundedSender<Inbound>,
     guard: Arc<Guard>,
+    blocked: Arc<Blocked>,
 }
 
 impl Isolate {
+    /// One message of the daemon: an answer goes to what waits for it,
+    /// straight to the op when one blocks on it.
     pub fn deliver(&self, message: String) {
-        let _ = self.inbox.send(Inbound::Message(message));
+        let inbound = match serde_json::from_str::<Head>(&message) {
+            Ok(Head { hs, id: Some(id) }) if hs == "res" => {
+                if id >= BLOCKING {
+                    self.blocked.answer(id, message);
+                    return;
+                }
+                Inbound::Answer(id, message)
+            }
+            _ => Inbound::Message(message),
+        };
+        let _ = self.inbox.send(inbound);
     }
 
     pub fn interrupt(&self) {
@@ -351,6 +488,7 @@ impl Isolate {
 
     pub fn close(&self) {
         let _ = self.inbox.send(Inbound::Close);
+        self.blocked.release();
         self.guard.end_run();
     }
 }
@@ -358,6 +496,12 @@ impl Isolate {
 pub fn open(id: String, open: Open, out: Sender<String>) -> Isolate {
     let (inbox, inbound) = unbounded_channel();
     let guard = Arc::new(Guard::default());
+    let blocked = Arc::new(Blocked::default());
+    let link = Link {
+        id: id.clone(),
+        out: out.clone(),
+        blocked: blocked.clone(),
+    };
     let held = guard.clone();
     let name = format!("isolate {id}");
     let spawned = std::thread::Builder::new().name(name).spawn({
@@ -368,7 +512,7 @@ pub fn open(id: String, open: Open, out: Sender<String>) -> Isolate {
                 .enable_all()
                 .build()
             {
-                Ok(runtime) => runtime.block_on(run(&id, open, inbound, &out, &held)),
+                Ok(runtime) => runtime.block_on(run(link, open, inbound, &held)),
                 Err(e) => e.to_string(),
             };
             let _ = out.send(wire::line(&id, What::Ended { why }));
@@ -382,28 +526,40 @@ pub fn open(id: String, open: Open, out: Sender<String>) -> Isolate {
             },
         ));
     }
-    Isolate { inbox, guard }
+    Isolate {
+        inbox,
+        guard,
+        blocked,
+    }
 }
 
-fn runtime_for(id: &str, open: Open, out: &Sender<String>) -> JsRuntime {
-    let main = ModuleSpecifier::parse(match open.kind {
-        Kind::Backend => "hearthscale:backend",
-        Kind::Program => "hearthscale:program",
-    })
-    .expect("a fixed specifier parses");
+fn runtime_for(link: Link, open: Open, guard: &Arc<Guard>) -> JsRuntime {
+    let modules = (open.kind == Kind::Server).then(|| modules::Modules::new(link.clone()));
+    let loader: Rc<dyn ModuleLoader> = match (&modules, open.kind) {
+        (Some(modules), _) => Rc::new(modules::Loader(modules.clone())),
+        (None, kind) => Rc::new(Package {
+            main: ModuleSpecifier::parse(if kind == Kind::Backend {
+                "hearthscale:backend"
+            } else {
+                "hearthscale:program"
+            })
+            .expect("a fixed specifier parses"),
+            backend: kind == Kind::Backend,
+            source: RefCell::new(Some(open.source.clone())),
+        }),
+    };
     JsRuntime::new(RuntimeOptions {
-        extensions: vec![hs::init(Opened {
-            id: id.to_string(),
-            out: out.clone(),
-            source: open.source.clone(),
-            tools: serde_json::to_string(&open.tools).unwrap_or_else(|_| "[]".into()),
-            answers: HashMap::new(),
-        })],
-        module_loader: Some(Rc::new(Package {
-            main,
-            kind: open.kind,
-            source: RefCell::new(Some(open.source)),
-        })),
+        extensions: vec![hs::init(
+            Opened {
+                link,
+                guard: guard.clone(),
+                source: open.source,
+                tools: serde_json::to_string(&open.tools).unwrap_or_else(|_| "[]".into()),
+                answers: HashMap::new(),
+            },
+            modules,
+        )],
+        module_loader: Some(loader),
         create_params: Some(
             v8::CreateParams::default()
                 .heap_limits(0, open.heap)
@@ -449,6 +605,19 @@ fn deliver(
     guard.leave(js.v8_isolate())
 }
 
+/// Hands an answer to the request it answers.
+fn answered(js: &mut JsRuntime, id: u32, text: String) {
+    let state = js.op_state();
+    let waiter = state
+        .borrow_mut()
+        .borrow_mut::<Opened>()
+        .answers
+        .remove(&id);
+    if let Some(waiter) = waiter {
+        let _ = waiter.send(text);
+    }
+}
+
 /// How one stretch of the event loop ended.
 enum Stretch {
     /// Nothing is left to run until a message comes.
@@ -476,15 +645,24 @@ async fn stretch(js: &mut JsRuntime, guard: &Guard) -> Stretch {
 
 const HEAP_WORDS: &str = "the heap cap was reached";
 
+/// The prelude of an isolate of a kind: the parts it is made of, in order.
+fn prelude(kind: Kind) -> String {
+    let parts: &[&str] = match kind {
+        Kind::Backend => &[COMMON, WEB, BACKEND],
+        Kind::Program => &[COMMON, PROGRAM],
+        Kind::Server => &[COMMON, WEB, NODE, SERVER],
+    };
+    format!("((core) => {{\n{}\n}})(Deno.core);", parts.join("\n"))
+}
+
 async fn run(
-    id: &str,
+    link: Link,
     open: Open,
     mut inbound: UnboundedReceiver<Inbound>,
-    out: &Sender<String>,
     guard: &Arc<Guard>,
 ) -> String {
     let kind = open.kind;
-    let mut js = runtime_for(id, open, out);
+    let mut js = runtime_for(link, open, guard);
     guard.attach(js.v8_isolate().thread_safe_handle());
     let near = guard.clone();
     js.add_near_heap_limit_callback(move |current, _initial| {
@@ -492,15 +670,8 @@ async fn run(
         current * 2
     });
 
-    let prelude = format!(
-        "((core) => {{\n{COMMON}\n{}\n}})(Deno.core);",
-        match kind {
-            Kind::Backend => BACKEND,
-            Kind::Program => PROGRAM,
-        }
-    );
     guard.enter();
-    let entered = js.execute_script("hearthscale:prelude", prelude);
+    let entered = js.execute_script("hearthscale:prelude", prelude(kind));
     guard.leave(js.v8_isolate());
     let object = match entered {
         Ok(object) => object,
@@ -512,11 +683,17 @@ async fn run(
     ) else {
         return "the prelude answered no entry points".into();
     };
+    // Called each time the event loop has nothing left to run, so the
+    // prelude can end an isolate that a Node process would leave.
+    let at_rest = entry(&mut js, &object, "idle");
 
     let mut idle = false;
     loop {
         if guard.over_heap() {
             return HEAP_WORDS.into();
+        }
+        if let Some(words) = guard.exited() {
+            return words;
         }
         let next = if idle {
             inbound.recv().await
@@ -525,7 +702,12 @@ async fn run(
                 next = inbound.recv() => next,
                 ended = stretch(&mut js, guard) => {
                     match ended {
-                        Stretch::Idle => idle = true,
+                        Stretch::Idle => {
+                            idle = true;
+                            if let Some(at_rest) = &at_rest {
+                                deliver(&mut js, guard, at_rest, "");
+                            }
+                        }
                         Stretch::Ended => {}
                         Stretch::Failed(words) => {
                             idle = true;
@@ -537,14 +719,13 @@ async fn run(
             }
         };
         match next {
+            Some(Inbound::Answer(id, text)) => answered(&mut js, id, text),
             Some(Inbound::Message(text)) => {
-                if !answered(&mut js, &text) {
-                    deliver(&mut js, guard, &receive, &text);
-                }
-                idle = false;
+                deliver(&mut js, guard, &receive, &text);
             }
             Some(Inbound::Close) | None => return "closed".into(),
         }
+        idle = false;
     }
 }
 

@@ -24,3 +24,5 @@ models.workspace = true
 tokio-util.workspace = true
 futures-util.workspace = true
 base64 = "0.22.1"
+url.workspace = true
+percent-encoding = "2.3.2"

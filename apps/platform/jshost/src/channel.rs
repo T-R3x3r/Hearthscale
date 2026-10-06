@@ -52,6 +52,7 @@ use toolkit::js;
 use toolkit::paths::{in_one_file, is_inside, is_one_file, resolve, same_path};
 
 use crate::hosts::{Hosts, Running, RunningCall};
+use crate::logins::{LoginAsk, LoginCaller, Logins};
 use crate::surface::{Surface, Unanswered};
 
 /// The most one `fs.read` answers.
@@ -80,6 +81,8 @@ pub struct Deps {
     pub settings: Arc<AppSettings>,
     pub readers: Arc<Readers>,
     pub surface: Arc<Surface>,
+    /// The apps' sign-ins to services of their own.
+    pub logins: Arc<dyn Logins>,
     pub emit: Emit,
     /// The harness, once it started: it runs the turns a backend's
     /// sessions post.
@@ -413,6 +416,62 @@ impl Hosts {
                     .delete(&format!("app:{app}/secret/{name}"))
                     .map_err(|e| e.to_string())?;
                 Ok(Value::Null)
+            }
+            "oauth.login" => {
+                needs(manifest, Uses::Oauth)?;
+                outbound(call)?;
+                let caller = LoginCaller {
+                    app: app.to_string(),
+                    name: manifest.name.clone(),
+                    hosts: self.network_of(app),
+                };
+                let signal = match call {
+                    Some(call) => call.signal.clone(),
+                    None => {
+                        let ended = CancellationToken::new();
+                        let ending = ended.clone();
+                        let isolate = running.isolate.ended();
+                        tokio::spawn(async move {
+                            isolate.await;
+                            ending.cancel();
+                        });
+                        ended
+                    }
+                };
+                let ask = CallAsk {
+                    hosts: self,
+                    app,
+                    call,
+                };
+                let login = deps.logins.login(caller, &params, &ask, signal);
+                let signed = match call {
+                    Some(call) => call.deadline.hold(login).await,
+                    None => login.await,
+                }?;
+                Ok(Value::Bool(signed))
+            }
+            "oauth.token" => {
+                needs(manifest, Uses::Oauth)?;
+                let issuer = str_of(&params, "issuer")?;
+                let token = deps
+                    .logins
+                    .token(app, &self.network_of(app), issuer)
+                    .await;
+                Ok(token.map_or(Value::Null, Value::String))
+            }
+            "oauth.logout" => {
+                needs(manifest, Uses::Oauth)?;
+                let issuer = str_of(&params, "issuer")?;
+                let caller = LoginCaller {
+                    app: app.to_string(),
+                    name: manifest.name.clone(),
+                    hosts: self.network_of(app),
+                };
+                let words = deps
+                    .logins
+                    .logout(&caller, issuer, PrincipalRef::App { id: app.into() })
+                    .await;
+                Ok(words.map_or(Value::Null, Value::String))
             }
             "events.emit" => self.events_emit(running, &params),
             "notify" => {
@@ -1379,6 +1438,23 @@ impl Hosts {
             .into_iter()
             .find(|m| same_path(Path::new(&m.path), Path::new(&path)));
         serde_json::to_value(mount).map_err(|e| e.to_string())
+    }
+}
+
+/// The cards of one backend request, raised where its call is.
+struct CallAsk<'a> {
+    hosts: &'a Hosts,
+    app: &'a str,
+    call: Option<&'a RunningCall>,
+}
+
+impl LoginAsk for CallAsk<'_> {
+    fn ask(
+        &self,
+        card: AppCard,
+        signal: CancellationToken,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Resolution> + Send + '_>> {
+        Box::pin(self.hosts.ask_for(self.app, self.call, card, Some(signal)))
     }
 }
 

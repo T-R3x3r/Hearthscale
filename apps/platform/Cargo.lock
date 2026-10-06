@@ -2136,6 +2136,7 @@ dependencies = [
  "harness",
  "jshost",
  "libc",
+ "mcp",
  "models",
  "ports",
  "serde_json",
@@ -2983,6 +2984,7 @@ dependencies = [
  "harness",
  "indexmap 2.14.2",
  "models",
+ "percent-encoding",
  "ports",
  "serde",
  "serde_json",
@@ -2990,6 +2992,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "toolkit",
+ "url",
  "uuid",
 ]
 
@@ -2997,12 +3000,19 @@ dependencies = [
 name = "jshost-worker"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "deno_core",
  "deno_error",
+ "getrandom 0.4.3",
  "jshost",
+ "md-5",
+ "regex",
  "serde",
  "serde_json",
+ "sha1",
+ "sha2",
  "tokio",
+ "url",
 ]
 
 [[package]]
@@ -3056,6 +3066,16 @@ dependencies = [
  "num-traits",
  "serde_json",
  "zmij",
+]
+
+[[package]]
+name = "junction"
+version = "1.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8cfc352a66ba903c23239ef51e809508b6fc2b0f90e3476ac7a9ff47e863ae95"
+dependencies = [
+ "scopeguard",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3248,6 +3268,42 @@ name = "matchit"
 version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
+
+[[package]]
+name = "mcp"
+version = "0.1.0"
+dependencies = [
+ "apps",
+ "async-trait",
+ "authority",
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "consent",
+ "contract",
+ "dunce",
+ "fence",
+ "futures-util",
+ "getrandom 0.4.3",
+ "indexmap 2.14.2",
+ "jshost",
+ "junction",
+ "ports",
+ "regex",
+ "reqwest",
+ "rmcp",
+ "rustls",
+ "rustls-platform-verifier",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sse-stream",
+ "tokio",
+ "tokio-util",
+ "toolkit",
+ "url",
+ "uuid",
+]
 
 [[package]]
 name = "md-5"
@@ -4471,6 +4527,8 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "rustls-platform-verifier",
+ "serde",
+ "serde_json",
  "sync_wrapper",
  "tokio",
  "tokio-rustls",
@@ -4507,6 +4565,31 @@ dependencies = [
  "libc",
  "untrusted",
  "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "rmcp"
+version = "3.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ab5023804cbe0304cbe06197ac16e645a0a0d0ffa2953bf735c15c2fa0213350"
+dependencies = [
+ "base64 0.23.1",
+ "bytes",
+ "chrono",
+ "futures",
+ "http",
+ "indexmap 2.14.2",
+ "pin-project-lite",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sse-stream",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-stream",
+ "tokio-util",
+ "tracing",
+ "url",
 ]
 
 [[package]]
@@ -4986,6 +5069,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sha1"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aacc4cc499359472b4abe1bf11d0b12e688af9a805fa5e3016f9a386dc2d0214"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.3.1",
+ "digest",
+]
+
+[[package]]
 name = "sha1_smol"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5184,6 +5278,19 @@ dependencies = [
  "serde",
  "serde_json",
  "windows",
+]
+
+[[package]]
+name = "sse-stream"
+version = "0.2.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c25ac7aff0abd1dbc474536e40416e1102c7dd9bfba0b9861c6d357f835dcfb4"
+dependencies = [
+ "bytes",
+ "futures-util",
+ "http-body",
+ "http-body-util",
+ "pin-project-lite",
 ]
 
 [[package]]
