@@ -258,6 +258,12 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
   );
 }
 
+/** The card's words and what follows them; a form's words, fields and
+ *  preview scroll as one inside the card. */
+function AskContent({ scroll, children }: { scroll: boolean; children: ReactNode }) {
+  return scroll ? <div className="hs-ask-scroll hs-scroll">{children}</div> : <>{children}</>;
+}
+
 const editable = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
@@ -416,44 +422,50 @@ export function AskPanel({
           </span>
           {count > 1 && <span className="hs-ask-count">1 of {count}</span>}
         </div>
-        <div className="hs-ask-body">
-          <Body ask={ask} appName={appName} />
-          {facts.unfenced && (
-            <span className="hs-ask-note">
-              No sandbox holds this command: it runs with your own access.
-            </span>
-          )}
-          {asking && !form && (
-            <span className="hs-ask-note">Hearthscale cannot show this form.</span>
-          )}
-        </div>
-        {data !== undefined && <pre className="hs-ask-command hs-scroll">{data}</pre>}
-        {form && form.length > 0 && (
-          <AskForm
-            fields={form}
-            values={values}
-            onChange={setValues}
-            checked={checked}
-            onSubmit={() => chooseRef.current(first)}
-            {...(onPickOwn && { onPickOwn })}
-            {...(renderPreview && { onPreview: openPreview })}
-          />
-        )}
-        {preview && (
-          <div className="hs-ask-preview">
-            <div className="hs-ask-preview-head">
-              <span className="hs-ask-preview-title">{preview.title}</span>
-              <IconButton aria-label="Close the preview" size="sm" onClick={() => setPreview(null)}>
-                <CloseGlyph />
-              </IconButton>
-            </div>
-            {preview.words ? (
-              <span className="hs-ask-refusal">{preview.words}</span>
-            ) : (
-              preview.shown
+        <AskContent scroll={asking}>
+          <div className="hs-ask-body">
+            <Body ask={ask} appName={appName} />
+            {facts.unfenced && (
+              <span className="hs-ask-note">
+                No sandbox holds this command: it runs with your own access.
+              </span>
+            )}
+            {asking && !form && (
+              <span className="hs-ask-note">Hearthscale cannot show this form.</span>
             )}
           </div>
-        )}
+          {data !== undefined && <pre className="hs-ask-command hs-scroll">{data}</pre>}
+          {form && form.length > 0 && (
+            <AskForm
+              fields={form}
+              values={values}
+              onChange={setValues}
+              checked={checked}
+              onSubmit={() => chooseRef.current(first)}
+              {...(onPickOwn && { onPickOwn })}
+              {...(renderPreview && { onPreview: openPreview })}
+            />
+          )}
+          {preview && (
+            <div className="hs-ask-preview">
+              <div className="hs-ask-preview-head">
+                <span className="hs-ask-preview-title">{preview.title}</span>
+                <IconButton
+                  aria-label="Close the preview"
+                  size="sm"
+                  onClick={() => setPreview(null)}
+                >
+                  <CloseGlyph />
+                </IconButton>
+              </div>
+              {preview.words ? (
+                <span className="hs-ask-refusal">{preview.words}</span>
+              ) : (
+                preview.shown
+              )}
+            </div>
+          )}
+        </AskContent>
         {refusal && <span className="hs-ask-refusal">{refusal}</span>}
         {question ? (
           <div className="hs-ask-options">

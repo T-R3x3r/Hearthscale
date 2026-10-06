@@ -21,7 +21,7 @@ export interface FormChoice {
 
 /** What opens the details of a resource option: a tool of the server
  *  that asked, called with these arguments, or a resource it serves. */
-export type FormPreview =
+type FormPreview =
   | { kind: 'tool'; name: string; arguments: Record<string, unknown> }
   | { kind: 'resource'; uri: string; name?: string };
 

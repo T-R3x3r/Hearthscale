@@ -1940,8 +1940,17 @@
 }
 
 /* A form an app asks the person to fill: its words keep their lines, and
-   its fields scroll inside the card when they are taller than half the
-   window. */
+   its words, fields and preview scroll as one inside the card when they
+   are taller than half the window. */
+.hs-ask-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+  max-height: 50vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .hs-ask-message {
   white-space: pre-wrap;
 }
@@ -1950,9 +1959,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--gap-row);
-  max-height: 40vh;
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 
 .hs-ask-field {

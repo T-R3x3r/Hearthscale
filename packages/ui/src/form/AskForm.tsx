@@ -73,7 +73,7 @@ export function AskForm({
   const [added, setAdded] = useState<Record<string, FormResource[]>>({});
   const set = (name: string, value: FormValue) => onChange({ ...values, [name]: value });
   return (
-    <div className="hs-ask-form hs-scroll">
+    <div className="hs-ask-form">
       {fields.map((field) => {
         const value = values[field.name] ?? field.initial;
         const problem = checked ? fieldProblem(field, value) : null;
