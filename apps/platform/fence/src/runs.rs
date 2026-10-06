@@ -19,7 +19,7 @@ const CAPTURE_BYTES: usize = 400_000;
 
 /// A process started with no console window of its own.
 #[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+pub(crate) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// The bash every command runs through.
 pub fn find_bash() -> Result<PathBuf, String> {

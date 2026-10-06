@@ -267,6 +267,7 @@ type Hosted = Omit<Awaited<ReturnType<Client['views']['instance']>>, 'prefersBor
 export type D_HostedView = DiffKeys<Hosted, GHW.HostedView>;
 export type A_HostedView = Both<Hosted, GHW.HostedView>;
 export type D_AccountState = DiffKeys<H.AccountState, GAT.AccountState>;
+export type A_AccountState = Both<H.AccountState, GAT.AccountState>;
 export type D_AccountDirectory = DiffKeys<H.AccountDirectory, GAD.AccountDirectory>;
 export type D_AccountDevice = DiffKeys<H.AccountDevice, GAD.AccountDevice>;
 export type A_AccountDirectory = Both<H.AccountDirectory, GAD.AccountDirectory>;

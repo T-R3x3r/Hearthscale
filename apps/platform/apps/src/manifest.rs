@@ -108,6 +108,13 @@ pub fn read_manifest(dir: &Path) -> Result<Manifest, String> {
     parse_manifest(raw)
 }
 
+/// A manifest's text as `JSON.parse` reads it, parsed and validated;
+/// refused with every problem it holds.
+pub fn parse_manifest_text(text: &str) -> Result<Manifest, String> {
+    let raw: Value = serde_json::from_str(text).map_err(|e| parse_words(&e))?;
+    parse_manifest(raw)
+}
+
 /// Parses and validates a manifest object as `JSON.parse` read it;
 /// refuses it with every problem it finds.
 pub(crate) fn parse_manifest(value: Value) -> Result<Manifest, String> {
@@ -656,7 +663,7 @@ const CONNECTOR_FIELDS: [&str; 13] = [
 /// What a package holds, which decides how it installs: a surface makes
 /// an app; MCP servers and nothing else beside the fields that name and
 /// list the package make a connector; anything else is a headless app.
-pub(crate) fn manifest_kind(manifest: &Manifest) -> ManifestKind {
+pub fn manifest_kind(manifest: &Manifest) -> ManifestKind {
     if manifest.surfaces.is_some() {
         return ManifestKind::App;
     }
@@ -670,6 +677,18 @@ pub(crate) fn manifest_kind(manifest: &Manifest) -> ManifestKind {
         ManifestKind::Connector
     } else {
         ManifestKind::Headless
+    }
+}
+
+/// The MCP server a connector brings: a connector is one server, which
+/// the person attaches to apps. Refuses a connector that names more.
+pub fn connector_server(manifest: &Manifest) -> Result<&McpServerDeclaration, String> {
+    match manifest.mcp.as_deref() {
+        Some([server]) => Ok(server),
+        servers => Err(format!(
+            "app.json: a connector brings one MCP server, and \"mcp\" names {}",
+            servers.map_or(0, <[McpServerDeclaration]>::len)
+        )),
     }
 }
 

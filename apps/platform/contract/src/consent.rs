@@ -2,7 +2,7 @@
 
 use indexmap::IndexMap;
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
 
 use crate::authority::PermissionLevel;
@@ -11,7 +11,7 @@ use crate::authority::PermissionLevel;
 /// Auto cannot run now, while no model resolves for the utility role that
 /// reviews for it.
 #[skip_serializing_none]
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LevelState {
     pub global: PermissionLevel,

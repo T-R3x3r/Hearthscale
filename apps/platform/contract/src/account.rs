@@ -1,10 +1,11 @@
-//! What the account routes answer.
+//! The account link as `GET /account` and `GET /account/directory` answer
+//! it.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// `GET /account`: local state only, answered offline.
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct AccountState {
     pub linked: bool,
     /// The approval URL while a link is in flight, and null otherwise.
@@ -31,7 +32,7 @@ pub struct AccountDevice {
     pub name: String,
 }
 
-/// The account a directory lists, by the name the person gave it.
+/// The account's own name.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct AccountName {
     pub name: String,

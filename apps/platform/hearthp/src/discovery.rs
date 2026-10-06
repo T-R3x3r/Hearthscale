@@ -15,7 +15,7 @@ fn discovery_path(data_root: &Path) -> PathBuf {
 /// Reads the discovery file; a file whose pid is dead is treated as
 /// absent. The caller still compares `instanceId` and `api` against
 /// `GET /hello` before using the port.
-fn read_discovery(data_root: &Path) -> Option<DiscoveryFile> {
+pub fn read_discovery(data_root: &Path) -> Option<DiscoveryFile> {
     let text = fs::read_to_string(discovery_path(data_root)).ok()?;
     let file: DiscoveryFile = serde_json::from_str(&text).ok()?;
     pid_alive(file.pid).then_some(file)

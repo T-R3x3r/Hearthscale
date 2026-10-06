@@ -18,6 +18,8 @@ pub mod events;
 mod request;
 mod surfaces;
 
+pub use surfaces::proof;
+
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 

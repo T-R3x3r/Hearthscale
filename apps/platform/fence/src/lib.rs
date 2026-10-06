@@ -54,6 +54,7 @@ use crate::unsupported as sandbox;
 #[cfg(windows)]
 use crate::windows as sandbox;
 use ports::CancellationToken;
+pub use sandbox::setup;
 
 /// How long a probe command may take.
 const PROBE_WALL: Duration = Duration::from_secs(10);
