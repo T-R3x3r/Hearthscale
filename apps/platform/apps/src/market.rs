@@ -41,7 +41,7 @@ use toolkit::files::atomic_write;
 use toolkit::js;
 
 use crate::catalogue::Catalogue;
-use crate::manifest::{manifest_kind, parse_manifest};
+use crate::manifest::{connector_server, manifest_kind, parse_manifest};
 use crate::mcp::Mcp;
 use crate::package::{consent_facts, folder_files, package_problems};
 
@@ -225,12 +225,7 @@ fn checked(
         ));
     }
     if kind == ManifestKind::Connector {
-        let servers = manifest.mcp.as_ref().map_or(0, Vec::len);
-        if servers != 1 {
-            return Err(format!(
-                "app.json: a connector brings one MCP server, and \"mcp\" names {servers}"
-            ));
-        }
+        connector_server(&manifest)?;
     }
     Ok(manifest)
 }

@@ -91,12 +91,17 @@ mcp/         MCP: the client of every MCP server (`rmcp`), a bundled one
              per app, with their pins and the review of tools that change;
              an app's own `mcp` servers; the OAuth of the http connectors
              and of the apps' sign-ins (`ctx.oauth`); the catalogue entries
-             of their tools, the calls of them, their `ui://` views, and the
-             routes under /connectors and /apps/login
-hearthp/     the binary: `serve` boots the data root, builds the crates,
-             runs the harness on the ladder and serves the api's router;
-             `--dev` admits dev-links. Its build places the kit every view
-             loads beside it, as `ui/`
+             of their tools, the calls of them, their `ui://` views, the
+             routes under /connectors and /apps/login, and a server read
+             once, outside any connection, for `hearthscale import`
+hearthp/     the binary and the `hearthscale` command: `serve` boots the
+             data root, builds the crates, runs the harness on the ladder
+             and serves the api's router, `--dev` admitting dev-links;
+             `sandbox`, `fsck`, `logs`, `pack`, `publish` and `import` run
+             alone; every other command attaches to the running daemon
+             through the discovery file and the bootstrap token. Its build
+             places beside it the kit every view loads, as `ui/`, and
+             esbuild, which `pack` and `dev` bundle with
 scripts/     the contract pipeline's Node half (its own npm package)
 ```
 
@@ -135,6 +140,16 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
 - `deno_core` is pinned with `=`: its API moves between releases, and the
   `v8` crate it pulls downloads a prebuilt library of about 40 MB on a
   clean build, which `RUSTY_V8_ARCHIVE` can name instead.
+- `hearthp`'s build script downloads esbuild's program for the target
+  from npm, checks it against the digest pinned in `hearthp/build.rs`,
+  and writes it beside `hearthp`, so a release ships it from there. The
+  CLI drives it over its service protocol (`esbuild_client`), which
+  refuses a program of another version than the one `bundle.rs` names:
+  a bump changes both files, and the digests.
+- A command that acts and then waits for the card or the event its act
+  raises opens its event stream first: the daemon follows its bus for a
+  stream before it answers the stream's request, and an event before
+  that is lost.
 - The worker's standard output is its channel to the daemon: nothing in
   it prints there but the writer thread, and an isolate's `console`
   reaches the log through an op.

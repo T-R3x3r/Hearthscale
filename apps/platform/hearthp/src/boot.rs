@@ -80,7 +80,7 @@ use crate::discovery::{describe_holder, remove_discovery, write_discovery};
 use crate::format::ensure_format;
 use crate::log::LocalLog;
 use crate::outlet::Outlet;
-use crate::paths::{deny_read_roots, protected_data_root_entries};
+use crate::paths::{deny_read_roots, protected_data_root_entries, worker_program};
 
 /// How long the listener may take to drop its connections before the next
 /// step runs.
@@ -277,11 +277,7 @@ async fn boot(
     // listener binds before them and serves once the routes are built.
     let listener = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], port))).await?;
     let port = listener.local_addr()?.port();
-    let worker_program = std::env::current_exe()?.with_file_name(if cfg!(windows) {
-        "hearthscale-jshost.exe"
-    } else {
-        "hearthscale-jshost"
-    });
+    let worker_program = worker_program()?;
     let fence = Arc::new(Fence::new(FenceOptions {
         data_root: data_root.to_path_buf(),
         app_data_dir: data_root.join("app-data"),

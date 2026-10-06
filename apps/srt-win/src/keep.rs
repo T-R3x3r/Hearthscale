@@ -89,17 +89,18 @@ impl Canonical {
 
 /// Converge one holder to its request for the account `sid`. A holder
 /// that already holds it is answered without the lock. Returns one line
-/// per best-effort stamp that was skipped.
-pub fn keep(req: &Request, sid: &str) -> Result<Vec<String>> {
+/// per best-effort stamp that was skipped; what is left for a later run
+/// is added to `warnings`.
+pub fn keep(req: &Request, sid: &str, warnings: &mut Vec<String>) -> Result<Vec<String>> {
     if req.name.is_empty() {
         return Err(anyhow!("a holder needs a name"));
     }
     let canon = Canonical::of(req)?;
     let key = canon.key(sid);
-    if state_db::holder_current(&state_db::open_db()?, &req.name, &key)? {
+    if state_db::holder_current(&state_db::open_db(warnings)?, &req.name, &key)? {
         return Ok(Vec::new());
     }
-    state_db::with_lock(|db| {
+    state_db::with_lock(warnings, |db| {
         if state_db::holder_current(db.conn(), &req.name, &key)? {
             return Ok(Vec::new());
         }
@@ -109,12 +110,12 @@ pub fn keep(req: &Request, sid: &str) -> Result<Vec<String>> {
 
 /// Converge every holder for the account `sid`. Fails with one line per
 /// holder that failed; otherwise returns the skipped best-effort stamps
-/// of them all.
-pub fn keep_all(reqs: &[Request], sid: &str) -> Result<Vec<String>> {
+/// of them all. What is left for a later run is added to `warnings`.
+pub fn keep_all(reqs: &[Request], sid: &str, warnings: &mut Vec<String>) -> Result<Vec<String>> {
     let mut skipped = Vec::new();
     let mut failed = Vec::new();
     for req in reqs {
-        match keep(req, sid) {
+        match keep(req, sid, warnings) {
             Ok(lines) => skipped.extend(lines),
             Err(e) => failed.push(format!("{}: {e:#}", req.name)),
         }
@@ -180,7 +181,7 @@ fn wants(c: &Canonical) -> Vec<Want> {
 }
 
 /// Release every holder whose name starts with one of `prefixes`; the
-/// number released.
-pub fn forget(prefixes: &[String]) -> Result<usize> {
-    state_db::with_lock(|db| db.forget(prefixes))
+/// number released. What is left for a later run is added to `warnings`.
+pub fn forget(prefixes: &[String], warnings: &mut Vec<String>) -> Result<usize> {
+    state_db::with_lock(warnings, |db| db.forget(prefixes))
 }

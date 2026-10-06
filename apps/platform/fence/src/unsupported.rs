@@ -2,6 +2,10 @@
 //! probe reports the fence as not enforced with the reason, and no command
 //! is fenced.
 
+use std::sync::Arc;
+
+use ports::Log;
+
 use crate::{Floor, Opened, RunPolicy, Wrapped};
 
 const NONE: &str = "this platform has no sandbox provider";
@@ -9,10 +13,15 @@ const NONE: &str = "this platform has no sandbox provider";
 /// Commands run unfenced and reach every folder, the home root included.
 pub const REACHES_HOME: bool = true;
 
+/// The elevated set-up step, which only Windows has.
+pub async fn setup() -> Result<(bool, String), String> {
+    Err("the elevated setup step exists on Windows only".into())
+}
+
 pub struct Sandbox;
 
 impl Sandbox {
-    pub fn new(_floor: Floor) -> Sandbox {
+    pub fn new(_floor: Floor, _log: Arc<dyn Log>) -> Sandbox {
         Sandbox
     }
 

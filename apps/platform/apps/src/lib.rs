@@ -23,6 +23,9 @@ mod stem;
 mod tools;
 mod watch;
 
-pub use manifest::{is_headless, read_manifest};
-pub use package::tool_fact;
+pub use manifest::{
+    connector_server, is_headless, manifest_kind, parse_manifest, parse_manifest_text,
+    read_manifest,
+};
+pub use package::{PackageFiles, consent_facts, folder_files, package_problems, tool_fact};
 pub use routes::{Apps, file_under, open_routes, routes};

@@ -36,6 +36,7 @@
 
 use anyhow::{Context, Result, anyhow, bail};
 use rusqlite::{Connection, OptionalExtension, params};
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -155,8 +156,9 @@ fn query_vec<T, P: rusqlite::Params>(
 /// Open (creating if needed) the DB. Stamps the parent directory
 /// real-user-only (plus a sandbox-group DENY) on EVERY open: rows
 /// here DRIVE ACL mutations, so the account must not be able to seed
-/// them.
-pub fn open_db() -> Result<Connection> {
+/// them. What goes wrong on the way without stopping the open is added
+/// to `warnings`, in the words the helper prints.
+pub fn open_db(warnings: &mut Vec<String>) -> Result<Connection> {
     let dir = session_store_dir()?;
     std::fs::create_dir_all(&dir).with_context(|| format!("create_dir_all {}", dir.display()))?;
     let dir_str = dir.to_str().ok_or_else(|| {
@@ -170,19 +172,19 @@ pub fn open_db() -> Result<Connection> {
     // it the real-user-only allow set still excludes the account.
     let deny_sid = crate::sid::lookup_account_sid(crate::user::SANDBOX_GROUP).ok();
     if let Err(e) = acl::stamp_dir_inheriting(dir_str, deny_sid.as_deref()) {
-        eprintln!(
+        warnings.push(format!(
             "srt-win: WARNING: failed to stamp state-DB dir {} \
              real-user-only: {e:#}",
             dir.display()
-        );
+        ));
     }
-    open_db_at(&dir.join("state.db"))
+    open_db_at(&dir.join("state.db"), warnings)
 }
 
 /// Open the DB at `path` with [`SCHEMA_SQL`] at [`SCHEMA_VERSION`].
 /// A schema mismatch renames the old DB aside and recreates a fresh
 /// one — no migration.
-fn open_db_at(path: &std::path::Path) -> Result<Connection> {
+fn open_db_at(path: &std::path::Path, warnings: &mut Vec<String>) -> Result<Connection> {
     if path.exists() {
         let probe = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY);
         if let Ok(c) = probe {
@@ -225,11 +227,11 @@ fn open_db_at(path: &std::path::Path) -> Result<Connection> {
                     let to = dir.join(format!("{stem}.v{ver}.{ts}.bak{ext}"));
                     let _ = std::fs::rename(&p, &to);
                 }
-                eprintln!(
+                warnings.push(format!(
                     "srt-win: state DB at schema v{ver} found, expected \
                      v{SCHEMA_VERSION}; renamed to {} and created fresh",
                     bak.display(),
-                );
+                ));
             }
         }
     }
@@ -302,12 +304,18 @@ pub fn holder_current(conn: &Connection, holder: &str, request: &str) -> Result<
 }
 
 /// Run `f` under the lock with the DB open, after finishing whatever
-/// an earlier run left half-written.
-pub fn with_lock<R>(f: impl FnOnce(&Locked) -> Result<R>) -> Result<R> {
+/// an earlier run left half-written. What goes wrong without stopping
+/// the run is added to `warnings`, whether `f` succeeds or fails.
+pub fn with_lock<R>(warnings: &mut Vec<String>, f: impl FnOnce(&Locked) -> Result<R>) -> Result<R> {
     let _mutex = InitMutex::acquire()?;
-    let locked = Locked { conn: open_db()? };
+    let locked = Locked {
+        conn: open_db(warnings)?,
+        warnings: RefCell::new(Vec::new()),
+    };
     locked.finish_pending();
-    f(&locked)
+    let outcome = f(&locked);
+    warnings.append(&mut locked.warnings.borrow_mut());
+    outcome
 }
 
 /// One row a holder asks for: the ACE on a path, and whether a failure
@@ -326,11 +334,17 @@ type Writes<'a> = BTreeMap<(String, String), (Vec<u8>, Vec<(&'a Want, bool)>)>;
 /// The DB under the lock. Each method commits as it goes.
 pub struct Locked {
     conn: Connection,
+    /// The paths left for a later run, in the words the helper prints.
+    warnings: RefCell<Vec<String>>,
 }
 
 impl Locked {
     pub fn conn(&self) -> &Connection {
         &self.conn
+    }
+
+    fn warn(&self, line: String) {
+        self.warnings.borrow_mut().push(line);
     }
 
     /// Bring `holder` to exactly `wants` for `sid`, then record
@@ -391,7 +405,9 @@ impl Locked {
                 continue;
             };
             if held.is_empty() {
-                eprintln!("srt-win: release '{canon}': {e:#} (finished later)");
+                self.warn(format!(
+                    "srt-win: release '{canon}': {e:#} (finished later)"
+                ));
                 continue;
             }
             let present = acl::sandbox_ace_present(canon, row_sid).unwrap_or(true);
@@ -440,7 +456,9 @@ impl Locked {
         }
         for ((sid, canon), fid) in &writes {
             if let Err(e) = self.settle(sid, canon, fid) {
-                eprintln!("srt-win: release '{canon}': {e:#} (finished later)");
+                self.warn(format!(
+                    "srt-win: release '{canon}': {e:#} (finished later)"
+                ));
             }
         }
         Ok(names.len())
@@ -558,7 +576,9 @@ impl Locked {
             if let Some(fid) = self.unhold(holder, sid, canon, kind)?
                 && let Err(e) = self.settle(sid, canon, &fid)
             {
-                eprintln!("srt-win: release {kind} '{canon}': {e:#} (finished later)");
+                self.warn(format!(
+                    "srt-win: release {kind} '{canon}': {e:#} (finished later)"
+                ));
             }
             return Ok(());
         }
@@ -628,13 +648,13 @@ impl Locked {
         ) {
             Ok(p) => p,
             Err(e) => {
-                eprintln!("srt-win: pending grants: {e:#}");
+                self.warn(format!("srt-win: pending grants: {e:#}"));
                 return;
             }
         };
         for (sid, canon, fid) in pending {
             if let Err(e) = self.settle(&sid, &canon, &fid) {
-                eprintln!("srt-win: pending '{canon}': {e:#} (retried later)");
+                self.warn(format!("srt-win: pending '{canon}': {e:#} (retried later)"));
             }
         }
     }

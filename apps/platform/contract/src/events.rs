@@ -4,7 +4,7 @@
 
 use indexmap::IndexMap;
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use serde_with::skip_serializing_none;
 
@@ -17,7 +17,7 @@ use crate::surface::{Hello, SurfaceAttachment};
 /// What one fenced try showed: the target was blocked, it was reachable,
 /// or it was not tried because it is not reachable outside the fence
 /// either.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum FenceTry {
     Blocked,
@@ -26,7 +26,7 @@ pub enum FenceTry {
 }
 
 /// Whether the program the daemon runs on started inside the fence.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum NodeTry {
     Ran,
@@ -34,7 +34,7 @@ pub enum NodeTry {
     Untested,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SandboxTries {
     pub keychain: FenceTry,
     pub port: FenceTry,
@@ -45,7 +45,7 @@ pub struct SandboxTries {
 /// platform keychain and to reach the daemon's port, and the fence is
 /// enforced only when both were blocked. The third try runs the daemon's
 /// own program inside the fence, which is what an app host needs.
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SandboxReport {
     pub enforced: bool,
     pub status: String,
@@ -53,14 +53,14 @@ pub struct SandboxReport {
 }
 
 /// One environment kind this daemon runs, with what it enforces.
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct EnvironmentReport {
     pub kind: EnvironmentKind,
     pub enforces: Enforcement,
 }
 
 /// `GET /hello` with an attachment token.
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct AttachedHello {
     #[serde(flatten)]
     pub hello: Hello,
@@ -78,7 +78,7 @@ pub struct AttachedHello {
 /// hidden when the session has none; `evaluate` runs a script and answers
 /// its value; `screenshot` answers the page as an asset; `show` puts the
 /// tab in front of the person; `close` ends it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum SurfaceOp {
     Navigate,
@@ -90,7 +90,7 @@ pub enum SurfaceOp {
 
 /// One command, sent to the session's executor only. `id` is the
 /// command's own id; `callId` the tool call that issued it.
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SurfaceCommand {
     pub id: String,
@@ -104,7 +104,7 @@ pub struct SurfaceCommand {
 /// One tab of a tile that shows an app: the app, the surface by the id
 /// its manifest declares, and the conversation it shows, if any.
 #[skip_serializing_none]
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct WorkspaceTab {
     pub app: String,
     pub surface: String,
@@ -113,7 +113,7 @@ pub struct WorkspaceTab {
 
 /// One tile: its app tabs in strip order, and the index of the one in
 /// front, or null while a shell page is in front.
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct WorkspaceTile {
     pub tabs: Vec<WorkspaceTab>,
     pub active: Option<u32>,
@@ -121,7 +121,7 @@ pub struct WorkspaceTile {
 
 /// What one window shows: its tiles in layout order, and the index of the
 /// tile with focus.
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct WorkspaceReport {
     pub tiles: Vec<WorkspaceTile>,
     pub focus: u32,
@@ -129,7 +129,7 @@ pub struct WorkspaceReport {
 
 /// An app surface the platform asks a window to open for an agent,
 /// beside the tile that shows the conversation `from`.
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct WorkspaceOpen {
     pub app: String,
     pub surface: String,
@@ -137,7 +137,7 @@ pub struct WorkspaceOpen {
 }
 
 /// One setting's value.
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum SettingValue {
     Text(String),
@@ -146,7 +146,7 @@ pub enum SettingValue {
 }
 
 /// How far a catalogue install has got.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum InstallPhase {
     Downloading,
@@ -159,7 +159,7 @@ pub enum InstallPhase {
 /// What the chips of a view hold from its last `ui/update-model-context`:
 /// the id the host gave that update, and its blocks.
 #[skip_serializing_none]
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelContextState {
     pub update_id: String,
@@ -171,7 +171,7 @@ pub struct ModelContextState {
 /// One frame of `GET /events`. The frames of the model registry and its
 /// jobs are the registry's own `ModelEvent`.
 #[skip_serializing_none]
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all_fields = "camelCase")]
 pub enum PlatformEvent {
     #[serde(rename = "entry")]

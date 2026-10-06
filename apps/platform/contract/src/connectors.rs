@@ -119,7 +119,7 @@ pub struct ConnectorInfo {
 /// loopback grant's card, whose callback it posts back under `loginId`, or
 /// a code the person types after the device grant's card, which the daemon
 /// completes on its own.
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum ConnectorLogin {
     #[serde(rename_all = "camelCase")]
