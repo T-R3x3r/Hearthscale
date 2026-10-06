@@ -38,8 +38,9 @@ there is one, comes before the rest.
 - **Cloud verification.** No real OpenAI-compatible API key has been
   exercised, so the cloud provider's arms are unverified.
 - **A second machine.** The remote engine over iroh is verified only by
-  dialling this machine's own Server; pairing, proxying and remote plan
-  approval between two real machines are untested.
+  dialling this machine's own Server, and an app's rooms only between two
+  daemons on this machine; pairing, proxying, remote plan approval and
+  rooms between two real machines are untested.
 - **The integration tests on a computer without the fence.** They never
   run on the development computer, where the fence is always enforced, so
   those branches are unverified.
@@ -248,10 +249,6 @@ there is one, comes before the rest.
   a macOS and Linux sandbox of its own beside the Windows one in `srt-win`;
   the TypeScript daemon's fence fails every run on Linux and cannot write a
   workspace on macOS.
-- **Peers for apps.** Rooms joined by an iroh ticket that carry only
-  messages an app defines, as `hearthscale/peers` in views and `ctx.peers`
-  in backends, in the Rust platform; the platform's iroh code dials and
-  does not accept.
 - **A file-system driver for the Windows fence.** The Windows fence grants
   folders to one sandbox account by writing a permission onto every file in
   them, so each folder is walked once, commands get no home folder, and a

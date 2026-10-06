@@ -81,6 +81,11 @@ terminals/   the person's own shell on a pseudo-terminal (portable-pty,
 views/       the instances a window mints for the views it hosts, and the
              window's calls on a view's behalf under /view/<instance>,
              each route opened by its app's `uses`
+peers/       rooms for apps over iroh and the routes under
+             /apps/<id>/rooms: a room opened on an endpoint of its own,
+             with a key made for it, that accepts only the room's protocol
+             and relays its members' messages; a room joined by its ticket
+             from an endpoint that accepts nothing; nothing of a room kept
 mcp/         MCP: the client of every MCP server (`rmcp`), a bundled one
              on its isolate's standard streams and a remote one over
              Streamable HTTP; the connectors, installed once and attached
@@ -218,6 +223,9 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   anything and waits for the answer. The terminals answer it themselves
   and keep the question out of the stream and the scrollback, so a window
   that replays the scrollback does not answer it a second time.
+- A room's endpoint waits up to five seconds for its relay before the
+  ticket reads its address: a ticket made with no internet names only this
+  machine's own addresses, which reach it on the same network alone.
 - A route a view reaches answers under `/view/<instance>` too, where axum
   nests the view's own parameter beside the route's: a handler reads its
   path parameters by name, never as one tuple. A path no route under the

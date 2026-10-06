@@ -3,10 +3,10 @@
  * `openai/files/open` for the views it frames. Each view calls on a client
  * of its own, which the platform answers as the view's app on the routes
  * its app's `uses` opens; the window itself does what only it can (the
- * system's picker, a surface, a conversation, a file, or a folder of the
- * view's app it shows) and tells the view what moved: its app's
- * conversations, projects, events and jobs, and its own completions and
- * terminals.
+ * system's picker, the sheet the person pastes a room's ticket in, a
+ * surface, a conversation, a file, or a folder of the view's app it shows)
+ * and tells the view what moved: its app's conversations, projects,
+ * events, jobs and rooms, and its own completions and terminals.
  */
 import { connect, viewTransport, type SessionPatch } from '@hearthscale/client';
 import {
@@ -26,11 +26,13 @@ import { client, transport } from '../platform.ts';
 import { holds } from './paths.ts';
 
 /** What the window lends the extensions: its event stream, a surface it
- *  opens beside the tile that shows a conversation, and a conversation it
- *  opens in its own app. */
+ *  opens beside the tile that shows a conversation, a conversation it
+ *  opens in its own app, and the ticket of a room the person pastes for an
+ *  app, or null when the person cancels. */
 interface ExtensionWindow {
   subscribe(fn: (event: PlatformEvent) => void): () => void;
   openSession(session: string): void;
+  askTicket(app: string): Promise<string | null>;
   openSurface(
     app: string,
     surface: string,
@@ -175,6 +177,25 @@ export function viewExtensions(
         case 'job.progress':
           if (names('jobs') && event.job.app === view.app) {
             tell('hearthscale/jobs/progress', { job: event.job });
+          }
+          return;
+        case 'peers.changed':
+          if (names('peers') && event.room.app === view.app) {
+            tell('hearthscale/peers/changed', { room: event.room });
+          }
+          return;
+        case 'peers.ended':
+          if (names('peers') && event.app === view.app) {
+            tell('hearthscale/peers/ended', { room: event.room });
+          }
+          return;
+        case 'peers.message':
+          if (names('peers') && event.app === view.app) {
+            tell('hearthscale/peers/message', {
+              room: event.room,
+              from: event.from,
+              data: event.data,
+            });
           }
           return;
       }
@@ -424,6 +445,20 @@ export function viewExtensions(
           if (refused) throw new Error(refused);
           return {};
         }
+        case 'hearthscale/peers/rooms':
+          return { rooms: await own.peers.rooms(view.app) };
+        case 'hearthscale/peers/create':
+          return { room: await own.peers.open(view.app) };
+        case 'hearthscale/peers/join': {
+          const ticket = await host.askTicket(view.app);
+          return { room: ticket === null ? null : await own.peers.join(view.app, ticket) };
+        }
+        case 'hearthscale/peers/send':
+          await own.peers.send(view.app, text(params, 'room'), params.data ?? null);
+          return {};
+        case 'hearthscale/peers/leave':
+          await own.peers.leave(view.app, text(params, 'room'));
+          return {};
         case 'openai/files/open': {
           const path = text(params, 'path');
           if ((await window.hearthscale.files.stat(path))?.dir) {

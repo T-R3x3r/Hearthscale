@@ -64,6 +64,7 @@ import type {
   ResourceWrite,
   ResourceWriteResult,
   ReaderClaim,
+  Room,
   SkillDetail,
   SkillIndex,
   SkillRow,
@@ -495,6 +496,16 @@ export interface Client {
     set(app: string, key: string, value: unknown): Promise<void>;
     delete(app: string, key: string): Promise<void>;
   };
+  /** An app's rooms, for a caller that acts as the app or a window. */
+  peers: {
+    rooms(app: string): Promise<Room[]>;
+    /** A new room of the app. */
+    open(app: string): Promise<Room>;
+    /** The room a ticket the person gave opens. */
+    join(app: string, ticket: string): Promise<Room>;
+    send(app: string, room: string, data: unknown): Promise<void>;
+    leave(app: string, room: string): Promise<void>;
+  };
   opens: {
     /** The view surface that opens a file by its absolute path on the
      *  platform's machine, with the file as that view receives it; or no
@@ -901,6 +912,17 @@ export function connect(
       },
       delete: async (app, key) => {
         await call('DELETE', `/apps/${app}/store/${encodeURIComponent(key)}`);
+      },
+    },
+    peers: {
+      rooms: (app) => call('GET', `/apps/${app}/rooms`),
+      open: (app) => call('POST', `/apps/${app}/rooms`, {}),
+      join: (app, ticket) => call('POST', `/apps/${app}/rooms`, { ticket }),
+      send: async (app, room, data) => {
+        await call('POST', `/apps/${app}/rooms/${encodeURIComponent(room)}/messages`, { data });
+      },
+      leave: async (app, room) => {
+        await call('DELETE', `/apps/${app}/rooms/${encodeURIComponent(room)}`);
       },
     },
     opens: {

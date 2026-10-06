@@ -38,7 +38,7 @@ const USES_WORDS: Record<Uses, string> = {
   terminals: 'Opens terminals in folders you gave it',
   'files.open': 'Opens files in your other apps',
   'surfaces.open': 'Opens apps beside itself',
-  peers: 'Connects to itself on your other devices',
+  peers: 'Talks to itself on other computers, in rooms you open or join',
 };
 
 const PERMISSION_WORDS: Record<ViewPermission, string> = {

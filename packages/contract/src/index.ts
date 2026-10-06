@@ -29,6 +29,7 @@ export * from './events.ts';
 export * from './workspace.ts';
 export * from './channel.ts';
 export * from './view.ts';
+export * from './peers.ts';
 export * from './market.ts';
 export * from './file-kinds.ts';
 export * from './compaction.ts';

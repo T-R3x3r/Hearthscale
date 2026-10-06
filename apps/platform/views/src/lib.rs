@@ -101,6 +101,9 @@ fn uses_of(method: &Method, path: &str) -> Option<Uses> {
         ("GET", ["terminals", _, "stream"]) => Uses::Terminals,
         ("POST", ["terminals", _, "write" | "resize"]) => Uses::Terminals,
         ("DELETE", ["terminals", _]) => Uses::Terminals,
+        ("GET" | "POST", ["apps", _, "rooms"]) => Uses::Peers,
+        ("DELETE", ["apps", _, "rooms", _]) => Uses::Peers,
+        ("POST", ["apps", _, "rooms", _, "messages"]) => Uses::Peers,
         _ => return None,
     })
 }

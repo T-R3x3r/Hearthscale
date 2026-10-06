@@ -427,8 +427,8 @@ function clicked(meta: unknown): boolean {
 }
 
 /** Whether an extension call runs only on a click inside the view: one
- *  that sends the person's words, deletes what cannot come back, or opens
- *  something on the person's screen. */
+ *  that sends the person's words, deletes what cannot come back, opens
+ *  something on the person's screen, or puts the app in a room. */
 function needsClick(method: ViewExtensionMethod, params: Record<string, unknown>): boolean {
   switch (method) {
     case 'hearthscale/sessions/create':
@@ -439,6 +439,8 @@ function needsClick(method: ViewExtensionMethod, params: Record<string, unknown>
     case 'hearthscale/roots/request':
     case 'hearthscale/surfaces/open':
     case 'openai/files/open':
+    case 'hearthscale/peers/create':
+    case 'hearthscale/peers/join':
       return true;
     default:
       return false;

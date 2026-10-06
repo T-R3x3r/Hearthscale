@@ -63,6 +63,7 @@ use jshost::tools::AppTools;
 use jshost::worker::{Worker, WorkerOptions};
 use mcp::{AppLogins, AppLoginsOptions, MarketHooks, Mcp, McpOptions, PlatformTools};
 use models::{AppCatalogue, Models, ModelsOptions};
+use peers::Peers;
 use ports::{Log, LogLevel, Ports};
 use serde_json::json;
 use sessions::Sessions;
@@ -144,6 +145,7 @@ struct Started {
     hosts: Option<Arc<Hosts>>,
     mcp: Option<Arc<Mcp>>,
     terminals: Option<Arc<Terminals>>,
+    peers: Option<Arc<Peers>>,
     reactions: Option<Subscription>,
     harness: Option<Arc<Harness>>,
     listener: Option<(watch::Sender<bool>, JoinHandle<()>)>,
@@ -294,6 +296,9 @@ async fn boot(
             .map_err(BootError::Failed)?,
     );
     let late_mcp: Arc<OnceLock<Arc<Mcp>>> = Arc::new(OnceLock::new());
+    let rooms = events.clone();
+    let peers = Peers::new(Arc::new(move |event| rooms.emit(event)), log.clone());
+    started.peers = Some(peers.clone());
     // A change that stops an app's backend also ends its turns, programs
     // and commands with the reason, so nothing runs on a definition that is
     // gone; a removed app's connectors and sandbox folders go with it.
@@ -323,13 +328,18 @@ async fn boot(
             let late_mcp = late_mcp.clone();
             let shells = terminals.clone();
             let windows = attachments.clone();
+            let rooms = peers.clone();
             Box::new(move |id, change| {
                 let stops = stops.clone();
                 let fence = fence.clone();
                 let mcp = late_mcp.get().cloned();
                 let shells = shells.clone();
                 let windows = windows.clone();
+                let rooms = rooms.clone();
                 Box::pin(async move {
+                    if change != AppChange::Prompt {
+                        rooms.end_app(&id).await;
+                    }
                     let Some(stops) = stops.get() else {
                         return;
                     };
@@ -576,6 +586,7 @@ async fn boot(
             readers: readers.clone(),
             surface: surface.clone(),
             logins: mcp.logins.clone(),
+            peers: peers.clone(),
             emit: Arc::new(move |event| emit.emit(event)),
             harness: started_harness.clone(),
         },
@@ -683,7 +694,8 @@ async fn boot(
             level_store,
             policy,
             authority.clone(),
-        ));
+        ))
+        .merge(peers::routes(peers, catalogue.clone()));
     let emit = events.clone();
     let modules = Router::new()
         .merge(reachable.clone())
@@ -823,6 +835,24 @@ fn react(
             hosts.event(app, "settings.changed", json!({ "values": values }));
         }
         PlatformEvent::SessionDeleted { id } => hosts.session_deleted(id),
+        PlatformEvent::PeersChanged { room } => {
+            hosts.deliver(&room.app, "peers.changed", json!({ "room": room }));
+        }
+        PlatformEvent::PeersEnded { app, room } => {
+            hosts.deliver(app, "peers.ended", json!({ "room": room }));
+        }
+        PlatformEvent::PeersMessage {
+            app,
+            room,
+            from,
+            data,
+        } => {
+            hosts.deliver(
+                app,
+                "peers.message",
+                json!({ "room": room, "from": from, "data": data }),
+            );
+        }
         PlatformEvent::AppChanged { .. } => {
             let servers = mcp.clone();
             tokio::spawn(async move { servers.apps_changed().await });
@@ -892,6 +922,10 @@ async fn teardown(log: &LocalLog, started: Started) {
         }
     }
     drop(started.reactions);
+    if let Some(peers) = started.peers {
+        peers.close_all().await;
+        logged(log, "the rooms", Ok(()));
+    }
     if let Some(mcp) = started.mcp {
         mcp.close_all().await;
         logged(log, "the MCP servers", Ok(()));

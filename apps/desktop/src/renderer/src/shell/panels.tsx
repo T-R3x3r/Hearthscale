@@ -19,6 +19,7 @@ import { dropKey, type PlatformState } from './platform.ts';
 import { writeComposer } from './records.ts';
 import type { SessionsState } from './sessions.tsx';
 import { useSurfaceExecutor, type PageSurface } from './surfaceExecutor.ts';
+import type { TicketsState } from './rooms.tsx';
 import { viewExtensions } from './view-extensions.ts';
 import { createWebPages, keepPageAddress, pageAddress, reaches } from './web.tsx';
 import { browserOf, browserSurface, type BrowserPick } from '../../../shared/browser.ts';
@@ -41,12 +42,14 @@ export function usePanels({
   pages,
   memory: kept,
   workspace,
+  tickets,
 }: {
   platform: PlatformState;
   sessions: SessionsState;
   pages: PagesState;
   memory: MemoryState;
   workspace: WorkspaceHook;
+  tickets: TicketsState;
 }) {
   const { apps, models, subscribeTurn } = platform;
   const { selAppId, openSession } = sessions;
@@ -236,8 +239,9 @@ export function usePanels({
         subscribe: subscribeTurn,
         openSurface: (...args) => workspaceRef.current.openSurface(...args),
         openSession: (session) => openSessionRef.current(session),
+        askTicket: tickets.ask,
       }),
-    [subscribeTurn],
+    [subscribeTurn, tickets.ask],
   );
 
   // A result's view, and a view surface in a tab, is hosted on this
