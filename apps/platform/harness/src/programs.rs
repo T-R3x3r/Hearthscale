@@ -36,7 +36,7 @@ use toolkit::ids::short_id;
 use toolkit::js;
 
 use crate::Harness;
-use crate::dispatch::{Invocation, Settled, ToolRun};
+use crate::dispatch::{CallSession, Invocation, Settled, ToolRun};
 use crate::tools::{Tool, number_text};
 
 const HEAP_BYTES: usize = 256 * 1024 * 1024;
@@ -512,12 +512,23 @@ impl Harness {
         let held_cell = cell.clone();
         let invocation_in = move |turn: String| Invocation {
             id: short_id(),
-            app: held_cell.app.clone(),
-            session: held_cell.session.clone(),
-            turn,
-            authority_session: held_cell.authority_session.clone(),
-            signal: held_cell.controller.clone(),
             under: Some(held_cell.call_id.clone()),
+            app: held_cell.app.clone(),
+            caller: held_cell.app.clone(),
+            chain: vec![PrincipalRef::App {
+                id: held_cell.app.clone(),
+            }],
+            depth: 1,
+            origin: Origin::Agent,
+            session: Some(CallSession {
+                id: held_cell.session.clone(),
+                turn,
+                authority_session: held_cell.authority_session.clone(),
+            }),
+            signal: held_cell.controller.clone(),
+            activation: None,
+            given: None,
+            opened_path: None,
             on_hold: {
                 let held = Arc::downgrade(&held_cell);
                 Some(Arc::new(move |on: bool| {
@@ -534,7 +545,7 @@ impl Harness {
         };
         let found = match cell.tools.get(&name) {
             Some(own) => Ok(own.clone()),
-            None => self.resolve_deferred(&invocation_in(cell.turn.clone()), &name),
+            None => self.resolve(&invocation_in(cell.turn.clone()), &name),
         };
         let writer = found.as_ref().map_or(true, |t| t.mutating || t.outbound);
         let before: BoxFuture<'static, ()> = {
@@ -833,6 +844,15 @@ impl Harness {
             .unwrap_or_else(|e| e.into_inner())
             .remove(session);
         let _ = std::fs::remove_file(self.program_store(session));
+    }
+
+    /// Stops every running cell of an app's conversations.
+    pub fn stop_app_programs(&self, app: &str, why: &str) {
+        for cell in self.programs.cells() {
+            if cell.app == app && cell.running() {
+                self.stop_program(&cell, why);
+            }
+        }
     }
 
     pub fn stop_all_programs(&self) {

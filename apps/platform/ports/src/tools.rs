@@ -1,7 +1,8 @@
 //! Tool resolve and call: the tools whose bodies run outside the harness
 //! (an app's backend, an MCP server of an app or a connector), as an
-//! app's manifest declares them or a catalogue entry names them, and one
-//! call of such a tool.
+//! app's manifest declares them or a catalogue entry names them, one call
+//! of such a tool, and the readers apps' backends offer for the read
+//! tool.
 
 use async_trait::async_trait;
 use contract::app::JsonSchemaObject;
@@ -118,4 +119,21 @@ pub trait Tools: Send + Sync {
         call: RemoteCall<'_>,
         run: &dyn RemoteRun,
     ) -> Result<RemoteAnswer, RemoteFailure>;
+    /// The app whose backend reads an extension for an app's reads, with
+    /// the format it reads it as: the app's own claim, else one the person
+    /// promoted; none when no reader serves it.
+    fn reader_for(&self, app: &str, extension: &str) -> Option<(String, String)>;
+    /// The text of a file through a reader, as a call with its own context;
+    /// a failure is the reader's, in words.
+    #[allow(clippy::too_many_arguments)]
+    async fn read_with(
+        &self,
+        reader: &str,
+        format: &str,
+        extension: &str,
+        name: &str,
+        bytes: &[u8],
+        context: &CallContext,
+        signal: CancellationToken,
+    ) -> Result<String, String>;
 }

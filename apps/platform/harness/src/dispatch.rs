@@ -1,17 +1,28 @@
-//! The dispatcher: the one path every tool call of a turn takes. A call is
-//! an invocation: its id, the app whose conversation it belongs to, whose
-//! level applies, and the conversation and turn it runs for. The input is
-//! checked against the tool's schema, consent is had at the level of the
+//! The dispatcher: the one path every tool call takes, whoever makes it.
+//! A call is an invocation: its id, the call it runs under, the app whose
+//! conversation it belongs to, whose level applies, the app whose view of
+//! the catalogue names its tool, the chain of principals it went through,
+//! its depth, and the conversation it runs for. The input is checked
+//! against the tool's schema, consent is had at the level of the
 //! conversation's app, the call is recorded in its session, the body runs
 //! on its executor, and the answer is checked against the declared
 //! output; the assets it answers reach the session, and the model tokens
 //! its body spent stay on its result, where the running turn's budget
 //! counts them.
+//!
+//! A call inside another call keeps that call's conversation and level,
+//! and its cancel follows the outer one. Its entries carry the call it
+//! runs under and no tree parent. Every hop counts towards the depth, a
+//! cycle included, and a call at depth three is refused. A call made in a
+//! running turn climbs the ladder there; any other call has the consent of
+//! an act outside a turn.
 
 use std::collections::{HashMap, HashSet};
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use ports::contract::app::ToolVisibility;
 use ports::contract::asset::{AssetOwner, AssetOwnerKind};
 use ports::contract::authority::PermissionLevel;
 use ports::contract::events::PlatformEvent;
@@ -19,13 +30,18 @@ use ports::contract::harness::{CapabilityEntry, CapabilityState};
 use ports::contract::principal::{CallContext, Origin, PrincipalRef};
 use ports::contract::session::{
     Ask, AskFacts, AskKind, AskOption, AskOutcome, Content, CoreAskKind, Decision, DecisionBy,
-    EntryBody, Executor as CallExecutor, SessionRoot, Structured, ToolOutcome, Usage, ViewRef,
+    EntryBody, Executor as CallExecutor, SessionRoot, StopReason, Structured, ToolOutcome, Usage,
+    ViewRef,
 };
-use ports::policy::{Gate, GateInput, Kept as KeptFacts, OpenAsk, ViolationInput};
+use ports::policy::{
+    Activation, Gate, GateInput, Kept as KeptFacts, OpenAsk, OutsideCard, OutsideInput,
+    ViolationInput,
+};
 use ports::sessions::AppendOptions;
-use ports::tools::{ElicitAnswer, ElicitForm, RemoteCall, RemoteFailure, RemoteRun};
+use ports::tools::{ElicitAnswer, ElicitForm, RemoteCall, RemoteFailure, RemoteRun, RemoteTool};
 use ports::{CancellationToken, LogLevel, async_trait};
 use serde_json::{Map, Value};
+use toolkit::ids::short_id;
 use toolkit::js;
 use toolkit::schema_text::declaration_of;
 use toolkit::schemas::schema_problem;
@@ -35,6 +51,12 @@ use crate::projection::STRUCTURED_CHARS;
 use crate::tools::{Answer, Args, Executor, Failure, Tool};
 
 const CORE: PrincipalRef = PrincipalRef::Core;
+
+/// A call at this depth is refused.
+const MAX_DEPTH: u32 = 3;
+
+/// The window a call outside a running turn sizes its output to.
+const OUTSIDE_CONTEXT_TOKENS: u64 = 8192;
 
 /// The form two paths of a session compare in: Windows paths compare
 /// without regard to case.
@@ -57,6 +79,9 @@ pub struct TurnScope {
     read_before: HashSet<String>,
     /// The paths this turn's calls read before their results are durable.
     read: Mutex<HashSet<String>>,
+    /// Why the platform ended the turn, when it ended it for a change of
+    /// its app.
+    stop_with: Arc<Mutex<Option<StopReason>>>,
 }
 
 impl TurnScope {
@@ -66,6 +91,7 @@ impl TurnScope {
         context_tokens: u64,
         roots: Vec<SessionRoot>,
         read_before: HashSet<String>,
+        stop_with: Arc<Mutex<Option<StopReason>>>,
     ) -> TurnScope {
         TurnScope {
             turn,
@@ -74,6 +100,7 @@ impl TurnScope {
             roots: Mutex::new(roots),
             read_before,
             read: Mutex::new(HashSet::new()),
+            stop_with,
         }
     }
 
@@ -101,55 +128,85 @@ impl TurnScope {
             .unwrap_or_else(|e| e.into_inner())
             .insert(path_key(path));
     }
+
+    /// The words of a call the turn's stop cancelled.
+    fn cancelled(&self) -> String {
+        match *self.stop_with.lock().unwrap_or_else(|e| e.into_inner()) {
+            Some(StopReason::AppUpdate) => "cancelled: the app was updated".into(),
+            Some(StopReason::AppDisabled) => "cancelled: the app was disabled".into(),
+            _ => "cancelled by the person".into(),
+        }
+    }
 }
 
-/// The scopes of the running turns, by session, and the calls that wait
-/// for their session's next turn.
+/// The scopes of the running turns, by session, the calls that wait for
+/// their session's next turn, and the invocations whose bodies run now,
+/// each with the chain its body runs with, so a call made inside one finds
+/// it.
 #[derive(Default)]
 pub struct Calls {
     scopes: Mutex<HashMap<String, Arc<TurnScope>>>,
     awaiting: Mutex<HashMap<String, Vec<tokio::sync::oneshot::Sender<()>>>>,
+    running: Mutex<HashMap<String, (Invocation, Vec<PrincipalRef>)>>,
 }
 
 /// Told when a call starts and stops waiting on its consent, which may be
 /// a card the person answers.
 pub type Hold = Arc<dyn Fn(bool) + Send + Sync>;
 
-/// One call of a turn: a root of the conversation, at its app's level, or
-/// a call made under another, such as one of a program's.
+/// The conversation a call runs for, and the turn its entries belong to.
+#[derive(Debug, Clone)]
+pub struct CallSession {
+    pub id: String,
+    pub turn: String,
+    pub authority_session: String,
+}
+
+/// One call: a root of a conversation's turn at its app's level, a call
+/// made under another, or an app's call outside any conversation.
 #[derive(Clone)]
 pub struct Invocation {
     pub id: String,
-    pub app: String,
-    pub session: String,
-    pub turn: String,
-    pub authority_session: String,
-    pub signal: CancellationToken,
-    /// The call this one runs under; none for a call of the turn.
+    /// The call this one runs under; none for a root.
     pub under: Option<String>,
+    /// The app of the conversation, or the app acting outside any: its
+    /// level and its grants apply.
+    pub app: String,
+    /// The app whose view of the catalogue names the tool, and whose
+    /// principal the body acts as.
+    pub caller: String,
+    /// The principals the call went through to reach its caller.
+    pub chain: Vec<PrincipalRef>,
+    pub depth: u32,
+    pub origin: Origin,
+    pub session: Option<CallSession>,
+    pub signal: CancellationToken,
+    /// The person's act that made the call.
+    pub activation: Option<Activation>,
+    /// The consent fact the person accepted on the app's enable card that
+    /// covers this call, which then runs at every level. A call made
+    /// inside it does not inherit it.
+    pub given: Option<String>,
+    /// The path of the opened file the calling view shows, which a call of
+    /// its app's MCP server carries. A call made inside it does not
+    /// inherit it.
+    pub opened_path: Option<String>,
     pub on_hold: Option<Hold>,
 }
 
-impl Invocation {
-    fn chain(&self) -> Vec<PrincipalRef> {
-        vec![PrincipalRef::App {
-            id: self.app.clone(),
-        }]
-    }
-}
-
-/// The context a body runs with: the app acts, along the chain.
+/// The context a body runs with: the caller acts, along the chain.
 pub fn context_of(invocation: &Invocation, chain: Vec<PrincipalRef>) -> CallContext {
+    let session = invocation.session.as_ref();
     CallContext {
         principal: PrincipalRef::App {
-            id: invocation.app.clone(),
+            id: invocation.caller.clone(),
         },
-        origin: Origin::Agent,
+        origin: invocation.origin,
         chain,
-        session: Some(invocation.session.clone()),
-        turn: Some(invocation.turn.clone()),
+        session: session.map(|s| s.id.clone()),
+        turn: session.map(|s| s.turn.clone()),
         call: Some(invocation.id.clone()),
-        authority_session: Some(invocation.authority_session.clone()),
+        authority_session: session.map(|s| s.authority_session.clone()),
     }
 }
 
@@ -162,6 +219,20 @@ pub struct Settled {
     pub is_error: bool,
     pub outcome: ToolOutcome,
     pub view: Option<ViewRef>,
+}
+
+impl Settled {
+    /// The words of a settled call: its text parts, one to a line.
+    pub fn words(&self) -> String {
+        self.content
+            .iter()
+            .map(|part| match part {
+                Content::Text { text } => text.as_str(),
+                _ => "",
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
 }
 
 pub fn failed(text: impl Into<String>) -> Settled {
@@ -224,6 +295,27 @@ fn entry_refusal(entry: &CapabilityEntry, caller_name: &str) -> Option<String> {
     }
 }
 
+/// Whether a call may reach a tool as its source shows it. A call of the
+/// source's own screens reaches the tools shown to the app: one a view of
+/// the source made, or one a window makes as the source itself. Every
+/// other call reaches the tools shown to agents.
+fn visible_to(entry: &CapabilityEntry, invocation: &Invocation) -> bool {
+    let Some(visibility) = &entry.visibility else {
+        return true;
+    };
+    let from_screens = invocation
+        .chain
+        .iter()
+        .any(|p| matches!(p, PrincipalRef::View { id, .. } if *id == entry.source))
+        || (invocation.caller == entry.source
+            && matches!(invocation.origin, Origin::Surface | Origin::Realm));
+    visibility.contains(if from_screens {
+        &ToolVisibility::App
+    } else {
+        &ToolVisibility::Model
+    })
+}
+
 /// How a question was answered: with a choice, with the person's own
 /// words, or not at all.
 pub enum QuestionAnswer {
@@ -243,7 +335,9 @@ pub enum Violation {
     Refused(String),
 }
 
-/// What one call runs with.
+/// What one call runs with. A call outside any conversation runs only a
+/// remote body, and leaves the session, the turn and the authority
+/// session empty.
 pub struct ToolRun {
     pub context: CallContext,
     pub call: String,
@@ -259,7 +353,11 @@ pub struct ToolRun {
     /// The folder a shell command starts in.
     pub cwd: PathBuf,
     harness: Arc<Harness>,
-    scope: Arc<TurnScope>,
+    invocation: Invocation,
+    scope: Option<Arc<TurnScope>>,
+    /// Whom the call's assets are held for, the one it keeps its own
+    /// captures under first.
+    owners: Vec<AssetOwner>,
     kept: Mutex<Kept>,
     /// The card the log holds open for the call, on a resumed turn.
     restore: Option<Ask>,
@@ -271,10 +369,7 @@ pub struct ToolRun {
 
 impl ToolRun {
     fn owner(&self) -> AssetOwner {
-        AssetOwner {
-            kind: AssetOwnerKind::Session,
-            id: self.session.clone(),
-        }
+        self.owners[0].clone()
     }
 
     fn held(&self) -> std::sync::MutexGuard<'_, Kept> {
@@ -295,10 +390,20 @@ impl ToolRun {
         self.harness.ports.policy.level(&self.app)
     }
 
-    /// A snapshot of the call's output so far.
+    fn origin(&self) -> Origin {
+        self.scope
+            .as_ref()
+            .map_or(self.invocation.origin, |s| s.origin)
+    }
+
+    /// A snapshot of the call's output so far, for the windows of its
+    /// conversation.
     pub fn progress(&self, output: &str) {
+        let Some(session) = &self.invocation.session else {
+            return;
+        };
         self.harness.ports.outlet.emit(PlatformEvent::RunOutput {
-            session: self.session.clone(),
+            session: session.id.clone(),
             call_id: self.call.clone(),
             output: output.to_string(),
         });
@@ -338,17 +443,52 @@ impl ToolRun {
 
     /// Whether the session has read a path since it started.
     pub fn has_read(&self, path: &str) -> bool {
-        self.scope.has_read(path)
+        self.scope.as_ref().is_some_and(|s| s.has_read(path))
     }
 
     pub fn mark_read(&self, path: &str) {
-        self.scope.mark_read(path);
+        if let Some(scope) = &self.scope {
+            scope.mark_read(path);
+        }
         self.held().read.push(path.to_string());
     }
 
     /// Records a path the call changed.
     pub fn wrote(&self, path: &str) {
         self.held().wrote.push(path.to_string());
+    }
+
+    /// The text of a file through the reader an app's backend offers for
+    /// its extension, as a call under this one; none when no reader serves
+    /// it.
+    pub async fn convert(
+        &self,
+        extension: &str,
+        name: &str,
+        bytes: &[u8],
+    ) -> Result<Option<String>, String> {
+        let tools = self.harness.ports.tools.clone();
+        let Some((reader, format)) = tools.reader_for(&self.app, extension) else {
+            return Ok(None);
+        };
+        let Some(under) =
+            self.harness
+                .nested(&self.call, &reader, self.invocation.origin, &self.signal)
+        else {
+            return Ok(None);
+        };
+        let mut chain = self.context.chain.clone();
+        chain.push(PrincipalRef::App { id: reader.clone() });
+        let signal = under.signal.clone();
+        let text = self
+            .harness
+            .hold_call(&under, chain, |context| async move {
+                tools
+                    .read_with(&reader, &format, extension, name, bytes, &context, signal)
+                    .await
+            })
+            .await?;
+        Ok(Some(text))
     }
 
     /// Keeps the previous version of a file under a memory root before it
@@ -359,6 +499,13 @@ impl ToolRun {
 
     /// Asks the person a question on a card and waits for the answer.
     pub async fn question(&self, question: &str, choices: &[String]) -> QuestionAnswer {
+        let Some(scope) = self
+            .scope
+            .as_ref()
+            .filter(|_| self.invocation.session.is_some())
+        else {
+            return QuestionAnswer::Nobody;
+        };
         if self.started_by_app() {
             return QuestionAnswer::Nobody;
         }
@@ -383,7 +530,7 @@ impl ToolRun {
         let resolution = match open {
             Some(open) => {
                 policy
-                    .restore(open, self.scope.origin, self.signal.clone())
+                    .restore(open, scope.origin, self.signal.clone())
                     .await
             }
             None => {
@@ -397,15 +544,13 @@ impl ToolRun {
                         principal: PrincipalRef::App {
                             id: self.app.clone(),
                         },
-                        chain: vec![PrincipalRef::App {
-                            id: self.app.clone(),
-                        }],
+                        chain: self.invocation.chain.clone(),
                         facts: AskFacts {
                             question: Some(question.to_string()),
                             ..AskFacts::default()
                         },
                         options: options.clone(),
-                        origin: self.scope.origin,
+                        origin: scope.origin,
                         signal: self.signal.clone(),
                     })
                     .await
@@ -434,18 +579,23 @@ impl ToolRun {
     /// Whether the tree the call runs in was started by an app's backend,
     /// where no person is there to answer.
     fn started_by_app(&self) -> bool {
+        let Some(session) = &self.invocation.session else {
+            return false;
+        };
         self.harness
             .ports
             .sessions
-            .summary(&self.authority_session)
+            .summary(&session.authority_session)
             .ok()
             .flatten()
             .is_some_and(|s| matches!(s.started_by, Some(PrincipalRef::App { .. })))
     }
 
     /// Decides what a fenced command that ended was kept from, and records
-    /// the decision in the call's session.
+    /// the decision in the call's session. Only a command asks, and a
+    /// command runs only inside a conversation.
     pub async fn violation(&self, kept: KeptFacts) -> Violation {
+        let origin = self.origin();
         let gate = self
             .harness
             .ports
@@ -457,34 +607,20 @@ impl ToolRun {
                     authority_session: self.authority_session.clone(),
                     turn: self.turn.clone(),
                     call_id: self.call.clone(),
-                    origin: self.scope.origin,
+                    origin,
                     signal: self.signal.clone(),
                 },
                 kept,
             )
             .await;
-        let invocation = self.invocation();
         self.harness
-            .record_decision(&invocation, &gate, self.scope.origin);
+            .record_decision(&self.invocation, &gate, origin);
         match gate {
             Gate::Run(allowed) => Violation::Allowed {
                 decided_by: allowed.decided_by,
                 lasting: allowed.grant.is_some_and(|g| g.session.is_none()),
             },
             Gate::Refused(refused) => Violation::Refused(refused.reason),
-        }
-    }
-
-    fn invocation(&self) -> Invocation {
-        Invocation {
-            id: self.call.clone(),
-            app: self.app.clone(),
-            session: self.session.clone(),
-            turn: self.turn.clone(),
-            authority_session: self.authority_session.clone(),
-            signal: self.signal.clone(),
-            under: None,
-            on_hold: None,
         }
     }
 }
@@ -499,45 +635,63 @@ impl RemoteRun for ToolRun {
         ToolRun::progress(self, output);
     }
 
+    /// In a running turn the card docks in its conversation; a call
+    /// outside one raises it over the window.
     async fn elicit(&self, form: ElicitForm) -> ElicitAnswer {
         if self.started_by_app() {
             return ElicitAnswer::Cancel;
         }
-        let resolution = self
-            .harness
-            .ports
-            .policy
-            .ask(OpenAsk {
-                session: self.session.clone(),
-                authority_session: self.authority_session.clone(),
-                turn: self.turn.clone(),
-                call_id: self.call.clone(),
-                kind: AskKind::Core(CoreAskKind::Elicitation),
-                principal: PrincipalRef::App {
-                    id: self.app.clone(),
-                },
-                chain: vec![PrincipalRef::App {
-                    id: self.app.clone(),
-                }],
-                facts: AskFacts {
-                    text: Some(form.message),
-                    schema: Some(form.schema),
-                    tool: Some(self.tool_name.clone()),
-                    title: Some(self.tool_title.clone()),
-                    source: self.tool_source.clone(),
-                    source_name: self.tool_source_name.clone(),
-                    ..AskFacts::default()
-                },
-                options: vec![AskOption {
-                    id: "yes".into(),
-                    label: "Send".into(),
-                    pick: None,
-                    grant: None,
-                }],
-                origin: self.scope.origin,
-                signal: self.signal.clone(),
-            })
-            .await;
+        let principal = PrincipalRef::App {
+            id: self.app.clone(),
+        };
+        let facts = AskFacts {
+            text: Some(form.message),
+            schema: Some(form.schema),
+            tool: Some(self.tool_name.clone()),
+            title: Some(self.tool_title.clone()),
+            source: self.tool_source.clone(),
+            source_name: self.tool_source_name.clone(),
+            ..AskFacts::default()
+        };
+        let options = vec![AskOption {
+            id: "yes".into(),
+            label: "Send".into(),
+            pick: None,
+            grant: None,
+        }];
+        let policy = &self.harness.ports.policy;
+        let resolution = match (&self.invocation.session, &self.scope) {
+            (Some(_), Some(scope)) => {
+                policy
+                    .ask(OpenAsk {
+                        session: self.session.clone(),
+                        authority_session: self.authority_session.clone(),
+                        turn: self.turn.clone(),
+                        call_id: self.call.clone(),
+                        kind: AskKind::Core(CoreAskKind::Elicitation),
+                        principal,
+                        chain: self.invocation.chain.clone(),
+                        facts,
+                        options,
+                        origin: scope.origin,
+                        signal: self.signal.clone(),
+                    })
+                    .await
+            }
+            _ => {
+                policy
+                    .ask_outside(OutsideCard {
+                        kind: AskKind::Core(CoreAskKind::Elicitation),
+                        principal,
+                        chain: self.invocation.chain.clone(),
+                        facts,
+                        options,
+                        deadline: None,
+                        signal: self.signal.clone(),
+                    })
+                    .await
+            }
+        };
         if resolution.outcome != AskOutcome::Answered {
             return ElicitAnswer::Cancel;
         }
@@ -545,6 +699,23 @@ impl RemoteRun for ToolRun {
             (true, Some(content)) => ElicitAnswer::Accept(content),
             _ => ElicitAnswer::Decline,
         }
+    }
+}
+
+/// Takes an invocation out of the running ones when its body ends, however
+/// it ends.
+struct Running<'a> {
+    calls: &'a Calls,
+    id: String,
+}
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        self.calls
+            .running
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&self.id);
     }
 }
 
@@ -608,43 +779,131 @@ impl Harness {
 
     /// The scope of the running turn a call belongs to.
     fn scope_of(&self, invocation: &Invocation) -> Option<Arc<TurnScope>> {
+        let session = invocation.session.as_ref()?;
         self.calls
             .scopes
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .get(&invocation.session)
-            .filter(|s| s.turn == invocation.turn)
+            .get(&session.id)
+            .filter(|s| s.turn == session.turn)
             .cloned()
     }
 
-    /// The tool a deferred name stands for in the app's view of the
-    /// catalogue, or the refusal in words. A tool in a package that is not
-    /// installed is offered to the person in the conversation.
-    pub(crate) fn resolve_deferred(
+    /// A call an app makes outside any conversation and any call: the root
+    /// of its own tree, acting as the app.
+    pub fn root(&self, app: &str, origin: Origin, signal: CancellationToken) -> Invocation {
+        Invocation {
+            id: short_id(),
+            under: None,
+            app: app.to_string(),
+            caller: app.to_string(),
+            chain: vec![PrincipalRef::App {
+                id: app.to_string(),
+            }],
+            depth: 0,
+            origin,
+            session: None,
+            signal,
+            activation: None,
+            given: None,
+            opened_path: None,
+            on_hold: None,
+        }
+    }
+
+    /// A call made inside a running one: a tool body's or a reader's. It
+    /// keeps that call's conversation and level; it is cancelled with the
+    /// outer call or by its own signal. None when no such call runs now.
+    pub fn nested(
+        &self,
+        under: &str,
+        caller: &str,
+        origin: Origin,
+        signal: &CancellationToken,
+    ) -> Option<Invocation> {
+        let (outer, chain) = self
+            .calls
+            .running
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(under)
+            .cloned()?;
+        let joined = outer.signal.child_token();
+        let own = signal.clone();
+        let cut = joined.clone();
+        tokio::spawn(async move {
+            tokio::select! {
+                () = own.cancelled() => cut.cancel(),
+                () = cut.cancelled() => {}
+            }
+        });
+        Some(Invocation {
+            id: short_id(),
+            under: Some(under.to_string()),
+            app: outer.app.clone(),
+            caller: caller.to_string(),
+            chain,
+            depth: outer.depth + 1,
+            origin,
+            session: outer.session.clone(),
+            signal: joined,
+            activation: None,
+            given: None,
+            opened_path: None,
+            on_hold: None,
+        })
+    }
+
+    /// Runs work that is not a tool call of its own, such as a reader, as
+    /// an invocation that the calls it makes run under.
+    pub async fn hold_call<T, F>(
         &self,
         invocation: &Invocation,
-        name: &str,
-    ) -> Result<Arc<Tool>, String> {
+        chain: Vec<PrincipalRef>,
+        work: impl FnOnce(CallContext) -> F,
+    ) -> T
+    where
+        F: Future<Output = T>,
+    {
+        let context = context_of(invocation, chain.clone());
+        let _running = self.enter_running(invocation, chain);
+        work(context).await
+    }
+
+    fn enter_running(&self, invocation: &Invocation, chain: Vec<PrincipalRef>) -> Running<'_> {
+        self.calls
+            .running
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(invocation.id.clone(), (invocation.clone(), chain));
+        Running {
+            calls: &self.calls,
+            id: invocation.id.clone(),
+        }
+    }
+
+    /// The tool a name stands for in the caller's view of the catalogue,
+    /// or the refusal in words. A tool in a package that is not installed
+    /// is offered to the person in the conversation.
+    pub(crate) fn resolve(&self, invocation: &Invocation, name: &str) -> Result<Arc<Tool>, String> {
         let entry = self
             .ports
             .capabilities
-            .resolve(&invocation.app, name)
-            .filter(|e| {
-                e.visibility
-                    .as_ref()
-                    .is_none_or(|v| v.contains(&ports::contract::app::ToolVisibility::Model))
-            })
+            .resolve(&invocation.caller, name)
+            .filter(|e| visible_to(e, invocation))
             .ok_or_else(|| format!("refused: there is no tool named \"{name}\""))?;
         let caller_name = self
             .ports
             .agents
-            .manifest(&invocation.app)
-            .map_or_else(|| invocation.app.clone(), |m| m.name);
+            .manifest(&invocation.caller)
+            .map_or_else(|| invocation.caller.clone(), |m| m.name);
         if let Some(refusal) = entry_refusal(&entry, &caller_name) {
-            if entry.state == CapabilityState::Listed {
+            if entry.state == CapabilityState::Listed
+                && let Some(session) = &invocation.session
+            {
                 self.ports.outlet.emit(PlatformEvent::Suggestion {
-                    session: invocation.session.clone(),
-                    turn: invocation.turn.clone(),
+                    session: session.id.clone(),
+                    turn: session.turn.clone(),
                     entry: entry.source.clone(),
                     name: entry.source_name.clone(),
                 });
@@ -657,23 +916,57 @@ impl Harness {
             .map(|t| Arc::new(Tool::remote(t)))
     }
 
-    /// Appends one entry of a call to its session.
+    /// The app or connector a name's tool comes from in the caller's view
+    /// of the catalogue, or the refusal in words.
+    pub fn source_of(&self, invocation: &Invocation, name: &str) -> Result<Option<String>, String> {
+        self.resolve(invocation, name)
+            .map(|tool| tool.source.clone())
+    }
+
+    /// A call by the name the caller's view of the catalogue gives its
+    /// tool; a name that resolves to no tool it can call is refused.
+    pub async fn call_named(&self, invocation: &Invocation, name: &str, args: Args) -> Settled {
+        let text = js::stringify(&Value::Object(args.clone()));
+        match self.resolve(invocation, name) {
+            Ok(tool) => self.call(invocation, tool, args, &text, None).await,
+            Err(refusal) => self.refuse_call(invocation, name, &text, refusal),
+        }
+    }
+
+    /// One call of a tool whose body runs outside the harness, as the
+    /// tool itself.
+    pub async fn call_remote(
+        &self,
+        invocation: &Invocation,
+        tool: RemoteTool,
+        args: Args,
+    ) -> Settled {
+        let text = js::stringify(&Value::Object(args.clone()));
+        self.call(invocation, Arc::new(Tool::remote(tool)), args, &text, None)
+            .await
+    }
+
+    /// Appends one entry of a call to its session; a call outside any
+    /// conversation records nothing.
     fn append_call(&self, invocation: &Invocation, body: EntryBody, by: PrincipalRef, fsync: bool) {
+        let Some(session) = &invocation.session else {
+            return;
+        };
         let origin = self
             .scope_of(invocation)
-            .map_or(Origin::Agent, |s| s.origin);
-        match self.ports.sessions.append(
-            &invocation.session,
-            body,
-            AppendOptions { by, origin, fsync },
-        ) {
+            .map_or(invocation.origin, |s| s.origin);
+        match self
+            .ports
+            .sessions
+            .append(&session.id, body, AppendOptions { by, origin, fsync })
+        {
             Ok(entry) => self.emit_entry(entry),
             Err(e) => self.log(
                 "turn",
                 LogLevel::Error,
                 &format!(
                     "{}: an entry of call {} was not written: {e}",
-                    invocation.session, invocation.id
+                    session.id, invocation.id
                 ),
             ),
         }
@@ -681,11 +974,14 @@ impl Harness {
 
     /// Records a decision that was not silent in the call's session.
     fn record_decision(&self, invocation: &Invocation, gate: &Gate, origin: Origin) {
+        let Some(session) = &invocation.session else {
+            return;
+        };
         let (decided_by, body, by) = match gate {
             Gate::Run(allowed) => (
                 allowed.decided_by,
                 EntryBody::ConsentDecision {
-                    turn: invocation.turn.clone(),
+                    turn: session.turn.clone(),
                     call_id: invocation.id.clone(),
                     decision: Decision::Run,
                     decided_by: allowed.decided_by,
@@ -699,7 +995,7 @@ impl Harness {
             Gate::Refused(refused) => (
                 refused.decided_by,
                 EntryBody::ConsentDecision {
-                    turn: invocation.turn.clone(),
+                    turn: session.turn.clone(),
                     call_id: invocation.id.clone(),
                     decision: Decision::Refused,
                     decided_by: refused.decided_by,
@@ -715,7 +1011,7 @@ impl Harness {
             return;
         }
         match self.ports.sessions.append(
-            &invocation.session,
+            &session.id,
             body,
             AppendOptions {
                 by,
@@ -727,17 +1023,73 @@ impl Harness {
             Err(e) => self.log(
                 "turn",
                 LogLevel::Error,
-                &format!(
-                    "{}: a consent decision was not written: {e}",
-                    invocation.session
-                ),
+                &format!("{}: a consent decision was not written: {e}", session.id),
             ),
         }
     }
 
-    /// One call on its whole path; the turn prepared it with the rest of
-    /// its batch. `restore` is the card the log holds open for the call on
-    /// a resumed turn.
+    /// The names of the apps a call went through after the conversation's
+    /// app, each once.
+    fn via(&self, invocation: &Invocation) -> Vec<String> {
+        let mut names: Vec<String> = Vec::new();
+        for principal in invocation.chain.iter().skip(1) {
+            let PrincipalRef::App { id } = principal else {
+                continue;
+            };
+            let name = self
+                .ports
+                .agents
+                .manifest(id)
+                .map_or_else(|| id.clone(), |m| m.name);
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        names
+    }
+
+    /// The words of a cancelled call: the outer call's, when that call
+    /// cancelled it, or the turn's, when its stop reached the call.
+    fn cancelled_words(&self, invocation: &Invocation, scope: Option<&TurnScope>) -> String {
+        let outer_runs = invocation.under.as_ref().is_some_and(|under| {
+            self.calls
+                .running
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get(under)
+                .is_some_and(|(outer, _)| !outer.signal.is_cancelled())
+        });
+        if outer_runs {
+            return "cancelled by the call it ran under".into();
+        }
+        scope.map_or_else(|| "cancelled".into(), TurnScope::cancelled)
+    }
+
+    /// Whom a call's assets are held for: its session, and the app whose
+    /// backend made the call or that acts outside any conversation.
+    fn owners_of(invocation: &Invocation) -> Vec<AssetOwner> {
+        let caller = AssetOwner {
+            kind: AssetOwnerKind::App,
+            id: invocation.caller.clone(),
+        };
+        let Some(session) = &invocation.session else {
+            return vec![caller];
+        };
+        let session = AssetOwner {
+            kind: AssetOwnerKind::Session,
+            id: session.id.clone(),
+        };
+        if invocation.origin == Origin::App {
+            vec![session, caller]
+        } else {
+            vec![session]
+        }
+    }
+
+    /// One call on its whole path. A call under another is prepared here;
+    /// a root call of a turn was prepared by its turn with the rest of its
+    /// batch. `restore` is the card the log holds open for the call on a
+    /// resumed turn.
     pub(crate) async fn call(
         &self,
         invocation: &Invocation,
@@ -746,20 +1098,27 @@ impl Harness {
         arguments_text: &str,
         restore: Option<Ask>,
     ) -> Settled {
-        let mut chain = invocation.chain();
+        let mut chain = invocation.chain.clone();
         chain.extend(tool.chain.iter().cloned());
         let context = context_of(invocation, chain.clone());
+        let scope = self.scope_of(invocation);
         self.prepare_under(
             invocation,
             &tool.definition.name,
             arguments_text,
             Some(&tool),
         );
-        let Some(scope) = self.scope_of(invocation) else {
-            return self.settle(invocation, skipped(), None);
-        };
         if invocation.signal.is_cancelled() {
             return self.settle(invocation, skipped(), None);
+        }
+        if invocation.depth >= MAX_DEPTH {
+            return self.settle(
+                invocation,
+                failed(format!(
+                    "refused: a call inside other calls stops at depth {MAX_DEPTH}"
+                )),
+                None,
+            );
         }
         if let Some(declared) = &tool.declared {
             let input = Value::Object(args.clone());
@@ -781,35 +1140,54 @@ impl Harness {
             }
         }
 
-        let roots = scope.roots();
+        let roots = scope.as_ref().map(|s| s.roots()).unwrap_or_default();
+        let origin = scope.as_ref().map_or(invocation.origin, |s| s.origin);
         if let Some(hold) = &invocation.on_hold {
             hold(true);
         }
-        let gate = self
-            .ports
-            .policy
-            .gate(GateInput {
-                tool: tool.facts(),
-                target: tool.target(&args, &roots),
-                args: args.clone(),
-                arguments_text: arguments_text.to_string(),
-                app: invocation.app.clone(),
-                session: invocation.session.clone(),
-                authority_session: invocation.authority_session.clone(),
-                turn: invocation.turn.clone(),
-                call_id: invocation.id.clone(),
-                origin: scope.origin,
-                roots: roots.clone(),
-                chain: chain.clone(),
-                via: Vec::new(),
-                signal: invocation.signal.clone(),
-                restore: restore.clone(),
-            })
-            .await;
+        let gate = match (&scope, &invocation.session) {
+            (Some(scope), Some(session)) => {
+                self.ports
+                    .policy
+                    .gate(GateInput {
+                        tool: tool.facts(),
+                        target: tool.target(&args, &roots),
+                        args: args.clone(),
+                        arguments_text: arguments_text.to_string(),
+                        app: invocation.app.clone(),
+                        session: session.id.clone(),
+                        authority_session: session.authority_session.clone(),
+                        turn: session.turn.clone(),
+                        call_id: invocation.id.clone(),
+                        origin: scope.origin,
+                        roots: roots.clone(),
+                        chain: chain.clone(),
+                        via: self.via(invocation),
+                        signal: invocation.signal.clone(),
+                        restore: restore.clone(),
+                    })
+                    .await
+            }
+            _ => {
+                self.ports
+                    .policy
+                    .outside(OutsideInput {
+                        tool: tool.facts(),
+                        arguments_text: arguments_text.to_string(),
+                        app: invocation.app.clone(),
+                        chain: chain.clone(),
+                        via: self.via(invocation),
+                        activation: invocation.activation.clone(),
+                        given: invocation.given.clone(),
+                        signal: invocation.signal.clone(),
+                    })
+                    .await
+            }
+        };
         if let Some(hold) = &invocation.on_hold {
             hold(false);
         }
-        self.record_decision(invocation, &gate, scope.origin);
+        self.record_decision(invocation, &gate, origin);
         // The reads a batch runs together all pass their gates before the
         // first of them runs.
         tokio::task::yield_now().await;
@@ -842,17 +1220,19 @@ impl Harness {
                 Err(words) => return self.settle(invocation, failed(words), None),
             }
         }
-        self.append_call(
-            invocation,
-            EntryBody::CallDispatched {
-                call_id: invocation.id.clone(),
-                turn: invocation.turn.clone(),
-                under: invocation.under.clone(),
-                executor,
-            },
-            CORE,
-            true,
-        );
+        if let Some(session) = &invocation.session {
+            self.append_call(
+                invocation,
+                EntryBody::CallDispatched {
+                    call_id: invocation.id.clone(),
+                    turn: session.turn.clone(),
+                    under: invocation.under.clone(),
+                    executor,
+                },
+                CORE,
+                true,
+            );
+        }
 
         // A root the policy widened for this call stands in for the root of
         // the same handle, and comes first among roots of equal depth.
@@ -868,18 +1248,26 @@ impl Harness {
             Ok(cwd) => cwd,
             Err(e) => return self.settle(invocation, failed(e.to_string()), None),
         };
+        let session = invocation.session.clone();
         let run = ToolRun {
             call: invocation.id.clone(),
             roots: reach,
             signal: invocation.signal.clone(),
-            context_tokens: scope.context_tokens,
+            context_tokens: scope
+                .as_ref()
+                .map_or(OUTSIDE_CONTEXT_TOKENS, |s| s.context_tokens),
             app: invocation.app.clone(),
-            session: invocation.session.clone(),
-            turn: invocation.turn.clone(),
-            authority_session: invocation.authority_session.clone(),
+            session: session.as_ref().map(|s| s.id.clone()).unwrap_or_default(),
+            turn: session.as_ref().map(|s| s.turn.clone()).unwrap_or_default(),
+            authority_session: session
+                .as_ref()
+                .map(|s| s.authority_session.clone())
+                .unwrap_or_default(),
             cwd,
             harness: self.this(),
+            invocation: invocation.clone(),
             scope: scope.clone(),
+            owners: Harness::owners_of(invocation),
             kept: Mutex::new(Kept::default()),
             restore,
             tool_name: tool.definition.name.clone(),
@@ -888,35 +1276,38 @@ impl Harness {
             tool_source_name: tool.source_name.clone(),
             context,
         };
-        let outcome = match &tool.executor {
-            Executor::Core(body) => body.run(&args, &run).await,
-            Executor::Remote(remote) => {
-                let call = RemoteCall {
-                    args: args.clone(),
-                    context: &run.context,
-                    signal: invocation.signal.clone(),
-                    opened_path: None,
-                };
-                match self.ports.tools.call(remote, call, &run).await {
-                    Ok(answer) => {
-                        if let Some(usage) = &answer.usage {
-                            charge(&run, usage);
+        let outcome = {
+            let _running = self.enter_running(invocation, chain);
+            match &tool.executor {
+                Executor::Core(body) => body.run(&args, &run).await,
+                Executor::Remote(remote) => {
+                    let call = RemoteCall {
+                        args: args.clone(),
+                        context: &run.context,
+                        signal: invocation.signal.clone(),
+                        opened_path: invocation.opened_path.clone(),
+                    };
+                    match self.ports.tools.call(remote, call, &run).await {
+                        Ok(answer) => {
+                            if let Some(usage) = &answer.usage {
+                                charge(&run, usage);
+                            }
+                            Ok(Answer {
+                                content: answer.content,
+                                structured: answer.structured,
+                                meta: answer.meta,
+                                view: answer.view,
+                            })
                         }
-                        Ok(Answer {
-                            content: answer.content,
-                            structured: answer.structured,
-                            meta: answer.meta,
-                            view: answer.view,
-                        })
+                        Err(RemoteFailure::Failed(content)) => Err(Failure::Content(content)),
+                        Err(RemoteFailure::Lost(words)) => Err(Failure::Lost(words)),
                     }
-                    Err(RemoteFailure::Failed(content)) => Err(Failure::Content(content)),
-                    Err(RemoteFailure::Lost(words)) => Err(Failure::Lost(words)),
                 }
             }
         };
         let settled = match outcome {
             Ok(answer) => {
-                let content = self.whole_structured(&tool, &answer, &run);
+                let content = self.whole_structured(invocation, &tool, &answer, &run);
                 let settled = self.answered(invocation, &tool, Answer { content, ..answer });
                 if !settled.is_error {
                     for path in &run.held().wrote {
@@ -931,7 +1322,7 @@ impl Harness {
             },
             Err(_) if invocation.signal.is_cancelled() => Settled {
                 outcome: ToolOutcome::Cancelled,
-                ..failed("cancelled by the person")
+                ..failed(self.cancelled_words(invocation, scope.as_deref()))
             },
             Err(Failure::Content(content)) => Settled {
                 content,
@@ -952,10 +1343,10 @@ impl Harness {
         arguments_text: &str,
         tool: Option<&Tool>,
     ) {
-        let Some(under) = &invocation.under else {
+        let (Some(under), Some(session)) = (&invocation.under, &invocation.session) else {
             return;
         };
-        let mut chain = invocation.chain();
+        let mut chain = invocation.chain.clone();
         if let Some(tool) = tool {
             chain.extend(tool.chain.iter().cloned());
         }
@@ -963,7 +1354,7 @@ impl Harness {
             invocation,
             EntryBody::CallPrepared {
                 call_id: invocation.id.clone(),
-                turn: invocation.turn.clone(),
+                turn: session.turn.clone(),
                 under: Some(under.clone()),
                 name: name.to_string(),
                 arguments: arguments_text.to_string(),
@@ -989,72 +1380,62 @@ impl Harness {
         self.settle(invocation, failed(refusal), None)
     }
 
-    /// Records how a call ended: a call of a turn in the conversation's
-    /// tree, a call under another beside it.
+    /// Records how a call ended in its session: a root call of a turn in
+    /// the conversation's tree, a call under another beside it. A call
+    /// outside any conversation records nothing.
     pub(crate) fn settle(
         &self,
         invocation: &Invocation,
         settled: Settled,
         kept: Option<Kept>,
     ) -> Settled {
+        let Some(session) = &invocation.session else {
+            return settled;
+        };
         let kept = kept.unwrap_or_default();
+        let body = |parent: Option<Option<String>>, under: Option<String>| EntryBody::ToolResult {
+            parent,
+            turn: session.turn.clone(),
+            call_id: invocation.id.clone(),
+            under,
+            content: settled.content.clone(),
+            structured: settled.structured.clone(),
+            meta: settled.meta.clone(),
+            is_error: settled.is_error,
+            outcome: settled.outcome,
+            view: settled.view.clone(),
+            wrote: (!kept.wrote.is_empty()).then(|| kept.wrote.clone()),
+            read: (!kept.read.is_empty()).then(|| kept.read.clone()),
+            usage: kept.usage.clone(),
+        };
         if let Some(under) = &invocation.under {
-            self.append_call(
-                invocation,
-                EntryBody::ToolResult {
-                    parent: None,
-                    turn: invocation.turn.clone(),
-                    call_id: invocation.id.clone(),
-                    under: Some(under.clone()),
-                    content: settled.content.clone(),
-                    structured: settled.structured.clone(),
-                    meta: settled.meta.clone(),
-                    is_error: settled.is_error,
-                    outcome: settled.outcome,
-                    view: settled.view.clone(),
-                    wrote: (!kept.wrote.is_empty()).then_some(kept.wrote),
-                    read: (!kept.read.is_empty()).then_some(kept.read),
-                    usage: kept.usage,
-                },
-                CORE,
-                true,
-            );
+            self.append_call(invocation, body(None, Some(under.clone())), CORE, true);
             return settled;
         }
-        let lock = self.tree_lock(&invocation.session);
+        let lock = self.tree_lock(&session.id);
         let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
-        let parent = self.ports.sessions.leaf(&invocation.session).ok().flatten();
-        self.append_call(
-            invocation,
-            EntryBody::ToolResult {
-                parent: Some(parent),
-                turn: invocation.turn.clone(),
-                call_id: invocation.id.clone(),
-                under: None,
-                content: settled.content.clone(),
-                structured: settled.structured.clone(),
-                meta: settled.meta.clone(),
-                is_error: settled.is_error,
-                outcome: settled.outcome,
-                view: settled.view.clone(),
-                wrote: (!kept.wrote.is_empty()).then_some(kept.wrote),
-                read: (!kept.read.is_empty()).then_some(kept.read),
-                usage: kept.usage,
-            },
-            CORE,
-            true,
-        );
+        let parent = self.ports.sessions.leaf(&session.id).ok().flatten();
+        self.append_call(invocation, body(Some(parent), None), CORE, true);
         settled
     }
 
     /// An answer's content, with its structured object kept whole as a
-    /// file when the model reads the result and reads that object cut: an
-    /// answer that carries no text and a structured object past
-    /// `STRUCTURED_CHARS`.
-    fn whole_structured(&self, tool: &Tool, answer: &Answer, run: &ToolRun) -> Vec<Content> {
+    /// file when the model reads the result and reads that object cut: a
+    /// call of a turn whose answer carries no text and a structured object
+    /// past `STRUCTURED_CHARS`.
+    fn whole_structured(
+        &self,
+        invocation: &Invocation,
+        tool: &Tool,
+        answer: &Answer,
+        run: &ToolRun,
+    ) -> Vec<Content> {
         let Some(structured) = &answer.structured else {
             return answer.content.clone();
         };
+        if invocation.under.is_some() || invocation.session.is_none() {
+            return answer.content.clone();
+        }
         if answer
             .content
             .iter()
@@ -1086,9 +1467,9 @@ impl Harness {
     }
 
     /// What a body answered, checked against the tool's declared output,
-    /// with every asset it names held for the call's session.
+    /// with every asset it names held for the call's owners.
     fn answered(&self, invocation: &Invocation, tool: &Tool, answer: Answer) -> Settled {
-        let who = tool.source.as_deref().unwrap_or(&invocation.app);
+        let who = tool.source.as_deref().unwrap_or(&invocation.caller);
         if let Some(output) = tool.declared.as_ref().and_then(|d| d.output.as_ref()) {
             let Some(structured) = &answer.structured else {
                 return failed(format!(
@@ -1117,8 +1498,8 @@ impl Harness {
         }
     }
 
-    /// References every asset an answer names for the call's session; an
-    /// asset that neither the tool's app nor the session holds is refused.
+    /// References every asset an answer names for the call's owners; an
+    /// asset that neither the tool's app nor an owner holds is refused.
     fn keep_assets(
         &self,
         invocation: &Invocation,
@@ -1126,22 +1507,21 @@ impl Harness {
         content: &[Content],
     ) -> Option<String> {
         let outlet = &self.ports.outlet;
-        let owner = AssetOwner {
-            kind: AssetOwnerKind::Session,
-            id: invocation.session.clone(),
-        };
+        let owners = Harness::owners_of(invocation);
         let provider = AssetOwner {
             kind: AssetOwnerKind::App,
             id: tool
                 .source
                 .clone()
-                .unwrap_or_else(|| invocation.app.clone()),
+                .unwrap_or_else(|| invocation.caller.clone()),
         };
         for part in content {
             let Content::Asset { asset, name, .. } = part else {
                 continue;
             };
-            if outlet.held(asset, &owner) {
+            let missing: Vec<&AssetOwner> =
+                owners.iter().filter(|o| !outlet.held(asset, o)).collect();
+            if missing.is_empty() {
                 continue;
             }
             let refused = || {
@@ -1153,14 +1533,17 @@ impl Harness {
             let Some(held) = outlet.asset(asset) else {
                 return Some(refused());
             };
-            if !outlet.held(asset, &provider) {
+            if missing.len() == owners.len() && !outlet.held(asset, &provider) {
                 return Some(refused());
             }
-            let kept = outlet.read(asset).and_then(|bytes| {
-                outlet.publish(&bytes, &held.media_type, &owner, name.as_deref())
-            });
-            if let Err(e) = kept {
-                return Some(e);
+            let bytes = match outlet.read(asset) {
+                Ok(bytes) => bytes,
+                Err(e) => return Some(e),
+            };
+            for owner in missing {
+                if let Err(e) = outlet.publish(&bytes, &held.media_type, owner, name.as_deref()) {
+                    return Some(e);
+                }
             }
         }
         None

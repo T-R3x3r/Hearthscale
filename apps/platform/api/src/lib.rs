@@ -7,8 +7,9 @@
 //! origin, and the token is the boundary that matters on a loopback
 //! listener.
 //!
-//! `/hello` and `POST /surfaces` answer before any token. Every other
-//! route, a module's included, answers only a live attachment: the
+//! `/hello`, `POST /surfaces` and the open routes a module brings answer
+//! before any token. Every other route, a module's included, answers only
+//! a live attachment: the
 //! authentication puts its `Caller` in the request's extensions, and an
 //! unknown path or method answers `unauthorized` before `not-found`.
 
@@ -178,10 +179,11 @@ fn bearer(headers: &HeaderMap) -> Option<String> {
     .map(String::from)
 }
 
-/// The router: the open routes, then every route that needs a live
-/// attachment, ours and the `modules` the binary brings, each module's
-/// router with its own state and no fallback.
-pub fn router(platform: Shared, modules: Router) -> Router {
+/// The router: the open routes, ours and the `open` ones the binary
+/// brings, then every route that needs a live attachment, ours and the
+/// `modules` the binary brings, each module's router with its own state
+/// and no fallback.
+pub fn router(platform: Shared, open: Router, modules: Router) -> Router {
     let gate = Arc::new(Gate {
         attachments: platform.attachments.clone(),
         log: platform.log.clone(),
@@ -191,7 +193,8 @@ pub fn router(platform: Shared, modules: Router) -> Router {
     let open = Router::new()
         .route("/hello", get(surfaces::hello))
         .route("/surfaces", post(surfaces::register))
-        .with_state(platform.clone());
+        .with_state(platform.clone())
+        .merge(open);
     let attached = surfaces::routes()
         .merge(authority::routes())
         .with_state(platform.clone())

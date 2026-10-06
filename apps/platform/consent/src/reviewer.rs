@@ -83,37 +83,49 @@ struct Reply {
 
 impl Reviewer {
     /// One reviewer turn for an action of a session, on the session's
-    /// utility card, reading the leaf path of the session's tree. Fails in
-    /// words where no review could be obtained: the session or its card is
-    /// gone, the engine refused it, the deadline passed, or the reply is
-    /// not a verdict.
+    /// utility card, reading the leaf path of the session's tree; or for an
+    /// act outside any conversation, on the utility card beside the app's
+    /// own, reading no transcript. Fails in words where no review could be
+    /// obtained: the session or its card is gone, the engine refused it,
+    /// the deadline passed, or the reply is not a verdict.
     pub async fn review(
         &self,
         app: &str,
-        session: &str,
+        session: Option<&str>,
         action: &str,
         signal: &CancellationToken,
     ) -> Result<ReviewRecord, String> {
-        let state = self
-            .store
-            .with_session(session, |s| {
-                (
-                    s.created.app.clone(),
-                    s.created.agent.clone(),
-                    s.model.clone(),
-                    s.created.authority_session.clone(),
-                )
-            })
-            .map_err(|e| e.to_string())?;
-        let Some((owner, agent, model, root)) = state else {
-            return Err(format!("no session {session}"));
+        let (card, entries) = match session {
+            Some(session) => {
+                let state = self
+                    .store
+                    .with_session(session, |s| {
+                        (
+                            s.created.app.clone(),
+                            s.created.agent.clone(),
+                            s.model.clone(),
+                            s.created.authority_session.clone(),
+                        )
+                    })
+                    .map_err(|e| e.to_string())?;
+                let Some((owner, agent, model, root)) = state else {
+                    return Err(format!("no session {session}"));
+                };
+                let agent = self.agents.agent_of(&owner, &agent)?;
+                let chat = self.models.resolve(&owner, &agent.agent, model.as_deref());
+                let card = self.models.utility(chat).map_err(|no| no.reason)?;
+                // A child's model never sees the person's words; the
+                // reviewer reads them from the root of the tree.
+                let entries = self.store.leaf_path(&root).map_err(|e| e.to_string())?;
+                (card, entries)
+            }
+            None => {
+                let agent = self.agents.agent_of(app, "agent")?;
+                let chat = self.models.resolve(app, &agent.agent, None);
+                let card = self.models.utility(chat).map_err(|no| no.reason)?;
+                (card, Vec::new())
+            }
         };
-        let agent = self.agents.agent_of(&owner, &agent)?;
-        let chat = self.models.resolve(&owner, &agent.agent, model.as_deref());
-        let card = self.models.utility(chat).map_err(|no| no.reason)?;
-        // A child's model never sees the person's words; the reviewer reads
-        // them from the root of the tree.
-        let entries = self.store.leaf_path(&root).map_err(|e| e.to_string())?;
         let (text, authorised_by) = transcript(app, action, &entries);
         let request = CompletionRequest {
             messages: vec![

@@ -51,7 +51,7 @@ use toolkit::kinds::is_image;
 
 use crate::Harness;
 use crate::compaction::{FoldOptions, Thresholds, fold_of, thresholds_of};
-use crate::dispatch::{Invocation, TurnScope, context_of, failed, path_key, skipped};
+use crate::dispatch::{CallSession, Invocation, TurnScope, context_of, failed, path_key, skipped};
 use crate::prompt::{Prefix, PrefixInput, build_prefix, date_fact, sha256, turn_block};
 use crate::roots::{project_root, root_words};
 use crate::skills::{SkillOrigin, merge_skills, scan_skills, skill_roots, skills_index};
@@ -123,6 +123,9 @@ struct ActiveTurn {
     done: watch::Sender<bool>,
     /// The turn the body runs, once it has chosen its id.
     id: Mutex<Option<String>>,
+    /// Why the platform ended the turn, when it ended it for a change of
+    /// its app.
+    stop_with: Arc<Mutex<Option<StopReason>>>,
 }
 
 impl ActiveTurn {
@@ -132,7 +135,12 @@ impl ActiveTurn {
             queue: Mutex::new(VecDeque::new()),
             done: watch::channel(false).0,
             id: Mutex::new(None),
+            stop_with: Arc::new(Mutex::new(None)),
         })
+    }
+
+    fn stop_with(&self) -> Option<StopReason> {
+        *self.stop_with.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     fn queue(&self) -> std::sync::MutexGuard<'_, VecDeque<StartMessage>> {
@@ -603,7 +611,7 @@ impl Harness {
                 let _ = waiter.send(self.last_end(&session));
             }
             let mut queued: Vec<StartMessage> = turn.queue().drain(..).collect();
-            if !queued.is_empty() && self.accepting() {
+            if !queued.is_empty() && self.accepting() && turn.stop_with().is_none() {
                 let message = queued.remove(0);
                 let following = ActiveTurn::new();
                 self.turns()
@@ -766,6 +774,47 @@ impl Harness {
             }
             None => false,
         }
+    }
+
+    /// Ends every running turn of an app with the reason, dropping what
+    /// each holds queued, and waits for them to stop writing.
+    pub async fn end_for(&self, app: &str, reason: StopReason) {
+        let active: Vec<(String, Arc<ActiveTurn>)> = self
+            .turns()
+            .active
+            .iter()
+            .map(|(id, t)| (id.clone(), t.clone()))
+            .collect();
+        let mut ending = Vec::new();
+        for (session, turn) in active {
+            let of_app = self
+                .ports
+                .sessions
+                .summary(&session)
+                .ok()
+                .flatten()
+                .is_some_and(|s| s.app == app);
+            if !of_app {
+                continue;
+            }
+            *turn.stop_with.lock().unwrap_or_else(|e| e.into_inner()) = Some(reason);
+            turn.abort();
+            ending.push(turn);
+        }
+        join_all(ending.iter().map(|t| t.ended())).await;
+    }
+
+    /// Ends an app's turns with the reason, and its programs and commands
+    /// with the same fact in words.
+    pub async fn stop_runs(&self, app: &str, reason: StopReason) {
+        let words = if reason == StopReason::AppUpdate {
+            "the app was updated"
+        } else {
+            "the app was disabled"
+        };
+        self.end_for(app, reason).await;
+        self.stop_app_programs(app, words);
+        self.stop_app_commands(app, words).await;
     }
 
     /// Aborts a session's turn, with its queued messages, and waits for the
@@ -1494,6 +1543,7 @@ impl Harness {
             card.context_tokens,
             held.roots.clone(),
             state.read_paths.clone(),
+            turn.stop_with.clone(),
         ));
         self.enter_turn(session, scope.clone());
         let asked = result_asked(&state, &agent.agent).is_some();
@@ -1789,6 +1839,11 @@ impl Harness {
             stop = StopReason::Error;
             self.log("turn", LogLevel::Error, &format!("{session}: {e}"));
         }
+        if stop == StopReason::Cancelled
+            && let Some(reason) = turn.stop_with()
+        {
+            stop = reason;
+        }
         self.leave_turn(session);
         self.finish(session, &turn_id, origin, stop)
     }
@@ -1871,14 +1926,24 @@ impl Harness {
         call: &str,
         signal: &CancellationToken,
     ) -> Invocation {
+        let app = state.created.app.clone();
         Invocation {
             id: call.to_string(),
-            app: state.created.app.clone(),
-            session: session.to_string(),
-            turn: turn.to_string(),
-            authority_session: state.created.authority_session.clone(),
-            signal: signal.clone(),
             under: None,
+            caller: app.clone(),
+            chain: vec![PrincipalRef::App { id: app.clone() }],
+            app,
+            depth: 0,
+            origin: Origin::Agent,
+            session: Some(CallSession {
+                id: session.to_string(),
+                turn: turn.to_string(),
+                authority_session: state.created.authority_session.clone(),
+            }),
+            signal: signal.clone(),
+            activation: None,
+            given: None,
+            opened_path: None,
             on_hold: None,
         }
     }
@@ -1978,7 +2043,7 @@ impl Harness {
             let mut tool = held.tool(&call.name);
             let mut deferred_refusal = None;
             if call.deferred {
-                match self.resolve_deferred(&invocation, &call.name) {
+                match self.resolve(&invocation, &call.name) {
                     Ok(found) => tool = Some(found),
                     Err(refusal) => deferred_refusal = Some(refusal),
                 }
@@ -2093,7 +2158,7 @@ impl Harness {
             let found = if own.is_some() || !bridged {
                 None
             } else {
-                Some(self.resolve_deferred(&invocation, name))
+                Some(self.resolve(&invocation, name))
             };
             let (tool, refusal) = match (own, &found) {
                 (Some(own), _) => (Some(own), None),
@@ -2215,7 +2280,7 @@ impl Harness {
             return Ok(());
         };
         if call.deferred {
-            match self.resolve_deferred(&invocation, &call.name) {
+            match self.resolve(&invocation, &call.name) {
                 Ok(now) => tool = now,
                 Err(refusal) => {
                     self.settle(&invocation, failed(refusal), None);

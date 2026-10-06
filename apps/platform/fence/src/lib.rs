@@ -21,6 +21,7 @@
 //! reported as enforced only when both were blocked and both succeed
 //! outside the fence.
 
+pub mod fetch;
 pub mod hosts;
 mod port;
 pub mod proxy;

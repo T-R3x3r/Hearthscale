@@ -27,12 +27,10 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use contract::authority::{AuthorityAct, Grant};
 use contract::events::PlatformEvent;
 use contract::principal::{Origin, PrincipalRef};
-use contract::session::{
-    Ask, AskFacts, AskKind, AskOption, AskOutcome, CoreAskKind, EntryBody, GrantScope, PathShape,
-};
+use contract::session::{Ask, AskKind, AskOutcome, CoreAskKind, EntryBody, GrantScope, PathShape};
 use contract::surface::ErrorCode;
 use indexmap::IndexMap;
-use ports::policy::{OpenAsk, Resolution};
+use ports::policy::{OpenAsk, OutsideCard, Resolution};
 use ports::sessions::AppendOptions;
 use ports::{Log, LogLevel};
 use serde_json::{Map, Value};
@@ -47,15 +45,6 @@ use uuid::Uuid;
 
 /// How long an open card waits before it expires.
 const ASK_DEADLINE_MS: i64 = 10 * 60_000;
-
-/// What a card outside every conversation asks.
-pub struct OutsideAsk {
-    pub kind: AskKind,
-    pub principal: PrincipalRef,
-    pub chain: Vec<PrincipalRef>,
-    pub facts: AskFacts,
-    pub options: Vec<AskOption>,
-}
 
 /// A surface's answer to a card.
 pub struct Answer {
@@ -252,9 +241,9 @@ impl Asks {
         self.wait(ask, input.origin, input.signal).await
     }
 
-    /// Opens a card outside every conversation and waits for its answer:
-    /// whether the person allowed it.
-    pub async fn ask_outside(self: &Arc<Self>, input: OutsideAsk) -> bool {
+    /// Opens a card outside every conversation and waits for its answer;
+    /// the card's signal closes it too.
+    pub async fn ask_outside(self: &Arc<Self>, input: OutsideCard) -> Resolution {
         let now = now_millis();
         let ask = Ask {
             id: Uuid::new_v4().to_string(),
@@ -268,11 +257,9 @@ impl Asks {
             facts: input.facts,
             options: input.options,
             opened_at: iso(now),
-            deadline: Some(iso(now + ASK_DEADLINE_MS)),
+            deadline: Some(iso(input.deadline.unwrap_or(now + ASK_DEADLINE_MS))),
         };
-        self.wait(ask, Origin::User, CancellationToken::new())
-            .await
-            .allow
+        self.wait(ask, Origin::User, input.signal).await
     }
 
     /// Registers an ask the log holds open after a restart and parks the

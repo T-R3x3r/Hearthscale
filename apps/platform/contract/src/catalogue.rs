@@ -1,0 +1,303 @@
+//! What the routes of the installed apps answer beyond an app's record:
+//! the leftovers of absent apps, an app's environment, projects, readers,
+//! the Marketplace's catalogue, the calls the shell makes of an app's own
+//! tools, the composer's `@` list and the files and links a window opens.
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_with::skip_serializing_none;
+
+use crate::app::{Category, Enforcement, EnvironmentKind, PaymentKind, Schemed};
+use crate::schema::{JsNumber, True};
+use crate::session::{Content, MountMode, Structured, ViewRef};
+
+/// What an app the catalogue holds no more left on this machine.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AppLeftover {
+    pub id: String,
+    pub consent: bool,
+    pub app_data: bool,
+    pub grants: u64,
+    pub level: bool,
+    /// The app's secrets and sign-ins the keychain still holds.
+    pub secrets: u64,
+}
+
+/// One folder or file an app's backend reaches, by the handle its channel
+/// names.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Mount {
+    pub handle: String,
+    pub path: String,
+    pub mode: MountMode,
+}
+
+/// The backend of an app that runs now.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct RunningHost {
+    pub pid: u64,
+    pub since: String,
+}
+
+/// `GET /apps/:id/environment`: the kind, what it enforces, the mounts a
+/// backend gets now, the hosts the manifest declares, and the backend
+/// that runs now.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AppEnvironment {
+    pub kind: EnvironmentKind,
+    pub enforces: Enforcement,
+    pub mounts: Vec<Mount>,
+    pub network: Vec<String>,
+    pub host: Option<RunningHost>,
+}
+
+/// A project: one folder under its app's workspace and the instructions
+/// its sessions read.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectRecord {
+    pub id: String,
+    pub app: String,
+    pub name: String,
+    pub instructions: String,
+    pub rank: JsNumber,
+    pub created_at: String,
+    pub folder: String,
+}
+
+/// One extension an enabled app's backend reads for the read tool.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ReaderClaim {
+    pub app: String,
+    pub format: String,
+    pub extension: String,
+    /// Whether the reader serves every app, through a `reader` grant.
+    pub promoted: bool,
+    /// Whether the app's backend has registered the reader right now.
+    pub live: bool,
+}
+
+/// What a package holds, which decides how it installs: an app has a
+/// surface, a connector holds nothing but one MCP server and the fields
+/// that name and list it, and anything else is a headless app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ManifestKind {
+    App,
+    Headless,
+    Connector,
+}
+
+/// A build on GitHub's runner that matched the asset.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct VerifiedBuild {
+    /// The source repository, where it is public.
+    pub repo: Option<String>,
+    pub at: String,
+}
+
+/// Where a listing comes from.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ListingSource {
+    pub repo: String,
+    pub publisher: String,
+    pub first_published: String,
+    pub verified: Option<VerifiedBuild>,
+}
+
+/// One tool a listing offers other apps, as the scan summarised it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ListedTool {
+    pub name: String,
+    pub title: String,
+    pub summary: String,
+    pub mutating: bool,
+    pub outbound: bool,
+}
+
+/// One view a listing offers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ListedView {
+    pub id: String,
+    pub title: String,
+}
+
+/// What a listing offers other apps: enough to index and suggest, never a
+/// schema.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MarketCapabilities {
+    pub tools: Vec<ListedTool>,
+    pub views: Vec<ListedView>,
+}
+
+/// The axes a theme's folder supplies.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ThemeAxes {
+    pub shape: bool,
+    pub light: bool,
+    pub dark: bool,
+    pub icons: bool,
+    pub font: bool,
+}
+
+/// What a package with an `app.json` lists beside the common fields: its
+/// kind, its manifest major, and every consent fact the enable card asks
+/// for.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PackageListing {
+    pub kind: ManifestKind,
+    pub api: u32,
+    pub categories: Vec<Category>,
+    pub facts: Vec<String>,
+    pub capabilities: Option<MarketCapabilities>,
+}
+
+/// What a theme lists beside the common fields.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ThemeListing {
+    pub kind: ThemeKind,
+    pub theme: ThemeAxes,
+}
+
+/// The kind of a theme's listing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ThemeKind {
+    Theme,
+}
+
+/// A listing's own fields: a package or a theme.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum Listing {
+    Package(PackageListing),
+    Theme(ThemeListing),
+}
+
+/// One row of the Marketplace's catalogue: one release on the
+/// publisher's own repository, with the pictures and text beside it at the
+/// release tag. Ids are global across the kinds.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MarketEntry {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub description: String,
+    pub payment: PaymentKind,
+    pub author: String,
+    pub homepage: String,
+    /// GitHub's SPDX id for the repository's licence, or "Other".
+    pub license: String,
+    /// The asset on the publisher's release.
+    pub url: String,
+    pub sha256: String,
+    pub bytes: u64,
+    pub icon: Schemed,
+    pub screenshots: Vec<String>,
+    pub readme: String,
+    pub source: ListingSource,
+    pub published_at: String,
+    pub updated_at: String,
+    /// Drawn large above the grid; written by an admin.
+    pub featured: Option<True>,
+    #[serde(flatten)]
+    pub listing: Listing,
+}
+
+/// What `GET /market` answers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MarketListing {
+    pub entries: Vec<MarketEntry>,
+    pub fetched_at: Option<String>,
+    /// The ids this machine took from the catalogue.
+    pub installed: Vec<String>,
+}
+
+/// What `POST /market/refresh` answers: 200 replaced the entries, 304
+/// confirmed the ones in hand.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MarketRefresh {
+    pub status: u16,
+    pub fetched_at: String,
+}
+
+/// What a call the shell makes of an app's own tool answers a window: a
+/// quick action of its rail button, or a button of its settings. `view`
+/// names the view that renders the result.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AppCallResult {
+    pub content: Vec<Content>,
+    pub structured: Option<Structured>,
+    pub view: Option<ViewRef>,
+}
+
+/// One item of an app's `@` search.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MentionItem {
+    pub uri: String,
+    pub name: String,
+    pub title: Option<String>,
+    pub mime_type: Option<String>,
+}
+
+/// `GET /mentions?q=` answers one group per enabled app that declares
+/// `mentions`, with the items its tool answered.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MentionGroup {
+    pub app: String,
+    pub items: Vec<MentionItem>,
+}
+
+/// A file opened in an app, by an address only the host resolves.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenedFile {
+    pub name: String,
+    pub resource_uri: String,
+}
+
+/// What `POST /opens` answers: the view surface that opens the file and
+/// the file as that view receives it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct FileOpened {
+    pub app: String,
+    pub surface: String,
+    pub file: OpenedFile,
+}
+
+/// What `POST /opens` answers when no enabled app opens the file.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct NoOpener {
+    pub app: (),
+}
+
+/// What `POST /opens` answers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum FileOpen {
+    Opened(FileOpened),
+    None(NoOpener),
+}
+
+/// What `POST /opens/link` answers for a link
+/// `hearthscale://open?app=<id>&surface=<id>&path=<address>`.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct LinkOpen {
+    pub app: String,
+    pub surface: String,
+    pub path: Option<String>,
+}

@@ -16,6 +16,8 @@ use contract::app::{
 use serde_json::{Map, Value};
 use url::Url;
 
+use contract::catalogue::ManifestKind;
+
 use crate::issues::schema_issues;
 use toolkit::js::{as_parsed, number_words};
 use toolkit::schemas::{schema_error, schema_problem};
@@ -106,9 +108,10 @@ pub fn read_manifest(dir: &Path) -> Result<Manifest, String> {
     parse_manifest(raw)
 }
 
-/// Parses and validates a manifest object; refuses it with every problem
-/// it finds.
-fn parse_manifest(value: Value) -> Result<Manifest, String> {
+/// Parses and validates a manifest object as `JSON.parse` read it;
+/// refuses it with every problem it finds.
+pub(crate) fn parse_manifest(value: Value) -> Result<Manifest, String> {
+    let value = as_parsed(value);
     let issues = schema_issues(&value);
     if !issues.is_empty() {
         return Err(format!("app.json: {}", issues.join("; ")));
@@ -650,12 +653,12 @@ const CONNECTOR_FIELDS: [&str; 13] = [
     "mcp",
 ];
 
-/// Whether a manifest makes a headless app: no surface, and more than a
-/// connector's MCP servers. Its tools, skills and agents serve the apps it
-/// is attached to.
-pub fn is_headless(manifest: &Manifest) -> bool {
+/// What a package holds, which decides how it installs: a surface makes
+/// an app; MCP servers and nothing else beside the fields that name and
+/// list the package make a connector; anything else is a headless app.
+pub(crate) fn manifest_kind(manifest: &Manifest) -> ManifestKind {
     if manifest.surfaces.is_some() {
-        return false;
+        return ManifestKind::App;
     }
     let held = serde_json::to_value(manifest).expect("a manifest serializes");
     let fields = held.as_object().expect("a manifest is an object");
@@ -663,5 +666,25 @@ pub fn is_headless(manifest: &Manifest) -> bool {
         && fields
             .keys()
             .all(|key| CONNECTOR_FIELDS.contains(&key.as_str()));
-    !connector
+    if connector {
+        ManifestKind::Connector
+    } else {
+        ManifestKind::Headless
+    }
+}
+
+/// Whether a manifest makes a headless app, whose tools, skills and
+/// agents serve only the apps it is attached to.
+pub fn is_headless(manifest: &Manifest) -> bool {
+    manifest_kind(manifest) == ManifestKind::Headless
+}
+
+/// Whether a word is an app id: lowercase letters, digits and hyphens,
+/// starting with a letter or a digit.
+pub(crate) fn is_app_id(id: &str) -> bool {
+    let mut chars = id.chars();
+    chars
+        .next()
+        .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
