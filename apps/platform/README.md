@@ -68,8 +68,9 @@ jshost/      the JS host, the daemon's side: the worker process, started
 jshost/worker/  `hearthscale-jshost`, the worker process: every V8 isolate
              (`deno_core`) of the backends, the programs and the bundled
              MCP servers, each on a thread of its own, with a heap cap and
-             an array-buffer cap, reaching the daemon only through its
-             channel; it is built beside `hearthp`
+             an array-buffer cap of an eighth each of the memory the machine
+             has available when the worker starts, reaching the daemon only
+             through its channel; it is built beside `hearthp`
 files/       the routes under /fs and /vcs: a folder's listing, a file's
              head and bytes, the composer's search, and what `git` says
              about a repository, with the deny-read set and, for a view,

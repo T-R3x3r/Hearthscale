@@ -27,11 +27,6 @@ use files::Files;
 use folders::Folders;
 use modules::Modules;
 
-/// The most bytes a server's heap holds, and the most its array buffers
-/// hold: a server answers a resource whole from memory, a WebAssembly file
-/// as base64 text among them.
-const HEAP_BYTES: usize = 1024 * 1024 * 1024;
-
 /// The words a server closed by the daemon ends with.
 const CLOSED: &str = "the server was closed";
 
@@ -162,7 +157,6 @@ impl Servers {
                 Open {
                     kind: Kind::Server,
                     source: String::new(),
-                    heap: HEAP_BYTES,
                     tools: Vec::new(),
                 },
                 handler,

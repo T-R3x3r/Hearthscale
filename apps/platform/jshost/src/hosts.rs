@@ -35,8 +35,6 @@ const TOOL_MS: u64 = 120_000;
 const CANCEL_MS: u64 = 5_000;
 /// How long a backend with no call stays up.
 const IDLE_MS: u64 = 60_000;
-/// The most bytes a backend's heap holds.
-const HEAP_BYTES: usize = 256 * 1024 * 1024;
 
 fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -368,7 +366,6 @@ impl Hosts {
                 Open {
                     kind: Kind::Backend,
                     source,
-                    heap: HEAP_BYTES,
                     tools: Vec::new(),
                 },
                 Arc::new(move |method, params, call| {

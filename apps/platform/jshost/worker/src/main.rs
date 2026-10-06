@@ -3,8 +3,10 @@
 //! its own, in this one process, which the daemon starts inside the
 //! fence. It reads the daemon's lines on its standard input and writes its
 //! own on its standard output, opens no file and no socket, and ends when
-//! its input ends. `probe` runs one isolate and exits, so the fence can
-//! prove the worker runs inside it.
+//! its input ends. Every isolate gets the same caps, sized once from the
+//! memory the machine has available when the worker starts. `probe` runs
+//! one isolate and exits, so the fence can prove the worker runs inside
+//! it.
 
 mod compute;
 mod isolate;
@@ -17,13 +19,20 @@ use jshost::wire::{Line, What};
 
 fn main() {
     deno_core::JsRuntime::init_platform(None);
+    let cap = match isolate::Cap::of_machine() {
+        Ok(cap) => cap,
+        Err(why) => {
+            eprintln!("{why}");
+            std::process::exit(1);
+        }
+    };
     if std::env::args().nth(1).as_deref() == Some("probe") {
-        std::process::exit(isolate::probe());
+        std::process::exit(isolate::probe(cap));
     }
-    serve();
+    serve(cap);
 }
 
-fn serve() {
+fn serve(cap: isolate::Cap) {
     let (out, lines) = std::sync::mpsc::channel::<String>();
     std::thread::spawn(move || {
         let mut stdout = std::io::stdout().lock();
@@ -44,7 +53,7 @@ fn serve() {
         };
         match what {
             What::Open(open) => {
-                let opened = isolate::open(id.clone(), open, out.clone());
+                let opened = isolate::open(id.clone(), open, cap, out.clone());
                 isolates.insert(id, opened);
             }
             What::Message(message) => {
