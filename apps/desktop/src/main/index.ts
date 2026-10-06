@@ -35,7 +35,7 @@ import { readAppearance } from '../shared/preference.ts';
 import { readTheme } from '../shared/theme.ts';
 import { Daemon } from './daemon.ts';
 import { registerFiles } from './files.ts';
-import { ViewNetwork } from './view-network.ts';
+import { isViewProxy, ViewNetwork } from './view-network.ts';
 import { registerViews } from './views.ts';
 import { WebCredentials } from './web-credentials.ts';
 import { AdBlocking } from './ad-blocking.ts';
@@ -511,7 +511,7 @@ async function start(): Promise<void> {
     const holders = new Set<number>();
     let surfaces = 0;
     for (const frame of win.webContents.mainFrame.framesInSubtree) {
-      if (!frame.url.startsWith('hs-view://')) continue;
+      if (!isViewProxy(frame.url)) continue;
       surfaces += 1;
       holders.add(frame.osProcessId);
     }

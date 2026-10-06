@@ -66,9 +66,6 @@ there is one, comes before the rest.
 - **The Bypass all permissions mark on the rail.** An app at Bypass all
   permissions shows no mark on its rail plate; the window draws no app
   row, and an app's own view draws its sidebar.
-- **Camera and microphone in a view.** A view whose app declares `camera`
-  or `microphone` gets `SecurityError` from `getUserMedia`, though the
-  frames' policy allows them; `clipboard-write` and `geolocation` work.
 - **Network for views.** A view reaches the hosts its app declares, through
   a CSP header and a request filter on the view's partition, each host a
   consent fact on the enable card, with one offline switch over all of

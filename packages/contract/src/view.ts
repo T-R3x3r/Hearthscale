@@ -101,6 +101,13 @@ export interface ViewPolicy {
   permissions: ViewPermission[];
 }
 
+/** Whether a view's policy names the camera or the microphone. Such a view
+ *  runs on an origin of its app's own, because the browser engine opens no
+ *  capture device for an opaque origin. */
+export function viewCaptures(policy: ViewPolicy): boolean {
+  return policy.permissions.some((p) => p === 'camera' || p === 'microphone');
+}
+
 /** The port each scheme a policy names takes when an address names none. */
 const DEFAULT_PORTS: Record<string, string> = {
   'http:': '80',
