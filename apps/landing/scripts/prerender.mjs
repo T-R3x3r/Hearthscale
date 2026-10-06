@@ -32,7 +32,7 @@ const PAGES = [
     file: 'pricing',
     path: '/pricing',
     description:
-      'Hearthscale is free, with no account and nothing that runs out. Supporting it is optional; organisations buy a licence.',
+      'Hearthscale and its own apps are free, with no account and nothing that runs out. Supporting it is optional; organisations buy a licence.',
   },
   {
     page: 'download',
