@@ -28,7 +28,8 @@ use rmcp::model::{
     CustomResult, ElicitRequestParams, ElicitResult, ElicitationAction, ElicitationCapability,
     ErrorCode, ErrorData, FormElicitationCapability, Implementation, ListResourcesRequest,
     ListToolsRequest, MetaObject, PaginatedRequestParams, ProgressNotificationParam, ProgressToken,
-    ReadResourceRequest, ReadResourceRequestParams, RequestMetaObject, ServerResult,
+    ProtocolVersion, ReadResourceRequest, ReadResourceRequestParams, RequestMetaObject,
+    ServerResult,
 };
 use rmcp::service::{NotificationContext, PeerRequestOptions, RequestContext, RunningService};
 use rmcp::{ClientHandler, RoleClient, ServiceExt};
@@ -196,7 +197,10 @@ impl ClientHandler for Handler {
             OPENAI_ELICITATION.to_string(),
             Map::from_iter([("form".to_string(), json!({}))]),
         )]));
+        // The handshake names the newest version that still has one, as the
+        // TypeScript SDK's client does.
         ClientConfig::new(capabilities, Implementation::new("hearthscale", "2"))
+            .with_protocol_version(ProtocolVersion::LATEST_WITH_INITIALIZE)
     }
 
     async fn create_elicitation(
