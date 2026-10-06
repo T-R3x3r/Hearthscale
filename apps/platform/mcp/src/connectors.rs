@@ -536,7 +536,7 @@ impl Connectors {
             error: server.error(),
             tools,
             bindings: self.bindings_of(id),
-            registry_changed: registry_changed.then_some(True),
+            registry_changed: registry_changed.then_some(true),
             icon: package.and_then(|p| p.icon),
             config,
         })

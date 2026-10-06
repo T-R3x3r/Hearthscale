@@ -358,10 +358,14 @@ async function fetch(input, init) {
   const signal = request.signal;
   signal?.throwIfAborted();
   const payload = peek(request);
+  const headers = Object.fromEntries(request.headers);
+  // A fetch names its client, as every web fetch does: some services
+  // refuse a request that names none.
+  if (!request.headers.has('user-agent')) headers['user-agent'] = 'Hearthscale';
   const sent = rpc('net.fetch', {
     url: request.url,
     method: request.method,
-    headers: Object.fromEntries(request.headers),
+    headers,
     ...(payload && { body: toBase64(payload) }),
   });
   const answer = await (signal

@@ -110,7 +110,7 @@ pub struct ConnectorInfo {
     pub bindings: Vec<ConnectorBinding>,
     /// Set while the catalogue lists another version of the package this
     /// connector was installed from; the page offers a re-install.
-    pub registry_changed: Option<True>,
+    pub registry_changed: Option<bool>,
     /// The icon its `app.json` declares.
     pub icon: Option<SchemedIcon>,
 }
