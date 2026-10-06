@@ -13,19 +13,18 @@ import type { Rect, SurfaceDescriptor } from './types.js';
 export function SurfaceLayer({
   surfaces,
   placements,
-  animate,
-  entering,
+  opening,
   dragging,
   onFocusSurface,
 }: {
   surfaces: readonly SurfaceDescriptor[];
   /** The live surfaces and the rectangles they lie on. */
   placements: ReadonlyMap<string, Rect>;
-  /** The layout changed by a change of the tree: a live surface whose
-   *  rectangle moved clips from its old rectangle to its new one. */
-  animate: boolean;
-  /** Live surfaces of tiles that came with this layout; they fade in. */
-  entering: ReadonlySet<string>;
+  /** The layout changed by a tile that opened: the surface of that tile
+   *  clips open from the rectangle given for it here, and a live surface
+   *  whose rectangle moved clips from its old rectangle to its new one.
+   *  Null for any other change, which every surface takes at once. */
+  opening: ReadonlyMap<string, Rect> | null;
   /** A drag of the frame runs: no surface takes the pointer. */
   dragging: boolean;
   onFocusSurface: (surface: string) => void;
@@ -56,14 +55,14 @@ export function SurfaceLayer({
         if (timer) clearTimeout(timer);
         moving.current.delete(el);
         el.dataset.state = 'warm';
-        delete el.dataset.enter;
         shown.current.delete(id);
         continue;
       }
       el.dataset.state = 'live';
-      if (animate && before && !sameRect(before, r)) {
+      const from = opening?.get(id) ?? (opening && before && !sameRect(before, r) ? before : null);
+      if (from) {
         if (timer) clearTimeout(timer);
-        clipMove(el, before, r);
+        clipMove(el, from, r);
         moving.current.set(
           el,
           setTimeout(
@@ -79,8 +78,6 @@ export function SurfaceLayer({
         moving.current.delete(el);
         settle(el, r);
       }
-      if (animate && !before && entering.has(id)) el.dataset.enter = 'true';
-      else if (!before) delete el.dataset.enter;
       shown.current.set(id, r);
     }
   });

@@ -391,17 +391,24 @@
     --blur-sheet: blur(36px) saturate(1.45);
     --blur-tip: blur(1px);
     --grain-image: url('data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%27140%27%20height=%27140%27%3E%3Cfilter%20id=%27n%27%3E%3CfeTurbulence%20type=%27fractalNoise%27%20baseFrequency=%270.85%27%20numOctaves=%272%27%20stitchTiles=%27stitch%27/%3E%3C/filter%3E%3Crect%20width=%27100%25%27%20height=%27100%25%27%20filter=%27url%28%23n%29%27/%3E%3C/svg%3E');
-    /* Motion: the three speeds, the delay between the ladder's rungs, the
-       standard curve, and the decelerating one for a move the pointer
-       starts, such as the tab card's glide and a hovered tab's growth. A
-       press moves the mark inside a button, a hover lifts the button
-       itself; both are inert until a theme gives them a value. */
-    --dur-fast: 0.1s;
-    --dur: 0.15s;
-    --dur-slow: 0.2s;
-    --dur-stagger: 30ms;
-    --ease: cubic-bezier(0.4, 0, 0.2, 1);
+    /* Motion: the one decelerating curve every move runs on, the short
+       duration of a move inside a strip or the rail (the tab card's glide,
+       a tab's growth and close, a rung, the switch), the longer one of a
+       tile or a tab that opens, and the delay between the ladder's rungs.
+       Every other change is a cut. The loops keep periods of their own:
+       one turn of the working arc, one pass of a live label's shine, the
+       flash of a settings row a search landed on, and the time a long
+       label takes to scroll one pixel. A press moves the mark inside a
+       button, a hover lifts the button itself; both are inert until a
+       theme gives them a value. */
     --ease-out: cubic-bezier(0, 0, 0.2, 1);
+    --dur: 0.15s;
+    --dur-slow: 0.23s;
+    --dur-stagger: 30ms;
+    --dur-spin: 0.9s;
+    --dur-shine: 2.2s;
+    --dur-flash: 1.2s;
+    --dur-scroll: 25ms;
     --press: none;
     --press-fade: 1;
     --hov-lift: none;
@@ -837,7 +844,6 @@
   .hs-sessrow .hs-rowact,
   .hs-projrow .hs-rowact {
     opacity: 0;
-    transition: opacity var(--dur-fast);
   }
   .hs-plugrow:hover .hs-rowact,
   .hs-sessrow:hover .hs-rowact,
@@ -876,7 +882,6 @@
   .hs-sess {
     display: grid;
     grid-template-rows: 1fr;
-    transition: grid-template-rows var(--dur) var(--ease);
   }
   .hs-sess[data-open='false'] {
     grid-template-rows: 0fr;
@@ -885,23 +890,14 @@
     min-height: 0;
     overflow: hidden;
     opacity: 1;
-    transition: opacity var(--dur);
   }
   .hs-sess[data-open='false'] > div {
     opacity: 0;
   }
   /* A colourway's tile deepens under the pointer; its orbs grow a little
    * when hovered and a little more once picked. */
-  .hs-waytile {
-    transition: background var(--dur-fast);
-  }
   .hs-waytile:hover {
     background: color-mix(in srgb, var(--card) 90%, #000);
-  }
-  .hs-orb {
-    transition:
-      transform var(--dur) var(--ease),
-      box-shadow var(--dur) var(--ease);
   }
   .hs-orb:hover {
     transform: scale(1.05);
@@ -912,22 +908,9 @@
 
   .hs-turn .hs-abar {
     opacity: 0;
-    transition: opacity var(--dur);
   }
   .hs-turn:hover .hs-abar {
     opacity: 1;
-  }
-  @keyframes hsPop {
-    from {
-      opacity: 0;
-      transform: translateY(-5px);
-    }
-  }
-  @keyframes hsPopX {
-    from {
-      opacity: 0;
-      transform: translateX(-7px);
-    }
   }
   /* A live label's shine: the words stay in their own ink and a band of
    * bright ink crosses them, clipped to the letters. */
@@ -946,7 +929,7 @@
       0 0;
     -webkit-background-clip: text;
     background-clip: text;
-    animation: hsShine 2.2s steps(30) infinite;
+    animation: hsShine var(--dur-shine) steps(30) infinite;
   }
   .hs-status.hs-shine {
     --shine-ink: var(--status-ink);
@@ -965,7 +948,7 @@
   .hs-spin {
     transform-box: fill-box;
     transform-origin: center;
-    animation: hsSpin 0.9s linear infinite;
+    animation: hsSpin var(--dur-spin) linear infinite;
   }
   @keyframes hsSpin {
     to {
@@ -974,10 +957,10 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .hs-shell {
-      --dur-fast: 0.01s;
-      --dur: 0.01s;
-      --dur-slow: 0.01s;
+      --dur: 0s;
+      --dur-slow: 0s;
       --dur-stagger: 0s;
+      --dur-scroll: 0s;
     }
     /* The looping marks have their own clocks, so they stop by name. */
     .hs-shell .hs-shine,
@@ -987,19 +970,9 @@
     }
   }
   .hs-menu {
-    opacity: 1;
-    transform: translateY(0);
     border-radius: var(--r-card);
     border: var(--bw) solid var(--tipline);
     box-shadow: var(--gloss-edge), var(--shadow-pop);
-    transition:
-      opacity var(--dur) var(--ease),
-      transform var(--dur) var(--ease);
-    animation: hsPop var(--dur) ease-out;
-  }
-  .hs-menu[data-closing='true'] {
-    opacity: 0;
-    transform: translateY(-5px);
   }
   .hs-mitem {
     gap: calc(var(--space) * 2.25);
@@ -1013,7 +986,7 @@
   }
   /* A settings row a search hit landed on. */
   .hs-flash {
-    animation: hsFlash 1.2s ease-out;
+    animation: hsFlash var(--dur-flash) var(--ease-out);
   }
   @keyframes hsFlash {
     0%,
@@ -1068,16 +1041,6 @@
   }
   .hs-sessrow[data-ins='after']::before {
     bottom: -1px;
-  }
-  .hs-shell-frame[data-vswitch='true'] .hs-rview,
-  .hs-shell-frame[data-vswitch='true'] .hs-ptab {
-    animation: none;
-  }
-  .hs-rview {
-    animation: hsPop var(--dur) ease-out;
-  }
-  .hs-ptab {
-    animation: hsPopX var(--dur) ease-out;
   }
   .hs-shell .hs-tabscroll::-webkit-scrollbar-button {
     display: none;
@@ -1151,8 +1114,8 @@
     cursor: pointer;
     flex: none;
     transition:
-      background var(--dur),
-      border-color var(--dur);
+      background var(--dur) var(--ease-out),
+      border-color var(--dur) var(--ease-out);
   }
   .hs-tog:hover {
     background: var(--card);
@@ -1176,8 +1139,8 @@
     background: var(--switch-thumb);
     box-shadow: inset 0 1px 0 var(--switch-gloss);
     transition:
-      transform var(--dur),
-      background var(--dur);
+      transform var(--dur) var(--ease-out),
+      background var(--dur) var(--ease-out);
   }
   .hs-tog[data-on='true'] .hs-toggle-thumb {
     transform: translateX(17px);
@@ -1210,9 +1173,6 @@
     border-radius: var(--r-ctl);
     background: var(--hov);
     box-shadow: var(--gloss-edge);
-    transition:
-      background var(--dur-fast),
-      box-shadow var(--dur-fast);
   }
   .hs-url:hover:not(:focus-within) {
     background: var(--btnhov);
@@ -1243,10 +1203,6 @@
     color: var(--mut);
     pointer-events: none;
     white-space: nowrap;
-    transition:
-      left var(--dur) var(--ease),
-      transform var(--dur) var(--ease),
-      opacity var(--dur-fast);
   }
   .hs-url:focus-within .hs-urlph {
     left: calc(var(--space) * 3);
@@ -1257,7 +1213,6 @@
   }
   .hs-urlgo {
     opacity: 0;
-    transition: opacity var(--dur-fast);
     pointer-events: none;
   }
   .hs-url:hover .hs-urlgo,
@@ -1305,14 +1260,9 @@
   .hs-jump {
     border-radius: var(--r-pill);
     border: var(--bw) solid var(--tipline);
-    opacity: 1;
-    transition:
-      opacity var(--dur) var(--ease),
-      transform var(--dur) var(--ease);
   }
   .hs-jump:disabled {
     opacity: 0;
-    transform: translateY(5px);
     pointer-events: none;
   }
 

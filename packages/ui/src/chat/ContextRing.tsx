@@ -72,7 +72,7 @@ export const ContextRing = forwardRef<ContextRingHandle, ContextRingProps>(funct
     ref,
     () => ({
       compact: () => {
-        if (button.current) setAnchor({ key: 'ring', element: button.current, closing: false });
+        if (button.current) setAnchor({ key: 'ring', element: button.current });
         run();
       },
     }),
@@ -92,7 +92,7 @@ export const ContextRing = forwardRef<ContextRingHandle, ContextRingProps>(funct
         aria-label={view ? `Context, ${percentWords(share)} used` : 'Context'}
         onClick={(e) => {
           if (!anchor) read();
-          setAnchor(anchor ? null : { key: 'ring', element: e.currentTarget, closing: false });
+          setAnchor(anchor ? null : { key: 'ring', element: e.currentTarget });
         }}
         {...ringTip.hover}
       >

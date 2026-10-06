@@ -367,8 +367,8 @@
   font-size: 15px;
   font-weight: var(--fw-med);
   transition:
-    color var(--dur-fast) var(--ease),
-    background-color var(--dur-fast) var(--ease);
+    color var(--dur) var(--ease-out),
+    background-color var(--dur) var(--ease-out);
 }
 
 .site-nav-links a,
@@ -485,7 +485,7 @@
   text-decoration: none;
   font-size: 15px;
   font-weight: var(--fw-med);
-  transition: background-color var(--dur-fast) var(--ease);
+  transition: background-color var(--dur) var(--ease-out);
 }
 
 .site-glass-link:hover,
@@ -508,7 +508,7 @@ button.site-glass-link:disabled {
   color: var(--dim);
   text-decoration: none;
   font-size: 14px;
-  transition: color var(--dur-fast) var(--ease);
+  transition: color var(--dur) var(--ease-out);
 }
 
 .site-more:hover {
@@ -730,7 +730,7 @@ button.site-glass-link:disabled {
 .site-faq-item summary svg {
   flex: none;
   color: var(--dim);
-  transition: transform var(--dur) var(--ease);
+  transition: transform var(--dur) var(--ease-out);
 }
 
 .site-faq-item[open] summary svg {
@@ -981,7 +981,7 @@ button.site-glass-link:disabled {
   margin-left: auto;
   color: var(--text);
   opacity: 0.18;
-  transition: opacity var(--dur-fast) var(--ease);
+  transition: opacity var(--dur) var(--ease-out);
 }
 
 .site-stack > .site-glass-link:hover .site-stack-get {
@@ -1470,7 +1470,7 @@ button.site-glass-link:disabled {
   grid-template-areas: '. sidebar main toc .';
   min-height: 100dvh;
   background: var(--win);
-  transition: grid-template-columns var(--dur) var(--ease);
+  transition: grid-template-columns var(--dur) var(--ease-out);
 }
 
 /* Folded, the sidebar's column closes and the sidebar waits off the
@@ -1535,10 +1535,10 @@ button.site-glass-link:disabled {
   border: var(--bw) solid transparent;
   border-radius: 0;
   transition:
-    border-radius var(--dur) var(--ease),
-    border-color var(--dur) var(--ease),
-    background-color var(--dur) var(--ease),
-    box-shadow var(--dur) var(--ease);
+    border-radius var(--dur) var(--ease-out),
+    border-color var(--dur) var(--ease-out),
+    background-color var(--dur) var(--ease-out),
+    box-shadow var(--dur) var(--ease-out);
 }
 
 .docs[data-folded='true'] .docs-sidebar {
@@ -1571,7 +1571,7 @@ button.site-glass-link:disabled {
   border-radius: var(--r-card);
   background: var(--card);
   box-shadow: var(--shadow-pop);
-  transition: opacity var(--dur-fast) var(--ease);
+  transition: opacity var(--dur) var(--ease-out);
 }
 
 .docs-rail[data-shown='false'] {
@@ -1646,7 +1646,7 @@ button.site-glass-link:disabled {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background-color var(--dur-fast) var(--ease);
+  transition: background-color var(--dur) var(--ease-out);
 }
 
 .docs-root:hover,
@@ -1723,8 +1723,8 @@ button.site-glass-link:disabled {
   cursor: pointer;
   overflow-wrap: anywhere;
   transition:
-    background-color var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
+    background-color var(--dur) var(--ease-out),
+    color var(--dur) var(--ease-out);
 }
 
 .docs-item[data-depth='1'] {
@@ -1758,7 +1758,7 @@ button.site-glass-link:disabled {
 .docs-chevron {
   margin-left: auto;
   color: var(--dim);
-  transition: transform var(--dur-fast) var(--ease);
+  transition: transform var(--dur) var(--ease-out);
 }
 
 .docs-folder[data-open='false'] > .docs-item .docs-chevron {
@@ -1874,7 +1874,7 @@ button.site-glass-link:disabled {
   font-size: 13.5px;
   font-weight: var(--fw-med);
   cursor: pointer;
-  transition: background-color var(--dur-fast) var(--ease);
+  transition: background-color var(--dur) var(--ease-out);
 }
 
 .docs-action:hover {
@@ -1932,8 +1932,8 @@ button.site-glass-link:disabled {
   font-weight: var(--fw-med);
   cursor: pointer;
   transition:
-    background-color var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
+    background-color var(--dur) var(--ease-out),
+    color var(--dur) var(--ease-out);
 }
 
 .docs-feedback-choice:hover,
@@ -2042,7 +2042,7 @@ button.site-glass-link:disabled {
 }
 
 .docs-contents-thumb {
-  transition: clip-path var(--dur) var(--ease);
+  transition: clip-path var(--dur) var(--ease-out);
 }
 
 .docs-contents-thumb path {
@@ -2057,7 +2057,7 @@ button.site-glass-link:disabled {
   line-height: 1.4;
   color: var(--mut);
   text-decoration: none;
-  transition: color var(--dur-fast) var(--ease);
+  transition: color var(--dur) var(--ease-out);
 }
 
 .docs-contents-link[data-depth='3'] {
@@ -2222,7 +2222,7 @@ button.site-glass-link:disabled {
     width: min(320px, 85vw);
     height: auto;
     transform: translateX(-100%);
-    transition: transform var(--dur) var(--ease);
+    transition: transform var(--dur) var(--ease-out);
   }
 
   .docs[data-drawer='true'] .docs-sidebar-slot {
@@ -2314,7 +2314,7 @@ button.site-glass-link:disabled {
   color: var(--mut);
   text-decoration: none;
   font-size: 14px;
-  transition: color var(--dur-fast) var(--ease);
+  transition: color var(--dur) var(--ease-out);
 }
 
 .site-footer-col a:hover {

@@ -222,20 +222,26 @@ A value set at run time on the element that reads it is declared on
 declared nowhere: `--hue` (a Marketplace plate's hue) and `--b1-*` to
 `--b4-*` (the four blobs of an entry's banner).
 
-**Motion — 4.**
+**Motion — 8.**
 
-| Token        | Value                          | The role it names                                          |
-| ------------ | ------------------------------ | ---------------------------------------------------------- |
-| `--dur-fast` | 0.1s                           | a hover, a press, an ink change                            |
-| `--dur`      | 0.15s                          | the ordinary transition                                    |
-| `--dur-slow` | 0.2s                           | a surface that travels: the panel's width, a sheet's entry |
-| `--ease`     | `cubic-bezier(0.4, 0, 0.2, 1)` | the one curve all three run on                             |
+| Token           | Value                        | The role it names                                                        |
+| --------------- | ---------------------------- | ------------------------------------------------------------------------ |
+| `--ease-out`    | `cubic-bezier(0, 0, 0.2, 1)` | the one curve every move runs on: it starts at once and slows to its end |
+| `--dur`         | 0.15s                        | a move inside a strip or the rail: the tab card's glide, a tab's growth and close, a rung, the switch |
+| `--dur-slow`    | 0.23s                        | a tile or a tab that opens                                               |
+| `--dur-stagger` | 30ms                         | the delay between two rungs of the ladder                                |
+| `--dur-spin`    | 0.9s                         | one turn of the working arc                                              |
+| `--dur-shine`   | 2.2s                         | one pass of a live label's shine                                         |
+| `--dur-flash`   | 1.2s                         | the flash of a settings row a search landed on                           |
+| `--dur-scroll`  | 25ms                         | the time a long label takes to scroll one pixel as it shows its end      |
 
-The grammar is: **a duration is named by its speed, not by its surface**, and
-every shell transition names one of the three. One
-`@media (prefers-reduced-motion: reduce)` block sets all three to `0.01s` at
-the root, so a theme that respects the three names respects the preference for
-free.
+The grammar is: **few short decelerating moves, and every other change is a
+cut**. A hover, a press, a menu or popover that opens or closes, a tile that
+closes, swaps, maximizes or restores, and content that appears all change in
+one frame. A move is one of the moves above, and it reads `--ease-out` and
+`--dur` or `--dur-slow`. One `@media (prefers-reduced-motion: reduce)` block
+sets the durations of the moves to `0s` at the root and stops the loops by
+name, so under that preference every change is a cut.
 
 **Hover and press — 3.**
 

@@ -76,7 +76,6 @@ export function Shell() {
         <div
           className="hs-shell-frame"
           data-sdrag={sdrag ? 'true' : 'false'}
-          data-vswitch={sessions.vswitch ? 'true' : 'false'}
           onClick={menus.closeMenus}
         >
           <div className="hs-frame-tint" />
