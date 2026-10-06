@@ -9,6 +9,11 @@ const NONE: &str = "this platform has no sandbox provider";
 /// Commands run unfenced and reach every folder, the home root included.
 pub const REACHES_HOME: bool = true;
 
+/// The elevated set-up step, which only Windows has.
+pub async fn setup() -> Result<(bool, String), String> {
+    Err("the elevated setup step exists on Windows only".into())
+}
+
 pub struct Sandbox;
 
 impl Sandbox {

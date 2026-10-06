@@ -23,4 +23,6 @@ mod stem;
 mod tools;
 mod watch;
 
+pub use manifest::{connector_server, manifest_kind, parse_manifest_text};
+pub use package::{PackageFiles, consent_facts, folder_files, package_problems};
 pub use routes::{Apps, open_routes, routes};

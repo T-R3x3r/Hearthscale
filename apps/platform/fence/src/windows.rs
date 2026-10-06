@@ -65,6 +65,46 @@ fn place_helper() -> Result<PathBuf, String> {
     Ok(target)
 }
 
+/// The one elevated step: the helper provisions the sandbox account and
+/// its network fence behind one administrator prompt. Answers whether the
+/// person dismissed the prompt, and the outcome in words.
+pub async fn setup() -> Result<(bool, String), String> {
+    let helper = tokio::task::spawn_blocking(place_helper)
+        .await
+        .map_err(|e| e.to_string())??;
+    let installed = tokio::process::Command::new(&helper)
+        .arg("install")
+        .stdin(std::process::Stdio::null())
+        .creation_flags(crate::runs::CREATE_NO_WINDOW)
+        .output()
+        .await
+        .map_err(|e| format!("the sandbox set-up failed: {e}"))?;
+    match installed.status.code() {
+        Some(0) => {}
+        Some(10) => return Ok((true, "The administrator prompt was dismissed.".into())),
+        code => {
+            return Err(format!(
+                "the sandbox set-up failed (exit {}): {}",
+                code.map_or_else(|| "undefined".to_string(), |c| c.to_string()),
+                String::from_utf8_lossy(&installed.stderr).trim()
+            ));
+        }
+    }
+    let status = tokio::task::spawn_blocking(srt_win::status)
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("{e:#}"))?;
+    Ok((
+        false,
+        if status.provisioned {
+            "The sandbox account and the network fence are installed."
+        } else {
+            "The set-up ran but the sandbox account is still missing."
+        }
+        .into(),
+    ))
+}
+
 fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }

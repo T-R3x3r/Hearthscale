@@ -12,9 +12,11 @@ store.workspace = true
 authority.workspace = true
 api.workspace = true
 models.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 uuid.workspace = true
 tokio.workspace = true
+tokio-util.workspace = true
 axum.workspace = true
 apps.workspace = true
 consent.workspace = true
@@ -25,6 +27,24 @@ jshost.workspace = true
 files.workspace = true
 terminals.workspace = true
 views.workspace = true
+sha2.workspace = true
+url.workspace = true
+indexmap.workspace = true
+getrandom.workspace = true
+async-trait.workspace = true
+clap = { version = "4.6.7", features = ["derive"] }
+esbuild_client = "0.7.2"
+notify = "8.2.0"
+http-body-util = "0.1.5"
+hyper = "1.11.1"
+zip = { version = "8.6.0", default-features = false, features = ["deflate-flate2"] }
+
+[build-dependencies]
+sha2.workspace = true
+base64 = "0.22.1"
+ureq = "2.12.1"
+flate2 = "1.1.10"
+tar = "0.4.46"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Threading"] }

@@ -2,6 +2,7 @@
 //! the Rust types own each shape, and the JSON Schema documents and the
 //! TypeScript types are generated from them.
 
+pub mod account;
 pub mod app;
 pub mod asset;
 pub mod authority;

@@ -31,6 +31,19 @@ pub fn routes() -> Router<Shared> {
         .route("/shutdown", post(shutdown))
 }
 
+/// The HMAC-SHA256 of a nonce keyed by the bootstrap token, as lowercase
+/// hex: what `/hello` answers a nonce with, and what a client checks.
+pub fn proof(bootstrap: &str, nonce: &str) -> String {
+    let mut mac = Hmac::<Sha256>::new_from_slice(bootstrap.as_bytes())
+        .expect("an HMAC takes a key of any length");
+    mac.update(nonce.as_bytes());
+    mac.finalize()
+        .into_bytes()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
 /// `/hello` answers before any token, with the proof of the daemon's
 /// identity when the client sent a nonce; with an attachment token it adds
 /// what an attached client reads at boot.
@@ -40,16 +53,7 @@ pub async fn hello(
     RawQuery(query): RawQuery,
 ) -> Response {
     let nonce = query_value(query.as_deref(), "nonce").filter(|n| !n.is_empty());
-    let proof = nonce.map(|nonce| {
-        let mut mac = Hmac::<Sha256>::new_from_slice(platform.bootstrap.as_bytes())
-            .expect("an HMAC takes a key of any length");
-        mac.update(nonce.as_bytes());
-        mac.finalize()
-            .into_bytes()
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>()
-    });
+    let proof = nonce.map(|nonce| proof(&platform.bootstrap, &nonce));
     let hello = Hello {
         api: PLATFORM_API,
         instance_id: platform.instance_id.clone(),
