@@ -124,7 +124,7 @@ Each agent block:
 | `mutating`    | `true` if it changes anything.                                                                                                                                                                                           |
 | `outbound`    | `true` if it sends data off this computer.                                                                                                                                                                               |
 | `timeoutMs`   | How long a call may run, not counting the time a card waits for the person. The default is 120 seconds.                                                                                                                  |
-| `view`        | The id of a view under `capabilities.views` that renders its result.                                                                                                                                                     |
+| `view`        | The id of the view that renders its result: one under `capabilities.views`, or a view surface placed `inline`.                                                                                                           |
 | `icon`        | The tool's mark in the transcript: one of the [transcript icons](#chat-icons).                                                                                                                                           |
 | `visibility`  | Who may call it: `["app"]`, the app's own views alone, which no agent sees and no other app is offered; `["model"]`, agents alone. Without it, both. See [Tools for your views](/docs/developers/apps/tools#visibility). |
 

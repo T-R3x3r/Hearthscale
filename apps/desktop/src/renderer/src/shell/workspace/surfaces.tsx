@@ -82,7 +82,10 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
           tab.icon ? <TabPicture src={tab.icon} size={size} fallback={own(size)} /> : own(size),
         title:
           tab.title ??
-          record?.manifest.capabilities?.views?.find((v) => v.id === tab.target.view)?.title ??
+          [
+            ...(record?.manifest.capabilities?.views ?? []),
+            ...(record?.manifest.surfaces ?? []),
+          ].find((v) => v.id === tab.target.view)?.title ??
           name,
         surface: tab.id,
       };

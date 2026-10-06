@@ -26,7 +26,7 @@ await call('hearthscale/ui/set-tab', {
 
 ## Views under a result {#result}
 
-A tool's result can render in a view under the call, in whichever app's conversation called the tool. Declare the view under `capabilities.views`, and name it in the tool's `view`:
+A tool's result can render in a view under the call, in whichever app's conversation called the tool. Declare the view under `capabilities.views`, or as a view [surface](/docs/developers/apps/surfaces) placed `inline`, and name it in the tool's `view`:
 
 ```json title="app.json"
 "capabilities": {
@@ -37,7 +37,7 @@ A tool's result can render in a view under the call, in whichever app's conversa
 ]
 ```
 
-`entry` is a module under `views/`, built as any view is. A body that answers `{ content, view }` names that same view; an answer that names another view shows none. A tool of your MCP server names its `ui://` view in its own `_meta.ui.resourceUri`, as MCP Apps does. Ordinary results need no view: text, structured results and assets show in the transcript on their own, and a result stays readable there whether or not its view loads.
+`entry` is a module under `views/`, built as any view is. As a surface, the same view is `{ "id": "message-list", "kind": "view", "title": "Messages", "entry": "views/message-list.js", "placements": ["inline", "tab"] }`: `inline` puts it under the result, and `tab` or `rail` lets it move into a tab, as `fullscreen` does. A body that answers `{ content, view }` names that same view; an answer that names another view shows none. A tool of your MCP server names its `ui://` view in its own `_meta.ui.resourceUri`, as MCP Apps does. Ordinary results need no view: text, structured results and assets show in the transcript on their own, and a result stays readable there whether or not its view loads.
 
 :::figure{caption="A result's view under its call, with the bar that names its app and offers to move it."}
 ![A Board conversation: the request Find my plans, the result's view under the call with the rows Garden plan and Quarterly plan, the bar with the app's name and its two presses, and the reply Two notes.](/docs/images/dev-view-result.jpg)

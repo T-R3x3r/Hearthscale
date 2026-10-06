@@ -385,6 +385,8 @@ pub struct ToolDeclaration {
     pub outbound: bool,
     #[schemars(extend("exclusiveMinimum" = 0))]
     pub timeout_ms: Option<u64>,
+    /// The view that renders the tool's result: one of
+    /// `capabilities.views`, or a view surface placed `inline`.
     #[schemars(length(min = 1))]
     pub view: Option<String>,
     pub icon: Option<ChatIconRole>,
@@ -431,9 +433,10 @@ pub struct QuickAction {
 
 /// Where a surface appears: `rail` gives the app its rail button, which
 /// opens the surface in the focused tile; `tab` lists it in the launcher as
-/// a tab of a tile; `inline` draws it in a transcript, under the tool
-/// result it renders; `modal` draws it over a tile of its app when a view
-/// of the app opens it with `hearthscale/ui/open-modal`.
+/// a tab of a tile; `inline` draws it in a transcript, under the result of
+/// each of the app's tools whose `view` names it; `modal` draws it over a
+/// tile of its app when a view of the app opens it with
+/// `hearthscale/ui/open-modal`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Placement {
