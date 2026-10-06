@@ -229,9 +229,11 @@ in `browser.json` of the shared folder (`src/main/browser-choice.ts`).
 Ad blocking acts only in that app's pages (`src/main/ad-blocking.ts`):
 `@ghostery/adblocker-electron` with EasyList, its engine kept in the
 profile's `ad-blocking/` and built again once the list's own `Expires`
-time has passed. Electron keeps one request listener per event, so the
-partition's own filter in `web-surfaces.ts` hands each request it admits
-to the engine. The switch is the Browser's Block ads row, kept in
+time has passed. The list comes through `net.fetch`: Node's fetch, reading
+it on a busy machine, can fail an assertion that no `catch` takes, and the
+main process then stops on Electron's error dialog with no window.
+Electron keeps one request listener per event, so the partition's own
+filter in `web-surfaces.ts` hands each request it admits to the engine. The switch is the Browser's Block ads row, kept in
 `ad-blocking.json`; it is on until the person turns it off.
 
 ## Tab previews and the surface lifecycle
@@ -291,6 +293,10 @@ or the address the page showed.
   touches the window before its first wait, and every late event checks
   `quitting`: a main-process throw on the destroyed window is the "A
   JavaScript error occurred in the main process" dialog.
+- Calls a window has in flight when the quit detaches it from a daemon
+  another process started come back `unauthorized`. `Daemon` registers no
+  window once that detach begins, and waits for a registration already
+  under way; otherwise the new attachment outlives the client.
 - Keys pressed in a guest page never reach the shell's DOM; main reads them
   with `before-input-event` against `src/shared/commands.ts` and the
   bindings file, and sends the command on `hs:command`.

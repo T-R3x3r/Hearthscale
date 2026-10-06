@@ -56,14 +56,15 @@ export type StreamOpened =
 /** One frame of a streamed answer relayed from the main process. */
 export type StreamFrame = { chunk: Uint8Array } | { end: true } | { error: string };
 
-/** One window's attachment. */
+/** One window's attachment, on the daemon at `url`. */
 interface WindowAttachment {
+  url: string;
   surfaceId: string;
   token: string;
 }
 
 /** A window this process serves: its attachment, and the registration in
- *  flight when its calls are being moved to a new one. */
+ *  flight that gives it its next one. */
 interface HeldWindow {
   contents: WebContents;
   attachment: WindowAttachment | null;
@@ -111,6 +112,10 @@ export class Daemon {
   private state: DaemonState = { kind: 'starting' };
   private child: ChildProcess | null = null;
   private quitting = false;
+  /** Set once the quit detaches the windows from a daemon another process
+   *  started; no window registers after it, since an attachment made then
+   *  would outlive this process. */
+  private detaching = false;
   private readonly windows = new Map<number, HeldWindow>();
   /** The open streams by the sending page and the id it gave. */
   private readonly streams = new Map<string, AbortController>();
@@ -209,6 +214,8 @@ export class Daemon {
     child.on('exit', (code, signal) => {
       if (this.child !== child) return;
       this.child = null;
+      // An attachment lives for one boot of the daemon.
+      for (const held of this.windows.values()) held.attachment = null;
       if (this.quitting) return;
       // Windows reports the exit status as an unsigned 32-bit value.
       const how = code === null ? `on signal ${signal}` : `with exit code ${code | 0}`;
@@ -251,9 +258,9 @@ export class Daemon {
    *  a restart is gone, and no call goes out on it meanwhile. */
   private async becomeRunning(url: string, instanceId: string, owned: boolean): Promise<void> {
     for (const held of this.windows.values()) {
-      held.attachment = await this.registerWindow(url).catch((e: unknown) => {
+      held.attachment = null;
+      await this.attach(held, url).catch((e: unknown) => {
         console.log(`registering a window failed: ${e instanceof Error ? e.message : String(e)}`);
-        return null;
       });
     }
     this.setState({ kind: 'running', url, instanceId, owned });
@@ -287,7 +294,26 @@ export class Daemon {
         'the keychain holds no bootstrap token; the daemon mints one at its first start',
       );
     const registered = await register(url, token, { commands: true });
-    return { surfaceId: registered.surface.id, token: registered.token };
+    return { url, surfaceId: registered.surface.id, token: registered.token };
+  }
+
+  /** Gives a window a new attachment, once however many of its calls ask
+   *  for one at the same moment. */
+  private attach(held: HeldWindow, url: string): Promise<WindowAttachment> {
+    if (this.detaching) {
+      return Promise.reject(new ClientError('unavailable', 'Hearthscale is quitting.', 503, {}));
+    }
+    if (!held.registering) {
+      held.registering = this.registerWindow(url)
+        .then((attachment) => {
+          held.attachment = attachment;
+          return attachment;
+        })
+        .finally(() => {
+          held.registering = null;
+        });
+    }
+    return held.registering;
   }
 
   /** Adds a window: it gets an attachment now, and again after every
@@ -296,7 +322,7 @@ export class Daemon {
     const held: HeldWindow = { contents, attachment: null, registering: null };
     this.windows.set(contents.id, held);
     if (this.state.kind === 'running') {
-      held.attachment = await this.registerWindow(this.state.url).catch(() => null);
+      await this.attach(held, this.state.url).catch(() => null);
     }
     contents.once('destroyed', () => this.windows.delete(contents.id));
   }
@@ -310,8 +336,9 @@ export class Daemon {
   }
 
   /** One call on a window's attachment. An `unauthorized` answer means the
-   *  daemon restarted behind this process or the attachment's grace ran
-   *  out: the window registers again and the call is made once more. */
+   *  daemon restarted behind this process, the attachment's grace ran out
+   *  or the quit detached it: the window registers again and the call is
+   *  made once more, unless the quit is detaching the windows. */
   private async authorized(
     sender: WebContents,
     method: string,
@@ -363,23 +390,7 @@ export class Daemon {
     const first = await call(token);
     if (first.status !== 401) return first;
     await first.body?.cancel();
-    return call((await this.reregister(held, url)).token);
-  }
-
-  /** Moves a window to a new attachment once, however many of its calls
-   *  were refused at the same moment. */
-  private reregister(held: HeldWindow, url: string): Promise<WindowAttachment> {
-    if (!held.registering) {
-      held.registering = this.registerWindow(url)
-        .then((attachment) => {
-          held.attachment = attachment;
-          return attachment;
-        })
-        .finally(() => {
-          held.registering = null;
-        });
-    }
-    return held.registering;
+    return call((await this.attach(held, url)).token);
   }
 
   /** One upload on a window's attachment: the bytes are the body. */
@@ -549,7 +560,8 @@ export class Daemon {
    * read every half second and handed to `onDraining`, until its process
    * exits. When the daemon does not take the request, or `SHUTDOWN_MS`
    * passes first, its process tree is killed. A daemon another process
-   * started keeps serving, and this process's attachments detach from it.
+   * started keeps serving, and this process's attachments detach from it,
+   * one still being registered included.
    */
   async stop(onDraining: (running: number) => void): Promise<void> {
     this.quitting = true;
@@ -588,20 +600,38 @@ export class Daemon {
       }
       return;
     }
-    const state = this.state;
-    if (state.kind !== 'running') return;
-    await Promise.all(
-      [...this.windows.values()].flatMap(({ attachment }) =>
-        attachment
-          ? [
-              fetch(`${state.url}/surfaces/${attachment.surfaceId}`, {
-                method: 'DELETE',
-                headers: { authorization: `Bearer ${attachment.token}` },
-                signal: AbortSignal.timeout(CALL_MS),
-              }).catch(() => null),
-            ]
-          : [],
+    this.detaching = true;
+    // A registration under way still gives its window an attachment, so
+    // the detach waits for it, within the bound of one call.
+    const lapse = sleep(CALL_MS, false, { ref: false });
+    const answered = await Promise.all(
+      [...this.windows.values()].map(({ registering }) =>
+        registering ? Promise.race([registering.catch(() => null).then(() => true), lapse]) : true,
       ),
     );
+    if (answered.includes(false)) {
+      console.log(
+        `a window's registration did not answer within ${CALL_MS / 1000} s; an attachment it makes ends with the daemon's grace`,
+      );
+    }
+    await Promise.all(
+      [...this.windows.values()].flatMap(({ attachment }) =>
+        attachment ? [this.detach(attachment)] : [],
+      ),
+    );
+  }
+
+  /** Ends one attachment on its daemon. A detach that fails is logged: the
+   *  attachment then ends only with the daemon's grace for it. */
+  private async detach({ url, surfaceId, token }: WindowAttachment): Promise<void> {
+    const failure = await fetch(`${url}/surfaces/${surfaceId}`, {
+      method: 'DELETE',
+      headers: { authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(CALL_MS),
+    }).then(
+      (res) => (res.ok ? null : `HTTP ${res.status}`),
+      (e: unknown) => (e instanceof Error ? e.message : String(e)),
+    );
+    if (failure) console.log(`detaching the attachment ${surfaceId} failed: ${failure}`);
   }
 }
