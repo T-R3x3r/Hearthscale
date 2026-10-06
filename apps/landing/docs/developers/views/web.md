@@ -28,16 +28,17 @@ Your app's tools drive the page in either case, with [surface commands](/docs/de
 A view that fills a tab has a web page of its tab. The page loads its first address when your view asks for one, and lies over your view's `web` slot:
 
 ```javascript
+app.fallbackNotificationHandler = ({ method, params }) => {
+  if (method === 'hearthscale/web/page') showAddress(params.url, params.title, params.loading);
+};
+await app.connect(new PostMessageTransport(window.parent, window.parent));
+
 await call('hearthscale/web/navigate', { url: 'https://example.com/' });
 
 const bar = 48;
 await call('hearthscale/ui/slots', {
   slots: [{ id: 'page', kind: 'web', insets: { left: 0, top: bar, right: 0, bottom: 0 } }],
 });
-
-app.fallbackNotificationHandler = ({ method, params }) => {
-  if (method === 'hearthscale/web/page') showAddress(params.url, params.title, params.loading);
-};
 ```
 
 `hearthscale/web/page` tells your view the page's address, title, icon, whether it loads, whether it can go back or forward, and its zoom: once when the view starts, at every report of your slots and at every change. The page also names your tab with its title and icon. A view with no `web` slot keeps its page loaded and hidden.
