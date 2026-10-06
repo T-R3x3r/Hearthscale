@@ -12,10 +12,12 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Extension, Json, Router};
-use consent::asks::{Asks, OutsideAsk};
+use consent::asks::Asks;
 use contract::principal::PrincipalRef;
 use contract::session::{AskFacts, AskKind, AskOption, CoreAskKind};
 use contract::surface::ErrorCode;
+use ports::CancellationToken;
+use ports::policy::OutsideCard;
 use serde_json::{Value, json};
 
 use crate::catalogue::Catalogue;
@@ -85,7 +87,7 @@ async fn dev(
     if !routes.catalogue.dev_linked(&path) {
         let allowed = routes
             .asks
-            .ask_outside(OutsideAsk {
+            .ask_outside(OutsideCard {
                 kind: AskKind::Core(CoreAskKind::AppDev),
                 principal: PrincipalRef::Core,
                 chain: Vec::new(),
@@ -97,8 +99,11 @@ async fn dev(
                     pick: None,
                     grant: None,
                 }],
+                deadline: None,
+                signal: CancellationToken::new(),
             })
-            .await;
+            .await
+            .allow;
         if !allowed {
             return refused(ErrorCode::Refused, "the dev-link was not allowed");
         }

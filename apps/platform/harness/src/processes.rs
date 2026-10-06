@@ -827,6 +827,17 @@ impl Harness {
         let _ = std::fs::remove_dir_all(self.processes.dir.join(session));
     }
 
+    /// Stops every command of an app's conversations.
+    pub async fn stop_app_commands(&self, app: &str, why: &str) {
+        let all = self.all_commands();
+        futures_util::future::join_all(
+            all.iter()
+                .filter(|p| p.app == app)
+                .map(|p| self.stop_command(p, why)),
+        )
+        .await;
+    }
+
     /// Stops every command, at the daemon's stop.
     pub async fn stop_all_commands(&self) {
         let all = self.all_commands();

@@ -27,8 +27,8 @@ use contract::session::{
 use fence::Fence;
 use fence::hosts::{is_private_address, lookup_host, on_this_computer};
 use ports::policy::{
-    Allowed, Gate, GateInput, Kept, OpenAsk, Policy, Refused, Resolution, Target, ToolFacts,
-    ViolationInput,
+    Allowed, Gate, GateInput, Kept, OpenAsk, OutsideCard, OutsideInput, Policy, Refused,
+    Resolution, Target, ToolFacts, ViolationInput,
 };
 use regex::Regex;
 use serde_json::Value;
@@ -553,7 +553,7 @@ impl Ladder {
     /// permissions and Full access run, the floor and the deny-read set
     /// hold below Bypass, Auto reviews, Supervised raises a `root` card
     /// whose session and always answers grant the folder.
-    async fn outside(&self, input: &GateInput, path: &str, level: PermissionLevel) -> Gate {
+    async fn outside_roots(&self, input: &GateInput, path: &str, level: PermissionLevel) -> Gate {
         let tool = &input.tool;
         let name = tool.name.as_str();
         let principal = PrincipalRef::App {
@@ -644,14 +644,20 @@ impl Ladder {
     /// The `auto` level's answer for one action: the free judge for a
     /// command, then the reviewer, then the verdict.
     async fn reviewed(&self, input: &GateInput, command: Option<&str>, action: &str) -> Gate {
-        self.verdict(&input.app, &input.session, command, action, &input.signal)
-            .await
+        self.verdict(
+            &input.app,
+            Some(&input.session),
+            command,
+            action,
+            &input.signal,
+        )
+        .await
     }
 
     async fn verdict(
         &self,
         app: &str,
-        session: &str,
+        session: Option<&str>,
         command: Option<&str>,
         action: &str,
         signal: &CancellationToken,
@@ -697,7 +703,7 @@ impl Policy for Ladder {
         let level = self.level(&input.app);
         let target = match &input.target {
             Target::Refused(words) => return refused(DecisionBy::Floor, words.clone()),
-            Target::Outside(path) => return self.outside(&input, path, level).await,
+            Target::Outside(path) => return self.outside_roots(&input, path, level).await,
             Target::Inside { root, path } => Some((root, path.as_str())),
             Target::None => None,
         };
@@ -751,7 +757,13 @@ impl Policy for Ladder {
                 shown.command
             );
             return self
-                .verdict(&input.app, &input.session, None, &action, &input.signal)
+                .verdict(
+                    &input.app,
+                    Some(&input.session),
+                    None,
+                    &action,
+                    &input.signal,
+                )
                 .await;
         }
         let principal = PrincipalRef::App {
@@ -801,8 +813,125 @@ impl Policy for Ladder {
         .await
     }
 
+    /// What runs inside what the person gave runs at every level: a call
+    /// that neither changes nor reaches out, one a consent fact the person
+    /// accepted covers, and one the app holds a pinned grant for. An app
+    /// without an agent has no level and runs nothing else. Otherwise
+    /// Bypass all permissions and Full access run the call; Auto runs a
+    /// person's act and sends any other call to the review; Supervised
+    /// raises a card outside any conversation, whose "always" mints the
+    /// pinned grant.
+    async fn outside(&self, input: OutsideInput) -> Gate {
+        let tool = &input.tool;
+        if !tool.mutating && !tool.outbound {
+            return run(DecisionBy::Silent);
+        }
+        if input.given.is_some() {
+            return run(DecisionBy::Grant);
+        }
+        let principal = PrincipalRef::App {
+            id: input.app.clone(),
+        };
+        if let Some(pin) = &tool.capability {
+            let held = self
+                .options
+                .grants
+                .for_principal(&principal, None)
+                .iter()
+                .any(|g| {
+                    g.right == pin.right
+                        && g.subject == pin.subject
+                        && g.pin.as_deref() == Some(pin.pin.as_str())
+                });
+            if held {
+                return run(DecisionBy::Grant);
+            }
+        }
+        let manifest = self.options.reviewer.agents.manifest(&input.app);
+        if manifest.as_ref().is_none_or(|m| m.agent.is_none()) {
+            let name = manifest.map_or_else(|| input.app.clone(), |m| m.name);
+            return refused(
+                DecisionBy::Level,
+                format!(
+                    "refused: {name} has no agent, so it runs only what the person granted it, and {} is not granted",
+                    tool.title
+                ),
+            );
+        }
+        let level = self.level(&input.app);
+        if at_full_access(level) {
+            return run(DecisionBy::Level);
+        }
+        if level == PermissionLevel::Auto {
+            if input.activation.is_some() {
+                return run(DecisionBy::Person);
+            }
+            let action = tool_action(tool, &input.arguments_text);
+            return self
+                .verdict(&input.app, None, None, &action, &input.signal)
+                .await;
+        }
+        let mut options = vec![option("once", "Allow once".into(), None)];
+        if let Some(pin) = &tool.capability {
+            options.push(option(
+                "always",
+                format!("Always allow {}", tool.title),
+                Some(OptionGrant {
+                    principal: principal.clone(),
+                    right: pin.right,
+                    subject: pin.subject.clone(),
+                    scope: GrantScope::Always,
+                    pin: Some(pin.pin.clone()),
+                }),
+            ));
+        }
+        let facts = AskFacts {
+            tool: Some(tool.name.clone()),
+            title: Some(tool.title.clone()),
+            source: tool.source.clone(),
+            source_name: tool.source_name.clone(),
+            via: (!input.via.is_empty()).then(|| input.via.clone()),
+            arguments: Some(arguments(&input.arguments_text)),
+            label: input.activation.and_then(|a| a.label),
+            ..AskFacts::default()
+        };
+        let resolution = self
+            .options
+            .asks
+            .ask_outside(OutsideCard {
+                kind: AskKind::Core(CoreAskKind::Tool),
+                principal,
+                chain: input.chain,
+                facts,
+                options,
+                deadline: None,
+                signal: CancellationToken::new(),
+            })
+            .await;
+        if !resolution.allow {
+            return Gate::Refused(Refused {
+                decided_by: DecisionBy::Person,
+                reason: "The person did not allow this call.".into(),
+                review: None,
+                ask: Some(resolution.ask),
+            });
+        }
+        Gate::Run(Box::new(Allowed {
+            decided_by: DecisionBy::Person,
+            review: None,
+            ask: Some(resolution.ask),
+            grant: resolution.grant,
+            answered_by: resolution.answered_by,
+            widen: None,
+        }))
+    }
+
     async fn ask(&self, ask: OpenAsk) -> Resolution {
         self.options.asks.ask(ask).await
+    }
+
+    async fn ask_outside(&self, card: OutsideCard) -> Resolution {
+        self.options.asks.ask_outside(card).await
     }
 
     async fn restore(&self, ask: Ask, origin: Origin, signal: CancellationToken) -> Resolution {
