@@ -1,8 +1,7 @@
 /**
  * The authority routes: the open asks and their answers, the grants, the
  * levels, and the elevated sandbox setup. Every write here creates or
- * widens authority, so every route is surface scope but the list of
- * grants, which a realm reads for its own app.
+ * widens authority, so every route is surface scope.
  */
 import { Hono } from 'hono';
 import {
@@ -61,17 +60,9 @@ export function authorityRoutes(options: AuthorityRoutesOptions): Hono<{ Variabl
   });
   const app = new Hono<{ Variables: Variables }>();
 
-  app.get('/grants', scoped('surface', 'realm'), (c) => {
-    const caller = c.get('caller');
-    const all = grants.list();
-    return c.json(
-      caller.scope === 'realm'
-        ? all.filter((g) => g.principal.kind === 'app' && g.principal.id === caller.realm.app)
-        : all,
-    );
-  });
-
   app.use('*', scoped('surface'));
+
+  app.get('/grants', (c) => c.json(grants.list()));
 
   app.get('/asks', (c) => c.json(asks.list()));
 

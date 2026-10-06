@@ -42,7 +42,7 @@ function appSkillFolders(apps: AppCatalogue, id: string): string[] {
 
 export function skillRoutes(options: SkillRoutesOptions): Hono<{ Variables: Variables }> {
   const app = new Hono<{ Variables: Variables }>();
-  app.use('*', scoped('surface', 'realm'));
+  app.use('*', scoped('surface'));
 
   /** Every skill folder's rows, each app's before the person's, as set. */
   const everySkill = async (): Promise<SkillRow[][]> => {
@@ -64,12 +64,10 @@ export function skillRoutes(options: SkillRoutesOptions): Hono<{ Variables: Vari
       project: c.req.query('project'),
     };
     if (query.session || query.app) {
-      const target = targetOf(query, c.get('caller'), options);
+      const target = targetOf(query, options);
       const skills: SkillRow[] = await options.turns.skillsOf(target.app, target.agent);
       return c.json(skills);
     }
-    if (c.get('caller').scope !== 'surface')
-      throw new Refusal('scope', 'every skill on this machine is not open to the realm scope');
     const index: SkillIndex = mergeSkills(await everySkill());
     return c.json(index);
   });
@@ -83,14 +81,14 @@ export function skillRoutes(options: SkillRoutesOptions): Hono<{ Variables: Vari
     return row;
   };
 
-  app.get('/:owner/:name', scoped('surface'), async (c) => {
+  app.get('/:owner/:name', async (c) => {
     const skill = await skillOf(c.req.param('owner'), c.req.param('name'));
     const text = await readFile(join(skill.path, 'SKILL.md'), 'utf8');
     const detail: SkillDetail = { skill, text };
     return c.json(detail);
   });
 
-  app.patch('/:owner/:name', scoped('surface'), async (c) => {
+  app.patch('/:owner/:name', async (c) => {
     const owner = c.req.param('owner');
     const name = c.req.param('name');
     const body = (await c.req.json().catch(() => ({}))) as { enabled?: unknown };

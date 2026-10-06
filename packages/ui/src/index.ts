@@ -49,16 +49,7 @@ export {
   type PermissionLevelControlProps,
 } from './PermissionLevelControl.js';
 export { CodeBlock, type CodeBlockProps } from './CodeBlock.js';
-export {
-  DiffView,
-  parsePatch,
-  type DiffLine,
-  type DiffSelection,
-  type DiffViewProps,
-  type Hunk,
-  type ParsedPatch,
-  type PatchFile,
-} from './Diff.js';
+export { parsePatch } from './patch.js';
 export { Diagram, type DiagramProps } from './Diagram.js';
 export { Chart, type ChartProps } from './Chart.js';
 export { HearthPulse, type HearthPulseProps, type PulseVariant } from './HearthPulse.js';
@@ -73,9 +64,7 @@ export {
   DotsGlyph,
   KebabGlyph,
   PlusGlyph,
-  PinGlyph,
   PencilGlyph,
-  ArchiveGlyph,
   TrashGlyph,
   ChevronRightGlyph,
   ChevronDownGlyph,
@@ -128,9 +117,6 @@ export {
   DiagramGlyph,
   ChartGlyph,
   ForkGlyph,
-  BranchGlyph,
-  SessionStatusGlyph,
-  ProjectGlyph,
   CopyGlyph,
   CloseGlyph,
   MenuGlyph,
@@ -202,11 +188,9 @@ export {
   type ChatRecords,
   type ChatDraft,
   type ChatSource,
-  type ViewHost,
 } from './chat/Chat.js';
 export { SuggestionDrawer } from './chat/Dock.js';
 export { shelfKey, type AttachedPart, type ShelfItem } from './chat/shelf.js';
-export { survives, type ReviewComment } from './panel/review.js';
 export { textDraft } from './chat/editor.js';
 export { Kbd } from './Kbd.js';
 export { percentWords, sizeWords } from './chat/tool-words.js';
@@ -218,7 +202,7 @@ export { Chip, type ChipProps, type ChipTone } from './Chip.js';
 export { AppIcon, type AppIconProps } from './AppIcon.js';
 export { ModelPicker, type ModelPickerKind, type ModelPickerProps } from './ModelPicker.js';
 export { ProviderMark } from './ProviderMark.js';
-export { SystemIcon, type FileIconSource } from './panel/fileIcons.js';
+export { SystemIcon, type FileIconSource } from './fileIcons.js';
 export {
   ViewFrame,
   WIDGET_STATE_MAX,
@@ -240,24 +224,9 @@ export {
 } from './view/ViewFrame.js';
 export { ViewModal } from './view/ViewModal.js';
 export type { SlotHost, TabName } from './chat/slots.js';
-export { PanelTabBody, PanelTabMark, TabPicture, type PanelTabBodyProps } from './panel/TabBody.js';
-export type { PanelHistory } from './panel/history.js';
-export { BrowserPages, createPageHost } from './panel/BrowserPages.js';
-export { addressOf } from './panel/BrowserTab.js';
-export { LauncherRow } from './panel/LauncherRow.js';
-export { TerminalTab } from './panel/TerminalTab.js';
-export {
-  newTabId,
-  type AppPanel,
-  type BrowserPage,
-  type CorePanel,
-  type DiffSource,
-  type PageHost,
-  type PanelKind,
-  type PanelRefusal,
-  type PanelSource,
-  type PanelTab,
-} from './panel/types.js';
+export { TabPicture } from './tabs/TabPicture.js';
+export { LauncherRow } from './tabs/LauncherRow.js';
+export { LiveTerminal, type TerminalSource } from './LiveTerminal.js';
 /* The frame: the rail, and the workspace of tiles over one stable layer of
    surfaces. */
 export { Workspace } from './workspace/Workspace.js';
@@ -320,7 +289,6 @@ export {
   anchorFrom,
   type MenuAnchor,
 } from './ShellMenu.js';
-export { SidebarRowMetrics, type SidebarRowHeights } from './SidebarRowMetrics.js';
 export * from './UnknownPart.js';
 
 export {

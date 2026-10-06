@@ -11,30 +11,42 @@
  * tile; a tab opened while maximized has no home and stays in the
  * maximized tile.
  */
-import type { WorkspaceReport, WorkspaceTab } from '@hearthscale/contract';
+import type { OpenedFile, WorkspaceReport, WorkspaceTab } from '@hearthscale/contract';
 import type {
   Direction,
   LayoutNode,
-  PanelTab,
   SplitNode,
   TabDrop,
   TileNode,
   ViewTarget,
   WorkspaceLayout,
 } from '@hearthscale/ui';
-import { newTabId } from '@hearthscale/ui';
+
+/** A fresh id for a tab, which also names its web page. */
+export const newTabId = () => crypto.randomUUID().slice(0, 8);
 
 /** What a tab shows: the launcher; an app's own surface (its chat, its
  *  page or its enable card) on one of its conversations or a new one; a
- *  page of the shell's own; a panel tab of today's kinds (a browser page,
- *  files, a diff, a terminal, an app's panel, a view), read through the
- *  grants of `app`; or a result's view that moved out of its transcript. */
+ *  page of the shell's own; a surface an app places in a tab; or a
+ *  result's view that moved out of its transcript. */
 export type TabContent =
-  | { kind: 'launcher' }
-  | AppContent
-  | PageContent
-  | { kind: 'panel'; app: string; panel: Omit<PanelTab, 'id'> }
-  | ViewContent;
+  { kind: 'launcher' } | AppContent | PageContent | SurfaceContent | ViewContent;
+
+/** A surface an app places in a tab, a view or a web page, by its id: the
+ *  title and the mark the tab shows, the file a view opened in it, and the
+ *  app-relative address a link opened it on. `driven` marks a tab an
+ *  agent's command drives, so a navigation the person did not make is
+ *  never anonymous. */
+export interface SurfaceContent {
+  kind: 'surface';
+  app: string;
+  surface: string;
+  title: string;
+  icon?: string;
+  driven?: boolean;
+  file?: OpenedFile;
+  path?: string;
+}
 
 /** Where a page of the shell's own stands: Settings on one of its pages,
  *  the documentation on a page and a heading of it, the Marketplace on
@@ -66,8 +78,6 @@ interface AppContent extends TabView {
   kind: 'app';
   app: string;
   session: string | null;
-  /** The project a new conversation is born into. */
-  project?: string;
 }
 
 /** What the view an app's own tab shows keeps in the tab: the
@@ -94,19 +104,11 @@ export function viewOf(tab: Tab | undefined): TabView {
 
 /** A tab that shows a view surface, on another address a link gives. */
 export function withPath(tab: Tab, path: string): Tab {
-  if (tab.kind === 'app') return { ...tab, path };
-  if (tab.kind !== 'panel' || !tab.panel.app) return tab;
-  return { ...tab, panel: { ...tab.panel, app: { ...tab.panel.app, path } } };
+  return tab.kind === 'app' || tab.kind === 'surface' ? { ...tab, path } : tab;
 }
 
-/** A tab: its content under an id; a panel tab's `panel.id` is the tab's
- *  id, which also names its browser page. */
-export type Tab =
-  | { id: string; kind: 'launcher' }
-  | ({ id: string } & AppContent)
-  | ({ id: string } & PageContent)
-  | { id: string; kind: 'panel'; app: string; panel: PanelTab }
-  | ({ id: string } & ViewContent);
+/** A tab: its content under an id, which also names its web page. */
+export type Tab = { id: string } & TabContent;
 
 /** A tab of an app's own surface. */
 export type AppTab = Extract<Tab, { kind: 'app' }>;
@@ -117,17 +119,18 @@ export type PageTab = Extract<Tab, { kind: 'page' }>;
 /** A tab of a result's view. */
 export type ViewTab = Extract<Tab, { kind: 'view' }>;
 
-/** Whether the person can give a tab a title of their own: a panel tab,
- *  or a conversation that exists. */
+/** A tab of a surface an app places in a tab. */
+export type SurfaceTab = Extract<Tab, { kind: 'surface' }>;
+
+/** Whether the person can give a tab a title of their own: a surface's
+ *  tab, or a conversation that exists. */
 export function renamable(tab: Tab | undefined): boolean {
-  return tab?.kind === 'panel' || (tab?.kind === 'app' && tab.session !== null);
+  return tab?.kind === 'surface' || (tab?.kind === 'app' && tab.session !== null);
 }
 
 /** The tab a content makes under an id. */
 export function tabOf(id: string, content: TabContent): Tab {
-  return content.kind === 'panel'
-    ? { ...content, id, panel: { ...content.panel, id } }
-    : { ...content, id };
+  return { ...content, id };
 }
 
 /** The maximized tile: its strip, which holds every tab, and the tab in
@@ -163,7 +166,7 @@ export function pageTab(state: WorkspaceState, kind: ShellPage['kind']): PageTab
   return tab?.kind === 'page' ? tab : null;
 }
 
-/** A tab with a fresh id; a panel tab's page takes the same id. */
+/** A tab with a fresh id. */
 export function makeTab(content: TabContent): Tab {
   return tabOf(newTabId(), content);
 }
@@ -559,7 +562,7 @@ function isTab(value: unknown, id: string): value is Tab {
     return (
       typeof value.app === 'string' &&
       (value.session === null || typeof value.session === 'string') &&
-      [value.project, value.path, value.title, value.icon].every(
+      [value.path, value.title, value.icon].every(
         (field) => field === undefined || typeof field === 'string',
       )
     );
@@ -578,12 +581,16 @@ function isTab(value: unknown, id: string): value is Tab {
     );
   }
   return (
-    value.kind === 'panel' &&
+    value.kind === 'surface' &&
     typeof value.app === 'string' &&
-    isObject(value.panel) &&
-    value.panel.id === id &&
-    typeof value.panel.kind === 'string' &&
-    typeof value.panel.title === 'string'
+    typeof value.surface === 'string' &&
+    typeof value.title === 'string' &&
+    [value.icon, value.path].every((field) => field === undefined || typeof field === 'string') &&
+    (value.driven === undefined || typeof value.driven === 'boolean') &&
+    (value.file === undefined ||
+      (isObject(value.file) &&
+        typeof value.file.name === 'string' &&
+        typeof value.file.resourceUri === 'string'))
   );
 }
 

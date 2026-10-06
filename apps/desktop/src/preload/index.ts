@@ -153,19 +153,12 @@ const bridge = {
   /** Hands an http(s) page to the machine's default browser. */
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('hs:open-external', url),
   /** Files outside the platform: the system's icon for a file's name or a
-   *  folder as a picture address, the app the system opens a file with, and
-   *  a file of a conversation saved where the person picks or opened in the
-   *  system's own app. */
+   *  folder as a picture address, and a file of a conversation saved where
+   *  the person picks or opened in the system's own app. */
   files: {
     icon: (name: string): Promise<string | null> => ipcRenderer.invoke('hs:file-icon', name),
     folderIcon: (path: string): Promise<string | null> =>
       ipcRenderer.invoke('hs:folder-icon', path),
-    defaultApp: (path: string): Promise<string | null> =>
-      ipcRenderer.invoke('hs:default-app', path),
-    /** The address the Files tab's preview loads for one file of this
-     *  window's app; every other file stays out of reach of the preview. */
-    preview: (app: string, path: string): Promise<string | null> =>
-      ipcRenderer.invoke('hs:preview', app, path),
     stat: (path: string): Promise<{ size: number; dir: boolean } | null> =>
       ipcRenderer.invoke('hs:file-stat', path),
     /** A small picture of a picture file, for its tile on the shelf. */
@@ -254,8 +247,8 @@ const bridge = {
       height: rect.height * zoom,
     }) as Promise<string | null>;
   },
-  /** Keeps a browser tab's page running at full speed and drawing while
-   *  out of sight, or lets it rest as a background page again. */
+  /** Keeps a tab's web page running at full speed and drawing while out
+   *  of sight, or lets it rest as a background page again. */
   browserAwake: (webContentsId: number, awake: boolean): Promise<void> =>
     ipcRenderer.invoke('hs:browser-awake', webContentsId, awake),
   /** The Server app as supervision sees it: the standing state, then
@@ -311,8 +304,8 @@ const bridge = {
     };
   },
   /** A bound command whose keys were pressed while a guest page had the
-   *  focus: a browser tab, an app's page or a view. Returns the way to
-   *  stop listening. */
+   *  focus: an app's web page or a view. Returns the way to stop
+   *  listening. */
   onCommand: (fn: (command: string) => void): (() => void) => {
     const listener = (_event: unknown, command: string) => fn(command);
     ipcRenderer.on('hs:command', listener);
@@ -394,11 +387,11 @@ const bridge = {
       ipcRenderer.off('hs:web-download', listener);
     };
   },
-  onPanelStep: (fn: (step: 'back' | 'forward') => void): (() => void) => {
+  onTabStep: (fn: (step: 'back' | 'forward') => void): (() => void) => {
     const listener = (_event: unknown, step: 'back' | 'forward') => fn(step);
-    ipcRenderer.on('hs:panel-step', listener);
+    ipcRenderer.on('hs:tab-step', listener);
     return () => {
-      ipcRenderer.off('hs:panel-step', listener);
+      ipcRenderer.off('hs:tab-step', listener);
     };
   },
   /** Which of the system's caption buttons the pointer is on, counting

@@ -8,7 +8,7 @@
  * same way; a folder that has gone clears the preference that named it.
  */
 import { useMemo, useSyncExternalStore } from 'react';
-import type { RealmAppearance } from '@hearthscale/contract';
+import type { ViewAppearance } from '@hearthscale/contract';
 import { useScheme } from '@hearthscale/ui';
 import { fontFaces } from '../../shared/font-faces.ts';
 import { glassFactor } from '../../shared/palette.ts';
@@ -39,9 +39,9 @@ export function useAppearance(): LiveAppearance {
   return useSyncExternalStore(subscribe, () => current);
 }
 
-/** What the shell's guest pages and views wear: the live appearance, for
- *  the scheme in effect. */
-export function useGuestAppearance(): RealmAppearance {
+/** What the window's views wear: the live appearance, for the scheme in
+ *  effect. */
+export function useViewAppearance(): ViewAppearance {
   const { prefs, theme, light, dark, font } = useAppearance();
   const scheme = useScheme();
   return useMemo(

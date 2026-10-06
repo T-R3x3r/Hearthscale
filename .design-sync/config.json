@@ -13,12 +13,10 @@
   "componentSrcMap": {
     "AppIcon": "src/AppIcon.tsx",
     "AppsGlyph": "src/shell-icons.tsx",
-    "ArchiveGlyph": "src/shell-icons.tsx",
     "AskPanel": "src/AskPanel.tsx",
     "AttachPlusGlyph": "src/shell-icons.tsx",
     "BackGlyph": "src/shell-icons.tsx",
     "BrainGlyph": "src/shell-icons.tsx",
-    "BranchGlyph": "src/shell-icons.tsx",
     "BrandMark": "src/brand-marks.tsx",
     "BrowserPages": "src/panel/BrowserPages.tsx",
     "Button": "src/Button.tsx",
@@ -42,7 +40,6 @@
     "CopyGlyph": "src/shell-icons.tsx",
     "Diagram": "src/Diagram.tsx",
     "DiagramGlyph": "src/shell-icons.tsx",
-    "DiffView": "src/Diff.tsx",
     "DocGlyph": "src/shell-icons.tsx",
     "DocsIcon": "src/docs/icons.tsx",
     "DocsMarkdown": "src/docs/DocsMarkdown.tsx",
@@ -127,11 +124,9 @@
     "PencilGlyph": "src/shell-icons.tsx",
     "PermissionLevelControl": "src/PermissionLevelControl.tsx",
     "PersonGlyph": "src/shell-icons.tsx",
-    "PinGlyph": "src/shell-icons.tsx",
     "PlayGlyph": "src/shell-icons.tsx",
     "PlugGlyph": "src/shell-icons.tsx",
     "PlusGlyph": "src/shell-icons.tsx",
-    "ProjectGlyph": "src/shell-icons.tsx",
     "ReloadGlyph": "src/shell-icons.tsx",
     "RestartGlyph": "src/shell-icons.tsx",
     "RunGlyph": "src/shell-icons.tsx",
@@ -140,7 +135,6 @@
     "SelectionDialog": "src/SelectionDialog.tsx",
     "SendGlyph": "src/shell-icons.tsx",
     "ServerGlyph": "src/shell-icons.tsx",
-    "SessionStatusGlyph": "src/shell-icons.tsx",
     "SettingsActions": "src/settings.tsx",
     "SettingsButton": "src/settings.tsx",
     "SettingsCard": "src/settings.tsx",
@@ -155,7 +149,6 @@
     "ShieldGlyph": "src/shell-icons.tsx",
     "SideNarrowGlyph": "src/shell-icons.tsx",
     "SideWideGlyph": "src/shell-icons.tsx",
-    "SidebarRowMetrics": null,
     "SkillsGlyph": "src/shell-icons.tsx",
     "StatusWord": "src/StatusWord.tsx",
     "SuggestionDrawer": "src/chat/Dock.tsx",
@@ -184,9 +177,6 @@
   },
   "overrides": {
     "Terminal": {
-      "cardMode": "column"
-    },
-    "DiffView": {
       "cardMode": "column"
     },
     "Chart": {

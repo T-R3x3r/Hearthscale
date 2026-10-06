@@ -1,6 +1,6 @@
 /**
- * A tile's strip of tabs, from its second tab on: today's panel tabs, which
- * share the lane's width. The tab on screen is the selected plate with its
+ * A tile's strip of tabs, from its second tab on: the tabs share the
+ * lane's width. The tab on screen is the selected plate with its
  * close mark; the hovered tab widens and shows its close mark, and the
  * workspace shows its hover card under it. A strip too narrow for its tabs
  * shrinks their titles first, then shows only their marks, then scrolls.

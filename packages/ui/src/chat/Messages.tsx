@@ -8,11 +8,10 @@
 import { memo, useState, type ReactNode } from 'react';
 import type { DescriptionFailure, Entry, UserPart } from '@hearthscale/contract';
 import type { LightboxItem } from '../Lightbox.js';
-import { SystemIcon } from '../panel/fileIcons.js';
+import { SystemIcon } from '../fileIcons.js';
 import { useFloatingTips } from '../ShellMenu.js';
 import {
   AppsGlyph,
-  CommentGlyph,
   SkillGlyph,
   TerminalLinesGlyph,
   FolderGlyph,
@@ -190,10 +189,9 @@ function DescriptionNote({ asset }: { asset: string }) {
   );
 }
 
-/** The blocks a prompt carries before the person's words: review
- *  comments and terminal lines, as the composer wrote them. */
-const BLOCK =
-  /<review_comment file="([^"]*)" range="([^"]*)"[^>]*>[\s\S]*?<\/review_comment>|<terminal_selection shell="([^"]*)">\n([\s\S]*?)\n<\/terminal_selection>/g;
+/** The blocks a prompt carries before the person's words: terminal lines,
+ *  as the composer wrote them. */
+const BLOCK = /<terminal_selection shell="([^"]*)">\n([\s\S]*?)\n<\/terminal_selection>/g;
 
 /** A prompt's text parted into the blocks it carries and the person's own
  *  words. */
@@ -215,32 +213,20 @@ function piecesOf(
 ): { blocks: Piece[]; body: Piece[] } {
   const blocks: Piece[] = [];
   const rest = text
-    .replace(BLOCK, (_all, file: string, range: string, shell: string, lines: string) => {
-      if (file !== undefined) {
-        blocks.push({
-          key: `comment:${file}:${range}`,
-          chip: (
-            <span className="hs-shelf-chip" data-kind="comment">
-              <CommentGlyph size={12} />
-              {baseName(file)} {range}
-            </span>
-          ),
-        });
-      } else {
-        const n = lines.split('\n').length;
-        const key = `terminal:${blocks.length}`;
-        const { hover, tip } = tips(key, lines);
-        blocks.push({
-          key,
-          chip: (
-            <span className="hs-shelf-chip" data-kind="terminal" {...hover}>
-              <TerminalLinesGlyph size={12} />
-              {shell}, {n === 1 ? '1 line' : `${n} lines`}
-              {tip}
-            </span>
-          ),
-        });
-      }
+    .replace(BLOCK, (_all, shell: string, lines: string) => {
+      const n = lines.split('\n').length;
+      const key = `terminal:${blocks.length}`;
+      const { hover, tip } = tips(key, lines);
+      blocks.push({
+        key,
+        chip: (
+          <span className="hs-shelf-chip" data-kind="terminal" {...hover}>
+            <TerminalLinesGlyph size={12} />
+            {shell}, {n === 1 ? '1 line' : `${n} lines`}
+            {tip}
+          </span>
+        ),
+      });
       return '';
     })
     .trim();

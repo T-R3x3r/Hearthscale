@@ -3,9 +3,9 @@
  * global level and an app's own, clearing it, the refusals of what is not
  * a level, Bypass all permissions for one app only (also through the CLI
  * with `--confirm`), Auto's availability, `levels.json`, the authority log
- * and the events; the grants' add, list and revoke with their refusals and
- * the realm scope, a grant's effect on the next call, and `apps.revoke`
- * dropping every grant of one app.
+ * and the events; the grants' add, list and revoke with their refusals,
+ * the routes no view reaches, a grant's effect on the next call, and
+ * `apps.revoke` dropping every grant of one app.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,7 +14,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
-import { chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
+import { chatApp, linkApp, withPage, writeApp } from '../../lib/fixtures.ts';
 import {
   calls,
   folderWith,
@@ -28,6 +28,7 @@ import {
 import { ofType, refused, turnsDone } from '../../lib/sessions.ts';
 import { authorityMark, authoritySince } from '../../lib/attach.ts';
 import { runCli } from '../../lib/cli.ts';
+import { hostView } from '../../lib/workspace.ts';
 import type { Grant, PlatformEvent } from '../../../packages/contract/src/index.ts';
 
 let daemon: Daemon;
@@ -37,6 +38,8 @@ before(async () => {
   ({ daemon, model } = await startWithModel());
   await chatApp(daemon, 'alpha', { tools: ['read', 'write'], roots: ['workspace'] });
   await chatApp(daemon, 'beta', { tools: ['read'], roots: ['workspace'] });
+  const page = withPage();
+  await chatApp(daemon, 'viewer', {}, page.fields, page.files);
 });
 
 after(async () => {
@@ -197,18 +200,21 @@ test('the level route refuses what is not a level, the global Bypass, and apps w
   );
 });
 
-test('a realm token reaches neither the levels nor the asks', async () => {
-  const realm = await daemon.client.tokens.realm('alpha');
-  const refusal = { error: 'scope', message: 'this route is not open to the realm scope' };
+test('a view reaches neither the levels nor the asks', async () => {
+  const view = await hostView(daemon, 'viewer');
   for (const [method, path, body] of [
     ['GET', '/levels', undefined],
-    ['PUT', '/levels', { app: 'alpha', level: 'skip' }],
+    ['PUT', '/levels', { app: 'viewer', level: 'skip' }],
     ['GET', '/asks', undefined],
     ['POST', '/asks/any', { allow: true, option: 'once' }],
   ] as const) {
-    const answer = await daemon.raw(method, path, body, realm);
-    assert.equal(answer.status, 403, `${method} ${path}`);
-    assert.deepEqual(answer.body, refusal, `${method} ${path}`);
+    const answer = await daemon.raw(method, view.path(path), body);
+    assert.equal(answer.status, 404, `${method} ${path}`);
+    assert.deepEqual(
+      answer.body,
+      { error: 'not-found', message: `a view reaches no ${method} ${path}` },
+      `${method} ${path}`,
+    );
   }
   assert.deepEqual(await daemon.client.levels.get(), { global: 'manual', apps: {} });
 });
@@ -408,9 +414,9 @@ test('the grant routes refuse bad input and folders no grant may cover', async (
   assert.deepEqual(await daemon.client.grants.list(), [], 'nothing was granted');
 });
 
-test('a realm lists only its own app’s grants and cannot add or revoke one', async () => {
-  const a = await folderWith(daemon, 'realm-a', 'a');
-  const b = await folderWith(daemon, 'realm-b', 'b');
+test('a view reaches no grant: it neither lists, adds nor revokes one', async () => {
+  const a = await folderWith(daemon, 'view-a', 'a');
+  const b = await folderWith(daemon, 'view-b', 'b');
   const alphaGrant = await daemon.client.grants.add({
     principal: { kind: 'app', id: 'alpha' },
     right: 'fs.read',
@@ -422,27 +428,28 @@ test('a realm lists only its own app’s grants and cannot add or revoke one', a
     subject: b.folder,
   });
   try {
-    const realm = await daemon.client.tokens.realm('alpha');
-    const listed = await daemon.raw('GET', '/grants', undefined, realm);
-    assert.equal(listed.status, 200);
-    assert.deepEqual(listed.body, [alphaGrant]);
-    const refusal = { error: 'scope', message: 'this route is not open to the realm scope' };
-    const add = await daemon.raw(
-      'POST',
-      '/grants',
-      { principal: { kind: 'app', id: 'alpha' }, right: 'fs.write', subject: a.folder },
-      realm,
-    );
-    assert.equal(add.status, 403);
-    assert.deepEqual(add.body, refusal);
-    const revoke = await daemon.raw(
-      'POST',
-      '/grants/revoke',
-      { principal: { kind: 'app', id: 'beta' }, right: 'fs.read', subject: b.folder },
-      realm,
-    );
-    assert.equal(revoke.status, 403);
-    assert.deepEqual(revoke.body, refusal);
+    const view = await hostView(daemon, 'viewer');
+    const refusal = (method: string, path: string) => ({
+      error: 'not-found',
+      message: `a view reaches no ${method} ${path}`,
+    });
+    const listed = await daemon.raw('GET', view.path('/grants'));
+    assert.equal(listed.status, 404);
+    assert.deepEqual(listed.body, refusal('GET', '/grants'));
+    const add = await daemon.raw('POST', view.path('/grants'), {
+      principal: { kind: 'app', id: 'viewer' },
+      right: 'fs.write',
+      subject: a.folder,
+    });
+    assert.equal(add.status, 404);
+    assert.deepEqual(add.body, refusal('POST', '/grants'));
+    const revoke = await daemon.raw('POST', view.path('/grants/revoke'), {
+      principal: { kind: 'app', id: 'beta' },
+      right: 'fs.read',
+      subject: b.folder,
+    });
+    assert.equal(revoke.status, 404);
+    assert.deepEqual(revoke.body, refusal('POST', '/grants/revoke'));
     assert.deepEqual(await daemon.client.grants.list(), [alphaGrant, betaGrant]);
   } finally {
     for (const grant of [alphaGrant, betaGrant]) await daemon.client.grants.revoke(grant);

@@ -2,8 +2,8 @@
  * The model routes: the merged catalogue with its roles and app cards,
  * this device's library, the role per kind and the card per app and
  * kind, a download, the provider records and their four writes, one
- * streaming completion answered as SSE frames, and the jobs. A realm
- * reads its own app's choices and completes on its own app's card; a
+ * streaming completion answered as SSE frames, and the jobs. A view
+ * completes on its own app's card and reaches its own app's jobs; a
  * surface reaches everything.
  */
 import { Hono } from 'hono';
@@ -63,19 +63,17 @@ export function modelRoutes(options: ModelRoutesOptions): Hono<{ Variables: Vari
   const { models, jobs, store } = options;
   const app = new Hono<{ Variables: Variables }>();
 
-  /** The app a job or a completion runs for: a realm's own app, or the
+  /** The app a job or a completion runs for: a view's own app, or the
    *  app a surface names in its body. */
   const appOf = (caller: Caller, stated: unknown): string | null => {
-    if (caller.scope === 'realm') return caller.realm.app;
+    if (caller.scope === 'view') return caller.view.app;
     return typeof stated === 'string' && stated ? stated : null;
   };
 
-  app.get('/', scoped('surface', 'realm'), (c) => {
-    const caller = c.get('caller');
+  app.get('/', scoped('surface'), (c) => {
     const answer: ModelsAnswer = { ...models.models(), appEffective: {} };
-    const own = caller.scope === 'realm' ? caller.realm.app : null;
     for (const record of options.apps.records()) {
-      if (record.state !== 'enabled' || (own && record.id !== own)) continue;
+      if (record.state !== 'enabled') continue;
       const agent = record.manifest.agent;
       answer.appEffective[record.id] = Object.fromEntries(
         MODEL_KINDS.map((kind) => [
@@ -84,7 +82,6 @@ export function modelRoutes(options: ModelRoutesOptions): Hono<{ Variables: Vari
         ]),
       ) as Record<ModelKind, AppEffectiveModel>;
     }
-    if (own) answer.apps = own in answer.apps ? { [own]: answer.apps[own]! } : {};
     return c.json(answer);
   });
 
@@ -156,15 +153,13 @@ export function modelRoutes(options: ModelRoutesOptions): Hono<{ Variables: Vari
   // runs on starts to load, and nothing waits for it. The body names the
   // composer's target, a session or, before a conversation's first
   // message, its app.
-  app.post('/warm', scoped('surface', 'realm'), async (c) => {
-    const caller = c.get('caller');
+  app.post('/warm', scoped('surface'), async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { session?: unknown; app?: unknown };
     const summary = typeof body.session === 'string' ? store.summary(body.session) : null;
     if (typeof body.session === 'string' && !summary)
       throw new Refusal('not-found', 'no such session');
     const forApp = summary?.app ?? (typeof body.app === 'string' ? body.app : null);
     if (!forApp) throw new Refusal('invalid', 'session, or app, is required');
-    ownApp(caller, forApp);
     const agent = options.apps.agentOf(forApp, summary?.agent);
     if (typeof agent === 'string') throw new Refusal('refused', agent);
     const card = models.resolve(forApp, agent.agent, summary?.model ?? null);
@@ -174,7 +169,7 @@ export function modelRoutes(options: ModelRoutesOptions): Hono<{ Variables: Vari
 
   // One completion on the app's chosen chat card or the chat role; a
   // surface may name the card outright.
-  app.post('/complete', scoped('surface', 'realm'), async (c) => {
+  app.post('/complete', scoped('surface', 'view'), async (c) => {
     const caller = c.get('caller');
     const body = (await c.req.json().catch(() => ({}))) as Partial<CompletionRequest> & {
       model?: unknown;
@@ -251,7 +246,7 @@ export function modelRoutes(options: ModelRoutesOptions): Hono<{ Variables: Vari
 
   // ---- Jobs --------------------------------------------------------------
 
-  app.post('/jobs', scoped('surface', 'realm'), async (c) => {
+  app.post('/jobs', scoped('surface', 'view'), async (c) => {
     const caller = c.get('caller');
     const body = (await c.req.json().catch(() => ({}))) as {
       kind?: unknown;
@@ -265,10 +260,10 @@ export function modelRoutes(options: ModelRoutesOptions): Hono<{ Variables: Vari
       throw new Refusal('invalid', 'input is an object');
     const forApp = appOf(caller, body.app);
     if (!forApp) throw new Refusal('invalid', 'app is required');
-    // A realm reads only what its app or the app's sessions hold.
+    // A view reads only what its app or the app's sessions hold.
     const audio = body.kind === 'transcription' ? (body.input as { audio?: unknown }).audio : null;
     if (
-      caller.scope === 'realm' &&
+      caller.scope === 'view' &&
       typeof audio === 'string' &&
       !appHolds(options.assets, store, forApp, audio)
     )
@@ -289,14 +284,14 @@ export function modelRoutes(options: ModelRoutesOptions): Hono<{ Variables: Vari
     return c.json(job, 202);
   });
 
-  app.get('/jobs/:id', scoped('surface', 'realm'), (c) => {
+  app.get('/jobs/:id', scoped('surface', 'view'), (c) => {
     const job = jobs.get(c.req.param('id'));
     if (!job) throw new Refusal('not-found', 'no such job');
     ownApp(c.get('caller'), job.app);
     return c.json(job);
   });
 
-  app.post('/jobs/:id/cancel', scoped('surface', 'realm'), (c) => {
+  app.post('/jobs/:id/cancel', scoped('surface', 'view'), (c) => {
     const job = jobs.get(c.req.param('id'));
     if (!job) throw new Refusal('not-found', 'no such job');
     ownApp(c.get('caller'), job.app);

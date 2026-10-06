@@ -32,7 +32,6 @@ import {
   ownApp,
   refusing,
   scoped,
-  surfaceOrView,
   type Variables,
 } from '../authority/principals.ts';
 import { STORAGE_FLOOR_BYTES, freeBytes } from '../boot/storage.ts';
@@ -137,7 +136,7 @@ function checkParts(
 export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: Variables }> {
   const { store, apps, models, turns, bus } = options;
   const app = new Hono<{ Variables: Variables }>();
-  app.use('*', scoped('surface', 'realm'));
+  app.use('*', scoped('surface', 'view'));
 
   const emitEntry = (entry: Entry) => bus.emit({ type: 'entry', entry });
   /** A session as the routes answer it: with its agent's name and the card
@@ -204,7 +203,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     bus.emit({ type: 'session.changed', session: id });
     turns.readyCommands(id);
   };
-  /** The session a route names, which a realm reaches only for its own app. */
+  /** The session a route names, which a view reaches only for its own app. */
   const own = (c: { get(key: 'caller'): Variables['caller'] }, id: string) => {
     const summary = store.summary(id);
     if (!summary) throw new Refusal('not-found', 'no such session');
@@ -318,7 +317,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
   app.get('/', (c) => {
     const parent = c.req.query('spawnedBy');
     const caller = c.get('caller');
-    const appId = caller.scope === 'realm' ? caller.realm.app : c.req.query('app');
+    const appId = caller.scope === 'view' ? caller.view.app : c.req.query('app');
     return c.json(
       store
         .list({
@@ -510,8 +509,8 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
   // names it by: inside a read-write root of the session, that root and
   // the path in it; anywhere else, a root of its own that holds this one
   // file, read and write. The choice was the consent, so no card is
-  // raised; a file a grant may not cover is refused. A realm's bridge
-  // sends only the path of a file the person dropped, pasted or picked.
+  // raised; a file a grant may not cover is refused. A window sends only
+  // the path of a file the person dropped, pasted or picked.
   app.post('/:id/files', async (c) => {
     const id = c.req.param('id');
     own(c, id);
@@ -585,7 +584,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
   // A title appends a title entry; any filing field appends one complete
   // filing entry over the current values; a model, which a surface alone
   // sets, appends a settings entry.
-  app.patch('/:id', surfaceOrView(), async (c) => {
+  app.patch('/:id', async (c) => {
     const id = c.req.param('id');
     const summary = own(c, id);
     const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
@@ -677,7 +676,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     return c.json(presentId(id));
   });
 
-  app.delete('/:id', surfaceOrView(), async (c) => {
+  app.delete('/:id', async (c) => {
     const id = c.req.param('id');
     own(c, id);
     await removeSession(id, c.get('caller').principal);

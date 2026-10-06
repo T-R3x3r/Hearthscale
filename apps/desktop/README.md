@@ -56,16 +56,18 @@ workspace/       the tiles: the split tree, its tabs and rules (model.ts);
                  (surfaces.tsx, WorkspaceView.tsx); which surfaces are
                  discarded (lifecycle.ts); the state views keep for their
                  next load (widgetState.ts)
-sessions.tsx     the app and conversation on screen, the sidebar's lists,
-                 order and selection, the row actions
+sessions.tsx     the app and conversation on screen, the helpers of its
+                 family, the rail's apps in their order, and what opens an
+                 app, a conversation or a new one
 memory.ts        each conversation's draft, shelf and model, kept through
                  records.ts
 pages.ts         Settings, the documentation, the Marketplace and the
                  account, each one tab of the workspace
 account/         the account page: the link, the account's computers
-panels.tsx       what the panel tabs read through, the page layer, the
-                 surface executor, views, links, the surfaces apps place in
-                 a tab
+panels.tsx       what opens in tabs and how it reaches the platform: the
+                 person's browser and links, the surfaces apps place in a
+                 tab, the web pages and the surface executor, views, and
+                 the live terminals of terminal slots
 view-extensions.ts  the window's side of the views' `hearthscale/*`
                  extensions: each view's own client under `/view/<instance>`,
                  the picker, the system's file icons, the surfaces,
@@ -78,8 +80,8 @@ composer.ts      each chat's model picker, its model's load, and the level
 asks.tsx         where a request shows: docked on every tile in front that
                  shows its conversation, in its app's page slots, floating
                  over its app's tile, or over the workspace
-appChat.tsx      the shell's chat of one conversation, in a chat tab or a
-                 slot
+appChat.tsx      the shell's chat of one conversation, in an app's own tab
+                 or a slot
 web.tsx          an app's web pages on the app's partition: a web surface,
                  and the page of a view's tab, registered for the
                  commands of the app's tools
@@ -96,14 +98,14 @@ modals.tsx       the modal over a tab: a view of the tab's app, or the
 slotShells.ts    the shells of each tab's terminal slots, which end with
                  the tab
 commands.tsx     key chips, bound keys, guest keys, hearthscale:// links
-menus.tsx        the menus and the sheets they open
+menus.tsx        the tile menu
 frame.ts         the Settings navigation's fold and the drag flags
 Side.tsx         the side column: the rail, the enabled apps that place a
                  surface in it
-InnerWindow.tsx  the inner window: the page layer, the notices, the workspace
+InnerWindow.tsx  the inner window: the notices, the floating requests, the
+                 workspace
 rail/ladder.tsx  the rungs of the system ladder, the update's among them
-chrome/          the caption symbols, the launcher page, an app's session
-                 block
+chrome/          the caption symbols and the launcher page
 onboarding/walk.tsx  the walkthrough on screen
 ```
 
@@ -115,19 +117,21 @@ onboarding/walk.tsx  the walkthrough on screen
 - `useMemory` and `useWorkspace` set state while `Shell` renders (a
   conversation's recalled record, the app tab met last); they stay hooks
   `Shell` calls, so the update runs in its own render.
-- The menus, the sheets and the walkthrough are the frame's last children,
-  in a fixed order. A menu takes 140 ms to close, so a menu and the
-  confirmation it opened show together, and that order decides which is
-  on top.
+- The tile menu, the quit sheet and the walkthrough are the frame's last
+  children, in a fixed order, which decides which is on top.
 - A change of the conversation on screen sets `data-vswitch` on the frame
   for 80 ms, which holds back the mount animations.
 - A view's slot is anchored by its insets in the shell's own layout, so it
   follows a tile's resize in the same frame; a change the page makes to
   its own layout trails by one frame, until its next report.
-- A terminal slot draws the panel's own `TerminalTab` with the window's
-  authority, in a folder inside one the person gave the view's app; the
-  person's keys reach the shell from the window and never pass through
-  the view.
+- A terminal slot draws `LiveTerminal` of `@hearthscale/ui` with the
+  window's authority, in a folder inside one the person gave the view's
+  app; the person's keys reach the shell from the window and never pass
+  through the view.
+- An app with an agent and no rail surface has no tab of its own on the
+  rail; a conversation of it that a notification, a run or a link opens
+  shows in its own tab as the shell's chat alone. The shell keeps no list
+  of conversations: an app's view lists its own.
 
 ## The resources tree
 
@@ -164,28 +168,11 @@ the icons, the colourways, the fonts and the notices are committed.
 ## Guests
 
 Main's `will-attach-webview` sets every `<webview>` guest's preferences
-itself and admits three kinds, told by partition and address: a browser
-tab (the default session), an app's web surface (its partition
-`persist:web-<id>`) and the Files tab's preview of one file the shell named
-(its own partition), none with a guest preload of its own; it refuses every
-other request.
-`did-attach-webview` keeps every guest but a browser tab and a web surface
-on its document. The window draws no app page in a realm: an app shows
-the view or web page it places in the rail or a tab, and an app with an
-agent and no rail surface shows its conversations and the shell's chat.
-
-## Browser pages
-
-Every core browser tab's page is one `<webview>` guest on the default
-session in the page layer (`BrowserPages` in `@hearthscale/ui`), the inner
-window's first child, which stays mounted while the window lives. The tab
-in front of its tile lays its page over the slot it keeps there
-(`PageHost.place`); every other page keeps its last box, unseen, as a
-background page. A move of the tiles that keeps every size lays the pages
-again (`PageHost.lay`). The layer lies above the tiles and under the
-window's toolbar, so a popover of a tab that can lie over a page draws in
-the popup root, and no page takes the pointer while the workspace drags a
-divider or a tab. No agent drives these pages.
+itself and admits one kind: an app's web page, on the app's partition
+`persist:web-<id>` at a web address, with no guest preload of its own; it
+refuses every other request. An app shows the view or web page it places
+in the rail or a tab; views are frames of the window's own document, not
+guests.
 
 ## Apps' web pages
 
@@ -252,10 +239,10 @@ or the address the page showed.
 
 - **What differs per OS lives under `src/main/platform/`**, behind
   `platform.ts`, where it can: the client's folder and its start at
-  sign-in. Seven other files branch on `process.platform` in place:
+  sign-in. Six other files branch on `process.platform` in place:
   `data-root.ts` (the product's folder), `inference-token.ts` (where the
-  token is kept), `kill-tree.ts` (a child's process tree), `default-app.ts`
-  and `folder-icon.ts` (the system's app and icon for a file), `index.ts`
+  token is kept), `kill-tree.ts` (a child's process tree),
+  `folder-icon.ts` (the system's icon for a folder), `index.ts`
   (the Server program's name, the caption buttons, the tray icon and the
   notification id) and `src/preload/index.ts` (the caption area on
   Windows). The preload hands the renderer `platformName`, which the grab
@@ -284,8 +271,8 @@ or the address the page showed.
   started with it set is Node, not Electron, and shows no window.
 - The window's preload is CommonJS (`out/preload/index.cjs`).
 - A `<webview>` loads again when React moves it to another parent, and
-  when its `src` changes; the page layer only appends and removes its pages,
-  in the order it first met them, and writes each page's `src` once.
+  when its `src` changes; a tab's page lies in the stable layer, which
+  never moves it, and writes its `src` once.
 - The owned Server's stdin must stay piped to the desktop. Closing that pipe
   on Quit, or losing it when the desktop crashes, stops the hidden Server.
   Ignoring stdin lets a hidden Server outlive its owner without a tray.

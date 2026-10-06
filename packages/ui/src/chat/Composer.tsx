@@ -10,7 +10,7 @@
 import { forwardRef, type ReactNode } from 'react';
 import { useNarrow } from '../narrow.js';
 import type { JSONContent } from '@tiptap/core';
-import type { FileIconSource } from '../panel/fileIcons.js';
+import type { FileIconSource } from '../fileIcons.js';
 import { SendGlyph, StopGlyph } from '../shell-icons.js';
 import { useFloatingTips } from '../ShellMenu.js';
 import { PromptEditor, type EditorTrigger, type PromptEditorHandle } from './editor.js';

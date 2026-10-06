@@ -188,7 +188,11 @@ them, and do not extend what they replace.
     json-schema-to-typescript, and that output replaces the hand-written
     TypeScript contract at the cutover. App backends, bundled MCP servers
     and `exec` programs run in V8 isolates (`deno_core`) inside one fenced
-    worker process, never in the daemon, and cannot use Node built-ins. The
+    worker process, never in the daemon, and cannot use Node built-ins,
+    except one confined set the platform gives a bundled MCP server, so a
+    server built for ChatGPT runs unchanged: `process` stdio and env,
+    `Buffer`, `path`, `os.homedir`, hashes, and files only in its own
+    package and data folder. The
     desktop client stays Electron and TypeScript. Until the cutover, the
     TypeScript daemon gains no capability beyond the app-model work of the
     rework: the manifest and package kinds, the workspace,
@@ -231,7 +235,8 @@ in an open area, surface it for a human decision instead of guessing.
 apps/
   desktop/     The Electron client. It attaches to a running platform through
                the discovery file, otherwise starts it as a child process.
-               One realm (a `<webview>` guest) per app draws that app's UI.
+               The rail and the tiles frame the apps, whose views and web
+               pages one stable surface layer places over their tabs.
   hearthp/     The TypeScript `hearthp` daemon and the `hearthscale` CLI,
                one bundle with one entry: `serve` runs the daemon, and every
                other command is a client of it except `sandbox`, `fsck`,

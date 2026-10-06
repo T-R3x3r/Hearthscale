@@ -19,7 +19,7 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { startDaemon, startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
-import { MANIFEST_API, chatApp } from '../../lib/fixtures.ts';
+import { MANIFEST_API, chatApp, withPage } from '../../lib/fixtures.ts';
 import {
   ECHO_SERVER,
   ECHO_TOOLS,
@@ -30,7 +30,7 @@ import {
 import { CatalogueServer, pack, packageEntry, type Packed } from '../../lib/market.ts';
 import { dataFile, localLog, runSession, until } from '../../lib/extensions.ts';
 import { refused } from '../../lib/sessions.ts';
-import { isRefusal } from '../../lib/workspace.ts';
+import { hostView, isRefusal } from '../../lib/workspace.ts';
 import { requireFrom } from '../../lib/repo.ts';
 import { authoritySince } from '../../lib/attach.ts';
 import type {
@@ -776,18 +776,20 @@ test('removing an installed app forgets it in the listing and takes its connecto
   assert.deepEqual(connectors.find((c) => c.config.id === 'web')!.bindings, []);
 });
 
-test('a realm token reaches no Marketplace route', async () => {
-  const realm = await daemon.client.tokens.realm('helper');
+test('a view reaches no Marketplace route', async () => {
+  const page = withPage();
+  await chatApp(daemon, 'market-viewer', {}, page.fields, page.files);
+  const view = await hostView(daemon, 'market-viewer');
   for (const [method, path] of [
     ['GET', '/market'],
     ['POST', '/market/refresh'],
     ['POST', '/market/install/notes'],
   ] as const) {
     isRefusal(
-      await daemon.raw(method, path, undefined, realm),
-      403,
-      'scope',
-      'this route is not open to the realm scope',
+      await daemon.raw(method, view.path(path)),
+      404,
+      'not-found',
+      `a view reaches no ${method} ${path}`,
     );
   }
 });

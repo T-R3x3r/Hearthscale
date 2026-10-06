@@ -19,10 +19,7 @@ import '@hearthscale/ui/ui.css';
 ## The chat and the views
 
 `<Chat>` is the transcript plus the composer, fed by a `ChatSource` the
-host fills: the desktop from the client, an app's realm from its bridge.
-`scripts/bundles.mjs` bundles it whole as `dist/realm/chat.js` (with the
-chunks its lazy pieces split into), which the daemon serves to a realm
-document under `/ui/realm/`, and `src/realm/chat.tsx` is its `mount`.
+desktop fills from the client.
 
 A tool result that names a view renders through the MCP Apps SDK
 (`@modelcontextprotocol/ext-apps`, pinned). `ViewFrame` is the trusted
@@ -37,22 +34,14 @@ the tokens and `hs-*` classes, and `remixicon/remixicon.css` with the
 Remix Icon font, which the build copies from the `remixicon` package. The view's document wears the
 host's appearance from its first paint (the daemon leaves a marker in its
 head that `ViewFrame` fills) and follows it through the host context. The
-desktop's chat draws the place the host keeps for a view (`ViewHost` of
-kind `kept`), and the host moves the same frame into a tab of its own and
-back when the view asks for `fullscreen` or `inline` (`DisplayHost`). A
-chat whose own document cannot frame a view, one inside a realm, draws a
-`ViewSlot` instead: a box that reports where it lies and what part of it is
-on screen, so a host outside the document draws the view over it;
-`ViewCovers` names what the chat lays over its transcript, which such a
-host must not paint over. `src/view/host.tsx` is that host's page, bundled
-to `dist/view-host/host.js` beside `host.html` and the proxy, loaded by the
-desktop in a guest over a realm.
+desktop's chat draws the place the host keeps for a view (`ChatSource.views`),
+and the host moves the same frame into a tab of its own and back when the
+view asks for `fullscreen` or `inline` (`DisplayHost`).
 
-The workspace lays each surface on the device pixels inside its panel's
-border (`surfaceRect`), and `BrowserPages` lays each page on the device
-pixels of its slot: the compositor draws a frame's document from a whole
-device pixel, so a frame on half a pixel shows all its text half a pixel
-off the shell's own. Layout keeps lengths in 1/64 pixel, so at a device
+The workspace lays each surface on the device pixels inside its tile's
+border (`surfaceRect`): the compositor draws a frame's document from a
+whole device pixel, so a frame on half a pixel shows all its text half a
+pixel off the shell's own. Layout keeps lengths in 1/64 pixel, so at a device
 scale of 1.5 only every third device pixel is exact, and a few glyph
 edges in a view still differ from the same text in the shell.
 
@@ -256,12 +245,13 @@ utility class in a component draws nothing, and a component's look is its
 Use named classes and `data-*` state hooks instead of static inline styles.
 `--selection` / `--selection-ink` separate selection from hover; switches use
 `--switch-radius`, `--switch-thumb-radius`, `--switch-thumb`, and
-`--switch-thumb-on`. Embedded app realms carry the `.hs-shell` scope too.
+`--switch-thumb-on`. A view's document carries the `.hs-shell` scope too.
 
-`SidebarRowMetrics` measures the themed virtual slots. Set positive heights
-through `--session-row-height`, `--subagent-row-height`, and `--project-row-height`;
-avoid margins on virtual slots. The selection toolbar uses `--selection-bar-height`. ResizeObserver
-updates the sidebar's prefix sums when a theme changes density.
+`hs-sidebar-metrics` holds the themed virtual slots (`hs-session-slot`,
+`hs-subagent-slot`, `hs-project-slot`) an app's sidebar measures. Set
+positive heights through `--session-row-height`, `--subagent-row-height`, and
+`--project-row-height`; avoid margins on virtual slots. The selection toolbar
+uses `--selection-bar-height`.
 
 [Cupertino](https://github.com/T-R3x3r/hearthscale-cupertino) is the installable
 example. Its source and release tooling live in that repository.
@@ -304,7 +294,7 @@ Selection-dialog footer actions are `Button`s (`hs-button`). The body is
 constrained to the viewport; its list can shrink and scroll while the footer
 stays visible. Description and error text have bounded overflow.
 
-`SettingsSearch` is the shell search field, also used in the file panel. Its
+`SettingsSearch` is the shell search field. Its
 label makes the entire field focus the input; use short hints that fit clear
 of the icon and move left on focus. `.hs-turn` aligns sent and assistant
 messages with the timing summary's 4px inset, including during streaming.

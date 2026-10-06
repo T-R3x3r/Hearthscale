@@ -32,7 +32,6 @@ import { readKeybindings } from '../shared/keybindings.ts';
 import type { Notice } from '../shared/notice.ts';
 import { BUILT_IN, themeColor } from '../shared/palette.ts';
 import { readAppearance } from '../shared/preference.ts';
-import { PREVIEW_PARTITION } from '../shared/preview.ts';
 import { readTheme } from '../shared/theme.ts';
 import { Daemon } from './daemon.ts';
 import { registerFiles } from './files.ts';
@@ -54,19 +53,12 @@ protocol.registerSchemesAsPrivileged([
   // The views' sandbox proxy: a document on an origin of its own,
   // distinct from the shell's.
   { scheme: 'hs-view', privileges: { standard: true, secure: true } },
-  // The Files tab's preview of one file, handled on the preview's
-  // partition alone.
-  {
-    scheme: 'hs-file',
-    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
-  },
 ]);
 import { LoginStart } from './login-start.ts';
 import { loadPlatform } from './platform/platform.ts';
 import { ServerApp } from './server-app.ts';
 import { installTheme, type ThemeInstall } from './theme-install.ts';
 import { Updates } from './updates.ts';
-import { registerPreviews } from './previews.ts';
 import { build } from '../../package.json';
 
 // The log lines go to the console the client was started from; once that
@@ -272,8 +264,7 @@ async function start(): Promise<void> {
       : { titleBarOverlay: captionOverlay(symbol) }),
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.cjs'),
-      // Browser tabs, web surfaces and file previews are <webview>
-      // guests, each admitted below.
+      // An app's web pages are <webview> guests, each admitted below.
       webviewTag: true,
       // The shell's preload reads theme folders and the keybindings file
       // with Node's own modules, which the sandbox has none of; context
@@ -345,55 +336,20 @@ async function start(): Promise<void> {
     });
   };
 
-  // A site in a browser tab gets no device, location, notification or
-  // clipboard read, which nothing asks the person about; the shell and the
-  // other guests keep Electron's answers.
-  const tabRefuses = new Set([
-    'media',
-    'display-capture',
-    'geolocation',
-    'notifications',
-    'clipboard-read',
-    'midi',
-    'midiSysex',
-    'idle-detection',
-    'window-management',
-    'speaker-selection',
-  ]);
-  const tabRefused = (contents: WebContents | null, permission: string) =>
-    tabRefuses.has(permission) &&
-    contents?.getType() === 'webview' &&
-    contents.session === session.defaultSession;
-  session.defaultSession.setPermissionRequestHandler((contents, permission, callback) =>
-    callback(!tabRefused(contents, permission)),
-  );
-  session.defaultSession.setPermissionCheckHandler(
-    (contents, permission) => !tabRefused(contents, permission),
-  );
-
-  // The shell's window admits three kinds of `<webview>` guest, each told
-  // by the partition and address the shell gave it, and sets their
-  // preferences itself: a browser tab on the default session, an app's web
-  // page on its web partition, and the Files tab's preview of a file it
-  // names, none with a preload of their own. Every other request is
-  // refused; no guest may ask for a preload or hold guests of its own.
-  const previews = registerPreviews(win, daemon);
+  // The shell's window admits one kind of `<webview>` guest, an app's web
+  // page on its web partition at a web address, and sets its preferences
+  // itself, with no preload of its own. Every other request is refused; no
+  // guest may ask for a preload or hold guests of its own.
   win.webContents.on('will-attach-webview', (event, preferences, params) => {
     const partition = params.partition ?? '';
     const src = params.src ?? '';
     const web = webSurfaces.appOf(partition);
-    const kind = web
-      ? src === 'about:blank' || /^https?:\/\//i.test(src)
-        ? 'web'
-        : null
-      : partition === PREVIEW_PARTITION
-        ? previews.admit(src)
-          ? 'preview'
-          : null
-        : partition === '' && (src === 'about:blank' || /^https?:\/\//i.test(src))
-          ? 'browser'
-          : null;
-    if (!kind || params.preload || quitting) {
+    if (
+      !web ||
+      !(src === 'about:blank' || /^https?:\/\//i.test(src)) ||
+      params.preload ||
+      quitting
+    ) {
       event.preventDefault();
       return;
     }
@@ -403,41 +359,30 @@ async function start(): Promise<void> {
     preferences.nodeIntegrationInSubFrames = false;
     preferences.webviewTag = false;
     delete preferences.preload;
-    if (kind === 'web') {
-      webSurfaces.serve(partition, web!);
-    } else {
-      preferences.plugins = true;
-    }
+    webSurfaces.serve(partition, web);
   });
   win.webContents.on('did-attach-webview', (_event, contents) => {
     relayKeys(contents);
     // A page takes the pointer's own events, so a side button pressed over
     // a guest reaches neither the document nor the window; the guest names
-    // it before any of its frames sees it, the PDF viewer's included, and
-    // the panel moves the tab under it.
+    // it before any of its frames sees it, and the shell moves the tab in
+    // front of the focused tile.
     contents.on('before-mouse-event', (_event, mouse) => {
       if (mouse.type !== 'mouseDown' || quitting) return;
       // The side buttons arrive as `back` and `forward`, which Electron's
       // types leave out.
       const { button } = mouse as { button?: string };
-      if (button === 'back' || button === 'forward') win.webContents.send('hs:panel-step', button);
+      if (button === 'back' || button === 'forward') win.webContents.send('hs:tab-step', button);
     });
-    // Every guest but a browser tab keeps the document it was admitted
-    // with and opens no window; an app's web page navigates within the
-    // hosts its app declares and opens no window either: the window it
-    // asks for goes to the shell, which may open its address in a tab.
-    if (webSurfaces.holds(contents.session)) {
-      contents.setWindowOpenHandler(({ url }) => {
-        if (!quitting && /^https?:\/\//i.test(url)) {
-          win.webContents.send('hs:web-window', contents.id, url);
-        }
-        return { action: 'deny' };
-      });
-    } else if (contents.session !== session.defaultSession) {
-      contents.on('will-navigate', (event) => event.preventDefault());
-      contents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    }
-    if (contents.session === previews.session) previews.attach(contents);
+    // An app's web page navigates within the hosts its app declares and
+    // opens no window: the window it asks for goes to the shell, which may
+    // open its address in a tab.
+    contents.setWindowOpenHandler(({ url }) => {
+      if (!quitting && /^https?:\/\//i.test(url)) {
+        win.webContents.send('hs:web-window', contents.id, url);
+      }
+      return { action: 'deny' };
+    });
   });
   // An OS notification an app asked for, prefixed with the app's name.
   ipcMain.on('hs:notify', (event, notice: Notice) => {
@@ -470,9 +415,8 @@ async function start(): Promise<void> {
   win.setMenuBarVisibility(false);
 
   // A folder or a file opened in the system's own app: the themes, icons
-  // and fonts folders, a file of a conversation or of the Files tab, a
-  // project's folder. shell.openPath resolves to an empty string on
-  // success, an error message otherwise.
+  // and fonts folders, a file of a conversation. shell.openPath resolves
+  // to an empty string on success, an error message otherwise.
   ipcMain.handle('hs:open-path', (_event, path: string) => shell.openPath(path));
 
   // A folder the person picks for a grant or a session root: the picker
@@ -540,14 +484,13 @@ async function start(): Promise<void> {
     loopbacks.get(redirectUri)?.close();
   });
 
-  /** A browser tab's page or a web surface's page by its id: a guest of
-   *  this window on the default session, which only a browser tab is, or
-   *  on an app's web partition. */
+  /** An app's web page by its id: a guest of this window on an app's web
+   *  partition. */
   const browserPage = (id: unknown): WebContents | null => {
     const contents = webContents.fromId(Number(id));
     return contents?.getType() === 'webview' &&
       contents.hostWebContents === win.webContents &&
-      (contents.session === session.defaultSession || webSurfaces.holds(contents.session))
+      webSurfaces.holds(contents.session)
       ? contents
       : null;
   };

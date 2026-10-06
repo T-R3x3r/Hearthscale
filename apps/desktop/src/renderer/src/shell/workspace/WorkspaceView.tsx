@@ -6,9 +6,10 @@
  * routed to the tab they belong to.
  */
 import { useEffect, useRef } from 'react';
-import { Workspace, type LaneControl, type PanelHistory } from '@hearthscale/ui';
+import { Workspace, type LaneControl } from '@hearthscale/ui';
 import { useShell } from '../context.ts';
 import { TranscriptViews } from '../transcriptViews.tsx';
+import type { TabHistory } from './history.ts';
 import { useDiscarded } from './lifecycle.ts';
 import { shownTiles, type Tab } from './model.ts';
 import { usePictures } from './previews.ts';
@@ -24,8 +25,8 @@ export function WorkspaceView() {
   // of the registrar for its whole life; a back or forward press goes to
   // the tab it was made over, or, from a guest page, to the tab in front
   // of the tile with focus.
-  const histories = useRef(new Map<string, PanelHistory>());
-  const registrars = useRef(new Map<string, (history: PanelHistory | null) => void>());
+  const histories = useRef(new Map<string, TabHistory>());
+  const registrars = useRef(new Map<string, (history: TabHistory | null) => void>());
   const registrarFor = (id: string) => {
     let register = registrars.current.get(id);
     if (!register) {
@@ -45,7 +46,7 @@ export function WorkspaceView() {
   stateRef.current = state;
   useEffect(
     () =>
-      window.hearthscale.onPanelStep((direction) => {
+      window.hearthscale.onTabStep((direction) => {
         const s = stateRef.current;
         const tile = shownTiles(s).find((t) => t.id === s.focus);
         if (tile) step(tile.active, direction);
@@ -100,15 +101,11 @@ export function WorkspaceView() {
     .filter((h) => !(h.tab in state.tabs))
     .map((h): Tab => ({
       id: h.tab,
-      kind: 'panel',
+      kind: 'surface',
       app: h.app,
-      panel: {
-        id: h.tab,
-        kind: 'app',
-        title: h.title,
-        driven: true,
-        app: { app: h.app, panel: h.surface },
-      },
+      surface: h.surface,
+      title: h.title,
+      driven: true,
     }));
   const surfaces = [
     ...Object.values(state.tabs).filter((tab) => !discarded.has(tab.id)),
@@ -144,10 +141,7 @@ export function WorkspaceView() {
         onResize={workspace.resize}
         onDrop={workspace.drop}
         onFocus={workspace.focusTile}
-        onLayout={(layout) => {
-          workspace.laidOut(layout);
-          panels.pageHost.lay();
-        }}
+        onLayout={workspace.laidOut}
       />
     </TranscriptViews>
   );

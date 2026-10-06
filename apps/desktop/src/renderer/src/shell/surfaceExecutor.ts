@@ -15,9 +15,9 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PlatformEvent, SurfaceCommand, SurfaceResult } from '@hearthscale/contract';
-import { newTabId, type BrowserPage, type PanelTab } from '@hearthscale/ui';
 import { client } from '../platform.ts';
-import { keepPageAddress, type WebPages } from './web.tsx';
+import { keepPageAddress, type BrowserPage, type WebPages } from './web.tsx';
+import { newTabId } from './workspace/model.ts';
 
 /** Cap on what one script result feeds back into the context window. */
 const RESULT_CAP = 20_000;
@@ -79,7 +79,8 @@ interface ExecutorBridge {
   /** A tab that shows a surface of an app, one in front of a tile first;
    *  with `paged`, only a tab whose page has loaded an address. */
   shownTab(app: string, surface: string, paged: boolean): string | null;
-  patchTab(tab: string, patch: Partial<PanelTab>): void;
+  /** Marks a tab as one an agent's commands drive. */
+  drive(tab: string): void;
   closeTab(tab: string): void;
   /** Lists an agent's tab beside the session's conversation, under the id
    *  its surface was loaded with. */
@@ -191,7 +192,7 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): {
           const adopted = b().shownTab(app, surface.id, true);
           if (!adopted) throw new Error('no browser tab is open for this session; navigate first');
           tab = adopted;
-          b().patchTab(tab, { driven: true });
+          b().drive(tab);
         }
         driven.set(sessionId, tab);
       }

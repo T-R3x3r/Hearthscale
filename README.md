@@ -11,9 +11,9 @@ Three programs in two downloads, any of which may run on another machine:
   the session API every surface speaks. The same program is the
   `hearthscale` command line.
 - **The desktop client** (`apps/desktop`, Electron): a surface on the
-  daemon. It attaches to a running daemon or starts one, draws the
-  conversations, the cards, the panels, the settings, the onboarding and
-  the documentation, and hosts each app's own page in a realm of its own.
+  daemon. It attaches to a running daemon or starts one, draws the rail
+  and the tiles, the chat, the cards, the settings, the onboarding and the
+  documentation, and hosts each app's views and web pages.
 - **The inference Server** (`apps/inference`, Rust, inside a Tauri shell):
   five runtime families in router or job shape, the model library, plans
   that install a runtime with a model, forks, iroh pairing and a dashboard.
