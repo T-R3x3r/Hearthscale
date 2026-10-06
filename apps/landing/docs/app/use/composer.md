@@ -36,7 +36,7 @@ After the commands, the menu lists the [skills](/docs/app/extend/skills) this ap
 
 ## Files, folders and app items with @ {#mention}
 
-Type **@** at the start of a word to search the files and folders the agent works in: the project's folder when the conversation is in a [project](/docs/app/use/conversations#projects), otherwise the app's own workspace. Apps can offer their own items here too, such as a page or a note, each under its app's name and mark. Pick one to put it in your message as a chip. The agent then knows exactly which file, folder or item you mean.
+Type **@** at the start of a word to search the files and folders the agent works in: the project's folder when the conversation is in a [project](/docs/app/use/conversations#projects), otherwise the app's own workspace. Apps can offer their own items here too, such as a page or a note, each with its app's name and mark. Pick one to put it in your message as a chip. The agent then knows exactly which file, folder or item you mean.
 
 To bring in a file from anywhere else on your computer, attach it instead.
 

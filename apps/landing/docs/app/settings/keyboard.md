@@ -27,8 +27,6 @@ On macOS, **⌃ means Control**, not Command. These are the defaults; a binding 
 - **Open settings** opens Settings as a tab, or brings its tab to the front.
 - **Split right**, **Maximize or restore tile** and **Close tab** act on the tile you work in ([Tiles, tabs and the rail](/docs/app/use/workspace)).
 
-A shortcut works anywhere in the window, also while a web page or an app's screen has the keyboard.
-
 ## Change a binding
 
 Click a command's binding and press the combination you want to use. When another command already uses it, the page says so: **Use here instead** moves the combination to this command, and **Keep** leaves both as they were. **Reset** returns one command to its default, and **Reset all to defaults** returns them all. The **×** beside a binding removes it, so the command has no shortcut.

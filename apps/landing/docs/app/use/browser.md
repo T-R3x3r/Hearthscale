@@ -17,7 +17,7 @@ Links you click in a reply or in another app open in a new Browser tab beside th
 
 ## The toolbar {#toolbar}
 
-The buttons before the address go back, forward and reload; the back and forward buttons of your mouse work too. The address rests as the site's name. Point at it to see the whole address, to check whether the connection is encrypted with the site button on its left, or to open the page in your own browser with the arrow on its right. Click the address to edit it; **Escape** puts it back.
+The buttons before the address go back, forward and reload; the back and forward buttons of your mouse work too. The address rests as the site's name. Point at it for the site button on its left, which says whether the connection is encrypted, and the arrow on its right, which opens the page in your own browser. Click the address to see and edit it whole; **Escape** puts it back.
 
 The **⋯** menu holds:
 
@@ -34,7 +34,7 @@ A page that tries to open a new window opens as a new Browser tab in the same ti
 
 ## Show an agent what you mean {#annotate}
 
-Press **Annotate for the agent**, the markup button in the toolbar, then click any part of the page and write a note about it. Each note gets a number. **Add to chat** puts your notes, and a screenshot with the noted parts marked, above the composer of the conversation beside it as [context](/docs/app/use/composer#app-context), and they go with your next message.
+Press **Annotate for the agent**, the markup button in the toolbar, then click any part of the page and write a note about it. Each note gets a number. **Add to chat** puts your notes, and a screenshot with the noted parts marked, above the composer as [context](/docs/app/use/composer#app-context), and they go with your next message.
 
 ## Browser settings {#settings}
 
