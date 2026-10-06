@@ -42,6 +42,12 @@ const FIXED: SettingsHit[] = [
     keywords: 'inference local models start stop shutdown restart automatic',
   },
   {
+    id: 'browser',
+    page: 'general',
+    title: 'Open web links in',
+    keywords: 'browser web links default system pages',
+  },
+  {
     id: 'services',
     page: 'general',
     title: 'Services',

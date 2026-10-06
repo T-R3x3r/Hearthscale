@@ -5,10 +5,14 @@ import {
   InfoRow,
   SettingsNote,
   SettingsSection,
+  SettingsSelect,
   ToggleRow,
   percentWords,
 } from '@hearthscale/ui';
+import { browserApps, SYSTEM_BROWSER } from '../../../../../shared/browser.ts';
 import { client } from '../../../platform.ts';
+import { useShell } from '../../context.ts';
+import { appTitle } from '../../platform.ts';
 import { drainWords, useUpdates } from '../../updates.tsx';
 import { plural, problemWords, runningWords } from '../../words.ts';
 
@@ -64,8 +68,8 @@ function ReleaseLink({ version }: { version: string }) {
   );
 }
 
-/** Startup preferences, the client's onboarding, and the desktop client's
- *  update controls. */
+/** Startup preferences, the client's onboarding, the desktop client's
+ *  update controls, and the browser web links open in. */
 export function GeneralPage({
   apps,
   onShowOnboarding,
@@ -75,6 +79,7 @@ export function GeneralPage({
   onShowOnboarding: () => void;
 }) {
   const services = useServices(apps);
+  const { panels } = useShell();
   const [automatic, setAutomatic] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -218,6 +223,22 @@ export function GeneralPage({
         </>
       )}
       {updates.confirm}
+      <SettingsSection>Web</SettingsSection>
+      <InfoRow
+        id="browser"
+        title="Open web links in"
+        value={
+          <SettingsSelect
+            label="Open web links in"
+            value={panels.browser?.id ?? SYSTEM_BROWSER}
+            options={[
+              ...browserApps(apps).map((app) => ({ value: app.id, label: appTitle(app) })),
+              { value: SYSTEM_BROWSER, label: 'System browser' },
+            ]}
+            onPick={panels.pickBrowser}
+          />
+        }
+      />
       <SettingsSection>Services</SettingsSection>
       {services.length === 0 && (
         <InfoRow id="services" title="No installed app runs as a service." value={null} />

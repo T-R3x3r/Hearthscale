@@ -347,6 +347,20 @@ const bridge = {
   /** Opens, shows or cancels a download of an app's pages. */
   webDownload: (app: string, id: string, action: 'open' | 'show' | 'cancel'): Promise<void> =>
     ipcRenderer.invoke('hs:web-download', app, id, action),
+  /** The person's pick of a browser: an app's id, `system`, or null for
+   *  none. */
+  browserPick: (): Promise<string | null> => ipcRenderer.invoke('hs:browser-pick'),
+  setBrowserPick: (pick: string | null): Promise<void> =>
+    ipcRenderer.invoke('hs:browser-set-pick', pick),
+  /** Names the app that is the person's browser now, whose pages ad
+   *  blocking acts in; null for the system's browser. */
+  setBrowserApp: (app: string | null): Promise<void> => ipcRenderer.invoke('hs:browser-app', app),
+  /** Whether ad blocking is on in an app's pages; null unless it is the
+   *  person's browser. */
+  webAdBlocking: (app: string): Promise<boolean | null> =>
+    ipcRenderer.invoke('hs:web-ad-blocking', app),
+  webSetAdBlocking: (app: string, on: boolean): Promise<void> =>
+    ipcRenderer.invoke('hs:web-set-ad-blocking', app, on),
   /** The origins and accounts the keychain keeps an app's passwords for. */
   webPasswords: (app: string): Promise<{ origin: string; username: string }[]> =>
     ipcRenderer.invoke('hs:web-passwords', app),

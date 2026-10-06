@@ -39,6 +39,8 @@ import { registerFiles } from './files.ts';
 import { ViewNetwork } from './view-network.ts';
 import { registerViews } from './views.ts';
 import { WebCredentials } from './web-credentials.ts';
+import { AdBlocking } from './ad-blocking.ts';
+import { BrowserChoice } from './browser-choice.ts';
 import { WebSurfaces } from './web-surfaces.ts';
 
 // Pictures the platform keeps as assets draw from their own scheme, so a
@@ -300,7 +302,15 @@ async function start(): Promise<void> {
   });
 
   await daemon.addWindow(win.webContents);
-  const webSurfaces = new WebSurfaces({ daemon, window: win });
+  const browser = new BrowserChoice({ sharedDir });
+  await browser.start();
+  const adBlocking = new AdBlocking({
+    cacheDir: join(app.getPath('userData'), 'ad-blocking'),
+    sharedDir,
+    isBrowser: (owner) => browser.isBrowser(owner),
+  });
+  await adBlocking.start();
+  const webSurfaces = new WebSurfaces({ daemon, window: win, adBlocking });
   const credentials = new WebCredentials({ window: win, profile: app.getPath('userData') });
   // The sandbox proxy serves the shell's own view frames, each view under
   // its app's policy.
@@ -679,6 +689,31 @@ async function start(): Promise<void> {
     });
     const file = picked.canceled ? undefined : picked.filePaths[0];
     return file ? credentials.import(id, await readFile(file, 'utf8')) : null;
+  });
+  // The person's pick of a browser, the app the window names as their
+  // browser now, and ad blocking in that app's pages.
+  ipcMain.handle('hs:browser-pick', (event) =>
+    event.sender === win.webContents ? browser.pick() : null,
+  );
+  ipcMain.handle('hs:browser-set-pick', async (event, pick: unknown) => {
+    if (event.sender === win.webContents && (pick === null || appId(pick))) {
+      await browser.setPick(pick as string | null);
+    }
+  });
+  ipcMain.handle('hs:browser-app', async (event, owner: unknown) => {
+    if (event.sender === win.webContents && (owner === null || appId(owner))) {
+      if (await browser.setBrowser(owner as string | null)) adBlocking.applyAll();
+    }
+  });
+  ipcMain.handle('hs:web-ad-blocking', (event, owner: unknown) => {
+    const id = appId(owner);
+    return event.sender === win.webContents && id ? adBlocking.state(id) : null;
+  });
+  ipcMain.handle('hs:web-set-ad-blocking', async (event, owner: unknown, on: unknown) => {
+    const id = appId(owner);
+    if (event.sender === win.webContents && id && browser.isBrowser(id)) {
+      await adBlocking.set(on === true);
+    }
   });
   // Where an app's downloads go, and a download opened, shown or
   // cancelled; only a download of that app's pages.

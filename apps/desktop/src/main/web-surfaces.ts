@@ -34,6 +34,7 @@ import {
   type WebDownload,
 } from '@hearthscale/contract';
 import type { Daemon } from './daemon.ts';
+import type { AdBlocking } from './ad-blocking.ts';
 
 const PARTITION = /^persist:web-([a-z0-9][a-z0-9-]*)$/;
 
@@ -79,7 +80,13 @@ export class WebSurfaces {
   /** The downloads of this window's pages, by their ids. */
   private readonly downloads = new Map<string, { app: string; item: DownloadItem }>();
 
-  constructor(private readonly options: { daemon: Daemon; window: BrowserWindow }) {}
+  constructor(
+    private readonly options: {
+      daemon: Daemon;
+      window: BrowserWindow;
+      adBlocking: AdBlocking;
+    },
+  ) {}
 
   /** The app whose pages a partition holds; null for any other partition. */
   appOf(partition: string): string | null {
@@ -102,9 +109,16 @@ export class WebSurfaces {
     const held = session.fromPartition(partition);
     if (this.served.has(held)) return;
     this.served.set(held, app);
+    // The one request listener of the partition: the app's network first,
+    // then, in the person's browser, the ad blocker.
     held.webRequest.onBeforeRequest((details, callback) => {
       void this.admits(app, details).then(
-        (ok) => callback({ cancel: !ok }),
+        (ok) => {
+          if (!ok) callback({ cancel: true });
+          else if (this.options.adBlocking.blocks(app)) {
+            this.options.adBlocking.onBeforeRequest(details, callback);
+          } else callback({});
+        },
         () => callback({ cancel: true }),
       );
     });
@@ -120,6 +134,7 @@ export class WebSurfaces {
       type: 'frame',
       filePath: join(import.meta.dirname, '../preload/web-page.cjs'),
     });
+    this.options.adBlocking.attach(app, held);
   }
 
   /** Draws a page as a device's screen draws it, at `fit` of its size,
@@ -222,6 +237,7 @@ export class WebSurfaces {
    *  web surface, or a view surface in the rail or a tab. */
   private async admits(app: string, details: OnBeforeRequestListenerDetails): Promise<boolean> {
     const url = new URL(details.url);
+    // A page's own data stays on the machine.
     if (url.protocol === 'data:' || url.protocol === 'blob:' || details.url === 'about:blank') {
       return true;
     }

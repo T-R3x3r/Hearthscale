@@ -491,6 +491,11 @@ export interface ViewHostMethods {
    *  person picks with the system's dialog; answers how many, or null
    *  for a cancelled pick. Needs a click. */
   'hearthscale/web/passwords-import': { params: Empty; result: { count: number | null } };
+  /** Whether Hearthscale blocks ads in the person's browser's pages; null
+   *  for an app that is not the person's browser. */
+  'hearthscale/web/ad-blocking': { params: Empty; result: { enabled: boolean | null } };
+  /** Turns ad blocking in the person's browser on or off; needs a click. */
+  'hearthscale/web/set-ad-blocking': { params: { enabled: boolean }; result: Empty };
   /** Opens a finished download in the system's app for its kind, shows it
    *  in its folder, or cancels one under way; needs a click. */
   'hearthscale/web/download': {

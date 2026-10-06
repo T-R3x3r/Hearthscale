@@ -150,7 +150,8 @@ export interface ViewSource {
   show(session: string): void;
   /** Saves a file where the person picks; false when the person cancels. */
   download(file: ViewDownload): Promise<boolean>;
-  openLink(url: string): void;
+  /** Opens a web address a view links to; `from` is the view's app. */
+  openLink(url: string, from: string): void;
   /** Serves the `hearthscale/*` extensions and `openai/files/open` to one
    *  view; `notify` sends the view one notification. */
   extensions(
@@ -713,7 +714,7 @@ export function ViewFrame({
     };
     bridge.onopenlink = async (params) => {
       if (!/^https:\/\//i.test(params.url)) throw new Error('only an https: link opens');
-      latest.current.source.openLink(params.url);
+      latest.current.source.openLink(params.url, target.app);
       return { isError: false };
     };
     // A result's view moves between its result and a tab of its own; a

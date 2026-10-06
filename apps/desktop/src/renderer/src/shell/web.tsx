@@ -535,6 +535,12 @@ export function useTabPage({
       case 'hearthscale/web/passwords-import':
         if (!clicked) throw new Error('passwords are imported on a click inside the view');
         return { count: await window.hearthscale.webPasswordsImport(record.id) };
+      case 'hearthscale/web/ad-blocking':
+        return { enabled: await window.hearthscale.webAdBlocking(record.id) };
+      case 'hearthscale/web/set-ad-blocking':
+        if (!clicked) throw new Error('ad blocking is turned on or off on a click inside the view');
+        await window.hearthscale.webSetAdBlocking(record.id, params.enabled === true);
+        return {};
       case 'hearthscale/web/downloads':
         await window.hearthscale.webDownloads(record.id, params.ask === true);
         return {};

@@ -29,7 +29,9 @@ import { writeComposer } from './records.ts';
 import type { SessionsState } from './sessions.tsx';
 import { useSurfaceExecutor, type PageSurface } from './surfaceExecutor.ts';
 import { viewExtensions } from './view-extensions.ts';
-import { createWebPages, pageAddress, reaches } from './web.tsx';
+import { createWebPages, keepPageAddress, pageAddress, reaches } from './web.tsx';
+import { browserOf, browserSurface, type BrowserPick } from '../../../shared/browser.ts';
+import type { TabContent } from './workspace/model.ts';
 import { shownTiles } from './workspace/model.ts';
 import type { WorkspaceHook } from './workspace/useWorkspace.ts';
 
@@ -122,16 +124,45 @@ export function usePanels({
   const openTab = (panel: Omit<PanelTab, 'id'>) => {
     if (selAppId) workspaceRef.current.openHere({ kind: 'panel', app: selAppId, panel });
   };
-  /** A web address a reply or a view links to: a browser tab near the
-   *  conversation of the app on screen, else the system's browser. */
-  const openLink = (url: string) => {
+  // The person's pick of a browser, read once from the client's shared
+  // folder; undefined until read. The app it names now goes to the main
+  // process, which blocks ads in that app's pages.
+  const [browserPick, setBrowserPick] = useState<BrowserPick | undefined>(undefined);
+  useEffect(() => {
+    void window.hearthscale.browserPick().then(setBrowserPick);
+  }, []);
+  const browser = browserPick === undefined ? null : browserOf(apps, browserPick);
+  const browserId = browser?.id ?? null;
+  useEffect(() => {
+    if (browserPick !== undefined) void window.hearthscale.setBrowserApp(browserId);
+  }, [browserPick, browserId]);
+  const pickBrowser = (pick: BrowserPick) => {
+    setBrowserPick(pick);
+    void window.hearthscale.setBrowserPick(pick);
+  };
+  const browserRef = useRef(browser);
+  browserRef.current = browser;
+  /** What a tab of the person's browser shows: its surface that opens web
+   *  addresses; null while the system's browser is theirs. */
+  const browserTab = (): TabContent | null => {
+    const app = browserRef.current;
+    const surface = app && browserSurface(app);
+    return app && surface
+      ? {
+          kind: 'panel',
+          app: app.id,
+          panel: { kind: 'app', title: surface.title, app: { app: app.id, panel: surface.id } },
+        }
+      : null;
+  };
+  /** A web address a reply or a view links to: a new tab of the person's
+   *  browser near the conversation on screen, else the system's browser,
+   *  which a link from the person's browser itself also goes to. */
+  const openLink = (url: string, from?: string) => {
     if (!/^https?:\/\//i.test(url)) return;
-    if (selAppId) {
-      workspaceRef.current.openNear({
-        kind: 'panel',
-        app: selAppId,
-        panel: { kind: 'browser', title: new URL(url).host, url },
-      });
+    const content = browserTab();
+    if (content && from !== browserRef.current?.id) {
+      keepPageAddress(workspaceRef.current.openNear(content), url);
     } else void window.hearthscale.openExternal(url);
   };
   /** What a turn changed, in a Diff tab of the repository that holds the
@@ -371,7 +402,7 @@ export function usePanels({
       draft: (text) => draftRef.current(textDraft(text)),
       show: (session) => openSessionRef.current(session),
       download: (file) => window.hearthscale.views.download(file),
-      openLink: (url) => chatLive.current.openLink(url),
+      openLink: (url, from) => chatLive.current.openLink(url, from),
       extensions,
       appearance: guestAppearance,
     }),
@@ -382,6 +413,10 @@ export function usePanels({
     pageHost,
     webPages,
     hiddenTabs,
+    browser,
+    browserPick,
+    pickBrowser,
+    browserTab,
     archivePages,
     guestAppearance,
     openTab,

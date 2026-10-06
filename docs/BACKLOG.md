@@ -103,14 +103,11 @@ there is one, comes before the rest.
   `.codex-plugin/plugin.json`, `.mcp.json` and `skills/`, beside a page
   that maps each OpenAI key to ours. The check is that OpenAI's sample
   plugin Bits & Bolts runs with its views after the import.
-- **The Browser's extensions.** A curated set of unpacked Chrome
-  extensions on the Browser's partition, loaded again at each start, with
-  no store-wide support and no password managers; the set, its licences
-  and where its files live are not chosen.
-- **Web links in the Browser app.** A chat's links, the launcher's address
-  field and its New page row open the core browser panel; a surface that
-  opens web addresses, as one opens file extensions, would open them in an
-  app, with the Browser's setting for where links open.
+- **The Browser's curated extensions.** The set of unpacked extensions
+  the client loads again at each start into the person's browser waits on
+  an Electron that runs its members: uBO Lite needs enforced declarative
+  net request rules, and Dark Reader needs `chrome.permissions`, which
+  Electron 43 lacks.
 - **The rest of the Browser.** Contact details filled into forms; a
   downloads folder of the person's choice; the browser's own keys (find,
   the address, a new tab) while a page has the keyboard; a popup that
