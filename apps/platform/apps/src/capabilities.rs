@@ -1,16 +1,26 @@
-//! The capability catalogue: every tool an installed app offers to other
-//! apps, each with its availability, its attachment to the calling app and
-//! its pin, discoverable before any consent. Private tools stay absent; an
-//! app whose enable card is unanswered carries a summary and no schema.
-//! Discovery never invokes tool code. The catalogue is read fresh on every
-//! question, so an app enabled is in the next answer.
+//! The capability catalogue: every tool an enabled app offers to other
+//! apps, every connector's tools attached or not, and the tools the
+//! Marketplace lists for packages that are not installed, each with its
+//! availability, its attachment to the calling app and its pin,
+//! discoverable before any consent. Private tools stay absent; a listing
+//! that is not installed and an app whose enable card is unanswered carry
+//! a summary and no schema. Discovery never invokes tool code. The
+//! catalogue is read fresh on every question, so an app installed, a
+//! connector reconnected or a listing refreshed is in the next answer.
 //!
 //! The model sees a tool as `<source>_<name>`; the wire name of an app's
-//! tool is `app:<id>/<name>`.
+//! tool is `app:<id>/<name>`, also for one its MCP servers serve, and a
+//! connector's `connector:<id>/<tool>`. A tool shown only to the app's own
+//! screens stays out of every listing and search an agent reads; the one
+//! lookup by name finds it, for those screens to call.
 
-use contract::app::{AppState, ToolDeclaration};
+use std::sync::Arc;
+
+use contract::app::{AppState, ToolDeclaration, ToolVisibility};
+use contract::catalogue::Listing;
 use contract::harness::{CapabilityEntry, CapabilityKind, CapabilityState};
 use ports::capabilities::{Callable, CapabilityIndex, Search};
+use ports::tools::RemoteTool;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use toolkit::js;
@@ -18,6 +28,8 @@ use toolkit::schema_text::{declaration_of, sample_arguments, signature_of, type_
 
 use crate::catalogue::Catalogue;
 use crate::manifest::is_headless;
+use crate::market::Market;
+use crate::mcp::Mcp;
 use crate::stem::{SearchRow, rank};
 
 /// The most words one search or listing line carries of a description.
@@ -99,36 +111,39 @@ fn example_call(entry: &CapabilityEntry) -> String {
     )
 }
 
-impl Catalogue {
-    /// Every entry, seen from the calling app.
+/// The catalogue of capabilities: the installed apps, the MCP side, and
+/// the Marketplace's listings.
+pub struct Capabilities {
+    pub catalogue: Arc<Catalogue>,
+    pub mcp: Arc<dyn Mcp>,
+    pub market: Arc<Market>,
+}
+
+impl Capabilities {
+    /// Every entry, seen from the calling app, with the tools only an
+    /// app's own screens may call: the ones it declares for them, and the
+    /// ones its MCP servers show only to them.
     fn all(&self, caller: &str) -> Vec<CapabilityEntry> {
         let mut out = Vec::new();
-        for record in self.records() {
+        let records = self.catalogue.records();
+        for record in &records {
             let manifest = &record.manifest;
             let enabled = record.state == AppState::Enabled;
-            let attached = !is_headless(manifest) || record.attached_to.iter().any(|a| a == caller);
+            let attached = !is_headless(manifest) || self.catalogue.attached(&record.id, caller);
             let state = |available: bool| match (enabled, available) {
                 (false, _) => CapabilityState::Unenabled,
                 (true, true) => CapabilityState::Available,
                 (true, false) => CapabilityState::Unavailable,
             };
-            let capabilities = manifest.capabilities.as_ref();
-            for name in capabilities
-                .and_then(|c| c.tools.as_ref())
-                .into_iter()
-                .flatten()
-            {
-                let Some(tool) = manifest.tools.iter().flatten().find(|t| &t.name == name) else {
-                    continue;
-                };
+            let entry_of = |tool: &ToolDeclaration, attached: bool| {
                 let clip = if enabled {
                     DESCRIPTION_CHARS
                 } else {
                     SUMMARY_CHARS
                 };
-                out.push(CapabilityEntry {
-                    id: format!("app:{}/{name}", record.id),
-                    name: format!("{}_{name}", record.id),
+                CapabilityEntry {
+                    id: format!("app:{}/{}", record.id, tool.name),
+                    name: format!("{}_{}", record.id, tool.name),
                     kind: CapabilityKind::Tool,
                     source: record.id.clone(),
                     source_name: manifest.name.clone(),
@@ -144,8 +159,38 @@ impl Catalogue {
                     reason: record.reason.clone().filter(|_| !record.available),
                     attached,
                     visibility: None,
+                }
+            };
+            let capabilities = manifest.capabilities.as_ref();
+            for name in capabilities
+                .and_then(|c| c.tools.as_ref())
+                .into_iter()
+                .flatten()
+            {
+                let Some(tool) = manifest.tools.iter().flatten().find(|t| &t.name == name) else {
+                    continue;
+                };
+                out.push(entry_of(tool, attached));
+            }
+            // A tool only the app's own screens call: no agent sees it, and
+            // no other app attaches to it.
+            for tool in manifest.tools.iter().flatten() {
+                let Some(visibility) = &tool.visibility else {
+                    continue;
+                };
+                if visibility.contains(&ToolVisibility::Model) {
+                    continue;
+                }
+                out.push(CapabilityEntry {
+                    visibility: Some(visibility.clone()),
+                    ..entry_of(tool, true)
                 });
             }
+            let shown = if enabled {
+                CapabilityState::Available
+            } else {
+                CapabilityState::Unenabled
+            };
             for view in capabilities
                 .and_then(|c| c.views.as_ref())
                 .into_iter()
@@ -165,7 +210,7 @@ impl Catalogue {
                     pin: None,
                     mutating: false,
                     outbound: false,
-                    state: state(true),
+                    state: shown,
                     reason: None,
                     attached: true,
                     visibility: None,
@@ -193,9 +238,42 @@ impl Catalogue {
                     pin: None,
                     mutating: false,
                     outbound: false,
-                    state: state(true),
+                    state: shown,
                     reason: None,
                     attached,
+                    visibility: None,
+                });
+            }
+            // The tools the app's own MCP servers serve, beside the ones
+            // its backend declares, which keep their names.
+            out.extend(self.mcp.server_entries(&record.id, attached));
+        }
+        out.extend(self.mcp.connector_entries(caller));
+        for entry in self.market.entries() {
+            let Listing::Package(package) = &entry.listing else {
+                continue;
+            };
+            if records.iter().any(|r| r.id == entry.id) {
+                continue;
+            }
+            for tool in package.capabilities.iter().flat_map(|c| &c.tools) {
+                out.push(CapabilityEntry {
+                    id: format!("app:{}/{}", entry.id, tool.name),
+                    name: format!("{}_{}", entry.id, tool.name),
+                    kind: CapabilityKind::Tool,
+                    source: entry.id.clone(),
+                    source_name: entry.name.clone(),
+                    title: tool.title.clone(),
+                    icon: None,
+                    description: js::slice(&tool.summary, 0, SUMMARY_CHARS),
+                    parameters: None,
+                    output: None,
+                    pin: None,
+                    mutating: tool.mutating,
+                    outbound: tool.outbound,
+                    state: CapabilityState::Listed,
+                    reason: None,
+                    attached: false,
                     visibility: None,
                 });
             }
@@ -204,14 +282,26 @@ impl Catalogue {
     }
 
     /// Every entry an agent of the calling app may see.
-    fn entries(&self, caller: &str) -> Vec<CapabilityEntry> {
+    pub fn entries_for(&self, caller: &str) -> Vec<CapabilityEntry> {
         self.all(caller).into_iter().filter(for_model).collect()
+    }
+
+    /// The tool an entry runs as, or the refusal in words: a tool an app
+    /// declares runs in its backend, any other on the MCP side.
+    pub fn tool_of(&self, entry: &CapabilityEntry) -> Result<RemoteTool, String> {
+        if entry.id.starts_with("connector:") {
+            return self.mcp.tool_of(entry);
+        }
+        self.catalogue
+            .tool_of(entry)
+            .or_else(|refusal| self.mcp.tool_of(entry).map_err(|_| refusal))
     }
 
     /// An app's name, for the words a model reads.
     fn name_of(&self, app: &str) -> String {
-        self.record(app)
-            .map_or_else(|| app.to_string(), |r| r.manifest.name)
+        self.catalogue
+            .manifest(app)
+            .map_or_else(|| app.to_string(), |m| m.name)
     }
 
     /// The status words a line carries beyond its description.
@@ -238,7 +328,7 @@ impl Catalogue {
             "{}{output}: {}{}",
             signature_of(&entry.name, entry.parameters.as_ref()),
             first_sentence(&entry.description),
-            Catalogue::status(entry, caller_name)
+            Capabilities::status(entry, caller_name)
         )
     }
 
@@ -246,9 +336,9 @@ impl Catalogue {
     /// summary is its line.
     fn definition(entry: &CapabilityEntry, caller_name: &str) -> String {
         let Some(parameters) = &entry.parameters else {
-            return Catalogue::line(entry, caller_name);
+            return Capabilities::line(entry, caller_name);
         };
-        let status = Catalogue::status(entry, caller_name);
+        let status = Capabilities::status(entry, caller_name);
         let status = js::trim(&status);
         let mut lines = vec![declaration_of(
             &entry.name,
@@ -286,16 +376,18 @@ impl Catalogue {
     }
 
     fn purpose_of(&self, source: &str, rows: &[&CapabilityEntry]) -> String {
-        match self.record(source) {
-            Some(record) => record.manifest.description,
-            None => rows
-                .first()
-                .map_or_else(|| source.to_string(), |r| r.description.clone()),
+        if let Some(manifest) = self.catalogue.manifest(source) {
+            return manifest.description;
         }
+        if let Some(listed) = self.market.entries().into_iter().find(|e| e.id == source) {
+            return listed.description;
+        }
+        rows.first()
+            .map_or_else(|| source.to_string(), |r| r.description.clone())
     }
 }
 
-impl CapabilityIndex for Catalogue {
+impl CapabilityIndex for Capabilities {
     fn resolve(&self, caller: &str, name: &str) -> Option<CapabilityEntry> {
         let tools: Vec<CapabilityEntry> = self
             .all(caller)
@@ -318,7 +410,7 @@ impl CapabilityIndex for Catalogue {
 
     fn listing(&self, caller: &str, window: u64) -> String {
         let entries: Vec<CapabilityEntry> = self
-            .entries(caller)
+            .entries_for(caller)
             .into_iter()
             .filter(|e| e.kind == CapabilityKind::Tool)
             .collect();
@@ -333,7 +425,7 @@ impl CapabilityIndex for Catalogue {
         let example = example_call(callable.first().copied().unwrap_or(&entries[0]));
         let definitions = callable
             .iter()
-            .map(|e| Catalogue::definition(e, &caller_name))
+            .map(|e| Capabilities::definition(e, &caller_name))
             .collect::<Vec<_>>()
             .join("\n\n");
         if !callable.is_empty() && tokens_of(&definitions) <= schema_budget {
@@ -348,7 +440,7 @@ impl CapabilityIndex for Catalogue {
                 lines.extend(
                     others
                         .iter()
-                        .map(|e| format!("- {}", Catalogue::line(e, &caller_name))),
+                        .map(|e| format!("- {}", Capabilities::line(e, &caller_name))),
                 );
             }
             return lines.join("\n");
@@ -368,7 +460,7 @@ impl CapabilityIndex for Catalogue {
             .flat_map(|(source, rows)| {
                 std::iter::once(format!("{source}:")).chain(
                     rows.iter()
-                        .map(|e| format!("- {}", Catalogue::line(e, &caller_name))),
+                        .map(|e| format!("- {}", Capabilities::line(e, &caller_name))),
                 )
             })
             .collect();
@@ -378,7 +470,7 @@ impl CapabilityIndex for Catalogue {
                 let listed = rows
                     .iter()
                     .map(|e| {
-                        let mark = if Catalogue::status(e, &caller_name).is_empty() {
+                        let mark = if Capabilities::status(e, &caller_name).is_empty() {
                             ""
                         } else {
                             "*"
@@ -414,7 +506,7 @@ impl CapabilityIndex for Catalogue {
     }
 
     fn callable(&self, caller: &str) -> Vec<Callable> {
-        self.entries(caller)
+        self.entries_for(caller)
             .into_iter()
             .filter(is_callable)
             .map(|e| Callable {
@@ -427,9 +519,13 @@ impl CapabilityIndex for Catalogue {
             .collect()
     }
 
+    /// The whole definition of each match of every query, five by default;
+    /// a match from a package that is not installed is its summary. When
+    /// the best match of a query is in such a package, the answer says the
+    /// person can install it, and names the package to suggest.
     fn search(&self, caller: &str, queries: &[String], limit: Option<f64>) -> Search {
         let entries: Vec<CapabilityEntry> = self
-            .entries(caller)
+            .entries_for(caller)
             .into_iter()
             .filter(|e| e.kind == CapabilityKind::Tool)
             .collect();
@@ -455,34 +551,65 @@ impl CapabilityIndex for Catalogue {
             })
             .collect();
         let mut hits: Vec<usize> = Vec::new();
+        let mut packages: Vec<(String, String)> = Vec::new();
         for query in queries {
-            for i in rank(&rows, query, cap) {
+            let ranked = rank(&rows, query, cap);
+            for &i in &ranked {
                 if !hits.iter().any(|h| entries[*h].name == entries[i].name) {
                     hits.push(i);
+                }
+            }
+            if let Some(&best) = ranked.first() {
+                let best = &entries[best];
+                if best.state == CapabilityState::Listed
+                    && !packages.iter().any(|(id, _)| *id == best.source)
+                {
+                    packages.push((best.source.clone(), best.source_name.clone()));
                 }
             }
         }
         if hits.is_empty() {
             return Search {
-                text: Catalogue::sources(&entries),
+                text: Capabilities::sources(&entries),
                 found: Vec::new(),
                 suggest: Vec::new(),
             };
         }
         let caller_name = self.name_of(caller);
         let matches: Vec<&CapabilityEntry> = hits.iter().take(cap).map(|&i| &entries[i]).collect();
+        let lines = matches
+            .iter()
+            .map(|e| Capabilities::definition(e, &caller_name))
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        let found = matches
+            .iter()
+            .filter(|e| is_callable(e))
+            .map(|e| e.name.clone())
+            .collect();
+        if packages.is_empty() {
+            return Search {
+                text: lines,
+                found,
+                suggest: Vec::new(),
+            };
+        }
+        let names = packages
+            .iter()
+            .map(|(_, name)| name.clone())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let (verb, pronoun) = if packages.len() == 1 {
+            ("is", "it")
+        } else {
+            ("are", "them")
+        };
         Search {
-            text: matches
-                .iter()
-                .map(|e| Catalogue::definition(e, &caller_name))
-                .collect::<Vec<_>>()
-                .join("\n\n"),
-            found: matches
-                .iter()
-                .filter(|e| is_callable(e))
-                .map(|e| e.name.clone())
-                .collect(),
-            suggest: Vec::new(),
+            text: format!(
+                "{lines}\n{names} {verb} not installed. The person can install {pronoun} from the suggestion in the chat; call the tool after that."
+            ),
+            found,
+            suggest: packages,
         }
     }
 }
