@@ -594,7 +594,7 @@ export const manifestSchema = z.strictObject({
   mentions: z.strictObject({ tool: z.string().regex(HOST_TOOL_PATTERN) }).optional(),
   mcp: z.array(mcpServerSchema).min(1).optional(),
   permissions: z.array(z.enum(VIEW_PERMISSIONS)).min(1).optional(),
-  /** Sample prompts the app's page shows. */
+  /** Sample prompts the app's Marketplace listing shows. */
   examples: z.array(z.string().min(1)).min(1).optional(),
 });
 

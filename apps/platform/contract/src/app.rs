@@ -128,7 +128,7 @@ pub struct Manifest {
     pub mcp: Option<Vec<McpServerDeclaration>>,
     #[schemars(length(min = 1))]
     pub permissions: Option<Vec<ViewPermission>>,
-    /// Sample prompts the app's page shows.
+    /// Sample prompts the app's Marketplace listing shows.
     #[schemars(length(min = 1), inner(length(min = 1)))]
     pub examples: Option<Vec<String>>,
 }

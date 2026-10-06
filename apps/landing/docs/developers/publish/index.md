@@ -66,6 +66,7 @@ The listing reads its content from the repository at the release tag. Publish a 
 | ---------------------------------- | ------------------------------------------------------------ |
 | Name, description and payment kind | The package's manifest                                       |
 | Categories                         | The package's manifest                                       |
+| Sample prompts under Try asking    | The manifest's `examples`                                    |
 | Icon, screenshots and description  | The icon, `screenshots/` and `README.md` beside the manifest |
 | Requested access                   | The permissions the manifest declares                        |
 | Publisher, repository and licence  | GitHub                                                       |

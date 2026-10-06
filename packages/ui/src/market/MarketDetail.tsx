@@ -13,10 +13,11 @@ import { usePalette, type Palette } from './palette.js';
 
 /**
  * One entry's page: a banner in the colours of the entry's own picture
- * behind its name, a strip of facts, the screenshots, the README beside
- * what installs with the entry, its access and requirements, an
- * information table, the versions, and the rows of the publisher's other
- * entries and of entries like it. The install control is the host's, and
+ * behind its name, a strip of facts, the screenshots, the sample prompts
+ * of a package that names some, the README beside what installs with the
+ * entry, its access and requirements, an information table, the
+ * versions, and the rows of the publisher's other entries and of entries
+ * like it. The install control is the host's, and
  * the README is read by the host, which alone knows how to fetch.
  * @category Market
  */
@@ -90,6 +91,17 @@ export function MarketDetail({
       <Strip facts={facts} />
 
       {entry.screenshots.length > 0 && <MarketShots shots={entry.screenshots} name={entry.name} />}
+
+      {entry.kind !== 'theme' && entry.examples && (
+        <section className="hs-market-part">
+          <h2>Try asking</h2>
+          <ul className="hs-market-examples">
+            {entry.examples.map((prompt, i) => (
+              <li key={i}>{prompt}</li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {readme !== null && readme !== '' && (
         <section className="hs-market-part hs-market-about">

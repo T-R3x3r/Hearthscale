@@ -294,6 +294,7 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
     ...pictures,
     facts,
     ...(capabilities && { capabilities }),
+    ...(manifest.examples && { examples: manifest.examples }),
   };
   return { findings: f.list, passed: true, named, entry };
 }

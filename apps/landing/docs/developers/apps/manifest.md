@@ -188,7 +188,7 @@ An agent's core tools need no entry. See [permissions](/docs/developers/apps/per
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `settings` | `{ schema, layout? }`: the settings Hearthscale stores for the app and shows on its settings page. See [Settings](/docs/developers/apps/settings). |
 | `mentions` | `{ tool }`: the tool that answers the composer's `@` list with the app's items. See [Mentions](/docs/developers/apps/settings#mentions).           |
-| `examples` | Sample prompts, as OpenAI's `defaultPrompt`, which `hearthscale import` carries over. No part of Hearthscale shows them.                           |
+| `examples` | Sample prompts, as OpenAI's `defaultPrompt`, which `hearthscale import` carries over. The app's Marketplace page shows them under **Try asking**.  |
 
 ## Devices, asks and formats
 
