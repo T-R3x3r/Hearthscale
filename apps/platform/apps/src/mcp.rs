@@ -47,4 +47,7 @@ pub trait Mcp: Send + Sync {
     async fn upsert_package(&self, manifest: &Manifest, by: PrincipalRef) -> Result<(), String>;
     /// Attaches a connector to an app.
     async fn attach(&self, app: &str, connector: &str, by: PrincipalRef) -> Result<(), String>;
+    /// Ends an absent app's sign-ins at their services; the words of what
+    /// could not be revoked there, or none.
+    async fn forget_logins(&self, app: &str) -> Option<String>;
 }

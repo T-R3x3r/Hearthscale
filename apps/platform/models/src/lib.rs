@@ -110,6 +110,13 @@ impl Models {
         self.registry.effective_chat(app, agent, session_model)
     }
 
+    /// Clears every card an app chose, when what it left goes.
+    pub fn forget_app(&self, app: &str) -> Result<(), String> {
+        self.registry.forget_app(app).map_err(|e| match e {
+            registry::Error::Refused(words) | registry::Error::Failed(words) => words,
+        })
+    }
+
     /// Whether the catalogue lists a card, in any state.
     pub fn lists(&self, id: &str) -> bool {
         self.registry.lists(id)
