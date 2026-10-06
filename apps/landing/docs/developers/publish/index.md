@@ -80,10 +80,10 @@ The scan checks:
 
 - The archive's size, file count and paths, and the manifest at its root.
 - The manifest's fields, the listing fields, the release tag and the repository's licence.
-- What each module imports: a backend only `@hearthscale/app`, a view only `@modelcontextprotocol/ext-apps`, and a bundled MCP server's entry only the MCP SDK, `zod` and Node's own modules, never `child_process`.
+- What each module imports: a backend only `@hearthscale/app`, never a Node built-in or a second file, a view only `@modelcontextprotocol/ext-apps`, and a bundled MCP server's entry only the MCP SDK, `zod` and Node's own modules, never `child_process`.
 - Code built at runtime in a backend, such as `eval`, `new Function` or `import()`. A view and a bundled MCP server may hold it, because the view's policy and the server's environment bound what it does.
 - Concealed code, in every module.
-- The addresses the code loads or sends to, against the hosts `environment.network` declares. An address that is only text, such as a link in an error message, passes. A declared host that no code names is a warning.
+- The addresses the code loads or sends to, against the hosts `environment.network` declares, by the rules Hearthscale applies when the code runs: `*.example.com` does not cover `example.com`, and a host with a port covers that port alone. An address that is only text, such as a link in an error message, passes. A declared host that no code names is a warning.
 - The icon, README and screenshots.
 - A theme's files and stylesheet rules.
 

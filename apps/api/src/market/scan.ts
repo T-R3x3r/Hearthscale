@@ -8,6 +8,7 @@ import {
   connectorServer,
   consentFacts,
   manifestKind,
+  networkCovers,
   packageFilesOf,
   packageProblems,
   parseManifest,
@@ -235,8 +236,8 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
   const network = manifest.environment?.network ?? [];
   // Every host the package's code names, against which each host it
   // declares is weighed.
-  const mentioned = new Set<string>();
-  const scanned = (hosts: string[]) => hosts.forEach((host) => mentioned.add(host));
+  const mentioned: Address[] = [];
+  const scanned = (addresses: Address[]) => mentioned.push(...addresses);
   if (files['backend.js']) scanned(checkBackend(f, text('backend.js'), network));
   for (const view of packagedViews(manifest)) {
     if (files[view]) scanned(checkView(f, text(view), view, network));
@@ -249,10 +250,17 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
     }
   }
   for (const surface of manifest.surfaces ?? []) {
-    if (surface.kind === 'web') mentioned.add(new URL(surface.entry).hostname);
+    if (surface.kind === 'web') {
+      const url = new URL(surface.entry);
+      mentioned.push({
+        host: url.hostname,
+        port: Number(url.port) || DEFAULT_PORTS[url.protocol]!,
+        shown: url.host,
+      });
+    }
   }
   for (const pattern of network) {
-    if (pattern !== '*' && ![...mentioned].some((host) => discloses([pattern], host))) {
+    if (pattern !== '*' && !mentioned.some((address) => discloses([pattern], address))) {
       f.warning(
         'network',
         `"environment.network" allows ${pattern}, which no code of the package names`,
@@ -497,23 +505,26 @@ function refuseDynamic(f: Findings, code: string, file: string, facts: CodeFacts
   }
 }
 
-/** What `backend.js` may require: the app SDK and Node's own modules. */
-function checkBackend(f: Findings, code: string, network: string[]): string[] {
+/** What `backend.js` may import: `@hearthscale/app` alone, which holds
+ *  types. The backend runs in an isolate that loads no Node built-in and
+ *  no second file, as `pack` builds it: one module with everything else
+ *  bundled in. */
+function checkBackend(f: Findings, code: string, network: string[]): Address[] {
   const file = 'backend.js';
   const facts = readCode(f, code, file);
   if (facts) {
     let outside = 0;
     for (const { name, index, form } of facts.imports) {
-      if (name.startsWith('.') || name === '@hearthscale/app' || NODE_MODULES.has(name)) continue;
+      if (name === '@hearthscale/app') continue;
       outside += 1;
       f.error(
         'imports',
-        `${form === 'require' ? 'requires' : 'imports'} "${name}"; a backend may require @hearthscale/app and Node's own modules`,
+        `${form === 'require' ? 'requires' : 'imports'} "${name}", which a backend cannot load: it has no Node built-ins, and hearthscale pack bundles what it imports`,
         file,
         lineAt(code, index),
       );
     }
-    if (outside === 0) f.pass('imports', 'backend.js requires only @hearthscale/app and Node');
+    if (outside === 0) f.pass('imports', 'backend.js imports only @hearthscale/app');
     refuseDynamic(f, code, file, facts);
   }
   return checkCodeAgainst(f, code, file, network);
@@ -524,7 +535,7 @@ function checkBackend(f: Findings, code: string, network: string[]): string[] {
  *  `environment.network` declares. Its dynamic code passes: the view's
  *  policy allows no `'unsafe-eval'` and loads scripts only from the
  *  platform. */
-function checkView(f: Findings, code: string, file: string, network: string[]): string[] {
+function checkView(f: Findings, code: string, file: string, network: string[]): Address[] {
   const facts = readCode(f, code, file);
   if (facts) {
     let outside = 0;
@@ -548,7 +559,7 @@ function checkView(f: Findings, code: string, file: string, network: string[]): 
  *  Node's own modules and starts no program. Its dynamic code passes: the
  *  fence keeps it to its package, its data folder and the hosts the
  *  manifest declares. */
-function checkMcpServer(f: Findings, code: string, file: string, network: string[]): string[] {
+function checkMcpServer(f: Findings, code: string, file: string, network: string[]): Address[] {
   const allowed = (name: string) =>
     name.startsWith('@modelcontextprotocol/sdk') ||
     name === 'zod' ||
@@ -580,10 +591,27 @@ function checkMcpServer(f: Findings, code: string, file: string, network: string
   return checkCodeAgainst(f, code, file, network);
 }
 
-/** Concealment and the network, over one bundle: a host the bundle
- *  reaches must be one `environment.network` declares. Answers every host
- *  the bundle names, in code or in text. */
-function checkCodeAgainst(f: Findings, code: string, file: string, network: string[]): string[] {
+/** One address a bundle or a web surface names: its host, its port, the
+ *  scheme's own where the address names none, and the host as the
+ *  address writes it. */
+interface Address {
+  host: string;
+  port: number;
+  shown: string;
+}
+
+/** The port each scheme an address may name takes when it names none. */
+const DEFAULT_PORTS: Record<string, number> = {
+  'http:': 80,
+  'https:': 443,
+  'ws:': 80,
+  'wss:': 443,
+};
+
+/** Concealment and the network, over one bundle: an address the bundle
+ *  reaches must be one `environment.network` declares. Answers every
+ *  address the bundle names, in code or in text. */
+function checkCodeAgainst(f: Findings, code: string, file: string, network: string[]): Address[] {
   const concealed: [RegExp, string][] = [
     [/\bString\.fromCharCode\s*\((?:\s*\d+\s*,){20,}/g, 'assembles text from character codes'],
     [/(?:\\x[0-9a-f]{2}){24,}/gi, 'hides text behind hexadecimal escapes'],
@@ -595,23 +623,31 @@ function checkCodeAgainst(f: Findings, code: string, file: string, network: stri
     }
   }
 
-  const named = new Set<string>();
-  const reached = new Map<string, number>();
-  for (const m of code.matchAll(/\b(?:https?|wss?):\/\/([a-z0-9.-]+)(?::\d+)?/gi)) {
-    const host = m[1]!.toLowerCase();
+  const named = new Map<string, Address>();
+  const reached = new Map<string, { address: Address; line: number }>();
+  for (const m of code.matchAll(/\b(https?|wss?):\/\/([a-z0-9.-]+)(?::(\d+))?/gi)) {
+    const host = m[2]!.toLowerCase();
     if (NOT_NETWORK.has(host)) continue;
-    named.add(host);
-    if (!reached.has(host) && reaches(code, m.index)) reached.set(host, lineAt(code, m.index));
-  }
-  for (const [host, line] of reached) {
-    if (!discloses(network, host)) {
-      f.error('network', `reaches ${host}, which "environment.network" does not list`, file, line);
+    const port = m[3] ? Number(m[3]) : DEFAULT_PORTS[`${m[1]!.toLowerCase()}:`]!;
+    const address = { host, port, shown: m[3] ? `${host}:${m[3]}` : host };
+    named.set(address.shown, address);
+    if (!reached.has(address.shown) && reaches(code, m.index)) {
+      reached.set(address.shown, { address, line: lineAt(code, m.index) });
     }
   }
-  if (reached.size > 0 && ![...reached.keys()].some((h) => !discloses(network, h))) {
+  const undeclared = [...reached.values()].filter(({ address }) => !discloses(network, address));
+  for (const { address, line } of undeclared) {
+    f.error(
+      'network',
+      `reaches ${address.shown}, which "environment.network" does not list`,
+      file,
+      line,
+    );
+  }
+  if (reached.size > 0 && undeclared.length === 0) {
     f.pass('network', `${file} reaches ${[...reached.keys()].join(', ')}, all declared`);
   }
-  return [...named];
+  return [...named.values()];
 }
 
 /** The code before an address where the code loads or sends to it: the
@@ -642,16 +678,16 @@ function reaches(code: string, index: number): boolean {
   return REACHES.some((reach) => reach.test(before));
 }
 
-/** Whether an entry of `environment.network` — `*`, a host with an
- *  optional port, or `*.` and a domain — covers a host the code names. */
-function discloses(patterns: string[], host: string): boolean {
-  return patterns.some((p) => {
-    if (p === '*') return true;
-    const pattern = p.toLowerCase().replace(/:\d+$/, '');
-    return pattern.startsWith('*.')
-      ? host === pattern.slice(2) || host.endsWith(pattern.slice(1))
-      : host === pattern;
-  });
+/** Whether entries of `environment.network` cover an address, as the
+ *  relay and a view's policy read them: `*` any host, a host itself, `*.`
+ *  and a domain the hosts under that domain and never the domain itself,
+ *  each on the port it names or else on any port. */
+function discloses(patterns: string[], address: Address): boolean {
+  return networkCovers(
+    patterns.map((p) => p.toLowerCase()),
+    address.host,
+    address.port,
+  );
 }
 
 /** The icon, the screenshots and the README as files in the repository at
