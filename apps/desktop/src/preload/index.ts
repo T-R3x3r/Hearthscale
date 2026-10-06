@@ -342,6 +342,10 @@ const bridge = {
    *  partition an app's web pages run on. */
   webClear: (app: string, what: { cookies: boolean; cache: boolean }): Promise<void> =>
     ipcRenderer.invoke('hs:web-clear', app, what),
+  /** A page's icon as a `data:` picture for its tab, read on the app's
+   *  partition; null for none. */
+  webIcon: (app: string, url: string): Promise<string | null> =>
+    ipcRenderer.invoke('hs:web-icon', app, url),
   /** Whether an app's downloads ask where to save them. */
   webDownloads: (app: string, ask: boolean): Promise<void> =>
     ipcRenderer.invoke('hs:web-downloads', app, ask),

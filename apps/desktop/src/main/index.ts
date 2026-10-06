@@ -652,10 +652,18 @@ async function start(): Promise<void> {
     const page = signInPage(event);
     return page ? credentials.fill(page.app, page.origin) : [];
   });
-  // What the window asks of an app's passwords: the list of origins and
-  // accounts, a save of one a page sent, a removal, an import.
+  /** An app's id as the window names it; null for anything else. */
   const appId = (value: unknown): string | null =>
     typeof value === 'string' && /^[a-z0-9][a-z0-9-]*$/.test(value) ? value : null;
+  // The icon of an app's page, for its tab.
+  ipcMain.handle('hs:web-icon', (event, owner: unknown, url: unknown) => {
+    const id = appId(owner);
+    return event.sender === win.webContents && id && typeof url === 'string'
+      ? webSurfaces.icon(id, url)
+      : null;
+  });
+  // What the window asks of an app's passwords: the list of origins and
+  // accounts, a save of one a page sent, a removal, an import.
   ipcMain.handle('hs:web-passwords', (event, owner: unknown) => {
     const id = appId(owner);
     return event.sender === win.webContents && id ? credentials.list(id) : [];

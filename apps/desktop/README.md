@@ -200,11 +200,13 @@ request, the top document's included, to another host is refused before
 it leaves the machine, and a page gets only the device capabilities the
 manifest declares. A window a page asks for goes to the shell
 (`hs:web-window`), which opens its address in a new tab of the view's
-surface. A page opens on the address its tab kept last. The shell's
-frame preload of the partition (`src/preload/web-page.ts`, in an isolated
-world) offers a password a form sends and fills a kept one; the keychain
-of the OS keeps them (`src/main/web-credentials.ts`), and a password is
-kept only on a click in the app's view.
+surface. A page opens on the address its tab kept last, and names its
+tab: its title, and its icon as a `data:` picture read on the partition
+(`hs:web-icon`). The shell's frame preload of the partition
+(`src/preload/web-page.ts`, in an isolated world) offers a password a
+form sends and fills a kept one; the keychain of the OS keeps them
+(`src/main/web-credentials.ts`), and a password is kept only on a click
+in the app's view.
 
 The surface executor (`src/renderer/src/shell/surfaceExecutor.ts`) runs
 an app's commands on the page of its first surface placed in a tab or

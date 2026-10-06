@@ -28,6 +28,7 @@ import {
 } from 'electron';
 import {
   networkCovers,
+  TAB_ICON_CHARS,
   type AppRecord,
   type ViewPermission,
   type WebDevice,
@@ -160,6 +161,22 @@ export class WebSurfaces {
     const held = session.fromPartition(`persist:web-${app}`);
     if (what.cookies) await held.clearStorageData();
     if (what.cache) await held.clearCache();
+  }
+
+  /** A page's icon as a `data:` picture a tab may show: the page's own
+   *  `data:` picture, or the picture at its address, read on the
+   *  partition of the app's pages under its network rule; null for
+   *  anything else, or for a picture too large for a tab. */
+  async icon(app: string, url: string): Promise<string | null> {
+    if (/^data:image\//i.test(url)) return url.length <= TAB_ICON_CHARS ? url : null;
+    if (!/^https?:\/\//i.test(url)) return null;
+    const held = session.fromPartition(`persist:web-${app}`);
+    if (!this.served.has(held)) return null;
+    const answer = await held.fetch(url).catch(() => null);
+    const type = answer?.headers.get('content-type')?.split(';')[0]?.trim() ?? '';
+    if (!answer?.ok || !type.startsWith('image/')) return null;
+    const icon = `data:${type};base64,${Buffer.from(await answer.arrayBuffer()).toString('base64')}`;
+    return icon.length <= TAB_ICON_CHARS ? icon : null;
   }
 
   /** Whether an app's downloads ask where to save them. */

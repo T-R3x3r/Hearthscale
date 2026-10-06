@@ -159,7 +159,7 @@ export const NO_PAGE: WebPageState = {
  *  view, or under it while the view covers it; with no slot it stays
  *  loaded and out of sight, in the whole surface. It tells the view its
  *  state at each change, the matches of a find, and gives its tab its
- *  title. */
+ *  title and icon. */
 export function TabPage({
   tab,
   app,
@@ -169,6 +169,7 @@ export function TabPage({
   onState,
   onFound,
   onTitle,
+  onIcon,
 }: {
   tab: string;
   app: string;
@@ -179,12 +180,14 @@ export function TabPage({
   onState: (state: WebPageState) => void;
   onFound: (found: { active: number; total: number }) => void;
   onTitle: (title: string) => void;
+  /** The page's icon address; null for a page that names none yet. */
+  onIcon: (url: string | null) => void;
 }) {
   const { panels } = useShell();
   const ref = useRef<BrowserPage | null>(null);
   const [src] = useState(address);
-  const latest = useRef({ panels, onState, onFound, onTitle });
-  latest.current = { panels, onState, onFound, onTitle };
+  const latest = useRef({ panels, onState, onFound, onTitle, onIcon });
+  latest.current = { panels, onState, onFound, onTitle, onIcon };
 
   useLayoutEffect(() => {
     const page = ref.current!;
@@ -216,6 +219,15 @@ export function TabPage({
       if (url && url !== 'about:blank') keepPageAddress(tab, url);
       report();
     };
+    // A new document names its own icon, or none; a document the page
+    // shows again from its history names none again, so it keeps the one
+    // it named before.
+    const icons = new Map<string, string>();
+    const onDocument = () => {
+      icon = icons.get(page.getURL());
+      latest.current.onIcon(icon ?? null);
+      onNavigate();
+    };
     const onTitle = () => {
       report();
       const title = page.getTitle();
@@ -223,6 +235,8 @@ export function TabPage({
     };
     const onIcon = (e: Event) => {
       icon = (e as unknown as { favicons?: string[] }).favicons?.[0];
+      if (icon) icons.set(page.getURL(), icon);
+      latest.current.onIcon(icon ?? null);
       onTitle();
     };
     const onFound = (e: Event) => {
@@ -232,7 +246,7 @@ export function TabPage({
       latest.current.onFound({ active: activeMatchOrdinal, total: matches });
     };
     page.addEventListener('dom-ready', onReady);
-    page.addEventListener('did-navigate', onNavigate);
+    page.addEventListener('did-navigate', onDocument);
     page.addEventListener('did-navigate-in-page', onNavigate);
     page.addEventListener('did-start-loading', report);
     page.addEventListener('did-stop-loading', onTitle);
@@ -241,7 +255,7 @@ export function TabPage({
     page.addEventListener('found-in-page', onFound);
     return () => {
       page.removeEventListener('dom-ready', onReady);
-      page.removeEventListener('did-navigate', onNavigate);
+      page.removeEventListener('did-navigate', onDocument);
       page.removeEventListener('did-navigate-in-page', onNavigate);
       page.removeEventListener('did-start-loading', report);
       page.removeEventListener('did-stop-loading', onTitle);
@@ -352,6 +366,9 @@ export function useTabPage({
   const [covered, setCovered] = useState(false);
   // A tab with a kept address shows it at once, loading, until its page
   // tells its own state.
+  /** The last icon the page named, so a late read of an earlier one
+   *  does not name the tab. */
+  const iconAsked = useRef(0);
   const pageState = useRef<WebPageState>(
     address && address !== 'about:blank' ? { ...NO_PAGE, url: address, loading: true } : NO_PAGE,
   );
@@ -649,6 +666,14 @@ export function useTabPage({
           }}
           onFound={(found) => tell({ method: 'hearthscale/web/found', params: found })}
           onTitle={(title) => workspace.nameView(tab, { title })}
+          onIcon={(url) => {
+            const asked = ++iconAsked.current;
+            if (url === null) workspace.nameView(tab, { icon: null });
+            else
+              void window.hearthscale.webIcon(app.id, url).then((icon) => {
+                if (icon && asked === iconAsked.current) workspace.nameView(tab, { icon });
+              });
+          }}
         />
       ),
   };
