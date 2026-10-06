@@ -1080,7 +1080,11 @@ test("a window hosts a view for one tool result, and the view calls only its own
   } finally {
     await second.client.detach(second.id);
   }
-  assert.equal((await viewCalls()).length, 1, 'the refused calls are not logged');
+  assert.deepEqual(
+    (await viewCalls()).map((c) => c.name),
+    ['viewer_search', 'viewer_secret'],
+    'the calls that ran are logged, and the refused ones are not',
+  );
 });
 
 test('a click inside a view that changes something asks at Supervised, naming the tool and quoting the label', async () => {
