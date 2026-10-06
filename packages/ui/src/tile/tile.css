@@ -98,3 +98,9 @@
 .hs-lane-button {
   flex: none;
 }
+
+/* A picture in a tab or the breadcrumb starts no drag of its own, which
+   would cancel the drag of the tab. */
+.hs-lane :is(.hs-lane-tab, .hs-lane-crumb) img {
+  -webkit-user-drag: none;
+}

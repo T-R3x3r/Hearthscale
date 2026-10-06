@@ -32,6 +32,12 @@
   touch-action: none;
 }
 
+/* An app's picture on a plate starts no drag of its own, which would
+   cancel the plate's drag along the rail. */
+.hs-rail-plate img {
+  -webkit-user-drag: none;
+}
+
 /* A dragged plate rides over the others with the drag's shadow; the
    others step out of its way, and at the release it settles into its
    slot. */
