@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use authority::secrets::KeychainStore;
+use authority::secrets::{KeychainStore, iroh_secret};
 use contract::app::{AgentDefinition, ModelKind};
 use contract::models::{
     AppCards, AppEffective, AppEffectiveModel, CardState, CompletionDelta, Effective,
@@ -29,7 +29,6 @@ use store::assets::AssetStore;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use toolkit::files::atomic_write;
-use toolkit::ids::random_hex;
 
 use crate::adapters::{Failure, RUNTIMES, RecordFacts, Runtime, Shown, answers, cards_from, place};
 use crate::dial::{EngineDial, dial};
@@ -1774,19 +1773,6 @@ impl Registry {
         }
     }
 
-    /// The machine's one iroh identity, minted on first use.
-    fn iroh_secret(&self) -> Result<String, String> {
-        let secrets = &self.options.secrets;
-        if let Some(held) = secrets.get("iroh-secret").map_err(|e| e.to_string())? {
-            return Ok(held);
-        }
-        let minted = random_hex(32);
-        secrets
-            .set("iroh-secret", &minted)
-            .map_err(|e| e.to_string())?;
-        Ok(minted)
-    }
-
     /// Dials a paired Server and asks it the one question that settles the
     /// row. A completed dial is not an approved dial: the engine finishes the
     /// handshake and then closes a peer it holds no grant for, so the status
@@ -1803,7 +1789,7 @@ impl Registry {
         let Some(remote) = remote else {
             return false;
         };
-        let dialled = match self.iroh_secret() {
+        let dialled = match iroh_secret(&self.options.secrets) {
             Ok(secret) => dial(&secret, &remote.endpoint_id)
                 .await
                 .map_err(|f| f.close_reason),

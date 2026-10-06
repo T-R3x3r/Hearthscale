@@ -3,6 +3,26 @@
 version = 4
 
 [[package]]
+name = "account"
+version = "0.1.0"
+dependencies = [
+ "authority",
+ "axum",
+ "base64 0.22.1",
+ "contract",
+ "gethostname",
+ "iroh-base",
+ "models",
+ "percent-encoding",
+ "ports",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "toolkit",
+]
+
+[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1997,6 +2017,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gethostname"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1bd49230192a3797a9a4d6abe9b3eed6f7fa4c8a8a4947977c6f80025f92cbd8"
+dependencies = [
+ "rustix 1.1.5",
+ "windows-link",
+]
+
+[[package]]
 name = "getrandom"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2151,6 +2181,7 @@ dependencies = [
 name = "hearthp"
 version = "0.1.0"
 dependencies = [
+ "account",
  "api",
  "apps",
  "async-trait",

@@ -8,8 +8,10 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Mutex;
 
 use keyring::Entry;
+use toolkit::ids::random_hex;
 
 /// The most UTF-16 units one part holds.
 const PART: usize = 1280;
@@ -192,6 +194,23 @@ pub fn platform_service(data_root: &Path) -> String {
 
 pub fn platform_secrets(data_root: &Path) -> KeychainStore {
     KeychainStore::new(platform_service(data_root))
+}
+
+/// Held while the iroh secret is read or minted, so two first uses mint
+/// one secret.
+static MINTING: Mutex<()> = Mutex::new(());
+
+/// The machine's one iroh identity, 32 bytes as hex, minted on first use
+/// and kept in the platform's keychain: the dialer that reaches a paired
+/// Server and the account link both sign with it.
+pub fn iroh_secret(store: &KeychainStore) -> Result<String> {
+    let _held = MINTING.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(held) = store.get("iroh-secret")? {
+        return Ok(held);
+    }
+    let minted = random_hex(32);
+    store.set("iroh-secret", &minted)?;
+    Ok(minted)
 }
 
 /// The keychain the apps' secrets live under: an app's secrets under

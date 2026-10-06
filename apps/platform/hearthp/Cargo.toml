@@ -28,6 +28,7 @@ mcp.workspace = true
 files.workspace = true
 terminals.workspace = true
 views.workspace = true
+account.workspace = true
 sha2.workspace = true
 url.workspace = true
 indexmap.workspace = true
