@@ -42,7 +42,6 @@ impl Cells for Programs {
         &self,
         code: &str,
         tools: Vec<String>,
-        heap: usize,
         handler: Arc<dyn CellHandler>,
     ) -> Result<Box<dyn Cell>, String> {
         let ended = Arc::new(AtomicBool::new(false));
@@ -56,7 +55,6 @@ impl Cells for Programs {
                 Open {
                     kind: Kind::Program,
                     source: code.to_string(),
-                    heap,
                     tools,
                 },
                 Arc::new(move |method, params, _call| {

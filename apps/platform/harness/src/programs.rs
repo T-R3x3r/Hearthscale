@@ -8,10 +8,10 @@
 //! A cell outlives its turn. A call it makes while no turn of its session
 //! runs waits for the next turn and runs under it. It stops at its end, at
 //! a stop, at its limits, and when its session is deleted or the daemon
-//! stops; after a crash the next boot records it lost. A cell has 256 MB
-//! of heap, ten minutes, 200 calls and 1 MB of output, and four run in a
-//! session at once. Its clock stands still while a card of its calls waits
-//! for the person.
+//! stops; after a crash the next boot records it lost. A cell has the
+//! memory the JS host gives every isolate, ten minutes, 200 calls and 1 MB
+//! of output, and four run in a session at once. Its clock stands still
+//! while a card of its calls waits for the person.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -39,7 +39,6 @@ use crate::Harness;
 use crate::dispatch::{CallSession, Invocation, Settled, ToolRun};
 use crate::tools::{Tool, number_text};
 
-const HEAP_BYTES: usize = 256 * 1024 * 1024;
 const WALL: Duration = Duration::from_secs(10 * 60);
 const MAX_CALLS: u32 = 200;
 const MAX_OUTPUT: usize = 1024 * 1024;
@@ -442,7 +441,7 @@ impl Harness {
             harness: self.me.clone(),
             cell: Arc::downgrade(&cell),
         });
-        match self.ports.cells.start(code, names, HEAP_BYTES, link).await {
+        match self.ports.cells.start(code, names, link).await {
             Ok(handle) => {
                 if cell.running() {
                     *cell.handle.lock().unwrap_or_else(|e| e.into_inner()) = Some(handle);
