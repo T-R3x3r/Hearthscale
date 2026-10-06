@@ -1219,6 +1219,17 @@ export interface AppCallResult {
   view?: { app: string; id: string };
 }
 
+/** The body of `POST /asks/:id/previews`: one resource a field of an open
+ *  form offers, by the field's name and the resource's address. It
+ *  answers, as `AppCallResult`, what the preview the form's server names
+ *  for that resource shows: a call of one of the server's tools, with its
+ *  result and the view that renders it, or the text of one of its
+ *  resources. */
+export interface AskPreviewRequest {
+  field: string;
+  uri: string;
+}
+
 /** The body of `POST /opens`: a file by its absolute path on the
  *  platform's machine, and the app to open it in when several enabled
  *  apps open its extension. */

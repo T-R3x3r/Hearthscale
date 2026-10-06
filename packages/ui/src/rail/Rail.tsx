@@ -2,7 +2,8 @@
  * The rail at the window's left edge: the mark at the top, a square plate
  * for each app with its name in a floating tip, the system button with its
  * ladder, and the Marketplace press at the bottom. A plate dragged along
- * the rail lifts, the others make room, and it settles into its new place.
+ * the rail lifts, the others make room, and it settles into its new place;
+ * a right click on a plate opens its app's menu.
  */
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { tokenMs } from '../motion/motion.js';
@@ -133,6 +134,10 @@ export function Rail(props: RailProps) {
               onPointerDown={(e) => press(app.id, i, e)}
               onClick={() => {
                 if (!dropped.current) props.onOpen(app.id);
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                if (!lift) props.onMenu(app.id, e);
               }}
               {...hover}
             >

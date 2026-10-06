@@ -218,8 +218,10 @@ export const BackGlyph = remix('back', 'arrow-left-line');
 export const ForwardGlyph = remix('forward', 'arrow-right-line');
 /** Browser reload. @category Icons */
 export const ReloadGlyph = remix('reload', 'refresh-line');
-/** Panel full-width. @category Icons */
+/** A view in a tab of its own. @category Icons */
 export const ExpandGlyph = remix('expand', 'fullscreen-line');
+/** A view in a modal over its tile. @category Icons */
+export const ModalGlyph = remix('modal', 'window-2-line');
 /** Search. @category Icons */
 export const SearchGlyph = remix('search', 'search-line');
 /** Go to address. @category Icons */

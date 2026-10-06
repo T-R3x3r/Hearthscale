@@ -1,22 +1,37 @@
 /**
- * The window's menus: the menu open and what it acts on, and the menu of a
- * tile.
+ * The window's menus: the menu open and what it acts on, the menu of a
+ * tile, the menu of an app's rail plate, and the apps a file may open in.
  */
-import { useCallback, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
 import {
   anchorFrom,
   CloseGlyph,
+  GearGlyph,
   MaximizeGlyph,
+  MDivider,
   MenuSurface,
   MItem,
   PencilGlyph,
+  popupRoot,
   RestoreGlyph,
+  RunGlyph,
   SplitGlyph,
   SwapGlyph,
   type Direction,
   type MenuAnchor,
 } from '@hearthscale/ui';
+import { client } from '../platform.ts';
+import { AppMark } from './AppMark.tsx';
 import { useShell } from './context.ts';
+import { openersOf, railSurface } from './platform.ts';
+import { appPage } from './settings/corePages.tsx';
+import { problemWords } from './words.ts';
 import { renamable, shownTiles } from './workspace/model.ts';
 
 export function useMenus() {
@@ -50,7 +65,33 @@ export function useMenus() {
     }
     setMenu(anchorFrom(key, e));
   };
-  return { menu, menuTarget, closeMenus, openMenu };
+  /** Opens the menu of one key on one target at an element. */
+  const openAt = (key: string, target: string, element: HTMLElement) => {
+    clearTimeout(menuTimer.current);
+    setMenuTarget(target);
+    setMenu({ key, element, closing: false });
+  };
+  /** The point a menu over a large element opens at, while it is open. */
+  const spot = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (menu) return;
+    spot.current?.remove();
+    spot.current = null;
+  }, [menu]);
+  /** Opens the menu of one key on one target in the upper middle of an
+   *  element too large for a menu at its edge, such as a view's frame. */
+  const openOver = (key: string, target: string, element: HTMLElement) => {
+    const box = element.getBoundingClientRect();
+    const at = document.createElement('span');
+    at.className = 'hs-menu-spot';
+    at.style.left = `${box.left + box.width / 2}px`;
+    at.style.top = `${box.top + box.height / 3}px`;
+    popupRoot(element).append(at);
+    spot.current?.remove();
+    spot.current = at;
+    openAt(key, target, at);
+  };
+  return { menu, menuTarget, closeMenus, openMenu, openAt, openOver };
 }
 
 export type MenusState = ReturnType<typeof useMenus>;
@@ -137,6 +178,90 @@ export function TileMenu() {
         label="Close tile"
         onClick={run(() => workspace.closeTile(tile.id))}
       />
+    </MenuSurface>
+  );
+}
+
+/** The menu of an app's rail plate: the quick actions of its rail
+ *  surface, each a call of the app's tool as the person's act, then the
+ *  app's settings page. A quick action whose result names a view opens
+ *  that view as a tab of the focused tile; one that fails says why in a
+ *  notice. */
+export function RailMenu() {
+  const shell = useShell();
+  const { menu, menuTarget, closeMenus } = shell.menus;
+  const { platform, pages, workspace } = shell;
+  const record = menu?.key === 'rail' ? platform.apps.find((a) => a.id === menuTarget) : undefined;
+  if (!menu || !record) return null;
+  const actions = railSurface(record)?.quickActions ?? [];
+  const run = (index: number) => {
+    const action = actions[index]!;
+    closeMenus();
+    void client.apps.quickAction(record.id, index).then(
+      (result) => {
+        if (!result.view) return;
+        workspace.openHere({
+          kind: 'result',
+          app: result.view.app,
+          target: {
+            app: result.view.app,
+            view: result.view.id,
+            arguments: action.args ?? {},
+            result: {
+              content: result.content,
+              ...(result.structured && { structured: result.structured }),
+              isError: false,
+            },
+          },
+        });
+      },
+      (e: unknown) => window.hearthscale.notify({ title: action.title, body: problemWords(e) }),
+    );
+  };
+  return (
+    <MenuSurface anchor={menu} dir="right" onDismiss={closeMenus} minWidth={200}>
+      {actions.map((action, i) => (
+        <MItem
+          key={`${i}:${action.title}`}
+          icon={<RunGlyph size={14} />}
+          label={action.title}
+          onClick={() => run(i)}
+        />
+      ))}
+      {actions.length > 0 && <MDivider />}
+      <MItem
+        icon={<GearGlyph size={14} />}
+        label="App settings"
+        onClick={() => {
+          closeMenus();
+          pages.openSettings(appPage(record.id));
+        }}
+      />
+    </MenuSurface>
+  );
+}
+
+/** The apps a file the person opened may open in, where several open its
+ *  kind: a press on one opens the file in a tab of that app's view. */
+export function OpenWithMenu() {
+  const shell = useShell();
+  const { menu, menuTarget, closeMenus } = shell.menus;
+  const { platform, panels } = shell;
+  if (menu?.key !== 'open-with' || !menuTarget) return null;
+  const { path, session } = JSON.parse(menuTarget) as { path: string; session: string | null };
+  return (
+    <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={200}>
+      {openersOf(platform.apps, path).map((app) => (
+        <MItem
+          key={app.id}
+          icon={<AppMark app={app} size={14} />}
+          label={`Open in ${app.manifest.name}`}
+          onClick={() => {
+            closeMenus();
+            void panels.openFileIn(path, session, app.id);
+          }}
+        />
+      ))}
     </MenuSurface>
   );
 }

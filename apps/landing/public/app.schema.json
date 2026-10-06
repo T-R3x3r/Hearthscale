@@ -596,7 +596,6 @@
                   "type": "string",
                   "enum": [
                     "inline",
-                    "panel",
                     "fullscreen"
                   ]
                 }

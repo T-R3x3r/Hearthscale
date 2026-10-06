@@ -1,6 +1,6 @@
 import { ExpandGlyph } from '@hearthscale/ui';
 
-// Panel full-width — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
+// A view in a tab of its own — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
 
 const stage: React.CSSProperties = {
   display: 'flex',
