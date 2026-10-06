@@ -11,13 +11,23 @@
  * own proxy credential; the firewall lets the account reach nothing but
  * the fence's proxy on loopback.
  *
- * The helper is copied into ProgramData before it runs, because the
+ * The helper is placed in ProgramData before it runs, because the
  * sandbox account must read it and cannot read the user's profile.
  */
 import { execFile } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { constants } from 'node:fs';
+import {
+  link,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+  type FileHandle,
+} from 'node:fs/promises';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { sandboxHelperPath } from '../boot/paths.ts';
 import { isInsideAny } from '../tools/paths.ts';
@@ -46,29 +56,98 @@ interface Holder {
   denyWrite: string[];
 }
 
-/** Where the sandbox account reads the helper from. */
-function helperHome(): string {
-  return join(process.env.ProgramData ?? 'C:\\ProgramData', 'hearthscale', 'srt-win.exe');
+/** Where the sandbox account reads the helpers from. */
+function helperDir(): string {
+  return join(process.env.ProgramData ?? 'C:\\ProgramData', 'hearthscale');
 }
 
-const digest = async (path: string) =>
-  createHash('sha256')
-    .update(await readFile(path))
-    .digest('hex');
+/** The start of a placed helper's file name; the rest is its digest. */
+const PLACED = 'srt-win-';
 
-/** Copies the helper of this build into ProgramData when the copy there
- *  differs; the path of the copy, or the reason there is none. */
-async function placeHelper(): Promise<string> {
-  const source = sandboxHelperPath();
-  const target = helperHome();
-  const built = await digest(source).catch(() => null);
-  if (!built) throw new Error('the sandbox helper is not in this build of Hearthscale');
-  const placed = await digest(target).catch(() => null);
-  if (placed !== built) {
-    await mkdir(dirname(target), { recursive: true });
-    await copyFile(source, target);
+/** The open of a clearing: for reading, shared with no other handle, and
+ *  the file removed when the handle closes (libuv's `UV_FS_O_EXLOCK` and
+ *  `UV_FS_O_TEMPORARY`, which Node does not name). It fails while another
+ *  handle is open on the file or a process runs it. */
+const CLEARING = constants.O_RDONLY | 0x1000_0000 | 0x40;
+
+/** This build's helper where the sandbox account reads it, and a handle
+ *  held open on it for as long as the fence lives. Node shares every file
+ *  it opens for writing and removal, so the hold keeps the file from a
+ *  clearing alone: a clearing asks for the file with no other handle. */
+interface Placed {
+  path: string;
+  held: FileHandle;
+}
+
+const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest();
+
+/** Opens a file to hold when its bytes have the digest. */
+async function hold(path: string, digest: Buffer): Promise<FileHandle | null> {
+  const file = await open(path, 'r').catch(() => null);
+  if (!file) return null;
+  const same = await file.readFile().then(
+    (bytes) => sha256(bytes).equals(digest),
+    () => false,
+  );
+  if (same) return file;
+  await file.close();
+  return null;
+}
+
+/** Writes the helper's bytes beside its place and links them in under
+ *  its name. A link never replaces a file, so a copy that another fence
+ *  of the same build placed at the same moment stays, and is held. From
+ *  its creation to its hold the new file always has a handle open, so no
+ *  other fence's clearing removes it in between. */
+async function writeInto(path: string, bytes: Buffer, digest: Buffer): Promise<FileHandle> {
+  await mkdir(helperDir(), { recursive: true });
+  const part = `${path.slice(0, -'.exe'.length)}.${randomBytes(4).toString('hex')}.part`;
+  const written = await open(part, 'wx');
+  try {
+    await written.writeFile(bytes);
+    await written.sync();
+    const linked = await link(part, path).then(
+      () => null,
+      (e: NodeJS.ErrnoException) => e,
+    );
+    const held = await hold(path, digest);
+    if (held) return held;
+    throw linked && linked.code !== 'EEXIST'
+      ? linked
+      : new Error(`${path}: the placed helper differs from this build's`);
+  } finally {
+    await written.close();
+    await rm(part, { force: true });
   }
-  return target;
+}
+
+/** Removes the placed helpers of other builds, and the copies a stopped
+ *  placement left, that nothing holds or runs. */
+async function clearOthers(own: string): Promise<void> {
+  const names = await readdir(helperDir()).catch(() => []);
+  for (const name of names) {
+    const path = join(helperDir(), name);
+    if (path === own || !name.startsWith(PLACED) || !/\.(exe|part)$/.test(name)) continue;
+    await open(path, CLEARING).then(
+      (file) => file.close(),
+      () => undefined,
+    );
+  }
+}
+
+/** Places the helper of this build in ProgramData, under a name that
+ *  carries its digest, and holds it: a copy with the same bytes already
+ *  there is kept, so a helper that still runs a command is never written
+ *  over; the placed helpers of other builds that nothing holds are
+ *  removed. Answers the placed helper, or the reason there is none. */
+async function placeHelper(): Promise<Placed> {
+  const bytes = await readFile(sandboxHelperPath()).catch(() => null);
+  if (!bytes) throw new Error('the sandbox helper is not in this build of Hearthscale');
+  const digest = sha256(bytes);
+  const path = join(helperDir(), `${PLACED}${digest.subarray(0, 8).toString('hex')}.exe`);
+  const held = (await hold(path, digest)) ?? (await writeInto(path, bytes, digest));
+  await clearOthers(path);
+  return { path, held };
 }
 
 /** Runs the helper with `input` on its standard input. */
@@ -93,11 +172,14 @@ export class WindowsSandbox implements PlatformSandbox {
     'each one keeps the hosts it started with, and reaches the folders given to any of them until their app or conversation is removed';
   readonly reachesHome = false;
   private helper = '';
+  private held: FileHandle | null = null;
 
   constructor(private readonly floor: FenceFloor) {}
 
   async open(): Promise<number[] | string> {
-    this.helper = await placeHelper();
+    const placed = await placeHelper();
+    this.helper = placed.path;
+    this.held = placed.held;
     const { stdout } = await execFileAsync(this.helper, ['status'], { windowsHide: true });
     const status = JSON.parse(stdout.trim().split('\n').at(-1)!) as HelperStatus;
     if (!status.provisioned) {
@@ -231,7 +313,10 @@ export class WindowsSandbox implements PlatformSandbox {
     });
   }
 
-  async close(): Promise<void> {}
+  async close(): Promise<void> {
+    await this.held?.close();
+    this.held = null;
+  }
 }
 
 /** The one elevated step: makes the sandbox account and the network
@@ -241,22 +326,27 @@ export async function setupWindowsSandbox(): Promise<{ cancelled: boolean; statu
   if (process.platform !== 'win32') {
     throw new Error('the elevated setup step exists on Windows only');
   }
-  const helper = await placeHelper();
+  const { path: helper, held } = await placeHelper();
   try {
-    await execFileAsync(helper, ['install'], { windowsHide: true });
-  } catch (e) {
-    const code = (e as { code?: unknown }).code;
-    if (code === 10) return { cancelled: true, status: 'The administrator prompt was dismissed.' };
-    throw new Error(
-      `the sandbox set-up failed (exit ${String(code)}): ${(e as { stderr?: string }).stderr?.trim() ?? ''}`,
-    );
+    try {
+      await execFileAsync(helper, ['install'], { windowsHide: true });
+    } catch (e) {
+      const code = (e as { code?: unknown }).code;
+      if (code === 10)
+        return { cancelled: true, status: 'The administrator prompt was dismissed.' };
+      throw new Error(
+        `the sandbox set-up failed (exit ${String(code)}): ${(e as { stderr?: string }).stderr?.trim() ?? ''}`,
+      );
+    }
+    const { stdout } = await execFileAsync(helper, ['status'], { windowsHide: true });
+    const status = JSON.parse(stdout.trim().split('\n').at(-1)!) as HelperStatus;
+    return {
+      cancelled: false,
+      status: status.provisioned
+        ? 'The sandbox account and the network fence are installed.'
+        : 'The set-up ran but the sandbox account is still missing.',
+    };
+  } finally {
+    await held.close();
   }
-  const { stdout } = await execFileAsync(helper, ['status'], { windowsHide: true });
-  const status = JSON.parse(stdout.trim().split('\n').at(-1)!) as HelperStatus;
-  return {
-    cancelled: false,
-    status: status.provisioned
-      ? 'The sandbox account and the network fence are installed.'
-      : 'The set-up ran but the sandbox account is still missing.',
-  };
 }
