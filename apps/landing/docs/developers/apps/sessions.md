@@ -41,6 +41,6 @@ A backend hears the conversation's end with `on('finished')`, and reads it with 
 
 An `app` that is not enabled, or holds no conversations, is refused with the apps it could name, such as `no enabled app "default"; the apps that hold conversations are: ash (Ash), notebook (Scratch Notebook).` A tool body can pass these words on, so the model that called it can fix its call.
 
-## From a page
+## From a view
 
-A page reaches the same through its client, for this app's conversations only: `client.sessions.list()`, `open(id)`, which answers the conversation's record without its entries, `entries(id)`, which answers its entries, `create({ title, message })` and `send(id, text)`. `client.open({ session })` shows one in the desktop.
+A view reaches the app's own conversations and projects with the [`hearthscale/sessions/*` extensions](/docs/developers/reference/bridge#sessions), which `sessions` in `uses` gives it: `list`, `create`, `update`, `fork`, `entries`, `send` and `delete`, and the projects under `hearthscale/sessions/projects/*`. It hears `hearthscale/sessions/changed` and `hearthscale/sessions/deleted` as conversations of the app change. Sending the person's words and deleting run only on a click inside the view. To show a conversation, place it in a [`chat` slot](/docs/developers/views/slots#chat), or open it beside the view with `hearthscale/surfaces/open` and its `session`, which `surfaces.open` in `uses` gives.

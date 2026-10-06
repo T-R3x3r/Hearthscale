@@ -86,6 +86,6 @@ utility: automatic (Qwen3 4B)
 engine hearthd 0.1.0: llama.cpp prism-b10709-9a9394a running; log C:\Users\you\AppData\Local\Hearthscale\inference\logs\hearthd.log
 ```
 
-`api 3` is the major of the session API the desktop and the CLI speak; apps are built against the app API, `4`.
+`api 3` is the major of the session API the desktop and the CLI speak; apps are built against the app API, `6`.
 
 If it says `no daemon is running`, the desktop is not running. You are ready to [build your first app](/docs/developers/start/first-app).

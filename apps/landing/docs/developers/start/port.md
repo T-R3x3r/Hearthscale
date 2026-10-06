@@ -1,13 +1,13 @@
 ---
-title: Port an OpenAI plugin
-description: Turn a ChatGPT or Codex plugin into a Hearthscale app with one command, and see what each OpenAI key becomes.
+title: Port an OpenAI app
+description: Turn an app built for ChatGPT or Codex into a Hearthscale app with one command, and see what each OpenAI key becomes.
 ---
 
-A plugin built with OpenAI's MCP extensions is an MCP server with views in the MCP Apps format. Hearthscale runs both as they are: the server becomes the app's bundled or remote MCP server, and its `ui://` views become the app's surfaces. `hearthscale import` reads the plugin and writes the `app.json` that says so. It changes no other file in the folder, so the plugin you ship to ChatGPT and the app you ship to Hearthscale are the same files.
+An app built with OpenAI's Apps SDK and MCP extensions is an MCP server with views in the MCP Apps format. Hearthscale runs both as they are: the server becomes the app's bundled or remote [MCP server](/docs/developers/apps/mcp), and its `ui://` views become the app's surfaces. `hearthscale import` reads OpenAI's package and writes the `app.json` that says so. It changes no other file in the folder, so the package you ship to ChatGPT and the app you ship to Hearthscale are the same files.
 
-## Import the plugin
+## Import the app
 
-Run the command on the folder you distribute: the built plugin, with its manifest, its MCP server configuration and the server's built code.
+Run the command on the folder you distribute: the built package, with its manifest, its MCP server configuration and the server's built code.
 
 ```sh
 hearthscale import ./bits-and-bolts
@@ -30,7 +30,7 @@ not carried:
 a Marketplace listing also needs "license", "payment"
 ```
 
-The command reads the manifest, `plugin.json` or `.codex-plugin/plugin.json`, and the MCP servers it names in `mcpServers`, or in `mcp.json` or `.mcp.json`. Entrypoints, views and their metadata live in the server, not in the manifest, so the command starts each local server once and reads its tool list and its views. It starts the server the way Hearthscale does: on Node, under Node's permission model, able to read the plugin folder, with a temporary folder as its home and its working folder. A server that fails there fails in Hearthscale too, and the command prints what the server wrote. A remote server is reached at its address.
+The command reads OpenAI's manifest, `plugin.json` or `.codex-plugin/plugin.json`, and the MCP servers it names in `mcpServers`, or in `mcp.json` or `.mcp.json`. Entrypoints, views and their metadata live in the server, not in the manifest, so the command starts each local server once and reads its tool list and its views. It starts the server the way Hearthscale does: in Hearthscale's own JavaScript engine, with the [confined part of Node](/docs/developers/apps/mcp#bundled) a bundled server gets, able to read the package. A server that fails there fails in Hearthscale too, and the command prints what the server wrote. A remote server is reached at its address.
 
 Then it writes `app.json`, checks it as `hearthscale dev` and `hearthscale pack` check a manifest, and prints every OpenAI key it could not carry, with the reason. Nothing stands in for a key that has no counterpart. An `app.json` already in the folder stops the command; remove it to import again.
 
@@ -38,7 +38,7 @@ Try the app with [`hearthscale dev`](/docs/developers/start/workflow), which lin
 
 ## What the import writes
 
-This is the `app.json` of Bits & Bolts, OpenAI's sample plugin:
+This is the `app.json` of Bits & Bolts, OpenAI's sample app:
 
 ```json title="app.json"
 {
@@ -85,7 +85,7 @@ Two of its four surfaces are shown here; the thread and settings entrypoints bec
 
 Each table lists an OpenAI key, the Hearthscale key it becomes, and what changes on the way. "Read at run time" means Hearthscale reads the key from the server or the view as they run, so `app.json` needs nothing for it.
 
-### The plugin manifest
+### OpenAI's manifest
 
 | OpenAI key                                                                                                    | Hearthscale key       | What changes                                                                                                                                                                                                 |
 | ------------------------------------------------------------------------------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -114,16 +114,16 @@ Each table lists an OpenAI key, the Hearthscale key it becomes, and what changes
 
 ### MCP servers
 
-| OpenAI key                                        | Hearthscale key                        | What changes                                                                                                                                                                                                                    |
-| ------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `command: "node"`, `args: ["./dist/server.js"]`   | `mcp: [{ "entry": "dist/server.js" }]` | Hearthscale runs the file on its own Node, under Node's permission model, inside the sandbox where the computer has one. The server reads its package and writes its data folder, which is also its home. It starts no program. |
-| any other `command`, or more than one argument    | none                                   | A local server is one JavaScript file of the package. Bundle a TypeScript server with esbuild for `platform: "node"`; a Python server cannot be ported this way.                                                                |
-| `cwd`                                             | none                                   | The server starts in the app's data folder. Read your own files relative to the entry, with `new URL("./app.html", import.meta.url)`, not relative to the working folder.                                                       |
-| `env`                                             | `env`                                  | The names are kept and the values are not: the person enters each one as a secret of the app.                                                                                                                                   |
-| `url`, with `type: "streamable-http"` or `"http"` | `mcp: [{ "url" }]`                     | An `https:` address, or `http:` on this computer. The address is a consent fact.                                                                                                                                                |
-| `headers`                                         | none                                   | A remote server that needs a sign-in uses OAuth.                                                                                                                                                                                |
-| `type: "sse"`                                     | none                                   | Hearthscale reaches remote servers over Streamable HTTP.                                                                                                                                                                        |
-| none                                              | `environment.network`                  | A bundled server reaches only the hosts this list names, each a consent fact. The plugin cannot say which hosts its server calls, so add them yourself.                                                                         |
+| OpenAI key                                        | Hearthscale key                        | What changes                                                                                                                                                                                                                                          |
+| ------------------------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `command: "node"`, `args: ["./dist/server.js"]`   | `mcp: [{ "entry": "dist/server.js" }]` | Hearthscale runs the file in its own JavaScript engine, with a [confined part of Node](/docs/developers/apps/mcp#bundled), inside the sandbox. The server reads its package and writes its data folder, which is also its home. It starts no program. |
+| any other `command`, or more than one argument    | none                                   | A local server is one JavaScript file of the package. Bundle a TypeScript server with esbuild for `platform: "node"`; a Python server cannot be ported this way.                                                                                      |
+| `cwd`                                             | none                                   | The server starts in the app's data folder. Read your own files relative to the entry, with `new URL("./app.html", import.meta.url)`, not relative to the working folder.                                                                             |
+| `env`                                             | `env`                                  | The names are kept and the values are not: the server reads each one from the app's [secrets](/docs/developers/apps/mcp#secrets).                                                                                                                     |
+| `url`, with `type: "streamable-http"` or `"http"` | `mcp: [{ "url" }]`                     | An `https:` address, or `http:` on this computer. The address is a consent fact.                                                                                                                                                                      |
+| `headers`                                         | none                                   | Hearthscale sends no headers of yours. A remote server that needs a sign-in is published as a [connector](/docs/developers/extensions/connectors), which the person signs in to.                                                                      |
+| `type: "sse"`                                     | none                                   | Hearthscale reaches remote servers over Streamable HTTP.                                                                                                                                                                                              |
+| none                                              | `environment.network`                  | A bundled server reaches only the hosts this list names, each a consent fact. OpenAI's package cannot say which hosts its server calls, so add them yourself.                                                                                         |
 
 The package carries the server's whole folder: `hearthscale pack` copies the folder that holds the entry, such as `dist/`, so the view documents and data the server reads beside it come along.
 
@@ -141,7 +141,7 @@ The package carries the server's whole folder: `hearthscale pack` copies the fol
 | `_meta["openai/iconStyle"]`                          | none                                      | The rail shows the app's icon as it is.                                                                                                                                                                                                  |
 | `_meta["openai/ui"].preferredModelDisplayMode`       | none                                      | A view the model opens shows inline first, and the person or the view moves it into a tab.                                                                                                                                               |
 | `_meta["openai/extensions"]["mentions/search"]`      | `mentions`                                | `{ "tool": "<name>" }`. The person's `@` list in the composer shows its items.                                                                                                                                                           |
-| server capability `openai/settings`                  | none                                      | The server keeps its settings and Hearthscale keeps an app's settings itself, so the two never meet. The plugin's settings stay in its own views, such as its settings entrypoint.                                                       |
+| server capability `openai/settings`                  | none                                      | The server keeps its settings and Hearthscale keeps an app's settings itself, so the two never meet. The server's settings stay in its own views, such as its settings entrypoint.                                                       |
 | `_meta.ui.resourceUri`                               | read at run time                          | The result renders in the view, under the tool call.                                                                                                                                                                                     |
 | `_meta.ui.visibility`                                | read at run time                          | A tool for `["app"]` alone is hidden from every agent; the app's views still call it.                                                                                                                                                    |
 | `annotations.readOnlyHint`, `openWorldHint`          | read at run time                          | A read-only tool that reaches nothing outside, `openWorldHint: false`, runs from the app's view with no click. Any other runs from a click inside the view, as the [permission levels](/docs/developers/apps/permissions#levels) decide. |
@@ -156,26 +156,26 @@ An agent calls a tool by a name that model APIs accept: the app's id, an undersc
 | ---------------------------------------------------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `_meta.ui.csp.connectDomains`, `resourceDomains`, `frameDomains`, `baseUriDomains` | `environment.network` | Each host is a consent fact, and a view reaches only the hosts its app declares. `https://cdn.example.com` becomes `cdn.example.com`. |
 | `_meta.ui.permissions`                                                             | `permissions`         | `camera`, `microphone`, `geolocation`; `clipboardWrite` becomes `clipboard-write`. Each is a consent fact.                            |
-| `_meta.ui.domain`                                                                  | none                  | A view runs on its app's own origin.                                                                                                  |
+| `_meta.ui.domain`                                                                  | none                  | A view runs on an origin of its own, which no other document shares.                                                                  |
 | `_meta.ui.prefersBorder`                                                           | read at run time      | `false` draws the view with no plate and no border.                                                                                   |
 | `_meta["openai/ui"].availableDisplayModes`                                         | read at run time      | `fullscreen` is a tab of a tile. Hearthscale offers no `pip`.                                                                         |
 | `_meta["openai/ui"].preferredDisplayMode`                                          | none                  | A view the model opens shows inline first.                                                                                            |
 
-A view's policy allows WebAssembly (`'wasm-unsafe-eval'`) and workers from `blob:`, and never `'unsafe-eval'`: code that calls `eval` or `new Function` fails in a view. Its frame has no storage of its own, so `localStorage` and IndexedDB throw; keep state in the server, or with `ui/update-model-context` where the model needs it.
+A view's policy allows WebAssembly (`'wasm-unsafe-eval'`) and workers from `blob:`, and never `'unsafe-eval'`: code that calls `eval` or `new Function` fails in a view. Its frame has no storage of its own, so `localStorage` and IndexedDB throw; keep state in the server, or in [widget state](/docs/developers/views/display#state). A view whose app declares the camera or the microphone is the exception: it runs on an origin of its app's own, with storage; see [Devices](/docs/developers/views/context#devices).
 
 ### What the view calls
 
 The view keeps OpenAI's names. Hearthscale answers them, so the view's code does not change.
 
-| The view calls                                                      | In Hearthscale                                                                                                                                                               |
-| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ui/update-model-context`, `hostContext["openai/modelContext"]`     | Each block shows as a chip above the composer, which the person can remove, and rides with their next message.                                                               |
-| `ui/message` with `_meta["openai/message"]`                         | From a click inside the view. `send: false` fills the composer; `target: "new"` starts a new conversation. Text and pictures are kept.                                       |
-| `resources/read`, `resources/subscribe`, `openai/resources/write`   | On a file the person opened, with its `etag` and `writable`; on any other address, the app's MCP server answers.                                                             |
-| `_meta["openai/resource"].path`                                     | A tool call from the view of an opened file carries the file's path to the server. A bundled server reads only its package and its data folder, so it cannot open that path. |
-| `openai/files/open`                                                 | The view gets `openai/files` when the app names `files.open` in `uses`; the import adds it when the view's document names `openai/files/open`.                               |
-| `ui/download-file`                                                  | From a click inside the view; the person picks where to save the file.                                                                                                       |
-| `hostContext["openai/deepLink"]`                                    | Not given.                                                                                                                                                                   |
-| `hostContext["openai/interactionCursor"]`, `openai/skillsDeepLinks` | Not given.                                                                                                                                                                   |
+| The view calls                                                      | In Hearthscale                                                                                                                                                                                  |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ui/update-model-context`, `hostContext["openai/modelContext"]`     | Each block shows as a chip above the composer, which the person can remove, and rides with their next message.                                                                                  |
+| `ui/message` with `_meta["openai/message"]`                         | From a click inside the view. `send: false` fills the composer; `target: "new"` starts a new conversation. Text and pictures are kept. See [Messages](/docs/developers/views/context#messages). |
+| `resources/read`, `resources/subscribe`, `openai/resources/write`   | On a file the person opened, with its `etag` and `writable`; on any other address, the app's MCP server answers.                                                                                |
+| `_meta["openai/resource"].path`                                     | A tool call from the view of an opened file carries the file's path to the server. A bundled server reads only its package and its data folder, so it cannot open that path.                    |
+| `openai/files/open`                                                 | The view gets `openai/files` when the app names `files.open` in `uses`; the import adds it when the view's document names `openai/files/open`.                                                  |
+| `ui/download-file`                                                  | From a click inside the view; the person picks where to save the file.                                                                                                                          |
+| `hostContext["openai/deepLink"]`                                    | `{ url }`, the address a `hearthscale://open` link or `hearthscale/surfaces/open` opened the surface on. See [Deep links](/docs/developers/apps/files#links).                                   |
+| `hostContext["openai/interactionCursor"]`, `openai/skillsDeepLinks` | Not given.                                                                                                                                                                                      |
 
 A view written for `window.openai`, the earlier Apps SDK, finds no such object: it needs the MCP Apps library, `@modelcontextprotocol/ext-apps`, which OpenAI's MCP extensions build on.

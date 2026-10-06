@@ -3,7 +3,7 @@ title: Verified source
 description: Link a source repository and check that its build matches your release.
 ---
 
-Build verification compares a package built from your source with the published release. A match marks the listing's build as **Verified**. This is an automated build check, not a source-code review. It verifies apps, plugins and themes; a connector's listing is never verified.
+Build verification compares a package built from your source with the published release. A match marks the listing's build as **Verified**. This is an automated build check, not a source-code review. It verifies every kind of package.
 
 The build runs on GitHub's runners. Your source repository may be private; the repository hosting the downloadable release must be public.
 
@@ -44,4 +44,4 @@ Check that:
 - You built with the `hearthscale pack` of a current checkout.
 - The Hearthscale GitHub App can read the repository.
 
-Package the tagged source with the matching toolchain, then publish the corrected release. A successful comparison verifies the build's origin; it does not establish that the extension is safe.
+Package the tagged source with the matching toolchain, then publish the corrected release. A successful comparison verifies the build's origin; it does not establish that the package is safe.

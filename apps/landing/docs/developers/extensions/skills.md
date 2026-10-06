@@ -51,7 +51,7 @@ Put skill folders under `skills/` in the app's folder, and name that folder in t
 
 `hearthscale dev` and `hearthscale pack` copy `skills/` into the build and leave other folders out, so a skill folder elsewhere does not reach the package. Each agent carries the skills of the folders its own `skills` names. Hearthscale reads those folders at every turn: after you add a skill to a linked app, send a message, and the next turn carries it.
 
-To let other apps' agents read the same skills, name the folder under `capabilities.skills` as well. Every agent of another enabled app then carries them after its own and the person's, read-only, where no skill of the same name comes first; a plugin's skills reach only the apps it is attached to.
+To let other apps' agents read the same skills, name the folder under `capabilities.skills` as well. Every agent of another enabled app then carries them after its own and the person's, read-only, where no skill of the same name comes first; a headless app's skills reach only the apps it is attached to.
 
 ## Install it for yourself
 
@@ -59,8 +59,8 @@ To give a skill to every app's agent, put its folder in `skills` inside the [pla
 
 **Settings → Skills** lists the skills of your skills folder and of every enabled app, with the app or folder each comes from, under its name in words: `meeting-summary` shows as "Meeting summary". When two sources hold the same name, the list shows one copy and names the others under **Names claimed twice**. Each agent carries its own app's copy of a name, and the copy in your skills folder only when its app has none. A skill's page has a switch: a skill the person switches off is carried by no agent and offered by no composer, and Settings still lists it.
 
-:::figure{caption="Settings → Skills, with a skill that the Hello app ships."}
-![The Skills page listing meeting-summary, Summarize meeting notes into decisions, owners and open questions, from hello-hearthscale.](/docs/images/dev-skills.jpg)
+:::figure{caption="Settings → Skills, with a skill that an app ships."}
+![The Skills page listing Meeting summary, Summarize meeting notes into decisions, owners and open questions, from the app Caller.](/docs/images/dev-skills.jpg)
 :::
 
 ## Use it

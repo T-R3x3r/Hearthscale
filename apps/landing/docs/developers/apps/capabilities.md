@@ -5,8 +5,8 @@ description: Offer tools, views and skills to other apps, and reach what other a
 
 Apps reach each other over the capability bus. An app offers tools, views and skills under `capabilities`; other apps' agents find them by searching and call them with the person's consent rules, always as themselves. The catalogue is the manifests of the enabled apps and the connectors the person attached. Nothing is imported or configured, and the person decides what reaches each app:
 
-- An app with a main view offers its tools to every app.
-- A plugin offers its tools to the apps it is attached to. It is attached to every app with an agent until the person switches it off on that app's settings page; see [Build a plugin](/docs/developers/extensions/plugins).
+- An app with surfaces offers its tools to every app.
+- A headless app offers its tools to the apps it is attached to. It is attached to every app with an agent until the person switches it off on either app's settings page; see [Build a headless app](/docs/developers/extensions/headless).
 - A connector's tools reach the apps the person attached it to.
 
 ## Offer a tool
@@ -26,7 +26,7 @@ An offered tool costs the person a consent fact at enable time, `capability:tool
 
 ## Offer views and skills
 
-`capabilities.views` declares pages that render a tool's result inline in another app's conversation; see [Views](/docs/developers/apps/views). `capabilities.skills` names folders of skills that other apps' agents carry next to their own and read as text; see [Skills](/docs/developers/extensions/skills).
+`capabilities.views` declares views that render a tool's result under the call in another app's conversation; see [Views under a result](/docs/developers/views/display#result). `capabilities.skills` names folders of skills that other apps' agents carry next to their own and read as text; see [Skills](/docs/developers/extensions/skills).
 
 ## Reach what other apps offer
 
@@ -36,10 +36,10 @@ An agent names the two bridge tools, and gets the whole bus:
 "agent": { "tools": ["tool_search", "tool_call"] }
 ```
 
-| Tool          | What it does                                                                                                                                                                |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tool_search` | Finds tools by what they do, and answers each one's whole definition. It never asks.                                                                                        |
-| `tool_call`   | Calls one: an offered tool of another app, or a tool of a connector the person attached to this app. A tool that does not reach this app is refused, in words that say why. |
+| Tool          | What it does                                                                                                                                                                                                                      |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tool_search` | Finds tools by what they do, and answers each one's whole definition. It never asks.                                                                                                                                              |
+| `tool_call`   | Calls found tools, one or more, each by name with its arguments: offered tools of other apps, and tools of the connectors the person attached to this app. A tool that does not reach this app is refused, in words that say why. |
 
 A definition is the tool's description, its input one field to a line with each field's description, and the type of its structured result:
 
@@ -73,7 +73,7 @@ const { text, structured, assets } = await ctx.capabilities.call(
 
 `search(queries, limit?)` answers the same definitions as `tool_search`. `call(name, input, { signal })` answers the tool's text, its structured result when it has one, and the assets it answered, which this app holds until it releases them; a refused or failed call rejects with the words.
 
-A call made inside a tool body runs under that call. It belongs to the same conversation and runs at the same level, its entries show in the transcript under the call that made it, and it ends when that call ends; the signal can cancel it earlier. A call made outside any tool body, such as from `activate`, an event or an `invoke` handler, belongs to no conversation. A tool that neither changes anything nor sends data out runs, and so does one the person allowed always. Any other tool is decided at this app's level: Full access and Bypass all permissions run it; Auto sends it to the review; Supervised asks the person with a card. An app with no agent has no level, and such a call runs only a tool the person allowed always. Calls nest three deep at most: a call at the fourth level is refused.
+A call made inside a tool body runs under that call. It belongs to the same conversation and runs at the same level, its entries show in the transcript under the call that made it, and it ends when that call ends; the signal can cancel it earlier. A call made outside any tool body, such as from `activate` or an event, belongs to no conversation. A tool that neither changes anything nor sends data out runs, and so does one the person allowed always. Any other tool is decided at this app's level: Full access and Bypass all permissions run it; Auto sends it to the review; Supervised asks the person with a card. An app with no agent has no level, and such a call runs only a tool the person allowed always. Calls nest three deep at most: a call at the fourth level is refused.
 
 ## Suggest a package
 

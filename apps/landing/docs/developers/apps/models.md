@@ -25,19 +25,19 @@ The backend runs completions through `ctx.models` and jobs through `ctx.jobs`, a
 "uses": ["models", "jobs"]
 ```
 
-Each declared kind, and the kind of the app's agent, gets a model picker in the window's header while the app is on screen, and a row on the app's settings page. The settings page chooses the model each kind runs on for the app. In the header, the picker of the agent's kind chooses the model of the conversation on screen, and every other picker chooses the app's model for its kind.
+Each declared kind, and the kind of the app's agent, gets a model picker in the composer of the app's chat, and a row on the app's settings page. The settings page chooses the model each kind runs on for the app. In the composer, the picker of the agent's kind chooses the model of the conversation, and every other picker chooses the app's model for its kind.
 
 ## Which model runs {#effective}
 
 For a kind of the app, Hearthscale takes the first of these that is set:
 
-1. For the agent's conversations, the model the person picked for the conversation in the header.
-2. The model the person chose for the app: on its settings page, or in the header for a kind other than the agent's.
+1. For the agent's conversations, the model the person picked for the conversation in the composer.
+2. The model the person chose for the app: on its settings page, or in the composer for a kind other than the agent's.
 3. The default model the person set for the kind under **Settings → Providers**.
 4. For the agent's kind, a model the manifest's `agent.model.recommend` names that meets the agent's need.
 5. The first model on the computer that meets the need.
 
-A model the person chose is never replaced: when it is not available, the request fails with the reason. When nothing runs a kind, the request fails with the reason in words. The header shows a choice from the last three steps as **Automatic** with the model's name.
+A model the person chose is never replaced: when it is not available, the request fails with the reason. When nothing runs a kind, the request fails with the reason in words. The picker shows a choice from the last three steps as **Automatic** with the model's name.
 
 `ctx.models.effective(kind)` answers the effective choice without running anything:
 
@@ -87,7 +87,7 @@ const [asset] = done.result;
 const vectors = JSON.parse(new TextDecoder().decode((await ctx.assets.get(asset)).bytes));
 ```
 
-A job can end before `submit` answers, so the listener alone may never hear its end: read the job with `ctx.jobs.get` once the listener is in place. A job that a tool body submits in another app's conversation, as a plugin's tool does, belongs to that conversation, and `ctx.assets.get` refuses its assets.
+A job can end before `submit` answers, so the listener alone may never hear its end: read the job with `ctx.jobs.get` once the listener is in place. A job that a tool body submits in another app's conversation, as an offered tool does, belongs to that conversation, and `ctx.assets.get` refuses its assets.
 
 | Kind            | Input                            | Result                     |
 | --------------- | -------------------------------- | -------------------------- |
@@ -109,13 +109,13 @@ An agent makes pictures, music, speech and transcriptions itself with the core `
 
 `ctx.apps.list()` answers the enabled apps, so an app can reason about the others, such as offering a task for each app with an agent:
 
-| Field          | Value                                                                                                                                 |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`, `name`   | The app's id and the name people see.                                                                                                 |
-| `description`  | The manifest's description.                                                                                                           |
-| `icon`         | `{ light, dark }`: the icon's file per colour scheme, which a page loads from `/apps/<id>/ui/<file>`; `null` for an app with no icon. |
-| `agent`        | Whether the app has an agent, and so holds conversations.                                                                             |
-| `capabilities` | The names of the tools it offers other apps.                                                                                          |
+| Field          | Value                                                                                 |
+| -------------- | ------------------------------------------------------------------------------------- |
+| `id`, `name`   | The app's id and the name people see.                                                 |
+| `description`  | The manifest's description.                                                           |
+| `icon`         | `{ light, dark }`: the icon's file per colour scheme; `null` for an app with no icon. |
+| `agent`        | Whether the app has an agent, and so holds conversations.                             |
+| `capabilities` | The names of the tools it offers other apps.                                          |
 
 `ctx.apps.on('changed', fn)` calls `fn` each time the set of enabled apps changes, as when an app is enabled, disabled or removed. Read the list again there. A backend that is not running hears nothing, so read the list when it starts as well. This example keeps the ids in `ctx.store`, which needs `store` in `uses`:
 
