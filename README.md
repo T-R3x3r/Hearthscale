@@ -5,7 +5,7 @@ leaves the machine unless the user made it so.
 
 Three programs in two downloads, any of which may run on another machine:
 
-- **The `hearthp` platform daemon** (`apps/hearthp`): every conversation,
+- **The `hearthp` platform daemon** (`apps/platform`, Rust): every conversation,
   every app in its own environment, the permission levels and their cards,
   the capability bus between apps, connectors, the Marketplace, views, and
   the session API every surface speaks. The same program is the
@@ -30,8 +30,8 @@ pnpm install
 pnpm typecheck · pnpm lint · pnpm build · pnpm format
 pnpm --filter @hearthscale/desktop dev
 
-cd apps/inference
-cargo check --workspace
+cd apps/platform && cargo build --release
+cd apps/inference && cargo check --workspace
 ```
 
 Personal use is free; the Supporter plan and the organisation licence are

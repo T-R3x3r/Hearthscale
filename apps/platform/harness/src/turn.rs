@@ -52,7 +52,7 @@ use toolkit::kinds::is_image;
 use crate::Harness;
 use crate::compaction::{FoldOptions, Thresholds, fold_of, thresholds_of};
 use crate::dispatch::{CallSession, Invocation, TurnScope, context_of, failed, path_key, skipped};
-use crate::prompt::{Prefix, PrefixInput, build_prefix, date_fact, sha256, turn_block};
+use crate::prompt::{Prefix, PrefixInput, build_prefix, date_fact, fenced, sha256, turn_block};
 use crate::roots::{project_root, root_words};
 use crate::skills::{SkillOrigin, merge_skills, scan_skills, skill_roots, skills_index};
 use crate::tools::{Args, Tool};
@@ -948,6 +948,7 @@ impl Harness {
         let held = self.readable(session, &state, &agent, &card, false)?;
         let mut facts = turn_facts(&state);
         facts.extend(self.helper_ends(session, &state));
+        facts.extend(self.workspace_facts(session));
         let block = turn_block(&facts);
         let t = thresholds_of(card.context_tokens, held.prefix.tokens());
         let (_, _, history) = self.view_of(session, &state, &card, &held, &t, &block)?;
@@ -1342,7 +1343,7 @@ impl Harness {
             tools.push(Arc::new(crate::tools::memory::memory_tool()));
         }
         tools.extend(
-            crate::tools::core_tools(&names, &*self.ports.sandbox, &agents)
+            crate::tools::core_tools(&names, &*self.ports.sandbox, &self.ports.workspace, &agents)
                 .into_iter()
                 .map(Arc::new),
         );
@@ -1407,6 +1408,16 @@ impl Harness {
                 .insert(session.to_string(), fresh.clone());
         }
         Ok(fresh)
+    }
+
+    /// What the window that shows the conversation holds as the turn
+    /// starts, fenced, since it names apps by their own titles; none while
+    /// no window shows it.
+    fn workspace_facts(&self, session: &str) -> Option<String> {
+        self.ports
+            .workspace
+            .words(session)
+            .map(|words| fenced("workspace", &words))
     }
 
     /// One line per helper that ended while its parent had no turn running,
@@ -1496,6 +1507,7 @@ impl Harness {
         };
         let mut facts = turn_facts(&state);
         facts.extend(self.helper_ends(session, &state));
+        facts.extend(self.workspace_facts(session));
         if let Some(before) = &held_before {
             if before.memory_key != held.memory_key {
                 facts.push("Your memory index changed since your previous turn.".into());
