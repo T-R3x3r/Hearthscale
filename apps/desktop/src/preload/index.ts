@@ -192,8 +192,10 @@ const bridge = {
   },
   /** The views the shell frames: saves a file a view hands over where the
    *  person picks; opens the system's picker for a view's app, whose pick
-   *  becomes a grant and a mount; and the offline switch, which takes every
-   *  declared host away from every view. */
+   *  becomes a grant and a mount; the offline switch, which takes every
+   *  declared host away from every view; and the apps whose views ran here
+   *  that the platform holds no more, whose views' storage the window
+   *  clears and the client then forgets. */
   views: {
     download: (file: ViewDownload): Promise<boolean> =>
       ipcRenderer.invoke('hs:view:download', file),
@@ -205,6 +207,8 @@ const bridge = {
     ): Promise<Mount | null> => ipcRenderer.invoke('hs:view:pick-root', app, purpose, shape, mode),
     offline: (): Promise<boolean> => ipcRenderer.invoke('hs:views:offline'),
     setOffline: (on: boolean): Promise<void> => ipcRenderer.invoke('hs:views:set-offline', on),
+    removed: (): Promise<string[]> => ipcRenderer.invoke('hs:views:removed'),
+    forgotten: (app: string): Promise<void> => ipcRenderer.invoke('hs:views:forgotten', app),
   },
   /** An OS notification, in the person's own notification centre; a
    *  click opens its session. With `whileHidden`, it shows only while no

@@ -51,8 +51,8 @@ protocol.registerSchemesAsPrivileged([
     scheme: 'hs-asset',
     privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
   },
-  // The views' sandbox proxy: a document on an origin of its own,
-  // distinct from the shell's.
+  // The views and their sandbox proxies: origins of each app's own,
+  // distinct from the shell's, with browser storage.
   { scheme: 'hs-view', privileges: { standard: true, secure: true } },
 ]);
 import { LoginStart } from './login-start.ts';
@@ -529,9 +529,9 @@ async function start(): Promise<void> {
     return image.toPNG().toString('base64');
   });
   // The machine's free memory, and what one surface that loads again
-  // holds: the memory of the processes that hold the window's view frames
-  // and web pages, shared out over those surfaces; null while none is
-  // mounted.
+  // holds: the memory of the processes that hold the window's views, each
+  // with its proxy, and web pages, shared out over those surfaces; null
+  // while none is mounted.
   ipcMain.handle('hs:surface-memory', (event) => {
     if (event.sender !== win.webContents || quitting) return null;
     const holders = new Set<number>();
@@ -539,7 +539,7 @@ async function start(): Promise<void> {
     for (const frame of win.webContents.mainFrame.framesInSubtree) {
       if (!isViewProxy(frame.url)) continue;
       surfaces += 1;
-      holders.add(frame.osProcessId);
+      for (const held of frame.framesInSubtree) holders.add(held.osProcessId);
     }
     for (const guest of webContents.getAllWebContents()) {
       if (guest.hostWebContents !== win.webContents || !webSurfaces.holds(guest.session)) continue;

@@ -5,11 +5,11 @@
   </head>
   <body>
     <script>
-      // The first document of a view that runs on an origin of its app's
-      // own. It takes the view's document from the sandbox proxy that
-      // frames it, once, and writes it in its own place: the view keeps
-      // this origin, which the camera and the microphone need, and the
-      // policy this page's answer carries as a header.
+      // The first document of a view, on its app's origin. It takes the
+      // view's document from the sandbox proxy that frames it, once, and
+      // writes it in its own place: the view keeps this origin, with its
+      // browser storage, and the policy this page's answer carries as a
+      // header.
       addEventListener('message', function take(event) {
         const message = event.data;
         if (event.source !== parent || !message || typeof message.html !== 'string') return;

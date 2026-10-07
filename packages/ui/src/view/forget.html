@@ -1,0 +1,31 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+  </head>
+  <body>
+    <script>
+      // Clears the browser storage of the origin it loads on, the origin of
+      // one app's views, from inside the partition of the window that
+      // frames it, where those views keep it: web storage, IndexedDB, Cache
+      // Storage and the origin's private files. Then tells that window
+      // whether all of it went.
+      (async () => {
+        localStorage.clear();
+        sessionStorage.clear();
+        for (const { name } of await indexedDB.databases()) {
+          await new Promise((done) => {
+            const asked = indexedDB.deleteDatabase(name);
+            asked.onsuccess = asked.onerror = asked.onblocked = done;
+          });
+        }
+        for (const key of await caches.keys()) await caches.delete(key);
+        const root = await navigator.storage.getDirectory();
+        for await (const name of root.keys()) await root.removeEntry(name, { recursive: true });
+      })().then(
+        () => parent.postMessage('forgot', '*'),
+        () => parent.postMessage('kept', '*'),
+      );
+    </script>
+  </body>
+</html>

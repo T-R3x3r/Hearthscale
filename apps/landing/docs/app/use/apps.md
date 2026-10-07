@@ -63,7 +63,7 @@ Every app has a page in Settings, under **Apps**: open it there, or choose **App
 
 Attach only the connectors relevant to an app's work. You can switch an attached connector off for the app, on its settings page or in the composer's **+** menu, without detaching it.
 
-At the top, **Disable** stops the app and **Enable** starts it again; what it offered to other apps is unavailable while it is off. At the foot, **Remove** and the app's name uninstalls it. Your conversations with it stay, and its own data stays under [Left behind](/docs/app/settings/permissions#left-behind) until you delete it.
+At the top, **Disable** stops the app and **Enable** starts it again; what it offered to other apps is unavailable while it is off. At the foot, **Remove** and the app's name uninstalls it, together with what its pages keep on this computer. Your conversations with it stay, and its own data stays under [Left behind](/docs/app/settings/permissions#left-behind) until you delete it.
 
 ## Headless apps {#headless}
 

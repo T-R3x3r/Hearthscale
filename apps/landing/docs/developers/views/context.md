@@ -29,8 +29,6 @@ The person can switch every view offline under **Settings → Permissions**, wit
 "permissions": ["microphone"]
 ```
 
-The browser engine opens no camera and no microphone for a document without an origin. So a view whose app declares either runs on an origin of its app's own, `hs-view://view.<app id>`, which the app's views share and no other app reaches. Such a view has browser storage, `localStorage` and IndexedDB, shared by those views; every other view has none.
-
 ## Context for a model {#chips}
 
 A view gives a model context with `ui/update-model-context`, the library's `updateModelContext`. Each block shows as a chip above the composer of each chat on screen in the same window, and rides the next message sent there; the chips then go. No block reaches a model without a chip, and the chip is the person's one control: they remove it with its close mark, and a model of this computer and a remote one get the same.

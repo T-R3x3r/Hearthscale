@@ -570,8 +570,8 @@ export function AppPage({
           title={app.dev ? `Unlink ${manifest.name}?` : `Remove ${manifest.name}?`}
           body={
             app.dev
-              ? 'The link goes; the folder stays where it is.'
-              : 'Its folder and the access you gave it go. Your conversations with it stay. Its own data and the record of what you approved stay under Left behind on the Permissions page, where you can delete them.'
+              ? 'The link and what its pages keep go; the folder stays where it is.'
+              : 'Its folder, what its pages keep and the access you gave it go. Your conversations with it stay. Its own data and the record of what you approved stay under Left behind on the Permissions page, where you can delete them.'
           }
           action={app.dev ? 'Unlink' : `Remove ${manifest.name}`}
           onConfirm={() => {

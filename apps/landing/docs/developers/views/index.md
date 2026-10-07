@@ -152,5 +152,4 @@ A tool's [structured result](/docs/developers/apps/tools#answer-a-useful-result)
 
 - Reach the network beyond the hosts its app declares; see [the network of a view](/docs/developers/views/context#network).
 - Run code built from text: its policy allows WebAssembly and workers from `blob:` addresses, and never `eval` or `new Function`.
-- Keep browser storage: its frame has an origin of its own that no other document shares, so `localStorage` and IndexedDB refuse it. Keep state with [widget state](/docs/developers/views/display#state), the app's [store](/docs/developers/apps/storage), or the backend. A view whose app declares the camera or the microphone is the exception; see [Devices](/docs/developers/views/context#devices).
 - Read what the person types into a slot, press an approval card or draw over one.
