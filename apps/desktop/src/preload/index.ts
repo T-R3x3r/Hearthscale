@@ -364,6 +364,12 @@ const bridge = {
   browserPick: (): Promise<string | null> => ipcRenderer.invoke('hs:browser-pick'),
   setBrowserPick: (pick: string | null): Promise<void> =>
     ipcRenderer.invoke('hs:browser-set-pick', pick),
+  /** The person's default app for each kind of file, by its extension:
+   *  an app's id, or `SYSTEM_APP` for the system's own app. */
+  fileDefaults: (): Promise<Record<string, string>> => ipcRenderer.invoke('hs:file-defaults'),
+  /** Makes a choice the default for a kind of file; null drops it. */
+  setFileDefault: (kind: string, choice: string | null): Promise<void> =>
+    ipcRenderer.invoke('hs:file-default-set', kind, choice),
   /** Names the app that is the person's browser now, whose pages ad
    *  blocking and dark pages act in; null for the system's browser. */
   setBrowserApp: (app: string | null): Promise<void> => ipcRenderer.invoke('hs:browser-app', app),

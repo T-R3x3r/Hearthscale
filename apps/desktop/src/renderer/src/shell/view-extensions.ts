@@ -12,11 +12,9 @@ import { connect, viewTransport, type SessionPatch } from '@hearthscale/client';
 import {
   extensionsFor,
   mediaTypeOf,
-  openingExtension,
   type CompletionRequest,
   type JobInput,
   type JobKind,
-  type OpenedFile,
   type PlatformEvent,
   type Session,
   type VcsDiffQuery,
@@ -27,8 +25,8 @@ import { holds } from './paths.ts';
 
 /** What the window lends the extensions: its event stream, a surface it
  *  opens beside the tile that shows a conversation, a conversation it
- *  opens in its own app, and the ticket of a room the person pastes for an
- *  app, or null when the person cancels. */
+ *  opens in its own app, a file it opens, and the ticket of a room the
+ *  person pastes for an app, or null when the person cancels. */
 interface ExtensionWindow {
   subscribe(fn: (event: PlatformEvent) => void): () => void;
   openSession(session: string): void;
@@ -37,12 +35,12 @@ interface ExtensionWindow {
     app: string,
     surface: string,
     near: string | null,
-    at?: { session?: string; path?: string; file?: OpenedFile },
+    at?: { session?: string; path?: string },
   ): string | null;
-  /** The number of apps whose view opens a file of this name. */
-  openers(path: string): number;
-  /** Lets the person pick which of several apps opens a file. */
-  chooseOpener(path: string, near: string | null): void;
+  /** Opens a file in the person's default for its kind or in its one
+   *  place, or lets the person pick among its places; answers why it did
+   *  not open, or null. */
+  openFile(path: string, near: string | null): Promise<string | null>;
 }
 
 /** The app each conversation belongs to, which never changes. */
@@ -475,23 +473,8 @@ export function viewExtensions(
             if (failed) throw new Error(failed);
             return {};
           }
-          if (host.openers(path) > 1) {
-            host.chooseOpener(path, view.session ?? null);
-            return {};
-          }
-          const opener = await client.opens.open({ path });
-          if (opener.app !== null) {
-            const refused = host.openSurface(opener.app, opener.surface, view.session ?? null, {
-              file: opener.file,
-            });
-            if (refused) throw new Error(refused);
-            return {};
-          }
-          if (openingExtension(mediaTypeOf(path)) === null) {
-            throw new Error('the system runs a file of this kind, so it does not open here');
-          }
-          const failed = await window.hearthscale.openPath(path);
-          if (failed) throw new Error(failed);
+          const refused = await host.openFile(path, view.session ?? null);
+          if (refused) throw new Error(refused);
           return {};
         }
       }

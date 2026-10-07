@@ -41,6 +41,8 @@ import { WebCredentials } from './web-credentials.ts';
 import { AdBlocking } from './ad-blocking.ts';
 import { DarkPages } from './dark-pages.ts';
 import { BrowserChoice } from './browser-choice.ts';
+import { FileDefaults } from './file-defaults.ts';
+import { SYSTEM_APP } from '../shared/file-defaults.ts';
 import { WebSurfaces } from './web-surfaces.ts';
 
 // Pictures the platform keeps as assets draw from their own scheme, so a
@@ -314,6 +316,8 @@ async function start(): Promise<void> {
   await daemon.addWindow(win.webContents);
   const browser = new BrowserChoice({ sharedDir });
   await browser.start();
+  const fileDefaults = new FileDefaults({ sharedDir });
+  await fileDefaults.start();
   const adBlocking = new AdBlocking({
     cacheDir: join(app.getPath('userData'), 'ad-blocking'),
     sharedDir,
@@ -675,6 +679,20 @@ async function start(): Promise<void> {
   ipcMain.handle('hs:browser-set-pick', async (event, pick: unknown) => {
     if (event.sender === win.webContents && (pick === null || appId(pick))) {
       await browser.setPick(pick as string | null);
+    }
+  });
+  // The person's default app for each kind of file, by its extension.
+  ipcMain.handle('hs:file-defaults', (event) =>
+    event.sender === win.webContents ? fileDefaults.all() : null,
+  );
+  ipcMain.handle('hs:file-default-set', async (event, kind: unknown, choice: unknown) => {
+    if (
+      event.sender === win.webContents &&
+      typeof kind === 'string' &&
+      /^\.[a-z0-9]+$/.test(kind) &&
+      (choice === null || choice === SYSTEM_APP || appId(choice))
+    ) {
+      await fileDefaults.set(kind, choice as string | null);
     }
   });
   ipcMain.handle('hs:browser-app', async (event, owner: unknown) => {

@@ -23,7 +23,7 @@ A view surface lists the file extensions it opens, and needs the `tab` placement
 ]
 ```
 
-When the person opens such a file, from a file sent in a conversation or from another app's view, it opens in a tab of your surface, one tab for each file; the same file again brings its tab forward. Where two enabled apps open the same extension, the person picks one from a menu each time. One surface of an app opens each extension.
+When the person opens such a file, from a file sent in a conversation or from another app's view, it opens in a tab of your surface, one tab for each file; the same file again brings its tab forward. Where the extension has more than one place to open, a menu asks the person where: each enabled app that opens it, and the system's own app for a kind the system shows without running it. The person can make one choice the default for that extension, and then files of it open there with no menu; Settings lists each default, and a default goes when its app is removed or turned off. One surface of an app opens each extension.
 
 The view receives the file as its tool input, `{ file: { name, resourceUri } }`: the file's name, and an address only Hearthscale resolves. The surface's `tool` is called with the same input as the view starts. The tab keeps its file through a restart.
 
@@ -61,7 +61,7 @@ A view whose app names `files.open` in `uses` opens a file by its path, on a cli
 await call('openai/files/open', { path: '/Users/morgan/parts/bracket.stl' });
 ```
 
-The file opens in the surface that opens its extension, else in the system's own app when the system shows its kind without running it. A folder of the app's own, one the person gave it, its data folder or a project's folder, shows in the system's file manager; any other folder is refused in words.
+The file opens as one the person opens: in the person's default for its extension, in its one place, or after the menu asks where. Its places are the surfaces that open its extension, and the system's own app when the system shows its kind without running it; a kind with no place is refused in words. A folder of the app's own, one the person gave it, its data folder or a project's folder, shows in the system's file manager; any other folder is refused in words.
 
 A view also lets the person pick files with `hearthscale/ui/select-files`, which answers them as opened files to read the same way; see [Files the view asks for](/docs/developers/views/context#files-the-view-hands-over-and-files-it-asks-for).
 

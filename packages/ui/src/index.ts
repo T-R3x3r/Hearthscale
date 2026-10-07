@@ -88,6 +88,7 @@ export {
   UncheckedGlyph,
   DocGlyph,
   ExpandGlyph,
+  ExternalGlyph,
   SearchGlyph,
   GoGlyph,
   SendGlyph,

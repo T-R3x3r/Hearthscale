@@ -105,7 +105,7 @@ slotShells.ts    the shells of each tab's terminal slots, which end with
 commands.tsx     key chips, bound keys, guest keys, hearthscale:// links
                  from the system, a reply or a view
 menus.tsx        the tile menu, an app's rail plate menu (its quick
-                 actions, App settings), the apps a file may open in
+                 actions, App settings), the places a file may open in
 frame.ts         the Settings navigation's fold and the drag flags
 Side.tsx         the side column: the rail, the enabled apps that place a
                  surface in it
@@ -243,6 +243,21 @@ frame from another site is a target of its own, attached with
 `waitForDebuggerOnStart` off: a page that waits for its debugger also holds
 its workers. The switch is the Browser's Dark web pages row, kept in
 `dark-pages.json`; it is off until the person turns it on.
+
+## Default apps for kinds of file
+
+A file the person opens, from the transcript or a view's
+`openai/files/open`, has places by its extension: each usable app whose
+view surface names it in `opens`, and the system's own app when the
+system shows the kind without running it (`openingExtension` of the
+contract's file kinds). A kind with one place opens there; one with
+several asks in the open-with menu, whose Always switch makes the pick the
+kind's default. A default opens the file with no menu, while its app is
+still a place of the kind; once the catalogue is read, a default whose
+app is removed, disabled or no longer opens the kind is dropped. Settings,
+General, lists each default under Files. The main process keeps them in
+`file-defaults.json` of the shared folder (`src/main/file-defaults.ts`),
+the system's app as `:system`, which no app's id can be.
 
 ## Tab previews and the surface lifecycle
 
