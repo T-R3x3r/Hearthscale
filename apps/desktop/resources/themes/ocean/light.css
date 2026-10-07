@@ -21,15 +21,15 @@
   --card: #f3f7fb;
   --cardb: #d3dde9;
   --sline: rgba(26, 39, 56, 0.11);
-  --hov: rgba(31, 111, 209, 0.12);
+  --hov: rgba(32, 115, 216, 0.12);
   --act: rgba(255, 255, 255, 0.55);
-  --btnhov: rgba(31, 111, 209, 0.2);
+  --btnhov: rgba(32, 115, 216, 0.2);
   --ok: #2f9d43;
   --warn: #b77a1f;
   --bad: #c2442e;
   --scroll: rgba(26, 39, 56, 0.18);
   --scrollhov: rgba(26, 39, 56, 0.34);
-  --accent: #1f6fd1;
+  --accent: #2073d8;
   --accent-grad: radial-gradient(
     95% 130% at 50% 96%,
     #d6e2ef 0%,
@@ -46,9 +46,9 @@
     #4279bd 72%,
     #386194 100%
   );
-  --accent-ink: #0a131f;
-  --accent-glow-tint: rgba(31, 111, 209, 0.3);
-  --accent-shadow-tint: rgba(31, 111, 209, 0.35);
+  --accent-ink: #000000;
+  --accent-glow-tint: rgba(32, 115, 216, 0.3);
+  --accent-shadow-tint: rgba(32, 115, 216, 0.35);
   --mark-hi: #92bbec;
   --mark-lo: #0f74f0;
   --bubu: #131b25;

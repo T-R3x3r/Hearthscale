@@ -120,6 +120,23 @@ function rgba(c: Hsl, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+/** The least contrast body text keeps against the plate under it. */
+const BODY_CONTRAST = 4.5;
+
+/** The contrast ratio of two colours, from 1 to 21, by WCAG's relative
+ *  luminance. */
+function contrast(a: Hsl, b: Hsl): number {
+  const luminance = (c: Hsl) => {
+    const [r, g, b] = rgb(c).map((n) => {
+      const v = n / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
 /** The colour stops of the six blobs behind the shell, `--fade-1` to
  *  `--fade-6`: the accent hue in three tints, faint. */
 function blobs(seed: Hsl, scheme: 'light' | 'dark'): string[] {
@@ -197,13 +214,16 @@ function sheet(accentHex: string, scheme: 'light' | 'dark', name: string): strin
   const ink = light ? { ...seed, s: seed.s * 0.5, l: 16 } : { ...seed, s: seed.s * 0.45, l: 79 };
   const glass = light ? { ...seed, s: seed.s * 0.5, l: 96.5 } : { ...seed, s: seed.s * 0.45, l: 7 };
   const tip = light ? { ...seed, s: seed.s * 0.4, l: 98 } : { ...seed, s: seed.s * 0.5, l: 10 };
-  const accent = light
-    ? { ...seed, l: Math.min(seed.l, 52) }
-    : { ...seed, l: Math.max(seed.l, 58) };
   const white = { h: seed.h, s: 0, l: 100 };
   // The ink that sits on the accent fill: the accent's hue dropped almost to
-  // black, so a label on it reads in either scheme.
-  const accentInk = { ...seed, s: seed.s * 0.7, l: 8 };
+  // black, so a label on it reads in either scheme. Where a label on the
+  // plain accent would read below body text, the ink darkens towards black
+  // first, and then the accent lightens.
+  let accent = light ? { ...seed, l: Math.min(seed.l, 52) } : { ...seed, l: Math.max(seed.l, 58) };
+  let accentInk = { ...seed, s: seed.s * 0.7, l: 8 };
+  while (contrast(accentInk, accent) < BODY_CONTRAST && accentInk.l > 0)
+    accentInk = { ...accentInk, l: Math.max(0, accentInk.l - 0.25) };
+  while (contrast(accentInk, accent) < BODY_CONTRAST) accent = { ...accent, l: accent.l + 0.25 };
   const status = STATUS[scheme];
 
   const lines = [
