@@ -286,3 +286,13 @@ one JSON string — write it to `.design-sync/.cache/remote-sync.json` before
 the driver run. `--entry` is cwd-relative: `packages/ui/dist/index.js`. The
 `finalize_plan` delete list takes globs, so `components/**` and `_preview/**`
 cover a long diff; `delete_files` still takes explicit paths, 250 per call.
+
+## 2026-10-07 — eight unused glyphs deleted
+
+`KebabGlyph`, `BackGlyph`, `ForwardGlyph`, `ReloadGlyph`, `LockOpenGlyph`,
+`TreeChevronGlyph`, `IntegrationsGlyph` and `CompactGlyph` had no user in the
+code or the docs. They are deleted with their previews and their
+`componentSrcMap` entries, and the remote project holds their cards until the
+next upload. `conventions.md` lists the 103 interface roles that remain; the
+transcript's 28 roles are unchanged, since an app's manifest may name any of
+them.
