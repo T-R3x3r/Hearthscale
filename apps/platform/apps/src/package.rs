@@ -400,7 +400,7 @@ pub fn consent_facts(manifest: &Manifest, files: &PackageFiles) -> Result<Vec<St
 /// The files whose change is an update, against the ones whose change only
 /// moves the revision. The code a manifest names beside them, its packaged
 /// view surfaces and bundled MCP servers, counts as code too.
-const CODE_FILES: [&str; 4] = ["app.json", "backend.js", "ui.js", "ui.css"];
+const CODE_FILES: [&str; 2] = ["app.json", "backend.js"];
 const CODE_FOLDERS: [&str; 2] = ["views", "assets"];
 const TEXT_FOLDERS: [&str; 2] = ["prompt", "skills"];
 

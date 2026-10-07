@@ -156,6 +156,9 @@ pub struct PackageListing {
     pub categories: Vec<Category>,
     pub facts: Vec<String>,
     pub capabilities: Option<MarketCapabilities>,
+    /// The sample prompts of the manifest's `examples`, which the listing's
+    /// page shows.
+    pub examples: Option<Vec<String>>,
 }
 
 /// What a theme lists beside the common fields.

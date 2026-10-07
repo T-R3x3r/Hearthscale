@@ -8044,7 +8044,8 @@ a.hs-docs-card:hover {
   color: var(--mut);
 }
 
-.hs-market-asks {
+.hs-market-asks,
+.hs-market-examples {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(calc(var(--space) * 60), 1fr));
   gap: calc(var(--space) * 0.5) calc(var(--space) * 6);
@@ -8053,7 +8054,8 @@ a.hs-docs-card:hover {
   list-style: none;
 }
 
-.hs-market-asks > * {
+.hs-market-asks > *,
+.hs-market-examples > * {
   padding: calc(var(--space) * 1.75) 0;
   border-bottom: var(--bw) solid var(--tipline);
   font-size: var(--fs-md);

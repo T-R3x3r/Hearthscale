@@ -135,9 +135,10 @@ export type Uses = (typeof USES)[number];
 
 /** Where a surface appears: `rail` gives the app its rail button, which
  *  opens the surface in the focused tile; `tab` lists it in the launcher
- *  as a tab of a tile; `inline` draws it in a transcript, under the tool
- *  result it renders; `modal` draws it over a tile of its app when a view
- *  of the app opens it with `hearthscale/ui/open-modal`. */
+ *  as a tab of a tile; `inline` draws it in a transcript, under the result
+ *  of each of the app's tools whose `view` names it; `modal` draws it over
+ *  a tile of its app when a view of the app opens it with
+ *  `hearthscale/ui/open-modal`. */
 export const PLACEMENTS = ['rail', 'tab', 'inline', 'modal'] as const;
 
 export type Placement = (typeof PLACEMENTS)[number];
@@ -330,6 +331,8 @@ const toolSchema = z.strictObject({
   mutating: z.boolean(),
   outbound: z.boolean(),
   timeoutMs: z.number().int().positive().optional(),
+  /** The view that renders the tool's result: one of `capabilities.views`,
+   *  or a view surface placed `inline`. */
   view: z.string().min(1).optional(),
   icon: z.enum(CHAT_ICON_NAMES).optional(),
   /** Who may call the tool, as MCP Apps names them: `model`, the agents;
@@ -591,7 +594,7 @@ export const manifestSchema = z.strictObject({
   mentions: z.strictObject({ tool: z.string().regex(HOST_TOOL_PATTERN) }).optional(),
   mcp: z.array(mcpServerSchema).min(1).optional(),
   permissions: z.array(z.enum(VIEW_PERMISSIONS)).min(1).optional(),
-  /** Sample prompts the app's page shows. */
+  /** Sample prompts the app's Marketplace listing shows. */
   examples: z.array(z.string().min(1)).min(1).optional(),
 });
 
@@ -635,7 +638,14 @@ function crossChecks(m: Manifest): string[] {
   }
   for (const tool of m.tools ?? []) {
     if (tool.view !== undefined && !views.has(tool.view)) {
-      problems.push(`tool "${tool.name}" names the view "${tool.view}", which is not declared`);
+      const surface = m.surfaces?.find((s) => s.id === tool.view);
+      if (surface?.kind !== 'view') {
+        problems.push(`tool "${tool.name}" names the view "${tool.view}", which is not declared`);
+      } else if (!surface.placements.includes('inline')) {
+        problems.push(
+          `tool "${tool.name}" names the surface "${tool.view}", which is not placed inline`,
+        );
+      }
     }
     const input = schemaError(tool.input);
     if (input)
@@ -739,6 +749,11 @@ function surfaceChecks(m: Manifest, own: Set<string>): string[] {
     if (surface.placements.includes('rail')) rail.push(surface.id);
     if (surface.placements.includes('inline') && surface.kind !== 'view') {
       problems.push(`${where} is placed inline, which only a view is`);
+    } else if (
+      surface.placements.includes('inline') &&
+      !m.tools?.some((t) => t.view === surface.id)
+    ) {
+      problems.push(`${where} is placed inline, and no tool names it as its "view"`);
     }
     if (surface.placements.includes('modal') && surface.kind !== 'view') {
       problems.push(`${where} is placed in a modal, which only a view is`);

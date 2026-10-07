@@ -261,16 +261,12 @@ before(async () => {
   for (const id of ['reader', 'other', 'careful', 'autoapp']) {
     await chatApp(daemon, id, { tools: BRIDGE });
   }
-  const quiet = await writeApp(
-    daemon,
-    {
-      id: 'quiet',
-      name: 'Quiet app',
-      version: '1.0.0',
-      description: 'An app without an agent.',
-    },
-    { 'ui.js': 'export default function activate() {}\n' },
-  );
+  const quiet = await writeApp(daemon, {
+    id: 'quiet',
+    name: 'Quiet app',
+    version: '1.0.0',
+    description: 'An app without an agent.',
+  });
   await linkApp(daemon, quiet);
   await daemon.client.levels.set('reader', 'skip');
   await daemon.client.levels.set('autoapp', 'auto');

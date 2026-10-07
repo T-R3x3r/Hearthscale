@@ -200,9 +200,9 @@ the TypeScript source through tsx.
   grant and goes on past one that fails. Before every run the helper
   compares the file ids of what it stamped (`holder_current`), so a folder
   removed and made again gets its grant on the next run.
-- A change to an app's `app.json`, `backend.js`, `ui.js`, `ui.css`,
-  `views/` or `assets/`, or under the top-level file or folder that holds
-  a packaged view surface or a bundled MCP server's entry, is an update,
+- A change to an app's `app.json`, `backend.js`, `views/` or `assets/`,
+  or under the top-level file or folder that holds a packaged view
+  surface or a bundled MCP server's entry, is an update,
   which stops the host and ends the app's turns with `app_update`; a
   change under `prompt/` or `skills/` only moves the revision, which the
   next turn adopts.

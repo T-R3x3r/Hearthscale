@@ -63,8 +63,9 @@ the difference.
   resource of one of its `mcp` servers), which may reserve slots for the
   chat the shell draws for the app's own agent, or a `web` page. Its
   `placements` say where it shows: `rail` (one surface per app), `tab`
-  (the launcher), `inline` (a view under the tool result it renders) and
-  `modal` (a view over its app's tile, which a view of the app opens).
+  (the launcher), `inline` (a view under the result of each of the app's
+  tools whose `view` names it) and `modal` (a view over its app's tile,
+  which a view of the app opens).
   The manifest names no sidebar; an app draws its own inside its panel.
 - `opens` makes a view the opener of file extensions. The view gets
   `FileInput` and reads, watches and writes the file through
@@ -90,9 +91,12 @@ the difference.
 - `POST /opens` (`FileOpenRequest`) answers the view surface whose `opens`
   names a file's extension and the `OpenedFile` it receives (`FileOpen`);
   `POST /opens/link` checks a `hearthscale://open` link (`LinkOpen`).
-- A tool with `visibility: ["app"]` serves the app's views and the host's
-  calls for them (settings buttons, quick actions, mentions, a surface's
-  `tool`); no agent sees it. A click inside a view that fills its tab
+- A declared tool without `visibility` serves the app's agents and its
+  views alike; the capability bus lists it to other apps only when
+  `capabilities.tools` offers it. A tool with `visibility: ["app"]`
+  serves the app's views and the host's calls for them (settings
+  buttons, quick actions, mentions, a surface's `tool`); no agent sees
+  it. A click inside a view that fills its tab
   runs such a tool its app declares inside its accepted consent fact
   (`toolFact`), at every level. A result's `meta` reaches the view only. A
   tool the host calls may carry an MCP name with a dot when the app has

@@ -6,9 +6,8 @@
  * the MCP Apps SDK from this daemon, or the document an MCP server
  * serves; the host frames it under the policy `viewPolicy` answers. An
  * instance is one view a window hosts for one tool result of one session;
- * the view calls its app's offered tools and the ones only its app's
- * screens call through it, with the host app as the caller and itself on
- * the chain, reads the assets the session
+ * the view calls the tools of its app that its views may call, with the
+ * host app as the caller and itself on the chain, reads the assets the session
  * references and the resources its source serves, and writes and watches
  * the files opened in its app. The instance id stays with the window that minted it: a
  * view never holds a token. A view's call runs under the result the view
@@ -601,9 +600,9 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     return view;
   };
 
-  /** A hosted view calls one of its app's offered tools, or one only its
-   *  app's screens call. A tool that changes something or reaches out runs
-   *  only on a click inside the view. */
+  /** A hosted view calls one of its app's tools that its views may call.
+   *  A tool that changes something or reaches out runs only on a click
+   *  inside the view. */
   app.post('/views/calls', scoped('surface'), async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as {
       instance?: unknown;
@@ -647,10 +646,8 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     if (view.session === undefined || view.call === undefined) {
       const manifest = apps.manifest(view.app);
       const openedPath = view.input ? mcp.pathOf(view.app, view.input) : null;
-      const screensOnly =
-        entry.visibility?.includes('model') === false
-          ? manifest?.tools?.find((t) => t.name === body.name)
-          : undefined;
+      const declared = manifest?.tools?.find((t) => t.name === body.name);
+      const screensOnly = declared?.visibility?.includes('model') === false ? declared : undefined;
       const given = screensOnly
         ? toolFact(screensOnly)
         : manifest?.environment && mcp.bundles(view.app, body.name)

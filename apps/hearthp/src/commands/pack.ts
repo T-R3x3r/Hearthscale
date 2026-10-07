@@ -48,7 +48,7 @@ async function filesUnder(dir: string): Promise<Record<string, Uint8Array>> {
 
 /** The folders and files a package carries beside its manifest as they
  *  are, when present. */
-const CARRIED = ['prompt', 'skills', 'assets', 'views', 'icon.svg', 'icon.png', 'ui.css'];
+const CARRIED = ['prompt', 'skills', 'assets', 'views', 'icon.svg', 'icon.png'];
 
 /** The files a manifest names that the package runs or shows as they
  *  are: its icons, the entries of its packaged views, and its bundled MCP
@@ -91,10 +91,9 @@ const typesOnly = {
 
 /** Bundles the backend, `backend.ts` or `backend.js`, into one ES module
  *  for a neutral platform: it runs in an isolate with no Node built-ins,
- *  so one it imports fails the build. Bundles `ui.tsx` when present and
- *  mirrors the plain files. The build lands outside the project folder,
- *  always, and the folder itself stays in place across builds: a watcher
- *  on it keeps its handle. */
+ *  so one it imports fails the build. Mirrors the plain files. The build
+ *  lands outside the project folder, always, and the folder itself stays
+ *  in place across builds: a watcher on it keeps its handle. */
 export async function buildPackage(source: string, out: string): Promise<void> {
   await mkdir(out, { recursive: true });
   for (const entry of await readdir(out)) {
@@ -120,18 +119,6 @@ export async function buildPackage(source: string, out: string): Promise<void> {
       mainFields: ['module', 'main'],
       plugins: [typesOnly],
     });
-  }
-  const page = ['ui.tsx', 'ui.ts'].find((name) => existsSync(join(source, name)));
-  if (page) {
-    await esbuild.build({
-      entryPoints: [join(source, page)],
-      outfile: join(out, 'ui.js'),
-      bundle: true,
-      platform: 'browser',
-      format: 'esm',
-    });
-  } else if (existsSync(join(source, 'ui.js'))) {
-    await cp(join(source, 'ui.js'), join(out, 'ui.js'));
   }
 }
 

@@ -3,17 +3,17 @@
  * apps, every connector's tools attached or not, and the tools the
  * Marketplace lists for packages that are not installed, each with its
  * availability, its attachment to the calling app and its pin status,
- * discoverable before any consent. Private tools stay absent; a listing
- * that is not installed and an app whose enable card is unanswered carry
- * a summary and no schema. Discovery never invokes tool code. The
+ * discoverable before any consent. A listing that is not installed and
+ * an app whose enable card is unanswered carry a summary and no schema. Discovery never invokes tool code. The
  * catalogue is read fresh on every question, so an app installed, a
  * connector reconnected or a listing refreshed is in the next answer.
  *
  * The model sees a tool as `<source>_<name>`; the wire name of an app's
  * tool is `app:<id>/<name>`, also for one its MCP servers serve, and a
- * connector's `connector:<id>/<tool>`. An MCP tool the server shows only
- * to the app's own screens stays out of every listing and search an agent
- * reads; the one lookup by name finds it, for those screens to call.
+ * connector's `connector:<id>/<tool>`. A declared tool the app does not
+ * offer, and an MCP tool the server shows only to the app's own screens,
+ * stay out of every listing and search an agent reads; the one lookup by
+ * name finds them, for those screens to call.
  */
 import { createHash } from 'node:crypto';
 import {
@@ -131,8 +131,9 @@ export class Capabilities {
   }
 
   /** Every entry, seen from the calling app, with the tools only an app's
-   *  own screens may call: the ones it declares for them, and the ones
-   *  its MCP servers show only to them. */
+   *  own screens reach through the catalogue: the declared ones it does
+   *  not offer, unless only agents may call them, and the ones its MCP
+   *  servers show only to them. */
   private all(caller: string): CapabilityEntry[] {
     const out: CapabilityEntry[] = [];
     const { catalogue, connectors, appServers } = this.options;
@@ -163,19 +164,21 @@ export class Capabilities {
         state: enabled ? (record.available ? 'available' : 'unavailable') : 'unenabled',
         ...(!record.available && record.reason && { reason: record.reason }),
       });
-      for (const name of manifest.capabilities?.tools ?? []) {
+      const offered = new Set(manifest.capabilities?.tools ?? []);
+      for (const name of offered) {
         const tool = manifest.tools?.find((t) => t.name === name);
         if (!tool) continue;
         out.push({
           ...entryOf(tool),
           attached: manifestKind(manifest) !== 'headless' || catalogue.attached(record.id, caller),
+          ...(tool.visibility && { visibility: tool.visibility }),
         });
       }
-      // A tool only the app's own screens call: no agent sees it, and no
-      // other app attaches to it.
+      // A tool the app does not offer reaches its own views alone through
+      // the catalogue: no other app's agent sees it or attaches to it.
       for (const tool of manifest.tools ?? []) {
-        if (!tool.visibility || tool.visibility.includes('model')) continue;
-        out.push({ ...entryOf(tool), attached: true, visibility: tool.visibility });
+        if (offered.has(tool.name) || tool.visibility?.includes('app') === false) continue;
+        out.push({ ...entryOf(tool), attached: true, visibility: ['app'] });
       }
       for (const view of manifest.capabilities?.views ?? []) {
         out.push({
@@ -386,8 +389,7 @@ export class Capabilities {
 
   /** One tool by the name the model uses, or by `<source>_<name>` with
    *  the name as its source serves it, which a view calls its own app's
-   *  MCP tools by; the tools a server shows only to the app's screens
-   *  included. */
+   *  MCP tools by; the tools only the app's screens reach included. */
   resolve(caller: string, name: string): CapabilityEntry | null {
     const tools = this.all(caller).filter((e) => e.kind === 'tool');
     return (

@@ -10,7 +10,7 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 use contract::app::{
-    AgentDefinition, MANIFEST_API, Manifest, McpServerDeclaration, SettingsItem,
+    AgentDefinition, MANIFEST_API, Manifest, McpServerDeclaration, Placement, SettingsItem,
     SurfaceDeclaration, ToolVisibility,
 };
 use serde_json::{Map, Value};
@@ -208,10 +208,23 @@ fn cross_checks(m: &Manifest) -> Vec<String> {
         if let Some(view) = &tool.view
             && !views.contains(view.as_str())
         {
-            problems.push(format!(
-                "tool \"{}\" names the view \"{view}\", which is not declared",
-                tool.name
-            ));
+            let surface = m.surfaces.iter().flatten().find_map(|s| match s {
+                SurfaceDeclaration::View(v) if v.id == *view => Some(v),
+                _ => None,
+            });
+            match surface {
+                None => problems.push(format!(
+                    "tool \"{}\" names the view \"{view}\", which is not declared",
+                    tool.name
+                )),
+                Some(surface) if !surface.placements.contains(&Placement::Inline) => {
+                    problems.push(format!(
+                        "tool \"{}\" names the surface \"{view}\", which is not placed inline",
+                        tool.name
+                    ));
+                }
+                Some(_) => {}
+            }
         }
         if let Some(input) = schema_error(&tool.input) {
             problems.push(format!(
@@ -363,10 +376,10 @@ fn surface_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
             .placements()
             .iter()
             .map(|p| match p {
-                contract::app::Placement::Rail => "rail",
-                contract::app::Placement::Tab => "tab",
-                contract::app::Placement::Inline => "inline",
-                contract::app::Placement::Modal => "modal",
+                Placement::Rail => "rail",
+                Placement::Tab => "tab",
+                Placement::Inline => "inline",
+                Placement::Modal => "modal",
             })
             .collect();
         problems.extend(twice(&placements, &format!("{place} \"placements\"")));
@@ -376,6 +389,16 @@ fn surface_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
         let view = matches!(surface, SurfaceDeclaration::View(_));
         if placements.contains(&"inline") && !view {
             problems.push(format!("{place} is placed inline, which only a view is"));
+        } else if placements.contains(&"inline")
+            && !m
+                .tools
+                .iter()
+                .flatten()
+                .any(|t| t.view.as_deref() == Some(surface.id()))
+        {
+            problems.push(format!(
+                "{place} is placed inline, and no tool names it as its \"view\""
+            ));
         }
         if placements.contains(&"modal") && !view {
             problems.push(format!(

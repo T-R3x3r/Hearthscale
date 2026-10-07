@@ -354,11 +354,13 @@ export interface SurfaceAttachment {
 }
 
 /** The tab commands a tool body may send to the session's executor
- *  surface; a desktop window executes the set for any app. A command of
- *  an app that declares a `web` surface drives that surface's page, which
- *  reaches only the hosts the app declares; any other drives a browser
- *  tab. `navigate` loads an address in the session's tab, opening it
- *  (a browser tab hidden) when the session has none; `evaluate` runs a script and answers its value;
+ *  surface; a desktop window executes the set for any app. A command
+ *  drives the page of the app's first surface, in the manifest's order,
+ *  placed in the rail or a tab: a `web` surface's own page, or the web
+ *  page of a view's tab, which reaches only the hosts the app declares; an
+ *  app with no such surface is refused. `navigate` loads an address in
+ *  the session's tab, opening it when the session has none, hidden for a
+ *  view's tab; `evaluate` runs a script and answers its value;
  *  `screenshot` answers the page as an asset; `show` puts the tab in
  *  front of the person; `close` ends it. */
 export const SURFACE_OPS = ['navigate', 'evaluate', 'screenshot', 'show', 'close'] as const;

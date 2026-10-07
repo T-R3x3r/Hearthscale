@@ -1,6 +1,6 @@
 /**
  * `hearthscale import <dir>`: writes the `app.json` that makes an OpenAI
- * plugin folder a Hearthscale app, and changes no other file in it. The
+ * app's folder a Hearthscale app, and changes no other file in it. The
  * plugin's manifest, `plugin.json` or `.codex-plugin/plugin.json`, gives
  * the names, the icon, the examples and the skills; its MCP servers become
  * the app's `mcp`. Each server runs once, as the platform runs a bundled
@@ -299,7 +299,7 @@ function mapServer(name: string, spec: Json, notes: Notes): ServerSpec | null {
   }
   notes.add(
     key,
-    'the server reaches only the hosts "environment.network" names, and the plugin names none for it',
+    `the server reaches only the hosts "environment.network" names, and OpenAI's package names none for it`,
   );
   return {
     name,
@@ -425,7 +425,7 @@ function toolNotes(served: Served[], notes: Notes): string | undefined {
         if (key === 'openai/settings') {
           notes.add(
             'capabilities["openai/settings"]',
-            "the server keeps its own settings, and Hearthscale's settings page shows the settings an app.json declares; the plugin's settings stay in its own views",
+            "the server keeps its own settings, and Hearthscale's settings page shows the settings an app.json declares; the OpenAI app's settings stay in its own views",
             spec.name,
           );
         } else if (key.startsWith('openai/')) {

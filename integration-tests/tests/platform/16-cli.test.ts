@@ -611,16 +611,12 @@ test('dev stops at an invalid app.json with the reason, as the workflow page say
 });
 
 test('dev ends when the terminal answers no', async () => {
-  const source = await writeApp(
-    daemon,
-    {
-      id: 'devno',
-      name: 'Dev no',
-      version: '1.0.0',
-      description: 'An app the person does not link.',
-    },
-    { 'ui.js': 'export {};' },
-  );
+  const source = await writeApp(daemon, {
+    id: 'devno',
+    name: 'Dev no',
+    version: '1.0.0',
+    description: 'An app the person does not link.',
+  });
   const refused = startCli(['dev', source], { dataRoot: daemon.dataRoot, input: 'n\n' });
   try {
     const asked = await refused.waitFor(/Link (.+) as an app on this daemon\? \[y\/N\] /);
@@ -808,9 +804,7 @@ test('pack refuses what does not pack, in words', async () => {
 
   const mixed = await write('mixed', {
     'one/app.json': app('one', '1.0.0'),
-    'one/ui.js': 'export {};',
     'plugins/two/app.json': app('two', '2.0.0'),
-    'plugins/two/ui.js': 'export {};',
   });
   assert.deepEqual(await runCli(['pack', mixed], { dataRoot: daemon.dataRoot }), {
     code: 1,
@@ -907,7 +901,7 @@ test('pack packs a theme, a connector and a folder of packages under one tag', a
       description: 'Notes.',
     }),
   );
-  await put('repo/notes/ui.js', 'export {};\n');
+  await put('repo/notes/icon.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>\n');
   await put('repo/.hidden/app.json', '{}');
   const repo = join(base, 'repo');
   const many = await runCli(['pack', repo], { dataRoot: daemon.dataRoot });
@@ -939,16 +933,12 @@ test('publish refuses without the GitHub CLI, outside a repository, with changes
     .find((d) => d && existsSync(join(d, 'git.exe')));
   assert.ok(gitDir, 'git is on the PATH');
   const path = [bin, gitDir].join(delimiter);
-  const source = await writeApp(
-    daemon,
-    {
-      id: 'pubapp',
-      name: 'Pub app',
-      version: '1.0.0',
-      description: 'An app to publish.',
-    },
-    { 'ui.js': 'export {};\n' },
-  );
+  const source = await writeApp(daemon, {
+    id: 'pubapp',
+    name: 'Pub app',
+    version: '1.0.0',
+    description: 'An app to publish.',
+  });
   const publish = (env: Record<string, string>) =>
     runCli(['publish', source], { dataRoot: daemon.dataRoot, env });
 
@@ -979,7 +969,7 @@ test('publish refuses without the GitHub CLI, outside a repository, with changes
   assert.deepEqual(dirty, {
     code: 1,
     stdout: '',
-    stderr: 'the repository has uncommitted changes; commit them first:\n?? app.json\n?? ui.js\n',
+    stderr: 'the repository has uncommitted changes; commit them first:\n?? app.json\n',
   });
 
   git('add', '.');

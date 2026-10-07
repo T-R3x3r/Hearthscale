@@ -187,7 +187,6 @@ before(async () => {
     {
       'backend.js': PAGES_BACKEND,
       'views/page.js': 'export {};\n',
-      'ui.js': 'export default () => {};\n',
       'icon.svg': SVG,
       'assets/picture.svg': SVG.replace('<rect', '<circle'),
       'assets/ui/button.svg': SVG.replace('rect', 'path'),
@@ -255,8 +254,6 @@ test("an app's pictures are served before any token, and nothing outside them", 
     'the link under assets reaches outside the package on disk',
   );
   const refused = [
-    'ui.js',
-    'ui.css',
     'app.json',
     'backend.js',
     'prompt/notes.md',
@@ -810,7 +807,7 @@ async function linkViewer(): Promise<void> {
   const secret = {
     name: 'secret',
     title: 'Secret',
-    description: 'Kept to the plugin itself.',
+    description: 'Not offered to other apps.',
     input: { type: 'object', properties: {} },
     mutating: false,
     outbound: false,
@@ -966,7 +963,7 @@ test("a view's resource is its entry in a document, and its policy reaches no ho
   assert.equal(noApp.status, 404);
 });
 
-test('a window hosts a view for one tool result, and the view calls only what its app offers', async () => {
+test("a window hosts a view for one tool result, and the view calls only its own app's tools", async () => {
   const { session, result } = await searched();
   assert.deepEqual(result.view, { app: 'viewer', id: 'hits' });
   assert.equal(result.isError, false);
@@ -1052,8 +1049,12 @@ test('a window hosts a view for one tool result, and the view calls only what it
     [unclicked.status, unclicked.code, unclicked.message],
     [403, 'refused', 'send changes something or reaches out; it runs on a click inside the view'],
   );
-  const kept = await refusal(daemon.client.views.call(hosted.instance, 'secret', {}, null));
-  assert.deepEqual([kept.status, kept.message], [404, 'viewer offers no tool secret']);
+  const kept = await daemon.client.views.call(hosted.instance, 'secret', {}, null);
+  assert.deepEqual(
+    [kept.isError, kept.content],
+    [false, [{ kind: 'text', text: 'hidden' }]],
+    "a declared tool with no visibility is the views' to call, offered or not",
+  );
   const foreign = await refusal(daemon.client.views.call(hosted.instance, 'look', {}, null));
   assert.deepEqual([foreign.status, foreign.message], [404, 'viewer offers no tool look']);
   const nameless = await daemon.raw('POST', '/views/calls', { instance: hosted.instance });
@@ -1079,7 +1080,11 @@ test('a window hosts a view for one tool result, and the view calls only what it
   } finally {
     await second.client.detach(second.id);
   }
-  assert.equal((await viewCalls()).length, 1, 'the refused calls are not logged');
+  assert.deepEqual(
+    (await viewCalls()).map((c) => c.name),
+    ['viewer_search', 'viewer_secret'],
+    'the calls that ran are logged, and the refused ones are not',
+  );
 });
 
 test('a click inside a view that changes something asks at Supervised, naming the tool and quoting the label', async () => {

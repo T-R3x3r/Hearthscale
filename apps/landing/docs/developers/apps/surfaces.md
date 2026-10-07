@@ -22,12 +22,12 @@ A surface is a screen your app shows: a [view](/docs/developers/views) of your o
 
 ## Placements
 
-| Placement | Where the surface shows                                                                                                                                                                                                                        |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `rail`    | The app's button in the rail opens it in the focused tile. One surface of an app at most takes the rail, and its title names the app's button and tab.                                                                                         |
-| `tab`     | The launcher a new tab opens lists it under **More tools**, and links, file opens and other views open it in a tab.                                                                                                                            |
-| `inline`  | A view only: the size under a tool result. A tool's result renders in the view the tool names under `capabilities.views`, so a surface placed `inline` alone shows nowhere; see [Views under a result](/docs/developers/views/display#result). |
-| `modal`   | A view only: another view of the app opens it over its tile with `hearthscale/ui/open-modal`. See [Modals](/docs/developers/views/display#modal).                                                                                              |
+| Placement | Where the surface shows                                                                                                                                                                                                                             |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rail`    | The app's button in the rail opens it in the focused tile. One surface of an app at most takes the rail, and its title names the app's button and tab.                                                                                              |
+| `tab`     | The launcher a new tab opens lists it under **More tools**, and links, file opens and other views open it in a tab.                                                                                                                                 |
+| `inline`  | A view only: under the result of each of the app's tools whose `view` names it, which at least one tool does. With `rail` or `tab` beside it, the view may also move into a tab. See [Views under a result](/docs/developers/views/display#result). |
+| `modal`   | A view only: another view of the app opens it over its tile with `hearthscale/ui/open-modal`. See [Modals](/docs/developers/views/display#modal).                                                                                                   |
 
 The rail shows a button for every enabled app with a surface placed in the `rail`: the app's icon, with the rail surface's title in a tooltip. The person drags the buttons into the order they like. A press opens the app's tab in the focused tile, or brings it forward where it shows already. The launcher lists the surfaces placed in a `tab` of every enabled app under **More tools**, those of the app on screen first, then the others under **From other apps**.
 

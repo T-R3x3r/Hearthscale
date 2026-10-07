@@ -1,4 +1,4 @@
-//! The bundler `pack` and `dev` build an app's own sources with: esbuild,
+//! The bundler `pack` and `dev` build an app's backend with: esbuild,
 //! whose program travels beside this one, driven over its service protocol
 //! so a plugin of this program answers the imports esbuild cannot
 //! resolve. esbuild prints its own report of a failed build on standard
@@ -24,13 +24,6 @@ const ESBUILD_VERSION: &str = "0.24.2";
 
 /// The namespace the types-only module lives in.
 const TYPES: &str = "hearthscale-types";
-
-/// What a bundle is built for: an app's backend, which runs in an
-/// isolate with no Node built-ins, or its page in a browser.
-pub enum Target {
-    Neutral,
-    Browser,
-}
 
 /// `@hearthscale/app` holds types only: an import of it bundles as an
 /// empty module.
@@ -81,8 +74,9 @@ fn program() -> Result<PathBuf, String> {
 }
 
 /// Bundles one entry and everything it imports into one ES module at
-/// `outfile`.
-pub async fn bundle(entry: &Path, outfile: &Path, target: Target) -> Result<(), String> {
+/// `outfile`, for a neutral platform: a backend runs in an isolate with no
+/// Node built-ins, so one it imports fails the build.
+pub async fn bundle(entry: &Path, outfile: &Path) -> Result<(), String> {
     let mut flags = Vec::new();
     if std::io::stderr().is_terminal() {
         flags.push("--color=true".to_string());
@@ -92,35 +86,25 @@ pub async fn bundle(entry: &Path, outfile: &Path, target: Target) -> Result<(), 
         "--log-limit=0".to_string(),
         "--bundle".to_string(),
         format!("--outfile={}", outfile.display()),
+        "--platform=neutral".to_string(),
+        "--format=esm".to_string(),
+        "--main-fields=module,main".to_string(),
     ]);
-    match target {
-        Target::Neutral => flags.extend([
-            "--platform=neutral".to_string(),
-            "--format=esm".to_string(),
-            "--main-fields=module,main".to_string(),
-        ]),
-        Target::Browser => {
-            flags.extend(["--platform=browser".to_string(), "--format=esm".to_string()])
-        }
-    }
-    let plugins = match target {
-        Target::Neutral => Some(vec![BuildPlugin {
-            name: "hearthscale-app-types".into(),
-            on_start: false,
-            on_end: false,
-            on_resolve: vec![OnResolveSetupOptions {
-                id: 0,
-                filter: "^@hearthscale\\/app$".into(),
-                namespace: String::new(),
-            }],
-            on_load: vec![OnLoadSetupOptions {
-                id: 1,
-                filter: ".*".into(),
-                namespace: TYPES.into(),
-            }],
-        }]),
-        Target::Browser => None,
-    };
+    let plugins = Some(vec![BuildPlugin {
+        name: "hearthscale-app-types".into(),
+        on_start: false,
+        on_end: false,
+        on_resolve: vec![OnResolveSetupOptions {
+            id: 0,
+            filter: "^@hearthscale\\/app$".into(),
+            namespace: String::new(),
+        }],
+        on_load: vec![OnLoadSetupOptions {
+            id: 1,
+            filter: ".*".into(),
+            namespace: TYPES.into(),
+        }],
+    }]);
     let working = std::env::current_dir().map_err(|e| e.to_string())?;
     let service = EsbuildService::new(
         program()?,

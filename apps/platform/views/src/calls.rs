@@ -1,7 +1,6 @@
-//! A hosted view calls one of its app's offered tools, or one only its
-//! app's screens call, through the dispatcher's one path with its
-//! consent. A tool that changes something or reaches out runs only on a
-//! click inside the view.
+//! A hosted view calls one of its app's tools that its views may call,
+//! through the dispatcher's one path with its consent. A tool that changes
+//! something or reaches out runs only on a click inside the view.
 
 use authority::principals::Caller;
 use axum::Extension;
@@ -101,18 +100,15 @@ pub(crate) async fn call(
             .input
             .as_deref()
             .and_then(|input| views.opened.path_in(&view.app, input));
-        let screens_only = entry
-            .visibility
+        let declared = manifest
             .as_ref()
-            .is_some_and(|v| !v.contains(&ToolVisibility::Model));
-        let declared = screens_only
-            .then(|| {
-                manifest
+            .and_then(|m| m.tools.as_ref())
+            .and_then(|tools| tools.iter().find(|t| t.name == name))
+            .filter(|t| {
+                t.visibility
                     .as_ref()
-                    .and_then(|m| m.tools.as_ref())
-                    .and_then(|tools| tools.iter().find(|t| t.name == name))
-            })
-            .flatten();
+                    .is_some_and(|v| !v.contains(&ToolVisibility::Model))
+            });
         let given = match declared {
             Some(tool) => Some(apps::tool_fact(tool)),
             None => manifest

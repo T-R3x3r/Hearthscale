@@ -90,6 +90,9 @@ export interface MarketPackageEntry extends MarketArtifactBase {
   facts: string[];
   /** What the package offers other apps, as the scan summarised it. */
   capabilities?: MarketCapabilities;
+  /** The sample prompts of the manifest's `examples`, which the listing's
+   *  page shows. */
+  examples?: string[];
 }
 
 /** The capabilities summary of a listing: enough for the catalogue to

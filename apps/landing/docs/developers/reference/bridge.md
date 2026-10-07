@@ -35,7 +35,7 @@ app.fallbackNotificationHandler = async ({ method, params }) => {
 | `sampling/createMessage`  | A text completion on the app's chat model, with `models` in `uses`.                                                             |
 | `openai/resources/write`  | Replaces an opened file's bytes, with `ifMatch` against its `etag`. See [Open files and links](/docs/developers/apps/files).    |
 
-Hearthscale adds these keys to the host context: `hearthscale/appearance`, the look as one style sheet; `hearthscale/settings`, the app's settings, when it declares any; `openai/modelContext`, what is left of the view's chips; `hearthscale/widgetState`, the state the view saved; and `openai/deepLink`, `{ url }`, the address a link opened the view on. It sends `ui/notifications/host-context-changed` with what changed.
+Of the standard keys of the host context, `containerDimensions` is the size of the view's frame: `width` and `height` in a tab or a modal, and `width` and `maxHeight`, 720 pixels, under a result, where the view asks for its height. Hearthscale adds these keys to the host context: `hearthscale/appearance`, the look as one style sheet; `hearthscale/settings`, the app's settings, when it declares any; `openai/modelContext`, what is left of the view's chips; `hearthscale/widgetState`, the state the view saved; and `openai/deepLink`, `{ url }`, the address a link opened the view on. It sends `ui/notifications/host-context-changed` with what changed.
 
 ## Every view {#ui}
 
