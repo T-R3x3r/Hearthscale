@@ -9,17 +9,17 @@ Open Settings from the system button near the foot of the rail, or press **Ctrl+
 ![A tile with Ash's conversation and Settings in its strip, showing the column of pages with General, Appearance and Keybindings, the Platform pages and the Apps, and the General page with its Startup, Updates and Web sections.](/docs/images/settings-light.jpg)
 :::
 
-| Page                                          | What you can change                                                                            |
-| --------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| General                                       | Opening at sign-in, starting the Server, the first-run steps, updates, web links and services. |
-| [Appearance](/docs/app/settings/appearance)   | Light or dark mode, themes, colours, fonts and sizing.                                         |
-| [Keybindings](/docs/app/settings/keyboard)    | The keys for tiles and tabs, a new browser tab and Settings.                                   |
-| [Providers](/docs/app/extend/models)          | Where models come from, and the default models.                                                |
-| [Permissions](/docs/app/settings/permissions) | The fence, the permission level and the access each app has.                                   |
-| [Connectors](/docs/app/extend/connectors)     | Installed tool servers, their tools and the apps that use them.                                |
-| [Memory](/docs/app/settings/memory)           | The notes agents keep between conversations.                                                   |
-| [Skills](/docs/app/extend/skills)             | The instructions available from your folders and apps.                                         |
-| [Privacy](/docs/app/settings/privacy)         | Whether this computer shares performance reports, and each report it sends.                    |
+| Page                                          | What you can change                                                                                                    |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| General                                       | Opening at sign-in, starting the Server, the first-run steps, updates, web links, the apps files open in and services. |
+| [Appearance](/docs/app/settings/appearance)   | Light or dark mode, themes, colours, fonts and sizing.                                                                 |
+| [Keybindings](/docs/app/settings/keyboard)    | The keys for tiles and tabs, a new browser tab and Settings.                                                           |
+| [Providers](/docs/app/extend/models)          | Where models come from, and the default models.                                                                        |
+| [Permissions](/docs/app/settings/permissions) | The fence, the permission level and the access each app has.                                                           |
+| [Connectors](/docs/app/extend/connectors)     | Installed tool servers, their tools and the apps that use them.                                                        |
+| [Memory](/docs/app/settings/memory)           | The notes agents keep between conversations.                                                                           |
+| [Skills](/docs/app/extend/skills)             | The instructions available from your folders and apps.                                                                 |
+| [Privacy](/docs/app/settings/privacy)         | Whether this computer shares performance reports, and each report it sends.                                            |
 
 In a narrow tile, the column folds to the pages' icons; point at an icon for its name. **Ctrl+B** folds and opens the column in any width.
 
@@ -60,6 +60,10 @@ Choose **General → Show onboarding** to see the first-run steps again. They re
 ## Web links {#web}
 
 **Open web links in** chooses where a web address opens when you click it in a reply or an app, or type it in a new tab: in a browser app such as the [Browser](/docs/app/use/browser), or in your **System browser**. With one browser app installed and no choice made, links open there.
+
+## Files {#files}
+
+**Files** lists each kind of file you chose an app for, such as **Open .pdf files in**. You make the choice in the menu that asks where a file opens ([Open a file](/docs/app/use/files#open)). Pick another app, or **System app** for a document, a picture, a sound or a video, to change it. Pick **Choose each time** to have the menu ask again.
 
 ## Apps that run in the background
 

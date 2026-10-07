@@ -4,20 +4,14 @@
  * model's context, and the empty screen's headline.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  mediaTypeOf,
-  openingExtension,
-  perScheme,
-  type ContextChip,
-  type VcsRepo,
-} from '@hearthscale/contract';
+import { openingExtension, perScheme, type ContextChip, type VcsRepo } from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
 import { parsePatch, type ChatContext, type ChatSource } from '@hearthscale/ui';
 import { client } from '../platform.ts';
 import { appPicture } from './appPicture.ts';
 import { attachHeld, pickFiles, takeFiles } from './attach.ts';
 import type { PanelsState } from './panels.tsx';
-import { openersOf, type PlatformState } from './platform.ts';
+import { kindOf, placesOf, type PlatformState } from './platform.ts';
 import type { SessionsState } from './sessions.tsx';
 import { keptPlace } from './transcriptViews.tsx';
 
@@ -91,9 +85,7 @@ export function useChat({
           at,
         );
       },
-      canOpenFile: (path) =>
-        openingExtension(mediaTypeOf(path)) !== null ||
-        openersOf(chatLive.current.apps, path).length > 0,
+      canOpenFile: (path) => placesOf(chatLive.current.apps, kindOf(path)).length > 0,
       changeCounts: async (paths) => {
         const app = chatLive.current.app ?? '';
         const counts: Record<string, { added: number; removed: number }> = {};

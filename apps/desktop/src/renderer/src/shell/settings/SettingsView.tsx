@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { AppRecord, PlatformEvent } from '@hearthscale/contract';
 import { SettingsDocs, SettingsTitle, tokenMs, useEscape, useNarrow } from '@hearthscale/ui';
 import { rowDocs, type DocsTarget } from '../docs/targets.ts';
+import { useShell } from '../context.ts';
 import { NARROW_PAGE } from '../pages.ts';
 import { plural } from '../words.ts';
 import {
@@ -58,7 +59,8 @@ export function SettingsView(props: {
   onIntroduction: (app: string | null) => void;
 }) {
   const [query, setQuery] = useState('');
-  const index = useSettingsIndex(props.page, props.apps, props.subscribe);
+  const { panels } = useShell();
+  const index = useSettingsIndex(props.page, props.apps, props.subscribe, panels.fileDefaults);
   const hits = query.trim() ? searchSettings(index.hits, query) : null;
   const [box, narrow] = useNarrow(NARROW_PAGE);
   useEscape(() => {

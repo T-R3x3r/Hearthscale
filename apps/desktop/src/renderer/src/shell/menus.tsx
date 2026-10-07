@@ -1,6 +1,7 @@
 /**
  * The window's menus: the menu open and what it acts on, the menu of a
- * tile, the menu of an app's rail plate, and the apps a file may open in.
+ * tile, the menu of an app's rail plate, and the places a file may open
+ * in.
  */
 import {
   useCallback,
@@ -12,6 +13,7 @@ import {
 import {
   anchorFrom,
   CloseGlyph,
+  ExternalGlyph,
   GearGlyph,
   MaximizeGlyph,
   MDivider,
@@ -23,13 +25,16 @@ import {
   RunGlyph,
   SplitGlyph,
   SwapGlyph,
+  Toggle,
   type Direction,
   type MenuAnchor,
 } from '@hearthscale/ui';
 import { client } from '../platform.ts';
 import { AppMark } from './AppMark.tsx';
+import { SYSTEM_APP } from '../../../shared/system-app.ts';
 import { useShell } from './context.ts';
-import { openersOf, railSurface } from './platform.ts';
+import { notifyRefusal } from './panels.tsx';
+import { kindOf, openersOf, railSurface, systemShows } from './platform.ts';
 import { appPage } from './settings/corePages.tsx';
 import { problemWords } from './words.ts';
 import { renamable, shownTiles } from './workspace/model.ts';
@@ -230,27 +235,53 @@ export function RailMenu() {
   );
 }
 
-/** The apps a file the person opened may open in, where several open its
- *  kind: a press on one opens the file in a tab of that app's view. */
+/** The places a file the person opened may open in, where its kind has
+ *  several and no default: each app whose view opens the kind, and the
+ *  system's own app where the system shows it. A press on one opens the
+ *  file there; with Always on, the press also makes it the kind's
+ *  default. */
 export function OpenWithMenu() {
-  const shell = useShell();
-  const { menu, menuTarget, closeMenus } = shell.menus;
-  const { platform, panels } = shell;
+  const { menu, menuTarget } = useShell().menus;
   if (menu?.key !== 'open-with' || !menuTarget) return null;
-  const { path, session } = JSON.parse(menuTarget) as { path: string; session: string | null };
+  return <OpenWithPlaces anchor={menu} target={menuTarget} />;
+}
+
+function OpenWithPlaces({ anchor, target }: { anchor: MenuAnchor; target: string }) {
+  const shell = useShell();
+  const { closeMenus } = shell.menus;
+  const { platform, panels } = shell;
+  const [always, setAlways] = useState(false);
+  const { path, session } = JSON.parse(target) as { path: string; session: string | null };
+  const kind = kindOf(path)!;
+  const open = (place: string) => {
+    closeMenus();
+    if (always) panels.setFileDefault(kind, place);
+    void panels.openFileIn(path, session, place).then(notifyRefusal);
+  };
+  const alwaysLabel = `Always use this app for ${kind} files`;
   return (
-    <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={200}>
-      {openersOf(platform.apps, path).map((app) => (
+    <MenuSurface anchor={anchor} onDismiss={closeMenus} minWidth={200}>
+      {openersOf(platform.apps, kind).map((app) => (
         <MItem
           key={app.id}
           icon={<AppMark app={app} size={14} />}
           label={`Open in ${app.manifest.name}`}
-          onClick={() => {
-            closeMenus();
-            void panels.openFileIn(path, session, app.id);
-          }}
+          onClick={() => open(app.id)}
         />
       ))}
+      {systemShows(kind) && (
+        <MItem
+          icon={<ExternalGlyph size={14} />}
+          label="Open in the system app"
+          onClick={() => open(SYSTEM_APP)}
+        />
+      )}
+      <MDivider />
+      <MItem
+        label={alwaysLabel}
+        onClick={() => setAlways(!always)}
+        trailing={<Toggle checked={always} aria-label={alwaysLabel} />}
+      />
     </MenuSurface>
   );
 }

@@ -1,7 +1,8 @@
 /**
  * What opens in the workspace's tabs and how it reaches the platform: the
  * person's browser and the links a reply or a view follows, the files the
- * person opens, the surfaces apps place in a tab as the launcher offers
+ * person opens and the default app for each kind of file, the surfaces
+ * apps place in a tab as the launcher offers
  * them, the window's web pages and the surface commands an agent drives
  * them with, the source of the views of hosted results and of view
  * surfaces, and the live terminals of a view's terminal slots.
@@ -16,7 +17,7 @@ import { TERMINAL_KEYS } from './keybindings.ts';
 import type { MemoryState } from './memory.ts';
 import type { MenusState } from './menus.tsx';
 import type { PagesState } from './pages.ts';
-import { dropKey, openersOf, type PlatformState } from './platform.ts';
+import { dropKey, kindOf, placesOf, type PlatformState } from './platform.ts';
 import { writeComposer } from './records.ts';
 import type { SessionsState } from './sessions.tsx';
 import { useSurfaceExecutor, type PageSurface } from './surfaceExecutor.ts';
@@ -25,6 +26,7 @@ import { viewExtensions } from './view-extensions.ts';
 import { problemWords } from './words.ts';
 import { createWebPages, keepPageAddress, pageAddress, reaches } from './web.tsx';
 import { browserOf, browserSurface, type BrowserPick } from '../../../shared/browser.ts';
+import { SYSTEM_APP } from '../../../shared/system-app.ts';
 import type { SurfaceTab, TabContent } from './workspace/model.ts';
 import { shownTiles } from './workspace/model.ts';
 import type { WorkspaceHook } from './workspace/useWorkspace.ts';
@@ -36,6 +38,11 @@ export interface TabOffer {
   title: string;
   /** Placed by another app than the one on screen. */
   other: boolean;
+}
+
+/** Tells the person why a file did not open, when it did not. */
+export function notifyRefusal(refused: string | null): void {
+  if (refused) window.hearthscale.notify({ title: 'The file did not open', body: refused });
 }
 
 export function usePanels({
@@ -55,7 +62,7 @@ export function usePanels({
   menus: MenusState;
   tickets: TicketsState;
 }) {
-  const { apps, models, subscribeTurn } = platform;
+  const { apps, catalogued, models, subscribeTurn } = platform;
   const { selAppId, openSession } = sessions;
   const openSessionRef = useRef(openSession);
   openSessionRef.current = openSession;
@@ -137,35 +144,84 @@ export function usePanels({
       keepPageAddress(workspaceRef.current.openNear(content), url);
     } else void window.hearthscale.openExternal(url);
   };
-  /** Opens a file of this machine in the app that opens its kind, or in
-   *  the one the person names: in a tab of its view beside the
-   *  conversation; with no such app, in the system's own app. */
-  const openFileIn = async (path: string, session: string | null, app?: string) => {
+  // The person's default app for each kind of file, read once from the
+  // client's shared folder; undefined until read.
+  const [fileDefaults, setFileDefaults] = useState<Record<string, string>>();
+  useEffect(() => {
+    void window.hearthscale.fileDefaults().then(setFileDefaults);
+  }, []);
+  const fileDefaultsRef = useRef(fileDefaults);
+  fileDefaultsRef.current = fileDefaults;
+  /** Makes a place the default for a kind of file; null lets the person
+   *  choose each time again. */
+  const setFileDefault = (kind: string, place: string | null) => {
+    setFileDefaults((held) =>
+      place === null ? dropKey(held ?? {}, kind) : { ...held, [kind]: place },
+    );
+    void window.hearthscale.setFileDefault(kind, place);
+  };
+  // A default holds while it is a place its kind opens: one whose app is
+  // removed, disabled or no longer opens the kind is dropped.
+  useEffect(() => {
+    if (!catalogued || !fileDefaults) return;
+    for (const [kind, place] of Object.entries(fileDefaults)) {
+      if (!placesOf(apps, kind).includes(place)) setFileDefault(kind, null);
+    }
+  }, [catalogued, apps, fileDefaults]);
+  /** Opens a file of this machine in a place its kind opens: a tab of an
+   *  app's view beside the conversation, or the system's own app. Answers
+   *  why it did not open, or null. */
+  const openFileIn = async (
+    path: string,
+    session: string | null,
+    place: string,
+  ): Promise<string | null> => {
+    if (place === SYSTEM_APP) return (await window.hearthscale.openPath(path)) || null;
     try {
-      const opened = await client.opens.open({ path, ...(app && { app }) });
-      const refused =
-        opened.app === null
-          ? await window.hearthscale.openPath(path)
-          : workspaceRef.current.openSurface(opened.app, opened.surface, session, {
-              file: opened.file,
-            });
-      if (refused) window.hearthscale.notify({ title: 'The file did not open', body: refused });
+      const opened = await client.opens.open({ path, app: place });
+      if (opened.app === null) return 'no app opens this file';
+      return workspaceRef.current.openSurface(opened.app, opened.surface, session, {
+        file: opened.file,
+      });
     } catch (e) {
-      window.hearthscale.notify({ title: 'The file did not open', body: problemWords(e) });
+      return problemWords(e);
     }
   };
-  /** Opens a file the person pressed Open for: in its one app, or, where
-   *  several apps open its kind, in the one the person picks from a menu
-   *  at the press. */
-  const openFile = (path: string, session: string | null, at: HTMLElement) => {
-    if (openersOf(appsRef.current, path).length > 1) {
-      menus.openAt('open-with', JSON.stringify({ path, session }), at);
-      return;
-    }
-    void openFileIn(path, session);
+  /** Opens a file of this machine in the person's default for its kind,
+   *  else in its one place; a file with several places and no default
+   *  calls `choose`, which lets the person pick. Answers why it did not
+   *  open, or null. */
+  const openFile = async (
+    path: string,
+    session: string | null,
+    choose: () => void,
+  ): Promise<string | null> => {
+    const kind = kindOf(path);
+    const places = placesOf(appsRef.current, kind);
+    const held = kind === null ? undefined : fileDefaultsRef.current?.[kind];
+    if (held !== undefined && places.includes(held)) return openFileIn(path, session, held);
+    if (places.length === 1) return openFileIn(path, session, places[0]!);
+    if (places.length === 0) return 'the system runs a file of this kind, so it does not open here';
+    choose();
+    return null;
+  };
+  /** Opens a file the person pressed Open for; where the menu of its
+   *  places opens, it opens at the press. */
+  const openFileAt = (path: string, session: string | null, at: HTMLElement) => {
+    void openFile(path, session, () =>
+      menus.openAt('open-with', JSON.stringify({ path, session }), at),
+    ).then(notifyRefusal);
   };
   const scheme = useScheme();
-  const chatState = { app: selAppId, apps, models, scheme, openLink, openFile, openSettings };
+  const chatState = {
+    app: selAppId,
+    apps,
+    models,
+    scheme,
+    openLink,
+    openFile: openFileAt,
+    openSettings,
+  };
   const chatLive = useRef(chatState);
   chatLive.current = chatState;
   // The surfaces the launcher offers to open in a tab: those of the app on
@@ -279,14 +335,14 @@ export function usePanels({
         subscribe: subscribeTurn,
         openSurface: (...args) => workspaceRef.current.openSurface(...args),
         openSession: (session) => openSessionRef.current(session),
-        openers: (path) => openersOf(appsRef.current, path).length,
-        chooseOpener: (path, near) => {
-          // A view's open follows the person's click in it, so its frame
-          // holds the focus.
-          const frame = document.activeElement;
-          if (frame instanceof HTMLIFrameElement)
-            menus.openOver('open-with', JSON.stringify({ path, session: near }), frame);
-        },
+        openFile: (path, near) =>
+          openFile(path, near, () => {
+            // A view's open follows the person's click in it, so its frame
+            // holds the focus.
+            const frame = document.activeElement;
+            if (frame instanceof HTMLIFrameElement)
+              menus.openOver('open-with', JSON.stringify({ path, session: near }), frame);
+          }),
         askTicket: tickets.ask,
       }),
     [subscribeTurn, tickets.ask],
@@ -339,6 +395,8 @@ export function usePanels({
 
   return {
     appLink,
+    fileDefaults,
+    setFileDefault,
     openFileIn,
     webPages,
     hiddenTabs,

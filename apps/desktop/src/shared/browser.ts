@@ -7,11 +7,10 @@
  * links in it, and the main process blocks ads in its pages.
  */
 import type { AppRecord, SurfaceDeclaration } from '@hearthscale/contract';
+import { SYSTEM_APP } from './system-app.ts';
 
-/** The pick that sends web links to the system's own browser. */
-export const SYSTEM_BROWSER = 'system';
-
-/** The person's pick: an app's id, `SYSTEM_BROWSER`, or null for none. */
+/** The person's pick: an app's id, `SYSTEM_APP` for the system's own
+ *  browser, or null for none. */
 export type BrowserPick = string | null;
 
 /** The surface of a usable app that opens web addresses; null for an app
@@ -35,7 +34,7 @@ export function browserApps(apps: AppRecord[]): AppRecord[] {
 
 /** The app that is the person's browser; null for the system's browser. */
 export function browserOf(apps: AppRecord[], pick: BrowserPick): AppRecord | null {
-  if (pick === SYSTEM_BROWSER) return null;
+  if (pick === SYSTEM_APP) return null;
   const able = browserApps(apps);
   return able.find((app) => app.id === pick) ?? (able.length === 1 ? able[0]! : null);
 }

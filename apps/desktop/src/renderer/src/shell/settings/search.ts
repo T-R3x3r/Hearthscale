@@ -22,6 +22,7 @@ import { CORE_PAGES, appPage, connectorPage, skillPage, type PageNames } from '.
 import { grantRowId, grantWords, type GrantNames } from './GrantGroups.tsx';
 import { COMMANDS } from '../../../../shared/commands.ts';
 import { COMPOSER_KEYS, bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
+import { fileRowId } from './pages/General.tsx';
 import { remembers } from './pages/Memory.tsx';
 
 export interface SettingsHit {
@@ -245,6 +246,8 @@ export function useSettingsIndex(
   apps: AppRecord[],
   /** The platform's events; a change to what the index names reads it again. */
   subscribe: (fn: (event: PlatformEvent) => void) => () => void,
+  /** The person's default app for each kind of file, by its extension. */
+  fileDefaults: Record<string, string> | undefined,
 ): { hits: SettingsHit[]; names: PageNames } {
   const overrides = useKeybindingOverrides();
   const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
@@ -320,6 +323,12 @@ export function useSettingsIndex(
         sub: a.manifest.description,
       })),
       ...FIXED,
+      ...Object.keys(fileDefaults ?? {}).map((kind) => ({
+        id: fileRowId(kind),
+        page: 'general',
+        title: `Open ${kind} files in`,
+        keywords: 'default app file kind system',
+      })),
       ...(['send', 'newline'] as const).map((key) => ({
         id: `composer-${key}`,
         page: 'keys',
@@ -422,7 +431,7 @@ export function useSettingsIndex(
         skills: skills.map((s) => ({ owner: s.app ?? 'user', name: s.name, title: s.title })),
       },
     };
-  }, [folders, apps, connectors, grants, skills, providers, leftovers, overrides]);
+  }, [folders, apps, connectors, grants, skills, providers, leftovers, overrides, fileDefaults]);
 }
 
 export function searchSettings(index: SettingsHit[], query: string): SettingsHit[] {

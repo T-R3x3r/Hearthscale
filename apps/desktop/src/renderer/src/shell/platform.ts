@@ -7,17 +7,20 @@
  * tabs and each conversation's memory.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type {
-  AppRecord,
-  Ask,
-  LevelState,
-  ModelsAnswer,
-  PlatformEvent,
-  ProjectRecord,
-  Session,
-  SurfaceDeclaration,
+import {
+  mediaTypeOf,
+  openingExtension,
+  type AppRecord,
+  type Ask,
+  type LevelState,
+  type ModelsAnswer,
+  type PlatformEvent,
+  type ProjectRecord,
+  type Session,
+  type SurfaceDeclaration,
 } from '@hearthscale/contract';
 import { askTitle } from '@hearthscale/ui';
+import { SYSTEM_APP } from '../../../shared/system-app.ts';
 import { client } from '../platform.ts';
 import { dropRecord } from './records.ts';
 import type { MemoryState } from './memory.ts';
@@ -47,17 +50,38 @@ export function appTitle(app: AppRecord): string {
   return railSurface(app)?.title ?? app.manifest.name;
 }
 
-/** The apps whose view opens a file of this name in a tab: the usable
- *  ones whose view surface names its extension in `opens`. */
-export function openersOf(apps: AppRecord[], path: string): AppRecord[] {
-  const extension = /\.[^./\\]+$/.exec(path)?.[0].toLowerCase();
-  if (!extension) return [];
+/** The kind of a file as a surface's `opens` names it: the extension of
+ *  its name with its dot, in lower case; null for a name with none. */
+export function kindOf(path: string): string | null {
+  return /\.[^./\\]+$/.exec(path)?.[0].toLowerCase() ?? null;
+}
+
+/** The apps whose view opens a file of this kind in a tab: the usable
+ *  ones whose view surface names it in `opens`. */
+export function openersOf(apps: AppRecord[], kind: string | null): AppRecord[] {
+  if (!kind) return [];
   return apps.filter(
     (app) =>
       app.state === 'enabled' &&
       app.available &&
-      app.manifest.surfaces?.some((s) => s.kind === 'view' && s.opens?.includes(extension)),
+      app.manifest.surfaces?.some((s) => s.kind === 'view' && s.opens?.includes(kind)),
   );
+}
+
+/** Whether the system shows a file of this kind in a viewer or an editor
+ *  and never runs it; only such a file opens in the system's own app. */
+export function systemShows(kind: string | null): boolean {
+  // The table of file kinds reads a kind from a file's name.
+  return kind !== null && openingExtension(mediaTypeOf(`file${kind}`)) !== null;
+}
+
+/** Where a file of this kind may open: each app whose view opens it, by
+ *  its id, then `SYSTEM_APP` where the system shows it. */
+export function placesOf(apps: AppRecord[], kind: string | null): string[] {
+  return [
+    ...openersOf(apps, kind).map((app) => app.id),
+    ...(systemShows(kind) ? [SYSTEM_APP] : []),
+  ];
 }
 
 /** Whether the rail shows an app: it is enabled and places a surface in
@@ -90,7 +114,14 @@ export function dropKey<T>(map: Record<string, T>, key: string): Record<string, 
 }
 
 export function usePlatform() {
-  const [apps, setApps] = useState<AppRecord[]>([]);
+  const [apps, setCatalogue] = useState<AppRecord[]>([]);
+  /** Whether the catalogue has been read; until then `apps` is empty for
+   *  want of a read. */
+  const [catalogued, setCatalogued] = useState(false);
+  const setApps = useCallback((list: AppRecord[]) => {
+    setCatalogue(list);
+    setCatalogued(true);
+  }, []);
   const appsRef = useRef(apps);
   appsRef.current = apps;
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -222,6 +253,7 @@ export function usePlatform() {
 
   return {
     apps,
+    catalogued,
     setApps,
     appsRef,
     sessions,
