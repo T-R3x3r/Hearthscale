@@ -1,6 +1,6 @@
 import { readFontSet, readIconSet, type FontSetData, type IconSetData } from './interface.ts';
 import type { Appearance } from './palette.ts';
-import { readTheme, type ThemeData } from './theme.ts';
+import { readTheme, themePath, type ThemeData, type ThemeDir } from './theme.ts';
 
 export interface WornAppearance {
   theme: ThemeData | null;
@@ -12,7 +12,7 @@ export interface WornAppearance {
 
 export function readWornAppearance(
   prefs: Appearance,
-  themeDirs: string[],
+  themeDirs: ThemeDir[],
   iconDirs: string[],
   fontDirs: string[],
 ): WornAppearance {
@@ -20,11 +20,13 @@ export function readWornAppearance(
     const theme = readTheme(themeDirs, folder);
     return theme && theme.problems.length === 0 ? theme : null;
   };
+  const themeFolders = (folder: string): string[] =>
+    themeDirs.flatMap((dir) => themePath(dir, folder) ?? []);
   return {
     theme: prefs.theme ? sound(prefs.theme) : null,
     light: prefs.light ? (sound(prefs.light)?.light ?? null) : null,
     dark: prefs.dark ? (sound(prefs.dark)?.dark ?? null) : null,
-    icons: prefs.icons ? readIconSet(iconDirs, themeDirs, prefs.icons) : null,
-    font: prefs.font ? readFontSet(fontDirs, themeDirs, prefs.font) : null,
+    icons: prefs.icons ? readIconSet(iconDirs, themeFolders(prefs.icons), prefs.icons) : null,
+    font: prefs.font ? readFontSet(fontDirs, themeFolders(prefs.font), prefs.font) : null,
   };
 }

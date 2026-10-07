@@ -3,9 +3,11 @@
  * holds, for a build that lays pages out and an index that searches them.
  */
 export {
+  includedFiles,
   markdownTwin,
   outline,
   parseFrontMatter,
+  withIncludes,
   type Heading,
   type Section,
 } from './docs/content.js';

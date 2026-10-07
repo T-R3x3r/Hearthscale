@@ -1,5 +1,5 @@
 {
   "title": "Models and extensions",
   "defaultOpen": true,
-  "pages": ["models", "connectors", "skills", "themes"]
+  "pages": ["models", "connectors", "skills", "[Make a theme](/docs/developers/themes)"]
 }

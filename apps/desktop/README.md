@@ -327,5 +327,11 @@ the listed version in place, without asking, when it differs. A folder of
 the person's own, an extracted release among them, is never replaced; the
 Marketplace page of its id asks for a rename in place of Install.
 
+`HEARTHSCALE_DEV_THEME=<folder>` makes a development run read that theme
+folder ahead of every other, under its manifest's `id` whatever the
+folder's name, and watch the whole folder: each save re-reads the worn
+appearance in place, without a reload. A packaged build ignores it. The
+theme guide in the developer documentation describes the loop.
+
 `shared/worn-appearance.ts` resolves the independent appearance axes;
 `shared/font-faces.ts` renders a font set's faces.

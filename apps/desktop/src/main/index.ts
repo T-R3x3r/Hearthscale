@@ -9,7 +9,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { existsSync, unwatchFile, watch, watchFile, type FSWatcher } from 'node:fs';
 import { freemem } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import {
   BrowserWindow,
   Menu,
@@ -32,7 +32,7 @@ import { readKeybindings } from '../shared/keybindings.ts';
 import type { Notice } from '../shared/notice.ts';
 import { BUILT_IN, themeColor } from '../shared/palette.ts';
 import { readAppearance } from '../shared/preference.ts';
-import { readTheme } from '../shared/theme.ts';
+import { manifestOf, readTheme, type ThemeDir } from '../shared/theme.ts';
 import { Daemon } from './daemon.ts';
 import { registerFiles } from './files.ts';
 import { isViewProxy, ViewNetwork } from './view-network.ts';
@@ -108,15 +108,15 @@ const PICTURE_WIDTH = 640;
 const CLOSING = 'Closing Hearthscale…';
 
 /**
- * A shallow watch on one directory, or null when there is none to watch.
- * The watcher closes itself once the directory is gone: Windows repeats the
- * removal event without end, and a watcher left open would report the same
- * removal forever.
+ * A watch on one directory, shallow unless told, or null when there is
+ * none to watch. The watcher closes itself once the directory is gone:
+ * Windows repeats the removal event without end, and a watcher left open
+ * would report the same removal forever.
  */
-function watchFolder(dir: string, changed: () => void): FSWatcher | null {
+function watchFolder(dir: string, changed: () => void, recursive = false): FSWatcher | null {
   let watcher: FSWatcher;
   try {
-    watcher = watch(dir, () => {
+    watcher = watch(dir, { recursive }, () => {
       if (!existsSync(dir)) watcher.close();
       changed();
     });
@@ -213,6 +213,24 @@ async function start(): Promise<void> {
   const bundledThemes = join(RESOURCES, 'themes');
   process.env.HEARTHSCALE_BUNDLED_THEMES_DIR = bundledThemes;
   process.env.HEARTHSCALE_BUNDLED_FONTS_DIR = join(RESOURCES, 'fonts');
+  // A development build reads the theme folder `HEARTHSCALE_DEV_THEME`
+  // names ahead of every other and watches it, so each save of a theme
+  // being written shows at once; a packaged build reads no such folder.
+  const devTheme =
+    !app.isPackaged && process.env.HEARTHSCALE_DEV_THEME
+      ? resolve(process.env.HEARTHSCALE_DEV_THEME)
+      : null;
+  if (devTheme) {
+    process.env.HEARTHSCALE_DEV_THEME = devTheme;
+    const manifest = manifestOf(join(devTheme, 'manifest.json'));
+    if (typeof manifest === 'string')
+      console.error(`HEARTHSCALE_DEV_THEME ${devTheme}: ${manifest}`);
+  } else delete process.env.HEARTHSCALE_DEV_THEME;
+  const themeDirs: ThemeDir[] = [
+    ...(devTheme ? [{ folder: devTheme }] : []),
+    themesDir,
+    bundledThemes,
+  ];
   // The site Help reads the documentation from: in a development build the
   // one `HEARTHSCALE_DOCS_ORIGIN` names, such as a local build of the site,
   // so Help can be checked before a deploy; in a packaged build always the
@@ -233,7 +251,7 @@ async function start(): Promise<void> {
           : 'light'
         : appearance.scheme;
     const folder = appearance[scheme];
-    const colourway = folder ? readTheme([themesDir, bundledThemes], folder) : null;
+    const colourway = folder ? readTheme(themeDirs, folder) : null;
     const css = colourway && colourway.problems.length === 0 ? colourway[scheme] : null;
     return {
       bg: (css && themeColor(css, 'bg')) ?? BUILT_IN[scheme].bg,
@@ -800,9 +818,9 @@ async function start(): Promise<void> {
   nativeTheme.on('updated', recolorFrame);
 
   // Two shallow watchers: the themes folder sees a theme arrive or leave,
-  // and the worn theme's own folder sees its files edited, which is theme
-  // hot reload for whoever is writing one. Neither is recursive: a change
-  // inside a theme's icons/ or fonts/ is read when it is next selected.
+  // and the worn theme's own folder sees its files edited. Neither is
+  // recursive: a change inside a theme's icons/ or fonts/ is read when it
+  // is next selected. The development theme's folder is watched whole.
   let wornWatcher: FSWatcher | null = null;
   const watchWorn = () => {
     const folder = readAppearance(sharedDir).theme;
@@ -822,6 +840,7 @@ async function start(): Promise<void> {
     }, 100);
   }
   const themesWatcher = watchFolder(themesDir, themesChanged);
+  const devWatcher = devTheme ? watchFolder(devTheme, themesChanged, true) : null;
   watchWorn();
 
   // The settings surface says so the moment it writes; the watcher still
@@ -838,6 +857,7 @@ async function start(): Promise<void> {
     ipcMain.off('hs:appearance', appearanceChanged);
     unwatchFile(appearanceFile, appearanceChanged);
     themesWatcher?.close();
+    devWatcher?.close();
     wornWatcher?.close();
     clearTimeout(bounce);
   });

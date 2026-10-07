@@ -1,5 +1,5 @@
 {
   "title": "Headless apps and connectors",
   "defaultOpen": true,
-  "pages": ["headless", "connectors", "skills", "[Theme authoring](/docs/app/extend/themes)"]
+  "pages": ["headless", "connectors", "skills"]
 }

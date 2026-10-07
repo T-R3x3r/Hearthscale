@@ -170,6 +170,35 @@ export function remarkCodeTabs() {
   };
 }
 
+/** `::include{file="…" section="…"}` on a line of its own. */
+const INCLUDE = /^::include\{file="([^"]+)" section="([^"]+)"\}[ \t]*$/gm;
+
+/** The files a page's `::include` lines name, as written. */
+export function includedFiles(body: string): string[] {
+  return [...body.matchAll(INCLUDE)].map((match) => match[1]!);
+}
+
+/**
+ * A page's body with each `::include{file="…" section="…"}` line replaced
+ * by the body of that `##` section of a Markdown file, up to the next
+ * heading of its level or above, so a generated reference shows on a page
+ * as its generator wrote it. `read` gives a file's text by the path the
+ * line names.
+ */
+export function withIncludes(body: string, read: (file: string) => string): string {
+  return body.replace(INCLUDE, (_line, file: string, section: string) => {
+    const lines = read(file).split(/\r?\n/);
+    const start = lines.indexOf(`## ${section}`);
+    if (start === -1) throw new Error(`docs: ${file} has no section "## ${section}"`);
+    const rest = lines.slice(start + 1);
+    const end = rest.findIndex((line) => /^#{1,2} /.test(line));
+    return rest
+      .slice(0, end === -1 ? undefined : end)
+      .join('\n')
+      .trim();
+  });
+}
+
 /**
  * A page as one Markdown file, read away from the site: the title as a
  * heading, the description, and the body with every picture named in
