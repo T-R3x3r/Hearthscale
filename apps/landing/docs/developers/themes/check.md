@@ -33,7 +33,7 @@ Visit each of these in every look:
 
 ## What to look for {#look}
 
-- **Text on every plate.** A selected row, a menu item under the pointer, the accent button and a selected chip each put text on a fill. Read every line of them, the dim ones included, in both schemes.
+- **Text on every plate.** A selected row, a menu item under the pointer, the accent button and a selected chip each put text on a fill. Check each against the [contrast target](#text), in both schemes.
 - **Edges in light mode.** Menus, cards and the composer need a visible edge or shadow against a white page.
 - **Density.** Nothing overlaps and no text is cut, in a narrow tile as well: split a tile until it is as small as it gets.
 - **Frosted glass inside views.** Open a menu inside an app's view. If the rows under it show through, see [Corner shape and blur](/docs/developers/themes/shape#corner-shape).
@@ -42,3 +42,23 @@ Visit each of these in every look:
 - **The frame's colours.** With your colourway, the window's background and its caption buttons match the page from the first frame.
 
 A sheet that Hearthscale refuses shows its reason on its tile in Appearance; see [What the lint refuses](/docs/developers/themes/classes#lint).
+
+## Text on every plate {#text}
+
+Body text keeps a contrast of at least 4.5 to 1 against the plate under it, in both schemes, with your colourway and with every colourway that ships with Hearthscale. Body text is the text a person reads: an answer with its links and their own message in a conversation, the composer's text, the labels of settings rows, menu items, the rows of lists and sidebars, a selected row and the row under the pointer included, the documentation's body, the text in a field, and text on the accent fill, such as the accent button and a selected chip.
+
+Dim text, a placeholder and the label of a disabled control may sit below the target; read them all the same.
+
+The plate is everything the window paints under the text, composed over the window's background, `--bg`: a panel, a glass or translucent fill, a hover plate, a selection. Each fill that carries text has its own ink, such as `--selection-ink` on `--selection` and `--accent-ink` on the accent; [The text tokens](/docs/developers/themes/tokens#text) names them all.
+
+### Read a ratio {#ratio}
+
+The development desktop gives you the developer tools of Chromium, which measure contrast for you. Start it with a debugging port, as [Debug a view](/docs/developers/start/workflow#views) describes, open `chrome://inspect` in Chrome or Edge, and choose **inspect** under the window.
+
+1. Choose the element picker, then point at the text. Over a solid plate, such as a card or the composer, the tooltip's **Contrast** line gives the ratio, with a check mark once the text meets the AA level, which for text of body size is 4.5 to 1.
+2. Over glass, a fade or a gradient, the developer tools cannot compose the plate and the tooltip shows no ratio. Select the text's element, and in **Styles** choose the swatch beside its `color`. Open the colour picker's contrast details and pick the background with their eyedropper, on the plate right beside the text. The picker shows the ratio and draws the line where the colour reaches 4.5 to 1, so you can see how far a token has to move.
+3. To read a row under the pointer or a focused control, select its element and force the state with **:hov** in **Styles**. The tooltip and the colour picker follow the forced state.
+
+Over a gradient, such as the accent button, the plate changes from one edge of the text to the other: pick the darkest point under the text for dark ink, and the lightest for light ink.
+
+When a ratio is too low, change a token value in your `theme.css`, `light.css` or `dark.css`, never a class rule, and move it only as far as reaches the target, so the look stays.

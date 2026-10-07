@@ -23,7 +23,7 @@ A colourway sets colours only: the tokens whose **Colourway** column says yes in
 
 Hearthscale does not refuse a token that is not a colour in a colourway, but it would override the shape of every theme worn with it: keep to colours.
 
-A token you leave out keeps the value the worn theme gives it, or else the built-in value of that scheme. Start from a whole palette when you change the background and the text together, so that no built-in colour is left on a background it was not chosen for.
+A token you leave out keeps the value the worn theme gives it, or else the built-in value of that scheme. Start from a whole palette when you change the background and the text together, so that no built-in colour is left on a background it was not chosen for. Set `--link` whenever you set `--accent`: a colourway that leaves it out shows its links in the built-in palette's colour.
 
 :::callout{type="warn" title="Two colours must be plain"}
 Write `--bg` and `--capt` as plain colours: in hex, with three to eight digits, or as `rgb()` or `rgba()`; never as `var()`, `color-mix()`, `hsl()`, `oklch()` or a colour name. The window's frame paints `--bg` before any style sheet applies, and the window's caption buttons draw their symbols in `--capt`. The frame reads the two only from the worn colourway, so set them there and not in `theme.css`. Hearthscale refuses a colourway that writes either one any other way, and names the file and the line.

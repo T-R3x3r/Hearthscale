@@ -30,6 +30,7 @@
   --scroll: rgba(57, 33, 25, 0.18);
   --scrollhov: rgba(57, 33, 25, 0.34);
   --accent: #d94b1c;
+  --link: #cd471a;
   --accent-grad: radial-gradient(
     95% 130% at 50% 96%,
     #f0dcd6 0%,
@@ -46,7 +47,7 @@
     #bf5f40 72%,
     #964e36 100%
   );
-  --accent-ink: #1f0f09;
+  --accent-ink: #1a0c08;
   --accent-glow-tint: rgba(217, 75, 28, 0.3);
   --accent-shadow-tint: rgba(217, 75, 28, 0.35);
   --mark-hi: #eea891;
