@@ -206,6 +206,15 @@ const bridge = {
     offline: (): Promise<boolean> => ipcRenderer.invoke('hs:views:offline'),
     setOffline: (on: boolean): Promise<void> => ipcRenderer.invoke('hs:views:set-offline', on),
   },
+  /** The browser data of apps: the apps whose views or pages ran here;
+   *  those of them the platform holds no more, neither installed nor left
+   *  behind; and forgetting one, which clears its web pages' data once the
+   *  window cleared its views' origin. */
+  appStorage: {
+    apps: (): Promise<string[]> => ipcRenderer.invoke('hs:app-storage:apps'),
+    gone: (): Promise<string[]> => ipcRenderer.invoke('hs:app-storage:gone'),
+    forget: (app: string): Promise<void> => ipcRenderer.invoke('hs:app-storage:forget', app),
+  },
   /** An OS notification, in the person's own notification centre; a
    *  click opens its session. With `whileHidden`, it shows only while no
    *  window of the client shows. */

@@ -241,9 +241,10 @@ function Readers({ apps }: { apps: AppRecord[] }) {
 }
 
 /** What an absent app still holds, in words. */
-function heldWords(row: AppLeftover): string[] {
+function heldWords(row: AppLeftover, pages: Set<string>): string[] {
   return [
     ...(row.appData ? ['its data folder'] : []),
+    ...(pages.has(row.id) ? ['what its pages keep'] : []),
     ...(row.grants > 0 ? [plural(row.grants, 'permission')] : []),
     ...(row.secrets > 0 ? [plural(row.secrets, 'secret or sign-in', 'secrets or sign-ins')] : []),
     ...(row.level ? ['its own permission level'] : []),
@@ -255,15 +256,19 @@ function heldWords(row: AppLeftover): string[] {
  *  so an app whose folder only moved keeps its work. */
 function LeftBehind() {
   const [rows, setRows] = useState<AppLeftover[]>([]);
+  /** The apps whose pages keep browser data in this client. */
+  const [pages, setPages] = useState<Set<string>>(() => new Set());
   const [doomed, setDoomed] = useState<AppLeftover | null>(null);
   /** A failed delete, or the words of a service that did not confirm
    *  that it ended a removed app's sign-in. */
   const [notice, setNotice] = useState<string | null>(null);
   const refresh = useCallback(
     () =>
-      void client.apps
-        .leftovers()
-        .then(setRows)
+      void Promise.all([client.apps.leftovers(), window.hearthscale.appStorage.apps()])
+        .then(([leftovers, held]) => {
+          setPages(new Set(held));
+          setRows(leftovers);
+        })
         .catch(() => {}),
     [],
   );
@@ -281,7 +286,7 @@ function LeftBehind() {
           id={`leftover:${row.id}`}
           mark={<UiIcon name="app" size={16} />}
           title={<span className="hs-mono">{row.id}</span>}
-          sub={`No longer installed. It left ${listed(heldWords(row))}.`}
+          sub={`No longer installed. It left ${listed(heldWords(row, pages))}.`}
           actions={
             <Button variant="danger" icon={<TrashGlyph size={13} />} onClick={() => setDoomed(row)}>
               Delete
@@ -293,7 +298,7 @@ function LeftBehind() {
       {doomed && (
         <ShellConfirm
           title={`Delete what ${doomed.id} left behind?`}
-          body={`This deletes ${listed(heldWords(doomed))}. It cannot be undone.`}
+          body={`This deletes ${listed(heldWords(doomed, pages))}. It cannot be undone.`}
           action="Delete"
           onConfirm={() => {
             const id = doomed.id;

@@ -26,6 +26,7 @@ import { dropRecord } from './records.ts';
 import type { MemoryState } from './memory.ts';
 import type { PanelsState } from './panels.tsx';
 import type { SessionsState } from './sessions.tsx';
+import { forgetGoneApps } from './appStorage.ts';
 import type { WorkspaceHook } from './workspace/useWorkspace.ts';
 
 export function dropFrom(set: Set<string>, id: string): Set<string> {
@@ -393,6 +394,10 @@ export function usePlatformStream({
             // An app's models are part of the models answer.
             void refreshApps().catch(() => {});
             void refreshModels();
+            void forgetGoneApps();
+            break;
+          case 'connector.changed':
+            void forgetGoneApps();
             break;
           case 'project.changed':
             void refreshProjects().catch(() => {});
@@ -456,6 +461,7 @@ export function usePlatformStream({
             void refreshLevels();
             void refreshAsks().catch(() => {});
             void refreshChildren().catch(() => {});
+            void forgetGoneApps();
             break;
         }
       }
@@ -472,6 +478,7 @@ export function usePlatformStream({
           const list = await refreshSessions();
           const catalogue = await client.apps.list();
           setApps(catalogue);
+          void forgetGoneApps();
           await refreshAsks();
           await refreshLevels();
           await refreshProjects();

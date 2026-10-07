@@ -20,19 +20,18 @@
   </head>
   <body>
     <script>
-      // The sandbox proxy of the MCP Apps double-iframe host: a document
-      // between the trusted host and the view. The host sends the view's
-      // document; this page frames it in a sandboxed iframe, hands it the
-      // device capabilities its app declares, and relays every message both
-      // ways. A view runs on an opaque origin and inherits the policy this
-      // page's answer carries as a header. A view whose app declares the
-      // camera or the microphone runs on an origin of its app's own, which
-      // capture needs and a sandboxed frame passes on to every frame inside
-      // it: the host frames this page on `hs-view://<app>` with
-      // `allow-same-origin`, and the view's frame loads
-      // `hs-view://view.<app>/view.html`, whose answer carries the view's
-      // policy, and takes its document from here. The two origins differ,
-      // so the view does not reach into this page. A request the view makes
+      // The sandbox proxy of the MCP Apps double-iframe host: a document on
+      // `hs-view://proxy.view.<app>`, between the trusted host and the view.
+      // The host sends the view's document; this page frames it in a
+      // sandboxed iframe, hands it the device capabilities its app declares,
+      // and relays every message both ways. The view runs on its app's
+      // origin, `hs-view://view.<app>`, which the app's views share and
+      // whose browser storage they keep: its frame loads `view.html` there,
+      // whose answer carries the view's policy, and takes its document from
+      // this page at each load, a reload of its own included. The message
+      // names that origin, so no document on another origin receives it. The
+      // two origins differ, so the view does not reach into this page; they
+      // are one site, so both run in one process. A request the view makes
       // that changes something, sends a message, saves a file or opens a
       // link carries whether a click inside the view started it, read from
       // this frame's own user activation, which a click in the view grants
@@ -40,6 +39,7 @@
       // person may have removed, and a request that moves the keyboard focus
       // into a slot of the host.
       const host = window.parent;
+      const origin = `${location.protocol}//${location.host.slice('proxy.'.length)}`;
       let inner = null;
       const READY = 'ui/notifications/sandbox-proxy-ready';
       const RESOURCE = 'ui/notifications/sandbox-resource-ready';
@@ -57,7 +57,6 @@
         geolocation: 'geolocation',
         clipboardWrite: 'clipboard-write',
       };
-      const CAPTURE = ['camera', 'microphone'];
       const EXTENSION = /^hearthscale\//;
       window.addEventListener('message', (event) => {
         const message = event.data;
@@ -65,13 +64,10 @@
         if (event.source === host) {
           if (message.method === RESOURCE) {
             const params = message.params || {};
-            const declared = Object.keys(params.permissions || {});
             const frame = document.createElement('iframe');
-            const sandbox = params.sandbox || 'allow-scripts';
-            const captures = declared.some((name) => CAPTURE.includes(name));
-            frame.setAttribute('sandbox', captures ? `${sandbox} allow-same-origin` : sandbox);
+            frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
             frame.setAttribute('referrerpolicy', 'no-referrer');
-            const allowed = declared
+            const allowed = Object.keys(params.permissions || {})
               .filter((name) => FEATURES[name])
               .map((name) => `${FEATURES[name]} *`);
             if (allowed.length > 0) frame.setAttribute('allow', allowed.join('; '));
@@ -79,16 +75,10 @@
             inner = frame;
             const scheme = /<html[^>]*data-theme="(light|dark)"/.exec(params.html);
             if (scheme) document.documentElement.style.colorScheme = scheme[1];
-            if (captures) {
-              frame.addEventListener(
-                'load',
-                () => frame.contentWindow.postMessage({ html: params.html }, '*'),
-                { once: true },
-              );
-              frame.src = `${location.protocol}//view.${location.host}/view.html${location.search}`;
-            } else {
-              frame.srcdoc = params.html;
-            }
+            frame.addEventListener('load', () =>
+              frame.contentWindow.postMessage({ html: params.html }, origin),
+            );
+            frame.src = `${origin}/view.html${location.search}`;
             document.body.appendChild(frame);
             return;
           }

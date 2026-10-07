@@ -8,7 +8,6 @@ import {
   VIEW_ASSET_SCHEME,
   VIEW_EXTENSION_METHODS,
   VIEW_EXTENSIONS,
-  viewCaptures,
   type Content,
   type DisplayMode,
   type HearthscaleHostCapability,
@@ -670,7 +669,6 @@ export function ViewFrame({
           if (disposed) return;
           await bridge.sendSandboxResourceReady({
             html: dressed(html, latest.current.source.appearance),
-            sandbox: 'allow-scripts',
             permissions,
           });
         } catch (e) {
@@ -1022,9 +1020,7 @@ export function ViewFrame({
                 ref={frameRef}
                 className="hs-view-iframe"
                 src={source.proxyUrl(target.app, target.view)}
-                sandbox={
-                  viewCaptures(minted.policy) ? 'allow-scripts allow-same-origin' : 'allow-scripts'
-                }
+                sandbox="allow-scripts allow-same-origin"
                 allow={[NO_FOCUS_THEFT, ...minted.policy.permissions].join('; ')}
                 title={minted.title}
                 aria-label={minted.title}

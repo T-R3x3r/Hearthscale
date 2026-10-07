@@ -156,12 +156,12 @@ An agent calls a tool by a name that model APIs accept: the app's id, an undersc
 | ---------------------------------------------------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `_meta.ui.csp.connectDomains`, `resourceDomains`, `frameDomains`, `baseUriDomains` | `environment.network` | Each host is a consent fact, and a view reaches only the hosts its app declares. `https://cdn.example.com` becomes `cdn.example.com`. |
 | `_meta.ui.permissions`                                                             | `permissions`         | `camera`, `microphone`, `geolocation`; `clipboardWrite` becomes `clipboard-write`. Each is a consent fact.                            |
-| `_meta.ui.domain`                                                                  | none                  | A view runs on an origin of its own, which no other document shares.                                                                  |
+| `_meta.ui.domain`                                                                  | none                  | Every view of the app runs on the app's own origin, `hs-view://view.<app id>`.                                                        |
 | `_meta.ui.prefersBorder`                                                           | read at run time      | `false` draws the view with no plate and no border.                                                                                   |
 | `_meta["openai/ui"].availableDisplayModes`                                         | read at run time      | `fullscreen` is a tab of a tile. Hearthscale offers no `pip`.                                                                         |
 | `_meta["openai/ui"].preferredDisplayMode`                                          | none                  | A view the model opens shows inline first.                                                                                            |
 
-A view's policy allows WebAssembly (`'wasm-unsafe-eval'`) and workers from `blob:`, and never `'unsafe-eval'`: code that calls `eval` or `new Function` fails in a view. Its frame has no storage of its own, so `localStorage` and IndexedDB throw; keep state in the server, or in [widget state](/docs/developers/views/display#state). A view whose app declares the camera or the microphone is the exception: it runs on an origin of its app's own, with storage; see [Devices](/docs/developers/views/context#devices).
+A view's policy allows WebAssembly (`'wasm-unsafe-eval'`) and workers from `blob:`, and never `'unsafe-eval'`: code that calls `eval` or `new Function` fails in a view. `localStorage` and IndexedDB work, on the app's origin, which the app's views share; see [Browser storage](/docs/developers/views/display#storage).
 
 ### What the view calls
 

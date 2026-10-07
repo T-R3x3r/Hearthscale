@@ -24,11 +24,15 @@ desktop fills from the client.
 A tool result that names a view renders through the MCP Apps SDK
 (`@modelcontextprotocol/ext-apps`, pinned). `ViewFrame` is the trusted
 host: a sandboxed proxy iframe (`src/view/sandbox.html`, served by the
-desktop on an origin of its own) around the view's document, with the
-host's answers coming from a `ViewSource`. The view's document runs on an
-opaque origin; a view whose app declares the camera or the microphone runs
-on its app's own origin, starting from `src/view/view.html`, because
-Chromium refuses capture to an opaque origin. It offers the `hearthscale/*`
+desktop on `hs-view://proxy.view.<app>`) around the view's document, with
+the host's answers coming from a `ViewSource`. Every view runs on its
+app's origin, `hs-view://view.<app>`, starting from `src/view/view.html`,
+which takes the view's document from the proxy at each load. The app's
+views share that origin's browser storage, which the desktop clears with
+`src/view/forget.html`, a page on that origin, once the platform holds
+neither the app nor what it left behind. The proxy's host lies under the view's, so Chromium
+runs both in one process, and the view cannot reach into the proxy, whose
+origin differs. It offers the `hearthscale/*`
 extensions the view's app names in `uses`, refuses the rest and every
 call that needs a click the view did not get, and hands the others to the
 source's `extensions`, which also sends the view its notifications. A

@@ -130,7 +130,7 @@ dialer's worker. `host/program-worker.mjs` runs one program cell: QuickJS
 compiled to WebAssembly, reaching nothing but the functions it is given.
 `build.mjs` copies the four to `dist/host/`; the app UI kit's sheets and
 fonts (`packages/app-ui/dist`), the MCP Apps SDK's browser build,
-`mcp-apps.js`, and the views' sandbox proxy page to `dist/ui/`; and on
+`mcp-apps.js`, and the views' sandbox proxy and first page to `dist/ui/`; and on
 Windows the sandbox helper `srt-win.exe` to `dist/sandbox/`, all beside the
 bundle.
 
