@@ -24,7 +24,7 @@ A token you set on `.hs-shell` holds in both schemes. To give a token one value 
 
 ## The text tokens {#text}
 
-`--text`, `--mut` and `--dim` colour text on the window's surfaces, and `--link` colours a link in that text, which a light scheme darkens from the accent where the accent reads too faintly. Each fill that carries text has its own ink: `--selection-ink` on `--selection`, `--accent-ink` on the accent, `--bubut` on `--bubu`, `--bad-ink` on `--bad` and `--scrim-ink` on a scrim. Body text in `--text`, `--mut`, `--link` or an ink keeps a contrast of at least 4.5 to 1 against the plate under it; `--dim` is for text that may sit below that. [Text on every plate](/docs/developers/themes/check#text) says which text that is and how to read a ratio.
+`--text`, `--mut` and `--dim` colour text on the window's surfaces, and `--link` colours a link in that text, which a light scheme darkens from the accent where the accent reads too faintly. Each fill that carries text has its own ink: `--selection-ink` on `--selection`, `--accent-ink` on the accent, `--bubut` on `--bubu`, `--bad-ink` on `--bad`, `--scrim-ink` on a scrim, and `--market-hero-ink` on the picture of a Marketplace kind or category, which `--market-hero-brightness` can dim. Body text in `--text`, `--mut`, `--link` or an ink keeps a contrast of at least 4.5 to 1 against the plate under it; `--dim` is for text that may sit below that. [Text on every plate](/docs/developers/themes/check#text) says which text that is and how to read a ratio.
 
 ## Every token {#all}
 

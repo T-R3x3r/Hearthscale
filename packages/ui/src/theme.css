@@ -473,7 +473,7 @@
     /* The title and lead over a kind's or a category's picture plate, and
        how bright that plate is drawn under them. */
     --market-hero-ink: #fff;
-    --market-hero-brightness: 0.85;
+    --market-hero-brightness: 0.82;
     /* Set at run time on the element that reads them: the hue of a
        Marketplace plate, and the four blobs of an entry's banner, each its
        swatch's hue, lightness and chroma, its width and height, its offset

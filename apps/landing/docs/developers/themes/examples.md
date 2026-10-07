@@ -67,7 +67,7 @@ cupertino/
 
 ### Tokens first
 
-`theme.css` starts with tokens. It splits the corner into its roles, enlarges the type, sets the rows of a conversation list, makes the glass more solid and turns the blobs, gloss and grain off, and gives the moves a longer, springier curve:
+`theme.css` starts with tokens. It splits the corner into its roles, enlarges the type, sets the rows of a conversation list, makes the glass more solid and turns the blobs, the gloss, the accent's sheen and the grain off, and gives the moves a longer, springier curve:
 
 ```css title="theme.css"
 .hs-shell {
@@ -81,6 +81,7 @@ cupertino/
   --session-row-height: 30px;
   --fadeL: none;
   --gloss: none;
+  --accent-sheen: none;
   --glassa: 0.75;
   --grain: 0;
   --blur-surface: blur(16px) saturate(1.5);
@@ -90,7 +91,7 @@ cupertino/
 }
 ```
 
-This is a shortened copy; the theme sets 35 tokens here. `--selection: var(--accent)` fills a selected row with the accent of whichever colourway the person wears, Cupertino's own blue or another.
+This is a shortened copy; the theme sets 36 tokens here. `--selection: var(--accent)` fills a selected row with the accent of whichever colourway the person wears, Cupertino's own blue or another.
 
 ### Depth per scheme
 

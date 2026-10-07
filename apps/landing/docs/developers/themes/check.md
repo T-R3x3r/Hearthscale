@@ -59,6 +59,6 @@ The development desktop gives you the developer tools of Chromium, which measure
 2. Over glass, a fade or a gradient, the developer tools cannot compose the plate and the tooltip shows no ratio. Select the text's element, and in **Styles** choose the swatch beside its `color`. Open the colour picker's contrast details and pick the background with their eyedropper, on the plate right beside the text. The picker shows the ratio and draws the line where the colour reaches 4.5 to 1, so you can see how far a token has to move.
 3. To read a row under the pointer or a focused control, select its element and force the state with **:hov** in **Styles**. The tooltip and the colour picker follow the forced state.
 
-Over a gradient, such as the accent button, the plate changes from one edge of the text to the other: pick the lightest point under the text for dark ink, and the darkest for light ink.
+Over a gradient, such as the accent button, the plate changes from one edge of the text to the other: pick the darkest point under the text for dark ink, and the lightest for light ink.
 
 When a ratio is too low, change a token value in your `theme.css`, `light.css` or `dark.css`, never a class rule, and move it only as far as reaches the target, so the look stays.
