@@ -10,7 +10,7 @@
  * the token never reaches a renderer.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Entry } from '@napi-rs/keyring';
@@ -84,6 +84,16 @@ async function readDiscovery(dataRoot: string): Promise<DiscoveryFile | null> {
   } catch {
     return null;
   }
+}
+
+/** Removes the discovery file while it still names a child of this
+ *  process that has ended: a killed daemon cannot remove its own. */
+async function forgetDiscovery(dataRoot: string, child: ChildProcess): Promise<void> {
+  const path = join(dataRoot, 'hearthp.json');
+  const named = await readFile(path, 'utf8')
+    .then((text) => (JSON.parse(text) as Partial<DiscoveryFile>).pid)
+    .catch(() => undefined);
+  if (named !== undefined && named === child.pid) await rm(path, { force: true });
 }
 
 /** A call's answer as a page reads it, with the body as JSON and as text;
@@ -553,7 +563,8 @@ export class Daemon {
    * holds it: `POST /shutdown`, then the count of turns still running,
    * read every half second and handed to `onDraining`, until its process
    * exits. When the daemon does not take the request, or `SHUTDOWN_MS`
-   * passes first, its process tree is killed. A daemon another process
+   * passes first, its process tree is killed. Once it has ended, its
+   * discovery file is gone either way. A daemon another process
    * started keeps serving, and this process's attachments detach from it,
    * one still being registered included.
    */
@@ -573,6 +584,7 @@ export class Daemon {
       if (!asked) {
         console.log('the platform did not take the shutdown; killing it');
         await killTree(child);
+        await forgetDiscovery(platformDataRoot(), child);
         return;
       }
       let ended = false;
@@ -592,6 +604,7 @@ export class Daemon {
         console.log(`the platform did not stop within ${SHUTDOWN_MS / 1000} s; killing it`);
         await killTree(child);
       }
+      await forgetDiscovery(platformDataRoot(), child);
       return;
     }
     this.detaching = true;

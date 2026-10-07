@@ -305,6 +305,10 @@ or the address the page showed.
   another process started come back `unauthorized`. `Daemon` registers no
   window once that detach begins, and waits for a registration already
   under way; otherwise the new attachment outlives the client.
+- On a loaded machine the quit's `POST /shutdown` to the daemon the client
+  started can miss its bound, and the client kills that daemon, which then
+  cannot remove its own `hearthp.json`. `Daemon.stop()` removes the file
+  while it still names the ended child.
 - Keys pressed in a guest page never reach the shell's DOM; main reads them
   with `before-input-event` against `src/shared/commands.ts` and the
   bindings file, and sends the command on `hs:command`.
