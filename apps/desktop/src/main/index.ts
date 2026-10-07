@@ -334,7 +334,8 @@ async function start(): Promise<void> {
     dataDir,
     clearWeb: async (id) => {
       await webSurfaces.clear(id, { cookies: true, cache: true });
-      for (const login of credentials.list(id)) credentials.remove(id, login.origin, login.username);
+      for (const login of credentials.list(id))
+        credentials.remove(id, login.origin, login.username);
     },
   });
   // The sandbox proxy serves the shell's own view frames, each view under
