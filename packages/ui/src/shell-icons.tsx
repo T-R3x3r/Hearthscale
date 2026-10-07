@@ -3,14 +3,14 @@
  * (https://remixicon.com/, Apache-2.0): each glyph names its Remix icon,
  * whose path `remix-paths.ts` holds on the 24-unit viewBox. Fill variants
  * by default; line variants where a lighter mark reads better, and the
- * names below are the record of which. The four sidebar and panel marks
- * are the shell's own rectangles. Every
- * glyph has a role name, and a drop-in set — a folder of monochrome SVGs
- * named by role — replaces the marks it covers through `setIconSet`, each
- * SVG drawn as a mask in the text colour. The transcript's marks are a
- * second vocabulary over the same path table, in `chat-icons.tsx`, with a
- * store and a setter of their own. The window's caption glyphs, the
- * session status mark and the brand are not icons and have no role.
+ * names below are the record of which. The two sidebar marks are the
+ * shell's own rectangles. Every glyph has a role name, and a drop-in set
+ * — a folder of monochrome SVGs named by role — replaces the marks it
+ * covers through `setIconSet`, each SVG drawn as a mask in the text
+ * colour. The transcript's marks are a second vocabulary over the same
+ * path table, in `chat-icons.tsx`, with a store and a setter of their
+ * own. The window's caption glyphs, the session status mark and the brand
+ * are not icons and have no role.
  */
 import { useSyncExternalStore, type CSSProperties } from 'react';
 import { REMIX } from './remix-paths.js';
