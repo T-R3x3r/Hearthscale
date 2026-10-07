@@ -680,7 +680,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
       {
         icon: <PlugGlyph size={24} />,
         title: 'Connectors',
-        text: 'Give apps access to your files, browser and MCP servers.',
+        text: 'Give apps more tools through MCP servers.',
       },
     ],
   });
