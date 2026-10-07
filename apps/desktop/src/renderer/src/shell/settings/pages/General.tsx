@@ -9,8 +9,8 @@ import {
   ToggleRow,
   percentWords,
 } from '@hearthscale/ui';
-import { browserApps, SYSTEM_BROWSER } from '../../../../../shared/browser.ts';
-import { SYSTEM_APP } from '../../../../../shared/file-defaults.ts';
+import { browserApps } from '../../../../../shared/browser.ts';
+import { SYSTEM_APP } from '../../../../../shared/system-app.ts';
 import { client } from '../../../platform.ts';
 import { useShell } from '../../context.ts';
 import { appTitle, openersOf, placesOf, systemShows } from '../../platform.ts';
@@ -241,10 +241,10 @@ export function GeneralPage({
         value={
           <SettingsSelect
             label="Open web links in"
-            value={panels.browser?.id ?? SYSTEM_BROWSER}
+            value={panels.browser?.id ?? SYSTEM_APP}
             options={[
               ...browserApps(apps).map((app) => ({ value: app.id, label: appTitle(app) })),
-              { value: SYSTEM_BROWSER, label: 'System browser' },
+              { value: SYSTEM_APP, label: 'System browser' },
             ]}
             onPick={panels.pickBrowser}
           />

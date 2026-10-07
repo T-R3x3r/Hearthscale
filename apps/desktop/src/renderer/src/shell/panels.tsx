@@ -26,7 +26,7 @@ import { viewExtensions } from './view-extensions.ts';
 import { problemWords } from './words.ts';
 import { createWebPages, keepPageAddress, pageAddress, reaches } from './web.tsx';
 import { browserOf, browserSurface, type BrowserPick } from '../../../shared/browser.ts';
-import { SYSTEM_APP } from '../../../shared/file-defaults.ts';
+import { SYSTEM_APP } from '../../../shared/system-app.ts';
 import type { SurfaceTab, TabContent } from './workspace/model.ts';
 import { shownTiles } from './workspace/model.ts';
 import type { WorkspaceHook } from './workspace/useWorkspace.ts';

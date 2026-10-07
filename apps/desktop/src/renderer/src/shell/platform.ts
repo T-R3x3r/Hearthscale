@@ -20,7 +20,7 @@ import {
   type SurfaceDeclaration,
 } from '@hearthscale/contract';
 import { askTitle } from '@hearthscale/ui';
-import { SYSTEM_APP } from '../../../shared/file-defaults.ts';
+import { SYSTEM_APP } from '../../../shared/system-app.ts';
 import { client } from '../platform.ts';
 import { dropRecord } from './records.ts';
 import type { MemoryState } from './memory.ts';

@@ -359,8 +359,8 @@ const bridge = {
   /** Opens, shows or cancels a download of an app's pages. */
   webDownload: (app: string, id: string, action: 'open' | 'show' | 'cancel'): Promise<void> =>
     ipcRenderer.invoke('hs:web-download', app, id, action),
-  /** The person's pick of a browser: an app's id, `system`, or null for
-   *  none. */
+  /** The person's pick of a browser: an app's id, `SYSTEM_APP` for the
+   *  system's own browser, or null for none. */
   browserPick: (): Promise<string | null> => ipcRenderer.invoke('hs:browser-pick'),
   setBrowserPick: (pick: string | null): Promise<void> =>
     ipcRenderer.invoke('hs:browser-set-pick', pick),

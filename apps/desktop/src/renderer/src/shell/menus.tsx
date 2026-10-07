@@ -31,7 +31,7 @@ import {
 } from '@hearthscale/ui';
 import { client } from '../platform.ts';
 import { AppMark } from './AppMark.tsx';
-import { SYSTEM_APP } from '../../../shared/file-defaults.ts';
+import { SYSTEM_APP } from '../../../shared/system-app.ts';
 import { useShell } from './context.ts';
 import { notifyRefusal } from './panels.tsx';
 import { kindOf, openersOf, railSurface, systemShows } from './platform.ts';

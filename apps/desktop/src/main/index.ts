@@ -42,7 +42,7 @@ import { AdBlocking } from './ad-blocking.ts';
 import { DarkPages } from './dark-pages.ts';
 import { BrowserChoice } from './browser-choice.ts';
 import { FileDefaults } from './file-defaults.ts';
-import { SYSTEM_APP } from '../shared/file-defaults.ts';
+import { SYSTEM_APP } from '../shared/system-app.ts';
 import { WebSurfaces } from './web-surfaces.ts';
 
 // Pictures the platform keeps as assets draw from their own scheme, so a
@@ -677,7 +677,7 @@ async function start(): Promise<void> {
     event.sender === win.webContents ? browser.pick() : null,
   );
   ipcMain.handle('hs:browser-set-pick', async (event, pick: unknown) => {
-    if (event.sender === win.webContents && (pick === null || appId(pick))) {
+    if (event.sender === win.webContents && (pick === null || pick === SYSTEM_APP || appId(pick))) {
       await browser.setPick(pick as string | null);
     }
   });

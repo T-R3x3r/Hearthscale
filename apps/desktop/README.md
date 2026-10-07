@@ -218,7 +218,8 @@ in Settings, General; with no pick, it is the one such app when exactly
 one is usable, and with none, web links go to the system's browser. A
 chat's links, the launcher's address field and its New page row open a new
 tab of it. The main process keeps the pick and the app the window names
-in `browser.json` of the shared folder (`src/main/browser-choice.ts`).
+in `browser.json` of the shared folder (`src/main/browser-choice.ts`). A
+stored pick that names no usable app reads as no pick.
 
 Ad blocking acts only in that app's pages (`src/main/ad-blocking.ts`):
 `@ghostery/adblocker-electron` with EasyList, its engine kept in the
@@ -256,8 +257,9 @@ kind's default. A default opens the file with no menu, while its app is
 still a place of the kind; once the catalogue is read, a default whose
 app is removed, disabled or no longer opens the kind is dropped. Settings,
 General, lists each default under Files. The main process keeps them in
-`file-defaults.json` of the shared folder (`src/main/file-defaults.ts`),
-the system's app as `:system`, which no app's id can be.
+`file-defaults.json` of the shared folder (`src/main/file-defaults.ts`).
+The browser pick and the defaults name the system's own app `:system`
+(`src/shared/system-app.ts`), which no app's id can be.
 
 ## Tab previews and the surface lifecycle
 
