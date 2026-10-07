@@ -21,7 +21,7 @@ use apps::{
 use contract::app::{Manifest, McpServerDeclaration, Schemed, SurfaceDeclaration};
 use contract::catalogue::ManifestKind;
 use indexmap::IndexSet;
-use jshost::servers::builtin;
+use jshost::servers::{builtin, unexported};
 use sha2::{Digest, Sha256};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
@@ -184,8 +184,9 @@ fn read_all(files: &PackageFiles) -> Result<Vec<(String, Vec<u8>)>, String> {
 }
 
 /// The Node built-ins each bundled MCP server's entry imports, or requires
-/// by a literal name, that the platform does not give a server, in the
-/// words of its runtime. Only the entry's own code counts.
+/// by a literal name, that the platform does not give a server, and the
+/// names it imports from one that the platform's module of it does not
+/// export, in the words of its runtime. Only the entry's own code counts.
 async fn server_problems(dir: &Path, manifest: &Manifest) -> Result<Vec<String>, String> {
     let mut problems = Vec::new();
     for server in manifest.mcp.iter().flatten() {
@@ -196,10 +197,14 @@ async fn server_problems(dir: &Path, manifest: &Manifest) -> Result<Vec<String>,
         if !entry.is_file() {
             continue;
         }
-        for name in imports(&entry).await? {
-            if let Err(refusal) = builtin(&name) {
+        let found = imports(&entry).await?;
+        for name in &found.modules {
+            if let Err(refusal) = builtin(name) {
                 problems.push(format!("{}: {refusal}", bundled.entry));
             }
+        }
+        for (module, name) in &found.unexported {
+            problems.push(format!("{}: {}", bundled.entry, unexported(module, name)));
         }
     }
     Ok(problems)

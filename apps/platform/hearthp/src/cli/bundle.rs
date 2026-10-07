@@ -2,7 +2,8 @@
 //! service protocol: the bundler `pack` and `dev` build an app's backend
 //! with, where a plugin of this program answers the imports esbuild cannot
 //! resolve, and the reader of the modules a bundled MCP server's entry
-//! imports, which `pack` checks. esbuild prints its own report of a failed
+//! imports and of the names it imports from the built-ins, which `pack`
+//! checks. esbuild prints its own report of a failed
 //! backend build on standard error; a failure reads in the words of
 //! esbuild's JavaScript API.
 
@@ -13,8 +14,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
 use esbuild_client::protocol::{
-    BuildPlugin, BuildRequest, ImportKind, OnLoadSetupOptions, OnResolveSetupOptions,
+    BuildPlugin, BuildRequest, ImportKind, Message, OnLoadSetupOptions, OnResolveSetupOptions,
 };
+use jshost::servers::{builtin, exports};
 use esbuild_client::{
     AnyError, BuiltinLoader, EsbuildService, EsbuildServiceOptions, OnEndArgs, OnEndResult,
     OnLoadArgs, OnLoadResult, OnResolveArgs, OnResolveResult, OnStartArgs, OnStartResult,
@@ -60,8 +62,14 @@ impl PluginHandler for TypesOnly {
     }
 }
 
-/// Keeps every import of the entry outside the build, and holds the
-/// module each `import` and each `require` of a literal name names.
+/// The namespace a built-in that a server loads is read in.
+const BUILTIN: &str = "hearthscale-builtin";
+
+/// Holds the module each `import` and each `require` of a literal name
+/// names. A built-in that a server loads is read as a module that exports
+/// the names the runtime's module of it exports, so an import of another
+/// name fails the build as it fails the runtime's link; every other
+/// import stays outside the build.
 #[derive(Default)]
 struct Imports {
     named: Mutex<BTreeSet<String>>,
@@ -73,24 +81,44 @@ impl PluginHandler for Imports {
         if args.kind == ImportKind::EntryPoint {
             return Ok(None);
         }
-        if matches!(
+        let named = matches!(
             args.kind,
             ImportKind::ImportStatement | ImportKind::RequireCall
-        ) {
+        );
+        if named {
             self.named
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .insert(args.path.clone());
         }
+        let given = named && matches!(builtin(&args.path), Ok(Some(_)));
         Ok(Some(OnResolveResult {
             path: Some(args.path),
-            external: Some(true),
+            external: Some(!given),
+            namespace: given.then(|| BUILTIN.into()),
             ..Default::default()
         }))
     }
 
-    async fn on_load(&self, _args: OnLoadArgs) -> Result<Option<OnLoadResult>, AnyError> {
-        Ok(None)
+    async fn on_load(&self, args: OnLoadArgs) -> Result<Option<OnLoadResult>, AnyError> {
+        if args.namespace != BUILTIN {
+            return Ok(None);
+        }
+        let module = args.path.strip_prefix("node:").unwrap_or(&args.path);
+        let names = exports(module).unwrap_or_default();
+        let mut contents = String::from("const given = undefined;\nexport default given;\n");
+        for name in names {
+            contents.push_str(&format!(
+                "export {{ given as {} }};\n",
+                serde_json::Value::String((*name).to_string())
+            ));
+        }
+        Ok(Some(OnLoadResult {
+            id: args.ids.first().copied(),
+            contents: Some(contents.into_bytes()),
+            loader: Some(BuiltinLoader::Js),
+            ..Default::default()
+        }))
     }
 
     async fn on_start(&self, _args: OnStartArgs) -> Result<Option<OnStartResult>, AnyError> {
@@ -150,15 +178,36 @@ pub async fn bundle(entry: &Path, outfile: &Path) -> Result<(), String> {
             namespace: TYPES.into(),
         }],
     };
-    build(entry, flags, plugin, Arc::new(TypesOnly), true).await
+    failed(&build(entry, flags, plugin, Arc::new(TypesOnly), true).await?)
 }
 
-/// The modules one entry imports, or requires by a literal name, as its
-/// code writes them, sorted. esbuild reads the entry alone and writes
-/// nothing.
-pub async fn imports(entry: &Path) -> Result<Vec<String>, String> {
+/// What one entry of a bundled MCP server imports.
+pub struct EntryImports {
+    /// Each module an `import` or a `require` of a literal name names, as
+    /// the code writes it, sorted.
+    pub modules: Vec<String>,
+    /// Each name an `import` or an `export … from` takes from a built-in
+    /// that a server loads and that its module does not export, with the
+    /// module as the code writes it.
+    pub unexported: Vec<(String, String)>,
+}
+
+/// The module and the name of esbuild's error for an import of a name a
+/// built-in's module does not export.
+fn unexported_in(error: &Message) -> Option<(String, String)> {
+    let rest = error
+        .text
+        .strip_prefix(&format!("No matching export in \"{BUILTIN}:"))?;
+    let (module, name) = rest.strip_suffix('"')?.split_once("\" for import \"")?;
+    Some((module.to_string(), name.to_string()))
+}
+
+/// What one entry imports. esbuild reads the entry and the built-ins it
+/// imports alone, and writes nothing.
+pub async fn imports(entry: &Path) -> Result<EntryImports, String> {
     let flags = [
         "--log-level=silent",
+        "--log-limit=0",
         "--bundle",
         "--platform=neutral",
         "--format=esm",
@@ -174,23 +223,35 @@ pub async fn imports(entry: &Path) -> Result<Vec<String>, String> {
             filter: ".*".into(),
             namespace: String::new(),
         }],
-        on_load: Vec::new(),
+        on_load: vec![OnLoadSetupOptions {
+            id: 1,
+            filter: ".*".into(),
+            namespace: BUILTIN.into(),
+        }],
     };
     let handler = Arc::new(Imports::default());
-    build(entry, flags, plugin, handler.clone(), false).await?;
+    let errors = build(entry, flags, plugin, handler.clone(), false).await?;
+    let (unexported, other): (Vec<_>, Vec<_>) = errors
+        .into_iter()
+        .map(|error| unexported_in(&error).ok_or(error))
+        .partition(Result::is_ok);
+    failed(&other.into_iter().filter_map(Result::err).collect::<Vec<_>>())?;
     let named = std::mem::take(&mut *handler.named.lock().unwrap_or_else(PoisonError::into_inner));
-    Ok(named.into_iter().collect())
+    Ok(EntryImports {
+        modules: named.into_iter().collect(),
+        unexported: unexported.into_iter().filter_map(Result::ok).collect(),
+    })
 }
 
 /// One build of one entry with one plugin, its handler answering the
-/// plugin's callbacks.
+/// plugin's callbacks; the errors it ended with.
 async fn build(
     entry: &Path,
     flags: Vec<String>,
     plugin: BuildPlugin,
     handler: Arc<dyn PluginHandler>,
     write: bool,
-) -> Result<(), String> {
+) -> Result<Vec<Message>, String> {
     let working = std::env::current_dir().map_err(|e| e.to_string())?;
     let service = EsbuildService::new(
         program()?,
@@ -212,10 +273,15 @@ async fn build(
         })
         .await;
     let _ = service.stop().await;
-    let errors = match built.map_err(|e| e.to_string())? {
+    Ok(match built.map_err(|e| e.to_string())? {
         Ok(response) => response.errors,
         Err(message) => vec![message],
-    };
+    })
+}
+
+/// A build's errors in the words of esbuild's JavaScript API; none is a
+/// build that succeeded.
+fn failed(errors: &[Message]) -> Result<(), String> {
     if errors.is_empty() {
         return Ok(());
     }
