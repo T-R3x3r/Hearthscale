@@ -63,8 +63,9 @@ the difference.
   resource of one of its `mcp` servers), which may reserve slots for the
   chat the shell draws for the app's own agent, or a `web` page. Its
   `placements` say where it shows: `rail` (one surface per app), `tab`
-  (the launcher), `inline` (a view under the tool result it renders) and
-  `modal` (a view over its app's tile, which a view of the app opens).
+  (the launcher), `inline` (a view under the result of each of the app's
+  tools whose `view` names it) and `modal` (a view over its app's tile,
+  which a view of the app opens).
   The manifest names no sidebar; an app draws its own inside its panel.
 - `opens` makes a view the opener of file extensions. The view gets
   `FileInput` and reads, watches and writes the file through
