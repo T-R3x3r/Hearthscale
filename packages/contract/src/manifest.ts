@@ -331,8 +331,8 @@ const toolSchema = z.strictObject({
   mutating: z.boolean(),
   outbound: z.boolean(),
   timeoutMs: z.number().int().positive().optional(),
-  /** The view that renders the tool's result: one of `capabilities.views`,
-   *  or a view surface placed `inline`. */
+  /** The view that renders the tool's result: a view surface placed
+   *  `inline`. */
   view: z.string().min(1).optional(),
   icon: z.enum(CHAT_ICON_NAMES).optional(),
   /** Who may call the tool, as MCP Apps names them: `model`, the agents;
@@ -343,19 +343,11 @@ const toolSchema = z.strictObject({
     .optional(),
 });
 
-/** Where a view that renders a tool result may show: under its result,
- *  and with `fullscreen` also in a tab of its own or a modal over its
- *  tile. */
-const VIEW_SIZES = ['inline', 'fullscreen'] as const;
-
-export type ViewSize = (typeof VIEW_SIZES)[number];
-
-const viewSchema = z.strictObject({
-  id: z.string().regex(APP_ID_PATTERN),
-  title: z.string().min(1),
-  entry: packagePath,
-  sizes: z.array(z.enum(VIEW_SIZES)).min(1),
-});
+/** Where a framed view may show: `inline` under its result, and
+ *  `fullscreen` in a tab of its own or a modal over its tile. A view
+ *  surface takes `inline` where it is placed inline, and `fullscreen`
+ *  where it is placed in the rail, a tab or a modal. */
+export type ViewSize = 'inline' | 'fullscreen';
 
 /** A right-click entry of the app's rail button: a call of one of the
  *  app's tools with these arguments, `{}` when absent. A result that names
@@ -557,7 +549,6 @@ export const manifestSchema = z.strictObject({
   capabilities: z
     .strictObject({
       tools: z.array(z.string().regex(TOOL_NAME_PATTERN)).optional(),
-      views: z.array(viewSchema).optional(),
       skills: z.array(packagePath).optional(),
     })
     .optional(),
@@ -631,13 +622,8 @@ function crossChecks(m: Manifest): string[] {
     if (own.has(tool.name)) problems.push(`tool "${tool.name}" is declared twice`);
     own.add(tool.name);
   }
-  const views = new Set<string>();
-  for (const view of m.capabilities?.views ?? []) {
-    if (views.has(view.id)) problems.push(`view "${view.id}" is declared twice`);
-    views.add(view.id);
-  }
   for (const tool of m.tools ?? []) {
-    if (tool.view !== undefined && !views.has(tool.view)) {
+    if (tool.view !== undefined) {
       const surface = m.surfaces?.find((s) => s.id === tool.view);
       if (surface?.kind !== 'view') {
         problems.push(`tool "${tool.name}" names the view "${tool.view}", which is not declared`);
@@ -765,9 +751,6 @@ function surfaceChecks(m: Manifest, own: Set<string>): string[] {
       problems.push(...toolNamed(m, own, `${where} quick action "${action.title}"`, action.tool));
     }
     if (surface.kind === 'view') {
-      if (m.capabilities?.views?.some((v) => v.id === surface.id)) {
-        problems.push(`${where} has the id of a view in "capabilities.views"`);
-      }
       if (UI_RESOURCE_PATTERN.test(surface.entry) && m.mcp === undefined) {
         problems.push(`${where} names ${surface.entry}, and the app declares no "mcp" server`);
       }
@@ -915,14 +898,18 @@ const CONNECTOR_FIELDS = new Set<string>([
   'mcp',
 ]);
 
-/** What an `app.json` makes: an app, which has surfaces; a connector,
- *  which holds MCP servers and nothing else; every other package is a
- *  headless app, whose tools, skills and agents serve other apps. A theme
+/** What an `app.json` makes: an app, which has a surface placed in the
+ *  rail or a tab; a connector, which holds MCP servers and nothing else;
+ *  every other package is a headless app, whose tools, skills, agents and
+ *  the views it draws under its tool results serve other apps. A theme
  *  has a manifest of its own. */
 export type ManifestKind = 'app' | 'headless' | 'connector';
 
 export function manifestKind(manifest: Manifest): ManifestKind {
-  if (manifest.surfaces !== undefined) return 'app';
+  const shown = (manifest.surfaces ?? []).some((s) =>
+    s.placements.some((p) => p === 'rail' || p === 'tab'),
+  );
+  if (shown) return 'app';
   const held = Object.entries(manifest).flatMap(([key, value]) =>
     value === undefined ? [] : [key],
   );
@@ -1051,7 +1038,6 @@ export function packageProblems(manifest: Manifest, files: PackageFiles): string
   const names = new Set(files.names);
   const has = (path: string) => names.has(path);
   const backend = has('backend.js');
-  const views = manifest.capabilities?.views ?? [];
   const surfaces = manifest.surfaces ?? [];
   const packagedViews = surfaces.flatMap((s) =>
     s.kind === 'view' && !UI_RESOURCE_PATTERN.test(s.entry) ? [s] : [],
@@ -1059,7 +1045,6 @@ export function packageProblems(manifest: Manifest, files: PackageFiles): string
   const bundled = (manifest.mcp ?? []).flatMap((server) => ('entry' in server ? [server] : []));
   const runs =
     backend ||
-    views.length > 0 ||
     packagedViews.length > 0 ||
     bundled.length > 0 ||
     surfaces.some((s) => s.kind === 'web');
@@ -1097,10 +1082,6 @@ export function packageProblems(manifest: Manifest, files: PackageFiles): string
     if (!skillFiles(files, folder).length) {
       problems.push(`"capabilities.skills" names ${folder}, which holds no SKILL.md`);
     }
-  }
-  for (const view of views) {
-    if (!has(view.entry))
-      problems.push(`view "${view.id}" names ${view.entry}, which is not in the package`);
   }
   for (const surface of packagedViews) {
     if (!has(surface.entry)) {
@@ -1209,7 +1190,6 @@ export function declaredFacts(manifest: Manifest): string[] {
   }
   for (const tool of manifest.tools ?? []) facts.push(toolFact(tool));
   for (const name of manifest.capabilities?.tools ?? []) facts.push(`capability:tool:${name}`);
-  for (const view of manifest.capabilities?.views ?? []) facts.push(`capability:view:${view.id}`);
   if ((manifest.capabilities?.skills ?? []).length > 0) facts.push('capability:skills');
   for (const id of manifest.recommends ?? []) facts.push(`recommends:${id}`);
   for (const format of manifest.formats ?? []) {

@@ -1,11 +1,11 @@
 ---
 title: The capability bus
-description: Offer tools, views and skills to other apps, and reach what other apps offer.
+description: Offer tools and skills to other apps, and reach what other apps offer.
 ---
 
-Apps reach each other over the capability bus. An app offers tools, views and skills under `capabilities`; other apps' agents find them by searching and call them with the person's consent rules, always as themselves. The catalogue is the manifests of the enabled apps and the connectors the person attached. Nothing is imported or configured, and the person decides what reaches each app:
+Apps reach each other over the capability bus. An app offers tools and skills under `capabilities`; other apps' agents find them by searching and call them with the person's consent rules, always as themselves. The catalogue is the manifests of the enabled apps and the connectors the person attached. Nothing is imported or configured, and the person decides what reaches each app:
 
-- An app with surfaces offers its tools to every app.
+- An app, with a surface in the rail or a tab, offers its tools to every app.
 - A headless app offers its tools to the apps it is attached to. It is attached to every app with an agent until the person switches it off on either app's settings page; see [Build a headless app](/docs/developers/extensions/headless).
 - A connector's tools reach the apps the person attached it to.
 
@@ -24,9 +24,9 @@ The app runs the tool in its own environment, and answers what the tool answers.
 
 An offered tool costs the person a consent fact at enable time, `capability:tool:<name>`, and every offer is public on the Marketplace card.
 
-## Offer views and skills
+## Views and skills
 
-`capabilities.views` declares views that render a tool's result under the call in another app's conversation; see [Views under a result](/docs/developers/views/display#result). `capabilities.skills` names folders of skills that other apps' agents carry next to their own and read as text; see [Skills](/docs/developers/extensions/skills).
+An offered tool whose `view` names a view surface placed `inline` shows its result in that view, under the call in the calling app's conversation; see [Views under a result](/docs/developers/views/display#result). `capabilities.skills` names folders of skills that other apps' agents carry next to their own and read as text; see [Skills](/docs/developers/extensions/skills).
 
 ## Reach what other apps offer
 

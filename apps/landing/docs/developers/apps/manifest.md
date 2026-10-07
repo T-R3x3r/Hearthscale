@@ -34,9 +34,9 @@ Give one icon file and it is shown in both colour schemes, or one file per schem
 
 The fields a manifest holds decide what the package is:
 
-- With `surfaces`, it is an **app**. A surface placed in the `rail` gives it a rail button.
+- With a surface placed in the `rail` or a `tab`, it is an **app**. A surface placed in the `rail` gives it a rail button.
 - With `mcp` and nothing else beside the fields of identity and `environment`, it is a **connector**, which brings one MCP server. See [Build a connector](/docs/developers/extensions/connectors).
-- Anything else is a **headless app**: its tools, skills and agents serve the apps it is attached to. See [Build a headless app](/docs/developers/extensions/headless).
+- Anything else is a **headless app**: its tools, skills and agents serve the apps it is attached to. Views it places only `inline` or in a `modal` keep it headless. See [Build a headless app](/docs/developers/extensions/headless).
 
 ## Environment
 
@@ -124,7 +124,7 @@ Each agent block:
 | `mutating`    | `true` if it changes anything.                                                                                                                                                                                           |
 | `outbound`    | `true` if it sends data off this computer.                                                                                                                                                                               |
 | `timeoutMs`   | How long a call may run, not counting the time a card waits for the person. The default is 120 seconds.                                                                                                                  |
-| `view`        | The id of the view that renders its result: one under `capabilities.views`, or a view surface placed `inline`.                                                                                                           |
+| `view`        | The id of the view that renders its result: a view surface placed `inline`. See [Views under a result](/docs/developers/views/display#result).                                                                           |
 | `icon`        | The tool's mark in the transcript: one of the [transcript icons](#chat-icons).                                                                                                                                           |
 | `visibility`  | Who may call it: `["app"]`, the app's own views alone, which no agent sees and no other app is offered; `["model"]`, agents alone. Without it, both. See [Tools for your views](/docs/developers/apps/tools#visibility). |
 
@@ -149,11 +149,10 @@ See [MCP servers](/docs/developers/apps/mcp).
 
 `capabilities` names what other apps' agents find on the [capability bus](/docs/developers/apps/capabilities).
 
-| Field    | Value                                                                                                                                                             |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tools`  | Names from `tools` that other apps may call, as `<id>_<name>`. A tool only the app's views may call cannot be offered.                                            |
-| `views`  | `[{ id, title, entry, sizes }]`: views that render a tool's result, in any app's conversation. See [Views under a result](/docs/developers/views/display#result). |
-| `skills` | Folders of skills other apps' agents may read.                                                                                                                    |
+| Field    | Value                                                                                                                                                                                                |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tools`  | Names from `tools` that other apps may call, as `<id>_<name>`. A tool only the app's views may call cannot be offered. An offered tool's `view` shows under its result in the caller's conversation. |
+| `skills` | Folders of skills other apps' agents may read.                                                                                                                                                       |
 
 ## What the backend and the views call
 

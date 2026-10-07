@@ -193,21 +193,8 @@ fn cross_checks(m: &Manifest) -> Vec<String> {
             problems.push(format!("tool \"{}\" is declared twice", tool.name));
         }
     }
-    let mut views: HashSet<&str> = HashSet::new();
-    let declared_views = m
-        .capabilities
-        .as_ref()
-        .and_then(|c| c.views.as_deref())
-        .unwrap_or_default();
-    for view in declared_views {
-        if !views.insert(&view.id) {
-            problems.push(format!("view \"{}\" is declared twice", view.id));
-        }
-    }
     for tool in tools {
-        if let Some(view) = &tool.view
-            && !views.contains(view.as_str())
-        {
+        if let Some(view) = &tool.view {
             let surface = m.surfaces.iter().flatten().find_map(|s| match s {
                 SurfaceDeclaration::View(v) if v.id == *view => Some(v),
                 _ => None,
@@ -359,11 +346,6 @@ fn twice(list: &[&str], place: &str) -> Vec<String> {
 
 fn surface_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
     let mut problems = Vec::new();
-    let declared_views = m
-        .capabilities
-        .as_ref()
-        .and_then(|c| c.views.as_deref())
-        .unwrap_or_default();
     let mut ids = HashSet::new();
     let mut opened: Vec<(String, String)> = Vec::new();
     let mut rail = Vec::new();
@@ -421,11 +403,6 @@ fn surface_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
         }
         match surface {
             SurfaceDeclaration::View(view) => {
-                if declared_views.iter().any(|v| v.id == surface.id()) {
-                    problems.push(format!(
-                        "{place} has the id of a view in \"capabilities.views\""
-                    ));
-                }
                 if is_ui_resource(&view.entry) && m.mcp.is_none() {
                     problems.push(format!(
                         "{place} names {}, and the app declares no \"mcp\" server",
@@ -683,11 +660,18 @@ const CONNECTOR_FIELDS: [&str; 13] = [
     "mcp",
 ];
 
-/// What a package holds, which decides how it installs: a surface makes
-/// an app; MCP servers and nothing else beside the fields that name and
-/// list the package make a connector; anything else is a headless app.
+/// What a package holds, which decides how it installs: a surface placed
+/// in the rail or a tab makes an app; MCP servers and nothing else beside
+/// the fields that name and list the package make a connector; anything
+/// else is a headless app, also one whose surfaces are placed only
+/// `inline` or `modal`.
 pub fn manifest_kind(manifest: &Manifest) -> ManifestKind {
-    if manifest.surfaces.is_some() {
+    let shown = manifest.surfaces.iter().flatten().any(|s| {
+        s.placements()
+            .iter()
+            .any(|p| matches!(p, Placement::Rail | Placement::Tab))
+    });
+    if shown {
         return ManifestKind::App;
     }
     let held = serde_json::to_value(manifest).expect("a manifest serializes");

@@ -99,11 +99,6 @@ fn picture_names(icon: &Schemed) -> Vec<&str> {
 pub fn package_problems(manifest: &Manifest, files: &PackageFiles) -> Vec<String> {
     let mut problems = Vec::new();
     let backend = files.has("backend.js");
-    let views = manifest
-        .capabilities
-        .as_ref()
-        .and_then(|c| c.views.as_deref())
-        .unwrap_or_default();
     let surfaces = manifest.surfaces.as_deref().unwrap_or_default();
     let packaged_views: Vec<(&str, &str)> = surfaces
         .iter()
@@ -124,7 +119,6 @@ pub fn package_problems(manifest: &Manifest, files: &PackageFiles) -> Vec<String
         })
         .collect();
     let runs = backend
-        || !views.is_empty()
         || !packaged_views.is_empty()
         || !bundled.is_empty()
         || surfaces
@@ -170,14 +164,6 @@ pub fn package_problems(manifest: &Manifest, files: &PackageFiles) -> Vec<String
             problems.push(format!(
                 "\"capabilities.skills\" names {}, which holds no SKILL.md",
                 folder.0
-            ));
-        }
-    }
-    for view in views {
-        if !files.has(&view.entry.0) {
-            problems.push(format!(
-                "view \"{}\" names {}, which is not in the package",
-                view.id, view.entry.0
             ));
         }
     }
@@ -326,9 +312,6 @@ pub fn declared_facts(manifest: &Manifest) -> Vec<String> {
     if let Some(capabilities) = &manifest.capabilities {
         for name in capabilities.tools.iter().flatten() {
             facts.push(format!("capability:tool:{name}"));
-        }
-        for view in capabilities.views.iter().flatten() {
-            facts.push(format!("capability:view:{}", view.id));
         }
         if !capabilities
             .skills

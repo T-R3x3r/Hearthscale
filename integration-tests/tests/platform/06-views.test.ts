@@ -823,13 +823,23 @@ async function linkViewer(): Promise<void> {
         description: 'Messages with a view of their own.',
         environment: { kind: 'process' },
         tools: [search, send, secret],
-        capabilities: {
-          tools: ['search', 'send'],
-          views: [
-            { id: 'hits', title: 'Hits', entry: 'views/hits.js', sizes: ['inline', 'fullscreen'] },
-            { id: 'list', title: 'List', entry: 'views/list.js', sizes: ['inline'] },
-          ],
-        },
+        capabilities: { tools: ['search', 'send'] },
+        surfaces: [
+          {
+            id: 'hits',
+            kind: 'view',
+            title: 'Hits',
+            entry: 'views/hits.js',
+            placements: ['inline', 'modal'],
+          },
+          {
+            id: 'list',
+            kind: 'view',
+            title: 'List',
+            entry: 'views/list.js',
+            placements: ['modal'],
+          },
+        ],
       },
       {
         'views/hits.js': VIEW_ENTRY,
@@ -947,16 +957,16 @@ test("a view's resource is its entry in a document, and its policy reaches no ho
       version: '1.0.0',
       description: 'A view whose entry is not in the folder.',
       environment: { kind: 'process' },
-      capabilities: {
-        views: [{ id: 'gone', title: 'Gone', entry: 'views/gone.js', sizes: ['inline'] }],
-      },
+      surfaces: [
+        { id: 'gone', kind: 'view', title: 'Gone', entry: 'views/gone.js', placements: ['modal'] },
+      ],
     },
     {},
   );
   const noFile = await refusal(daemon.client.apps.dev(gone));
   assert.deepEqual(
     [noFile.status, noFile.code, noFile.message],
-    [403, 'refused', 'view "gone" names views/gone.js, which is not in the package'],
+    [403, 'refused', 'surface "gone" names views/gone.js, which is not in the package'],
     'a view whose entry is missing is refused at the link',
   );
   const noApp = await refusal(daemon.client.views.resource('nobody-here', 'hits'));
@@ -1264,9 +1274,15 @@ test("an app's own tool renders through the view it names in its own conversatio
             view: 'grid',
           },
         ],
-        capabilities: {
-          views: [{ id: 'grid', title: 'Grid', entry: 'views/grid.js', sizes: ['inline'] }],
-        },
+        surfaces: [
+          {
+            id: 'grid',
+            kind: 'view',
+            title: 'Grid',
+            entry: 'views/grid.js',
+            placements: ['inline'],
+          },
+        ],
       },
       {
         'views/grid.js': 'export {};\n',

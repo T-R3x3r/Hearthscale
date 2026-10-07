@@ -37,7 +37,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{any, delete, get, post};
 use axum::{Extension, Json, Router};
 use consent::asks::Asks;
-use contract::app::{Placement, SurfaceDeclaration, Uses};
+use contract::app::Uses;
 use contract::authority::{AuthorityAct, TokenKind};
 use contract::events::PlatformEvent;
 use contract::session::EntryBody;
@@ -226,8 +226,8 @@ async fn view_caller(
 /// A window hosts one view for one tool result of a session, or one view
 /// outside any conversation: a view surface that fills a tab or a modal,
 /// or the view of a result the window got from a settings button, a quick
-/// action or a form's preview, one the app declares or a `ui://` view its
-/// MCP server serves, with the tool input it opens with. The answer is the
+/// action or a form's preview, a view surface the app declares or a
+/// `ui://` view its MCP server serves, with the tool input it opens with. The answer is the
 /// instance the window names on the view's behalf, and what framing the
 /// view needs.
 async fn mint(
@@ -245,30 +245,6 @@ async fn mint(
     let (hosting, framed) = if body.get("session").is_none() && body.get("call").is_none() {
         if let Some(words) = views.catalogue.runnable(app) {
             return refused(ErrorCode::Refused, words);
-        }
-        let manifest = views.catalogue.manifest(app);
-        let placed = manifest
-            .as_ref()
-            .and_then(|m| m.surfaces.as_ref())
-            .is_some_and(|all| {
-                all.iter().any(|s| {
-                    matches!(s, SurfaceDeclaration::View(v) if v.id == view
-                        && v.placements.iter().any(|p| *p != Placement::Inline))
-                })
-            });
-        let declared = manifest
-            .as_ref()
-            .and_then(|m| m.capabilities.as_ref())
-            .and_then(|c| c.views.as_ref())
-            .is_some_and(|all| all.iter().any(|v| v.id == view));
-        let result = declared
-            || (view.starts_with("ui://")
-                && matches!(views.mcp.view(app, view).await, Ok(Some(_))));
-        if !placed && !result {
-            return refused(
-                ErrorCode::NotFound,
-                format!("{app} places no view {view} in a tab or a modal"),
-            );
         }
         let input = match body.get("input") {
             None | Some(Value::Null) => json!({}),

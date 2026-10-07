@@ -13,12 +13,12 @@ Hearthscale runs apps the way ChatGPT runs them: your app brings its own screens
 
 Every package is a folder with an `app.json`. What the package holds decides its kind:
 
-| Kind         | It holds                                                     | Choose it when you need                                                      |
-| ------------ | ------------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| App          | Surfaces: views or web pages                                 | Screens of your own in the rail or in tabs, with or without an assistant.    |
-| Headless app | Tools, skills or an agent, and no surface                    | Tools and skills for the apps that have an agent, with no screen of its own. |
-| Connector    | One MCP server and nothing else                              | A tool server that other MCP clients can use too, which the person attaches. |
-| Theme        | A `manifest.json` and style sheets, instead of an `app.json` | A different look for the whole window.                                       |
+| Kind         | It holds                                                       | Choose it when you need                                                      |
+| ------------ | -------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| App          | Surfaces: views or web pages                                   | Screens of your own in the rail or in tabs, with or without an assistant.    |
+| Headless app | Tools, skills or an agent, and no surface in the rail or a tab | Tools and skills for the apps that have an agent, with no screen of its own. |
+| Connector    | One MCP server and nothing else                                | A tool server that other MCP clients can use too, which the person attaches. |
+| Theme        | A `manifest.json` and style sheets, instead of an `app.json`   | A different look for the whole window.                                       |
 
 A skill is a folder with a `SKILL.md`, which an app or a headless app carries for its agent, or which the person keeps for every app. A theme has a guide of its own: [Make a theme](/docs/developers/themes).
 

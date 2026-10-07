@@ -385,8 +385,8 @@ pub struct ToolDeclaration {
     pub outbound: bool,
     #[schemars(extend("exclusiveMinimum" = 0))]
     pub timeout_ms: Option<u64>,
-    /// The view that renders the tool's result: one of
-    /// `capabilities.views`, or a view surface placed `inline`.
+    /// The view that renders the tool's result: a view surface placed
+    /// `inline`.
     #[schemars(length(min = 1))]
     pub view: Option<String>,
     pub icon: Option<ChatIconRole>,
@@ -395,26 +395,15 @@ pub struct ToolDeclaration {
     pub visibility: Option<Vec<ToolVisibility>>,
 }
 
-/// Where a view that renders a tool result may show: under its result,
-/// and with `fullscreen` also in a tab of its own or a modal over its
-/// tile.
+/// Where a framed view may show: `inline` under its result, and
+/// `fullscreen` in a tab of its own or a modal over its tile. A view
+/// surface takes `inline` where it is placed inline, and `fullscreen`
+/// where it is placed in the rail, a tab or a modal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum ViewSize {
     Inline,
     Fullscreen,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct ViewDeclaration {
-    #[schemars(regex(pattern = APP_ID))]
-    pub id: String,
-    #[schemars(length(min = 1))]
-    pub title: String,
-    pub entry: PackagePath,
-    #[schemars(length(min = 1))]
-    pub sizes: Vec<ViewSize>,
 }
 
 /// A right-click entry of the app's rail button: a call of one of the
@@ -785,7 +774,6 @@ fn models_schema(generator: &mut SchemaGenerator) -> Schema {
 pub struct Capabilities {
     #[schemars(inner(regex(pattern = TOOL_NAME)))]
     pub tools: Option<Vec<String>>,
-    pub views: Option<Vec<ViewDeclaration>>,
     pub skills: Option<Vec<PackagePath>>,
 }
 

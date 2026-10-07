@@ -137,11 +137,13 @@ does not follow them yet, and `docs/BACKLOG.md` lists the work. Build toward
 them, and do not extend what they replace.
 
 7. **One package type: the app.** Every package is an app. An app may hold
-   surfaces, tools, an agent, skills and MCP servers; one with no surface is
-   a headless app with no rail icon. "Plugin" is not a word of the product,
-   the docs or the CLI. A connector, a package that holds nothing
-   but MCP servers, keeps its name and stays a separate listing kind. A
-   package's kind comes from what it contains; themes keep their own files.
+   surfaces, tools, an agent, skills and MCP servers; one with no surface in
+   the rail or a tab is a headless app with no rail icon, and the views it
+   draws under its tool results do not change that. "Plugin" is not a word
+   of the product, the docs or the CLI. A connector, a package that holds
+   nothing but MCP servers, keeps its name and stays a separate listing
+   kind. A package's kind comes from what it contains; themes keep their own
+   files.
 8. **Apps own their UI**, as ChatGPT apps do. Hearthscale gives an app a
    frame, a bridge (MCP Apps, with OpenAI's `openai/*` extension keys
    wherever OpenAI has one and `hearthscale/*` keys only where it has none,

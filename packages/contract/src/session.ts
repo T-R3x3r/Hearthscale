@@ -595,8 +595,8 @@ export type ConnectorLogin =
 // ---------- The capability catalogue ----------
 
 /** One entry of the catalogue, seen from the calling app: a tool
- *  another app offers, a connector's tool, a view or a skills folder,
- *  or a tool a Marketplace listing promises. */
+ *  another app offers, a connector's tool, a skills folder, or a tool a
+ *  Marketplace listing promises. */
 export interface CapabilityEntry {
   /** `app:<id>/<name>`, also for a tool one of the app's MCP servers
    *  serves, or `connector:<id>/<tool>`. */
@@ -604,7 +604,7 @@ export interface CapabilityEntry {
   /** The name the model uses: `<source>_<name>`, with an MCP tool name
    *  made one a model API takes. */
   name: string;
-  kind: 'tool' | 'view' | 'skills';
+  kind: 'tool' | 'skills';
   source: string;
   sourceName: string;
   title: string;

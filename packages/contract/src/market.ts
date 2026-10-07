@@ -99,7 +99,6 @@ export interface MarketPackageEntry extends MarketArtifactBase {
  *  index and suggest, never a schema. */
 export interface MarketCapabilities {
   tools: { name: string; title: string; summary: string; mutating: boolean; outbound: boolean }[];
-  views: { id: string; title: string }[];
 }
 
 /** A theme: a folder of sheets the client installs into its own themes

@@ -308,8 +308,8 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
 }
 
 /** What a package offers other apps, as the catalogue indexes it before
- *  an install: each offered tool's first sentence and the views. Absent
- *  when it offers neither. */
+ *  an install: each offered tool's first sentence. Absent when it offers
+ *  no tool. */
 function capabilitiesOf(manifest: Manifest): MarketCapabilities | undefined {
   const firstSentence = (text: string) => {
     const flat = text.replace(/\s+/g, ' ').trim();
@@ -330,21 +330,16 @@ function capabilitiesOf(manifest: Manifest): MarketCapabilities | undefined {
         ]
       : [];
   });
-  const views = (manifest.capabilities?.views ?? []).map((v) => ({ id: v.id, title: v.title }));
-  if (tools.length === 0 && views.length === 0) return undefined;
-  return { tools, views };
+  if (tools.length === 0) return undefined;
+  return { tools };
 }
 
 /** The package files a view runs from: the entry of each view surface the
- *  package holds and of each view it offers other apps. A `ui://` view is
- *  its MCP server's to serve. */
+ *  package holds. A `ui://` view is its MCP server's to serve. */
 function packagedViews(manifest: Manifest): string[] {
-  const entries = [
-    ...(manifest.surfaces ?? []).flatMap((s) =>
-      s.kind === 'view' && !s.entry.startsWith('ui://') ? [s.entry] : [],
-    ),
-    ...(manifest.capabilities?.views ?? []).map((v) => v.entry),
-  ];
+  const entries = (manifest.surfaces ?? []).flatMap((s) =>
+    s.kind === 'view' && !s.entry.startsWith('ui://') ? [s.entry] : [],
+  );
   return [...new Set(entries)];
 }
 

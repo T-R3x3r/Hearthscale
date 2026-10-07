@@ -191,8 +191,8 @@ fn narrowed(policy: ViewPolicy, served: &ServedView) -> ViewPolicy {
 }
 
 /// The sizes a view surface may take: under a tool result where it is
-/// placed inline, the whole of its tile where it is placed in the rail or
-/// a tab.
+/// placed inline, the whole of a tab or a modal over its tile where it is
+/// placed in the rail, a tab or a modal.
 fn surface_sizes(placements: &[Placement]) -> Vec<ViewSize> {
     let mut sizes = Vec::new();
     for placement in placements {
@@ -208,8 +208,8 @@ fn surface_sizes(placements: &[Placement]) -> Vec<ViewSize> {
     sizes
 }
 
-/// A view an app declares under an id, one of its views or a surface of
-/// kind `view`: its title, the sizes it may take and its entry.
+/// A view surface an app declares under an id: its title, the sizes it
+/// may take and its entry.
 struct Declared {
     manifest: Manifest,
     title: String,
@@ -219,12 +219,6 @@ struct Declared {
 
 fn declared(views: &Views, app: &str, view: &str) -> Result<Declared, Refusal> {
     let manifest = views.catalogue.manifest(app);
-    let result = manifest
-        .as_ref()
-        .and_then(|m| m.capabilities.as_ref())
-        .and_then(|c| c.views.as_ref())
-        .and_then(|all| all.iter().find(|v| v.id == view))
-        .map(|v| (v.title.clone(), v.sizes.clone(), v.entry.0.clone()));
     let surface = manifest
         .as_ref()
         .and_then(|m| m.surfaces.as_ref())
@@ -237,7 +231,7 @@ fn declared(views: &Views, app: &str, view: &str) -> Result<Declared, Refusal> {
             )),
             SurfaceDeclaration::Web(_) => None,
         });
-    match (manifest, result.or(surface)) {
+    match (manifest, surface) {
         (Some(manifest), Some((title, sizes, entry))) => Ok(Declared {
             manifest,
             title,

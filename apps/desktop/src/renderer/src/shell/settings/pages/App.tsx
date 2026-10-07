@@ -30,7 +30,6 @@ import {
   ChatIcon,
   CloseGlyph,
   DownloadGlyph,
-  EyeGlyph,
   FactRow,
   HammerGlyph,
   InfoRow,
@@ -235,7 +234,6 @@ export function AppPage({
     (a) => a.id !== id && a.state === 'enabled' && a.manifest.agent !== undefined,
   );
   const offersTools = manifest.capabilities?.tools ?? [];
-  const offersViews = manifest.capabilities?.views ?? [];
   const offersSkills = (manifest.capabilities?.skills ?? []).length > 0;
   const kinds = modelKinds(app, models);
 
@@ -474,7 +472,7 @@ export function AppPage({
         </>
       )}
 
-      {(offersTools.length > 0 || offersViews.length > 0 || offersSkills) && (
+      {(offersTools.length > 0 || offersSkills) && (
         <>
           <SettingsSection>Offered to other apps</SettingsSection>
           <SettingsCard>
@@ -491,14 +489,6 @@ export function AppPage({
                 />
               );
             })}
-            {offersViews.map((view) => (
-              <ListRow
-                key={view.id}
-                mark={<EyeGlyph size={14} />}
-                title={view.title}
-                sub="A view other apps can show"
-              />
-            ))}
             {offersSkills && (
               <ListRow
                 mark={<SkillsGlyph size={14} />}

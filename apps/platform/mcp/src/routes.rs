@@ -17,6 +17,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use contract::app::APP_ID;
+use contract::catalogue::ManifestKind;
 use contract::connectors::ConnectorConfig;
 use contract::surface::ErrorCode;
 use jshost::hosts::Hosts;
@@ -201,7 +202,7 @@ async fn folder(
         Ok(manifest) => manifest,
         Err(e) => return refusal(ErrorCode::Invalid, e),
     };
-    if manifest.surfaces.is_some() || apps::is_headless(&manifest) {
+    if apps::manifest_kind(&manifest) != ManifestKind::Connector {
         return refusal(
             ErrorCode::Invalid,
             format!(

@@ -60,12 +60,9 @@ function namedFiles(manifest: Manifest): string[] {
   const icons = [manifest.icon, ...(manifest.surfaces ?? []).map((s) => s.icon)].flatMap((icon) =>
     icon === undefined ? [] : Object.values(perScheme(icon)),
   );
-  const views = [
-    ...(manifest.surfaces ?? []).flatMap((s) =>
-      s.kind === 'view' && !s.entry.startsWith('ui://') ? [s.entry] : [],
-    ),
-    ...(manifest.capabilities?.views ?? []).map((v) => v.entry),
-  ];
+  const views = (manifest.surfaces ?? []).flatMap((s) =>
+    s.kind === 'view' && !s.entry.startsWith('ui://') ? [s.entry] : [],
+  );
   const servers = (manifest.mcp ?? []).flatMap((server) => {
     if (!('entry' in server)) return [];
     const folder = posix.dirname(server.entry);
