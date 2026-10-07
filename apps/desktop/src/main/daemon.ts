@@ -1,8 +1,7 @@
 /**
  * The platform daemon as the client sees it: attached through the
  * discovery file when one answers, otherwise started as a child of this
- * process from the resources tree, on the Electron binary as Node, and
- * supervised. A crash is reported to every window as a state, and only a
+ * process from the platform's program, and supervised. A crash is reported to every window as a state, and only a
  * person's Restart starts the child again. Each window holds one
  * attachment, registered here with the bootstrap token from the keychain
  * at every start and again when a call is answered `unauthorized`. The
@@ -132,8 +131,8 @@ export class Daemon {
 
   constructor(
     private readonly options: {
-      /** The daemon's bundle in the resources tree. */
-      entry: string;
+      /** The platform's program, `hearthp`. */
+      program: string;
       /** Whether a started child admits dev-links. */
       dev: boolean;
     },
@@ -195,20 +194,11 @@ export class Daemon {
   }
 
   private async spawnChild(dataRoot: string): Promise<void> {
-    const child = spawn(
-      process.execPath,
-      [this.options.entry, 'serve', ...(this.options.dev ? ['--dev'] : [])],
-      {
-        env: {
-          ...process.env,
-          ELECTRON_RUN_AS_NODE: '1',
-          NODE_OPTIONS: '--disable-warning=ExperimentalWarning',
-        },
-        stdio: ['ignore', 'pipe', 'pipe'],
-        windowsHide: true,
-        detached: LEADS_GROUP,
-      },
-    );
+    const child = spawn(this.options.program, ['serve', ...(this.options.dev ? ['--dev'] : [])], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+      detached: LEADS_GROUP,
+    });
     this.child = child;
     const startedAt = Date.now();
     let lastError = '';

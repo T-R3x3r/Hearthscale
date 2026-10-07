@@ -73,24 +73,26 @@ for (const stream of [process.stdout, process.stderr]) stream.on('error', () => 
 /** How long a sign-in's browser page may take to come back. */
 const OAUTH_WAIT_MS = 10 * 60_000;
 
-/** The installed tree's `resources` folder: the daemon's folder, the
+/** The installed tree's `resources` folder: the platform's folder, the
  *  colourways, the fonts, the icons and the inference programs. A
  *  development run reads the same layout from `apps/desktop/resources`,
- *  whose daemon folder `tools/release/link-resources.mjs` links, so one
- *  set of paths serves both. */
+ *  so one set of paths serves both. */
 const RESOURCES = app.isPackaged
   ? process.resourcesPath
   : join(import.meta.dirname, '..', '..', 'resources');
-/** The daemon's folder: its bundle, its host scripts, the Windows sandbox
- *  helper and the design system's build. A packaged tree keeps it outside
- *  the archive, beside the unpacked native modules the bundle resolves by
- *  walking up. */
-const HEARTHP = app.isPackaged
-  ? join(RESOURCES, 'app.asar.unpacked', 'hearthp')
-  : join(RESOURCES, 'hearthp');
-/** The views' sandbox proxy page, in the design system's build beside the
- *  daemon. */
-const VIEW_PROXY = join(HEARTHP, 'ui', 'view-host');
+/** The platform's program and the files it reads beside itself: the JS
+ *  host, esbuild, the Windows sandbox helper, the kit every view loads and
+ *  the MCP SDK the connectors import. A development run starts the release
+ *  build of `apps/platform` where cargo wrote it. */
+const PLATFORM = join(
+  app.isPackaged
+    ? join(RESOURCES, 'hearthp')
+    : join(import.meta.dirname, '..', '..', '..', 'platform', 'target', 'release'),
+  process.platform === 'win32' ? 'hearthp.exe' : 'hearthp',
+);
+/** The views' sandbox proxy pages, which the main build carries beside
+ *  itself from the design system's build. */
+const VIEW_PROXY = join(import.meta.dirname, 'view-host');
 
 /** The engine is the Server app's to hold, on every machine. Tauri's
  *  bundler names its output per platform: an executable on Windows and
@@ -189,7 +191,7 @@ async function start(): Promise<void> {
   ipcMain.handle('hs:server:automatic', () => serverApp.getAutomatic());
   ipcMain.handle('hs:server:set-automatic', (_event, on: boolean) => serverApp.setAutomatic(on));
 
-  const daemon = new Daemon({ entry: join(HEARTHP, 'hearthp.mjs'), dev: !app.isPackaged });
+  const daemon = new Daemon({ program: PLATFORM, dev: !app.isPackaged });
   protocol.handle('hs-asset', (request) =>
     daemon.assetResponse(new URL(request.url).hostname, request.headers.get('range')),
   );

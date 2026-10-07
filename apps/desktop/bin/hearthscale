@@ -1,0 +1,20 @@
+#!/bin/sh
+# The installed CLI on macOS and Linux: the platform's program, which finds
+# its helpers beside itself. The symlink walk is what lets a link on PATH
+# still resolve the tree: the file is meant to be linked into /usr/local/bin.
+set -e
+
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in
+    /*) self=$link ;;
+    *) self=$(dirname "$self")/$link ;;
+  esac
+done
+bin=$(cd "$(dirname "$self")" && pwd -P)
+
+# `bin` is `Contents/Resources/bin` inside the app bundle and
+# `resources/bin` inside the AppImage's mount; the platform's folder sits
+# beside it on both.
+exec "$bin/../hearthp/hearthp" "$@"

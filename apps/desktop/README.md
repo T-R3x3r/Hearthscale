@@ -2,10 +2,9 @@
 
 The primary product surface: an Electron app. Its main process attaches to a
 running platform daemon through the discovery file (`hearthp.json` plus an
-`instanceId` check on `GET /hello`), otherwise spawns `hearthp.mjs serve`
-from the daemon's folder (`resources/hearthp` in a development run,
-`resources/app.asar.unpacked/hearthp` once installed) on the Electron binary
-as Node and supervises it (`src/main/daemon.ts`): a crash shows a bar in
+`instanceId` check on `GET /hello`), otherwise spawns `hearthp serve` (the
+release build of `apps/platform` in a development run, `resources/hearthp`
+once installed) and supervises it (`src/main/daemon.ts`): a crash shows a bar in
 every window, and only a person's Restart starts the child again. Each window holds one
 attachment, registered by main with the bootstrap token from the keychain;
 the renderer is a client of the session API over an IPC transport, so the
@@ -142,31 +141,33 @@ onboarding/walk.tsx  the walkthrough on screen
 
 ## The resources tree
 
-Everything the client reads from disk that is not its own bundle lives in one
-tree: the daemon's folder (its bundle, its host scripts, the Windows sandbox
-helper and the design system's build), the colourways, the fonts, the icons
-and the inference programs.
+Everything the client reads from disk that is not its own build lives in one
+tree: the platform's folder (`hearthp`, the JS host, esbuild, the Windows
+sandbox helper, the kit every view loads and the MCP SDK the connectors
+import), the colourways, the fonts, the icons and the inference programs.
 `RESOURCES` in `src/main/index.ts` is `process.resourcesPath` in an installed
 tree and `apps/desktop/resources` otherwise. The only other path that
-branches is the daemon's folder, which an installed tree keeps under
-`app.asar.unpacked`.
+branches is the platform's program: a development run starts
+`apps/platform/target/release/hearthp`, where cargo wrote it. The views'
+sandbox proxy pages come from the design system's build into the main
+build, as `out/main/view-host`.
 
 ```
 pnpm --filter @hearthscale/desktop dev      a development run, from a fresh clone
-node tools/release/stage-resources.mjs      add the inference programs to it
+node tools/release/stage-resources.mjs      add the platform and the inference programs to it
 pnpm --filter @hearthscale/desktop package  the Windows installer, the whole list
 ```
 
 `dev` fetches the Electron binary when it is missing (Electron 43 fetches it
-on first use, which electron-vite never triggers), builds the design system,
-the app UI kit and the daemon's bundle, and runs `tools/release/link-resources.mjs`, which
-links `hearthp` to the daemon's build: the bundle, its host scripts, the
-Windows sandbox helper and the design system's build, which the views'
-sandbox proxy page is read from. Without the inference programs a development run
-attaches to a Server already answering on port 7283. The staging script
-copies `hearthd` and `Hearthscale Server.exe` out of the Cargo target
-directory and the engine catalogue from `apps/inference/catalog.json`. Only
-the icons, the colourways, the fonts and the notices are committed.
+on first use, which electron-vite never triggers), builds the design system
+and the app UI kit, then the platform with `cargo build --release`, whose
+build script copies the kit beside `hearthp`. Without the inference programs
+a development run attaches to a Server already answering on port 7283. The
+staging script copies the platform's files and `hearthd` and
+`Hearthscale Server.exe` out of the Cargo target directories, the MCP SDK
+with its dependencies out of `node_modules`, and the engine catalogue from
+`apps/inference/catalog.json`. Only the icons, the colourways, the fonts and
+the notices are committed.
 `package` runs the release job's own step list and writes the installer to
 `build-output/` at the repository root, as the release job does.
 
@@ -295,12 +296,10 @@ or the address the page showed.
 - The main and preload bundles include every workspace dependency; Electron
   and every `dependencies` entry stay external (`electron.vite.config.ts`),
   the keychain and koffi among them, which carry native binaries.
-- `dependencies` names what the daemon's bundle resolves at run time and,
-  beyond that, only what the client itself loads: the keychain,
-  `electron-updater` and koffi. electron-builder packs those packages with
-  their own dependencies, and `asarUnpack` keeps every module outside the
-  archive, where the daemon, plain Node, walks up from
-  `app.asar.unpacked/hearthp` to find them.
+- `dependencies` names only what the client itself loads: the ad blocker,
+  the keychain, `electron-updater` and koffi. electron-builder packs those
+  packages with their own dependencies, and `asarUnpack` keeps every module
+  outside the archive, where a native binary loads.
 - `HEARTHSCALE_SHOT` and `HEARTHSCALE_DRIVE` are verification hooks read by the
   main process of a development run; a packaged build never reads them.
 - electron-vite's `dev` rebuilds nothing in main on an edit: a change under

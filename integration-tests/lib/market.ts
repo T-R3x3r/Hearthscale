@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { hearthpLaunch, repo } from './repo.ts';
+import { platformProgram, repo } from './repo.ts';
 import {
   MANIFEST_API,
   type MarketEntry,
@@ -117,8 +117,7 @@ export interface Packed {
 /** Runs `hearthscale pack <dir>` and reads what it printed and wrote. */
 export async function pack(dir: string): Promise<Packed> {
   const output = await new Promise<string>((resolve, reject) => {
-    const launch = hearthpLaunch(['pack', dir]);
-    const child = spawn(launch.command, launch.args, {
+    const child = spawn(platformProgram(), ['pack', dir], {
       cwd: repo,
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,

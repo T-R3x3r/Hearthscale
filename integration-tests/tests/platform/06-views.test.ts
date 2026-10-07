@@ -14,11 +14,11 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { userInfo } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
 import { PAGE_SURFACE, chatApp, linkApp, writeApp } from '../../lib/fixtures.ts';
-import { repo } from '../../lib/repo.ts';
+import { platformProgram } from '../../lib/repo.ts';
 import { attach, authorityMark, authoritySince } from '../../lib/attach.ts';
 import { BRIDGE, until } from '../../lib/extensions.ts';
 import { ofType } from '../../lib/sessions.ts';
@@ -285,7 +285,7 @@ test('a file in a folder named ui under assets is served like any other asset', 
 });
 
 test("the design system's build is served to every view, and nothing else of the daemon", async () => {
-  const uiDir = join(repo, 'apps', 'hearthp', 'dist', 'ui');
+  const uiDir = join(dirname(platformProgram()), 'ui');
   const sheet = await bare('/ui/ui.css');
   assert.equal(sheet.status, 200);
   assert.equal(sheet.headers.get('content-type'), 'text/css');
@@ -308,8 +308,8 @@ test("the design system's build is served to every view, and nothing else of the
     'Button.js',
     'chat.js',
     'realm/chat.js',
-    '..%2Fhearthp.mjs',
-    '..%2Fhost%2Fapp-host.cjs',
+    `..%2F${basename(platformProgram())}`,
+    `..%2F${basename(platformProgram()).replace('hearthp', 'hearthscale-jshost')}`,
     '..%2F..%2F..%2F..%2Fpackages%2Fui%2Fsrc%2Ftheme.css',
     'fonts%2F..%2F..%2Fui%2Fui.css',
   ]) {
