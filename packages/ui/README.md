@@ -29,8 +29,8 @@ the host's answers coming from a `ViewSource`. Every view runs on its
 app's origin, `hs-view://view.<app>`, starting from `src/view/view.html`,
 which takes the view's document from the proxy at each load. The app's
 views share that origin's browser storage, which the desktop clears with
-`src/view/forget.html`, a page on that origin, once the platform no
-longer holds the app. The proxy's host lies under the view's, so Chromium
+`src/view/forget.html`, a page on that origin, once the platform holds
+neither the app nor what it left behind. The proxy's host lies under the view's, so Chromium
 runs both in one process, and the view cannot reach into the proxy, whose
 origin differs. It offers the `hearthscale/*`
 extensions the view's app names in `uses`, refuses the rest and every

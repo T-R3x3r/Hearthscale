@@ -16,12 +16,8 @@
  * resources and the hosts the view's app declares, and nothing else. The
  * offline switch, a preference of this client, takes every declared host
  * away from every view at once. The views of one app share the browser
- * storage of its origin, kept under the window's own page, where no
- * session call clears one origin's storage. The client keeps the apps
- * whose views ran here; for each one the platform no longer holds as an
- * app or a connector, the window frames `hs-view://view.<app>/forget.html`,
- * which clears that storage from inside, and the client then forgets the
- * app.
+ * storage of its origin; `hs-view://view.<app>/forget.html` clears it from
+ * inside, when `AppStorage` says the app is gone.
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
@@ -34,6 +30,7 @@ import {
   type WebFrameMain,
 } from 'electron';
 import { APP_ID_PATTERN, policyCovers, type ViewPolicy } from '@hearthscale/contract';
+import type { AppStorage } from './app-storage.ts';
 import type { Daemon } from './daemon.ts';
 
 const SCHEME = 'hs-view';
@@ -133,11 +130,7 @@ export class ViewNetwork {
   /** The policy each view's proxy loaded with, by app and view. */
   private readonly policies = new Map<string, ViewPolicy>();
   private offline: boolean;
-  /** The apps whose views ran in this client, whose origins may hold
-   *  browser storage. */
-  private readonly ran: Set<string>;
   private readonly file: string;
-  private saving: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly options: {
@@ -145,64 +138,30 @@ export class ViewNetwork {
       window: BrowserWindow;
       /** The folder of the design system's pages of views. */
       pages: string;
-      /** The client's own data folder, which keeps the offline switch and
-       *  the apps whose views ran. */
+      /** The client's own data folder, which keeps the offline switch. */
       dataDir: string;
+      /** The apps whose views ran here. */
+      storage: AppStorage;
     },
   ) {
     this.file = join(options.dataDir, 'views.json');
-    const kept = this.read();
-    this.offline = kept.offline;
-    this.ran = new Set(kept.ran);
+    this.offline = this.readOffline();
     ipcMain.handle('hs:views:offline', () => this.offline);
     ipcMain.handle('hs:views:set-offline', async (event, on: unknown) => {
       if (event.sender !== options.window.webContents || typeof on !== 'boolean') return;
       this.offline = on;
-      await this.save();
-    });
-    ipcMain.handle('hs:views:removed', (event) =>
-      event.sender === options.window.webContents ? this.removed() : [],
-    );
-    ipcMain.handle('hs:views:forgotten', async (event, app: unknown) => {
-      if (event.sender !== options.window.webContents || typeof app !== 'string') return;
-      if (this.ran.delete(app)) await this.save();
+      await writeFile(this.file, JSON.stringify({ offline: on }));
     });
   }
 
-  private read(): { offline: boolean; ran: string[] } {
+  private readOffline(): boolean {
     try {
-      const kept = JSON.parse(readFileSync(this.file, 'utf8')) as {
-        offline?: unknown;
-        ran?: unknown;
-      };
-      const ran = Array.isArray(kept.ran) ? kept.ran : [];
-      return {
-        offline: kept.offline === true,
-        ran: ran.filter((id): id is string => typeof id === 'string' && APP_ID_PATTERN.test(id)),
-      };
+      return (
+        (JSON.parse(readFileSync(this.file, 'utf8')) as { offline?: unknown }).offline === true
+      );
     } catch {
-      return { offline: false, ran: [] };
+      return false;
     }
-  }
-
-  /** Writes the switch and the apps whose views ran, one write after the
-   *  other. */
-  private save(): Promise<void> {
-    const written = this.saving.then(() =>
-      writeFile(this.file, JSON.stringify({ offline: this.offline, ran: [...this.ran] })),
-    );
-    this.saving = written.catch(() => undefined);
-    return written;
-  }
-
-  /** The apps whose views ran here and that the platform holds no more,
-   *  as an app or a connector. */
-  private async removed(): Promise<string[]> {
-    const client = this.options.daemon.windowClient(this.options.window.webContents);
-    if (!client || this.ran.size === 0) return [];
-    const [apps, connectors] = await Promise.all([client.apps.list(), client.connectors.list()]);
-    const held = new Set([...apps.map((a) => a.id), ...connectors.map((c) => c.config.id)]);
-    return [...this.ran].filter((app) => !held.has(app));
   }
 
   private daemonOrigin(): string | null {
@@ -253,10 +212,7 @@ export class ViewNetwork {
       this.policies.set(key, policy);
     } else {
       if (!this.policies.has(key)) return new Response('no such view', { status: 404 });
-      if (!this.ran.has(named.app)) {
-        this.ran.add(named.app);
-        await this.save();
-      }
+      await this.options.storage.remember(named.app);
     }
     const html = await readFile(join(this.options.pages, named.page), 'utf8');
     const reach = this.reach(named.app, named.view);

@@ -93,4 +93,4 @@ The person picks it under **Settings → General**, in **Open web links in**; wi
 
 ## What lasts
 
-A tab keeps its page's address through a restart and loads it again, and the app's cookies and site storage last on its own storage. The page's history, a find, the cover and a device's screen do not.
+A tab keeps its page's address through a restart and loads it again, and the app's cookies and site storage last on its own storage, through the app's removal, until the person deletes what the app left behind. The page's history, a find, the cover and a device's screen do not.

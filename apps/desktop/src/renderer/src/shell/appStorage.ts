@@ -1,9 +1,10 @@
 /**
- * The browser storage of the views of apps the platform no longer holds.
- * An app's views keep it on their origin under this window's page, where
- * no session call clears one origin's storage; so a hidden frame of this
- * window on that origin clears it from inside, and the client then forgets
- * the app. One check runs after the other.
+ * The browser data of apps the platform holds no more, neither installed
+ * nor left behind. An app's views keep their storage on their origin under
+ * this window's page, where no session call clears one origin's storage;
+ * so a hidden frame of this window on that origin clears it from inside,
+ * and the client then clears the app's web pages' data and forgets the
+ * app. One check runs after the other.
  */
 import { viewForgetUrl } from '../../../shared/view-host.ts';
 
@@ -13,16 +14,15 @@ const FORGET_MS = 10_000;
 
 let running: Promise<void> = Promise.resolve();
 
-/** Clears the storage of the views of every app the platform no longer
- *  holds. */
-export function forgetRemovedViews(): Promise<void> {
-  running = running.then(clearRemoved).catch(() => undefined);
+/** Clears the browser data of every app the platform holds no more. */
+export function forgetGoneApps(): Promise<void> {
+  running = running.then(clearGone).catch(() => undefined);
   return running;
 }
 
-async function clearRemoved(): Promise<void> {
-  for (const app of await window.hearthscale.views.removed()) {
-    if (await cleared(app)) await window.hearthscale.views.forgotten(app);
+async function clearGone(): Promise<void> {
+  for (const app of await window.hearthscale.appStorage.gone()) {
+    if (await cleared(app)) await window.hearthscale.appStorage.forget(app);
   }
 }
 

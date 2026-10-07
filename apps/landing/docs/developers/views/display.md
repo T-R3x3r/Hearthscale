@@ -96,7 +96,7 @@ The value takes at most 64 KiB as JSON text, and never reaches a model. The host
 
 ### Browser storage {#storage}
 
-A view runs on its app's origin, `hs-view://view.<app id>`, with the browser storage of that origin: `localStorage`, IndexedDB and the rest. Every view of your app shares it, in a tab, in a modal or under a result, and no other app reads it. It lasts through reloads and restarts, and goes when the person removes your app. It lives in the desktop app of the computer the view runs on, so keep what your backend or another computer needs in the app's [store](/docs/developers/apps/storage) instead.
+A view runs on its app's origin, `hs-view://view.<app id>`, with the browser storage of that origin: `localStorage`, IndexedDB and the rest. Every view of your app shares it, in a tab, in a modal or under a result, and no other app reads it. It lasts through reloads, restarts and the removal of your app, so a new install finds it again, and goes when the person deletes what your app left behind, under **Settings → Permissions**. It lives in the desktop app of the computer the view runs on, so keep what your backend or another computer needs in the app's [store](/docs/developers/apps/storage) instead.
 
 ```javascript
 localStorage.setItem('lastFilter', 'open');

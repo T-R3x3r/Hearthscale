@@ -36,6 +36,7 @@ import { manifestOf, readTheme, type ThemeDir } from '../shared/theme.ts';
 import { Daemon } from './daemon.ts';
 import { registerFiles } from './files.ts';
 import { isViewProxy, ViewNetwork } from './view-network.ts';
+import { AppStorage } from './app-storage.ts';
 import { registerViews } from './views.ts';
 import { WebCredentials } from './web-credentials.ts';
 import { AdBlocking } from './ad-blocking.ts';
@@ -327,9 +328,24 @@ async function start(): Promise<void> {
   await darkPages.start();
   const webSurfaces = new WebSurfaces({ daemon, window: win, adBlocking });
   const credentials = new WebCredentials({ window: win, profile: app.getPath('userData') });
+  const appStorage = new AppStorage({
+    daemon,
+    window: win,
+    dataDir,
+    clearWeb: async (id) => {
+      await webSurfaces.clear(id, { cookies: true, cache: true });
+      for (const login of credentials.list(id)) credentials.remove(id, login.origin, login.username);
+    },
+  });
   // The sandbox proxy serves the shell's own view frames, each view under
   // its app's policy.
-  const viewNetwork = new ViewNetwork({ daemon, window: win, pages: VIEW_PROXY, dataDir });
+  const viewNetwork = new ViewNetwork({
+    daemon,
+    window: win,
+    pages: VIEW_PROXY,
+    dataDir,
+    storage: appStorage,
+  });
   viewNetwork.serve(session.defaultSession);
   registerFiles(win, daemon);
   registerViews(win, daemon);
@@ -384,6 +400,7 @@ async function start(): Promise<void> {
     preferences.webviewTag = false;
     delete preferences.preload;
     webSurfaces.serve(partition, web);
+    void appStorage.remember(web);
   });
   win.webContents.on('did-attach-webview', (_event, contents) => {
     relayKeys(contents);
