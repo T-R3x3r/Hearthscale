@@ -21,11 +21,12 @@ use apps::{
 use contract::app::{Manifest, McpServerDeclaration, Schemed, SurfaceDeclaration};
 use contract::catalogue::ManifestKind;
 use indexmap::IndexSet;
+use jshost::servers::builtin;
 use sha2::{Digest, Sha256};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
-use super::bundle::bundle;
+use super::bundle::{bundle, imports};
 use super::theme::{THEME_FOLDERS, THEME_SHEETS, lint_theme_sheet, parse_theme_manifest};
 
 /// What a pack wrote: the zips and the one tag the release carries.
@@ -191,6 +192,28 @@ fn read_all(files: &PackageFiles) -> Result<Vec<(String, Vec<u8>)>, String> {
         .collect()
 }
 
+/// The Node built-ins each bundled MCP server's entry imports, or requires
+/// by a literal name, that the platform does not give a server, in the
+/// words of its runtime. Only the entry's own code counts.
+async fn server_problems(dir: &Path, manifest: &Manifest) -> Result<Vec<String>, String> {
+    let mut problems = Vec::new();
+    for server in manifest.mcp.iter().flatten() {
+        let McpServerDeclaration::Bundled(bundled) = server else {
+            continue;
+        };
+        let entry = dir.join(&bundled.entry);
+        if !entry.is_file() {
+            continue;
+        }
+        for name in imports(&entry).await? {
+            if let Err(refusal) = builtin(&name) {
+                problems.push(format!("{}: {refusal}", bundled.entry));
+            }
+        }
+    }
+    Ok(problems)
+}
+
 async fn pack_app(source: &Path, out: &Path) -> Result<(PathBuf, String), String> {
     let built = build_folder(source, "pack");
     let checked = async {
@@ -198,7 +221,8 @@ async fn pack_app(source: &Path, out: &Path) -> Result<(PathBuf, String), String
         let text = fs::read_to_string(built.join("app.json")).map_err(io_words)?;
         let manifest = parse_manifest_text(&text)?;
         let files = folder_files(&built)?;
-        let problems = package_problems(&manifest, &files);
+        let mut problems = package_problems(&manifest, &files);
+        problems.extend(server_problems(&built, &manifest).await?);
         let facts = if problems.is_empty() {
             consent_facts(&manifest, &files)?
         } else {

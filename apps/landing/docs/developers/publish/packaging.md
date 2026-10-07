@@ -3,7 +3,7 @@ title: Package an app
 description: Build release archives and prepare the files your listing needs.
 ---
 
-`hearthscale pack` builds the release archive the Marketplace downloads. It checks the manifest, builds the package the way `hearthscale dev` does, and prints the tag and the consent facts the listing will show. Run it from your checkout, as [set up](/docs/developers/start/setup#add-the-hearthscale-command).
+`hearthscale pack` builds the release archive the Marketplace downloads. It checks the manifest, builds the package the way `hearthscale dev` does, checks the Node modules each bundled MCP server imports, and prints the tag and the consent facts the listing will show. Run it from your checkout, as [set up](/docs/developers/start/setup#add-the-hearthscale-command).
 
 ## Package an app {#app}
 

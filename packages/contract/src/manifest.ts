@@ -943,6 +943,86 @@ export function connectorServer(manifest: Manifest): McpServerDeclaration {
   return servers[0]!;
 }
 
+/** The Node built-ins a bundled MCP server loads, each the platform's own
+ *  confined version, by its bare name or with `node:`. */
+export const SERVER_BUILTINS = ['process', 'buffer', 'path', 'os', 'crypto', 'fs', 'fs/promises'];
+
+/** Node's built-in modules, as a bare specifier names them. */
+const NODE_BUILTINS = new Set([
+  'assert',
+  'assert/strict',
+  'async_hooks',
+  'buffer',
+  'child_process',
+  'cluster',
+  'console',
+  'constants',
+  'crypto',
+  'dgram',
+  'diagnostics_channel',
+  'dns',
+  'dns/promises',
+  'domain',
+  'events',
+  'fs',
+  'fs/promises',
+  'http',
+  'http2',
+  'https',
+  'inspector',
+  'inspector/promises',
+  'module',
+  'net',
+  'os',
+  'path',
+  'path/posix',
+  'path/win32',
+  'perf_hooks',
+  'process',
+  'punycode',
+  'querystring',
+  'readline',
+  'readline/promises',
+  'repl',
+  'stream',
+  'stream/consumers',
+  'stream/promises',
+  'stream/web',
+  'string_decoder',
+  'sys',
+  'timers',
+  'timers/promises',
+  'tls',
+  'trace_events',
+  'tty',
+  'url',
+  'util',
+  'util/types',
+  'v8',
+  'vm',
+  'wasi',
+  'worker_threads',
+  'zlib',
+]);
+
+/** The Node built-in an import of a bundled MCP server names, as the
+ *  platform's runtime reads the specifier: `node:` with any name, or a
+ *  bare name of Node's; null for any other specifier. `refusal` holds the
+ *  runtime's words for a built-in outside `SERVER_BUILTINS`. */
+export function serverBuiltin(specifier: string): { refusal: string | null } | null {
+  const name = specifier.startsWith('node:')
+    ? specifier.slice('node:'.length)
+    : NODE_BUILTINS.has(specifier)
+      ? specifier
+      : null;
+  if (name === null) return null;
+  return {
+    refusal: SERVER_BUILTINS.includes(name)
+      ? null
+      : `a bundled MCP server cannot load node:${name}`,
+  };
+}
+
 /** The files of one package: every path inside it with forward slashes,
  *  and a reader for one file's bytes, so a check that needs names alone
  *  reads nothing. */

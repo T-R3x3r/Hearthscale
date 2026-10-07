@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import { builtinModules } from 'node:module';
 import { parse } from 'acorn';
 import { unzipSync } from 'fflate';
 import {
@@ -14,6 +13,8 @@ import {
   parseManifest,
   parseThemeManifest,
   perScheme,
+  SERVER_BUILTINS,
+  serverBuiltin,
   type Manifest,
   type ManifestKind,
   type MarketCapabilities,
@@ -387,9 +388,6 @@ function readTheme(f: Findings, json: string, tag: string): ThemeManifest | null
   return manifest;
 }
 
-/** Node's own modules, with and without the `node:` prefix. */
-const NODE_MODULES = new Set(builtinModules.flatMap((m) => [m, `node:${m}`]));
-
 /** One node of an ESTree syntax tree, as acorn answers it. */
 interface Syntax {
   type: string;
@@ -554,13 +552,16 @@ function checkView(f: Findings, code: string, file: string, network: string[]): 
   return checkCodeAgainst(f, code, file, network);
 }
 
+/** The Node modules a bundled MCP server gets, in words. */
+const SERVER_MODULE_WORDS = `${SERVER_BUILTINS.slice(0, -1).join(', ')} and ${SERVER_BUILTINS.at(-1)}`;
+
 /** A bundled MCP server: one JavaScript file the platform runs in the
- *  app's environment, which starts no program. A connector's server
- *  imports the MCP SDK and zod, which the platform lends it, and Node's
- *  own modules; an app's server imports Node's own modules alone, with
- *  the SDK and zod bundled into its file, as the platform lends them to
- *  no app. Its dynamic code passes: the fence keeps it to its package,
- *  its data folder and the hosts the manifest declares. */
+ *  app's environment, with the confined Node built-ins of
+ *  `SERVER_BUILTINS` and no other. A connector's server also imports the
+ *  MCP SDK and zod, which the platform lends it; an app's server bundles
+ *  them into its file, as the platform lends them to no app. Its dynamic
+ *  code passes: the fence keeps it to its package, its data folder and
+ *  the hosts the manifest declares. */
 function checkMcpServer(
   f: Findings,
   code: string,
@@ -574,13 +575,11 @@ function checkMcpServer(
   if (facts) {
     let outside = 0;
     for (const { name, index } of facts.imports) {
-      if (name === 'child_process' || name === 'node:child_process') {
-        f.error(
-          'code',
-          `imports ${name}; a bundled MCP server runs as the platform's own program and starts none`,
-          file,
-          lineAt(code, index),
-        );
+      const builtin = serverBuiltin(name);
+      if (builtin) {
+        if (builtin.refusal === null) continue;
+        outside += 1;
+        f.error('imports', builtin.refusal, file, lineAt(code, index));
       } else if (lent(name) && !connector) {
         outside += 1;
         f.error(
@@ -589,13 +588,13 @@ function checkMcpServer(
           file,
           lineAt(code, index),
         );
-      } else if (!lent(name) && !NODE_MODULES.has(name)) {
+      } else if (!lent(name)) {
         outside += 1;
         f.error(
           'imports',
           connector
-            ? `imports "${name}"; a connector's MCP server is one file, and may import @modelcontextprotocol/sdk, zod and Node's own modules`
-            : `imports "${name}"; an app's MCP server is one file, and may import Node's own modules`,
+            ? `imports "${name}"; a connector's MCP server is one file, and may import @modelcontextprotocol/sdk, zod and the Node modules ${SERVER_MODULE_WORDS}`
+            : `imports "${name}"; an app's MCP server is one file, and may import the Node modules ${SERVER_MODULE_WORDS}`,
           file,
           lineAt(code, index),
         );
@@ -604,7 +603,9 @@ function checkMcpServer(
     if (outside === 0) {
       f.pass(
         'imports',
-        connector ? `${file} imports only the MCP SDK, zod and Node` : `${file} imports only Node`,
+        connector
+          ? `${file} imports only the MCP SDK, zod and the Node modules a server gets`
+          : `${file} imports only the Node modules a server gets`,
       );
     }
   }
