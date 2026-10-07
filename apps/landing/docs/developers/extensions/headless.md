@@ -1,9 +1,9 @@
 ---
 title: Build a headless app
-description: Offer tools, views and skills to the apps that have an agent, with no screen of your own.
+description: Offer tools and skills to the apps that have an agent, with no rail button and no tab of your own.
 ---
 
-A headless app is an app with no surface: no rail button, no tab and no view of its own. It offers what it has under `capabilities`, and the agents of the apps it is attached to find and call it. The app whose agent calls it supplies the conversation and the model.
+A headless app is an app with no surface in the rail or a tab: no rail button and no tab of its own. The views it draws under its tool results do not change that. It offers what it has under `capabilities`, and the agents of the apps it is attached to find and call it. The app whose agent calls it supplies the conversation and the model.
 
 Use one for a reusable capability such as a document converter, a local index or a service integration. It uses the same folder, the same backend and the same manifest as any app.
 
@@ -57,9 +57,9 @@ In the conversation of an app whose agent names both tools, ask:
 
 The agent searches the bus, which answers the tool's definition, and calls `greeting-tools_greet`. The transcript shows the call under the agent's own tools; the headless app's backend runs it in its own environment.
 
-## Offer views and skills
+## Views and skills
 
-`capabilities.views` declares views that render your tools' results under the call, in the conversation of whichever app called it; see [Views under a result](/docs/developers/views/display#result). `capabilities.skills` names folders of skills that the agents of the attached apps carry next to their own; see [Build a skill](/docs/developers/extensions/skills). The same attachment holds back the tools, the views and the skills.
+A tool's result can show in a view under the call, in the conversation of whichever app called it: declare a view surface placed `inline`, and name it in the tool's `view`; see [Views under a result](/docs/developers/views/display#result). A view placed only `inline`, or also in a `modal`, keeps the app headless. `capabilities.skills` names folders of skills that the agents of the attached apps carry next to their own; see [Build a skill](/docs/developers/extensions/skills). The same attachment holds back the tools, their views and the skills.
 
 ## An agent of its own
 
@@ -71,4 +71,4 @@ Disabling the headless app stops its offers at once: `tool_search` still lists i
 
 A call runs at the calling app's permission level: a tool that changes something or sends data out asks under Supervised. Keep tool inputs, outputs and effects explicit, including any network requests the app makes, and declare those hosts in `environment.network`.
 
-An app with surfaces may offer tools too. It stays an app, with one more capability: its offered tools reach every app, with no attachment to switch, and the person sees the offers on its settings page.
+An app with a surface in the rail or a tab may offer tools too. It stays an app, with one more capability: its offered tools reach every app, with no attachment to switch, and the person sees the offers on its settings page.

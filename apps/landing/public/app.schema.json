@@ -572,44 +572,6 @@
             "pattern": "^[a-zA-Z0-9_-]{1,64}$"
           }
         },
-        "views": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string",
-                "pattern": "^[a-z0-9][a-z0-9-]*$"
-              },
-              "title": {
-                "type": "string",
-                "minLength": 1
-              },
-              "entry": {
-                "type": "string",
-                "minLength": 1
-              },
-              "sizes": {
-                "minItems": 1,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "enum": [
-                    "inline",
-                    "fullscreen"
-                  ]
-                }
-              }
-            },
-            "required": [
-              "id",
-              "title",
-              "entry",
-              "sizes"
-            ],
-            "additionalProperties": false
-          }
-        },
         "skills": {
           "type": "array",
           "items": {

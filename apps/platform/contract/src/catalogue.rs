@@ -120,19 +120,11 @@ pub struct ListedTool {
     pub outbound: bool,
 }
 
-/// One view a listing offers.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct ListedView {
-    pub id: String,
-    pub title: String,
-}
-
 /// What a listing offers other apps: enough to index and suggest, never a
 /// schema.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct MarketCapabilities {
     pub tools: Vec<ListedTool>,
-    pub views: Vec<ListedView>,
 }
 
 /// The axes a theme's folder supplies.

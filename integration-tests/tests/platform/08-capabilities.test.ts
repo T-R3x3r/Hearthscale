@@ -1,6 +1,6 @@
 /**
- * The capability bus on one daemon: an app that offers tools, a view and
- * skills, a plugin, an http connector attached to one app, and a listing
+ * The capability bus on one daemon: an app that offers tools and skills,
+ * a plugin, an http connector attached to one app, and a listing
  * of a Marketplace catalogue served on loopback. Covers the catalogue as
  * each app sees it, search, the routes no view reaches, a call outside a
  * turn at each
@@ -83,7 +83,6 @@ const LOOKUP = {
   tools: [FIND, SAVE, SECRET],
   capabilities: {
     tools: ['find_word', 'save_word'],
-    views: [{ id: 'card', title: 'Word card', entry: 'views/card.html', sizes: ['inline'] }],
     skills: ['skills'],
   },
 };
@@ -218,7 +217,6 @@ before(async () => {
               outbound: true,
             },
           ],
-          views: [],
         },
       },
     ),
@@ -236,7 +234,6 @@ before(async () => {
   lookupDir = await writeApp(daemon, LOOKUP, {
     'prompt.md': 'You keep the glossary.',
     'backend.js': LOOKUP_BACKEND,
-    'views/card.html': '<!doctype html><title>Word card</title><p>A word.</p>',
     'skills/define/SKILL.md':
       '---\nname: define\ndescription: How to define a word well.\n---\nDefine a word in one sentence.\n',
   });
@@ -292,7 +289,7 @@ after(async () => {
   await catalogue?.close();
 });
 
-test('the catalogue as one app sees it: offered tools, views and skills, a plugin, a connector and a listing', async () => {
+test('the catalogue as one app sees it: offered tools and skills, a plugin, a connector and a listing', async () => {
   const seen = await entriesOf('reader');
   assert.deepEqual(await entry('reader', 'lookup_find_word'), {
     id: 'app:lookup/find_word',
@@ -317,22 +314,6 @@ test('the catalogue as one app sees it: offered tools, views and skills, a plugi
     seen.find((e) => e.name === 'lookup_secret_word'),
     undefined,
     'a tool the app does not offer stays absent',
-  );
-  assert.deepEqual(
-    seen.find((e) => e.kind === 'view'),
-    {
-      id: 'app:lookup/view:card',
-      name: 'lookup_card',
-      kind: 'view',
-      source: 'lookup',
-      sourceName: 'Lookup desk',
-      title: 'Word card',
-      description: 'A view of Lookup desk: Word card.',
-      mutating: false,
-      outbound: false,
-      state: 'available',
-      attached: true,
-    },
   );
   assert.deepEqual(
     seen.find((e) => e.kind === 'skills'),
@@ -506,12 +487,6 @@ test('a call outside a turn runs on the provider with the app as the caller, and
     403,
     'refused',
     'refused: there is no tool named "lookup_secret_word"',
-  );
-  await refused(
-    call('reader', 'lookup_card', {}),
-    403,
-    'refused',
-    'refused: there is no tool named "lookup_card"',
   );
   await refused(
     call('other', 'shouter_shout', { words: 'x' }),
@@ -694,7 +669,6 @@ test('a provider switched off is listed by its summary only and refused until it
     assert.equal(find?.parameters, undefined, 'no schema before the enable card is answered');
     assert.equal(find?.pin, undefined);
     assert.equal(find?.description, FIND.description.slice(0, 200));
-    assert.equal((await entriesOf('reader')).find((e) => e.kind === 'view')?.state, 'unenabled');
     await refused(
       daemon.client.capabilities.call('reader', 'lookup_find_word', { word: 'x' }),
       403,

@@ -78,18 +78,17 @@ const CORE_TOOL_WORDS: Record<CoreToolName, string> = {
 /** The titles of what the facts name by id. */
 interface Titles {
   tools: Record<string, string>;
-  views: Record<string, string>;
   asks: Record<string, string>;
 }
 
 /**
  * What a package may do, in the words a person reads: one line per fact,
- * and one per group of tools, views, formats and asks. The settings page,
- * the enable card and the Marketplace say the same lines. A manifest adds
- * what the package draws itself, its own window and its panels, and the
- * titles of its tools, views and asks; a listing names the tools and
- * views it summarises. `nameOf` names a package the manifest recommends,
- * by its id, as the caller knows it.
+ * and one per group of tools, formats and asks. The settings page, the
+ * enable card and the Marketplace say the same lines. A manifest adds
+ * what the package draws itself, the pages of its surfaces, and the
+ * titles of its tools and asks; a listing names the tools it summarises.
+ * `nameOf` names a package the manifest recommends, by its id, as the
+ * caller knows it.
  */
 export function factLines(
   of: Manifest | MarketPackageEntry,
@@ -101,12 +100,10 @@ export function factLines(
     'facts' in of
       ? {
           tools: Object.fromEntries((of.capabilities?.tools ?? []).map((t) => [t.name, t.title])),
-          views: Object.fromEntries((of.capabilities?.views ?? []).map((v) => [v.id, v.title])),
           asks: {},
         }
       : {
           tools: Object.fromEntries((of.tools ?? []).map((t) => [t.name, t.title])),
-          views: Object.fromEntries((of.capabilities?.views ?? []).map((v) => [v.id, v.title])),
           asks: Object.fromEntries((of.asks ?? []).map((a) => [a.kind, a.title])),
         };
   const values = (kind: string, among = facts) =>
@@ -186,10 +183,6 @@ export function factLines(
     lines.push(`Offers ${offeredTools.length} of its tools to other apps`);
   } else if (offeredTools.length > 0) {
     lines.push(`Offers its ${noun('tool', offeredTools)} ${quoted(offeredTools)} to other apps`);
-  }
-  const views = values('view', offered).map((id) => titles.views[id] ?? id);
-  if (views.length > 0) {
-    lines.push(`Shows its ${noun('view', views)} ${quoted(views)} inside other apps`);
   }
   if (offered.some((f) => f === 'skills' || f.startsWith('skills:'))) {
     lines.push('Offers skills to other apps');

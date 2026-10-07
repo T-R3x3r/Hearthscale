@@ -18,7 +18,7 @@ An app is a folder. Hearthscale reads its manifest before any of its code runs, 
 | `assets/`              | Pictures the manifest names, such as icons per colour scheme, surface icons and onboarding pictures.          |
 | The server's folder    | A bundled [MCP server](/docs/developers/apps/mcp), such as `dist/`, with the files it reads beside its entry. |
 
-Every part is optional but the manifest. An app whose tools all come from an MCP server needs no backend, and an agent with no tools of its own needs no backend either. A headless app has no views.
+Every part is optional but the manifest. An app whose tools all come from an MCP server needs no backend, and an agent with no tools of its own needs no backend either. A headless app has no rail button and no tab; its views show only under its tool results.
 
 ## From folder to running app
 

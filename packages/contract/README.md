@@ -65,7 +65,10 @@ the difference.
   `placements` say where it shows: `rail` (one surface per app), `tab`
   (the launcher), `inline` (a view under the result of each of the app's
   tools whose `view` names it) and `modal` (a view over its app's tile,
-  which a view of the app opens).
+  which a view of the app opens). A tool's `view` names a view surface
+  placed `inline`, the one form of a result's view; with `rail`, `tab`
+  or `modal` beside `inline`, the view may also move into a tab or over
+  the chat (`ViewSize` `fullscreen`).
   The manifest names no sidebar; an app draws its own inside its panel.
 - `opens` makes a view the opener of file extensions. The view gets
   `FileInput` and reads, watches and writes the file through
@@ -124,7 +127,9 @@ the difference.
 - `environment.network` covers the backend, the views and the web
   surfaces; `*` alone covers every host. Every host, every `permissions`
   entry and every remote `mcp` address is a consent fact.
-- `manifestKind`: surfaces make an app; MCP servers and nothing else
+- `manifestKind`: a surface placed in the `rail` or a `tab` makes an
+  app, and surfaces placed only `inline` or `modal` do not; MCP servers
+  and nothing else
   (beside the fields that name and list the package and its
   `environment`) make a connector; the rest is a headless app. A
   connector brings one server (`connectorServer`). The kind is the

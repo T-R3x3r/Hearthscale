@@ -16,7 +16,7 @@ A view that fills a tab is a surface of kind `view`:
 ]
 ```
 
-A view that renders a tool's result is declared under `capabilities.views` instead; see [Views under a result](/docs/developers/views/display#result). Both need an `environment`. See [Surfaces](/docs/developers/apps/surfaces) for the placements.
+A view that renders a tool's result is a view surface placed `inline`; see [Views under a result](/docs/developers/views/display#result). Every view needs an `environment`. See [Surfaces](/docs/developers/apps/surfaces) for the placements.
 
 ## Write the entry
 

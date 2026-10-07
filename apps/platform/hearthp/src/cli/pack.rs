@@ -60,21 +60,12 @@ fn named_files(manifest: &Manifest) -> Vec<String> {
         .iter()
         .chain(surfaces.iter().filter_map(SurfaceDeclaration::icon))
         .flat_map(pictures);
-    let views = surfaces
-        .iter()
-        .filter_map(|s| match s {
-            SurfaceDeclaration::View(view) if !view.entry.starts_with("ui://") => {
-                Some(view.entry.as_str())
-            }
-            _ => None,
-        })
-        .chain(
-            manifest
-                .capabilities
-                .iter()
-                .flat_map(|c| c.views.iter().flatten())
-                .map(|v| v.entry.0.as_str()),
-        );
+    let views = surfaces.iter().filter_map(|s| match s {
+        SurfaceDeclaration::View(view) if !view.entry.starts_with("ui://") => {
+            Some(view.entry.as_str())
+        }
+        _ => None,
+    });
     let servers = manifest
         .mcp
         .iter()

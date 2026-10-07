@@ -26,18 +26,18 @@ await call('hearthscale/ui/set-tab', {
 
 ## Views under a result {#result}
 
-A tool's result can render in a view under the call, in whichever app's conversation called the tool. Declare the view under `capabilities.views`, or as a view [surface](/docs/developers/apps/surfaces) placed `inline`, and name it in the tool's `view`:
+A tool's result can render in a view under the call, in whichever app's conversation called the tool. Declare the view as a view [surface](/docs/developers/apps/surfaces) placed `inline`, and name it in the tool's `view`:
 
 ```json title="app.json"
-"capabilities": {
-  "views": [{ "id": "message-list", "title": "Messages", "entry": "views/message-list.js", "sizes": ["inline", "fullscreen"] }]
-},
+"surfaces": [
+  { "id": "message-list", "kind": "view", "title": "Messages", "entry": "views/message-list.js", "placements": ["inline", "modal"] }
+],
 "tools": [
   { "name": "search", "…": "…", "view": "message-list" }
 ]
 ```
 
-`entry` is a module under `views/`, built as any view is. As a surface, the same view is `{ "id": "message-list", "kind": "view", "title": "Messages", "entry": "views/message-list.js", "placements": ["inline", "tab"] }`: `inline` puts it under the result, and `tab` or `rail` lets it move into a tab, as `fullscreen` does. A body that answers `{ content, view }` names that same view; an answer that names another view shows none. A tool of your MCP server names its `ui://` view in its own `_meta.ui.resourceUri`, as MCP Apps does. Ordinary results need no view: text, structured results and assets show in the transcript on their own, and a result stays readable there whether or not its view loads.
+`entry` is a module under `views/`, built as any view is. `inline` puts the view under the result, and `modal`, `tab` or `rail` beside it lets it move into a tab or over the chat. A view placed only `inline`, or also in a `modal`, keeps a [headless app](/docs/developers/extensions/headless) headless. A body that answers `{ content, view }` names that same view; an answer that names another view shows none. A tool of your MCP server names its `ui://` view in its own `_meta.ui.resourceUri`, as MCP Apps does. Ordinary results need no view: text, structured results and assets show in the transcript on their own, and a result stays readable there whether or not its view loads.
 
 :::figure{caption="A result's view under its call, with the bar that names its app and offers to move it."}
 ![A Board conversation: the request Find my plans, the result's view under the call with the rows Garden plan and Quarterly plan, the bar with the app's name and its two presses, and the reply Two notes.](/docs/images/dev-view-result.jpg)
@@ -60,9 +60,9 @@ Under the call, the frame starts 240 pixels high and then takes the height the v
 
 ### Move it into a tab or a modal
 
-Over a result's view, Hearthscale draws a bar with your app's mark and name. When `sizes` names `fullscreen`, the bar offers **Open in a tab**, which moves the view into a tab beside the chat, and **Open over the chat**, which moves it into a modal over its tile; in the modal, **Back to the chat** and Escape bring it back. The view keeps its document and its state through each move, because the same frame moves.
+Over a result's view, Hearthscale draws a bar with your app's mark and name. When the surface is placed in a `modal`, a `tab` or the `rail` beside `inline`, the bar offers **Open in a tab**, which moves the view into a tab beside the chat, and **Open over the chat**, which moves it into a modal over its tile; in the modal, **Back to the chat** and Escape bring it back. The view keeps its document and its state through each move, because the same frame moves.
 
-The view can ask for the same moves with `ui/request-display-mode`, the library's `requestDisplayMode`: `fullscreen` moves it from under its result into a tab, and `inline` brings it back. A mode the view may not take answers the mode it is in. `availableDisplayModes` in the host context lists `inline`, and `fullscreen` when `sizes` names it. Draw again in `onhostcontextchanged`. The bar shows over a view in a modal and under a result; in a tab, closing the tab brings the view back, and a view may offer its own way back while `displayMode` is `fullscreen`.
+The view can ask for the same moves with `ui/request-display-mode`, the library's `requestDisplayMode`: `fullscreen` moves it from under its result into a tab, and `inline` brings it back. A mode the view may not take answers the mode it is in. `availableDisplayModes` in the host context lists `inline`, and `fullscreen` when the surface has such a placement. A `ui://` view takes both, unless its resource's `_meta["openai/ui"].availableDisplayModes` names fewer. Draw again in `onhostcontextchanged`. The bar shows over a view in a modal and under a result; in a tab, closing the tab brings the view back, and a view may offer its own way back while `displayMode` is `fullscreen`.
 
 ## Modals {#modal}
 

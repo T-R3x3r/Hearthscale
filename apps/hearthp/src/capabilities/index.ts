@@ -180,21 +180,6 @@ export class Capabilities {
         if (offered.has(tool.name) || tool.visibility?.includes('app') === false) continue;
         out.push({ ...entryOf(tool), attached: true, visibility: ['app'] });
       }
-      for (const view of manifest.capabilities?.views ?? []) {
-        out.push({
-          id: `app:${record.id}/view:${view.id}`,
-          name: `${record.id}_${view.id}`,
-          kind: 'view',
-          source: record.id,
-          sourceName: manifest.name,
-          title: view.title,
-          description: `A view of ${manifest.name}: ${view.title}.`,
-          mutating: false,
-          outbound: false,
-          state: enabled ? 'available' : 'unenabled',
-          attached: true,
-        });
-      }
       for (const folder of manifest.capabilities?.skills ?? []) {
         out.push({
           id: `app:${record.id}/skills:${folder}`,

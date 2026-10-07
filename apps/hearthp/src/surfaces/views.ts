@@ -420,8 +420,8 @@ function narrowed(policy: ViewPolicy, csp: McpView['csp']): ViewPolicy {
 }
 
 /** The sizes a view surface may take: under a tool result where it is
- *  placed inline, the whole of its tile where it is placed in the rail or
- *  a tab. */
+ *  placed inline, the whole of a tab or a modal over its tile where it is
+ *  placed in the rail, a tab or a modal. */
 function surfaceSizes(placements: readonly Placement[]): ViewSize[] {
   return [...new Set(placements.map((p): ViewSize => (p === 'inline' ? 'inline' : 'fullscreen')))];
 }
@@ -430,12 +430,10 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
   const { apps, attachments, store, assets, capabilities, dispatcher, mcp } = options;
   const app = new Hono<{ Variables: Variables }>();
 
-  /** The view an app declares under an id, one of its views or a surface
-   *  of kind `view`, with the sizes it may take; or a refusal. */
+  /** The view surface an app declares under an id, with the sizes it may
+   *  take; or a refusal. */
   const declared = (appId: string, viewId: string) => {
     const manifest = APP_ID_PATTERN.test(appId) ? apps.manifest(appId) : null;
-    const view = manifest?.capabilities?.views?.find((v) => v.id === viewId);
-    if (manifest && view) return { manifest, view };
     const surface = manifest?.surfaces?.find((s) => s.id === viewId);
     if (!manifest || surface?.kind !== 'view')
       throw new Refusal('not-found', `${appId} declares no view ${viewId}`);
@@ -508,9 +506,10 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
   /** A window hosts one view for one tool result of a session, or one
    *  view outside any conversation: a view surface that fills a tab or a
    *  modal, or the view of a result the window got from a settings
-   *  button, a quick action or a form's preview, one the app declares or
-   *  a `ui://` view its MCP server serves. The answer is the instance the
-   *  host names on the view's behalf, and what `framing` answers. */
+   *  button, a quick action or a form's preview, a view surface the app
+   *  declares or a `ui://` view its MCP server serves. The answer is the
+   *  instance the host names on the view's behalf, and what `framing`
+   *  answers. */
   app.post('/views/instances', scoped('surface'), async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as {
       app?: unknown;
@@ -525,19 +524,6 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     if (body.session === undefined && body.call === undefined) {
       const refused = apps.runnable(body.app);
       if (refused) throw new Refusal('refused', refused);
-      const manifest = apps.manifest(body.app);
-      const surface = manifest?.surfaces?.find(
-        (s) => s.id === body.view && s.kind === 'view' && s.placements.some((p) => p !== 'inline'),
-      );
-      const result =
-        manifest?.capabilities?.views?.some((v) => v.id === body.view) ||
-        (body.view.startsWith('ui://') &&
-          (await mcp.view(body.app, body.view).catch(() => null)) !== null);
-      if (!surface && !result)
-        throw new Refusal(
-          'not-found',
-          `${body.app} places no view ${body.view} in a tab or a modal`,
-        );
       const input = body.input ?? {};
       if (typeof input !== 'object' || input === null || Array.isArray(input))
         throw new Refusal('invalid', 'input is the tool input the view opens with, an object');

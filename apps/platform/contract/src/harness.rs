@@ -91,7 +91,6 @@ pub struct CompletionRequest {
 #[serde(rename_all = "lowercase")]
 pub enum CapabilityKind {
     Tool,
-    View,
     Skills,
 }
 
@@ -106,7 +105,7 @@ pub enum CapabilityState {
 }
 
 /// One entry of the catalogue, seen from the calling app: a tool another
-/// app offers, a connector's tool, a view or a skills folder, or a tool a
+/// app offers, a connector's tool, a skills folder, or a tool a
 /// Marketplace listing promises.
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

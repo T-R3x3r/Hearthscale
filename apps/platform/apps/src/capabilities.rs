@@ -200,31 +200,6 @@ impl Capabilities {
             } else {
                 CapabilityState::Unenabled
             };
-            for view in capabilities
-                .and_then(|c| c.views.as_ref())
-                .into_iter()
-                .flatten()
-            {
-                out.push(CapabilityEntry {
-                    id: format!("app:{}/view:{}", record.id, view.id),
-                    name: format!("{}_{}", record.id, view.id),
-                    kind: CapabilityKind::View,
-                    source: record.id.clone(),
-                    source_name: manifest.name.clone(),
-                    title: view.title.clone(),
-                    icon: None,
-                    description: format!("A view of {}: {}.", manifest.name, view.title),
-                    parameters: None,
-                    output: None,
-                    pin: None,
-                    mutating: false,
-                    outbound: false,
-                    state: shown,
-                    reason: None,
-                    attached: true,
-                    visibility: None,
-                });
-            }
             for folder in capabilities
                 .and_then(|c| c.skills.as_ref())
                 .into_iter()
