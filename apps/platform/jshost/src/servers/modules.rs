@@ -460,7 +460,7 @@ fn prefers(held: &str, key: &str) -> bool {
 
 /// The built-in a specifier names: `node:` with any name, or a bare name
 /// of Node's; refused in words when the prelude has no such module.
-fn builtin(specifier: &str) -> Result<Option<String>, String> {
+pub fn builtin(specifier: &str) -> Result<Option<String>, String> {
     let name = match specifier.strip_prefix("node:") {
         Some(name) => name,
         None if BUILTIN.contains(&specifier) => specifier,

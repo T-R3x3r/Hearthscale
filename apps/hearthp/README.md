@@ -151,7 +151,10 @@ the TypeScript source through tsx.
 - `pack` builds under the OS temp path, keyed by the project path, never
   inside the project folder. A bundled MCP server's entry below the
   package root carries its whole folder: the server reads the files
-  beside it, such as its `ui://` documents.
+  beside it, such as its `ui://` documents. `pack` refuses an entry that
+  imports, or requires by name, a Node built-in outside the contract's
+  `SERVER_BUILTINS`; esbuild reads the entry with every import kept
+  outside, so only the entry's own code counts.
 - `import` runs each local MCP server of the plugin once to read its
   tools, as the connector host runs it: Node's permission model, the
   folder to read, a temporary home as its working folder. A server that

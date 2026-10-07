@@ -28,6 +28,7 @@ import {
   parseManifest,
   parseThemeManifest,
   perScheme,
+  serverBuiltin,
   type Manifest,
 } from '@hearthscale/contract';
 
@@ -128,18 +129,62 @@ export function buildFolder(source: string, purpose: string): string {
   return join(tmpdir(), `hearthscale-${purpose}-${key}`);
 }
 
+/** The Node built-ins each bundled MCP server's entry imports, or requires
+ *  by a literal name, that the platform does not give a server, in the
+ *  words of its runtime. esbuild reads the entry and keeps every import
+ *  outside, so only the entry's own code counts. */
+async function serverProblems(dir: string, manifest: Manifest): Promise<string[]> {
+  const esbuild = await import('esbuild');
+  const problems: string[] = [];
+  for (const server of manifest.mcp ?? []) {
+    if (!('entry' in server) || !existsSync(join(dir, server.entry))) continue;
+    const named = new Set<string>();
+    await esbuild.build({
+      entryPoints: [join(dir, server.entry)],
+      bundle: true,
+      write: false,
+      platform: 'neutral',
+      format: 'esm',
+      logLevel: 'silent',
+      plugins: [
+        {
+          name: 'hearthscale-server-imports',
+          setup(build) {
+            build.onResolve({ filter: /.*/ }, (args) => {
+              if (args.kind === 'entry-point') return undefined;
+              if (args.kind === 'import-statement' || args.kind === 'require-call') {
+                named.add(args.path);
+              }
+              return { path: args.path, external: true };
+            });
+          },
+        },
+      ],
+    });
+    for (const name of [...named].sort()) {
+      const refusal = serverBuiltin(name)?.refusal;
+      if (refusal) problems.push(`${server.entry}: ${refusal}`);
+    }
+  }
+  return problems;
+}
+
 async function packApp(source: string, out: string): Promise<{ zip: string; tag: string }> {
   const built = buildFolder(source, 'pack');
   let manifest: Manifest;
   let files: Record<string, Uint8Array>;
+  let problems: string[];
   try {
     await buildPackage(source, built);
     manifest = parseManifest(JSON.parse(await readFile(join(built, 'app.json'), 'utf8')));
     files = await filesUnder(built);
+    problems = [
+      ...packageProblems(manifest, packageFilesOf(files)),
+      ...(await serverProblems(built, manifest)),
+    ];
   } finally {
     await rm(built, { recursive: true, force: true });
   }
-  const problems = packageProblems(manifest, packageFilesOf(files));
   if (problems.length > 0) {
     throw new Error(`${source} does not pack:\n  ${problems.join('\n  ')}`);
   }

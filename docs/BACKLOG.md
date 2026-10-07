@@ -112,8 +112,8 @@ there is one, comes before the rest.
   for it; no release runs it. It waits on the device tests of the on-device
   VM study.
 - **The system-input helper**, after Windows signing.
-- **Paid apps, and plugins bundled with them.** Allowed as listing facts;
-  the entitlement work is not written.
+- **Paid apps, and the headless apps bundled with them.** Allowed as
+  listing facts; the entitlement work is not written.
 
 ### Desktop capabilities for apps, never on the TypeScript daemon
 

@@ -134,6 +134,12 @@ the difference.
   own `manifest.json`. A headless app offers its tools and skills only to
   the apps it is attached to (every app with an agent, until the person
   detaches it); an app's offers reach every app.
+- A bundled MCP server loads the Node built-ins of `SERVER_BUILTINS`
+  alone, each by its bare name or with `node:`. `serverBuiltin` reads a
+  specifier as the platform's runtime does (`apps/platform/jshost`,
+  `servers/modules.rs`, whose list of Node's built-ins it mirrors) and
+  answers the runtime's words for any other built-in, which the scan and
+  `pack` in both CLIs show.
 - The rail shows an app by the one surface it places in the rail. The
   manifest (`api` 6) has no `contributes`: a backend's ask kinds are
   `asks`, and the file formats it reads for the read tool are `formats`.

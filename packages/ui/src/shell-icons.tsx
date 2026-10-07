@@ -3,14 +3,14 @@
  * (https://remixicon.com/, Apache-2.0): each glyph names its Remix icon,
  * whose path `remix-paths.ts` holds on the 24-unit viewBox. Fill variants
  * by default; line variants where a lighter mark reads better, and the
- * names below are the record of which. The four sidebar and panel marks
- * are the shell's own rectangles. Every
- * glyph has a role name, and a drop-in set — a folder of monochrome SVGs
- * named by role — replaces the marks it covers through `setIconSet`, each
- * SVG drawn as a mask in the text colour. The transcript's marks are a
- * second vocabulary over the same path table, in `chat-icons.tsx`, with a
- * store and a setter of their own. The window's caption glyphs, the
- * session status mark and the brand are not icons and have no role.
+ * names below are the record of which. The two sidebar marks are the
+ * shell's own rectangles. Every glyph has a role name, and a drop-in set
+ * — a folder of monochrome SVGs named by role — replaces the marks it
+ * covers through `setIconSet`, each SVG drawn as a mask in the text
+ * colour. The transcript's marks are a second vocabulary over the same
+ * path table, in `chat-icons.tsx`, with a store and a setter of their
+ * own. The window's caption glyphs, the session status mark and the brand
+ * are not icons and have no role.
  */
 import { useSyncExternalStore, type CSSProperties } from 'react';
 import { REMIX } from './remix-paths.js';
@@ -172,8 +172,6 @@ export const PersonGlyph = remix('person', 'user-3-fill');
 export const GearGlyph = remix('gear', 'settings-fill');
 /** Horizontal overflow. @category Icons */
 export const DotsGlyph = remix('dots', 'more-fill');
-/** Vertical overflow. @category Icons */
-export const KebabGlyph = remix('kebab', 'more-2-fill');
 /** New session, new tab. @category Icons */
 export const PlusGlyph = remix('plus', 'add-fill');
 /** Rename. @category Icons */
@@ -212,12 +210,6 @@ export const CheckedGlyph = remix('checked', 'checkbox-circle-fill');
 export const UncheckedGlyph = remix('unchecked', 'checkbox-blank-circle-line');
 /** File-tree document. @category Icons */
 export const DocGlyph = remix('doc', 'file-fill');
-/** Browser back. @category Icons */
-export const BackGlyph = remix('back', 'arrow-left-line');
-/** Browser forward. @category Icons */
-export const ForwardGlyph = remix('forward', 'arrow-right-line');
-/** Browser reload. @category Icons */
-export const ReloadGlyph = remix('reload', 'refresh-line');
 /** A view in a tab of its own. @category Icons */
 export const ExpandGlyph = remix('expand', 'fullscreen-line');
 /** A view in a modal over its tile. @category Icons */
@@ -240,8 +232,6 @@ export const AttachPlusGlyph = remix('attach-plus', 'add-fill');
 export const LockClosedGlyph = remix('lock-closed', 'lock-fill');
 /** Protection — what a permission guards. @category Icons */
 export const ShieldGlyph = remix('shield', 'shield-fill');
-/** Access opened up. @category Icons */
-export const LockOpenGlyph = remix('lock-open', 'lock-unlock-fill');
 /** Appearance settings. @category Icons */
 export const PaletteGlyph = remix('palette', 'palette-fill');
 /** Keybinding settings. @category Icons */
@@ -278,8 +268,6 @@ export const DiagramGlyph = remix('diagram', 'flow-chart');
 export const ChartGlyph = remix('chart', 'bar-chart-fill');
 /** Fork: one line that splits in two. @category Icons */
 export const ForkGlyph = remix('fork', 'git-fork-line');
-/** File-tree twisty. @category Icons */
-export const TreeChevronGlyph = remix('tree-chevron', 'arrow-right-s-line');
 /** Site controls: two sliders. @category Icons */
 export const TuneGlyph = remix('tune', 'equalizer-fill');
 /** Copy a message. @category Icons */
@@ -304,8 +292,6 @@ export const LevelAutoGlyph = remix('level-auto', 'shield-check-fill');
 export const LevelSkipGlyph = remix('level-skip', 'lock-unlock-line');
 /** The permission level Bypass all permissions: a warning. @category Icons */
 export const LevelBypassGlyph = remix('level-bypass', 'error-warning-fill');
-/** Integrations settings. @category Icons */
-export const IntegrationsGlyph = remix('integrations', 'puzzle-fill');
 /** Skills settings. @category Icons */
 export const SkillsGlyph = remix('skills', 'receipt-fill');
 /** Take a catalogue entry onto this machine, or an update. @category Icons */
@@ -355,8 +341,6 @@ export const PowerGlyph = remix('power', 'shut-down-line');
 export const CloseGlyph = remix('close', 'close-line', 12);
 /** Open a narrow page's navigation. @category Icons */
 export const MenuGlyph = remix('menu', 'menu-line');
-/** Fold a session's history on demand. @category Icons */
-export const CompactGlyph = remix('compact', 'collapse-diagonal-line');
 /** Browser globe. @category Icons */
 export const GlobeGlyph = remix('globe', 'global-line');
 /** Split a tile. @category Icons */

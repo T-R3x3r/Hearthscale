@@ -111,7 +111,9 @@ hearthp/     the binary and the `hearthscale` command: `serve` boots the
              alone; every other command attaches to the running daemon
              through the discovery file and the bootstrap token. Its build
              places beside it the kit every view loads, as `ui/`, and
-             esbuild, which `pack` and `dev` bundle with
+             esbuild, which `pack` and `dev` bundle with and `pack` reads
+             a bundled MCP server's imports with, refusing each Node
+             built-in that `jshost`'s module loader refuses
 scripts/     the contract pipeline's Node half (its own npm package)
 ```
 

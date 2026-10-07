@@ -422,25 +422,21 @@ the roles it covers.
 **The interface vocabulary** — `packages/ui/src/shell-icons.tsx`, one
 `<Name>Glyph` component per role, taking `size`, `style` and `className` and
 drawing in `currentColor`. Fill variants by default, line variants where a
-lighter mark reads better. 125 roles:
+lighter mark reads better. 103 roles:
 
-`help`, `person`, `gear`, `dots`, `kebab`, `plus`, `pin`, `pencil`,
-`archive`, `trash`, `chevron-right`, `chevron-down`, `laptop`, `network`,
-`cloud`, `check`, `market`, `apps`, `folder`, `graphics`, `memory`,
-`checked`, `unchecked`, `doc`, `file-pdf`, `file-document`, `file-sheet`,
-`file-slides`, `file-picture`, `file-audio`, `file-video`, `file-archive`,
-`file-code`, `file-markdown`, `file-text`, `back`, `forward`, `reload`,
-`expand`, `search`, `go`, `verified`, `scan`, `send`, `edit`, `attach-plus`,
-`lock-closed`, `shield`, `lock-open`, `palette`, `keyboard`, `package`,
-`plug`, `clock`, `eye`, `terminal`, `brain`, `sun`, `moon`, `chat`,
-`hammer`, `code`, `image`, `table`, `diagram`, `chart`, `fork`, `branch`,
-`tree-chevron`, `tune`, `copy`, `done`, `chevron-left`, `external`, `play`,
-`pause`, `run`, `level-manual`, `level-auto`, `level-skip`, `level-bypass`,
-`integrations`, `skills`, `download`, `heart`, `microphone`, `music`,
-`video`, `robot`, `cube`, `translate`, `link`, `mail`, `restart`,
-`progress-1` … `progress-8`, `server`, `power`, `close`, `menu`, `compact`,
-`globe`, `project-open`, `project-closed`, `project-open-empty`,
-`project-closed-empty`, `stop`, `ask`, `attach`, `skill`, `comment`,
+`help`, `person`, `gear`, `dots`, `plus`, `pencil`, `trash`,
+`chevron-right`, `chevron-down`, `laptop`, `network`, `cloud`, `check`,
+`market`, `apps`, `folder`, `graphics`, `memory`, `checked`, `unchecked`,
+`doc`, `expand`, `modal`, `search`, `go`, `verified`, `scan`, `send`,
+`edit`, `attach-plus`, `lock-closed`, `shield`, `palette`, `keyboard`,
+`package`, `plug`, `clock`, `eye`, `terminal`, `brain`, `sun`, `moon`,
+`chat`, `hammer`, `code`, `image`, `table`, `diagram`, `chart`, `fork`,
+`tune`, `copy`, `done`, `chevron-left`, `external`, `play`, `pause`, `run`,
+`level-manual`, `level-auto`, `level-skip`, `level-bypass`, `skills`,
+`download`, `heart`, `microphone`, `music`, `video`, `robot`, `cube`,
+`translate`, `link`, `mail`, `restart`, `progress-1` … `progress-8`,
+`server`, `power`, `close`, `menu`, `globe`, `split`, `swap`, `maximize`,
+`restore`, `ladder-open`, `ladder-close`, `stop`, `ask`, `attach`, `skill`,
 `terminal-lines`, `command`, `file-add`, `folder-add`, `side-wide`,
 `side-narrow`.
 

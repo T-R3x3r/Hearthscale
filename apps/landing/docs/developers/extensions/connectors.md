@@ -35,7 +35,7 @@ What makes the package a connector is what its manifest holds: one entry in `mcp
 | `environment.network` | The only hosts the server may reach. Absent, none.                                                                                                                                                                              |
 | `icon`                | `icon.svg`, `icon.png` or a file under `assets/`, or `{ light, dark }` with one per colour scheme. Settings shows it beside the name.                                                                                           |
 
-The entry imports only `@modelcontextprotocol/sdk`, `zod` and the Node modules Hearthscale gives a bundled server; bundle anything else into it. It starts no program of its own, so it never imports `child_process`; the Marketplace scan refuses an entry that does. See [the environment of a bundled server](/docs/developers/apps/mcp#bundled) for what it may use.
+The entry imports only `@modelcontextprotocol/sdk`, `zod` and the Node modules Hearthscale gives a bundled server; bundle anything else into it. It starts no program and opens no socket of its own, so `hearthscale pack` and the Marketplace scan refuse an entry that imports another Node module, such as `child_process` or `net`. See [the environment of a bundled server](/docs/developers/apps/mcp#bundled) for what it may use.
 
 ```javascript title="server.mjs"
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
