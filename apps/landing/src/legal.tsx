@@ -4,7 +4,7 @@
  * of paragraphs and lists, closed by the contact section the page draws
  * with its link.
  */
-export const LEGAL_UPDATED = '30 September 2026';
+export const LEGAL_UPDATED = '7 October 2026';
 
 export const OPERATOR = 'Simon Ole Wagenfuehrer';
 export const CONTACT_URL = 'https://x.com/HearthscaleAI';
@@ -107,7 +107,7 @@ export const PRIVACY: LegalText = {
     {
       heading: '9. Marketplace Apps',
       body: [
-        'Marketplace apps are created by third-party developers. Each runs in a sandbox and asks for permission before it acts. Any data an app sends over the network is governed by that app and its developer, not by this policy.',
+        'Marketplace apps are created by Hearthscale and by third-party developers. Each runs in a sandbox and asks for permission before it acts. Any data a third-party app sends over the network is governed by that app and its developer, not by this policy.',
       ],
     },
     {
@@ -163,7 +163,7 @@ export const TERMS: LegalText = {
     {
       heading: 'What Hearthscale Is',
       body: [
-        'Hearthscale is a local AI platform: a desktop application that runs AI models on your device, and the platform for the apps that use them. Hearthscale Server runs models on one of your computers for the others. The Marketplace offers apps created by third-party developers.',
+        'Hearthscale is a local AI platform: a desktop application that runs AI models on your device, and the platform for the apps that use them. Hearthscale Server runs models on one of your computers for the others. The Marketplace offers Hearthscale’s own apps and apps created by third-party developers.',
       ],
     },
     {
@@ -207,7 +207,7 @@ export const TERMS: LegalText = {
     {
       heading: 'Marketplace Apps',
       body: [
-        'Marketplace apps are created and priced by third-party developers. A purchase pays the developer, and Hearthscale retains a share. Apps are reviewed before listing and run in a sandbox that asks for permission before acting, but each app remains its developer’s work under its developer’s terms. We make no representations about any third-party app.',
+        'The Marketplace offers Hearthscale’s own apps, which are free, and apps created and priced by third-party developers. A purchase of a third-party app pays its developer, and Hearthscale retains a share. Apps are reviewed before listing and run in a sandbox that asks for permission before acting, but each third-party app remains its developer’s work under its developer’s terms. We make no representations about any third-party app.',
       ],
     },
     {
