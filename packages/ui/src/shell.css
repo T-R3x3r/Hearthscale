@@ -7080,9 +7080,13 @@ a.hs-docs-card:hover {
     linear-gradient(160deg, oklch(0.72 0.13 var(--hue)), oklch(0.5 0.15 calc(var(--hue) + 40)));
 }
 
+.hs-market-hero[data-plate]::before {
+  filter: brightness(var(--market-hero-brightness));
+}
+
 .hs-market-hero[data-plate] .hs-market-title,
 .hs-market-hero[data-plate] .hs-market-lead {
-  color: #fff;
+  color: var(--market-hero-ink);
 }
 
 .hs-market-shelf {
@@ -8811,7 +8815,7 @@ a.hs-docs-card:hover {
   width: 100%;
 }
 .hs-model-media-output a {
-  color: var(--accent);
+  color: var(--link);
   font-size: var(--fs-body);
   align-self: flex-end;
 }

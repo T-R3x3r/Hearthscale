@@ -224,6 +224,11 @@ function sheet(accentHex: string, scheme: 'light' | 'dark', name: string): strin
   while (contrast(accentInk, accent) < BODY_CONTRAST && accentInk.l > 0)
     accentInk = { ...accentInk, l: Math.max(0, accentInk.l - 0.25) };
   while (contrast(accentInk, accent) < BODY_CONTRAST) accent = { ...accent, l: accent.l + 0.25 };
+  // A link's ink: the accent, darkened where it would read below body text
+  // on the window. Every sheet names it, so a colourway never wears the
+  // built-in palette's link.
+  let link = accent;
+  while (contrast(link, at('win')) < BODY_CONTRAST) link = { ...link, l: link.l - 0.25 };
   const status = STATUS[scheme];
 
   const lines = [
@@ -252,6 +257,7 @@ function sheet(accentHex: string, scheme: 'light' | 'dark', name: string): strin
     `--scroll: ${rgba(ink, light ? 0.18 : 0.16)};`,
     `--scrollhov: ${rgba(ink, 0.34)};`,
     `--accent: ${hex(accent)};`,
+    `--link: ${hex(link)};`,
     `--accent-grad: ${accentGradient(seed, false)};`,
     `--accent-grad-off: ${accentGradient(seed, true)};`,
     `--accent-ink: ${hex(accentInk)};`,

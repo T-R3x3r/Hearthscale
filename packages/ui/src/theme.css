@@ -162,6 +162,9 @@
     --plate: color-mix(in srgb, var(--card) 60%, var(--win));
     --act: rgba(158, 166, 182, 0.19);
     --accent: #ff9d2e;
+    /* The ink of a link in text, kept apart from the accent so that a
+       light scheme can darken it to read on the window. */
+    --link: var(--accent);
     --selection: var(--hov);
     --selection-ink: var(--text);
     /* The switch keeps corners of its own: the control corner would turn
@@ -467,6 +470,10 @@
     --market-blob-4: oklch(0.38 0.1 300 / 0.64);
     --market-wash-top: oklch(0.18 0.02 250);
     --market-wash-foot: oklch(0.15 0.015 220);
+    /* The title and lead over a kind's or a category's picture plate, and
+       how bright that plate is drawn under them. */
+    --market-hero-ink: #fff;
+    --market-hero-brightness: 0.85;
     /* Set at run time on the element that reads them: the hue of a
        Marketplace plate, and the four blobs of an entry's banner, each its
        swatch's hue, lightness and chroma, its width and height, its offset
@@ -555,6 +562,7 @@
     --hov: rgba(120, 127, 145, 0.12);
     --act: rgba(255, 255, 255, 0.55);
     --accent: #ff9d2e;
+    --link: #b66000;
     --info: #1867c0;
     --bad: #c2452e;
     --ok: #2f9e44;
@@ -586,13 +594,15 @@
     --market-blob-4: oklch(0.8 0.11 300 / 0.72);
     --market-wash-top: oklch(0.94 0.02 240);
     --market-wash-foot: oklch(0.95 0.015 200);
+    --market-hero-ink: var(--text);
+    --market-hero-brightness: 1;
   }
 
   /* Shell structural rules — hover surfaces, popups, animation grammar. No rule
    * here names a hue: every colour comes from a token, and the only literals are
    * the neutral black and white alphas that build gloss, shadow and masks. */
   .hs-shell a {
-    color: var(--accent);
+    color: var(--link);
   }
   /* A link that runs a handler instead of carrying an address. */
   .hs-shell .hs-link {
@@ -600,7 +610,7 @@
     border: 0;
     background: none;
     font: inherit;
-    color: var(--accent);
+    color: var(--link);
     cursor: pointer;
   }
   /* The ink an element rests at, named at the site instead of set inline, so
@@ -1328,7 +1338,7 @@
     font-weight: var(--fw-strong);
   }
   .hs-md a {
-    color: var(--accent);
+    color: var(--link);
     text-decoration: none;
   }
   .hs-md a:hover {

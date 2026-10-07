@@ -45,7 +45,7 @@ A sheet that Hearthscale refuses shows its reason on its tile in Appearance; see
 
 ## Text on every plate {#text}
 
-Body text keeps a contrast of at least 4.5 to 1 against the plate under it, in both schemes, with your colourway and with every colourway that ships with Hearthscale. Body text is the text a person reads: an answer and their own message in a conversation, the composer's text, the labels of settings rows, menu items, the rows of lists and sidebars, a selected row and the row under the pointer included, the documentation's body, the text in a field, and text on the accent fill, such as the accent button and a selected chip.
+Body text keeps a contrast of at least 4.5 to 1 against the plate under it, in both schemes, with your colourway and with every colourway that ships with Hearthscale. Body text is the text a person reads: an answer with its links and their own message in a conversation, the composer's text, the labels of settings rows, menu items, the rows of lists and sidebars, a selected row and the row under the pointer included, the documentation's body, the text in a field, and text on the accent fill, such as the accent button and a selected chip.
 
 Dim text, a placeholder and the label of a disabled control may sit below the target; read them all the same.
 

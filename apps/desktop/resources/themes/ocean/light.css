@@ -30,6 +30,7 @@
   --scroll: rgba(26, 39, 56, 0.18);
   --scrollhov: rgba(26, 39, 56, 0.34);
   --accent: #2073d8;
+  --link: #2072d7;
   --accent-grad: radial-gradient(
     95% 130% at 50% 96%,
     #d6e2ef 0%,
