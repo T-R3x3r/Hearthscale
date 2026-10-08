@@ -288,13 +288,7 @@ pub fn resolve_for_body(
 }
 
 /// The memory root's own words: whose notes they are and how they are kept.
-fn memory_words(root: &SessionRoot) -> &'static str {
-    if root.mode == MountMode::ReadWrite {
-        "The memory root holds your notes from earlier sessions: keep or forget a note with the memory tool, and read a note's file when its index line matters."
-    } else {
-        "The memory root holds the person's notes, read only: read a note's file when its index line matters."
-    }
-}
+const MEMORY_WORDS: &str = "The memory root holds your notes from earlier sessions: keep or forget a note with the memory tool, and read a note's file when its index line matters.";
 
 /// The refusal a file tool gives for a root it may not write, or none. A
 /// memory root is written by the memory tool alone.
@@ -345,8 +339,8 @@ pub fn root_words(roots: &[SessionRoot]) -> String {
         "The {what} your file tools reach, each by the root handle you pass as \"root\":\n{}",
         lines.join("\n")
     )];
-    if let Some(memory) = listed.iter().find(|r| r.kind == RootKind::Memory) {
-        parts.push(memory_words(memory).into());
+    if listed.iter().any(|r| r.kind == RootKind::Memory) {
+        parts.push(MEMORY_WORDS.into());
     }
     parts.join("\n\n")
 }

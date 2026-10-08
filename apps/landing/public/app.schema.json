@@ -816,6 +816,14 @@
               },
               "minItems": 1
             },
+            "shows": {
+              "description": "What the view shows at an address. A file a turn changed opens in\nthe one usable app whose view shows its change when the working\ntree of its repository holds one, and in the one whose view shows\nfiles when it does not; the window first gives that app read\naccess to the repository or the file's folder.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Shown"
+              },
+              "minItems": 1
+            },
             "kind": {
               "type": "string",
               "const": "view"
@@ -928,6 +936,14 @@
       "type": "string",
       "pattern": "^(\\.[a-z0-9]+|https?:)$",
       "errorMessage": "is not a dot and an extension, or https: or http:"
+    },
+    "Shown": {
+      "description": "What a view surface shows at an address the window opens it on,\n`/?path=<absolute path>` with the path percent-encoded: `file`, a file\nof this machine in its folder; `change`, a file's change in the working\ntree of its git repository.",
+      "type": "string",
+      "enum": [
+        "file",
+        "change"
+      ]
     },
     "SettingsDeclaration": {
       "description": "The app's settings: a JSON Schema object of booleans, strings and\nnumbers, which the platform stores and hands to the app's backend and\nviews, and the groups the settings page draws them in. With `layout`,\nevery setting sits in exactly one group; without it, the settings show\nin the order the schema declares them.",

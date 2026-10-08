@@ -1301,6 +1301,11 @@ impl Harness {
             .and_then(|r| self.memory.index(&r.path))
             .unwrap_or_default();
         let memory_key = sha256(&memory);
+        let unkept = self.memory.unkept(
+            app,
+            &agent.agent,
+            self.project_of(state).as_ref().map(|p| p.id.as_str()),
+        );
         // A helper starts no helpers of its own.
         let names: Vec<String> = agent
             .agent
@@ -1335,7 +1340,7 @@ impl Harness {
         if let Some(schema) = result_asked(state, &agent.agent) {
             tools.push(Arc::new(crate::helpers::finish_tool(schema.clone())));
         }
-        if memory_root.is_some_and(|r| r.mode == ports::contract::session::MountMode::ReadWrite) {
+        if memory_root.is_some() {
             tools.push(Arc::new(crate::tools::memory::memory_tool()));
         }
         tools.extend(
@@ -1361,8 +1366,12 @@ impl Harness {
         );
         let roots_json = js::stringify(&serde_json::to_value(&roots).unwrap_or_default());
         let tool_names = tools.iter().map(|t| t.name()).collect::<Vec<_>>().join(",");
+        let roots_text = match unkept {
+            Some(words) => format!("{}\n\n{words}", root_words(&roots)),
+            None => root_words(&roots),
+        };
         let roots_key = sha256(&format!(
-            "{roots_json}{tool_names}{project}{memory_key}{listing_key}"
+            "{roots_text}{roots_json}{tool_names}{project}{memory_key}{listing_key}"
         ));
         if let Some(held) = self.turns().prefixes.get(session)
             && held.revision == agent.revision
@@ -1379,7 +1388,7 @@ impl Harness {
             person_dir: &self.config.data_root.join("prompt"),
             context_tokens: card.context_tokens,
             tools: tools.iter().map(|t| t.definition.clone()).collect(),
-            roots: root_words(&roots),
+            roots: roots_text,
             skills: skills_index(&skills, (card.context_tokens as f64 * 0.05).floor() as u64),
             deferred: listing,
             project,

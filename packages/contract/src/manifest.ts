@@ -152,6 +152,11 @@ const USES = [
  *  `hearthscale/ui/open-modal`. */
 const PLACEMENTS = ['rail', 'tab', 'inline', 'modal'] as const;
 
+/** What a view surface shows at an address the window opens it on,
+ *  `/?path=<absolute path>`: `file`, a file of this machine in its folder;
+ *  `change`, a file's change in the working tree of its git repository. */
+const SHOWN = ['file', 'change'] as const;
+
 /** The device capabilities a view may ask for, each a consent fact, as
  *  the MCP Apps sandbox permissions name them. */
 const VIEW_PERMISSIONS = ['camera', 'microphone', 'geolocation', 'clipboard-write'] as const;
@@ -385,6 +390,11 @@ const surfaceSchema = z.discriminatedUnion('kind', [
       .array(z.string().regex(OPENED_PATTERN, 'is not a dot and an extension, or https: or http:'))
       .min(1)
       .exactOptional(),
+    /** What the view shows at an address: a file a turn changed opens in
+     *  the one usable app whose view shows its change when the working
+     *  tree of its repository holds one, and in the one whose view shows
+     *  files when it does not. */
+    shows: z.array(z.enum(SHOWN)).min(1).exactOptional(),
   }),
   z.strictObject({
     kind: z.literal('web'),
@@ -737,6 +747,15 @@ function surfaceChecks(m: Manifest, own: Set<string>): string[] {
       }
       if (surface.opens && !surface.placements.includes('tab')) {
         problems.push(`${where} opens files and has no "tab" placement to show them in`);
+      }
+      if (
+        surface.shows &&
+        !surface.placements.includes('tab') &&
+        !surface.placements.includes('rail')
+      ) {
+        problems.push(
+          `${where} shows files or changes and has no "rail" or "tab" placement to show them in`,
+        );
       }
       for (const extension of surface.opens ?? []) {
         const other = opened.get(extension);
