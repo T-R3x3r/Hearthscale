@@ -524,6 +524,16 @@ const bridge = {
     const made = generateColourway(name, lightAccent, darkAccent);
     return { light: made.light, dark: made.dark };
   },
+  /** Every change of the appearance file, by this window or another
+   *  surface or program: the preference as the file holds it now. Returns
+   *  the way to stop listening. */
+  onAppearanceChanged: (fn: (prefs: Appearance) => void): (() => void) => {
+    const listener = () => fn(readAppearance(sharedDir));
+    ipcRenderer.on('hs:appearance-file', listener);
+    return () => {
+      ipcRenderer.off('hs:appearance-file', listener);
+    };
+  },
   /** Writes the machine-shared appearance preference; the caller applies it
    *  in place. A null colourway, icon set or font names the built-in one. */
   setAppearance: (next: Appearance): void => {

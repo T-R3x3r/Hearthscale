@@ -892,18 +892,23 @@ async function start(): Promise<void> {
   watchWorn();
 
   // The settings surface says so the moment it writes; the watcher still
-  // covers a change made by another surface on the machine.
+  // covers a change made by another surface or program on the machine,
+  // which the page reads again too.
   const appearanceChanged = () => {
     recolorFrame();
     watchWorn();
   };
+  const appearanceWritten = () => {
+    appearanceChanged();
+    win.webContents.send('hs:appearance-file');
+  };
   ipcMain.on('hs:appearance', appearanceChanged);
   const appearanceFile = join(sharedDir, 'appearance.json');
-  watchFile(appearanceFile, { interval: 500 }, appearanceChanged);
+  watchFile(appearanceFile, { interval: 500 }, appearanceWritten);
   halts.push(() => {
     nativeTheme.off('updated', recolorFrame);
     ipcMain.off('hs:appearance', appearanceChanged);
-    unwatchFile(appearanceFile, appearanceChanged);
+    unwatchFile(appearanceFile, appearanceWritten);
     themesWatcher?.close();
     devWatcher?.close();
     wornWatcher?.close();
