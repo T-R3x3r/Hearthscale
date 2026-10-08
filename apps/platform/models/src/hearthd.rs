@@ -24,6 +24,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
+use crate::adapters::REACH_DEADLINE;
 use crate::http::{Answer, transport_words};
 use crate::openai::{Call, Endpoint, ModelError, SseFrames, body_json, send};
 
@@ -230,7 +231,11 @@ impl From<ModelError> for LinkError {
 /// the older side.
 pub async fn hello(endpoint: &Endpoint) -> Result<(), LinkError> {
     let body = json!({ "contractVersion": CONTRACT_VERSION });
-    let res = send(endpoint, Call::post("/hello", Some(&body))).await?;
+    let res = send(
+        endpoint,
+        Call::post("/hello", Some(&body)).deadline(REACH_DEADLINE),
+    )
+    .await?;
     if !res.ok() {
         return Err(LinkError::Other(format!(
             "the engine answered HTTP {}",
@@ -450,7 +455,11 @@ impl Link {
     }
 
     async fn refresh(&self) -> Result<ModelCatalog, LinkError> {
-        let res = send(&self.endpoint, Call::get("/control/models")).await?;
+        let res = send(
+            &self.endpoint,
+            Call::get("/control/models").deadline(REACH_DEADLINE),
+        )
+        .await?;
         if !res.ok() {
             return Err(LinkError::Other(format!(
                 "the engine answered HTTP {}",

@@ -101,6 +101,8 @@ engine hearthd 0.1.0: llama.cpp b11076 running, …; log …
 
 An app that is not available shows the reason at the end of its line. A kind the daemon picks a model for on its own reads `automatic` with the model's name; a kind you set a role for names its model; a kind nothing can run gives the reason.
 
+Each check waits at most ten seconds for the daemon or the engine to answer. An engine that does not answer reads `engine hearthd not answering (no answer within 10 s)`, and a daemon that does not answer ends the command with a line that says what did not answer.
+
 ## model role
 
 ```text

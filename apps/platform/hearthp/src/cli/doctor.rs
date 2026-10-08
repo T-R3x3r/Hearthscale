@@ -1,10 +1,13 @@
 //! `hearthscale doctor`: the daemon and what it holds, in the window's
 //! words: the listener, the live attachments, every app and its state, the
 //! providers and what each kind runs on, this machine's engine, and the
-//! one problem a data root can have on its own.
+//! one problem a data root can have on its own. Each check that reaches
+//! another program ends at a wall, and a check that did not answer says so.
 
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Duration;
 
 use contract::app::AppRecord;
 use contract::events::AttachedHello;
@@ -13,10 +16,38 @@ use hyper::Method;
 use models::http::{client, request};
 use models::{LOOPBACK_PORT, read_inference_token};
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 
 use super::Outcome;
-use super::attach::with_daemon;
+use super::attach::attach;
+use super::client::Client;
 use super::model::{choice_words, role_words, word};
+
+/// How long each check that reaches another program may take: the daemon
+/// gives a provider five seconds to answer, and reaches them all at once.
+const CHECK_WALL: Duration = Duration::from_secs(10);
+
+/// One check under the wall; `unanswered` names the check that did not
+/// answer within it.
+async fn bounded<T>(
+    unanswered: &str,
+    check: impl Future<Output = Result<T, String>>,
+) -> Result<T, String> {
+    tokio::time::timeout(CHECK_WALL, check)
+        .await
+        .unwrap_or_else(|_| Err(format!("{unanswered} within {} s", CHECK_WALL.as_secs())))
+}
+
+/// One `GET` of the daemon under the wall.
+async fn get<T: DeserializeOwned>(client: &Client, path: &str) -> Result<T, String> {
+    bounded(&format!("the daemon did not answer GET {path}"), async {
+        client
+            .call(Method::GET, path, None)
+            .await
+            .map_err(String::from)
+    })
+    .await
+}
 
 /// One engine of `GET /control/health` on this machine's Server.
 #[derive(Deserialize)]
@@ -59,102 +90,109 @@ fn synced(data_root: &Path) -> bool {
 }
 
 pub async fn doctor(data_root: PathBuf) -> Outcome {
-    let root = data_root.clone();
-    with_daemon(&data_root, |client, url| async move {
-        let hello: AttachedHello = client.call(Method::GET, "/hello", None).await?;
+    let attached = bounded(
+        &format!("the daemon named in {} did not answer", data_root.display()),
+        attach(&data_root),
+    )
+    .await?;
+    let outcome = report(&attached.client, &attached.url, &data_root).await;
+    let _ = tokio::time::timeout(CHECK_WALL, attached.detach()).await;
+    outcome
+}
+
+async fn report(client: &Client, url: &str, root: &Path) -> Outcome {
+    let hello: AttachedHello = get(client, "/hello").await?;
+    println!(
+        "daemon {url}: api {}, seq {}, {} running",
+        hello.hello.api,
+        hello.seq,
+        hello.running.len()
+    );
+    let sandbox = &hello.sandbox;
+    println!(
+        "fence: {}, keychain {}, port {}, {}",
+        if sandbox.enforced {
+            "enforced"
+        } else {
+            "not enforced"
+        },
+        word(&sandbox.tries.keychain),
+        word(&sandbox.tries.port),
+        sandbox.status
+    );
+    for attachment in &hello.attachments {
         println!(
-            "daemon {url}: api {}, seq {}, {} running",
-            hello.hello.api,
-            hello.seq,
-            hello.running.len()
+            "attachment {}: commands {}",
+            attachment.id, attachment.commands
         );
-        let sandbox = &hello.sandbox;
+    }
+    for environment in &hello.environments {
+        let e = &environment.enforces;
+        let reason = match e.reason.as_deref() {
+            Some(reason) if !reason.is_empty() => format!(", {reason}"),
+            _ => String::new(),
+        };
         println!(
-            "fence: {}, keychain {}, port {}, {}",
-            if sandbox.enforced {
-                "enforced"
-            } else {
-                "not enforced"
-            },
-            word(&sandbox.tries.keychain),
-            word(&sandbox.tries.port),
-            sandbox.status
+            "environment {}: files {}, network {}, children {}, listen {}{reason}",
+            word(&environment.kind),
+            e.files,
+            e.network,
+            e.children,
+            e.listen
         );
-        for attachment in &hello.attachments {
-            println!(
-                "attachment {}: commands {}",
-                attachment.id, attachment.commands
-            );
-        }
-        for environment in &hello.environments {
-            let e = &environment.enforces;
-            let reason = match e.reason.as_deref() {
-                Some(reason) if !reason.is_empty() => format!(", {reason}"),
-                _ => String::new(),
-            };
-            println!(
-                "environment {}: files {}, network {}, children {}, listen {}{reason}",
-                word(&environment.kind),
-                e.files,
-                e.network,
-                e.children,
-                e.listen
-            );
-        }
-        let apps: Vec<AppRecord> = client.call(Method::GET, "/apps", None).await?;
-        for app in &apps {
-            let reason = app.reason.as_deref().filter(|r| !r.is_empty());
-            let availability = if app.available {
-                "available".to_string()
-            } else {
-                format!(
-                    "unavailable, {}",
-                    app.reason.as_deref().unwrap_or("undefined")
-                )
-            };
-            let extra = match reason {
-                Some(reason) if app.available => format!(", {reason}"),
-                _ => String::new(),
-            };
-            println!(
-                "{}@{}: {}, {availability}{extra}",
-                app.id,
-                app.manifest.version,
-                word(&app.state)
-            );
-        }
-        let models: ModelsAnswer = client.call(Method::GET, "/models", None).await?;
-        for provider in &models.providers {
-            let count = models
-                .cards
-                .iter()
-                .filter(|c| c.provider == provider.id)
-                .count();
-            let message = match provider.message.as_deref() {
-                Some(message) if !message.is_empty() => format!(", {message}"),
-                _ => String::new(),
-            };
-            println!(
-                "provider {}: {}, {}, {count} cards{message}",
-                provider.id,
-                word(&provider.kind),
-                word(&provider.status)
-            );
-        }
-        for role in role_words() {
-            println!("{role}: {}", choice_words(&models, role));
-        }
-        println!("{}", engine_line(&root).await);
-        if synced(&root) {
-            println!(
-                "PROBLEM the data root {} sits inside a synced folder",
-                root.display()
-            );
-            return Ok(ExitCode::FAILURE);
-        }
-        Ok(ExitCode::SUCCESS)
-    })
-    .await
+    }
+    let apps: Vec<AppRecord> = get(client, "/apps").await?;
+    for app in &apps {
+        let reason = app.reason.as_deref().filter(|r| !r.is_empty());
+        let availability = if app.available {
+            "available".to_string()
+        } else {
+            format!(
+                "unavailable, {}",
+                app.reason.as_deref().unwrap_or("undefined")
+            )
+        };
+        let extra = match reason {
+            Some(reason) if app.available => format!(", {reason}"),
+            _ => String::new(),
+        };
+        println!(
+            "{}@{}: {}, {availability}{extra}",
+            app.id,
+            app.manifest.version,
+            word(&app.state)
+        );
+    }
+    let models: ModelsAnswer = get(client, "/models").await?;
+    for provider in &models.providers {
+        let count = models
+            .cards
+            .iter()
+            .filter(|c| c.provider == provider.id)
+            .count();
+        let message = match provider.message.as_deref() {
+            Some(message) if !message.is_empty() => format!(", {message}"),
+            _ => String::new(),
+        };
+        println!(
+            "provider {}: {}, {}, {count} cards{message}",
+            provider.id,
+            word(&provider.kind),
+            word(&provider.status)
+        );
+    }
+    for role in role_words() {
+        println!("{role}: {}", choice_words(&models, role));
+    }
+    println!("{}", engine_line(root).await);
+    if synced(root) {
+        println!(
+            "PROBLEM the data root {} sits inside a synced folder",
+            root.display()
+        );
+        return Ok(ExitCode::FAILURE);
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 /// This machine's engine daemon: its version, each engine's state, and
@@ -163,7 +201,7 @@ async fn engine_line(data_root: &Path) -> String {
     let root = inference_data_root(data_root);
     let log = root.join("logs").join("hearthd.log");
     let log = log.display();
-    match health(&root).await {
+    match bounded("no answer", health(&root)).await {
         Ok(Ok(health)) => {
             let engines: Vec<String> = health
                 .engines

@@ -7,13 +7,14 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use authority::secrets::platform_service;
+use authority::secrets::KeychainStore;
 use axum::Router;
 use contract::events::{AttachedHello, SandboxReport};
 use fence::{Fence, FenceOptions};
 use hyper::Method;
 use jshost::worker::Worker;
 use tokio_util::sync::CancellationToken;
+use toolkit::ids::random_hex;
 
 use super::Outcome;
 use super::attach::with_daemon;
@@ -23,9 +24,22 @@ use crate::log::LocalLog;
 use crate::paths::{deny_read_roots, worker_program};
 
 /// The probe of this machine's fence with no daemon up: a listener of the
-/// command's own answers the port try in the platform's place, so the try
-/// reaches something outside the fence and proves the fence inside it.
+/// command's own answers the port try in the platform's place, and a
+/// credential of its own the keychain try, so each try reaches something
+/// outside the fence and proves the fence inside it, also on a data root
+/// no daemon has started on.
 async fn probe_alone(data_root: &Path) -> Result<SandboxReport, String> {
+    let service = format!("hearthscale-probe ({})", data_root.display());
+    let credential = KeychainStore::new(service.clone());
+    credential
+        .set("bootstrap", &random_hex(16))
+        .map_err(|e| e.to_string())?;
+    let report = probe_with(data_root, service).await;
+    let _ = credential.delete("bootstrap");
+    report
+}
+
+async fn probe_with(data_root: &Path, keychain_service: String) -> Result<SandboxReport, String> {
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
         .await
         .map_err(|e| e.to_string())?;
@@ -43,7 +57,7 @@ async fn probe_alone(data_root: &Path) -> Result<SandboxReport, String> {
         data_root: data_root.to_path_buf(),
         deny_read: deny_read_roots(data_root),
         app_data_dir: data_root.join("app-data"),
-        keychain_service: platform_service(data_root),
+        keychain_service,
         daemon_port: port,
         host: Worker::probe(&worker),
         log: Arc::new(LocalLog::new(&data_root.join("logs"))),
