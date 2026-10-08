@@ -8,6 +8,7 @@ import {
   ModelAvatar,
   ModelLibraryRow,
   ModelCapabilities,
+  ModelMemory,
   SettingsCard,
   SettingsSection,
   Toggle,
@@ -219,6 +220,7 @@ export function LoadedPage({
                       <span>{RENDER_KIND_LABELS[render.kind]}</span>
                       {model && <span>{nameOf(model)}</span>}
                       <span>{renderLabel(render)}</span>
+                      {render.memory && <ModelMemory plan={render.memory} />}
                     </>
                   }
                   {...(refused?.id === render.jobId ? { error: refused.message } : {})}

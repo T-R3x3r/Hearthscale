@@ -134,20 +134,22 @@ export interface CatalogModel {
   fits?: boolean;
   /** What loading the model takes now, as the memory broker plans it:
    *  stated for a present model of a language runtime that its build has
-   *  read, and not while it is resident. */
+   *  read, and not while it is resident; for a present media model, what a
+   *  job of it takes for the request the plan's words name. */
   memory?: MemoryPlan;
 }
 
-/** The plan of a load against the memory as it stands, in MiB. A loaded
- *  model's process holds the graphics and system memory, and may fill the
- *  growth beside them as it keeps conversations ready. */
+/** The plan of a load or a media job against the memory as it stands, in
+ *  MiB. A loaded model's process holds the graphics and system memory, and
+ *  may fill the growth beside them as it keeps conversations ready; a
+ *  job's process holds them at most while it runs. */
 export interface MemoryPlan {
   graphicsMib: number;
   systemMib: number;
   growthMib: number;
-  /** The context the load takes, shorter than its settings ask where the
-   *  memory free now holds no more. */
-  contextTokens: number;
+  /** The context a language model's load takes, shorter than its settings
+   *  ask where the memory free now holds no more; absent for a media job. */
+  contextTokens?: number;
   /** Whether a load can start now. */
   ready: boolean;
   /** The plan in words, or why the load cannot start now and what the

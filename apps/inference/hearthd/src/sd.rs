@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
+use crate::memory::probe::Peak;
+
 pub struct RenderArgs {
     pub exe: PathBuf,
     pub weights: PathBuf,
@@ -16,14 +18,14 @@ pub struct RenderArgs {
     pub budget_mib: Option<u64>,
 }
 
-/// Renders one image and answers PNG bytes. `on_progress` receives the
-/// sampling fraction as the engine prints it. Blocks on the child; call
-/// it from a blocking task.
+/// Renders one image and answers PNG bytes with the most memory the
+/// engine held. `on_progress` receives the sampling fraction as the engine
+/// prints it. Blocks on the child; call it from a blocking task.
 pub fn generate(
     args: RenderArgs,
     cancelled: impl Fn() -> bool,
     mut on_progress: impl FnMut(f64) + Send,
-) -> Result<Vec<u8>> {
+) -> Result<(Vec<u8>, Peak)> {
     let out = std::env::temp_dir().join(format!(
         "hearthscale-render-{}.png",
         hex::encode(rand::random::<[u8; 6]>())
@@ -118,7 +120,10 @@ pub fn generate(
             }
         },
     );
-    let png = finished.and_then(|_| std::fs::read(&out).context("reading the rendered image"));
+    let png = finished.and_then(|output| {
+        let png = std::fs::read(&out).context("reading the rendered image")?;
+        Ok((png, output.peak))
+    });
     let _ = std::fs::remove_file(&out);
     png
 }
