@@ -17,7 +17,9 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
 use contract::app::{Manifest, Placement, SurfaceDeclaration};
-use contract::events::{PlatformEvent, WorkspaceOpen, WorkspaceReport, WorkspaceTab, WorkspaceTile};
+use contract::events::{
+    PlatformEvent, WorkspaceOpen, WorkspaceReport, WorkspaceTab, WorkspaceTile,
+};
 use contract::surface::ErrorCode;
 use serde_json::{Map, Value, json};
 use store::sessions::SessionStore;
@@ -144,7 +146,10 @@ impl Workspaces {
             .and_then(|m| m.surfaces.iter().flatten().find(|s| s.id() == tab.surface))
             .map(title_of)
             .unwrap_or(&tab.surface);
-        let name = manifest.as_ref().map(|m| m.name.as_str()).unwrap_or(&tab.app);
+        let name = manifest
+            .as_ref()
+            .map(|m| m.name.as_str())
+            .unwrap_or(&tab.app);
         format!(
             "{name}, \"{title}\" (app {}, surface {})",
             tab.app, tab.surface
@@ -286,10 +291,7 @@ impl ports::workspace::Workspace for Workspaces {
             if tiles.len() == 1 {
                 "one tile".to_string()
             } else {
-                format!(
-                    "{} tiles, left to right, then top to bottom",
-                    tiles.len()
-                )
+                format!("{} tiles, left to right, then top to bottom", tiles.len())
             },
             report.focus + 1
         )];
@@ -361,7 +363,10 @@ pub(crate) async fn report(
     body: Bytes,
 ) -> Response {
     let body: Option<Value> = serde_json::from_slice(&body).ok();
-    match views.workspaces.report(&caller.attachment.id, body.as_ref()) {
+    match views
+        .workspaces
+        .report(&caller.attachment.id, body.as_ref())
+    {
         Ok(()) => Json(json!({ "reported": true })).into_response(),
         Err(refused) => refusal(refused),
     }

@@ -19,6 +19,7 @@ use serde_json::{Map, Value, json};
 use store::assets::AssetStore;
 use store::clock::now_iso;
 use store::sessions::SessionStore;
+use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 use toolkit::ids::random_hex;
 
@@ -73,6 +74,8 @@ impl Render {
 struct Held {
     job: Job,
     cancel: CancellationToken,
+    /// Wakes every caller that waits for the job to end.
+    ended: Arc<Notify>,
 }
 
 pub struct Jobs {
@@ -138,7 +141,8 @@ impl Jobs {
         self.lock().get(id).map(|held| held.job.clone())
     }
 
-    /// Submits one job on a card and answers it queued; the work runs on.
+    /// Submits one job on a card, for the tool call `call` when a tool
+    /// submits it, and answers it queued; the work runs on.
     pub fn submit(
         self: &Arc<Self>,
         kind: JobKind,
@@ -146,6 +150,7 @@ impl Jobs {
         card: ModelCard,
         app: &str,
         session: Option<&str>,
+        call: Option<&str>,
     ) -> Job {
         let id = random_hex(8);
         let job = Job {
@@ -153,7 +158,7 @@ impl Jobs {
             kind,
             app: app.to_string(),
             session: session.map(String::from),
-            call_id: None,
+            call_id: call.map(String::from),
             card: card.id.clone(),
             status: JobStatus::Queued,
             submitted_at: now_iso(),
@@ -170,6 +175,7 @@ impl Jobs {
                 Held {
                     job: job.clone(),
                     cancel: CancellationToken::new(),
+                    ended: Arc::new(Notify::new()),
                 },
             );
             let ended: Vec<String> = held
@@ -194,6 +200,22 @@ impl Jobs {
             held.cancel.cancel();
         }
         Some(held.job.clone())
+    }
+
+    /// The job once it has ended; none for a job this daemon does not
+    /// hold.
+    pub async fn wait(&self, id: &str) -> Option<Job> {
+        loop {
+            let ended = self.lock().get(id)?.ended.clone();
+            let notified = ended.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            let job = self.get(id)?;
+            if !matches!(job.status, JobStatus::Queued | JobStatus::Running) {
+                return Some(job);
+            }
+            notified.await;
+        }
     }
 
     /// Runs a step on a held job and frames the move when it answers true.
@@ -223,6 +245,9 @@ impl Jobs {
             job.progress = None;
             true
         });
+        if let Some(held) = self.lock().get(id) {
+            held.ended.notify_waiters();
+        }
     }
 
     async fn run(&self, id: &str, input: Value, card: ModelCard) {

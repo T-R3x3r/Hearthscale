@@ -9,6 +9,7 @@ pub mod bash;
 pub mod bridge;
 pub mod edit;
 pub mod find;
+pub mod generate;
 pub mod grep;
 pub mod memory;
 pub mod program;
@@ -203,7 +204,6 @@ impl Tool {
 pub fn core_tools(
     names: &[String],
     sandbox: &dyn ports::sandbox::Sandbox,
-    workspace: &std::sync::Arc<dyn ports::workspace::Workspace>,
     agents: &indexmap::IndexMap<String, ports::contract::app::AgentDefinition>,
 ) -> Vec<Tool> {
     let mut all = vec![
@@ -214,10 +214,11 @@ pub fn core_tools(
         grep::grep_tool(),
     ];
     all.extend(bash::bash_tools(sandbox));
+    all.push(generate::generate_tool());
     all.extend(crate::helpers::helper_tools(agents));
     all.push(ask::ask_tool());
     all.extend(bridge::bridge_tools());
-    all.push(workspace::workspace_open_tool(workspace));
+    all.push(workspace::workspace_open_tool());
     all.into_iter()
         .filter(|tool| names.iter().any(|n| n == tool.name()))
         .collect()

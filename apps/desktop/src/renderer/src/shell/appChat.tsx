@@ -34,8 +34,9 @@ export function AppChat({
   /** The chat lies where the person works now: its composer may take the
    *  keyboard focus. */
   current: boolean;
-  /** The conversation its first message made. */
-  onSession(session: string): void;
+  /** The conversation its first message made; settles once the window
+   *  shows it. */
+  onSession(session: string): Promise<void>;
   /** Opens another conversation: a helper, a fork. */
   onOpenSession(session: string): void;
   /** Requests of the app that its page docks on this composer. */
@@ -66,7 +67,7 @@ export function AppChat({
       source={chat.source}
       ensureSession={async () => {
         const made = await memory.createSession(app.id, fresh ?? undefined);
-        onSession(made);
+        await onSession(made);
         return made;
       }}
       app={app.id}

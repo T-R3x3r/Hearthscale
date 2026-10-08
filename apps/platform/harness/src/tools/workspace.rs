@@ -2,18 +2,13 @@
 //! conversation, in the window that shows it. It reaches that window alone,
 //! touches no file and no network, and runs at every level.
 
-use std::sync::Arc;
-
 use ports::async_trait;
-use ports::workspace::Workspace;
 use serde_json::json;
 
 use crate::dispatch::ToolRun;
 use crate::tools::{Answer, Args, Body, Outcome, Tool, definition, string_arg};
 
-struct Open {
-    workspace: Arc<dyn Workspace>,
-}
+struct Open;
 
 #[async_trait]
 impl Body for Open {
@@ -28,11 +23,12 @@ impl Body for Open {
         };
         let app = string_arg(args, "app", true)?;
         let surface = string_arg(args, "surface", true)?;
-        Ok(Answer::text(self.workspace.open(from, &app, &surface)?))
+        let opened = run.harness().ports.workspace.open(from, &app, &surface)?;
+        Ok(Answer::text(opened))
     }
 }
 
-pub fn workspace_open_tool(workspace: &Arc<dyn Workspace>) -> Tool {
+pub fn workspace_open_tool() -> Tool {
     Tool::core(
         definition(
             "workspace_open",
@@ -52,9 +48,7 @@ pub fn workspace_open_tool(workspace: &Arc<dyn Workspace>) -> Tool {
         "Open an app",
         false,
         false,
-        Open {
-            workspace: workspace.clone(),
-        },
+        Open,
     )
     .declared(None)
 }

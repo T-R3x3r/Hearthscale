@@ -22,7 +22,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use chrono::{SecondsFormat, Utc};
+use chrono::{DateTime, Local, Utc};
 use futures_util::future::join_all;
 use ports::agents::AgentOf;
 use ports::capabilities::Callable;
@@ -1343,7 +1343,7 @@ impl Harness {
             tools.push(Arc::new(crate::tools::memory::memory_tool()));
         }
         tools.extend(
-            crate::tools::core_tools(&names, &*self.ports.sandbox, &self.ports.workspace, &agents)
+            crate::tools::core_tools(&names, &*self.ports.sandbox, &agents)
                 .into_iter()
                 .map(Arc::new),
         );
@@ -2509,18 +2509,21 @@ impl Harness {
 }
 
 /// The facts the turn block carries: the date when it changed since the
-/// previous turn; the first turn always carries it.
+/// previous turn, where the computer is; the first turn always carries it.
 fn turn_facts(state: &SessionState) -> Vec<String> {
     let now = Utc::now();
-    let today = now.to_rfc3339_opts(SecondsFormat::Millis, true);
-    let previous = state
+    let today = now.with_timezone(&Local).date_naive();
+    let same_day = state
         .entries
         .iter()
         .rev()
-        .find(|e| matches!(e.body, EntryBody::TurnStarted { .. }));
-    match previous {
-        Some(previous) if previous.at.get(..10) == today.get(..10) => Vec::new(),
-        _ => vec![date_fact(now)],
+        .find(|e| matches!(e.body, EntryBody::TurnStarted { .. }))
+        .and_then(|previous| DateTime::parse_from_rfc3339(&previous.at).ok())
+        .is_some_and(|at| at.with_timezone(&Local).date_naive() == today);
+    if same_day {
+        Vec::new()
+    } else {
+        vec![date_fact(now)]
     }
 }
 

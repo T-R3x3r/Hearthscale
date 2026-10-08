@@ -777,6 +777,7 @@ async fn boot(
             grants: grants.clone(),
             fence: fence.clone(),
             surface: surface.clone(),
+            hosts: hosts.clone(),
             contexts,
             log: log.clone(),
             emit: Arc::new(move |event| emit.emit(event)),

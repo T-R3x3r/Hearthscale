@@ -1030,12 +1030,23 @@ impl Hosts {
             .unwrap_or("agent");
         let deps = &self.options.deps;
         let agent = deps.catalogue.agent_of(target, agent_name)?;
-        if params
+        let project = params
             .get("project")
             .and_then(Value::as_str)
-            .is_some_and(|p| !p.is_empty())
-        {
-            return Err("projects are not served by this platform".into());
+            .filter(|p| !p.is_empty());
+        if let Some(refusal) = project.and_then(|p| {
+            deps.catalogue
+                .projects()
+                .file_refusal(p, target, agent_name)
+        }) {
+            return Err(refusal.into());
+        }
+        let model = params
+            .get("model")
+            .and_then(Value::as_str)
+            .filter(|m| !m.is_empty());
+        if let Some(model) = model.filter(|m| !deps.models.lists(m)) {
+            return Err(format!("no model \"{model}\" in the catalogue"));
         }
         let principal = PrincipalRef::App { id: app.into() };
         let as_app = || AppendOptions {
@@ -1049,7 +1060,7 @@ impl Hosts {
                 app: target.to_string(),
                 app_version: agent.version,
                 agent: agent_name.to_string(),
-                project: None,
+                project: project.map(String::from),
                 started_by: Some(principal.clone()),
                 forked_from: None,
                 spawned_by: None,
@@ -1077,11 +1088,7 @@ impl Hosts {
                 entry: Box::new(entry),
             });
         }
-        if let Some(model) = params
-            .get("model")
-            .and_then(Value::as_str)
-            .filter(|m| !m.is_empty())
-        {
+        if let Some(model) = model {
             let entry = deps
                 .store
                 .append(
