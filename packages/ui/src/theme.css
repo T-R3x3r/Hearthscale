@@ -82,7 +82,7 @@
   /* ---------------------------------------------------------------------------
    * The shell — the glass frame every Hearthscale surface renders in
    * (`.design-sync/conventions.md`). `<ThemeRoot>` renders this class; every
-   * value is a token on it, and a theme plugin restyles the whole frame by
+   * value is a token on it, and a theme restyles the whole frame by
    * overriding this set at `.hs-shell[data-theme]` specificity.
    * ------------------------------------------------------------------------- */
 

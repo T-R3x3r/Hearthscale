@@ -79,14 +79,10 @@ pub fn preset_file(kind: &str) -> PathBuf {
     data_dir().join(format!("hearthscale-{kind}.ini"))
 }
 
-/// The machine-shared root: themes and plugins install once for the whole
-/// product family, beside each app's own folder.
+/// The machine-shared root: the themes and the appearance preference live
+/// once for the whole product family, beside each program's own folder.
 pub fn shared_dir() -> PathBuf {
     root_dir().join("shared")
-}
-
-pub fn plugins_dir() -> PathBuf {
-    shared_dir().join("plugins")
 }
 
 /// Every engine this install holds, fetched on first boot or as a pack the

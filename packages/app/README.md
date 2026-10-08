@@ -60,7 +60,7 @@ rooms. A view opens a room with `hearthscale/peers/create` and shows the
 person its ticket to pass on; `hearthscale/peers/join` asks the person for
 a ticket in a sheet the shell draws, so the view never names one. Both
 need a click. The view and the backend (`ctx.peers`) then send messages,
-JSON of at most `PEER_MESSAGE_BYTES`, to the room's other members, hear
+JSON of at most 64 KiB, to the room's other members, hear
 theirs (`hearthscale/peers/message`, `ctx.peers.on('message')`) and leave.
 A room carries only these messages: no file, process or credential of
 either platform. It ends for everyone when the computer that opened it

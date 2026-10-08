@@ -8,11 +8,12 @@ full.
 
 ## Programs in this install
 
-| Component                            | Where                                       | Licence                                 |
-| ------------------------------------ | ------------------------------------------- | --------------------------------------- |
-| Electron (with Chromium and Node.js) | `Hearthscale.exe` and the runtime beside it | MIT; Chromium BSD-3-Clause; Node.js MIT |
-| Tauri                                | `Hearthscale Server.exe`, the installer     | MIT OR Apache-2.0                       |
-| srt-win, the Windows sandbox helper  | `srt-win.exe` beside the platform's bundle  | Apache-2.0                              |
+| Component                            | Where                                                           | Licence                                 |
+| ------------------------------------ | --------------------------------------------------------------- | --------------------------------------- |
+| Electron (with Chromium and Node.js) | `Hearthscale.exe` and the runtime beside it                     | MIT; Chromium BSD-3-Clause; Node.js MIT |
+| Tauri                                | `Hearthscale Server.exe`, the installer                         | MIT OR Apache-2.0                       |
+| srt-win, the Windows sandbox helper  | `srt-win.exe` beside the platform's bundle                      | Apache-2.0                              |
+| esbuild                              | `esbuild` beside the platform, for `hearthscale pack` and `dev` | MIT                                     |
 
 ## Programs the Server downloads on first use
 
@@ -32,7 +33,7 @@ installer.
 | Diffusers, Transformers, Accelerate, huggingface-hub, safetensors | PyPI                                   | Apache-2.0                      |
 | NumPy, SoundFile                                                  | PyPI                                   | BSD-3-Clause                    |
 
-## Libraries in the client, the platform, the CLI and the Server's pages
+## Libraries in the client, the Server's pages and the platform's connectors
 
 | Component                                                                                   | Licence               |
 | ------------------------------------------------------------------------------------------- | --------------------- |
@@ -40,10 +41,8 @@ installer.
 | @ghostery/adblocker-electron, its preload, and the @ghostery and @remusao packages they use | MPL-2.0               |
 | @modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps                                   | MIT                   |
 | @napi-rs/keyring                                                                            | MIT                   |
-| @number0/iroh                                                                               | MIT OR Apache-2.0     |
 | @paper-design/shaders-react                                                                 | Apache-2.0            |
 | @tauri-apps/api                                                                             | Apache-2.0 OR MIT     |
-| @pondwader/socks5-server                                                                    | MIT                   |
 | @tiptap/core, @tiptap/pm, @tiptap/react, @tiptap/starter-kit                                | MIT                   |
 | Ajv, ajv-formats                                                                            | MIT                   |
 | @xterm/xterm, @xterm/addon-fit, @xterm/addon-web-links                                      | MIT                   |
@@ -54,19 +53,12 @@ installer.
 | input-otp                                                                                   | MIT                   |
 | koffi                                                                                       | MIT                   |
 | Mermaid                                                                                     | MIT                   |
-| proxy-chain                                                                                 | Apache-2.0            |
-| QuickJS, through quickjs-emscripten-core and @jitl/quickjs-wasmfile-release-sync            | MIT                   |
-| node-pty                                                                                    | MIT                   |
 | ProseMirror (through @tiptap/pm)                                                            | MIT                   |
 | React and React DOM                                                                         | MIT                   |
 | react-markdown, remark-gfm, remark-directive, rehype-raw, rehype-sanitize, unist-util-visit | MIT                   |
 | remark-parse, unified                                                                       | MIT                   |
 | Shiki                                                                                       | MIT                   |
-| stemmer                                                                                     | MIT                   |
 | tldts-experimental, tldts-core                                                              | MIT                   |
-| tree-sitter-bash, web-tree-sitter                                                           | MIT                   |
-| undici                                                                                      | MIT                   |
-| unpdf                                                                                       | MIT                   |
 | Vega, Vega-Lite, vega-interpreter                                                           | BSD-3-Clause          |
 | Zod                                                                                         | MIT                   |
 
@@ -91,6 +83,22 @@ installer.
 | tauri, tauri-plugin-single-instance                                                                                                                                                                 | Apache-2.0 OR MIT         |
 | windows                                                                                                                                                                                             | MIT OR Apache-2.0         |
 | rusqlite, with SQLite built in                                                                                                                                                                      | MIT; SQLite public domain |
+
+## Rust crates in the platform, the `hearthscale` command line and the JS host
+
+| Crate                                                                                                                                                                                                                                                                                                             | Licence                                             |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| axum, bytes, deno_core, deno_error, esbuild_client, fancy-regex, http-body-util, hyper, hyper-util, jsonschema, junction, lopdf, portable-pty, referencing, schemars, sysinfo, tokio, tokio-util, tower-service, tree-sitter, tree-sitter-bash, zip                                                               | MIT                                                 |
+| async-trait, base64, chrono, clap, futures-util, getrandom, hmac, iana-time-zone, indexmap, iroh, iroh-base, keyring, keyring-core, landlock, libc, md-5, percent-encoding, regex, reqwest, rustls-platform-verifier, serde, serde_json, serde_with, sha1, sha2, sse-stream, tokio-rustls, url, uuid, windows-sys | MIT OR Apache-2.0                                   |
+| rustls, hyper-rustls                                                                                                                                                                                                                                                                                              | Apache-2.0 OR ISC OR MIT                            |
+| rustix                                                                                                                                                                                                                                                                                                            | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
+| seccompiler                                                                                                                                                                                                                                                                                                       | Apache-2.0 OR BSD-3-Clause                          |
+| rmcp, gethostname                                                                                                                                                                                                                                                                                                 | Apache-2.0                                          |
+| icu_collator, icu_normalizer                                                                                                                                                                                                                                                                                      | Unicode-3.0                                         |
+| dunce                                                                                                                                                                                                                                                                                                             | CC0-1.0 OR MIT-0 OR Apache-2.0                      |
+| notify                                                                                                                                                                                                                                                                                                            | CC0-1.0                                             |
+| rusqlite, with SQLite built in                                                                                                                                                                                                                                                                                    | MIT; SQLite public domain                           |
+| V8, inside `hearthscale-jshost` through deno_core's `v8` crate                                                                                                                                                                                                                                                    | BSD-3-Clause; the `v8` crate MIT                    |
 
 ## Fonts and icons
 
@@ -129,80 +137,6 @@ image lightbox with zoom.
 MIT License
 
 Copyright (c) 2026 T3 Tools Inc.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-### node-pty
-
-```
-Copyright (c) 2012-2015, Christopher Jeffrey (https://github.com/chjj/)
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-
-
-
-The MIT License (MIT)
-
-Copyright (c) 2016, Daniel Imms (http://www.growingwiththeweb.com)
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-
-
-MIT License
-
-Copyright (c) 2018 - present Microsoft Corporation
-
-All rights reserved.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

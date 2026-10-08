@@ -727,8 +727,8 @@ test('a headless app is attached to every app with an agent; detaching takes its
   assert.deepEqual(await actsSince(mark), [
     {
       by: { kind: 'surface', id: daemon.surfaceId },
-      type: 'plugin.detached',
-      plugin: 'greeter',
+      type: 'headless.detached',
+      headless: 'greeter',
       app: 'host',
     },
   ]);

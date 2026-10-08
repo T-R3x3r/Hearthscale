@@ -16,11 +16,11 @@ const CLEAR_CHARS = 1_000;
 
 /** The most of a structured result a model reads, when no text of the
  *  result carries it. */
-export const STRUCTURED_CHARS = 50_000;
+const STRUCTURED_CHARS = 50_000;
 
 /** A structured result as a model reads it: its JSON, cut past
  *  `STRUCTURED_CHARS`. */
-export function structuredText(structured: Structured): string {
+function structuredText(structured: Structured): string {
   const json = JSON.stringify(structured);
   return json.length <= STRUCTURED_CHARS
     ? json
@@ -28,7 +28,7 @@ export function structuredText(structured: Structured): string {
 }
 
 /** A tool result's text as the model reads it. */
-export function toolResultText(entry: ToolResult): string {
+function toolResultText(entry: ToolResult): string {
   const lines = entry.content.map((c) =>
     c.kind === 'text' ? c.text : c.kind === 'asset' ? `[asset ${c.asset}]` : `[link ${c.uri}]`,
   );
@@ -39,7 +39,7 @@ export function toolResultText(entry: ToolResult): string {
 }
 
 /** The file a read, write or edit call names, as `root/path`. */
-export function callFilePath(prepared: Prepared): string | null {
+function callFilePath(prepared: Prepared): string | null {
   if (!['read', 'write', 'edit'].includes(prepared.name)) return null;
   try {
     const args = JSON.parse(prepared.arguments) as { root?: unknown; path?: unknown };

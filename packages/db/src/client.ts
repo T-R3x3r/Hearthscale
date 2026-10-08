@@ -2,7 +2,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import * as schema from './schema.js';
 
-export interface ConnectOptions {
+interface ConnectOptions {
   connectionString: string;
   /** Pool ceiling. The broker holds long-lived sockets, not long-lived queries. */
   max?: number;
@@ -38,7 +38,7 @@ export function createDatabase(pool: pg.Pool) {
 export type Database = ReturnType<typeof createDatabase>;
 
 /** Strip libpq-style TLS parameters `pg` rejects, and report whether TLS is on. */
-export function normalizeConnectionString(connectionString: string): {
+function normalizeConnectionString(connectionString: string): {
   url: string;
   ssl: boolean;
 } {

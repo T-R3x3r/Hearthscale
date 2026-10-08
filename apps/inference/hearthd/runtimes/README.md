@@ -1,7 +1,7 @@
 # Managed inference runtimes
 
-`diffusers.py` is Hearthscale's trusted, offline inference adapter. Models supply
-configuration and safetensors, never Python code. The worker loads whatever
+`diffusers.py` is Hearthscale's trusted, offline inference adapter for music
+jobs. Models supply configuration and safetensors, never Python code. The worker loads whatever
 modular pipeline a repository's `modular_model_index.json` names, provided the
 installed Diffusers exports that class; its `--probe` lists those classes.
 
@@ -12,6 +12,8 @@ come from PyPI. Installation uses `uv pip sync --require-hashes --only-binary :a
 Update the locks with uv's `pip compile --generate-hashes` for each target and
 verify the resulting runtime through the Server UI before publishing it.
 
-The low-memory group-offload mode moves the language model's leaves to the
-GPU with synchronous transfers; streamed transfers would pin a second copy of
-the model in host memory. Eight GB describes VRAM, not download size.
+The worker runs in one of three memory modes: `none` keeps the whole pipeline
+on the GPU, `model` moves each component there as it runs, and `group` moves
+the heaviest component's leaves there with synchronous transfers; streamed
+transfers would pin a second copy of the model in host memory. With a budget
+from the Server's memory broker, PyTorch's allocator is held to it.

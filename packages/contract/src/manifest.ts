@@ -110,10 +110,6 @@ const GIVEN_CORE_TOOLS: Readonly<Record<string, string>> = {
 /** The kinds a model card answers on. */
 const MODEL_KINDS = ['chat', 'embedding', 'image', 'music', 'speech', 'transcription'] as const;
 
-/** The roles a card is chosen for: every kind, and `utility`, the card the
- *  core's own work runs on. */
-export const ROLE_KINDS = [...MODEL_KINDS, 'utility'] as const;
-
 /** The well-known roots an agent may name; a project adds `project` on
  *  its own. */
 const AGENT_ROOTS = ['home', 'workspace', 'memory'] as const;

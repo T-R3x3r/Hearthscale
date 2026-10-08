@@ -27,7 +27,6 @@ export * from './platform.ts';
 export * from './manifest.ts';
 export * from './session.ts';
 export * from './view.ts';
-export * from './peers.ts';
 export * from './market.ts';
 export * from './file-kinds.ts';
 export * from './compaction.ts';

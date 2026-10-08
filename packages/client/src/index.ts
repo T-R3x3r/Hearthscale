@@ -1,14 +1,7 @@
 /**
  * @hearthscale/client: the typed client of the platform's session API for
- * the desktop, the CLI and any surface.
+ * the desktop and any surface.
  */
 export { connect, hello, register, type Client, type SessionPatch } from './client.ts';
-export {
-  ClientError,
-  checkAnswer,
-  sseFrames,
-  viewTransport,
-  type Answer,
-  type Transport,
-} from './transport.ts';
+export { ClientError, sseFrames, viewTransport, type Answer, type Transport } from './transport.ts';
 export type * from '@hearthscale/contract';

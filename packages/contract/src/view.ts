@@ -743,7 +743,7 @@ export interface ViewExtensionMethods {
    *  at every level, and joins that room; null when the person cancels.
    *  The view never names the ticket. Needs a click. */
   'hearthscale/peers/join': { uses: 'peers'; params: Empty; result: { room: Room | null } };
-  /** Sends `data`, at most `PEER_MESSAGE_BYTES` as JSON, to every other
+  /** Sends `data`, at most 64 KiB as JSON, to every other
    *  member of a room of the app; each member's app hears it as
    *  `hearthscale/peers/message`, its views and its backend alike. */
   'hearthscale/peers/send': {

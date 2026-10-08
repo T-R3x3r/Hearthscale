@@ -67,10 +67,10 @@ the change.
 - **View** (`src/view.ts`): the view bridge a view and the desktop's host
   speak, beyond MCP Apps, under OpenAI's `openai/*` names where those exist
   and `hearthscale/*` for the rest: the display modes, the host context, the
-  host slots, the web page of a tab and the methods gated by `uses`. Its
-  platform types (`ViewPolicy`, `HostedView`, `ContextChip`, `OpenedFile`,
-  `ResourceWriteResult`) come from `platform.ts`.
-- **Peers** (`src/peers.ts`): the most bytes one room message takes.
+  host slots, the web page of a tab and the methods gated by `uses`. The
+  platform types it names, such as `OpenedFile`, `ResourceWriteResult`,
+  `Session`, `Job`, `Room` and the terminal and repository shapes, come from
+  `platform.ts`.
 - **Schemas** (`src/schemas.ts`): the JSON Schema checks of tool inputs and
   outputs on Ajv: whether a schema compiles, which the package problems
   use, and what a value breaks in words.
@@ -245,10 +245,21 @@ tile has focus, and which tab is the conversation itself. The agent's
   by reinstall.
 - The Rust types in `apps/inference/hearthd/src/contract.rs` mirror the
   inference half of this package by hand: `control.ts` and the constants of
-  `index.ts`. The model settings, the plans, the runtime spec and the render
-  jobs are mirrored where the Server uses them, in `load.rs`,
-  `model_settings.rs`, `music.rs`, `plans.rs`, `state.rs` and `render.rs`.
-  Change both sides in the same commit.
+  `index.ts`. The model settings, the plans, the runtime spec, the render
+  jobs, the Hub tasks and the reports are mirrored where the Server uses
+  them, in `load.rs`, `model_settings.rs`, `music.rs`, `plans.rs`,
+  `engines.rs` (`EngineSpec`), `render.rs`, `model_tasks.rs` and
+  `reports.rs`. The platform speaks the same half from its own copy: the
+  constants and the handshake in `apps/platform/models/src/hearthd.rs`, the
+  render jobs in `models/src/jobs.rs`, and the catalogue's shapes in
+  `apps/platform/contract/src/models.rs`. Change every side in the same
+  commit.
+- The values and words of the hand-written platform half have Rust copies
+  where the platform uses them: `PLATFORM_API` in the `contract` crate, the
+  bound on a daemon's close in `hearthp/src/boot.rs`, the load words and the
+  bypass warning in the CLI, the compaction rule in
+  `harness/src/projection.rs` and the media types in `toolkit/src/kinds.rs`.
+  Change both in the same commit.
 - `src/platform.ts` is never edited by hand: a platform type changes in the
   `contract` crate, and `npm run contract` writes the file again.
 - `@hearthscale/contract/file-kinds` is the file-kinds module alone. The

@@ -17,7 +17,6 @@
     "AttachPlusGlyph": "src/shell-icons.tsx",
     "BrainGlyph": "src/shell-icons.tsx",
     "BrandMark": "src/brand-marks.tsx",
-    "BrowserPages": "src/panel/BrowserPages.tsx",
     "Button": "src/Button.tsx",
     "Card": "src/Card.tsx",
     "Chart": "src/Chart.tsx",

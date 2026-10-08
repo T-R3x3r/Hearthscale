@@ -71,6 +71,10 @@ is needed because the client's source uses parameter properties.
   the replies a turn gets and reads every request the daemon sent.
 - `lib/fixtures.ts` writes app folders and links them the way
   `hearthscale dev` does, answering the link card as the person would.
+- `lib/desktop.ts` launches the built desktop client (`apps/desktop/out/main`)
+  through Playwright's Electron driver, on a temporary home of its own and
+  the data root the test names, and holds the Server's port with a listener
+  that drops every connection, so the client starts no Server.
 
 The tests use the real Windows sandbox, the real keychain and real
 processes; they need no network and no model on the machine. They do not

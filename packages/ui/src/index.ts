@@ -4,13 +4,7 @@
  * Everything must render inside a single `<ThemeRoot>`; see README.
  */
 
-export {
-  ThemeRoot,
-  useLook,
-  useScheme,
-  type ThemePreference,
-  type ThemeRootProps,
-} from './ThemeRoot.js';
+export { ThemeRoot, useScheme, type ThemePreference, type ThemeRootProps } from './ThemeRoot.js';
 
 export { Mark, Lockup, type MarkProps, type LockupProps } from './Logo.js';
 
@@ -129,12 +123,6 @@ export {
   SkillsGlyph,
   DownloadGlyph,
   HeartGlyph,
-  MicrophoneGlyph,
-  MusicGlyph,
-  VideoGlyph,
-  RobotGlyph,
-  CubeGlyph,
-  TranslateGlyph,
   LinkGlyph,
   MailGlyph,
   RestartGlyph,
@@ -253,15 +241,7 @@ export {
   ModelRuntimeRow,
 } from './ModelSettings.js';
 export { UiIcon, type UiIconName } from './ui-icons.js';
-export {
-  BrandMark,
-  BRAND_NAMES,
-  brandOfModel,
-  brandOfPublisher,
-  brandOfHost,
-  brandOfService,
-  type Brand,
-} from './brand-marks.js';
+export { BrandMark, BRAND_NAMES, brandOfModel, brandOfHost, type Brand } from './brand-marks.js';
 export { ChatIcon, setChatIconSet } from './chat-icons.js';
 /* The roles `ChatIcon` draws, as the contract lists them. */
 export { CHAT_ICON_NAMES } from '@hearthscale/contract';
@@ -308,7 +288,6 @@ export {
 } from './market/MarketBrowse.js';
 export { MarketDetail } from './market/MarketDetail.js';
 export { MarketMark } from './market/MarketMark.js';
-export { useAdaptiveGlass } from './adaptive.js';
 export { SchemedImage } from './SchemedImage.js';
 export { MarketOpenInClient } from './market/MarketOpenInClient.js';
 export { KIND_SEGMENTS, browsePath, entryAt, entryHref, filtersAt } from './market/address.js';

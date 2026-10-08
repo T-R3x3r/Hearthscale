@@ -1,7 +1,8 @@
 # @hearthscale/client — the client of the session API
 
 The typed client every surface talks to the platform daemon through: the
-desktop's main process and the CLI by URL and token, the desktop's renderer
+desktop's main process, the integration tests and scripts such as
+`apps/landing/scripts/seed-demo.ts` by URL and token, the desktop's renderer
 over the IPC transport its main process provides, so a window's attachment
 token and its one event stream never reach a renderer.
 

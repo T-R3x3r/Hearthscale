@@ -57,7 +57,7 @@ export function LongName() {
       <SettingsHeader
         plate={plate(52, 'app')}
         name="A remarkably long application name that cannot fit its column"
-        sub={<span style={{ color: 'var(--mut)' }}>published by the Browser plugin</span>}
+        sub={<span style={{ color: 'var(--mut)' }}>published by the Browser app</span>}
       />
     </div>
   );

@@ -193,7 +193,6 @@ dependencies = [
  "fence",
  "futures-util",
  "hmac",
- "indexmap 2.14.2",
  "ports",
  "serde_json",
  "sha2",
@@ -2138,7 +2137,6 @@ dependencies = [
  "indexmap 2.14.2",
  "lopdf",
  "ports",
- "serde",
  "serde_json",
  "sha2",
  "tokio",
@@ -2223,7 +2221,6 @@ dependencies = [
  "tokio-util",
  "toolkit",
  "ureq",
- "url",
  "uuid",
  "views",
  "windows-sys 0.61.2",
@@ -3367,7 +3364,6 @@ name = "mcp"
 version = "0.1.0"
 dependencies = [
  "apps",
- "async-trait",
  "authority",
  "axum",
  "base64 0.22.1",
@@ -4398,7 +4394,6 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "contract",
- "serde",
  "serde_json",
  "tokio-util",
 ]
@@ -5457,7 +5452,6 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
- "serde_with",
  "sha2",
  "toolkit",
  "uuid",

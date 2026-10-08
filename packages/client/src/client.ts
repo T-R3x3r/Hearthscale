@@ -2,7 +2,7 @@
  * The typed client of the session API: one method per route, and an event
  * iterator with the resync rule built in. A client is one attachment's
  * view of the daemon; registering the attachment is `register`, which the
- * desktop's main process and the CLI call with the bootstrap token.
+ * desktop's main process calls with the bootstrap token.
  */
 import type {
   AccountDirectory,
@@ -366,9 +366,9 @@ export interface Client {
     get(id: string): Promise<AppRecord>;
     enable(id: string): Promise<AppRecord>;
     disable(id: string): Promise<AppRecord>;
-    /** Attaches a plugin to an app with an agent, or detaches it: its
-     *  tools and its panels follow. */
-    attach(plugin: string, app: string, attached: boolean): Promise<AppRecord>;
+    /** Attaches a headless app to an app with an agent, or detaches it:
+     *  its tools and its skills follow. */
+    attach(id: string, app: string, attached: boolean): Promise<AppRecord>;
     /** Drops every grant of the app; it stays enabled. */
     revoke(id: string): Promise<void>;
     remove(id: string): Promise<void>;
@@ -840,7 +840,7 @@ export function connect(
       get: (id) => call('GET', `/apps/${id}`),
       enable: (id) => call('POST', `/apps/${id}/enable`),
       disable: (id) => call('POST', `/apps/${id}/disable`),
-      attach: (plugin, app, attached) => call('PATCH', `/apps/${plugin}/attach`, { app, attached }),
+      attach: (id, app, attached) => call('PATCH', `/apps/${id}/attach`, { app, attached }),
       revoke: async (id) => {
         await call('POST', `/apps/${id}/revoke`);
       },

@@ -606,14 +606,14 @@ export type AuthorityEntry = {
       type: 'connector.removed';
     }
   | {
-      plugin: string;
+      headless: string;
       app: string;
-      type: 'plugin.attached';
+      type: 'headless.attached';
     }
   | {
-      plugin: string;
+      headless: string;
       app: string;
-      type: 'plugin.detached';
+      type: 'headless.detached';
     }
   | {
       connector: string;
