@@ -62,8 +62,8 @@
   --wshadow-far: rgba(0, 0, 0, 0.45);
   --market-blob-1: rgba(168, 66, 36, 0.6);
   --market-blob-2: rgba(160, 34, 68, 0.52);
-  --market-blob-3: rgba(212, 169, 53, 0.56);
-  --market-blob-4: rgba(151, 89, 32, 0.64);
+  --market-blob-3: rgba(149, 118, 32, 0.56);
+  --market-blob-4: rgba(133, 78, 28, 0.64);
   --market-wash-top: #25130e;
   --market-wash-foot: #180c0c;
 }

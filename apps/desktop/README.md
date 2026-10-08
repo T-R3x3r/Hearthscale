@@ -338,6 +338,8 @@ or the address the page showed.
 
 The bundled themes are the folders under `resources/themes`, read-only, and
 the runtime reads them and the user's themes folder without network access.
+The Server's window wears the same colourways: its page reads these folders
+when it is built, and the user's themes folder through its daemon.
 Cupertino is a community theme developed and released in
 [T-R3x3r/hearthscale-cupertino](https://github.com/T-R3x3r/hearthscale-cupertino);
 it is not bundled. A theme installs from the Marketplace, or by extracting a
