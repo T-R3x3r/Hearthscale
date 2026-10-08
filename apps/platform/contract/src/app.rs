@@ -488,6 +488,11 @@ pub struct WebSurface {
     /// The page the surface opens on: an `https:` address, or `http:` on
     /// this machine, whose host `environment.network` covers.
     pub entry: String,
+    /// Local storage the page finds at each load: on the origin of
+    /// `entry`, each key holds its value before the page's own scripts
+    /// run, so a setting the site keeps there, such as its theme, is the
+    /// app's.
+    pub storage: Option<IndexMap<String, String>>,
 }
 
 /// What a surface is: `view`, an MCP Apps document in a sandboxed frame,

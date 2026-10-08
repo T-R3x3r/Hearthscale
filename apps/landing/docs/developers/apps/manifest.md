@@ -72,6 +72,7 @@ See [Environments](/docs/developers/apps/environment) and [the network of a view
 | `tool`         | A view only: the tool Hearthscale calls when the view opens, whose result is the view's first tool result.                                                                                      |
 | `opens`        | A view only: the file extensions it opens in place of the system's own app, such as `[".stl"]`, and `https:` and `http:` for a browser. Needs the `tab` placement.                              |
 | `quickActions` | `[{ title, tool, args? }]`: entries of the rail button's menu. Needs the `rail` placement.                                                                                                      |
+| `storage`      | A web page only: `{ key: value }`, local storage the page finds set on the origin of `entry` each time it loads. See [Web pages](/docs/developers/views/web#storage).                           |
 
 See [Surfaces](/docs/developers/apps/surfaces).
 

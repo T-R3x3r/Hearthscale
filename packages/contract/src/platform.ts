@@ -1071,6 +1071,15 @@ export type SurfaceDeclaration =
        * this machine, whose host `environment.network` covers.
        */
       entry: string;
+      /**
+       * Local storage the page finds at each load: on the origin of
+       * `entry`, each key holds its value before the page's own scripts
+       * run, so a setting the site keeps there, such as its theme, is the
+       * app's.
+       */
+      storage?: {
+        [k: string]: string;
+      };
       kind: 'web';
     };
 /**

@@ -1,12 +1,17 @@
 /**
  * The preload of every app's web page, in the page's isolated world, which
- * the page's own scripts never reach. It offers the shell the password the
- * person sends with a sign-in form, and fills a sign-in form with a saved
- * password when the person reaches for one of its fields. The main process
- * keeps the passwords in the system's keychain and answers each frame only
- * for its own origin.
+ * the page's own scripts never reach. It sets the local storage the app's
+ * `web` surface declares for the page's origin before the page's own
+ * scripts run. It offers the shell the password the person sends with a
+ * sign-in form, and fills a sign-in form with a saved password when the
+ * person reaches for one of its fields. The main process keeps the
+ * passwords in the system's keychain and answers each frame only for its
+ * own origin.
  */
 import { ipcRenderer } from 'electron';
+
+const declared = ipcRenderer.sendSync('hs:web-storage') as Record<string, string>;
+for (const [key, value] of Object.entries(declared)) localStorage.setItem(key, value);
 
 /** The field a sign-in form names its account in: the last text, email or
  *  phone field on screen before its password field. */

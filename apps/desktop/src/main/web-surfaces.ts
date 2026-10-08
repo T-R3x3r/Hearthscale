@@ -3,7 +3,8 @@
  * tab. Each app's pages run on the app's own partition,
  * `persist:web-<app>`, with no preload of the app's: only the shell's own
  * page preload, in the page's isolated world, for its passwords
- * (`web-credentials.ts`). A request filter on the
+ * (`web-credentials.ts`) and for the local storage a `web` surface
+ * declares for its entry's origin. A request filter on the
  * partition lets a page reach only the hosts its app declares in
  * `environment.network`, its top document included, so a navigation
  * anywhere else is refused before it leaves the machine. A page is granted
@@ -232,6 +233,19 @@ export class WebSurfaces {
     );
     item.once('done', (_event, state) => tell(state));
     tell('progressing');
+  }
+
+  /** The local storage the app's `web` surfaces declare for an origin,
+   *  as the app's record last read holds it; the record is read again at
+   *  each top-level navigation, before the page's document loads. */
+  storage(app: string, origin: string): Record<string, string> {
+    const held: Record<string, string> = {};
+    for (const surface of this.known.get(app)?.manifest.surfaces ?? []) {
+      if (surface.kind === 'web' && surface.storage && new URL(surface.entry).origin === origin) {
+        Object.assign(held, surface.storage);
+      }
+    }
+    return held;
   }
 
   /** Whether the app declares every capability a page asks for. */
