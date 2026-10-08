@@ -6,7 +6,7 @@
 //! neither a file nor the network; a server's isolate also loads its
 //! modules through the daemon (`modules`). Its heap is capped when it is
 //! made, and its array buffers, which live outside the heap, have a cap of
-//! the same size, the one `Cap` of the worker; past either cap it ends.
+//! the same size, its `Cap`; past either cap it ends.
 //! The daemon ends the code it runs at a moment through `interrupt`, which
 //! reaches only code that runs then, never a later run.
 
@@ -209,7 +209,6 @@ extension!(
         compute::op_hs_form_serialize,
         modules::op_hs_resolve,
         modules::op_hs_module,
-        modules::op_hs_builtins,
     ],
     options = { opened: Opened, modules: Option<Rc<modules::Modules>> },
     state = |state, options| {
@@ -355,15 +354,15 @@ static BUDGETED: v8::RustAllocatorVtable<Budget> = v8::RustAllocatorVtable {
     drop: drop_budget,
 };
 
-/// How many equal parts the memory the machine has available when the
-/// worker starts is cut into: one isolate's heap grows to one part at
-/// most, and its array buffers hold one more.
+/// How many equal parts the memory the machine has available when an
+/// isolate starts is cut into: its heap grows to one part at most, and
+/// its array buffers hold one more.
 const SHARE: u64 = 8;
 
 /// The most bytes an isolate's heap holds, and the most its array buffers
-/// hold, the same for every isolate of the worker whatever it runs: an
-/// eighth each of the memory the machine had available when the worker
-/// started, so one isolate holds at most a quarter of it.
+/// hold, by the same rule whatever it runs: an eighth each of the memory
+/// the machine had available when the isolate started, so one isolate
+/// holds at most a quarter of it.
 #[derive(Clone, Copy)]
 pub struct Cap(usize);
 
@@ -529,7 +528,7 @@ impl Isolate {
     }
 }
 
-pub fn open(id: String, open: Open, cap: Cap, out: Sender<String>) -> Isolate {
+pub fn open(id: String, open: Open, out: Sender<String>) -> Isolate {
     let (inbox, inbound) = unbounded_channel();
     let guard = Arc::new(Guard::default());
     let blocked = Arc::new(Blocked::default());
@@ -548,7 +547,7 @@ pub fn open(id: String, open: Open, cap: Cap, out: Sender<String>) -> Isolate {
                 .enable_all()
                 .build()
             {
-                Ok(runtime) => runtime.block_on(run(link, open, cap, inbound, &held)),
+                Ok(runtime) => runtime.block_on(run(link, open, inbound, &held)),
                 Err(e) => e.to_string(),
             };
             let _ = out.send(wire::line(&id, What::Ended { why }));
@@ -690,10 +689,13 @@ fn prelude(kind: Kind) -> String {
 async fn run(
     link: Link,
     open: Open,
-    cap: Cap,
     mut inbound: UnboundedReceiver<Inbound>,
     guard: &Arc<Guard>,
 ) -> String {
+    let cap = match Cap::of_machine() {
+        Ok(cap) => cap,
+        Err(why) => return why,
+    };
     let kind = open.kind;
     let mut js = runtime_for(link, open, cap, guard);
     guard.attach(js.v8_isolate().thread_safe_handle());
@@ -762,9 +764,16 @@ async fn run(
     }
 }
 
-/// Runs one isolate under the cap every isolate has to a known answer;
-/// the exit code says whether it ran.
-pub fn probe(cap: Cap) -> i32 {
+/// Runs one isolate under the cap an isolate that starts now gets to a
+/// known answer; the exit code says whether it ran.
+pub fn probe() -> i32 {
+    let cap = match Cap::of_machine() {
+        Ok(cap) => cap,
+        Err(why) => {
+            println!("{why}");
+            return 1;
+        }
+    };
     let mut js = JsRuntime::new(RuntimeOptions {
         create_params: Some(cap.params()),
         ..Default::default()
@@ -776,7 +785,7 @@ pub fn probe(cap: Cap) -> i32 {
     });
     if right {
         println!(
-            "ran; an isolate's heap and its array buffers hold at most {} MB each",
+            "ran; an isolate that starts now holds at most {} MB in its heap and as much in its array buffers",
             cap.megabytes()
         );
         0

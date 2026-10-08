@@ -6,9 +6,12 @@
 //! every file below it, which takes seconds for a project and is paid once
 //! per folder. For the same reason commands are not given the home folder.
 //! Forgetting an owner takes its folders back wherever no other owner
-//! keeps them. No fenced process can open another's, so each keeps its
-//! own proxy credential; the firewall lets the account reach nothing but
-//! the fence's proxy on loopback.
+//! keeps them. The account is one per Windows user, so every daemon of the
+//! user keeps its grants there: a holder's name starts with its daemon's
+//! data root, and a daemon converges and forgets only the holders of its
+//! own. No fenced process can open another's, so each keeps its own proxy
+//! credential; the firewall lets the account reach nothing but the fence's
+//! proxy on loopback.
 //!
 //! The grants are kept in this process. A command starts through the
 //! helper's `exec`, which logs on as the account: the account must read
@@ -53,6 +56,17 @@ fn helper_dir() -> PathBuf {
 /// The start of a placed helper's file name; the rest is its digest.
 const PLACED: &str = "srt-win-";
 
+/// What ends the data root a holder's name starts with: no path holds it.
+const ROOT_END: char = '|';
+
+/// The error of an open that another handle's sharing refuses.
+const SHARING_VIOLATION: i32 = 32;
+
+/// How often, and how far apart, a hold is tried again while a placement
+/// of the same build writes the file.
+const HOLD_TRIES: u32 = 50;
+const HOLD_PAUSE: Duration = Duration::from_millis(20);
+
 /// This build's helper where the sandbox account reads it, held open for
 /// as long as the fence lives. The hold shares the file with readers
 /// only, so while it is open nothing writes, renames or removes the file,
@@ -63,13 +77,25 @@ struct Placed {
 }
 
 /// Opens a file for reading, shared with readers alone, when its bytes
-/// have the digest.
+/// have the digest. A fence of the same build that places the file at the
+/// same moment holds it open for writing until its own hold opens, so the
+/// open is tried again while the file is shared that way.
 fn hold(path: &Path, digest: &[u8]) -> Option<File> {
-    let mut file = OpenOptions::new()
-        .read(true)
-        .share_mode(FILE_SHARE_READ)
-        .open(path)
-        .ok()?;
+    let mut tries = 0;
+    let mut file = loop {
+        match OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(path)
+        {
+            Ok(file) => break file,
+            Err(e) if e.raw_os_error() == Some(SHARING_VIOLATION) && tries < HOLD_TRIES => {
+                tries += 1;
+                std::thread::sleep(HOLD_PAUSE);
+            }
+            Err(_) => return None,
+        }
+    };
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes).ok()?;
     (Sha256::digest(&bytes).as_slice() == digest).then_some(file)
@@ -214,11 +240,14 @@ pub struct Sandbox {
     helper: std::sync::OnceLock<Placed>,
     /// Where the helper library's warnings go.
     log: Arc<dyn Log>,
+    /// What the name of every holder of this data root starts with.
+    held: String,
 }
 
 impl Sandbox {
     pub fn new(floor: Floor, log: Arc<dyn Log>) -> Sandbox {
         Sandbox {
+            held: format!("{}{ROOT_END}", text(&floor.data_root)),
             floor,
             helper: std::sync::OnceLock::new(),
             log,
@@ -295,7 +324,7 @@ impl Sandbox {
                     .collect();
                 let reach: Vec<PathBuf> = write.iter().chain(&read).cloned().collect();
                 srt_win::Request {
-                    name: format!("{owner} {label}"),
+                    name: format!("{}{owner} {label}", self.held),
                     read: read.iter().map(|p| text(p)).collect(),
                     write: write.iter().map(|p| text(p)).collect(),
                     create: create.iter().map(|p| text(p)).collect(),
@@ -410,10 +439,17 @@ impl Sandbox {
         })
     }
 
-    /// Takes back what the sandbox keeps for an owner that ended and for
-    /// every owner inside it.
-    pub async fn forget(&self, owner: &str) -> Result<(), String> {
-        let prefixes = vec![format!("{owner} "), format!("{owner}/")];
+    /// The name prefixes of an owner of this data root and of every owner
+    /// inside it.
+    fn prefixes(&self, owner: &str) -> [String; 2] {
+        [
+            format!("{}{owner} ", self.held),
+            format!("{}{owner}/", self.held),
+        ]
+    }
+
+    /// Releases the holders whose names start with the prefixes.
+    async fn release(&self, prefixes: Vec<String>) -> Result<(), String> {
         let (released, warnings) = tokio::task::spawn_blocking(move || {
             let mut warnings = Vec::new();
             (srt_win::forget(&prefixes, &mut warnings), warnings)
@@ -422,5 +458,45 @@ impl Sandbox {
         .map_err(|e| e.to_string())?;
         self.report(&warnings);
         released.map(|_| ()).map_err(|e| format!("{e:#}"))
+    }
+
+    /// Takes back what the sandbox keeps for an owner that ended and for
+    /// every owner inside it.
+    pub async fn forget(&self, owner: &str) -> Result<(), String> {
+        self.release(self.prefixes(owner).into()).await
+    }
+
+    /// Takes back what the sandbox keeps for the owners of this data root
+    /// that `gone` names, and for every data root that no longer exists,
+    /// which no daemon can run on.
+    pub async fn forget_gone(
+        &self,
+        gone: &(dyn Fn(&str) -> bool + Send + Sync),
+    ) -> Result<(), String> {
+        let (names, warnings) = tokio::task::spawn_blocking(|| {
+            let mut warnings = Vec::new();
+            (srt_win::holders(&mut warnings), warnings)
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+        self.report(&warnings);
+        let names = names.map_err(|e| format!("{e:#}"))?;
+        let mut prefixes: IndexSet<String> = IndexSet::new();
+        for name in &names {
+            if let Some(rest) = name.strip_prefix(&self.held) {
+                let owner = rest.split(' ').next().unwrap_or(rest);
+                if gone(owner) {
+                    prefixes.extend(self.prefixes(owner));
+                }
+            } else if let Some((root, _)) = name.split_once(ROOT_END)
+                && !Path::new(root).is_dir()
+            {
+                prefixes.insert(format!("{root}{ROOT_END}"));
+            }
+        }
+        if prefixes.is_empty() {
+            return Ok(());
+        }
+        self.release(prefixes.into_iter().collect()).await
     }
 }

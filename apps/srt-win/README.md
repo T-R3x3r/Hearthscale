@@ -23,7 +23,13 @@ srt-win exec -- …    run one command as the account: the broker (the real
 ```
 
 The kept grants live in `%LOCALAPPDATA%\hearthscale\sandbox\state.db`, one
-database per Windows user.
+database per Windows user. The Rust platform names each holder
+`<data root>|<owner> <label>`, so daemons of one user with other data roots
+never converge or forget each other's holders; at its start a daemon forgets
+its holders of apps and conversations that are gone, and every holder of a
+data root that no longer exists. Holders named without a data root, which
+the TypeScript daemon and the Rust platform before it keep, are left as they
+are: `srt-win forget --prefix` releases them.
 
 ## Traps
 

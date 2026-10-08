@@ -392,10 +392,11 @@ interface Syntax {
 
 /** What one bundle's syntax holds, read with a parser, so that comments
  *  and the text of strings never count: the modules it names in an
- *  `import`, an `export … from` or a `require` of a literal, and its
+ *  `import`, an `export … from` or a `require` of a literal, with the names
+ *  an `import { … }` or an `export { … } from` takes from each, and its
  *  dynamic code. */
 interface CodeFacts {
-  imports: { name: string; index: number; form: 'import' | 'require' }[];
+  imports: { name: string; index: number; form: 'import' | 'require'; takes: string[] }[];
   dynamic: { what: string; index: number }[];
 }
 
@@ -408,6 +409,28 @@ const isName = (node: unknown, name: string) =>
 /** The text of a literal string, or null for any other node. */
 const literalText = (node: unknown) =>
   isNode(node) && node.type === 'Literal' && typeof node.value === 'string' ? node.value : null;
+
+/** A module export's name as an import or an export writes it: an
+ *  identifier, or a string. */
+const exportName = (node: unknown) =>
+  isNode(node) && node.type === 'Identifier' ? (node.name as string) : literalText(node);
+
+/** The names an `import { … }` or an `export { … } from` takes from its
+ *  module by name; a default, a namespace and `export *` take none. */
+function takenNames(node: Syntax): string[] {
+  const names: string[] = [];
+  for (const spec of (node.specifiers as unknown[] | undefined) ?? []) {
+    if (!isNode(spec)) continue;
+    const taken =
+      spec.type === 'ImportSpecifier'
+        ? exportName(spec.imported)
+        : spec.type === 'ExportSpecifier'
+          ? exportName(spec.local)
+          : null;
+    if (taken !== null) names.push(taken);
+  }
+  return names;
+}
 
 /** Whether a callee is `eval`, by its name or as a member of a global
  *  object. */
@@ -454,7 +477,9 @@ function readCode(f: Findings, code: string, file: string): CodeFacts | null {
       node.type === 'ExportAllDeclaration'
     ) {
       const name = literalText(node.source);
-      if (name !== null) facts.imports.push({ name, index: node.start, form: 'import' });
+      if (name !== null) {
+        facts.imports.push({ name, index: node.start, form: 'import', takes: takenNames(node) });
+      }
     } else if (node.type === 'ImportExpression') {
       facts.dynamic.push({ what: 'imports at run time', index: node.start });
     } else if (node.type === 'CallExpression' || node.type === 'NewExpression') {
@@ -465,7 +490,7 @@ function readCode(f: Findings, code: string, file: string): CodeFacts | null {
         if (name === null) {
           facts.dynamic.push({ what: 'requires a computed name', index: node.start });
         } else {
-          facts.imports.push({ name, index: node.start, form: 'require' });
+          facts.imports.push({ name, index: node.start, form: 'require', takes: [] });
           if (name === 'vm' || name === 'node:vm') {
             facts.dynamic.push({ what: 'requires the vm module', index: node.start });
           }
@@ -550,6 +575,78 @@ function checkView(f: Findings, code: string, file: string, network: string[]): 
 /** The Node modules a bundled MCP server gets, in words. */
 const SERVER_MODULE_WORDS = `${SERVER_BUILTINS.slice(0, -1).join(', ')} and ${SERVER_BUILTINS.at(-1)}`;
 
+/** The names each module of `SERVER_BUILTINS` exports to a bundled MCP
+ *  server beside its default export, as the platform's runtime gives them
+ *  (`OFFERED` in `apps/platform/jshost/src/servers/modules.rs`, copied
+ *  exactly): an import of any other name fails when the module links. */
+const SERVER_EXPORTS: Record<string, readonly string[]> = {
+  process: [
+    'env',
+    'argv',
+    'platform',
+    'exitCode',
+    'stdin',
+    'stdout',
+    'stderr',
+    'cwd',
+    'exit',
+    'nextTick',
+  ],
+  buffer: ['Buffer'],
+  path: [
+    'sep',
+    'delimiter',
+    'resolve',
+    'normalize',
+    'isAbsolute',
+    'join',
+    'relative',
+    'toNamespacedPath',
+    'dirname',
+    'basename',
+    'extname',
+    'format',
+    'parse',
+    'posix',
+    'win32',
+  ],
+  os: ['homedir'],
+  crypto: ['createHash'],
+  fs: [
+    'constants',
+    'promises',
+    'readFileSync',
+    'writeFileSync',
+    'appendFileSync',
+    'mkdirSync',
+    'renameSync',
+    'rmSync',
+    'unlinkSync',
+    'rmdirSync',
+    'statSync',
+    'lstatSync',
+    'readdirSync',
+    'accessSync',
+    'existsSync',
+  ],
+  'fs/promises': [
+    'constants',
+    'readFile',
+    'writeFile',
+    'appendFile',
+    'mkdir',
+    'rename',
+    'rm',
+    'unlink',
+    'rmdir',
+    'stat',
+    'lstat',
+    'readdir',
+    'access',
+    'open',
+  ],
+};
+
 /** A bundled MCP server: one JavaScript file the platform runs in the
  *  app's environment, with the confined Node built-ins of
  *  `SERVER_BUILTINS` and no other. A connector's server also imports the
@@ -569,12 +666,25 @@ function checkMcpServer(
   const facts = readCode(f, code, file);
   if (facts) {
     let outside = 0;
-    for (const { name, index } of facts.imports) {
+    for (const { name, index, takes } of facts.imports) {
       const builtin = serverBuiltin(name);
       if (builtin) {
-        if (builtin.refusal === null) continue;
-        outside += 1;
-        f.error('imports', builtin.refusal, file, lineAt(code, index));
+        if (builtin.refusal !== null) {
+          outside += 1;
+          f.error('imports', builtin.refusal, file, lineAt(code, index));
+          continue;
+        }
+        const given = SERVER_EXPORTS[name.startsWith('node:') ? name.slice('node:'.length) : name];
+        for (const taken of takes) {
+          if (taken === 'default' || given?.includes(taken)) continue;
+          outside += 1;
+          f.error(
+            'imports',
+            `The requested module '${name}' does not provide an export named '${taken}'`,
+            file,
+            lineAt(code, index),
+          );
+        }
       } else if (lent(name) && !connector) {
         outside += 1;
         f.error(

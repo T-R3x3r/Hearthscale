@@ -62,7 +62,7 @@ The backend runs in an isolated JavaScript engine of Hearthscale's own, not in N
 
 `console.log`, `info` and `debug` write `INFO` lines to the daemon's log, and `console.warn` and `error` write `ERROR` lines. An exception nothing catches, and a promise nothing awaits that rejects, are written to the log and leave the backend running.
 
-The backend shares one worker process with the other apps' backends, each in an isolate of its own. Its heap may hold an eighth of the memory the computer had free when the worker started, and its array buffers another eighth. Past that, the backend ends with `the heap cap was reached`, which counts as a crash.
+The backend shares one worker process with the other apps' backends, each in an isolate of its own. Its heap may hold an eighth of the memory the computer had free when the backend started, and its array buffers another eighth. Past that, the backend ends with `the heap cap was reached`, which counts as a crash.
 
 ## The app
 

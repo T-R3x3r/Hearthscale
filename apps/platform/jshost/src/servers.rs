@@ -26,7 +26,7 @@ use crate::worker::{Answer, Isolate, Worker};
 use files::Files;
 use folders::Folders;
 use modules::Modules;
-pub use modules::builtin;
+pub use modules::{builtin, exports, unexported};
 
 /// The words a server closed by the daemon ends with.
 const CLOSED: &str = "the server was closed";
