@@ -160,13 +160,15 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
     const latest = useRef(p);
     latest.current = p;
 
+    // Read again as the session changes: the folders a new conversation's
+    // first message carries join it after this composer mounted on it.
     const readRoots = useCallback(() => {
       if (!p.sessionId || !source.roots) {
         setRoots([]);
         return;
       }
       void source.roots(p.sessionId).then(setRoots, () => setRoots([]));
-    }, [p.sessionId, source]);
+    }, [p.sessionId, p.version, source]);
     useEffect(readRoots, [readRoots]);
 
     const addToShelf = useCallback((items: ShelfItem[]) => {
