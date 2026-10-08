@@ -2,7 +2,8 @@
 //! and output, an agent's result, the settings. Draft 2020-12 schemas,
 //! which name it in `$schema`, compile as 2020-12; every other schema
 //! compiles as draft-07, the dialect MCP servers write. Formats are
-//! checked. A problem is worded as the TypeScript platform words it.
+//! checked. A problem is worded as Ajv, which `packages/contract` checks
+//! with, words it.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -148,7 +149,7 @@ fn duplicate_words(error: &ValidationError) -> String {
     }
 }
 
-/// `multipleOf` as the TypeScript platform's validator decides it: the
+/// `multipleOf` as Ajv decides it: the
 /// quotient must equal `parseInt` of itself, which also refuses a quotient
 /// of 1e21 or more, written with an exponent.
 struct MultipleOf {
@@ -290,7 +291,7 @@ fn words(error: &ValidationError) -> String {
     }
 }
 
-/// The draft-07 meta-schema the TypeScript platform's validator ships: the
+/// The draft-07 meta-schema Ajv ships: the
 /// published one without `writeOnly`, whose `enum` takes one item or more,
 /// each once. It has no `$id`, so its references resolve inside it.
 static DRAFT7_META: LazyLock<Value> = LazyLock::new(|| {

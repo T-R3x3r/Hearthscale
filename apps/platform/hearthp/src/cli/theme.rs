@@ -1,6 +1,6 @@
 //! A theme folder as `pack` reads it: its `manifest.json`, checked in the
-//! words the TypeScript parser gives, and the lint every sheet passes
-//! before it ships.
+//! words the theme parser of `packages/contract` gives, and the lint every
+//! sheet passes before it ships.
 
 use serde_json::Value;
 use toolkit::js;

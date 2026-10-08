@@ -1,12 +1,11 @@
 # srt-win — the Windows sandbox helper
 
-The fence of `hearthp` on Windows (`apps/hearthp/src/env/fence-windows.ts`)
-runs every fenced command through this helper. The Rust platform's fence
-(`apps/platform/fence`) links the crate as a library: `status`, `keep` and
-`forget` run in its own process, and every command still starts through
-`exec` of the helper it builds from the same library. Its own Cargo workspace,
-derived from srt-win of Anthropic's sandbox-runtime under Apache-2.0
-(`LICENSE`); every source file keeps its derived-from header.
+The fence of `hearthp` on Windows (`apps/platform/fence`) links the crate
+as a library: `status`, `keep` and `forget` run in its own process, and
+every fenced command starts through `exec` of the helper, which the
+platform's build places beside `hearthp` from the same library. Its own
+Cargo workspace, derived from srt-win of Anthropic's sandbox-runtime under
+Apache-2.0 (`LICENSE`); every source file keeps its derived-from header.
 
 ```
 srt-win install      the one elevated step: the group hearthscale-sandbox, its
@@ -27,17 +26,12 @@ database per Windows user.
 
 ## Traps
 
-- **Build the release helper first.** `pnpm --filter hearthp build` copies
-  `target/release/srt-win.exe` beside the bundle.
 - **The daemon runs a copy.** The account cannot read the user's profile, so
-  each daemon, TypeScript and Rust alike, places the helper in
-  `%ProgramData%\hearthscale` under a name that carries its digest,
-  `srt-win-<16 hex>.exe`, and holds it open while it runs. `exec`
-  share-locks the file it runs, so one copy is never written over: each
-  build has its own, and a daemon removes the copies of other builds that
-  nothing holds. Node opens every file shared for removal, so the
-  TypeScript daemon's hold keeps its copy only from that clearing, which
-  asks for the file with no other handle open.
+  each daemon places the helper in `%ProgramData%\hearthscale` under a name
+  that carries its digest, `srt-win-<16 hex>.exe`, and holds it open while
+  it runs. `exec` share-locks the file it runs, so one copy is never
+  written over: each build has its own, and a daemon removes the copies of
+  other builds that nothing holds.
 - **`status` cannot read WFP.** It runs without elevation, and the filter
   engine refuses a non-elevated caller: its `wfp` object is always
   `cannot-read`, and `proxyPortRange` is the default range 60280-60299.
