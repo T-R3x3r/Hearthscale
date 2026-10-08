@@ -56,9 +56,20 @@ const outside: string[] = [];
 const cli = (args: string[], options: { input?: string; env?: Record<string, string> } = {}) =>
   runCli(args, { dataRoot: daemon.dataRoot, ...options });
 
-/** The acts appended since a sequence number. */
+/** The acts appended since a sequence number, but for the end of an
+ *  attachment registered before it. A command a test stops without a
+ *  detach, such as a follower it kills, ends on the daemon's clock: its
+ *  attachment ends as `closed` once the grace after its stream closed
+ *  runs out, which may fall inside a later command's acts. */
 function actsAfter(seq: number): AuthorityEntry[] {
-  return authorityFile(daemon.dataRoot).filter((e) => e.seq > seq);
+  const log = authorityFile(daemon.dataRoot);
+  const earlier = new Set(
+    log.flatMap((e) => (e.seq <= seq && e.type === 'surface.registered' ? [e.id] : [])),
+  );
+  return log.filter(
+    (e) =>
+      e.seq > seq && !(e.type === 'surface.detached' && e.reason === 'closed' && earlier.has(e.id)),
+  );
 }
 
 function lastSeq(): number {
