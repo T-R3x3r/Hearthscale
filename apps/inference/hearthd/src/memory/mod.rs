@@ -189,12 +189,7 @@ pub fn decide(
     let floor = pools.system_need(need, &best);
     if floor > pools.system_cap() {
         return Decision::Refuse {
-            reason: format!(
-                "{name} needs about {} of system memory besides the graphics card, more \
-                 than this computer can give models from its {}. Choose a smaller model.",
-                gigabytes(floor),
-                gigabytes(snapshot.system.total_mib)
-            ),
+            reason: beyond_cap(name, floor, snapshot, limits),
         };
     }
     let evictable: Vec<&Holder> = holders.iter().filter(|h| !h.busy && !h.pinned).collect();
@@ -320,6 +315,11 @@ pub fn decide(
     if let Some(crowded) = crowded {
         return crowded;
     }
+    if system > pools.system_cap() {
+        return Decision::Refuse {
+            reason: beyond_cap(name, system, snapshot, limits),
+        };
+    }
     Decision::Refuse {
         reason: format!(
             "{name} does not fit in the memory models may use. Raise the limits in Model \
@@ -328,10 +328,31 @@ pub fn decide(
     }
 }
 
+/// The words of a load that needs more system memory than models may take
+/// at all: past the limit the person set in Model defaults where that limit
+/// is the bound, else past what this computer gives models.
+fn beyond_cap(name: &str, need_mib: u64, snapshot: &Snapshot, limits: &Limits) -> String {
+    let total = snapshot.system.total_mib;
+    let given = total.saturating_sub(limits.system_reserve_mib);
+    let need = amount(need_mib);
+    match limits.system_limit_mib.filter(|limit| *limit < given) {
+        Some(limit) => format!(
+            "{name} needs about {need} of system memory besides the graphics card, more than \
+             the {} limit in Model defaults allows. Raise the limit, or choose a smaller model.",
+            amount(limit)
+        ),
+        None => format!(
+            "{name} needs about {need} of system memory besides the graphics card, more than \
+             this computer can give models from its {}. Choose a smaller model.",
+            amount(total)
+        ),
+    }
+}
+
 /// The words of a load that other programs crowd out: what it needs, what
 /// is free, and what the person does about it.
 pub fn crowded_words(name: &str, need_mib: u64, free_mib: u64, commit: bool) -> String {
-    let (need, free) = (gigabytes(need_mib), gigabytes(free_mib));
+    let (need, free) = (amount(need_mib), amount(free_mib));
     let state = if commit {
         format!(
             "{name} needs about {need} of memory, its graphics memory included, and Windows \
@@ -342,7 +363,7 @@ pub fn crowded_words(name: &str, need_mib: u64, free_mib: u64, commit: bool) -> 
     };
     format!(
         "{state} Close other programs to free {}, or choose a smaller model.",
-        gigabytes(need_mib.saturating_sub(free_mib))
+        amount(need_mib.saturating_sub(free_mib))
     )
 }
 
@@ -732,8 +753,14 @@ impl Pools<'_> {
     }
 }
 
-pub fn gigabytes(mib: u64) -> String {
-    format!("{:.1} GB", mib as f64 / 1024.0)
+/// An amount of memory as the person reads it: in GB to one decimal, and in
+/// MB below a tenth of a GB, which one decimal of a GB shows as nothing.
+pub fn amount(mib: u64) -> String {
+    if mib * 10 < 1024 {
+        format!("{mib} MB")
+    } else {
+        format!("{:.1} GB", mib as f64 / 1024.0)
+    }
 }
 
 /// A count as the person reads it, with thousands separated.

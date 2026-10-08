@@ -64,6 +64,8 @@ pub struct MemoryPlan {
     pub graphics_mib: u64,
     pub system_mib: u64,
     pub growth_mib: u64,
+    /// The graphics and system memory together, in the Server's words.
+    pub takes: String,
     /// None for a media job.
     pub context_tokens: Option<u32>,
     pub ready: bool,

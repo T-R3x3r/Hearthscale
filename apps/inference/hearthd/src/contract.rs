@@ -264,6 +264,9 @@ pub struct MemoryPlan {
     pub graphics_mib: u64,
     pub system_mib: u64,
     pub growth_mib: u64,
+    /// The graphics and system memory together, written as the words write
+    /// an amount of memory.
+    pub takes: String,
     /// The context a language model's load takes, shorter than its settings
     /// ask where the memory free now holds no more; none for a media job.
     #[serde(skip_serializing_if = "Option::is_none")]

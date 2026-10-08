@@ -150,6 +150,9 @@ export interface MemoryPlan {
   graphicsMib: number;
   systemMib: number;
   growthMib: number;
+  /** The graphics and system memory together, written as the words write
+   *  an amount of memory. */
+  takes: string;
   /** The context a language model's load takes, shorter than its settings
    *  ask where the memory free now holds no more; absent for a media job. */
   contextTokens?: number;

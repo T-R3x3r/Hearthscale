@@ -1511,8 +1511,8 @@ impl AppState {
             let whole: u64 = need.devices.values().sum();
             self.journal.note(format!(
                 "Loaded {label} with {} of its {} on the graphics card: {cause}.",
-                crate::memory::gigabytes(given),
-                crate::memory::gigabytes(whole)
+                crate::memory::amount(given),
+                crate::memory::amount(whole)
             ));
         }
         if let Some(asked) = config
@@ -1810,8 +1810,8 @@ impl AppState {
         if let Some(cause) = shrunk {
             self.journal.note(format!(
                 "Started {name} with {} of its {} on the graphics card: {cause}.",
-                crate::memory::gigabytes(budget.values().sum()),
-                crate::memory::gigabytes(need.devices.values().sum())
+                crate::memory::amount(budget.values().sum()),
+                crate::memory::amount(need.devices.values().sum())
             ));
         }
         if planned.tiled && request.tiled.is_none() {
@@ -2211,6 +2211,7 @@ impl AppState {
             graphics_mib: takes.graphics_mib,
             system_mib: takes.system_mib,
             growth_mib: takes.growth_mib,
+            takes: crate::memory::amount(takes.graphics_mib + takes.system_mib),
             context_tokens: Some(planned.context),
             ready,
         })

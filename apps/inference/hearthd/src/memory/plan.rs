@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use super::probe::Snapshot;
-use super::{crowded_words, decide, gigabytes, grouped, headroom, Decision, Holder, Limits, Need};
+use super::{amount, crowded_words, decide, grouped, headroom, Decision, Holder, Limits, Need};
 use crate::fit::{Estimate, Load};
 
 /// What a plan weighs besides the estimate.
@@ -165,11 +165,11 @@ pub fn words(name: &str, planned: &Planned, takes: &Takes, asked: Option<u32>) -
             let parts = if takes.graphics_mib > 0 {
                 format!(
                     "{} of graphics memory and {} of system memory",
-                    gigabytes(takes.graphics_mib),
-                    gigabytes(takes.system_mib)
+                    amount(takes.graphics_mib),
+                    amount(takes.system_mib)
                 )
             } else {
-                format!("{} of system memory", gigabytes(takes.system_mib))
+                format!("{} of system memory", amount(takes.system_mib))
             };
             let context = match asked.filter(|asked| *asked > planned.context) {
                 Some(asked) => format!(
@@ -182,14 +182,14 @@ pub fn words(name: &str, planned: &Planned, takes: &Takes, asked: Option<u32>) -
             let growth = if takes.growth_mib > 0 {
                 format!(
                     " It may fill up to {} more as it keeps conversations ready.",
-                    gigabytes(takes.growth_mib)
+                    amount(takes.growth_mib)
                 )
             } else {
                 String::new()
             };
             format!(
                 "Takes {}: {parts}, at {context}.{growth}",
-                gigabytes(takes.graphics_mib + takes.system_mib)
+                amount(takes.graphics_mib + takes.system_mib)
             )
         }
         Decision::Crowded {
