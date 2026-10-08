@@ -10,8 +10,9 @@ attachment, registered by main with the bootstrap token from the keychain;
 the renderer is a client of the session API over an IPC transport, so the
 attachment token and the window's one event stream never reach a renderer.
 
-It talks to an inference client — same machine or a paired device — only
-through `@hearthscale/contract`. It never runs models itself.
+It reaches models only through the platform daemon; its one call to the
+inference Server is the health probe on the Server's loopback port
+(`src/main/server-app.ts`). It never runs models itself.
 
 General's **Start Server automatically** defaults on and persists in
 `shared/server-startup.json`. `ServerApp` passes it to its owned shell at launch
@@ -25,9 +26,16 @@ reaches the renderer on every change.
 ## Layout
 
 ```
+bin/                    the installed `hearthscale` command, which runs
+                        `resources/hearthp/hearthp`
+linux/                  the AppArmor profile of the Linux package
+nsis/                   the Windows installer script and the macOS
+                        entitlements
+scripts/after-pack.mjs  the packaging pass that signs a macOS build
 src/
   main/                 Electron main process: the daemon supervisor, the
-                        Server supervisor, the updater; windows, IPC
+                        Server supervisor, the updater, the views' origins
+                        and network, the apps' web pages; windows, IPC
     platform/           the client's folder and its start at sign-in, one
                         module per OS behind one interface
       platform.ts         the interface every OS module implements
@@ -63,6 +71,11 @@ memory.ts        each conversation's draft, shelf and model, kept through
 pages.ts         Settings, the documentation, the Marketplace and the
                  account, each one tab of the workspace
 account/         the account page: the link, the account's computers
+settings/        Settings in a tab: the navigation and its search, one file
+                 per fixed page under pages/, and each app's page
+docs/            the documentation in a tab, read from the site; map.json
+                 names the page each settings page links to
+market/          the Marketplace in a tab
 panels.tsx       what opens in tabs and how it reaches the platform: the
                  person's browser and links, the surfaces apps place in a
                  tab, the web pages and the surface executor, views, and
@@ -113,7 +126,8 @@ InnerWindow.tsx  the inner window: the notices, the floating requests, the
                  workspace
 rail/ladder.tsx  the rungs of the system ladder, the update's among them
 chrome/          the caption symbols and the launcher page
-onboarding/walk.tsx  the walkthrough on screen
+onboarding/      the walkthrough on screen (walk.tsx) and its sequences
+                 (Onboarding.tsx)
 ```
 
 - The top lane row is the window's title row: the rail's top zone and the
@@ -124,10 +138,9 @@ onboarding/walk.tsx  the walkthrough on screen
 - `useMemory` and `useWorkspace` set state while `Shell` renders (a
   conversation's recalled record, the app tab met last); they stay hooks
   `Shell` calls, so the update runs in its own render.
-- The tile menu, the quit sheet and the walkthrough are the frame's last
-  children, in a fixed order, which decides which is on top.
-- A change of the conversation on screen sets `data-vswitch` on the frame
-  for 80 ms, which holds back the mount animations.
+- The tile menu, the ticket sheet, the rail menu, the open-with menu, the
+  quit sheet and the walkthrough are the frame's last children, in that
+  order, which decides which is on top.
 - A view's slot is anchored by its insets in the shell's own layout, so it
   follows a tile's resize in the same frame; a change the page makes to
   its own layout trails by one frame, until its next report.
@@ -283,10 +296,11 @@ or the address the page showed.
   `data-root.ts` (the product's folder), `inference-token.ts` (where the
   token is kept), `kill-tree.ts` (a child's process tree),
   `folder-icon.ts` (the system's icon for a folder), `index.ts`
-  (the Server program's name, the caption buttons, the tray icon and the
-  notification id) and `src/preload/index.ts` (the caption area on
-  Windows). The preload hands the renderer `platformName`, which the grab
-  bar, the key names and the sandbox's words read.
+  (the platform's and the Server's program names, the caption buttons,
+  the tray icon and the notification id) and `src/preload/index.ts` (the
+  caption area on Windows). The preload hands the renderer `platformName`,
+  which the grab bar, the key names, the sandbox's words and
+  `shell/paths.ts` read.
 - **Every UI element starts from `@hearthscale/ui`** — no one-off elements
   outside the design system.
 - The renderer renders what the daemon says and decides nothing on its

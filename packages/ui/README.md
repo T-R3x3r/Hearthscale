@@ -1,8 +1,25 @@
 # @hearthscale/ui
 
 The design system every Hearthscale surface is built from — and nothing
-else: apps compose these components and add no visual elements of their own.
-The vocabulary it implements is defined in `.design-sync/`.
+else: the programs of this repository compose these components and add no
+visual elements of their own, and an app's view draws with the same tokens,
+classes and parts through `@hearthscale/app-ui`. The vocabulary it
+implements is defined in `.design-sync/`.
+
+## Entries
+
+| Entry           | What it holds                                                                                                 |
+| --------------- | ------------------------------------------------------------------------------------------------------------- |
+| `.`             | Every component, the frame, the chat, the view host and the icons                                             |
+| `./shaders`     | The Paper shaders and the pictures drawn with them (`HeatmapPicture`, `ServerPicture`, `AppsPicture`)         |
+| `./server`      | What `apps/api` renders on the server: the Marketplace's pages and the sign-in mail                           |
+| `./docs`        | The documentation content tools without React, for the site's build and its search index                      |
+| `./kit`         | The parts a view may draw, which `@hearthscale/app-ui` publishes                                              |
+| `./ui.css`      | The stylesheet: the tokens, the `hs-*` classes and the layers                                                 |
+| `./view-host/*` | The view host's own pages (`sandbox.html`, `view.html`, `forget.html`), which the desktop's main build copies |
+
+`src/market/` draws the Marketplace once for three hosts: the desktop's
+tab, the site and the api's server render.
 
 Everything renders inside a single `<ThemeRoot>`, which provides the
 `.hs-shell` scope that all tokens live on:
@@ -33,7 +50,8 @@ views share that origin's browser storage, which the desktop clears with
 neither the app nor what it left behind. The proxy's host lies under the view's, so Chromium
 runs both in one process, and the view cannot reach into the proxy, whose
 origin differs. It offers the `hearthscale/*`
-extensions the view's app names in `uses`, refuses the rest and every
+extensions and `openai/files/open` that the view's app names in `uses`,
+refuses the rest and every
 call that needs a click the view did not get, and hands the others to the
 source's `extensions`, which also sends the view its notifications. A
 packaged view's document links the kit from the daemon: `ui.css` with
@@ -48,6 +66,38 @@ A result's view shows the host's bar over it, with its app's name and, where
 the app allows `fullscreen`, the presses that move it; the host moves the same
 frame into a tab of its own or a modal over its tile and back when the person
 presses one or the view asks for `fullscreen` or `inline` (`DisplayHost`).
+A view surface that fills a tab is a `TabViewTarget`, and a view a view of
+the same app opens over its tile is a `ViewModal`. A view that fills a tab
+reserves host slots for the shell's trusted parts (the chat, the composer,
+the cards, the live terminal, the tab's web page) and names its tab;
+`src/chat/slots.ts` checks each report (`SlotHost`, `TabName`) before the
+shell draws the parts over the view.
+
+## The frame
+
+`Rail` (`src/rail/`) is the column of app icons with its ladder.
+`Workspace` (`src/workspace/`) lays one to four tiles with their `Divider`s
+from the geometry in `geometry.ts`, and its `SurfaceLayer` keeps every live
+view and web page in one stable layer that it places over their tabs, so a
+frame never reloads when a tile moves. A `Tile` (`src/tile/`) is a `Lane`
+above a panel; the lane holds the tile's `TabStrip` with its `TabCard`
+(`src/tabs/`).
+
+## The shell's trusted parts
+
+`AskPanel` draws an approval card, `ShellConfirm` a confirmation the shell
+asks itself, `PermissionLevelControl` and `LevelMark` the permission levels,
+and `LiveTerminal` the person's own shell on `Terminal`. Only the shell
+draws them, and no app frame covers them.
+
+## Icons
+
+Every interface mark is a Remix Icon, pinned at 4.8.0, through two role
+tables: `src/shell-icons.tsx` for the interface and `src/chat-icons.tsx` for
+the transcript's tool marks. `src/ui-icons.tsx` maps each topic to its
+interface mark. `scripts/remix-icons.mjs` writes `src/remix-paths.ts` from
+the names the two tables give, and a theme's `icons/` folder may replace
+the marks by role.
 
 The workspace lays each surface on the device pixels inside its tile's
 border (`surfaceRect`): the compositor draws a frame's document from a
@@ -74,6 +124,9 @@ consumers bundle only the shaders they import. It pins `@paper-design/shaders-re
 and its shader engine to 0.0.80. React 18/19 and WebGL2 are required; no service,
 native runtime, or model is involved. Mount shaders on the client and give them
 an explicit size or a sized container.
+
+The entry also exports `ServerPicture` and `AppsPicture`, the onboarding's
+pictures of the Server and of the apps.
 
 `HeatmapPicture` supplies the gold onboarding preset and the bundled Hearthscale
 mark, fills its container, and respects live reduced-motion changes. The UI build
@@ -152,30 +205,26 @@ is a cut. The loops (`--dur-spin`, `--dur-shine`) stop by name there.
 ## Stable class names
 
 Every exported component carries its class on the root element. Components
-whose styling branches on an enum prop mirror it as a `data-*` attribute.
+whose styling branches on a prop mirror it as a `data-*` attribute.
 
-| Component     | Class                                    | Variant hooks                  |
-| ------------- | ---------------------------------------- | ------------------------------ |
-| ThemeRoot     | `hs-shell`                               | `data-theme="light" \| "dark"` |
-| Mark / Lockup | `hs-mark` / `hs-lockup`                  |                                |
-| Button        | `hs-button`                              | `data-variant`, `data-size`    |
-| IconButton    | `hs-icon-button`                         | `data-size`                    |
-| Notice        | `hs-notice`                              |                                |
-| Card          | `hs-card`                                | `data-variant`                 |
-| Label / Mono  | `hs-label` / `hs-mono`                   |                                |
-| PageTitle     | `hs-page-title`, lead `hs-page-lead`     | `data-hero`                    |
-| FactRow       | `hs-fact-row`                            |                                |
-| TextField     | `hs-text-field`                          |                                |
-| Toggle        | `hs-tog`                                 |                                |
-| Modal         | `hs-modal`, backdrop `hs-modal-backdrop` |                                |
-| CodeBlock     | `hs-code-block`                          |                                |
-| Diagram       | `hs-diagram`                             |                                |
-| Chart         | `hs-chart`                               |                                |
-| HearthPulse   | `hs-hearth-pulse`                        | `data-variant`, `data-state`   |
-
-Boolean styling flags are deliberately not mirrored; where they matter to a
-theme, ARIA states (`aria-checked`, `aria-disabled`, `disabled`) already
-carry them.
+| Component     | Class                                    | Variant hooks                            |
+| ------------- | ---------------------------------------- | ---------------------------------------- |
+| ThemeRoot     | `hs-shell`                               | `data-theme="light" \| "dark"`           |
+| Mark / Lockup | `hs-mark` / `hs-lockup`                  |                                          |
+| Button        | `hs-button`                              | `data-variant`, `data-size`, `data-full` |
+| IconButton    | `hs-icon-button`                         | `data-size`                              |
+| Notice        | `hs-notice`                              |                                          |
+| Card          | `hs-card`                                | `data-variant`, `data-tone`              |
+| Label / Mono  | `hs-label` / `hs-mono`                   |                                          |
+| PageTitle     | `hs-page-title`, lead `hs-page-lead`     | `data-hero`                              |
+| FactRow       | `hs-fact-row`                            |                                          |
+| TextField     | `hs-text-field`                          |                                          |
+| Toggle        | `hs-tog`                                 | `data-on`                                |
+| Modal         | `hs-modal`, backdrop `hs-modal-backdrop` |                                          |
+| CodeBlock     | `hs-code-block`                          |                                          |
+| Diagram       | `hs-diagram`                             |                                          |
+| Chart         | `hs-chart`                               |                                          |
+| HearthPulse   | `hs-hearth-pulse`                        | `data-variant`, `data-state`             |
 
 ## The theme API
 
@@ -266,6 +315,14 @@ prop.
 
 ## Build notes
 
+`pnpm --filter @hearthscale/ui build` builds the contract package, writes
+`src/remix-paths.ts` and `src/brand-svg.ts`, draws the shader mark from
+`web/brand/mark.svg`, compiles the library into `dist/`, writes `ui.css`,
+`TOKENS.md` and the vendored fonts, and copies the view host's pages. Every
+consumer reads `dist/`, so an edit here shows in the desktop, the Server's
+pages or the site only after this build, and in a view only after
+`@hearthscale/app-ui` and the platform are built again.
+
 `ui.css` is compiled from `src/theme.css`. Its Tailwind import scans no
 source, so the sheet carries Tailwind's preflight and no utility classes: a
 utility class in a component draws nothing, and a component's look is its
@@ -273,7 +330,9 @@ utility class in a component draws nothing, and a component's look is its
 
 ## Shell styling
 
-`src/shell.css` holds the shell component presentation in the base layer.
+`src/shell.css` holds the shell component presentation in the base layer,
+beside the frame's `rail.css`, `tile.css`, `tabs.css` and `workspace.css`
+and xterm's own sheet, all imported into `hs.base` by `theme.css`.
 Use named classes and `data-*` state hooks instead of static inline styles.
 `--selection` / `--selection-ink` separate selection from hover; switches use
 `--switch-radius`, `--switch-thumb-radius`, `--switch-thumb`, and
@@ -290,8 +349,10 @@ example. Its source and release tooling live in that repository.
 
 `ModelBrowser`, `ModelBrowserRow`, `ModelHeader`, `ModelTile` and `ModelStat`
 provide the shared model browsing layout. The rows are keyboard-operable buttons;
-static presentation lives in `shell.css`. `BrandMark` uses generated vendor logos
-from LobeHub and Simple Icons; action glyphs remain Remix Icon.
+static presentation lives in `shell.css`. `BrandMark` draws the vendor logos
+of LobeHub and Simple Icons and the two marks vendored in `brand/` (Tux and
+the Windows tile), which `scripts/brand-marks.mjs` writes into
+`src/brand-svg.ts`; action glyphs remain Remix Icon.
 
 Settings groups use `SettingsCard` when headings, lists and actions need one
 outer border. Its nested `hs-setrow` elements only draw internal dividers.
@@ -367,14 +428,13 @@ in narrow cards; actions occupy a footer only when an action is available.
 
 `ModelHeader` keeps its tile and title in one grid row and places its action
 on a separate full-width row. Repository subtitles truncate on one line so
-long identifiers cannot squeeze the model name. `ModelBrowser` reserves about
-35% for the list, bounded between 240px and 360px, leaving the remaining width
-for model details.
+long identifiers cannot squeeze the model name. `ModelBrowser` gives the list
+38% of its width, and at least 280px or 42%, whichever is less, leaving the
+remaining width for model details.
 
-`SidebarAction` draws the full-width Marketplace and Server lifecycle action.
-`SidebarToggle` and `ModeCrumbs` draw the header of the shell's inner window: the
-press that folds the sidebar, and a mode's home mark and trail. `useEscape`
-leaves a mode on an Escape that no dialog, menu or field took first.
+`SidebarAction` draws the Server dashboard's full-width Start and Shutdown
+action. `useEscape` runs an action on an Escape that no dialog, menu or field
+took first.
 `SettingsButton` accepts a label or children and supports form submission.
 `ModelAvatar` renders the catalogue's publisher identity on every model surface;
 Hub identities use the publisher avatar, not an architecture-based brand guess.
@@ -383,6 +443,10 @@ marks on their own row. Its `compact` variant reuses the same chips inside
 download cards, without adding another card's inset; capabilities are optional
 for artifact metadata. `ModelCapabilities` supports both compact icon-only rows
 and that labeled detail presentation.
+
+`ModelPicker` is the picker of a conversation's model, `ModelMemory` the
+memory a model takes, and `PerformanceReports` the Server's opt-in
+performance reports.
 
 `ModelFit`, `ModelExecution` and `ServerLog` provide shared memory estimates,
 live inference progress and bounded diagnostic views. Unknown progress does

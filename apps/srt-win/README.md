@@ -12,7 +12,12 @@ srt-win install      the one elevated step: the group hearthscale-sandbox, its
                      account hs-sandbox and the account's credential in
                      HKLM\SOFTWARE\Hearthscale\Sandbox, the WFP filters and
                      the write-denies on the world-writable system folders
-srt-win status       one JSON line; hearthp reads provisioned and proxyPortRange
+srt-win uninstall    release every kept grant, then remove the WFP filters,
+                     the write-denies, the account and its profile, the
+                     group and the registry key
+srt-win status       one JSON line: provisioned, wfp, ambient, proxyPortRange
+srt-win wfp verify   the non-elevated check that the filters block the
+                     account's direct connections (--target host:port)
 srt-win keep         the folders each holder keeps, as JSON on stdin
 srt-win forget       release the holders whose name starts with a prefix
 srt-win exec -- …    run one command as the account: the broker (the real
@@ -20,6 +25,11 @@ srt-win exec -- …    run one command as the account: the broker (the real
                      Logon service, and the runner starts the command under
                      a restricted token and a job, on a separate desktop
 ```
+
+The platform links the crate and calls `status`, `keep`, `forget` and
+`holders` in its own process; it runs the program for `exec`, and for
+`install` behind the system's elevation prompt (`POST /sandbox/setup`).
+Nothing runs `uninstall`.
 
 The kept grants live in `%LOCALAPPDATA%\hearthscale\sandbox\state.db`, one
 database per Windows user. The Rust platform names each holder

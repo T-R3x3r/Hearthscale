@@ -34,8 +34,9 @@ export function Notes() {
 ```
 
 The parts are one ES module that leaves React 19 and `@floating-ui/dom` to
-your bundle. Bundle them into your view; the host gives the view the
-stylesheets only.
+your bundle. Bundle them into your view: the host gives a packaged view the
+stylesheets and maps `@modelcontextprotocol/ext-apps` to its own copy
+(`/ui/mcp-apps.js`), so leave that one import out of the bundle.
 
 A label names its action. Where a reason is needed, give it in a tooltip
 (`useFloatingTips`), not in a line under the action.
@@ -132,12 +133,15 @@ under the Apache License 2.0 (`dist/remixicon/License`).
 ## Building
 
 `pnpm --filter @hearthscale/app-ui build` writes `dist/` from the design
-system's build (`@hearthscale/ui`, built first) and the `remixicon` package,
-and writes `src/icon-names.ts` from the font's sheet. The parts come from the
-design system's `kit` entry (`packages/ui/src/kit.ts`): a part is added
-there, never copied here. The platform's build stages the sheets and fonts of
-this `dist/` beside the daemon, which serves them to every view as `/ui/*`, so
-the kit a view gets and the files this package publishes are one build.
+system's build and the `remixicon` package, and writes `src/icon-names.ts`
+from the font's sheet. It does not build `@hearthscale/ui`:
+`pnpm --filter @hearthscale/app-ui... build` builds both, the design system
+first. The parts come from the design system's `kit` entry
+(`packages/ui/src/kit.ts`): a part is added there, never copied here. The
+platform's build stages the sheets and fonts of this `dist/` beside the
+daemon, with the MCP Apps SDK's browser build as `mcp-apps.js`, and the
+daemon serves them to every view as `/ui/*`, so the kit a view gets and the
+files this package publishes are one build.
 `npm pack --dry-run` lists what a publish ships. `remixicon` stays at 4.8.0
 here and in `@hearthscale/ui`: its later releases carry the Remix Icon License
 v1.0 in place of the Apache License 2.0.

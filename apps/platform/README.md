@@ -21,24 +21,25 @@ ports/       the traits the crates reach the daemon through: the local log,
 toolkit/     the helpers the tools and the platform share: atomic writes
              and Node's error words, paths, ids, JavaScript's string rules,
              JSON Schema checks, the edit match and the folder walk
-harness/     the agent loop behind the ports only: turns, the prompt and
-             its fences, compaction, budgets, skills, memory, helpers,
-             recovery, commands, and the core tools
+harness/     the agent loop behind the ports only: turns, the dispatcher
+             every tool call takes with its consent check, the prompt and
+             its fences, compaction, budgets, skills, memory, helpers, the
+             commands `bash` starts, the programs `exec` runs, titles,
+             recovery, and the core tools
 sessions/    the routes under /sessions, /assets, /memory and /skills
 store/       the JSONL session store and its SQLite index, the global
-             sequence, the content-addressed assets, the data-root lock,
-             atomic writes
+             sequence, the content-addressed assets and the data-root lock
 authority/   the authority log, attachments and their tokens, grants,
-             levels, principals and refusals, path containment, the OS
-             keychain
+             levels, principals and refusals, and the OS keychain
 api/         the HTTP layer: the Host check, CORS, authentication, the
              one error shape, /hello, the attachments, the authority log,
              the grants, /shutdown, the event bus and GET /events
 consent/     the policy port: the ladder every call of a turn climbs at
              its app's level, the cards in a conversation and outside one
              and their answers, the grants a yes mints, the levels with
-             GET and PUT /levels, and Auto's judge (tree-sitter-bash and
-             its rule table, checked at boot) and reviewer
+             GET and PUT /levels, Auto's judge (tree-sitter-bash and
+             its rule table, checked at boot) and reviewer, and
+             POST /sandbox/setup, the fence's one elevated step
 apps/        the manifest read and checked against the generated schema
              and the checks that are code, the consent facts, the
              catalogue of installed folders and dev-links with its folder
@@ -92,7 +93,10 @@ views/       the views a window hosts: a view's document and what it may
              files opened in its app, its source's MCP resources), its
              chips with the removal rule, its messages and uploads, its
              store, and the window's calls on a view's behalf under
-             /view/<instance>, each route opened by its app's `uses`
+             /view/<instance>, each route opened by its app's `uses`;
+             beside them, the workspace each window reports with
+             PUT /workspace, and the previews of an open form under
+             /asks/<id>/previews
 peers/       rooms for apps over iroh and the routes under
              /apps/<id>/rooms: a room opened on an endpoint of its own,
              with a key made for it, that accepts only the room's protocol
@@ -154,11 +158,15 @@ node --experimental-transform-types --no-warnings --test tests/platform/00-smoke
 ## A module's routes and events
 
 A module crate exposes an axum `Router` with its own state and no
-fallback; `hearthp`'s boot adds it to the `modules` router it passes to
-`api::router`, one line per module (`.nest("/models", models::routes(..))`).
-The api puts every module route behind the authentication, so a handler
-reads `Extension<authority::principals::Caller>`, and an unknown path or
-method answers `unauthorized` or `not-found`. A crate raises events through a callback it takes at start; boot
+fallback. `hearthp`'s boot adds it, one line per module, to one of three
+routers: `open`, whose routes answer before any token (the kit under `/ui`
+and an app's files under `/apps/<id>/ui`); `reachable`, the routes a view
+may reach, which `views::routes` serves as they are and under
+`/view/<instance>` (`.nest("/models", models::routes(..))`); and
+`modules`, every other one. `api::router` puts every route of `modules`
+behind the authentication, so a handler reads
+`Extension<authority::principals::Caller>`, and an unknown path or method
+answers `unauthorized` or `not-found`. A crate raises events through a callback it takes at start; boot
 wires it to `EventBus::emit`, the one funnel every stream reads.
 
 ## Traps
@@ -253,8 +261,10 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   words each problem as the manifest parser of `packages/contract` does
   and in its order, so a change to a manifest type changes that parser's
   words too, beside the types `npm run contract` generates.
-- A schema a manifest declares is checked as Ajv checks it: against Ajv's
-  own copy of the draft-07 meta-schema, with no format asserted, its
+- A schema a manifest declares is checked as Ajv checks it: a schema
+  whose `$schema` names 2020-12 against that draft's meta-schema, every
+  other one against Ajv's own copy of the draft-07 meta-schema, with no
+  format asserted, its
   problems in the meta-schema's keyword order, and `multipleOf` decided by
   `parseInt`.
 - The consent facts are compared byte for byte by the installer: they sort

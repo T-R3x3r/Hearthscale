@@ -23,8 +23,8 @@ there is one, comes before the rest.
   `darwin-arm64` whisper.cpp row; a Mac has speech but no transcription.
 - **The GitHub connector.** The OAuth device authorization grant is written;
   it needs a registered GitHub App with the device flow and the repository,
-  issue and pull-request permissions, and a connector package whose `mcp`
-  address entry carries its client id.
+  issue and pull-request permissions, and a client id on a connector's
+  `mcp` address entry, where the manifest takes only `url`.
 - **Linux verification by hand.** Built from Windows and checked under WSL2,
   which has no Vulkan device and no AppArmor: the Vulkan engine verdict, the
   AppArmor unprivileged-userns trap on Ubuntu 24.04 for Electron and for
@@ -50,11 +50,11 @@ there is one, comes before the rest.
 
 ### Apps and the frame
 
-- **Apps that ship their own UI.** Browser as an app whose view lives in
-  its own repository; Files, Diff and Terminal published from theirs; and
-  the views of Ash (its sidebar beside the chat slot) and Schedules on the
-  `main` of their repositories (today on their `parity/c3` and `parity/c4`
-  branches).
+- **Apps that ship their own UI.** The views of the Browser, Ash (its
+  sidebar beside the chat slot), Schedules and Artifacts on the `main` of
+  their repositories (they sit on their `parity/c1`, `parity/c3`,
+  `parity/c4` and `parity/c5` branches), and Files, Diff and Terminal
+  published from theirs.
 - **A key for an app's surface.** No binding opens a surface an app places
   in a tab, such as the Files app's or the Terminal app's.
 - **Files and Terminal name their tabs.** The Files view names the file it
@@ -65,14 +65,10 @@ there is one, comes before the rest.
 - **The Bypass all permissions mark on the rail.** An app at Bypass all
   permissions shows no mark on its rail plate; the window draws no app
   row, and an app's own view draws its sidebar.
-- **MCP apps: opened files, sign-ins and secrets.** The view host passes a
-  view's `resources/subscribe`, `resources/unsubscribe` and
-  `openai/resources/write` to the platform and its `view.resource.updated`
-  to the view; a bundled MCP server reads and writes the file whose path
-  a view's call carries, under the fence. A sign-in for an app's remote
-  MCP server, a place to enter the secrets a bundled server's `env` names,
-  and a review of the tools an app's remote server changes after its
-  enable card.
+- **MCP apps: sign-ins, secrets and changed tools.** A sign-in for an
+  app's remote MCP server, a place to enter the secrets a bundled server's
+  `env` names, and a review of the tools an app's remote server changes
+  after its enable card.
 - **Pictures from the network in a form.** A form's choice or resource
   whose picture is an `https:` address shows the field's own mark: the
   shell loads no picture from the network for an app, and nothing yet
@@ -84,15 +80,12 @@ there is one, comes before the rest.
   Electron 43 lacks.
 - **The rest of the Browser.** Contact details filled into forms; a
   downloads folder of the person's choice; the browser's own keys (find,
-  the address, a new tab) while a page has the keyboard; a popup that
+  the address) while a page has the keyboard; a popup that
   needs its opener, as some sign-ins do, opens as a tab without it.
-- **The rest of the token contract.** One control-height and one spacing
-  scale, and no colour, alpha, blur, size or duration hardcoded in a
-  component, checked in light and dark. Corners read one radius through
-  their roles and the frame and motion tokens exist, but the colourways
-  still set the eight tokens that belong to a theme (`--glassa`, `--tipa`,
-  `--grain`, `--wshadow`, `--accent-shadow`, `--accent-glow`, `--fadeL`,
-  `--gloss`).
+- **The rest of the token contract.** No colour, alpha, blur, size or
+  duration hardcoded in a component, checked in light and dark: rules in
+  `shell.css` and some components set their own (for example `blur(8px)`
+  and rgba shadows in `shell.css`, `#fff` in `ServerPicture.tsx`).
 
 ### Next platform layers, in this order
 
@@ -125,8 +118,9 @@ there is one, comes before the rest.
   screen, one window or a region for an app and streams it in chunks with
   sound levels and voice activity, also in the background, so a
   meeting-notes app records a call while the person works in other
-  windows; an app's backend never touches a device itself. No app can
-  capture sound or the screen.
+  windows; an app's backend never touches a device itself. No app
+  captures the system sound or the screen; only a view or web page that
+  declares `microphone` hears the microphone, through the page itself.
 - **Desktop context.** Read-only facts about other programs, given to an
   app with the person's consent: the program and window in front, the
   selected text, the focused field with its text and caret, the clipboard
@@ -202,17 +196,18 @@ there is one, comes before the rest.
 - **Where an image model gets slow.** stable-diffusion.cpp keeps its main
   model on the graphics card only above a budget of its own, and below it a
   picture takes many times longer (Stable Diffusion 1.5: 9 s at 5.4 GB, 173 s
-  at 4.9 GB; 80 s against 4 s with 4.5 GB of the card free). The broker lets
-  an image job start with what the card has free; the measurement record
-  has each job's time, size and the graphics memory it held to learn each
-  model's edge from.
+  at 4.9 GB; 80 s against 4 s with 4.5 GB of the card free). The broker
+  plans an image job from the graphics memory earlier jobs held and draws
+  it in tiles where the whole picture does not fit, but it knows no such
+  budget and starts a job with less; the measurement record has each job's
+  time, size and graphics memory to learn each model's edge from.
 - **A media job's first plan, and its graphics memory off Windows.** A media
   job's plan learns from what earlier jobs' processes held; a build's first
   job plans its model's weights alone (Whisper Tiny 74 MiB planned, 684
   held; SD-Turbo 1.9 GB planned, 3.0 GB held). Linux reads a job's peak
   resident memory but not its graphics memory, and a Mac reads neither. The
-  music worker's choice of memory mode inside its budget still counts 1.5
-  GB of working memory and 512 MiB for PyTorch's context.
+  music worker's choice of memory mode inside its budget counts 1.5 GB of
+  working memory and 512 MiB for PyTorch's context.
 - **A llama.cpp router that dies stays dead until the next load.** hearthd
   replaces the router process only when a model is loaded; a completion on
   a model it still lists as resident answers 502 until then, so the
@@ -220,8 +215,9 @@ there is one, comes before the rest.
   the 15-second sweeper keeps warning against the dead router.
 - **Running other apps' model files in place.** The models of LM Studio,
   Ollama, the Hugging Face and llama.cpp caches, Jan, GPT4All and Msty run
-  in the Server without their own servers; today their models are used only
-  through their servers, while those run.
+  in the Server without their own servers; their models are reached only
+  through their own servers while those run, Ollama and LM Studio found by
+  the platform and the others added by hand as OpenAI-compatible providers.
 - **An answer left inside the reasoning.** Qwen3.5 35B A3B sometimes
   ends a reply with its answer inside its thinking and no text after it.
   The turn tries such a reply again, and after four the person reads that
@@ -245,13 +241,6 @@ there is one, comes before the rest.
   platform's iroh dialer does not, and no surface lists a nearby Server.
 - **A per-session permission level; a level shown per turn in the
   transcript.** The level is the app's, for every conversation of it.
-- **Node under the Windows sandbox account.** A stdio connector runs on the
-  platform's own Node inside the fence where the fence can run it; on this
-  machine the sandbox account cannot execute Node from the install tree, so
-  an unfenceable connector is unavailable with the reason until the probe
-  passes.
-- **Building an extension without the source checkout.** The installed
-  `hearthscale` cannot build an app (esbuild is not shipped).
 - **Signing an app in from the CLI.** `hearthscale connector login` signs a
   connector in on a computer with no desktop window; no command does that
   for an app. An app's sign-in card shows only in a window, so on a
@@ -266,8 +255,8 @@ there is one, comes before the rest.
 - **A per-entry character count cached by entry id for the composer's
   context ring.** The ring measures the transcript tail since the last
   reported usage.
-- **An optional string property in a tool schema breaks the runtime's
-  tool-call JSON.** The Server's llama.cpp build (prism b10709) samples a
+- **An optional string property in a tool schema breaks a fork's
+  tool-call JSON.** The prism fork's llama.cpp build b10709 samples a
   curly or single quote in place of the closing quote of an optional
   string property when another property follows it, so the call's
   arguments do not parse; required strings and optional numbers are fine.
@@ -278,8 +267,9 @@ there is one, comes before the rest.
   same tools as any other, so a run told to "remind me" can create another
   schedule, and an every-minute schedule that does so multiplies. Whether a
   run may create schedules is not decided.
-- **"Always loaded" connectors.** Planned in the rewrite and not built:
-  every connector's tools are found through the bus.
+- **"Always loaded" connectors.** A connector's tools reach an agent only
+  through the bridge's `tool_search` and `tool_call`; no connector's tools
+  are in the request's own tools.
 - **One sandbox account per Windows user.** Every Windows user of one
   computer shares `hs-sandbox` and its folder grants, so one user's agent
   can read and change the folders kept for another, and any local user can
@@ -294,10 +284,10 @@ there is one, comes before the rest.
   `<data>/roots`, so at Full access an agent of one app can write into
   another app's memory store with no card; the memory tool must keep write
   access to its own app's store.
-- **A page terminal's waiting line after its shell changes.** A line that
-  waits for a card or a review is written into the terminal id when the
-  answer comes; when the window closed and a new shell opened under that
-  id, the line goes into the new shell.
+- **A view's waiting terminal line after its shell changes.** A line a
+  view typed that waits for a card or a review is written into the terminal
+  id when the answer comes; when the window closed that shell and a new one
+  opened under the same id, the line goes into the new shell.
 - **Turn and call ids with a collision check.** They are 32-bit random ids
   with no check, so a repeated call id pairs a new call with an old result;
   entry ids are checked.
@@ -323,10 +313,6 @@ there is one, comes before the rest.
 - **A turn's budget on screen.** No surface shows how much of its budget
   the running turn has left; the context ring shows what the whole
   conversation spent.
-- **Closing the pinned connections of a connector sign-in.** Each request
-  of a connector sign-in to a checked address makes its own undici
-  `Agent`, which is never closed, so its idle connection stays open until
-  undici's keep-alive timeout.
 - **An origin for the core's own words.** The core's "Call finish now"
   reminder is written with origin `steer`, so the reviewer counts it as the
   person's words; the contract has no origin for the core.
@@ -346,33 +332,27 @@ there is one, comes before the rest.
   conversation or its app, in memory until a restart, and stays allowed when
   the level drops; an approval Full access made on its own could end with
   the level.
-- **A development build in a temp folder outside the user's profile.** With
-  `TEMP` at `C:\Temp`, `hearthscale dev` links its build there and the app's
-  host fails at activation with Node's "Access to this API has been
-  restricted" error; the same build under the user's own temp folder starts,
-  and plain Node under `--permission` loads the file from `C:\Temp`, so the
-  host's start or the fence refuses a path outside the profile.
 - **The Windows sandbox after an uninstall.** The client's uninstaller
   removes only its `PATH` entry and its start at sign-in; the `hs-sandbox`
   account and its group, the firewall filters, the write-denies on system
   folders, the helper's registry key and folder, and the grants on the
   person's folders stay.
   `srt-win uninstall` does this and has no caller; it needs elevation.
-- **The sandbox helper's unused parts.** Nothing uses `srt-win wfp verify`,
-  the `--proxy-port-range` and `--force` options, the `wfp` and `ambient`
-  parts of `status`, the debug variable `SANDBOX_RUNTIME_WIN_DEBUG`, or the
-  database renamed aside on a schema change, and `exec --quiet` is always
-  given. An install with another port range leaves the platform's proxy
-  outside it, and every fenced connection is blocked.
+- **The sandbox helper's unused parts.** Nothing runs the helper's
+  `status`, `keep`, `forget` or `wfp verify` commands, which the platform
+  calls in its own process; nothing uses the `--proxy-port-range` and
+  `--force` options, the debug variable `SANDBOX_RUNTIME_WIN_DEBUG`, or the
+  database renamed aside on a schema change; and `exec --quiet` is always
+  given.
 - **A paired Server after it restarts.** A paired Server whose computer
   restarts, or whose Server updates, is never dialled again: its row says it
   did not answer until the person presses Check again. It needs a second
   device to verify.
 - **One home for the data-root, discovery and keychain names.** The
-  desktop's `data-root.ts`, `inference-token.ts` and `daemon.ts` copy the
-  daemon's paths, discovery file reader and keychain names, and a landing
-  script copies the data root once more, so the processes agree only by
-  copy; a Node-only module both import would hold them once.
+  desktop's `data-root.ts`, `inference-token.ts` and `daemon.ts` copy
+  `hearthp`'s data root, discovery file name and keychain names from
+  `apps/platform/hearthp/src/paths.rs`, so the client and the daemon agree
+  only by copy.
 - **Duplicate integration tests.** Six tests, about 280 lines, repeat
   another test's checks: `04-consent-restart` repeats a `15-restart` test,
   `04-consent-levels` the level test of `16-cli`, `10-projects` the
@@ -429,20 +409,16 @@ there is one, comes before the rest.
   package with status 200, the updater refuses it as not multipart and
   then downloads the whole package again: two full packages after both
   blockmaps.
-- **A polish pass over the design system.** 662 padding, margin and gap
-  values are raw pixels, the settings and Server dashboard cards use seven
-  insets, some small labels are monospace, scrims, blurs and durations are
-  one-offs, the Marketplace's colours are outside the tokens, and the theme
-  root carries defaults only the linter wants.
+- **A polish pass over the design system.** The settings and Server
+  dashboard cards use seven insets, some small labels are monospace, the
+  docs code copy button keeps its own 8px blur, and the theme root carries
+  defaults only the linter wants.
 - **The Files app's cut note for a file that is not UTF-8.** "This file
   is long, and only its first part shows here." can be missing for such a
   file; the daemon needs a contract field that says the preview was cut.
 - **One state table for the enable card and the App page.** `EnableCard`
   copies the App settings page's state words and facts, and draws them with
   its own `hs-app-state` class in place of `StatusWord`.
-- **`SettingsButton` on the settings pages.** It is "a glass action button
-  on a settings page", but no settings page uses it; the Marketplace,
-  onboarding, the enable card and the Server dashboard do.
 - **The desktop client's OS branches behind `Platform`.** Six files
   outside `src/main/platform/` branch on `process.platform`, as the desktop
   README lists them; they move behind the `Platform` interface.
@@ -461,14 +437,11 @@ there is one, comes before the rest.
 ### Site, documentation and marketplace
 
 - **`llms-full.txt`.**
-- **The install page's platform lines.** `docs/app/start/install.md` names
-  neither the versioned NSIS package, nor libfuse2, nor the AppArmor
-  command, nor the `apt` line for bubblewrap, nor "run
-  the AppImage, do not extract it", nor "install over the current version".
-- **The platform's Rust crates in the notices.** `THIRD-PARTY-NOTICES.md`
-  lists the crates of the Server, its shell, the installer and the sandbox
-  helper, and none of `apps/platform`'s, among them deno_core with V8,
-  landlock, seccompiler and rustix.
+- **The install page's platform lines.**
+  `apps/landing/docs/app/start/install.md` names neither the versioned NSIS
+  package, nor libfuse2, nor the AppArmor command, nor the `apt` line for
+  bubblewrap, nor "run the AppImage, do not extract it", nor "install over
+  the current version".
 - **The Server download's step list in its final wording**, and **the
   design pass over the store** in both hosts.
 - **A public documentation repository; documentation versioning; a second
@@ -494,3 +467,6 @@ there is one, comes before the rest.
 - **Paid plans, entitlements, seats and billing.** The prices are stated on
   the site; nothing charges them.
 - **Signed directory reads; linked-device expiry; an operator console.**
+  The api's `/admin` routes list accounts, set roles and feature or remove
+  Marketplace entries, but no page calls them, and whether the product has
+  an operator console is not decided.

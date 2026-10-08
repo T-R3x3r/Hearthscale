@@ -132,9 +132,8 @@ Respect these. Do not re-open them; do not invent the rest.
    user a month or 200 USD per user a year. Cloud models and every other paid
    service are undecided, and nothing invents a price for them.
 
-Items 7 to 15 decide the rework: apps in tiles, on a Rust platform. The code
-does not follow them yet, and `docs/BACKLOG.md` lists the work. Build toward
-them, and do not extend what they replace.
+Items 7 to 15 decide the shape of the product: apps in tiles, on a Rust
+platform. The code follows them.
 
 7. **One package type: the app.** Every package is an app. An app may hold
    surfaces, tools, an agent, skills and MCP servers; one with no surface in
@@ -264,7 +263,7 @@ packages/
   contract/    The shared contracts: inference, the session API, the app
                manifest, the Marketplace's entries.
   client/      @hearthscale/client — the typed client of the session API
-               for the desktop, the CLI and any surface.
+               for the desktop and any surface.
   db/          The Drizzle/Postgres layer behind apps/api.
   app/         @hearthscale/app — the types an app's backend and page import.
   app-ui/      @hearthscale/app-ui — the UI kit of the app SDK: the tokens and

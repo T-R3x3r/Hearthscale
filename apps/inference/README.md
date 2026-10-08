@@ -2,9 +2,12 @@
 
 The Rust inference plane: `hearthd`, the daemon, and `shell`, the Tauri
 program that embeds it and draws the tray and the dashboard (`shell/ui`, the
-pnpm member `@hearthscale/inference-ui`, on `@hearthscale/ui`). The desktop
-and the platform reach it only through the contract in
-`hearthd/src/contract.rs`; it never runs model-generated tools.
+pnpm member `@hearthscale/inference-ui`, on `@hearthscale/ui` and
+`@hearthscale/contract`). The platform reaches it through the contract in
+`hearthd/src/contract.rs` and three routes of its local plane: model pulls
+(`/local/models/pull`) and the performance reports (`/local/reports`,
+`/local/reports/sharing`). The desktop only starts it and probes
+`/control/health`. It never runs model-generated tools.
 
 ## Runtimes
 
@@ -106,8 +109,8 @@ have of the device: stable-diffusion.cpp places its parts itself under
 `--auto-fit --max-vram` where the person set no placement of their own, so
 what a job holds follows what the card has free. The music worker holds
 PyTorch to that budget and, where the person chose no memory mode, gets
-`none`, `model` or `group` by what fits. One-at-a-time mode keeps the old
-gate: it waits for turns and unloads every text model.
+`none`, `model` or `group` by what fits. In one-at-a-time mode a job waits
+for its turn and unloads every text model.
 
 `measurements.rs` appends one JSON line per load, completion and media job
 to `<data>/measurements.jsonl` (rotated at 8 MiB): load seconds with the
@@ -182,16 +185,19 @@ machine with no screen, named with the Server window's words; each listing takes
 `--json`, and anything that downloads, deletes or replaces asks first
 unless `--yes` is given. A verb whose argument is left out offers what fits
 in an `inquire` picker, but only when stdin and stdout are both a terminal;
-a script gets an error naming what to pass. Only `run`, `id` and `service`
-work with no daemon: `id` reads the key files, `service` writes what the
-platform uses to start a person's own programs — a systemd user unit, a
-launchd agent, a logon entry — and everything else says which command
-starts one.
+a script gets an error naming what to pass. `hello` checks a device's
+handshake and `chat` streams one prompt's answer, over loopback or, with
+`--node`, over iroh to another device. `run`, `id`, `service` and the two
+verbs with `--node` work with no daemon: `id` reads the key files,
+`service` writes what the platform uses to start a person's own programs —
+a systemd user unit, a launchd agent, a logon entry — and everything else
+says which command starts one.
 
 A bare `hearthd` opens the dashboard (`src/cli/dashboard/`, ratatui), on
 the window's pages: Overview, Explore, My models, Runtime, API & access and
-Account. It reads the same routes once a second and runs the commands' own
-actions: each command's module keeps its rows, its states and which rows an
+Account. It reads the same routes again whenever the daemon's event
+streams say something changed, every 3 seconds besides, and at once after
+each action, and it runs the commands' own actions: each command's module keeps its rows, its states and which rows an
 action fits, and both the tables and the dashboard draw from them. Where no daemon answers,
 the dashboard starts one in its own process, logging only to the file, and
 stops it on quit. `run`, `status` and the dashboard open with
@@ -219,13 +225,14 @@ A separate Cargo workspace, which builds into its own `target/`:
 
 ```
 cargo check --workspace
-cargo build --release -p hearthscale-server
-node scripts/stage.mjs
+cargo build --release --workspace
+node scripts/stage.mjs --release
 ```
 
 The daemon lives inside the Server executable, so a daemon change needs the
-release build copied to `apps/desktop/resources/inference/Hearthscale Server.exe`
-before the dev desktop shows it. A dashboard change needs `pnpm build` in
+release build staged into `apps/desktop/resources/inference` by
+`tools/release/stage-resources.mjs`, which needs the platform's release
+build too, before the dev desktop shows it. A dashboard change needs `pnpm build` in
 `shell/ui` before that build, since the page is embedded at compile time.
 `scripts/stage.mjs` copies the model catalogue beside the executable and into
 the Tauri resource directory; no runtime binary is packaged — the daemon
@@ -233,9 +240,9 @@ fetches each family's default build on its first boot.
 
 ## Traps
 
-- A persisted record that predates a new required field (`engines.json`,
-  `plans/*.json`) stops the boot; there is no migration, delete or rewrite
-  the record.
+- An `engines.json` that predates a new required field stops the boot;
+  there is no migration, delete or rewrite the record. A `plans/*.json`
+  that does not parse is logged and left out.
 - An Electron main-process exception on the desktop opens a modal "Error"
   dialog that freezes every request to the platform; look for that window
   before hunting a deadlock in the Server.
