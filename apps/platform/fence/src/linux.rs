@@ -162,7 +162,7 @@ fn layout(reach: &Reach) -> Vec<String> {
             reach
                 .read
                 .iter()
-                .filter(|p| reach.below_hidden(p))
+                .filter(|p| reach.hidden.iter().any(|h| p.starts_with(h) && *p != h))
                 .map(|p| (p.as_path(), Layout::Read)),
         )
         .chain(reach.hidden.iter().map(|p| (p.as_path(), Layout::Hide)))

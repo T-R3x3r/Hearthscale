@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use indexmap::{IndexMap, IndexSet};
 use toolkit::ids::random_hex;
-use toolkit::paths::{is_inside, is_inside_any, same_path};
+use toolkit::paths::is_inside_any;
 
 use crate::proxy::ProxyPass;
 use crate::{Floor, RunPolicy};
@@ -98,16 +98,6 @@ pub(crate) fn reach(floor: &Floor, policy: &RunPolicy) -> Reach {
         read,
         write,
         hidden,
-    }
-}
-
-impl Reach {
-    /// Whether a path lies below a hidden one, so it is reached only when
-    /// it is given again there.
-    pub(crate) fn below_hidden(&self, path: &Path) -> bool {
-        self.hidden
-            .iter()
-            .any(|h| is_inside(path, h) && !same_path(path, h))
     }
 }
 
