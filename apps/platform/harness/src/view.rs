@@ -13,13 +13,17 @@
 //! named for the turn as the root to read its SKILL.md from, and the items
 //! mentioned from apps as one fenced block of names, apps and addresses.
 //! The context a view pushed reaches the model fenced as untrusted text
-//! from its app.
+//! from its app. A call whose arguments are no JSON object, such as one
+//! cut at the length limit, goes back with an empty object, because a
+//! runtime that renders its template refuses the whole request over it;
+//! its result says what was wrong with the arguments.
 
 use std::collections::{HashMap, HashSet};
 
 use ports::contract::harness::{ChatContent, ChatContentPart, ChatMessage, ChatRole, SkillRow};
 use ports::contract::session::{
-    AgentPart, Content, DescriptionFailure, Entry, EntryBody, MentionItem, SessionRoot, UserPart,
+    AgentPart, Content, DescriptionFailure, Entry, EntryBody, MentionItem, SessionRoot, ToolCall,
+    UserPart,
 };
 use ports::policy::Target;
 use ports::sessions::SessionState;
@@ -32,6 +36,23 @@ use crate::skills::skill_handle;
 
 /// How many of the newest user turns a vision card gets pixels for.
 const PIXEL_TURNS: usize = 2;
+
+/// A call as the model reads it back: its arguments when they are a JSON
+/// object, else an empty object.
+fn read_back(call: &ToolCall) -> ToolCall {
+    let object = matches!(
+        serde_json::from_str::<serde_json::Value>(&call.arguments),
+        Ok(serde_json::Value::Object(_))
+    );
+    ToolCall {
+        arguments: if object {
+            call.arguments.clone()
+        } else {
+            "{}".into()
+        },
+        ..call.clone()
+    }
+}
 
 /// What a model read in place of a picture: the vision model's words, or
 /// the reason there are none.
@@ -462,7 +483,7 @@ pub fn messages_of(path: &[Entry], turn_block: &str, options: &ViewOptions) -> V
                 messages.push(ChatMessage {
                     role: ChatRole::Assistant,
                     content: ChatContent::Text(text),
-                    tool_calls: (!calls.is_empty()).then(|| calls.to_vec()),
+                    tool_calls: (!calls.is_empty()).then(|| calls.iter().map(read_back).collect()),
                     tool_call_id: None,
                 });
                 let pixels = pixelled.contains(&entry.id);

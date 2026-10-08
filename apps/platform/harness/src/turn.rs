@@ -76,6 +76,11 @@ const MAX_RETRIES: u32 = 3;
 /// The same call this many times in a row is refused.
 const LOOP_LIMIT: usize = 3;
 
+/// What a turn that the model's runtime failed says to the person; the
+/// runtime's own words go to the log.
+const RUNTIME_FAILED: &str =
+    "the model’s runtime stopped with an error; try again, or choose another model";
+
 /// The calls that collect a command, whose answer changes while it runs,
 /// so asking again with the same arguments is no loop.
 const COLLECTING: [&str; 2] = ["exec_wait", "bash_wait"];
@@ -2454,8 +2459,21 @@ impl Harness {
                         }
                         continue;
                     }
+                    let error = if e.code.as_deref() == Some("engine_failed") {
+                        self.log(
+                            "turn",
+                            LogLevel::Warn,
+                            &format!(
+                                "{session}: the runtime of {} failed: {}",
+                                card.id, e.message
+                            ),
+                        );
+                        RUNTIME_FAILED.to_string()
+                    } else {
+                        e.message
+                    };
                     return RoundOutcome {
-                        error: Some(e.message),
+                        error: Some(error),
                         overflow: e.code.as_deref() == Some("context_overflow"),
                         ..RoundOutcome::ended(text, reasoning, AgentStop::Error)
                     };
