@@ -166,6 +166,14 @@ pub enum SettingValue {
 #[serde(transparent)]
 pub struct SettingValues(pub IndexMap<String, SettingValue>);
 
+/// The body of `PATCH /apps/:id/settings`: the settings to change, by
+/// name. It answers every setting's value, as `GET /apps/:id/settings`
+/// does.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SettingsPatch {
+    pub set: SettingValues,
+}
+
 /// How far a catalogue install has got.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]

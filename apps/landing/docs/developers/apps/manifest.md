@@ -5,7 +5,7 @@ description: Every field of app.json, and what each one declares.
 
 Every package holds `app.json` at its root. The manifest tells Hearthscale what to show and what the app asks to do before any of its code runs. `hearthscale dev` and `hearthscale pack` check it and stop with a list of the problems they find. Every field beyond the five required ones is absent by default, and absence means none; an unknown field is refused.
 
-For completion in your editor, point `$schema` at `https://hearthscale.com/app.schema.json`. The TypeScript types are in `packages/contract/src/manifest.ts` of your checkout, and the schema is generated from the same parser.
+For completion in your editor, point `$schema` at `https://hearthscale.com/app.schema.json`. The TypeScript types are in `packages/contract/src/platform.ts` of your checkout, and both they and the schema are generated from the types the platform checks every manifest against.
 
 ## Identity
 

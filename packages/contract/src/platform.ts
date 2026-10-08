@@ -3668,3 +3668,24 @@ export interface OAuthEndpoints {
   token: string;
   device?: string;
 }
+/**
+ * The input of an app's mention tool: the words typed after `@`, empty
+ * for none.
+ */
+export interface MentionSearch {
+  query: string;
+}
+/**
+ * The structured result of an app's mention tool.
+ */
+export interface MentionResult {
+  items: MentionItem[];
+}
+/**
+ * The body of `PATCH /apps/:id/settings`: the settings to change, by
+ * name. It answers every setting's value, as `GET /apps/:id/settings`
+ * does.
+ */
+export interface SettingsPatch {
+  set: SettingValues;
+}

@@ -271,6 +271,19 @@ pub struct AppCallResult {
     pub view: Option<ViewRef>,
 }
 
+/// The input of an app's mention tool: the words typed after `@`, empty
+/// for none.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MentionSearch {
+    pub query: String,
+}
+
+/// The structured result of an app's mention tool.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MentionResult {
+    pub items: Vec<MentionItem>,
+}
+
 /// `GET /mentions?q=` answers one group per enabled app that declares
 /// `mentions`, with the items its tool answered.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

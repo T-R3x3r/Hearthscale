@@ -76,6 +76,7 @@ import type {
   SessionEvent,
   SessionRoot,
   SettingValues,
+  SettingsPatch,
   SurfaceAttachment,
   SurfaceResult,
   TerminalFrame,
@@ -859,7 +860,8 @@ export function connect(
         return { bytes: await readAll(body), mediaType: mediaTypeOf(name) };
       },
       settings: (id) => call('GET', `/apps/${id}/settings`),
-      setSettings: (id, set) => call('PATCH', `/apps/${id}/settings`, { set }),
+      setSettings: (id, set) =>
+        call('PATCH', `/apps/${id}/settings`, { set } satisfies SettingsPatch),
       settingsTool: (id, tool) =>
         call('POST', `/apps/${id}/settings/tools/${encodeURIComponent(tool)}`),
       quickAction: (id, index) => call('POST', `/apps/${id}/quick-actions/${index}`),

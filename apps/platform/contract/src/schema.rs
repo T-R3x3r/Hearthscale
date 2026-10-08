@@ -21,11 +21,12 @@ use crate::backend::{
 };
 use crate::catalogue::{
     AppCallResult, AppEnvironment, AppLeftover, FileOpen, FileOpenRequest, LinkOpen, MarketListing,
-    MarketRefresh, MentionGroup, PickedFiles, ProjectRecord, ReaderClaim, ThemeManifest,
+    MarketRefresh, MentionGroup, MentionResult, MentionSearch, PickedFiles, ProjectRecord,
+    ReaderClaim, ThemeManifest,
 };
 use crate::connectors::{AppSignIn, ConnectorInfo, ConnectorLogin};
 use crate::consent::LevelState;
-use crate::events::{AttachedHello, PlatformEvent, SurfaceResult};
+use crate::events::{AttachedHello, PlatformEvent, SettingsPatch, SurfaceResult};
 use crate::files::{
     FoundFiles, FsListing, FsRead, TerminalFrame, VcsDiff, VcsDiffQuery, VcsFile, VcsFileQuery,
     VcsRefs, VcsRepo,
@@ -366,6 +367,9 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<AppEvent>,
     SchemaGenerator::subschema_for::<AppNotice>,
     SchemaGenerator::subschema_for::<OAuthLogin>,
+    SchemaGenerator::subschema_for::<MentionSearch>,
+    SchemaGenerator::subschema_for::<MentionResult>,
+    SchemaGenerator::subschema_for::<SettingsPatch>,
 ];
 
 /// Whether a definition's name is another's with a number after it: the

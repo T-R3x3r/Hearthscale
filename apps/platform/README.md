@@ -5,11 +5,15 @@ as the TypeScript daemon in `apps/hearthp`, file for file, and serves the
 same session API for the parts it holds.
 
 ```
-contract/    the wire types (serde + schemars): the session log's Entry
-             union, the authority log, grants, levels, the attachment,
-             /hello, the discovery file, the error shape, assets, the app
-             manifest and its record, what the harness sends a model and
-             its routes answer; `emit` writes their JSON Schema documents
+contract/    the wire types (serde + schemars), the source of the platform
+             half of `packages/contract`: the session log's Entry union,
+             the authority log, grants, levels, the attachment, /hello,
+             the discovery file, the error shape, the event stream, assets,
+             the app manifest and its record, the routes' bodies and
+             answers, what the harness sends a model, what an app's
+             backend reaches through `ctx`; `emit` writes the one JSON
+             Schema document of them all and the manifest's published
+             schema
 ports/       the traits the crates reach the daemon through: the local log,
              and the nine the harness runs on (session log, models, tools,
              agents, capability index, policy, sandbox, cells, outlet)
@@ -114,7 +118,9 @@ hearthp/     the binary and the `hearthscale` command: `serve` boots the
              esbuild, which `pack` and `dev` bundle with and `pack` reads
              a bundled MCP server's imports with, refusing each Node
              built-in that `jshost`'s module loader refuses
-scripts/     the contract pipeline's Node half (its own npm package)
+scripts/     the contract pipeline's Node half (its own npm package): the
+             generated `packages/contract/src/platform.ts` and
+             `apps/landing/public/app.schema.json`, and their check
 ```
 
 ```
@@ -122,11 +128,14 @@ cargo build --release                        # target/release/hearthp(.exe)
 cd scripts && npm install && npm run contract
 ```
 
-`npm run contract` runs `emit` into `target/contract/`, writes a TypeScript
-file beside each schema with json-schema-to-typescript, and type-checks
-`compare.ts`, which pairs every generated type with the hand-written one in
-`packages/contract`; it prints every difference and exits 1 on one. The
-output stays in `target/`, uncommitted, because no package imports it.
+`npm run contract` runs `emit` into `target/contract/`, compiles its one
+document with json-schema-to-typescript into
+`packages/contract/src/platform.ts`, each definition one exported type of
+the same name, formats it with the repository's prettier, and copies the
+manifest's published schema to `apps/landing/public/app.schema.json`. Two
+Rust types of one name fail `emit`. `npm run contract:check` writes
+nothing and exits 1, naming each committed file that differs from what the
+Rust types make; run it after a change to the `contract` crate.
 
 The integration suite starts this binary in place of the bundle when
 `HEARTHSCALE_HEARTHP` names it:
