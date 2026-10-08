@@ -16,12 +16,12 @@ use async_trait::async_trait;
 use esbuild_client::protocol::{
     BuildPlugin, BuildRequest, ImportKind, Message, OnLoadSetupOptions, OnResolveSetupOptions,
 };
-use jshost::servers::{builtin, exports};
 use esbuild_client::{
     AnyError, BuiltinLoader, EsbuildService, EsbuildServiceOptions, OnEndArgs, OnEndResult,
     OnLoadArgs, OnLoadResult, OnResolveArgs, OnResolveResult, OnStartArgs, OnStartResult,
     PluginHandler,
 };
+use jshost::servers::{builtin, exports};
 
 /// The esbuild release the program beside this one is; the service
 /// refuses a client that names another.
@@ -230,16 +230,19 @@ pub async fn imports(entry: &Path) -> Result<EntryImports, String> {
         }],
     };
     let handler = Arc::new(Imports::default());
-    let errors = build(entry, flags, plugin, handler.clone(), false).await?;
-    let (unexported, other): (Vec<_>, Vec<_>) = errors
-        .into_iter()
-        .map(|error| unexported_in(&error).ok_or(error))
-        .partition(Result::is_ok);
-    failed(&other.into_iter().filter_map(Result::err).collect::<Vec<_>>())?;
+    let mut unexported = Vec::new();
+    let mut other = Vec::new();
+    for error in build(entry, flags, plugin, handler.clone(), false).await? {
+        match unexported_in(&error) {
+            Some(found) => unexported.push(found),
+            None => other.push(error),
+        }
+    }
+    failed(&other)?;
     let named = std::mem::take(&mut *handler.named.lock().unwrap_or_else(PoisonError::into_inner));
     Ok(EntryImports {
         modules: named.into_iter().collect(),
-        unexported: unexported.into_iter().filter_map(Result::ok).collect(),
+        unexported,
     })
 }
 

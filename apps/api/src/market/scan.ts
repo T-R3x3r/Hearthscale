@@ -580,7 +580,18 @@ const SERVER_MODULE_WORDS = `${SERVER_BUILTINS.slice(0, -1).join(', ')} and ${SE
  *  (`OFFERED` in `apps/platform/jshost/src/servers/modules.rs`, copied
  *  exactly): an import of any other name fails when the module links. */
 const SERVER_EXPORTS: Record<string, readonly string[]> = {
-  process: ['env', 'argv', 'platform', 'exitCode', 'stdin', 'stdout', 'stderr', 'cwd', 'exit', 'nextTick'],
+  process: [
+    'env',
+    'argv',
+    'platform',
+    'exitCode',
+    'stdin',
+    'stdout',
+    'stderr',
+    'cwd',
+    'exit',
+    'nextTick',
+  ],
   buffer: ['Buffer'],
   path: [
     'sep',
