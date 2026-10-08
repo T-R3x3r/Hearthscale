@@ -39,7 +39,7 @@ Each project has a folder of its own, where the agent works and where **@** in t
 - **Open folder**, which shows the project's folder in your file manager.
 - **Delete project**. Its conversations stay and move to the list without a project, and its folder stays on your computer.
 
-An agent that keeps notes keeps one set per project; see [Memory](/docs/app/settings/memory).
+An agent that keeps notes keeps one set per project, and one for its other conversations once you give it your user-wide notes; see [Memory](/docs/app/settings/memory).
 
 ## Drag conversations {#drag}
 

@@ -17,7 +17,8 @@ import { TERMINAL_KEYS } from './keybindings.ts';
 import type { MemoryState } from './memory.ts';
 import type { MenusState } from './menus.tsx';
 import type { PagesState } from './pages.ts';
-import { dropKey, kindOf, placesOf, type PlatformState } from './platform.ts';
+import { holds } from './paths.ts';
+import { dropKey, kindOf, placesOf, showerOf, type PlatformState } from './platform.ts';
 import { writeComposer } from './records.ts';
 import type { SessionsState } from './sessions.tsx';
 import { useSurfaceExecutor, type PageSurface } from './surfaceExecutor.ts';
@@ -187,6 +188,16 @@ export function usePanels({
       return problemWords(e);
     }
   };
+  /** Where a file of this machine opens: the person's default for its
+   *  kind, else its one place, else none of its `places`, which the
+   *  person picks from. */
+  const placeOf = (path: string): { place: string | null; places: string[] } => {
+    const kind = kindOf(path);
+    const places = placesOf(appsRef.current, kind);
+    const held = kind === null ? undefined : fileDefaultsRef.current?.[kind];
+    if (held !== undefined && places.includes(held)) return { place: held, places };
+    return { place: places.length === 1 ? places[0]! : null, places };
+  };
   /** Opens a file of this machine in the person's default for its kind,
    *  else in its one place; a file with several places and no default
    *  calls `choose`, which lets the person pick. Answers why it did not
@@ -196,11 +207,8 @@ export function usePanels({
     session: string | null,
     choose: () => void,
   ): Promise<string | null> => {
-    const kind = kindOf(path);
-    const places = placesOf(appsRef.current, kind);
-    const held = kind === null ? undefined : fileDefaultsRef.current?.[kind];
-    if (held !== undefined && places.includes(held)) return openFileIn(path, session, held);
-    if (places.length === 1) return openFileIn(path, session, places[0]!);
+    const { place, places } = placeOf(path);
+    if (place !== null) return openFileIn(path, session, place);
     if (places.length === 0) return 'the system runs a file of this kind, so it does not open here';
     choose();
     return null;
@@ -212,6 +220,59 @@ export function usePanels({
       menus.openAt('open-with', JSON.stringify({ path, session }), at),
     ).then(notifyRefusal);
   };
+  /** The app that shows a file a turn changed: the one that shows its
+   *  change while `repo`, the repository whose working tree holds it, is
+   *  known, else the one that shows files; null with no such app. */
+  const showerFor = (repo: string | null) =>
+    showerOf(appsRef.current, repo === null ? 'file' : 'change');
+  /** Where a press on a file a turn changed opens, in words; null where it
+   *  opens nowhere here. */
+  const changedWords = (path: string, repo: string | null): string | null => {
+    const shower = showerFor(repo);
+    if (shower) {
+      return repo === null
+        ? `Open in ${shower.app.manifest.name}`
+        : `Open the change in ${shower.app.manifest.name}`;
+    }
+    const { place, places } = placeOf(path);
+    if (place === SYSTEM_APP) return 'Open in the system app';
+    if (place !== null) {
+      return `Open in ${appsRef.current.find((a) => a.id === place)?.manifest.name ?? place}`;
+    }
+    return places.length > 0 ? 'Open with' : null;
+  };
+  /** Opens a file a turn changed where `changedWords` says. The app that
+   *  shows it reads the repository or the file's folder under a grant the
+   *  press gives, when its folders do not hold it yet, and opens beside
+   *  the conversation on the file's address; with no such app, the file
+   *  opens by the rules of its kind. */
+  const openChanged = (path: string, session: string, repo: string | null, at: HTMLElement) => {
+    const shower = showerFor(repo);
+    if (!shower) {
+      openFileAt(path, session, at);
+      return;
+    }
+    const { app, surface } = shower;
+    const folder = repo ?? path.replace(/[\\/][^\\/]*$/, '');
+    void (async () => {
+      try {
+        const { mounts } = await client.apps.environment(app.id);
+        if (!mounts.some((m) => holds(m.path, folder))) {
+          await client.grants.add({
+            principal: { kind: 'app', id: app.id },
+            right: 'fs.read',
+            subject: folder,
+            label: `${app.manifest.name} may read ${folder}`,
+          });
+        }
+        return workspaceRef.current.openSurface(app.id, surface, session, {
+          path: `/?path=${encodeURIComponent(path)}`,
+        });
+      } catch (e) {
+        return problemWords(e);
+      }
+    })().then(notifyRefusal);
+  };
   const scheme = useScheme();
   const chatState = {
     app: selAppId,
@@ -220,6 +281,8 @@ export function usePanels({
     scheme,
     openLink,
     openFile: openFileAt,
+    changedWords,
+    openChanged,
     openSettings,
   };
   const chatLive = useRef(chatState);

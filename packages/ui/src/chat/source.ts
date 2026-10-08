@@ -28,6 +28,14 @@ import type { WordContext } from './tool-words.js';
  *  a fetch to know. */
 export type AssetUrl = (asset: string) => string | Promise<string>;
 
+/** A file a turn changed: how many lines it gained and lost, where the
+ *  working tree of its repository holds the change, and where a press on
+ *  it opens, in words; a file that opens nowhere has no `opens`. */
+export interface ChangedFile {
+  counts?: { added: number; removed: number };
+  opens?: string;
+}
+
 export interface ChatSource {
   entries(session: string, path: 'leaf' | 'all'): Promise<Entry[]>;
   /** Every event the host receives; the chat keeps the ones of its session. */
@@ -75,9 +83,12 @@ export interface ChatSource {
   /** Whether a file of this name opens in an app's view or in the
    *  system's own app. */
   canOpenFile?(path: string): boolean;
-  /** How many lines each changed file gained and lost, for the files in a
-   *  repository. */
-  changeCounts?(paths: string[]): Promise<Record<string, { added: number; removed: number }>>;
+  /** What the card of a turn's changed files shows of each file, by its
+   *  path. */
+  changedFiles?(paths: string[]): Promise<Record<string, ChangedFile>>;
+  /** Opens a file a turn changed, where its `ChangedFile.opens` says;
+   *  `at` is the press that opened it. */
+  openChanged?(session: string, path: string, at: HTMLElement): void;
   /** The skills the conversation's agent carries, for `/`. */
   skills(target: ComposerTarget): Promise<SkillRow[]>;
   /** The files and folders `@` finds. */

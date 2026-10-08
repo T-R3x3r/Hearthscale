@@ -17,6 +17,7 @@ import {
   type PlatformEvent,
   type ProjectRecord,
   type Session,
+  type Shown,
   type SurfaceDeclaration,
 } from '@hearthscale/contract';
 import { askTitle } from '@hearthscale/ui';
@@ -83,6 +84,22 @@ export function placesOf(apps: AppRecord[], kind: string | null): string[] {
     ...openersOf(apps, kind).map((app) => app.id),
     ...(systemShows(kind) ? [SYSTEM_APP] : []),
   ];
+}
+
+/** The one usable app whose view shows a file or a change at an address,
+ *  with that view; null with none or several. */
+export function showerOf(
+  apps: AppRecord[],
+  shown: Shown,
+): { app: AppRecord; surface: string } | null {
+  const able = apps.flatMap((app) => {
+    if (app.state !== 'enabled' || !app.available) return [];
+    const surface = app.manifest.surfaces?.find(
+      (s) => s.kind === 'view' && s.shows?.includes(shown),
+    );
+    return surface ? [{ app, surface: surface.id }] : [];
+  });
+  return able.length === 1 ? able[0]! : null;
 }
 
 /** Whether the rail shows an app: it is enabled and places a surface in

@@ -61,18 +61,19 @@ See [Environments](/docs/developers/apps/environment) and [the network of a view
 ]
 ```
 
-| Field          | Value                                                                                                                                                                                           |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`           | Lowercase letters, digits and dashes; unique in the app.                                                                                                                                        |
-| `kind`         | `view`: a document of yours in a sandboxed frame. `web`: a web page on the app's own browser storage.                                                                                           |
-| `title`        | The surface's name in its tab and in the launcher. The rail surface's title also names the app's rail button.                                                                                   |
-| `icon`         | The mark of its tab and launcher row, as `icon` above; absent, the app's icon.                                                                                                                  |
-| `entry`        | For a view, a module in the package, such as `views/inbox.js`, or a `ui://` address one of the app's MCP servers serves. For a web page, an `https:` address that `environment.network` covers. |
-| `placements`   | Where it shows: `rail`, `tab`, `inline`, `modal`. One surface of an app at most takes the rail.                                                                                                 |
-| `tool`         | A view only: the tool Hearthscale calls when the view opens, whose result is the view's first tool result.                                                                                      |
-| `opens`        | A view only: the file extensions it opens in place of the system's own app, such as `[".stl"]`, and `https:` and `http:` for a browser. Needs the `tab` placement.                              |
-| `quickActions` | `[{ title, tool, args? }]`: entries of the rail button's menu. Needs the `rail` placement.                                                                                                      |
-| `storage`      | A web page only: `{ key: value }`, local storage the page finds set on the origin of `entry` each time it loads. See [Web pages](/docs/developers/views/web#storage).                           |
+| Field          | Value                                                                                                                                                                                                                |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`           | Lowercase letters, digits and dashes; unique in the app.                                                                                                                                                             |
+| `kind`         | `view`: a document of yours in a sandboxed frame. `web`: a web page on the app's own browser storage.                                                                                                                |
+| `title`        | The surface's name in its tab and in the launcher. The rail surface's title also names the app's rail button.                                                                                                        |
+| `icon`         | The mark of its tab and launcher row, as `icon` above; absent, the app's icon.                                                                                                                                       |
+| `entry`        | For a view, a module in the package, such as `views/inbox.js`, or a `ui://` address one of the app's MCP servers serves. For a web page, an `https:` address that `environment.network` covers.                      |
+| `placements`   | Where it shows: `rail`, `tab`, `inline`, `modal`. One surface of an app at most takes the rail.                                                                                                                      |
+| `tool`         | A view only: the tool Hearthscale calls when the view opens, whose result is the view's first tool result.                                                                                                           |
+| `opens`        | A view only: the file extensions it opens in place of the system's own app, such as `[".stl"]`, and `https:` and `http:` for a browser. Needs the `tab` placement.                                                   |
+| `shows`        | A view only: `file`, `change` or both, what the view shows at an address when the person opens a file a turn changed. Needs the `rail` or `tab` placement. See [Changed files](/docs/developers/apps/files#changed). |
+| `quickActions` | `[{ title, tool, args? }]`: entries of the rail button's menu. Needs the `rail` placement.                                                                                                                           |
+| `storage`      | A web page only: `{ key: value }`, local storage the page finds set on the origin of `entry` each time it loads. See [Web pages](/docs/developers/views/web#storage).                                                |
 
 See [Surfaces](/docs/developers/apps/surfaces).
 
@@ -96,7 +97,7 @@ Each agent block:
 | `compaction`  | `{ focus }`: what a summary of a long conversation must keep.                                                                                                                              |
 | `skills`      | Folders of skills it reads, such as `["skills"]`.                                                                                                                                          |
 | `tools`       | The tools it gets: core tools by name, and the app's own tools by name. An agent gets no tool it does not name. It never names `finish` or `memory`, which come with `result` and `roots`. |
-| `roots`       | The well-known folders it works in: `home`, `workspace`, `memory`. Naming `memory` also gives it the `memory` tool in a project. See [Roots](/docs/developers/apps/roots).                 |
+| `roots`       | The well-known folders it works in: `home`, `workspace`, `memory`. Naming `memory` also gives it the `memory` tool with a memory store. See [Roots](/docs/developers/apps/roots).          |
 | `budget`      | `{ tokens?, rounds? }`: the most one turn and its helpers may spend together; the next message starts with the full budget. See [Budget](/docs/developers/apps/agent#budget).              |
 | `projects`    | `true` to let people file the default agent's conversations into projects.                                                                                                                 |
 | `result`      | An object schema: the typed answer a conversation of this agent gives through `finish` when a helper's parent or an app started it. See [Result](/docs/developers/apps/agent#result).      |

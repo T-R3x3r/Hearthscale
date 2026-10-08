@@ -8,7 +8,7 @@ use std::path::Path;
 
 use chrono::{SecondsFormat, Utc};
 use ports::async_trait;
-use ports::contract::session::{MountMode, RootKind, SessionRoot};
+use ports::contract::session::{RootKind, SessionRoot};
 use ports::policy::Target;
 use serde_json::json;
 use toolkit::files::{atomic_write, node_words};
@@ -66,14 +66,12 @@ fn read_index(path: &Path) -> Vec<String> {
 }
 
 fn memory_root(roots: &[SessionRoot]) -> Result<&SessionRoot, String> {
-    let root = roots
+    roots
         .iter()
         .find(|r| r.kind == RootKind::Memory)
-        .ok_or("this session keeps no notes: memory is off, or the agent names no memory root")?;
-    if root.mode != MountMode::ReadWrite {
-        return Err("the notes here are the person's, and they are read only".into());
-    }
-    Ok(root)
+        .ok_or_else(|| {
+            "this session keeps no notes: memory is off, or the agent names no memory root".into()
+        })
 }
 
 /// The title a note's index line names, as `- [title](file)` writes it.
