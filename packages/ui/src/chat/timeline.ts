@@ -291,16 +291,18 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
                   : `The turn failed: ${entry.error ?? 'the model gave no reason'}`,
             });
           }
-          const ending = ENDINGS[entry.stop];
-          if (ending) {
-            out.push({
-              kind: 'notice',
-              id: `${entry.id}:ending`,
-              turn: entry.turn,
-              tone: 'warn',
-              text: ending,
-            });
-          }
+        }
+        // A reply cut at the length limit ends its turn once its calls
+        // are answered, so the ending shows after them too.
+        const ending = ENDINGS[entry.stop];
+        if (ending) {
+          out.push({
+            kind: 'notice',
+            id: `${entry.id}:ending`,
+            turn: entry.turn,
+            tone: 'warn',
+            text: ending,
+          });
         }
         break;
       }
