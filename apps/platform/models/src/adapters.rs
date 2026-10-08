@@ -25,9 +25,9 @@ use crate::openai::{Call, Endpoint, ModelError, body_json, refusal_of, send};
 /// counts as absent.
 const DISCOVERY_DEADLINE: Duration = Duration::from_millis(500);
 
-/// How long a provider with no event stream has to answer its model list
-/// before the row reads as unreachable.
-const REACH_DEADLINE: Duration = Duration::from_secs(5);
+/// How long a provider has to answer its model list, and a Server its
+/// greeting, before the row reads as unreachable.
+pub(crate) const REACH_DEADLINE: Duration = Duration::from_secs(5);
 
 /// What an LM Studio too old for the catalogue route is told.
 const LMSTUDIO_OLD: &str = "This LM Studio is older than 0.4.0. Update it, or add it by hand as an OpenAI-compatible provider.";
