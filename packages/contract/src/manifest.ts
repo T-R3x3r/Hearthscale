@@ -906,6 +906,87 @@ export function connectorServer(manifest: Manifest): McpServerDeclaration {
  *  confined version, by its bare name or with `node:`. */
 export const SERVER_BUILTINS = ['process', 'buffer', 'path', 'os', 'crypto', 'fs', 'fs/promises'];
 
+/** The names each module of `SERVER_BUILTINS` exports to a bundled MCP
+ *  server beside its default export, as the platform's runtime gives them
+ *  (`OFFERED` in `apps/platform/jshost/src/servers/modules.rs`): an import
+ *  of any other name fails when the module links. */
+const SERVER_EXPORTS: Record<string, readonly string[]> = {
+  process: [
+    'env',
+    'argv',
+    'platform',
+    'exitCode',
+    'stdin',
+    'stdout',
+    'stderr',
+    'cwd',
+    'exit',
+    'nextTick',
+  ],
+  buffer: ['Buffer'],
+  path: [
+    'sep',
+    'delimiter',
+    'resolve',
+    'normalize',
+    'isAbsolute',
+    'join',
+    'relative',
+    'toNamespacedPath',
+    'dirname',
+    'basename',
+    'extname',
+    'format',
+    'parse',
+    'posix',
+    'win32',
+  ],
+  os: ['homedir'],
+  crypto: ['createHash'],
+  fs: [
+    'constants',
+    'promises',
+    'readFileSync',
+    'writeFileSync',
+    'appendFileSync',
+    'mkdirSync',
+    'renameSync',
+    'rmSync',
+    'unlinkSync',
+    'rmdirSync',
+    'statSync',
+    'lstatSync',
+    'readdirSync',
+    'accessSync',
+    'existsSync',
+  ],
+  'fs/promises': [
+    'constants',
+    'readFile',
+    'writeFile',
+    'appendFile',
+    'mkdir',
+    'rename',
+    'rm',
+    'unlink',
+    'rmdir',
+    'stat',
+    'lstat',
+    'readdir',
+    'access',
+    'open',
+  ],
+};
+
+/** The runtime's words for a name an import takes from a module of
+ *  `SERVER_BUILTINS` that the module does not give, or null when it gives
+ *  it. */
+export function serverExportRefusal(specifier: string, taken: string): string | null {
+  const name = specifier.startsWith('node:') ? specifier.slice('node:'.length) : specifier;
+  if (taken === 'default' || SERVER_EXPORTS[name]?.includes(taken)) return null;
+  return `The requested module '${specifier}' does not provide an export named '${taken}'`;
+}
+
 /** Node's built-in modules, as a bare specifier names them. */
 const NODE_BUILTINS = new Set([
   'assert',

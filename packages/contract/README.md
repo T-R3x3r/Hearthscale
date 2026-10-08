@@ -60,7 +60,8 @@ the change.
   (`packageProblems`), the consent facts a listing publishes
   (`consentFacts`, `declaredFacts`), the kind an `app.json` makes
   (`manifestKind`, `connectorServer`), `networkCovers`, `serverBuiltin`,
-  the core-tool names and the lists the parser and the store read.
+  `serverExportRefusal`, the core-tool names and the lists the parser and
+  the store read.
 - **Market** (`src/market.ts`): the assets a catalogue may list, the
   archive caps, the theme manifest's parser and the theme lint.
 - **View** (`src/view.ts`): the view bridge a view and the desktop's host
@@ -193,8 +194,9 @@ the difference.
   alone, each by its bare name or with `node:`. `serverBuiltin` reads a
   specifier as the platform's runtime does (`apps/platform/jshost`,
   `servers/modules.rs`, whose list of Node's built-ins it mirrors) and
-  answers the runtime's words for any other built-in, which the scan
-  shows as `hearthscale pack` does.
+  answers the runtime's words for any other built-in, and
+  `serverExportRefusal` the runtime's words for a name a module of it does
+  not give; the scan shows both as `hearthscale pack` does.
 - The rail shows an app by the one surface it places in the rail. The
   manifest (`api` 6) has no `contributes`: a backend's ask kinds are
   `asks`, and the file formats it reads for the read tool are `formats`.

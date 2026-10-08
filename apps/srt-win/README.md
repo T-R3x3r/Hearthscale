@@ -26,9 +26,8 @@ database per Windows user. The Rust platform names each holder
 `<data root>|<owner> <label>`, so daemons of one user with other data roots
 never converge or forget each other's holders; at its start a daemon forgets
 its holders of apps and conversations that are gone, and every holder of a
-data root that no longer exists. Holders named without a data root, which
-the TypeScript daemon and the Rust platform before it keep, are left as they
-are: `srt-win forget --prefix` releases them.
+data root that no longer exists. Holders named without a data root are left
+as they are: `srt-win forget --prefix` releases them.
 
 ## Traps
 

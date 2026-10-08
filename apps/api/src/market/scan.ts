@@ -15,6 +15,7 @@ import {
   perScheme,
   SERVER_BUILTINS,
   serverBuiltin,
+  serverExportRefusal,
   type Manifest,
   type ManifestKind,
   type MarketCapabilities,
@@ -575,78 +576,6 @@ function checkView(f: Findings, code: string, file: string, network: string[]): 
 /** The Node modules a bundled MCP server gets, in words. */
 const SERVER_MODULE_WORDS = `${SERVER_BUILTINS.slice(0, -1).join(', ')} and ${SERVER_BUILTINS.at(-1)}`;
 
-/** The names each module of `SERVER_BUILTINS` exports to a bundled MCP
- *  server beside its default export, as the platform's runtime gives them
- *  (`OFFERED` in `apps/platform/jshost/src/servers/modules.rs`, copied
- *  exactly): an import of any other name fails when the module links. */
-const SERVER_EXPORTS: Record<string, readonly string[]> = {
-  process: [
-    'env',
-    'argv',
-    'platform',
-    'exitCode',
-    'stdin',
-    'stdout',
-    'stderr',
-    'cwd',
-    'exit',
-    'nextTick',
-  ],
-  buffer: ['Buffer'],
-  path: [
-    'sep',
-    'delimiter',
-    'resolve',
-    'normalize',
-    'isAbsolute',
-    'join',
-    'relative',
-    'toNamespacedPath',
-    'dirname',
-    'basename',
-    'extname',
-    'format',
-    'parse',
-    'posix',
-    'win32',
-  ],
-  os: ['homedir'],
-  crypto: ['createHash'],
-  fs: [
-    'constants',
-    'promises',
-    'readFileSync',
-    'writeFileSync',
-    'appendFileSync',
-    'mkdirSync',
-    'renameSync',
-    'rmSync',
-    'unlinkSync',
-    'rmdirSync',
-    'statSync',
-    'lstatSync',
-    'readdirSync',
-    'accessSync',
-    'existsSync',
-  ],
-  'fs/promises': [
-    'constants',
-    'readFile',
-    'writeFile',
-    'appendFile',
-    'mkdir',
-    'rename',
-    'rm',
-    'unlink',
-    'rmdir',
-    'stat',
-    'lstat',
-    'readdir',
-    'access',
-    'open',
-  ],
-};
-
 /** A bundled MCP server: one JavaScript file the platform runs in the
  *  app's environment, with the confined Node built-ins of
  *  `SERVER_BUILTINS` and no other. A connector's server also imports the
@@ -674,16 +603,11 @@ function checkMcpServer(
           f.error('imports', builtin.refusal, file, lineAt(code, index));
           continue;
         }
-        const given = SERVER_EXPORTS[name.startsWith('node:') ? name.slice('node:'.length) : name];
         for (const taken of takes) {
-          if (taken === 'default' || given?.includes(taken)) continue;
+          const refused = serverExportRefusal(name, taken);
+          if (refused === null) continue;
           outside += 1;
-          f.error(
-            'imports',
-            `The requested module '${name}' does not provide an export named '${taken}'`,
-            file,
-            lineAt(code, index),
-          );
+          f.error('imports', refused, file, lineAt(code, index));
         }
       } else if (lent(name) && !connector) {
         outside += 1;
