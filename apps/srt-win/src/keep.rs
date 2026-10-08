@@ -180,6 +180,12 @@ fn wants(c: &Canonical) -> Vec<Want> {
         .collect()
 }
 
+/// The name of every holder that keeps grants. What the open of the DB
+/// met on the way is added to `warnings`.
+pub fn holders(warnings: &mut Vec<String>) -> Result<Vec<String>> {
+    state_db::holder_names(&state_db::open_db(warnings)?)
+}
+
 /// Release every holder whose name starts with one of `prefixes`; the
 /// number released. What is left for a later run is added to `warnings`.
 pub fn forget(prefixes: &[String], warnings: &mut Vec<String>) -> Result<usize> {

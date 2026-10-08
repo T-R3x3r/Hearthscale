@@ -303,6 +303,11 @@ pub fn holder_current(conn: &Connection, holder: &str, request: &str) -> Result<
     Ok(true)
 }
 
+/// The name of every holder. Needs no lock.
+pub fn holder_names(conn: &Connection) -> Result<Vec<String>> {
+    query_vec(conn, "SELECT name FROM holders", [], |r| r.get(0))
+}
+
 /// Run `f` under the lock with the DB open, after finishing whatever
 /// an earlier run left half-written. What goes wrong without stopping
 /// the run is added to `warnings`, whether `f` succeeds or fails.
@@ -438,11 +443,10 @@ impl Locked {
     /// Release every holder whose name starts with one of `prefixes`,
     /// writing each path it touches once; the number released.
     pub fn forget(&self, prefixes: &[String]) -> Result<usize> {
-        let names: Vec<String> =
-            query_vec(&self.conn, "SELECT name FROM holders", [], |r| r.get(0))?
-                .into_iter()
-                .filter(|n: &String| prefixes.iter().any(|p| n.starts_with(p.as_str())))
-                .collect();
+        let names: Vec<String> = holder_names(&self.conn)?
+            .into_iter()
+            .filter(|n| prefixes.iter().any(|p| n.starts_with(p.as_str())))
+            .collect();
         let mut writes: BTreeMap<(String, String), Vec<u8>> = BTreeMap::new();
         for name in &names {
             for (sid, canon, kind) in self.rows_of(name)? {

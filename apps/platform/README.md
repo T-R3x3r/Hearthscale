@@ -113,7 +113,8 @@ hearthp/     the binary and the `hearthscale` command: `serve` boots the
              places beside it the kit every view loads, as `ui/`, and
              esbuild, which `pack` and `dev` bundle with and `pack` reads
              a bundled MCP server's imports with, refusing each Node
-             built-in that `jshost`'s module loader refuses
+             built-in that `jshost`'s module loader refuses and each name
+             imported from a built-in that its module does not export
 scripts/     the contract pipeline's Node half (its own npm package)
 ```
 
@@ -193,8 +194,14 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   and holds that file open while the daemon runs, so a helper of another
   build that still runs a command is never written over, and every fenced
   command starts through that copy; the grants are kept in the daemon's
-  own process. Its checks run only from a shell outside
-  Claude Code's sandbox, in a folder the run is given.
+  own process, under holder names that start with the data root, so two
+  daemons of one Windows user never take each other's grants. Its checks
+  run only from a shell outside Claude Code's sandbox, in a folder the run
+  is given.
+- The probe's fenced keychain try lists `bootstrap.*` with `cmdkey`; the
+  daemon reads its own credential in process rather than through a second
+  `cmdkey`, whose listing of every data root's credential takes seconds on
+  a busy machine.
 - The keychain crates are the ones `@napi-rs/keyring` 2 links
   (keyring-core 1, windows-native-keyring-store 1.1), so a token one
   daemon writes is the token the other and the tests read: the Windows

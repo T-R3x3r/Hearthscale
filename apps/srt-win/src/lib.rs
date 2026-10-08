@@ -46,7 +46,7 @@ mod logon;
 mod runner;
 mod user;
 
-pub use keep::{Request, forget};
+pub use keep::{Request, forget, holders};
 
 /// The install as a caller in the same process reads it: whether it is
 /// complete, and the loopback ports the fence's proxy may listen on.
