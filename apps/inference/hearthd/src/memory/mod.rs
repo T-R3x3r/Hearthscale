@@ -258,6 +258,32 @@ pub fn decide(
     wait_or_refuse(busy.into_iter(), &refusal)
 }
 
+/// Whether this computer holds a model of `model_mib` and still leaves half
+/// of its system memory to the person's programs, the system and the
+/// platform: what the graphics devices may give models, by their total
+/// memory less what other programs keep there, takes the model first, and
+/// the rest takes at most half of the system's total memory, within the
+/// person's own limit. Free memory plays no part, so the answer is the same
+/// at every start of one computer.
+pub fn roomy(snapshot: &Snapshot, limits: &Limits, model_mib: u64) -> bool {
+    let pools = Pools {
+        snapshot,
+        limits,
+        holders: &[],
+    };
+    let devices: u64 = snapshot
+        .devices
+        .iter()
+        .filter(|device| !device.unified)
+        .map(|device| pools.device_cap(&device.id))
+        .sum();
+    let half = snapshot.system.total_mib / 2;
+    let share = limits
+        .system_limit_mib
+        .map_or(half, |limit| half.min(limit));
+    model_mib.saturating_sub(devices) <= share
+}
+
 /// What a new load could take now without unloading anything and without
 /// the system moving other programs' memory to disk, in MiB.
 #[derive(Clone, Debug, Serialize)]

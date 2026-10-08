@@ -17,6 +17,15 @@ the family's dropdown with its source. One build is selected per family and
 one runs at a time. Installs verify the digest, unpack into staging and
 survey the executable before it can be selected.
 
+The selected build reads every present model of its family with its fit
+tool (`reads.rs`): at start, after each change of the library or the
+engines, and before each load. A model whose file it cannot read — a
+tensor type, a format or an architecture that build does not know — is
+listed `unavailable`, in words that name the family's installed build
+that can read it or say that one is added as a fork on the Runtime page,
+and a load of it is refused as `model_unavailable`. The fit tool's own
+words go to the log.
+
 Two shapes (`Shape` in `engines.rs`): a **server** family (llama.cpp) runs
 one router child (`router.rs`) on a loopback port with a per-start key; a
 **job** family (stable-diffusion.cpp, whisper.cpp, sherpa-onnx, the
@@ -41,6 +50,13 @@ used within two minutes. The sweeper unloads an idle model whose process
 lost graphics memory to the driver since it loaded: Windows moves memory
 off a full card without an error, and the model then runs several times
 slower. `GET /local/memory` is the dashboard's Memory view.
+
+Each catalogue row of a present language model states `fits`
+(`memory::roomy`): whether the computer holds the model's files and
+still leaves half of its system memory to the person's programs, the
+system and the platform. It weighs total memory only, never what is free
+at the moment, so it reads the same at every start; the platform's
+Automatic pick passes over a row that does not fit.
 
 Media jobs run on two lanes (`render.rs`): images and music on the first
 graphics device, speech and transcription on the CPU. A job asks the same

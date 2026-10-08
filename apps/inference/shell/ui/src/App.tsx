@@ -293,6 +293,7 @@ export function App() {
             importIds={importIds}
             visionModel={visionModel}
             onModelSettings={openModelSettings}
+            onRuntime={() => navigate('runtime')}
             onChanged={() => void refresh()}
           />
         );

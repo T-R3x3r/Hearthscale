@@ -113,8 +113,9 @@ export interface CatalogModel {
   /** The provider id recorded on every turn that runs here. */
   provider: string;
   state: CatalogModelState;
-  /** On `failed` and `unavailable`: `engine_absent`, `checksum_mismatch`,
-   *  `disk_full`, … */
+  /** On `failed` and `absent`, why the last load or download failed; on
+   *  `unavailable`, in words, what the model needs to run here and where
+   *  the person gets it. */
   reason?: string;
   /** While `downloading`. */
   progress?: DownloadProgressBytes;
@@ -126,6 +127,11 @@ export interface CatalogModel {
   /** A Hub download outside the curated set that no plan names: nothing
    *  installed through a plan still counts on it. */
   unused: boolean;
+  /** Whether this computer holds the model and still leaves half of its
+   *  system memory to everything else, weighed from its total memory and
+   *  the model's files, never from what is free at the moment. Stated for
+   *  a present model of a language runtime. */
+  fits?: boolean;
 }
 
 export interface DownloadProgressBytes {

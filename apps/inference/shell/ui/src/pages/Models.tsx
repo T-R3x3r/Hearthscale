@@ -27,6 +27,7 @@ export function ModelsPage({
   importIds,
   visionModel,
   onModelSettings,
+  onRuntime,
   onChanged,
 }: {
   models: CatalogModel[];
@@ -36,6 +37,8 @@ export function ModelsPage({
   importIds: string[];
   visionModel: string | null;
   onModelSettings: (id: string) => void;
+  /** Opens the Runtime page, where a family's builds are chosen and added. */
+  onRuntime: () => void;
   onChanged: () => void;
 }) {
   const [importing, setImporting] = useState(false);
@@ -190,6 +193,11 @@ export function ModelsPage({
                           : 'Load'}
                     </SettingsButton>
                   )}
+                {model.state === 'unavailable' && (
+                  <SettingsButton disabled={pending !== null} onClick={onRuntime}>
+                    Choose a build
+                  </SettingsButton>
+                )}
                 {model.state === 'resident' && (
                   <SettingsButton
                     disabled={pending !== null}

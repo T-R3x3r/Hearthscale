@@ -321,6 +321,7 @@ fn card(
         location,
         state: CardState::Ready,
         identity: None,
+        reason: None,
     }
 }
 

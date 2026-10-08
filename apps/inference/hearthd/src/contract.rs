@@ -220,6 +220,9 @@ pub struct CatalogModel {
     pub location: String,
     pub provider: String,
     pub state: CatalogModelState,
+    /// On `failed` and `absent`, why the last load or download failed; on
+    /// `unavailable`, in words, what the model needs to run here and where
+    /// the person gets it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -234,6 +237,12 @@ pub struct CatalogModel {
     /// A Hub download outside the curated set that no plan names: nothing
     /// installed through a plan still counts on it.
     pub unused: bool,
+    /// Whether this computer holds the model and still leaves half of its
+    /// system memory to everything else, weighed from its total memory and
+    /// the model's files, never from what is free at the moment. Stated
+    /// for a present model of a language runtime.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fits: Option<bool>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]

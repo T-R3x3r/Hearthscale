@@ -53,7 +53,7 @@ const SEARCH_ABOVE = 12;
 /** Where a card runs, or why it cannot. */
 export function whereWords(card: ModelCard, provider: ProviderSummary | undefined): string {
   if (card.state === 'absent') return 'Not downloaded';
-  if (card.state === 'unavailable') return provider?.message ?? 'Unavailable';
+  if (card.state === 'unavailable') return card.reason ?? provider?.message ?? 'Unavailable';
   if (provider?.remote) return `On ${provider.remote.name}`;
   if (card.location === 'local')
     return provider?.kind === 'hearthd' ? 'This computer' : `This computer, ${provider?.label}`;
@@ -99,6 +99,7 @@ function Picker({
         aria-disabled={!ready}
         className="hs-picker-row"
         data-state={card.state}
+        {...(card.reason && { title: card.reason })}
         onClick={() => ready && onPick(card.id)}
       >
         <CardMark card={card} size={20} />
