@@ -71,9 +71,11 @@ A headless app is attached to every app with an agent as soon as you enable it, 
 
 ## Rooms with other computers {#rooms}
 
-Some apps let you work together with the same app on another computer, in a **room**. You open a room from inside the app; the app shows a ticket, a line of text you send to the other person. They choose to join in the same app on their computer, and Hearthscale asks them, at every permission level, to paste the ticket: "Join a room with" and the app's name, with **Join** and **Cancel**. The ticket goes only to Hearthscale, never to the app, so an app cannot pick a room for you.
+Some apps let you work together with the same app on another computer, in a **room**. You open a room from inside the app; the app shows a ticket, a `hearthscale://join` link you send to the other person. When they open the link on their computer, Hearthscale opens the app and asks them, at every permission level, whether to join: "Join a room with" and the app's name, the ticket filled in, with **Join** and **Cancel**. They can also choose to join inside the app and paste the ticket in the same sheet. The ticket goes only to Hearthscale, never to the app, so an app cannot pick a room for you.
 
 A room carries only the app's own messages between its copies; it gives the other computer no access to your files, your models or your other apps. The app's page lists its rooms under **Rooms**, such as "With 1 other computer", with **End room** for a room you opened, which ends it for everyone, and **Leave** for one you joined.
+
+A computer that joined a room keeps its place until it leaves or the room ends. When its connection drops, or when Hearthscale starts again on it, it joins the room again on its own, and its row reads "Joining again" until it is back. A room you opened ends when you quit Hearthscale.
 
 ## Build your own
 

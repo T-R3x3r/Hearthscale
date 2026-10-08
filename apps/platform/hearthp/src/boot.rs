@@ -44,7 +44,7 @@ use consent::ladder::{Ladder, LadderOptions};
 use consent::levels::{Levels, LevelsOptions};
 use consent::reviewer::Reviewer;
 use contract::PLATFORM_API;
-use contract::app::{AgentDefinition, AppState};
+use contract::app::{AgentDefinition, AppState, Uses};
 use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::authority::{AuthorityAct, DetachReason, TokenKind};
 use contract::events::PlatformEvent;
@@ -308,7 +308,11 @@ async fn boot(
     );
     let late_mcp: Arc<OnceLock<Arc<Mcp>>> = Arc::new(OnceLock::new());
     let rooms = events.clone();
-    let peers = Peers::new(Arc::new(move |event| rooms.emit(event)), log.clone());
+    let peers = Peers::new(
+        Arc::new(move |event| rooms.emit(event)),
+        log.clone(),
+        data_root.join("rooms.json"),
+    );
     started.peers = Some(peers.clone());
     // A change that stops an app's backend also ends its turns, programs
     // and commands with the reason, so nothing runs on a definition that is
@@ -738,6 +742,7 @@ async fn boot(
         catalogue.clone(),
         std::env::current_exe()?.with_file_name("ui"),
     );
+    let (rejoining, members) = (peers.clone(), catalogue.clone());
     let emit = events.clone();
     // The routes a view reaches through the window that hosts it, which a
     // window reaches itself too.
@@ -860,6 +865,15 @@ async fn boot(
         &format!("listening on 127.0.0.1:{port} as {instance_id}"),
     );
     harness.resume_all(resumed);
+    // The rooms this platform joined before it stopped, for the apps that
+    // may still be in a room.
+    rejoining.resume(move |app| {
+        members.runnable(app).is_none()
+            && members
+                .manifest(app)
+                .and_then(|m| m.uses)
+                .is_some_and(|uses| uses.contains(&Uses::Peers))
+    });
     tokio::spawn(async move { hosts.ensure_services().await });
     Ok((port, attachments, asked))
 }

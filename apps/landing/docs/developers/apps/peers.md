@@ -13,14 +13,14 @@ Name `peers` in `uses`. The enable card says that the app talks to itself on oth
 
 ## Open a room
 
-A view opens a room on the person's click, and shows its ticket for the person to pass on:
+A view opens a room on the person's click, and shows its ticket for the person to pass on. The ticket is a `hearthscale://join?app=<id>&ticket=<…>` link: the other person opens it, or pastes it in the join sheet.
 
 ```javascript
 const { room } = await call('hearthscale/peers/create');
 ticketField.value = room.ticket;
 ```
 
-A room is `{ id, app, ticket, me, opener, peers }`: its id, the same on every member's computer, the ticket, this computer's member id in the room, the member that opened it, and the other members in the order they came. Each member id is new for each room.
+A room is `{ id, app, ticket, me, opener, peers }`: its id, the same on every member's computer, the ticket, this computer's member id in the room, the member that opened it, and the other members this computer is with now, in the order they came. Each member id is new for each room, and stays the member's while it keeps its place.
 
 ## Join a room
 
@@ -32,6 +32,8 @@ if (room === null) return; // The person cancelled.
 ```
 
 The ticket never passes through your app before the join, so your app cannot choose a room for the person. A ticket admits only the same app, by its id: a member of another app is turned away.
+
+When the person opens a ticket's link, Hearthscale opens your app and the same sheet with the ticket filled in, and the person still presses **Join**. Your views then hear `hearthscale/peers/changed` for a room they did not ask to join.
 
 ## Send and hear messages
 
@@ -51,6 +53,10 @@ The backend does the same with `ctx.peers`: `list()`, `send(room, data)`, `leave
 
 ## How a room ends
 
-A room ends for every member when the computer that opened it leaves it. The app leaves its rooms when the person disables, updates or removes it. A member that leaves, or whose connection drops, is out of the room, and joins again only with the ticket. A member that falls far behind the room's messages is let go. Nothing of a room is kept: no message is stored, and after a restart the app is in no room.
+A room ends for every member when the computer that opened it leaves it, and when Hearthscale stops on that computer. The app leaves its rooms when the person disables, updates or removes it.
 
-The person sees the app's rooms on its settings page under **Rooms**, one row per room, such as **With 1 other computer** or **No one else yet**, with **End room** for a room this computer opened and **Leave** for one it joined.
+A member keeps its place until it leaves or the room ends. When its connection drops, or it falls far behind the room's messages and is let go, its platform dials the opener again on its own; after a restart, its platform joins the room again with the same member id. While it is out of reach, its room lists no other member, `send` is refused, and `hearthscale/peers/changed` comes when it goes out of reach and again when it is back.
+
+No message is kept. A member that was away misses what was sent meanwhile, so an app that shares a document sends what a member lacks when `hearthscale/peers/changed` tells it the member is back.
+
+The person sees the app's rooms on its settings page under **Rooms**, one row per room, such as **With 1 other computer**, **No one else yet** or **Joining again**, with **End room** for a room this computer opened and **Leave** for one it joined.
