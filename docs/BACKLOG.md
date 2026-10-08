@@ -27,7 +27,8 @@ there is one, comes before the rest.
   address entry carries its client id.
 - **Linux verification by hand.** Built from Windows and checked under WSL2,
   which has no Vulkan device and no AppArmor: the Vulkan engine verdict, the
-  AppArmor unprivileged-userns trap on Ubuntu 24.04, the Linux hardware
+  AppArmor unprivileged-userns trap on Ubuntu 24.04 for Electron and for
+  the fence's bubblewrap, the Linux hardware
   tier, the memory probe's NVML and amdgpu readings and the systemd user
   unit of `hearthd service` have not been seen on a real Linux desktop.
 - **The live deploy.** `deploy.yml` is dispatched by hand. The rebuilt site,
@@ -221,9 +222,6 @@ there is one, comes before the rest.
 - **The Windows sandbox without a helper executable.** The fence starts
   every fenced command through `srt-win.exe`; the platform calls the system
   itself in its place.
-- **A posix sandbox in the platform.** The platform's fence needs a macOS
-  and Linux sandbox of its own beside the Windows one in `srt-win`; until
-  then the fence reports itself not enforced on those systems.
 - **A file-system driver for the Windows fence.** The Windows fence grants
   folders to one sandbox account by writing a permission onto every file in
   them, so each folder is walked once, commands get no home folder, and a
@@ -322,7 +320,8 @@ there is one, comes before the rest.
   reminder is written with origin `steer`, so the reviewer counts it as the
   person's words; the contract has no origin for the core.
 - **The floor for a command with no fence.** Where no fence is enforced (on
-  Linux, and on Windows before the sandbox setup), an agent's command runs
+  Windows before the sandbox setup, and on a Linux without bubblewrap,
+  Landlock or systemd's `busctl`), an agent's command runs
   with the person's own access: at Full access it can read the keychain and
   reach the platform's port, and at Auto a quick check refuses such a
   command with no review although a Supervised card can allow it. One check
@@ -354,14 +353,6 @@ there is one, comes before the rest.
   database renamed aside on a schema change, and `exec --quiet` is always
   given. An install with another port range leaves the platform's proxy
   outside it, and every fenced connection is blocked.
-- **The Linux fence is never enforced.** Every fenced run fails, because
-  the proxy port inside bubblewrap is 3128 or 1080 and not the host's port,
-  and `SandboxManager.cleanupAfterCommand()` is never called, so empty
-  `.bashrc`, `.gitconfig` and similar files stay in write folders. Neither
-  was checked on a Linux desktop.
-- **Fenced commands on macOS cannot write their workspace.**
-  `denyWrite: [dataRoot]` wins over `allowWrite`, so a fenced command cannot
-  write its workspace or its app's data.
 - **A paired Server after it restarts.** A paired Server whose computer
   restarts, or whose Server updates, is never dialled again: its row says it
   did not answer until the person presses Check again. It needs a second
@@ -461,8 +452,12 @@ there is one, comes before the rest.
 - **`llms-full.txt`.**
 - **The install page's platform lines.** `docs/app/start/install.md` names
   neither the versioned NSIS package, nor libfuse2, nor the AppArmor
-  command, nor the `apt` line for bubblewrap, socat and ripgrep, nor "run
+  command, nor the `apt` line for bubblewrap, nor "run
   the AppImage, do not extract it", nor "install over the current version".
+- **The platform's Rust crates in the notices.** `THIRD-PARTY-NOTICES.md`
+  lists the crates of the Server, its shell, the installer and the sandbox
+  helper, and none of `apps/platform`'s, among them deno_core with V8,
+  landlock, seccompiler and rustix.
 - **The Server download's step list in its final wording**, and **the
   design pass over the store** in both hosts.
 - **A public documentation repository; documentation versioning; a second

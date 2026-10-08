@@ -26,6 +26,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use contract::events::FenceTry;
 use indexmap::{IndexMap, IndexSet};
 use ports::{Log, LogLevel};
 use sha2::{Digest, Sha256};
@@ -35,7 +36,8 @@ use windows_sys::Win32::Storage::FileSystem::{
     DELETE, FILE_FLAG_DELETE_ON_CLOSE, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
 };
 
-use crate::runs::find_bash;
+use crate::proxy::{FenceProxy, ProxyPass};
+use crate::runs::{RunOutcome, find_bash};
 use crate::{Floor, Opened, RunPolicy, Wrapped};
 
 /// How long giving the folders may take before the process says so.
@@ -44,6 +46,36 @@ const SLOW_KEEP: Duration = Duration::from_secs(2);
 /// Commands get only their working folders: the home folder holds more
 /// files than a grant can walk, and the file tools read it.
 pub const REACHES_HOME: bool = false;
+
+/// The name of the fence's temp folder, inside the user's own temp.
+pub fn temp_name() -> String {
+    "hearthscale-sandbox".into()
+}
+
+/// The filter the fenced keychain try lists credentials with; `cmdkey`
+/// names it above what it found.
+const KEYCHAIN_FILTER: &str = "bootstrap.*";
+
+/// The keychain try: a listing of the credentials of whoever runs it,
+/// among them the platform's, whose target is `<account>.<service>`; MSYS
+/// would otherwise rewrite `/list` into a path.
+pub fn keychain_try(_service: &str) -> String {
+    format!("MSYS_NO_PATHCONV=1 cmdkey '/list:{KEYCHAIN_FILTER}'")
+}
+
+/// What a keychain run shows: reachable when the platform's own
+/// credential is listed, and blocked when `cmdkey` listed with the try's
+/// filter and did not list it; a run that listed nothing with the filter
+/// leaves the try untested.
+pub fn read_keychain(service: &str, keychain: &RunOutcome) -> FenceTry {
+    if keychain.output.contains(&format!("bootstrap.{service}")) {
+        FenceTry::Reachable
+    } else if keychain.code == Some(0) && keychain.output.contains(KEYCHAIN_FILTER) {
+        FenceTry::Blocked
+    } else {
+        FenceTry::Untested
+    }
+}
 
 /// Where the sandbox account reads the helpers from.
 fn helper_dir() -> PathBuf {
@@ -263,7 +295,7 @@ impl Sandbox {
 
     /// The loopback ports the fence's proxy may listen on, or the reason
     /// the sandbox cannot run on this machine.
-    pub async fn open(&self) -> Result<Opened, String> {
+    pub async fn open(&self, _proxy: &Arc<FenceProxy>) -> Result<Opened, String> {
         let placed = tokio::task::spawn_blocking(place_helper)
             .await
             .map_err(|e| e.to_string())??;
@@ -365,7 +397,7 @@ impl Sandbox {
         &self,
         command: &str,
         policy: &RunPolicy,
-        proxy: (&str, &str),
+        pass: &ProxyPass,
         label: &str,
         on_wait: Option<&(dyn Fn(&str) + Send + Sync)>,
         env: &[(String, String)],
@@ -399,7 +431,7 @@ impl Sandbox {
         // through OpenSSL, which does not check it.
         std::fs::write(own.join(".curlrc"), "ssl-revoke-best-effort\n")
             .map_err(|e| format!("{}: {e}", own.display()))?;
-        let (http, socks) = proxy;
+        let (http, socks) = (pass.http.as_str(), pass.socks.as_str());
         let mut overlay: IndexMap<String, String> = env.iter().cloned().collect();
         for (key, value) in [
             ("PATH", std::env::var("PATH").unwrap_or_default()),

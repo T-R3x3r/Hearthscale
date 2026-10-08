@@ -36,7 +36,6 @@ installer.
 
 | Component                                                                                   | Licence               |
 | ------------------------------------------------------------------------------------------- | --------------------- |
-| @anthropic-ai/sandbox-runtime                                                               | Apache-2.0            |
 | @floating-ui/dom                                                                            | MIT                   |
 | @ghostery/adblocker-electron, its preload, and the @ghostery and @remusao packages they use | MPL-2.0               |
 | @modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps                                   | MIT                   |
@@ -110,6 +109,9 @@ installer.
 `apps/srt-win` is derived from srt-win of Anthropic's sandbox-runtime,
 Copyright 2025 Anthropic, and is used under the Apache License 2.0, whose full
 text is under Paper Shaders below. Its files are modified; each says so in its
+first lines. `apps/platform/fence/src/linux.rs` and
+`apps/platform/fence/src/seatbelt.rs` are derived from the Linux and macOS
+sandboxes of the same project, under the same licence, and say so in their
 first lines.
 
 ### T3 Tools Inc.

@@ -47,6 +47,16 @@ after(async () => {
   await daemon?.stop();
 });
 
+/** What the system says of a write the fence blocked: the sandbox account
+ *  has no right on Windows, the system is bound read-only on Linux, and
+ *  the sandbox refuses the operation on macOS. */
+const BLOCKED_WRITE =
+  process.platform === 'win32'
+    ? 'Permission denied'
+    : process.platform === 'linux'
+      ? 'Read-only file system'
+      : 'Operation not permitted';
+
 /** Skips a test whose rules belong to the other state of the fence. */
 function needs(t: TestContext, fence: boolean): boolean {
   if (enforced === fence) return true;
@@ -204,7 +214,7 @@ test('with the fence, a command at Supervised that reaches outside runs once, an
   const entries = await turnsDone(daemon, id);
   const { text } = bashResult(entries);
   assert.ok(text.split('\n').includes('done'), text);
-  assert.ok(text.includes('Permission denied'), 'the write outside was blocked');
+  assert.ok(text.includes(BLOCKED_WRITE), 'the write outside was blocked');
   assert.ok(text.includes('It ran to its end, so it may have changed files before that.'), text);
   assert.equal(
     existsSync(join(daemon.dataRoot, 'workspace', 'fenced', 'inside.txt')),
@@ -233,7 +243,7 @@ test('with the fence, a read it keeps a command from is told in words and never 
   }
 });
 
-test('with the fence, a yes for a new file lets the command create it, and on Windows nothing else in its folder', async (t) => {
+test('with the fence, a yes for a new file lets the command create it, and nothing else in its folder', async (t) => {
   if (!needs(t, true)) return;
   await level('manual');
   const folder = join(daemon.scratch, 'fence-approve');
@@ -259,19 +269,15 @@ test('with the fence, a yes for a new file lets the command create it, and on Wi
   const ask = card.find((a) => a.session === id)!;
   assert.deepEqual(ask.facts.paths, [join(folder, 'new.txt')]);
   await daemon.client.asks.answer(ask.id, { allow: true, option: 'yes' });
-  if (process.platform === 'win32') {
-    const second = await until(
-      () => daemon.client.asks.list(),
-      (asks) => asks.some((a) => a.session === id),
-      'the card for the file that was there before',
-    );
-    const other = second.find((a) => a.session === id)!;
-    assert.deepEqual(other.facts.paths, [join(folder, 'keep.txt')]);
-    await daemon.client.asks.answer(other.id, { allow: false });
-  }
+  const second = await until(
+    () => daemon.client.asks.list(),
+    (asks) => asks.some((a) => a.session === id),
+    'the card for the file that was there before',
+  );
+  const other = second.find((a) => a.session === id)!;
+  assert.deepEqual(other.facts.paths, [join(folder, 'keep.txt')]);
+  await daemon.client.asks.answer(other.id, { allow: false });
   await turnsDone(daemon, id);
   assert.equal(await readFile(join(folder, 'new.txt'), 'utf8'), 'a', 'the rerun created the file');
-  if (process.platform === 'win32') {
-    assert.equal(await readFile(join(folder, 'keep.txt'), 'utf8'), 'kept');
-  }
+  assert.equal(await readFile(join(folder, 'keep.txt'), 'utf8'), 'kept');
 });

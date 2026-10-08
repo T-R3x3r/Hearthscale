@@ -31,7 +31,7 @@ use contract::events::PlatformEvent;
 use contract::surface::ErrorCode;
 use contract::views::ResourceWriteResult;
 use indexmap::IndexMap;
-use notify::{RecursiveMode, Watcher};
+use notify::{EventKind, RecursiveMode, Watcher};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use tokio::runtime::Handle;
@@ -205,6 +205,9 @@ impl OpenedFiles {
             };
             match event {
                 Err(_) => files.drop_watch(&address),
+                // A read changes no bytes; on Linux the watch's own reads
+                // are reported too.
+                Ok(event) if matches!(event.kind, EventKind::Access(_)) => {}
                 Ok(event) => {
                     let ours = event.paths.is_empty()
                         || event
