@@ -13,6 +13,7 @@ indexmap.workspace = true
 tokio.workspace = true
 futures-util.workspace = true
 chrono.workspace = true
+iana-time-zone.workspace = true
 sha2.workspace = true
 hmac.workspace = true
 getrandom.workspace = true
