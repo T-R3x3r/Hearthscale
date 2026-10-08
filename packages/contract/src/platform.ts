@@ -1675,6 +1675,11 @@ export interface AskFacts {
   hosts?: string[];
   stderr?: string;
   /**
+   * The command still runs, and the fence holds its connection to the
+   * hosts until the answer.
+   */
+  running?: true;
+  /**
    * What a backend wants a folder for, on a `root` card it raised.
    */
   purpose?: string;

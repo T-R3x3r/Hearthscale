@@ -99,6 +99,9 @@ pub struct Kept {
     pub hosts: Option<Vec<String>>,
     /// The lines of its error output that said so.
     pub stderr: Option<String>,
+    /// The command still runs, and the fence holds its connection to the
+    /// hosts until the decision.
+    pub running: bool,
 }
 
 /// A call let through.

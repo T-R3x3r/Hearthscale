@@ -4,13 +4,16 @@
 //! names then and to whether its level lets it reach every address, which
 //! is read at each request. A request goes through only to a host its
 //! credential covers, at the address the name resolved to when it was
-//! checked, and a host it was refused is kept for the process, as a
-//! violation. No request reaches the platform's own port on this
-//! computer, whatever the credential covers. A refused HTTP request is
-//! answered with status 403. A credential is dropped when its process
-//! ends. A process whose network the sandbox cuts off from loopback hands
-//! the proxy a pair of listeners it opened where only it reaches them, and
-//! the proxy serves them as its own until the credential ends.
+//! checked. A credential that can ask holds the request to another host
+//! while it asks, one host at a time, and an allowed host joins what it
+//! covers; a refused one is refused again without asking. A host refused
+//! with nobody to ask is kept for the process, as a violation. No request
+//! reaches the platform's own port on this computer, whatever the
+//! credential covers. A refused HTTP request is answered with status 403.
+//! A credential is dropped when its process ends. A process whose network
+//! the sandbox cuts off from loopback hands the proxy a pair of listeners
+//! it opened where only it reaches them, and the proxy serves them as its
+//! own until the credential ends.
 
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -38,6 +41,8 @@ use toolkit::ids::random_hex;
 
 use crate::hosts::{allows, bare, host_port, lookup_host, on_this_computer, private_refusal};
 
+pub use ports::sandbox::AskHost;
+
 /// Whether a process reaches every address now, read at each request.
 pub type EveryHost = Arc<dyn Fn() -> bool + Send + Sync>;
 
@@ -58,8 +63,14 @@ const HOP_BY_HOP: [&str; 8] = [
 
 struct Pass {
     password: String,
-    hosts: Vec<String>,
+    hosts: Mutex<Vec<String>>,
     every_host: EveryHost,
+    ask: Option<AskHost>,
+    /// Held while one host is asked about.
+    asking: tokio::sync::Mutex<()>,
+    /// The hosts an answer refused.
+    declined: Mutex<IndexSet<String>>,
+    /// The hosts refused with nobody to ask.
     refused: Mutex<IndexSet<String>>,
     /// The platform's own port it tried, as `host:port`.
     platform: Mutex<IndexSet<String>>,
@@ -71,6 +82,42 @@ type Passes = Arc<Mutex<HashMap<String, Arc<Pass>>>>;
 
 fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Pass {
+    fn covers(&self, host: &str, port: u16) -> bool {
+        allows(&locked(&self.hosts), host, port)
+    }
+
+    /// Whether a host its hosts do not cover may be reached: asked once
+    /// while the request waits, when the pass can ask.
+    async fn admits(&self, host: &str, port: u16) -> bool {
+        let Some(ask) = &self.ask else {
+            locked(&self.refused).insert(host.to_string());
+            return false;
+        };
+        let _one = self.asking.lock().await;
+        if self.covers(host, port) {
+            return true;
+        }
+        if locked(&self.declined).contains(host) {
+            return false;
+        }
+        match ask(host.to_string()).await {
+            Some(true) => {
+                locked(&self.hosts).push(host.to_string());
+                true
+            }
+            Some(false) => {
+                locked(&self.declined).insert(host.to_string());
+                false
+            }
+            None => {
+                locked(&self.refused).insert(host.to_string());
+                false
+            }
+        }
+    }
 }
 
 /// One process's way out: the proxy addresses with its credential in
@@ -142,8 +189,7 @@ impl Shared {
     /// as itself.
     async fn dial(&self, pass: &Pass, host: &str, port: u16) -> Result<Vec<IpAddr>, Dial> {
         let every = (pass.every_host)();
-        if !every && !allows(&pass.hosts, host, port) {
-            locked(&pass.refused).insert(host.to_string());
+        if !every && !pass.covers(host, port) && !pass.admits(host, port).await {
             return Err(Dial::Refused(format!(
                 "{} is not a host this process may reach",
                 host_port(host, port)
@@ -153,7 +199,7 @@ impl Shared {
         let refusal = if every {
             None
         } else {
-            private_refusal(host, &found, &pass.hosts)
+            private_refusal(host, &found, &locked(&pass.hosts))
         };
         if let Some(refusal) = refusal {
             locked(&pass.refused).insert(host.to_string());
@@ -261,15 +307,19 @@ impl FenceProxy {
         Ok(())
     }
 
-    /// A credential for one process, bound to the hosts it may reach and to
-    /// whether it reaches every address at the moment of each request.
-    pub fn open(&self, hosts: &[String], every_host: EveryHost) -> ProxyPass {
+    /// A credential for one process, bound to the hosts it may reach, to
+    /// whether it reaches every address at the moment of each request, and
+    /// to the ask about another host.
+    pub fn open(&self, hosts: &[String], every_host: EveryHost, ask: Option<AskHost>) -> ProxyPass {
         let user = random_hex(9);
         let password = random_hex(18);
         let pass = Arc::new(Pass {
             password: password.clone(),
-            hosts: hosts.to_vec(),
+            hosts: Mutex::new(hosts.to_vec()),
             every_host,
+            ask,
+            asking: tokio::sync::Mutex::default(),
+            declined: Mutex::default(),
             refused: Mutex::default(),
             platform: Mutex::default(),
             ended: CancellationToken::new(),

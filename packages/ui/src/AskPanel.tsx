@@ -128,7 +128,7 @@ export function askTitle(ask: Ask, appName: string): string {
     case 'terminal':
       return 'Use your own shell?';
     case 'sandbox.violation':
-      return 'The sandbox stopped a command';
+      return facts.running ? 'The sandbox holds a command' : 'The sandbox stopped a command';
     case 'connector.tools':
       return `New tools from ${facts.connector ?? 'a connector'}`;
     case 'connector.login':
@@ -174,7 +174,15 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
         </>
       );
     case 'sandbox.violation':
-      return (
+      return facts.running ? (
+        <>
+          {appName}’s command wants to reach{' '}
+          {(facts.hosts ?? []).map((what) => (
+            <Data key={what}>{what}</Data>
+          ))}
+          . It waits for your answer.
+        </>
+      ) : (
         <>
           {appName}’s command tried to reach{' '}
           {[...(facts.paths ?? []), ...(facts.hosts ?? [])].map((what) => (
@@ -402,7 +410,9 @@ export function AskPanel({
 
   const data =
     ask.kind === 'sandbox.violation'
-      ? facts.stderr
+      ? facts.running
+        ? facts.command
+        : facts.stderr
       : (facts.command ?? (ask.kind === 'tool' ? argumentsShown(facts.arguments) : undefined));
   return (
     <div

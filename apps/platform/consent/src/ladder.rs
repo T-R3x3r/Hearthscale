@@ -748,11 +748,12 @@ impl Policy for Ladder {
     }
 
     /// A fenced command was kept from paths or hosts, any address
-    /// included. What is allowed widens the later commands of the
-    /// conversation, and a card's lasting answer grants the folder. Full
-    /// access and Bypass all permissions allow it, Auto sends it to the
-    /// review, and Supervised asks, each naming where a host lands; below
-    /// Bypass, a path in the deny-read set is refused in words.
+    /// included, or is held from a host while it runs. What is allowed
+    /// widens the later commands of the conversation, and a card's lasting
+    /// answer grants the folder. Full access and Bypass all permissions
+    /// allow it, Auto sends it to the review, and Supervised asks, each
+    /// naming where a host lands; below Bypass, a path in the deny-read set
+    /// is refused in words.
     async fn violation(&self, input: ViolationInput, kept: Kept) -> Gate {
         let level = self.level(&input.app);
         if level == PermissionLevel::Bypass {
@@ -766,11 +767,19 @@ impl Policy for Ladder {
         }
         let shown = landed(kept).await;
         if level == PermissionLevel::Auto {
-            let action = format!(
-                "Access for the later commands of the conversation, which the sandbox kept this shell command from: {}\nThe command:\n{}",
-                kept_from(&shown),
-                shown.command
-            );
+            let action = if shown.running {
+                format!(
+                    "Access for this running shell command and the later commands of the conversation, which the sandbox holds it from: {}\nThe command:\n{}",
+                    kept_from(&shown),
+                    shown.command
+                )
+            } else {
+                format!(
+                    "Access for the later commands of the conversation, which the sandbox kept this shell command from: {}\nThe command:\n{}",
+                    kept_from(&shown),
+                    shown.command
+                )
+            };
             return self
                 .verdict(
                     &input.app,
@@ -806,6 +815,7 @@ impl Policy for Ladder {
             paths: shown.paths,
             hosts: shown.hosts,
             stderr: shown.stderr,
+            running: shown.running.then_some(True),
             ..AskFacts::default()
         };
         let card = Card {

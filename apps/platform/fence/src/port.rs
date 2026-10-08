@@ -107,6 +107,7 @@ impl Sandbox for Fence {
                 policy: policy_of(wrap.policy),
                 label: &wrap.label,
                 on_wait: on_wait.as_deref(),
+                ask_host: wrap.ask_host,
                 env: wrap.env,
             },
         )
