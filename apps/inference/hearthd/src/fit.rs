@@ -55,6 +55,8 @@ pub struct Estimate {
     /// the recurrent state and the sliding-window cache. A context
     /// checkpoint saves one sequence's part.
     pub state_mib: u64,
+    /// Whether the model is a mixture of experts.
+    mixture: bool,
     /// The physical batch the compute buffers were measured at.
     ubatch: u32,
     /// The build's devices as it sees them at the estimate, its own free
@@ -135,6 +137,7 @@ fn parse(stdout: &str, stderr: &str, listed: Vec<Device>) -> Result<Estimate> {
     };
     let ubatch = stated("n_ubatch").context("The memory estimate states no batch size")?;
     let context_tokens = stated("n_ctx ").context("The memory estimate states no context")?;
+    let mixture = stated("n_expert ").is_some_and(|experts| experts > 0);
     // A model with a sliding window states two attention caches, each after
     // the line that creates it; the window's cache is per sequence.
     let size = |line: &str| -> Option<u64> {
@@ -193,6 +196,7 @@ fn parse(stdout: &str, stderr: &str, listed: Vec<Device>) -> Result<Estimate> {
         context_tokens,
         kv_mib,
         state_mib,
+        mixture,
         ubatch,
         listed,
     })
@@ -205,8 +209,6 @@ pub struct Load {
     /// The projector's memory, in MiB, and whether it goes to a device.
     pub projector_mib: u64,
     pub projector_on_device: bool,
-    /// Whether the model is a mixture of experts.
-    pub mixture: bool,
     /// Whether the load config states a batch size of its own.
     pub batch_set: bool,
 }
@@ -242,13 +244,21 @@ impl Estimate {
     }
 
     /// The longest context, from `least` up to `most` tokens, whose every
-    /// layer fits each device within `room`; `least` where none does.
-    pub fn longest_on_devices(&self, room: &BTreeMap<String, u64>, least: u32, most: u32) -> u32 {
+    /// layer, and the projector, fits each device within `room`; `least`
+    /// where none does.
+    pub fn longest_on_devices(
+        &self,
+        load: &Load,
+        room: &BTreeMap<String, u64>,
+        least: u32,
+        most: u32,
+    ) -> u32 {
         let fits = |tokens: u32| {
-            let at = self.at_context(tokens);
-            at.devices
+            self.at_context(tokens)
+                .need(load)
+                .devices
                 .iter()
-                .all(|d| d.need_mib() <= room.get(&d.id).copied().unwrap_or(0))
+                .all(|(id, mib)| *mib <= room.get(id).copied().unwrap_or(0))
         };
         let (mut low, mut high) = (least, most.max(least));
         if fits(high) {
@@ -342,7 +352,7 @@ pub fn plan(
     // the budget on each device, and push that much more of the experts
     // off it.
     let ubatch = u64::from(estimate.ubatch);
-    let batch = if load.mixture && !load.batch_set && spill > 0 {
+    let batch = if estimate.mixture && !load.batch_set && spill > 0 {
         BATCHES.into_iter().find(|&batch| {
             u64::from(batch) > ubatch
                 && estimate

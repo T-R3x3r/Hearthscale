@@ -338,16 +338,17 @@ pub fn decide(
 /// The words of a load that other programs crowd out: what it needs, what
 /// is free, and what the person does about it.
 pub fn crowded_words(name: &str, need_mib: u64, free_mib: u64, commit: bool) -> String {
-    let what = if commit {
-        "of memory, its graphics memory included, and Windows can give"
+    let (need, free) = (gigabytes(need_mib), gigabytes(free_mib));
+    let state = if commit {
+        format!(
+            "{name} needs about {need} of memory, its graphics memory included, and Windows \
+             has {free} left to give now."
+        )
     } else {
-        "of system memory, and the computer has"
+        format!("{name} needs about {need} of system memory, and the computer has {free} free now.")
     };
     format!(
-        "{name} needs about {} {what} {} free now. Close other programs to free {}, or \
-         choose a smaller model.",
-        gigabytes(need_mib),
-        gigabytes(free_mib),
+        "{state} Close other programs to free {}, or choose a smaller model.",
         gigabytes(need_mib.saturating_sub(free_mib))
     )
 }

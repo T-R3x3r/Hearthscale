@@ -228,16 +228,13 @@ fn last_loads(models: &[ModelRecord]) -> HashMap<String, (f64, u64)> {
 }
 
 /// What a load's plan weighs of the model itself under a config.
-fn shape(model: &ModelRecord, config: &LoadConfig) -> Result<crate::fit::Load> {
-    Ok(crate::fit::Load {
+fn shape(model: &ModelRecord, config: &LoadConfig) -> crate::fit::Load {
+    crate::fit::Load {
         weights_mib: library::weights_mib(model),
         projector_mib: library::projector_mib(model),
         projector_on_device: config.offload_projector != Some(false),
-        mixture: library::gguf_info(model)?
-            .expert_count
-            .is_some_and(|experts| experts > 0),
         batch_set: config.eval_batch_size.is_some() || config.micro_batch_size.is_some(),
-    })
+    }
 }
 
 /// The runtime's own system memory each build and model showed at its last
@@ -1402,7 +1399,7 @@ impl AppState {
         let library_models = self.models();
         let args = load::estimate_args(&config, model, &library_models)?;
         let mut estimate = crate::reads::estimate(self, model, &args).await?;
-        let shape = shape(model, &config)?;
+        let shape = shape(model, &config);
         // A runtime's process takes graphics memory of its own on each
         // device it uses and system memory of its own, beside the buffers
         // the fit tool counts; the broker weighs the whole, and the
@@ -1839,8 +1836,8 @@ impl AppState {
     /// answers it with the system memory the runtime holds of its own
     /// beside its buffers, which later plans of this build and model weigh.
     /// On each device: the buffers its engine reports, and whatever more
-    /// the device lost while it loaded, which is the runtime's own context
-    /// and a projector's weights, up to what those take at most. In system
+    /// the process holds there, which is the runtime's own context and a
+    /// projector's weights, up to what those take at most. In system
     /// memory: what the system reports the process holds, else its buffers.
     /// None where the engine reported no buffer.
     fn measure(
@@ -1870,19 +1867,6 @@ impl AppState {
         if claim.devices.is_empty() && buffers_mib == 0 {
             return None;
         }
-        for (device, held) in claim.devices.iter_mut() {
-            let free = before[device];
-            let lost = free.saturating_sub(after.get(device).copied().unwrap_or(free));
-            let extra = lost.saturating_sub(*held);
-            *held += extra.min(CONTEXT_MAX_MIB + projector_mib);
-            // A projector's weights have no buffer line; only a load without
-            // one shows the runtime's own context alone.
-            if projector_mib == 0 {
-                let mut learned = self.contexts.lock().unwrap();
-                let known = learned.entry(device.clone()).or_insert(0);
-                *known = (*known).max(extra.min(CONTEXT_MAX_MIB));
-            }
-        }
         let port = router
             .ports()
             .into_iter()
@@ -1893,6 +1877,26 @@ impl AppState {
                 .get(&port)
                 .copied()
         });
+        // On one device the system states what the process itself holds
+        // there; otherwise what each device lost while it loaded, which
+        // other programs move as well.
+        let single = claim.devices.len() == 1;
+        for (device, held) in claim.devices.iter_mut() {
+            let free = before[device];
+            let lost = match resident.filter(|_| single) {
+                Some(resident) => resident,
+                None => free.saturating_sub(after.get(device).copied().unwrap_or(free)),
+            };
+            let extra = lost.saturating_sub(*held);
+            *held += extra.min(CONTEXT_MAX_MIB + projector_mib);
+            // A projector's weights have no buffer line; only a load without
+            // one shows the runtime's own context alone.
+            if projector_mib == 0 {
+                let mut learned = self.contexts.lock().unwrap();
+                let known = learned.entry(device.clone()).or_insert(0);
+                *known = (*known).max(extra.min(CONTEXT_MAX_MIB));
+            }
+        }
         let held = port.and_then(|port| {
             crate::memory::probe::held_by_listener(&[port])
                 .get(&port)
@@ -1944,7 +1948,7 @@ impl AppState {
                 engines.checkpoint_spacing(&model.engine)?,
             )
         };
-        let shape = shape(model, config).ok()?;
+        let shape = shape(model, config);
         let contexts = self.contexts.lock().unwrap().clone();
         let base_mib = self.base(&build, &model.id);
         let limits = crate::memory::limits(settings, &snapshot.system);

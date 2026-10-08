@@ -196,6 +196,18 @@ there is one, comes before the rest.
   had too little free system memory for its 27 GB. A job once ended with
   the Python process's access violation (`0xc0000005`) at 5 % beside a 35B
   chat model, before the broker.
+- **Media jobs planned from what they take.** A language model's load is
+  planned from the fit tool and the runtime's own memory its process
+  showed; image, music, speech and transcription jobs still ask the broker
+  for fixed figures beside their weights (2.5 GB of compute for an image,
+  512 MiB of system memory, twice the weights on the CPU), and nothing
+  measures what their processes hold.
+- **The runtime's own memory before a build's first load, and on a Mac.**
+  The plan learns what a llama.cpp process holds beside its buffers from
+  each load's private bytes on Windows and its resident memory on Linux;
+  the first load of a build plans without it (about 0.5 GB with CUDA, 1 GB
+  on Vulkan), and a Mac reads no process figure, so its plans never weigh
+  it.
 - **Where an image model gets slow.** stable-diffusion.cpp keeps its main
   model on the graphics card only above a budget of its own, and below it a
   picture takes many times longer (Stable Diffusion 1.5: 9 s at 5.4 GB, 173 s

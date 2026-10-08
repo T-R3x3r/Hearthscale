@@ -66,7 +66,7 @@ pub fn plan(estimate: &Estimate, load: &Load, inputs: &Inputs, name: &str) -> Pl
                 (device, mib.saturating_sub(own))
             })
             .collect();
-        (estimate.longest_on_devices(&room, least, most) / CELLS * CELLS).max(least)
+        (estimate.longest_on_devices(load, &room, least, most) / CELLS * CELLS).max(least)
     });
     let at = |tokens: u32| at_context(estimate, tokens, load, inputs, name);
     let first = at(start);
