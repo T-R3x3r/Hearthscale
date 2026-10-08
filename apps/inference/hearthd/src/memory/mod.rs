@@ -34,6 +34,7 @@ pub struct Claim {
 }
 
 /// The memory settings as the broker applies them, in MiB.
+#[derive(Clone, Copy)]
 pub struct Limits {
     /// Graphics memory kept free for other programs on a device of its own.
     pub reserve_mib: u64,
@@ -320,22 +321,45 @@ pub fn decide(
             reason: beyond_cap(name, system, snapshot, limits),
         };
     }
+    // Models and jobs that stay hold what the load lacks. The limits the
+    // person set refuse it where the broker would take it without them.
+    let unlimited = Limits {
+        device_limit_mib: None,
+        system_limit_mib: None,
+        ..*limits
+    };
+    let limited = (limits.device_limit_mib.is_some() || limits.system_limit_mib.is_some())
+        && !matches!(
+            decide(snapshot, &unlimited, holders, need, name),
+            Decision::Refuse { .. }
+        );
     Decision::Refuse {
-        reason: format!(
-            "{name} does not fit in the memory models may use. Raise the limits in Model \
-             defaults, or choose a smaller model."
-        ),
+        reason: if limited {
+            format!(
+                "{name} does not fit beside what other models and jobs hold, within the limits \
+                 in Model defaults. Raise the limits, or choose a smaller model."
+            )
+        } else {
+            format!(
+                "{name} does not fit beside what other models and jobs hold, in the memory this \
+                 computer gives models now. Choose a smaller model."
+            )
+        },
     }
 }
 
 /// The words of a load that needs more system memory than models may take
 /// at all: past the limit the person set in Model defaults where that limit
-/// is the bound, else past what this computer gives models.
+/// is the bound and the computer gives more, else past what this computer
+/// gives models.
 fn beyond_cap(name: &str, need_mib: u64, snapshot: &Snapshot, limits: &Limits) -> String {
     let total = snapshot.system.total_mib;
     let given = total.saturating_sub(limits.system_reserve_mib);
     let need = amount(need_mib);
-    match limits.system_limit_mib.filter(|limit| *limit < given) {
+    match limits
+        .system_limit_mib
+        .filter(|limit| *limit < given && need_mib <= given)
+    {
         Some(limit) => format!(
             "{name} needs about {need} of system memory besides the graphics card, more than \
              the {} limit in Model defaults allows. Raise the limit, or choose a smaller model.",
