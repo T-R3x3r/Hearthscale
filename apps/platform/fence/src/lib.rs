@@ -3,10 +3,11 @@
 //! when its process starts: the folders it writes and reads, each given
 //! by an owner (an app, one of its conversations, a connector, or the
 //! fence itself), and the hosts it reaches. Only whether it reaches every
-//! address follows its level as the level is at each request. On Windows
-//! the folders are given to the one sandbox account and kept for their
-//! owner until the owner is forgotten, so a fenced process there reaches
-//! every folder a live owner was given. Every fenced process reaches the
+//! address follows its level as the level is at each request. On Linux and
+//! macOS the folders belong to that process alone. On Windows they are
+//! given to the one sandbox account and kept for their owner until the
+//! owner is forgotten, so a fenced process there reaches every folder a
+//! live owner was given. Every fenced process reaches the
 //! network through the fence's own proxy, with a credential of its own
 //! bound to its hosts; the credential ends with the process, and no
 //! credential reaches the platform's own port.
@@ -23,13 +24,18 @@
 
 pub mod fetch;
 pub mod hosts;
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
 mod port;
+#[cfg(unix)]
+mod posix;
 pub mod proxy;
 pub mod relay;
 pub mod runs;
+pub mod seatbelt;
 mod started;
-#[cfg(not(windows))]
-mod unsupported;
 #[cfg(windows)]
 mod windows;
 
@@ -49,10 +55,14 @@ use regex::Regex;
 use tokio::sync::OnceCell;
 use toolkit::paths::{is_inside_any, resolve};
 
+#[cfg(target_os = "linux")]
+use crate::linux as sandbox;
+#[cfg(target_os = "linux")]
+pub use crate::linux::{INSIDE, inside};
+#[cfg(target_os = "macos")]
+use crate::macos as sandbox;
 use crate::proxy::{EveryHost, FenceProxy, ProxyPass};
 use crate::runs::{RunOutcome, Watch, find_bash, run, shell_quote};
-#[cfg(not(windows))]
-use crate::unsupported as sandbox;
 #[cfg(windows)]
 use crate::windows as sandbox;
 use ports::CancellationToken;
@@ -63,10 +73,6 @@ const PROBE_WALL: Duration = Duration::from_secs(10);
 
 /// The output a probe command keeps.
 const PROBE_BYTES: usize = 8_000;
-
-/// The filter the fenced keychain try lists credentials with; `cmdkey`
-/// names it above what it found.
-const KEYCHAIN_FILTER: &str = "bootstrap.*";
 
 /// The words a report without an enforced fence says about each level.
 const UNFENCED: &str = "Without it, Supervised asks before every shell command, Auto sends each one to the review, and Full access runs it";
@@ -319,13 +325,13 @@ pub struct Fence {
     temp_dir: PathBuf,
     report: OnceCell<SandboxReport>,
     approved: Mutex<HashMap<String, Allowed>>,
-    proxy: FenceProxy,
+    proxy: Arc<FenceProxy>,
     sandbox: Arc<sandbox::Sandbox>,
 }
 
 impl Fence {
     pub fn new(options: FenceOptions) -> Fence {
-        let temp_dir = system_temp().join("hearthscale-sandbox");
+        let temp_dir = system_temp().join(sandbox::temp_name());
         let sandbox = Arc::new(sandbox::Sandbox::new(
             Floor {
                 data_root: options.data_root.clone(),
@@ -335,7 +341,7 @@ impl Fence {
             options.log.clone(),
         ));
         Fence {
-            proxy: FenceProxy::new(options.daemon_port),
+            proxy: Arc::new(FenceProxy::new(options.daemon_port)),
             options,
             temp_dir,
             report: OnceCell::new(),
@@ -402,7 +408,7 @@ impl Fence {
         if let Err(e) = std::fs::create_dir_all(&self.temp_dir) {
             return not_enforced(&format!("{}: {e}", self.temp_dir.display()));
         }
-        let opened = match self.sandbox.open().await {
+        let opened = match self.sandbox.open(&self.proxy).await {
             Ok(opened) => opened,
             Err(why) => return not_enforced(&why),
         };
@@ -415,32 +421,15 @@ impl Fence {
     /// The keychain try and the port try, each one program that bash starts
     /// alone, with no fork of its own: Git Bash forks for each command of a
     /// script, and on a busy machine a script of a few commands takes longer
-    /// than the probe's wall. The keychain try lists the credentials of
-    /// whoever runs it, among them the platform's, whose target is
-    /// `<account>.<service>`; MSYS would otherwise rewrite `/list` into a
-    /// path. The port try prints the HTTP status curl got, `000` when it got
-    /// none.
+    /// than the probe's wall. The keychain try asks the system's keychain
+    /// for the platform's own credential, each system with its own program.
+    /// The port try prints the HTTP status curl got, `000` when it got none.
     fn tries(&self) -> [String; 2] {
         let port = self.options.daemon_port;
         [
-            format!("MSYS_NO_PATHCONV=1 cmdkey '/list:{KEYCHAIN_FILTER}'"),
+            sandbox::keychain_try(&self.options.keychain_service),
             format!("curl -s -m 3 -o /dev/null -w '%{{http_code}}' http://127.0.0.1:{port}/hello"),
         ]
-    }
-
-    /// What a keychain run shows: reachable when the platform's own
-    /// credential is listed, and blocked when `cmdkey` listed with the
-    /// try's filter and did not list it; a run that listed nothing with
-    /// the filter leaves the try untested.
-    fn read_keychain(&self, keychain: &RunOutcome) -> FenceTry {
-        let target = format!("bootstrap.{}", self.options.keychain_service);
-        if keychain.output.contains(&target) {
-            FenceTry::Reachable
-        } else if keychain.code == Some(0) && keychain.output.contains(KEYCHAIN_FILTER) {
-            FenceTry::Blocked
-        } else {
-            FenceTry::Untested
-        }
     }
 
     /// What a port run shows: reachable only on an HTTP 200, as a proxy
@@ -560,7 +549,10 @@ impl Fence {
             (Ok(k), Ok(p)) if k.wall_timed_out || p.wall_timed_out => {
                 return not_enforced("the fenced probe did not finish");
             }
-            (Ok(k), Ok(p)) => (self.read_keychain(&k), Self::read_port(&p)),
+            (Ok(k), Ok(p)) => (
+                sandbox::read_keychain(&self.options.keychain_service, &k),
+                Self::read_port(&p),
+            ),
             (Err(e), _) | (_, Err(e)) => {
                 return not_enforced(&format!("the fenced probe did not start ({e})"));
             }
@@ -723,7 +715,7 @@ impl Fence {
             .wrap(
                 command,
                 &policy,
-                (&pass.http, &pass.socks),
+                &pass,
                 options.label,
                 options.on_wait,
                 &options.env,

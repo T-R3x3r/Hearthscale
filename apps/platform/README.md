@@ -56,10 +56,12 @@ fence/       the fence: the probe, each fenced command's policy and the
              refusals it read, the approvals of a scope, the proxy (HTTP
              and SOCKS5) every fenced process reaches the network through,
              the relay an app's backend reaches it through, the pinned
-             downloads the platform makes itself, and on Windows
-             `apps/srt-win` linked as a library; it builds the `srt-win`
-             helper beside `hearthp`. macOS and Linux have no sandbox here
-             yet, so the fence reports itself not enforced there
+             downloads the platform makes itself, and the sandbox of each
+             system: on Windows `apps/srt-win` linked as a library, with
+             the `srt-win` helper built beside `hearthp`; on Linux
+             bubblewrap, Landlock and seccomp, with `hearthp` itself as the
+             first program inside; on macOS sandbox-exec with a profile
+             written for each command
 jshost/      the JS host, the daemon's side: the worker process, started
              inside the fence, and one channel per isolate in it; the app
              backends' lifecycle (started on the first call, stopped idle
@@ -210,7 +212,20 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
 - The probe's fenced keychain try lists `bootstrap.*` with `cmdkey`; the
   daemon reads its own credential in process rather than through a second
   `cmdkey`, whose listing of every data root's credential takes seconds on
-  a busy machine.
+  a busy machine. On Linux the try is `busctl --user` (systemd), on macOS
+  `security`.
+- On Linux a fenced process has no network of its own. The first program
+  inside the sandbox, `hearthp` started with `fence-inside`, opens the
+  process's two proxy ports on the namespace's loopback and passes them to
+  the daemon over a unix socket in a folder of the daemon's own under the
+  system's temp folder, before seccomp refuses the process every new unix
+  socket. A blocked write reads "Read-only file system", because the
+  system is bound read-only beneath Landlock; a blocked read reads
+  "Permission denied". The platform needs a Secret Service (GNOME Keyring
+  or KWallet) on Linux: WSL has none until `gnome-keyring` is installed
+  and running on a session bus (`dbus-run-session`).
+- The macOS profile is written by `fence/src/seatbelt.rs`, which every
+  system compiles; nothing of it has run on a Mac.
 - The keychain crates are the ones `@napi-rs/keyring` 2 links
   (keyring-core 1, windows-native-keyring-store 1.1), so a token the
   daemon writes is the token the desktop client and the tests read: the

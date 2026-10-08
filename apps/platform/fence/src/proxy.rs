@@ -8,7 +8,9 @@
 //! violation. No request reaches the platform's own port on this
 //! computer, whatever the credential covers. A refused HTTP request is
 //! answered with status 403. A credential is dropped when its process
-//! ends.
+//! ends. A process whose network the sandbox cuts off from loopback hands
+//! the proxy a pair of listeners it opened where only it reaches them, and
+//! the proxy serves them as its own until the credential ends.
 
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -28,6 +30,7 @@ use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use indexmap::IndexSet;
+use ports::CancellationToken;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, copy_bidirectional};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
@@ -60,6 +63,8 @@ struct Pass {
     refused: Mutex<IndexSet<String>>,
     /// The platform's own port it tried, as `host:port`.
     platform: Mutex<IndexSet<String>>,
+    /// Ends the listeners the process handed over.
+    ended: CancellationToken,
 }
 
 type Passes = Arc<Mutex<HashMap<String, Arc<Pass>>>>;
@@ -75,6 +80,8 @@ pub struct ProxyPass {
     pub http: String,
     pub socks: String,
     user: String,
+    #[cfg(unix)]
+    ports: Ports,
     pass: Arc<Pass>,
     passes: Passes,
 }
@@ -88,7 +95,20 @@ impl ProxyPass {
         locked(&self.pass.platform).iter().cloned().collect()
     }
 
+    /// The user name of the credential.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn user(&self) -> &str {
+        &self.user
+    }
+
+    /// The proxy's ports the addresses name.
+    #[cfg(unix)]
+    pub(crate) fn ports(&self) -> Ports {
+        self.ports
+    }
+
     pub fn close(&self) {
+        self.pass.ended.cancel();
         locked(&self.passes).remove(&self.user);
     }
 }
@@ -198,13 +218,46 @@ impl FenceProxy {
             socks: socks.local_addr().map_err(|e| e.to_string())?.port(),
         };
         *locked(&self.ports) = ports;
+        self.serve(http, socks, CancellationToken::new());
+        Ok(())
+    }
+
+    /// Serves a pair of listeners, the HTTP proxy on the first and SOCKS5
+    /// on the second, until `ended` or the proxy closes.
+    fn serve(&self, http: TcpListener, socks: TcpListener, ended: CancellationToken) {
         let shared = self.shared.clone();
-        tokio::spawn(accept(http, shared.clone(), |stream, shared| async move {
-            serve_http(stream, shared).await
-        }));
-        tokio::spawn(accept(socks, shared, |stream, shared| async move {
+        tokio::spawn(accept(
+            http,
+            shared.clone(),
+            ended.clone(),
+            |stream, shared| async move { serve_http(stream, shared).await },
+        ));
+        tokio::spawn(accept(socks, shared, ended, |stream, shared| async move {
             let _ = serve_socks(stream, shared).await;
         }));
+    }
+
+    /// Serves the pair of listeners a fenced process opened where only it
+    /// reaches them, for the credential that names `user`, until that
+    /// credential ends.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn adopt(
+        &self,
+        user: &str,
+        http: std::net::TcpListener,
+        socks: std::net::TcpListener,
+    ) -> Result<(), String> {
+        let ended = locked(&self.shared.passes)
+            .get(user)
+            .map(|pass| pass.ended.clone())
+            .ok_or_else(|| format!("no fenced process holds the credential {user}"))?;
+        let adopted = |listener: std::net::TcpListener| {
+            listener
+                .set_nonblocking(true)
+                .and_then(|()| TcpListener::from_std(listener))
+                .map_err(|e| e.to_string())
+        };
+        self.serve(adopted(http)?, adopted(socks)?, ended);
         Ok(())
     }
 
@@ -219,6 +272,7 @@ impl FenceProxy {
             every_host,
             refused: Mutex::default(),
             platform: Mutex::default(),
+            ended: CancellationToken::new(),
         });
         locked(&self.shared.passes).insert(user.clone(), pass.clone());
         let ports = self.ports();
@@ -226,9 +280,17 @@ impl FenceProxy {
             http: format!("http://{user}:{password}@127.0.0.1:{}", ports.http),
             socks: format!("socks5h://{user}:{password}@127.0.0.1:{}", ports.socks),
             user,
+            #[cfg(unix)]
+            ports,
             pass,
             passes: self.shared.passes.clone(),
         }
+    }
+
+    /// Resolves once the proxy closes.
+    #[cfg(target_os = "linux")]
+    pub(crate) async fn closed(&self) {
+        self.shared.closed().await;
     }
 
     /// Drops every credential and ends both proxies and their connections.
@@ -248,15 +310,21 @@ async fn listen_on(free: &mut impl Iterator<Item = u16>) -> Result<TcpListener, 
     Err("no port of the fence proxy range is free".into())
 }
 
-/// Serves each connection a listener accepts until the proxy closes.
-async fn accept<F, Fut>(listener: TcpListener, shared: Arc<Shared>, serve: F)
-where
+/// Serves each connection a listener accepts until `ended` or the proxy
+/// closes; a connection it accepted lasts until the proxy closes.
+async fn accept<F, Fut>(
+    listener: TcpListener,
+    shared: Arc<Shared>,
+    ended: CancellationToken,
+    serve: F,
+) where
     F: Fn(TcpStream, Arc<Shared>) -> Fut,
     Fut: Future<Output = ()> + Send + 'static,
 {
     loop {
         tokio::select! {
             _ = shared.closed() => return,
+            () = ended.cancelled() => return,
             accepted = listener.accept() => {
                 if let Ok((stream, _)) = accepted {
                     let connection = serve(stream, shared.clone());
