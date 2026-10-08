@@ -2321,6 +2321,11 @@ export interface ModelsAnswer {
   };
   effective: Effective;
   /**
+   * The card the daemon's own rule picks for each kind while no role
+   * names one.
+   */
+  automatic: Automatic;
+  /**
    * The choice of each kind for each enabled app, by app id; the kind of
    * an app's agent is chosen for the agent's need.
    */
@@ -2392,6 +2397,11 @@ export interface ModelCard {
    * providers have none.
    */
   identity?: ModelIdentity;
+  /**
+   * Why an unavailable card cannot run, in its provider's words, where
+   * the provider states it.
+   */
+  reason?: string;
 }
 export interface Roles {
   chat?: string;
@@ -2421,6 +2431,18 @@ export interface Effective {
   speech: EffectiveModel;
   transcription: EffectiveModel;
   utility: EffectiveModel;
+}
+/**
+ * The card the daemon's own rule picks for each kind, whatever role is
+ * set: null where none fits.
+ */
+export interface Automatic {
+  chat: string | null;
+  embedding: string | null;
+  image: string | null;
+  music: string | null;
+  speech: string | null;
+  transcription: string | null;
 }
 /**
  * One app's choice of each kind.

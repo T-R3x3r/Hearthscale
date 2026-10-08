@@ -8,7 +8,7 @@
 //! The daemon starts with every provider down and serves through an
 //! unreachable one: sessions stay readable and a turn refuses in words.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
@@ -17,7 +17,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use authority::secrets::{KeychainStore, iroh_secret};
 use contract::app::{AgentDefinition, ModelKind};
 use contract::models::{
-    AppCards, AppEffective, AppEffectiveModel, CardState, CompletionDelta, Effective,
+    AppCards, AppEffective, AppEffectiveModel, Automatic, CardState, CompletionDelta, Effective,
     EffectiveModel, MODEL_KINDS, ModelCard, ModelEvent, ModelSource, ModelsAnswer, ProviderKind,
     ProviderStatus, ProviderSummary, RemoteServer, Roles, UTILITY, model_kind,
 };
@@ -33,7 +33,7 @@ use toolkit::files::atomic_write;
 use crate::adapters::{Failure, RUNTIMES, RecordFacts, Runtime, Shown, answers, cards_from, place};
 use crate::dial::{EngineDial, dial};
 use crate::hearthd::{
-    EngineLink, LOOPBACK_PORT, LinkError, LinkEvents, ModelCatalog, Residency, cards_of,
+    EngineLink, LOOPBACK_PORT, LinkError, LinkEvents, ModelCatalog, Residency, cards_of, cramped,
     endpoint_id_of, hello, vision_rows,
 };
 use crate::http::{Answer, Http};
@@ -228,6 +228,9 @@ struct State {
     /// machine that read pictures, with the names they show under.
     vision_model: Option<String>,
     vision_rows: HashMap<String, String>,
+    /// The cards a Server says this computer cannot hold with room to
+    /// spare, which the Automatic pick passes over.
+    cramped: HashSet<String>,
 }
 
 impl State {
@@ -506,7 +509,12 @@ impl Inner {
             CardState::Absent => {
                 return Err("the engine that serves it has not downloaded it".into());
             }
-            CardState::Unavailable => return Err("the engine that serves it cannot run it".into()),
+            CardState::Unavailable => {
+                return Err(card
+                    .reason
+                    .clone()
+                    .unwrap_or_else(|| "the engine that serves it cannot run it".into()));
+            }
             CardState::Ready => {}
         }
         if card.kind == ModelKind::Chat && card.context_tokens.is_none() {
@@ -590,30 +598,51 @@ impl Inner {
                 ModelSource::Role,
             );
         }
-        let offered: Vec<ModelCard> = self
-            .offered(need.kind)
-            .into_iter()
-            .filter(|card| need.met_by(card))
-            .collect();
-        for name in &need.recommend {
-            if let Some(found) = offered.iter().find(|card| model_of(card) == name) {
-                return Ok((found.clone(), ModelSource::Automatic));
-            }
+        if let Some(card) = self.automatic(&need) {
+            return Ok((card, ModelSource::Automatic));
         }
-        if let Some(first) = offered.into_iter().next() {
-            return Ok((first, ModelSource::Automatic));
-        }
-        Err(match context.agent {
-            Some(agent) => format!(
+        let held = self.offered(need.kind).iter().any(|card| need.met_by(card));
+        Err(match (context.agent, held) {
+            (Some(agent), false) => format!(
                 "{} needs {}. Nothing on this machine does. Install one, or add a provider in Settings.",
                 agent.name,
                 need.words()
             ),
-            None => format!(
+            (Some(agent), true) => format!(
+                "{} needs {}, and none on this computer leaves room for its other programs. Pick one in Settings.",
+                agent.name,
+                need.words()
+            ),
+            (None, false) => format!(
                 "No {} model is set and none is available on this computer.",
                 need.kind.as_str()
             ),
+            (None, true) => format!(
+                "No {} model is set, and none on this computer leaves room for its other programs. Pick one in Settings.",
+                need.kind.as_str()
+            ),
         })
+    }
+
+    /// The card the daemon's own rule picks for a need: the first usable
+    /// card the agent's author recommends, else the first usable card that
+    /// meets the need, in catalogue order. A card whose Server says this
+    /// computer cannot hold it with room to spare is passed over.
+    fn automatic(&self, need: &Need) -> Option<ModelCard> {
+        let offered: Vec<ModelCard> = self
+            .offered(need.kind)
+            .into_iter()
+            .filter(|card| need.met_by(card) && !self.cramped(&card.id))
+            .collect();
+        need.recommend
+            .iter()
+            .find_map(|name| offered.iter().find(|card| model_of(card) == name))
+            .or_else(|| offered.first())
+            .cloned()
+    }
+
+    fn cramped(&self, id: &str) -> bool {
+        self.states.values().any(|state| state.cramped.contains(id))
     }
 
     /// The utility role over the chat choice of the same context: the
@@ -852,6 +881,7 @@ impl Registry {
             hold: Arc::new(Hold::default()),
             vision_model: None,
             vision_rows: HashMap::new(),
+            cramped: HashSet::new(),
             record,
         };
         inner.states.insert(state.record.id.clone(), state);
@@ -1021,6 +1051,18 @@ impl Registry {
                 speech: effective(Some(ModelKind::Speech)),
                 transcription: effective(Some(ModelKind::Transcription)),
                 utility: effective(None),
+            },
+            automatic: {
+                let of =
+                    |kind: ModelKind| inner.automatic(&Need::of(kind, None)).map(|card| card.id);
+                Automatic {
+                    chat: of(ModelKind::Chat),
+                    embedding: of(ModelKind::Embedding),
+                    image: of(ModelKind::Image),
+                    music: of(ModelKind::Music),
+                    speech: of(ModelKind::Speech),
+                    transcription: of(ModelKind::Transcription),
+                }
             },
             app_effective,
         }
@@ -1908,6 +1950,7 @@ impl LinkEvents for Sink {
         };
         registry.with_state(&self.id, self.serial, |s| {
             s.cards = cards_of(&s.record.id, s.record.location(), catalog);
+            s.cramped = cramped(&s.record.id, catalog);
             s.vision_model = catalog.vision_model.clone();
             s.vision_rows = vision_rows(catalog);
             s.status = ProviderStatus::Ready;

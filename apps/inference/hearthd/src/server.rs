@@ -1606,7 +1606,7 @@ async fn local_models_estimate(
             fail("model_unknown", format!("no model named {}", req.id)),
         );
     };
-    let Some(weights) = crate::library::weights_path(&model).filter(|p| p.exists()) else {
+    if !crate::library::weights_path(&model).is_some_and(|p| p.exists()) {
         return error(
             StatusCode::CONFLICT,
             fail(
@@ -1614,11 +1614,10 @@ async fn local_models_estimate(
                 format!("{} is not downloaded", model.id),
             ),
         );
-    };
-    let server = match state.engines.lock().unwrap().selected_binary(&model.engine) {
-        Ok(exe) => exe,
-        Err(e) => return error(StatusCode::CONFLICT, e),
-    };
+    }
+    if let Err(e) = state.engines.lock().unwrap().selected_binary(&model.engine) {
+        return error(StatusCode::CONFLICT, e);
+    }
     let config = state.resolved_config(&model, &req.config);
     let library = state.models();
     let validation = {
@@ -1647,22 +1646,13 @@ async fn local_models_estimate(
         Ok(args) => args,
         Err(e) => return error(StatusCode::CONFLICT, e),
     };
-    let estimate = match crate::fit::estimate(&server, &weights, &args).await {
+    let estimate = match crate::reads::estimate(&state, &model, &args).await {
         Ok(estimate) => estimate,
         Err(e) => return refuse(e),
     };
-    let mib = |part: &str| {
-        model
-            .files
-            .iter()
-            .filter(|file| file.part == part)
-            .map(|file| file.size_bytes)
-            .sum::<u64>()
-            / (1024 * 1024)
-    };
     let need = estimate.need(&crate::fit::Load {
-        weights_mib: mib("weights") + mib("shard"),
-        projector_mib: mib("projector") * 4 / 3,
+        weights_mib: crate::library::weights_mib(&model),
+        projector_mib: crate::library::projector_mib(&model),
         projector_on_device: config.offload_projector != Some(false),
         mixture: false,
         batch_set: true,

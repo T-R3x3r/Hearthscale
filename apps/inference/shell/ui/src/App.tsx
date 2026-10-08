@@ -293,6 +293,7 @@ export function App() {
             importIds={importIds}
             visionModel={visionModel}
             onModelSettings={openModelSettings}
+            onRuntime={() => navigate('runtime')}
             onChanged={() => void refresh()}
           />
         );
@@ -380,7 +381,7 @@ export function App() {
           </div>
         </div>
 
-        <div className="hs-window-wrap">
+        <div className="hs-server-window">
           <div className="hs-window">
             {!(page === 'explore' && host && settings && !stopped) && (
               <SettingsBreadcrumbs

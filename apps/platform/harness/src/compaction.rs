@@ -798,6 +798,11 @@ impl Harness {
                 Err(_) if signal.is_cancelled() => {
                     return Ok(CompactResult::kept("the fold was stopped"));
                 }
+                // A model its provider cannot run here at all fails no fold:
+                // the history stays, and the turn's own request says why.
+                Err(e) if e.code.as_deref() == Some("model_unavailable") => {
+                    return Ok(CompactResult::kept(e.message));
+                }
                 Err(e) if e.code.as_deref() == Some("context_overflow") && folded.len() > 1 => {
                     // The summariser's own window overflowed: the oldest
                     // folded entries are dropped and it runs again.

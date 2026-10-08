@@ -7,7 +7,7 @@
 //! Every connect starts with the contract's handshake: a Server of another
 //! major serves nothing here and is not dialled again.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -76,8 +76,13 @@ pub struct CatalogModel {
     pub context_tokens: Option<u64>,
     pub capabilities: Capabilities,
     pub state: CatalogModelState,
+    /// On `unavailable`, what the model needs to run, in words.
+    pub reason: Option<String>,
     pub load: Option<JsNumber>,
     pub curated: bool,
+    /// Whether the computer holds the model with half of its system memory
+    /// left to everything else; stated for a model of a language runtime.
+    pub fits: Option<bool>,
 }
 
 /// `GET /control/models`, as far as the platform reads it: the rows, and
@@ -207,9 +212,24 @@ pub fn cards_of(provider: &str, location: ModelLocation, catalog: &ModelCatalog)
                 CardState::Unavailable
             },
             identity: Some(row.identity.clone()),
+            reason: row
+                .reason
+                .clone()
+                .filter(|_| row.state == CatalogModelState::Unavailable),
         });
     }
     cards
+}
+
+/// The cards of the models a Server says this computer cannot hold with
+/// room to spare for everything else.
+pub fn cramped(provider: &str, catalog: &ModelCatalog) -> HashSet<String> {
+    catalog
+        .models
+        .iter()
+        .filter(|row| row.fits == Some(false))
+        .map(|row| format!("{provider}/{}", row.id))
+        .collect()
 }
 
 /// Why a connect to a Server did not hold: the Server speaks another major

@@ -294,6 +294,7 @@ and add these:
 | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `hs-caption-button`                                                                       | a caption button a window with no system caption draws; `data-danger` on the close button |
 | `hs-server-nav`, `hs-server-nav-pages`, `hs-server-nav-footer`                            | the dashboard's navigation column, its page list, its power action                        |
+| `hs-server-window`                                                                        | the box of the dashboard's page panel beside its navigation column                        |
 | `hs-server-waiting`                                                                       | the words a dashboard page shows while the Server is not running or not reached           |
 | `hs-server-pending`                                                                       | a row's title with a pulse, while the account link waits on the browser                   |
 | `hs-server-help`                                                                          | the endpoint id's help in a dialog                                                        |
