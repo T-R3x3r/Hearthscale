@@ -54,8 +54,9 @@ pub struct ModelIdentity {
     pub repository: Option<String>,
 }
 
-/// What loading a model takes now, as a Server's memory broker plans it,
-/// in MiB: the inference contract's `MemoryPlan`.
+/// What loading a model or running a job of it takes now, as a Server's
+/// memory broker plans it, in MiB: the inference contract's `MemoryPlan`.
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 #[schemars(inline, extend("tsType" = "MemoryPlan"))]
@@ -63,7 +64,8 @@ pub struct MemoryPlan {
     pub graphics_mib: u64,
     pub system_mib: u64,
     pub growth_mib: u64,
-    pub context_tokens: u32,
+    /// None for a media job.
+    pub context_tokens: Option<u32>,
     pub ready: bool,
     pub words: String,
 }
@@ -99,7 +101,8 @@ pub struct ModelCard {
     /// Why an unavailable card cannot run, in its provider's words, where
     /// the provider states it.
     pub reason: Option<String>,
-    /// What loading the card's model takes now, where a Server plans it.
+    /// What loading the card's model, or a job of it, takes now, where a
+    /// Server plans it.
     pub memory: Option<MemoryPlan>,
 }
 

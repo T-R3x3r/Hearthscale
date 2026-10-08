@@ -55,11 +55,31 @@ pub enum Record {
         /// image, music, speech or transcription.
         job: String,
         model: String,
+        /// The runtime build that ran it, as the engine set names it.
+        build: String,
+        /// The size of the request in the units its memory grows with: an
+        /// image's pixels, the seconds of audio or of a clip, the bytes of
+        /// text to speak.
+        units: u64,
+        /// The image was drawn in tiles.
+        tiled: bool,
         seconds: f64,
         ok: bool,
-        /// The graphics memory the broker gave it.
-        budget_mib: Option<u64>,
+        planned: Took,
+        /// What its process held at most; none where the job did not end
+        /// as it should or the system reported nothing.
+        measured: Option<Took>,
     },
+}
+
+/// What a media job takes, in MiB: on the graphics device, where the
+/// system names a process's graphics memory, and in system memory.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Took {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub graphics_mib: Option<u64>,
+    pub system_mib: u64,
 }
 
 /// Appends one record, rotating the file past its cap. A record that

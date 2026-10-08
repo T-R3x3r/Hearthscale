@@ -5,6 +5,7 @@
 //! busy models, or refuse. The runtime still places the layers itself,
 //! inside the budget the decision gives it.
 
+pub mod media;
 pub mod plan;
 pub mod probe;
 
@@ -120,11 +121,6 @@ pub struct Need {
     /// The weights a load reads from disk, in MiB, which weighs it against
     /// the models it could push out.
     pub weights_mib: u64,
-    /// The least a device must give for the runtime to use it at all, by
-    /// device id: a media runtime computes on the device whatever part of
-    /// its weights stays in system memory. None for a runtime that can run
-    /// on system memory alone.
-    pub floor: BTreeMap<String, u64>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -255,10 +251,7 @@ pub fn decide(
         .filter(|h| h.busy && pools.frees(h, &short))
         .collect();
     let enough = kept * SHRINK_FLOOR.1 >= full * SHRINK_FLOOR.0 || busy.is_empty();
-    let usable = smaller
-        .iter()
-        .all(|(device, mib)| *mib >= need.floor.get(device).copied().unwrap_or(0));
-    if enough && usable && pools.fits(need, &smaller, &chosen) {
+    if enough && pools.fits(need, &smaller, &chosen) {
         let held = holders
             .iter()
             .any(|h| (h.busy || h.pinned || protected(h)) && pools.frees(h, &short));
@@ -741,6 +734,19 @@ impl Pools<'_> {
 
 pub fn gigabytes(mib: u64) -> String {
     format!("{:.1} GB", mib as f64 / 1024.0)
+}
+
+/// A count as the person reads it, with thousands separated.
+pub fn grouped(count: u64) -> String {
+    let digits = count.to_string();
+    let mut out = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
 }
 
 /// One decision the broker took, as the Memory view lists it.

@@ -5,6 +5,7 @@
  */
 import type {
   CatalogModel,
+  MemoryPlan,
   ModelIdentity,
   RenderKind,
   RenderState,
@@ -70,12 +71,14 @@ export interface EngineSet {
 
 /** A media job that has not ended, as `GET /control/renders` lists it.
  *  `prompt` is the prompt, the text to speak, or the length of the audio
- *  to transcribe. */
+ *  to transcribe. `memory` is the plan the memory broker weighed once the
+ *  job reached the head of its lane. */
 export type RenderRow = {
   jobId: string;
   kind: RenderKind;
   model: string;
   prompt: string;
+  memory?: MemoryPlan;
 } & RenderState;
 
 /** The daemon's settings, as `GET /local/settings` answers them. A memory

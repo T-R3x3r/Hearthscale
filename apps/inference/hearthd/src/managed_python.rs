@@ -186,7 +186,7 @@ pub fn generate(
     cancelled: impl Fn() -> bool,
     mut on_progress: impl FnMut(f64) + Send,
     mut on_phase: impl FnMut(&str) + Send,
-) -> Result<Vec<u8>> {
+) -> Result<(Vec<u8>, crate::memory::probe::Peak)> {
     let folder = tempfile::Builder::new()
         .prefix("hearthscale-music-")
         .tempdir()?;
@@ -215,14 +215,17 @@ pub fn generate(
             }
         }
     });
-    if let Err(error) = finished {
-        return Err(match worker_error {
-            Some(reason) => {
-                crate::fail::fail("engine_failed", format!("Diffusers failed: {reason}"))
-            }
-            None => error,
-        });
-    }
+    let finished = match finished {
+        Ok(finished) => finished,
+        Err(error) => {
+            return Err(match worker_error {
+                Some(reason) => {
+                    crate::fail::fail("engine_failed", format!("Diffusers failed: {reason}"))
+                }
+                None => error,
+            })
+        }
+    };
     anyhow::ensure!(
         std::fs::metadata(&output)?.len() <= 64 * 1024 * 1024,
         "Generated audio exceeds 64 MB"
@@ -232,5 +235,5 @@ pub fn generate(
         wav.starts_with(b"RIFF") && wav.get(8..12) == Some(b"WAVE"),
         "Music worker returned invalid WAV audio"
     );
-    Ok(wav)
+    Ok((wav, finished.peak))
 }

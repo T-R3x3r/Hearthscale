@@ -145,6 +145,9 @@ pub struct AppState {
     /// What each running media job holds, by job id, beside the loaded
     /// models.
     jobs: std::sync::Mutex<HashMap<String, Holder>>,
+    /// What the processes of earlier media jobs held, from the measurement
+    /// record and every job since.
+    media: std::sync::Mutex<crate::memory::media::History>,
     /// Each model's last load, as seconds taken and the weights it read in
     /// MiB, from the measurement record and every load since.
     reloads: std::sync::Mutex<HashMap<String, (f64, u64)>>,
@@ -193,10 +196,23 @@ pub const SPILL_MIB: u64 = 256;
 
 /// What the broker answers a media job.
 pub enum Reservation {
-    /// What the job may take on each device, in MiB.
-    Granted(BTreeMap<String, u64>),
+    Granted(Grant),
     /// Busy models hold the memory, for this reason.
     Wait(String),
+}
+
+/// A media job's go-ahead.
+pub struct Grant {
+    /// What the job's runtime may take on each device, in MiB: the plan's
+    /// part, or all a new load could have now where that is more. Empty
+    /// for a job that runs one at a time with the whole device.
+    pub budget: BTreeMap<String, u64>,
+    /// The image is drawn in tiles.
+    pub tiled: bool,
+    /// The runtime build that runs the job, which its measurement is
+    /// learned for.
+    pub build: String,
+    pub planned: crate::measurements::Took,
 }
 
 /// How one try at a load ended.
@@ -355,6 +371,7 @@ impl AppState {
             contexts: std::sync::Mutex::new(Default::default()),
             bases: std::sync::Mutex::new(last_bases()),
             jobs: std::sync::Mutex::new(HashMap::new()),
+            media: std::sync::Mutex::new(crate::memory::media::History::read()),
             reloads: std::sync::Mutex::new(reloads),
             events: Events::default(),
             token,
@@ -1138,6 +1155,9 @@ impl AppState {
                     CatalogModelState::Present | CatalogModelState::Failed
                 )
                 .then(|| {
+                    if crate::render::Kind::of_role(&m.role).is_some() {
+                        return self.media_memory(&m, &snapshot, &holders, &settings);
+                    }
                     let builds = families.get(&m.engine)?.as_ref()?;
                     let args = load::estimate_args(&config, &m, &library_models).ok()?;
                     let estimate = self.reads.surveyed(&m.id, builds, &args)?;
@@ -1678,47 +1698,106 @@ impl AppState {
             .collect()
     }
 
+    /// A media job's plan against the memory as it stands, with the build
+    /// that runs it. `subject` names the model in the plan's words.
+    fn job_plan(
+        &self,
+        model: &ModelRecord,
+        request: &crate::memory::media::Request,
+        snapshot: &crate::memory::probe::Snapshot,
+        holders: &[Holder],
+        settings: &crate::settings::Settings,
+        subject: &str,
+    ) -> Result<(String, crate::memory::media::Planned, MemoryPlan)> {
+        let (build, device) = {
+            let engines = self.engines.lock().unwrap();
+            let build = engines
+                .selected
+                .get(&model.engine)
+                .cloned()
+                .ok_or_else(|| {
+                    fail(
+                        "engine_absent",
+                        format!("No {} build is selected", model.engine),
+                    )
+                })?;
+            let device = engines
+                .devices
+                .iter()
+                .find(|device| !device.id.starts_with("CPU"))
+                .map(|device| device.id.clone());
+            (build, device)
+        };
+        let limits = crate::memory::limits(settings, &snapshot.system);
+        let history = self.media.lock().unwrap();
+        let models = self.models();
+        let weights_of = |id: &str| {
+            models
+                .iter()
+                .find(|other| other.id == id)
+                .map(library::files_mib)
+        };
+        let inputs = crate::memory::media::Inputs {
+            snapshot,
+            limits: &limits,
+            holders,
+            history: &history,
+            build: &build,
+            model: &model.id,
+            weights_mib: library::files_mib(model),
+            weights_of: &weights_of,
+            device: device.as_deref(),
+        };
+        let planned = crate::memory::media::plan(request, &inputs, subject);
+        let memory = crate::memory::media::memory(subject, request, &planned, snapshot, &limits);
+        Ok((build, planned, memory))
+    }
+
     /// Asks the broker for a media job's memory under the load lock, as a
-    /// model's load does. A granted job holds its claim in the ledger, as a
-    /// busy holder, until `release_job`; the budget it answers is what the
-    /// job may take on each device.
+    /// model's load does, and answers the plan the broker weighed. A
+    /// granted job holds its claim in the ledger, as a busy holder, until
+    /// `release_job`; the budget it answers is what the job may take on
+    /// each device.
     pub async fn reserve_job(
         &self,
         job: &str,
-        name: &str,
-        need: &crate::memory::Need,
-    ) -> Result<Reservation> {
+        model: &ModelRecord,
+        request: &crate::memory::media::Request,
+    ) -> Result<(Reservation, MemoryPlan)> {
         let _load = self.loads.lock().await;
         let _plan = self.residency.lock().await;
         let listed = self.engines.lock().unwrap().devices.clone();
         let snapshot = crate::memory::probe::snapshot(&listed);
         let settings = self.settings.read().unwrap().clone();
-        let limits = crate::memory::limits(&settings, &snapshot.system);
         let holders = self.memory_holders().await;
-        let (budget, evict, shrunk) =
-            match crate::memory::decide(&snapshot, &limits, &holders, need, name) {
-                Decision::Load {
-                    budget,
-                    evict,
-                    shrunk,
-                    ..
-                } => (budget, evict, shrunk),
-                Decision::Wait { reason } => return Ok(Reservation::Wait(reason)),
-                Decision::Crowded {
-                    need_mib,
-                    free_mib,
-                    commit,
-                    ..
-                } => {
-                    let reason = crate::memory::crowded_words(name, need_mib, free_mib, commit);
-                    self.journal.note(format!("Refused {name}: {reason}"));
-                    return Err(fail("model_unavailable", reason));
-                }
-                Decision::Refuse { reason } => {
-                    self.journal.note(format!("Refused {name}: {reason}"));
-                    return Err(fail("model_unavailable", reason));
-                }
-            };
+        let name = &model.name;
+        let (build, planned, memory) =
+            self.job_plan(model, request, &snapshot, &holders, &settings, name)?;
+        let planned_took = planned.took();
+        let need = &planned.need;
+        let (budget, evict, shrunk) = match planned.decision {
+            Decision::Load {
+                budget,
+                evict,
+                shrunk,
+                ..
+            } => (budget, evict, shrunk),
+            Decision::Wait { reason } => return Ok((Reservation::Wait(reason), memory)),
+            Decision::Crowded {
+                need_mib,
+                free_mib,
+                commit,
+                ..
+            } => {
+                let reason = crate::memory::crowded_words(name, need_mib, free_mib, commit);
+                self.journal.note(format!("Refused {name}: {reason}"));
+                return Err(fail("model_unavailable", reason));
+            }
+            Decision::Refuse { reason } => {
+                self.journal.note(format!("Refused {name}: {reason}"));
+                return Err(fail("model_unavailable", reason));
+            }
+        };
         if !evict.is_empty() {
             let evicted: Vec<&Holder> = holders.iter().filter(|h| evict.contains(&h.id)).collect();
             self.evict(&evicted, name).await?;
@@ -1731,11 +1810,35 @@ impl AppState {
                 crate::memory::gigabytes(need.devices.values().sum())
             ));
         }
+        if planned.tiled && request.tiled.is_none() {
+            self.journal.note(format!(
+                "Started {name} drawing {} in tiles: the whole picture does not get the \
+                 graphics memory it needs now.",
+                request.about
+            ));
+        }
         let spill: u64 = need
             .devices
             .iter()
             .map(|(device, mib)| mib.saturating_sub(budget.get(device).copied().unwrap_or(0)))
             .sum();
+        // The runtime places the job's parts on the device by its own rule,
+        // and puts a part it does not see room for on the CPU: it may use
+        // all a new load could have of the device now, while the ledger
+        // holds the plan.
+        let room = {
+            let listed = self.engines.lock().unwrap().devices.clone();
+            let snapshot = crate::memory::probe::snapshot(&listed);
+            let limits = crate::memory::limits(&settings, &snapshot.system);
+            crate::memory::headroom(&snapshot, &limits, &self.memory_holders().await).devices
+        };
+        let given: BTreeMap<String, u64> = budget
+            .iter()
+            .map(|(device, mib)| {
+                let room = room.get(device).copied().unwrap_or(0);
+                (device.clone(), (*mib).max(room))
+            })
+            .collect();
         self.jobs.lock().unwrap().insert(
             job.to_owned(),
             Holder {
@@ -1756,7 +1859,91 @@ impl AppState {
                 held_mib: None,
             },
         );
-        Ok(Reservation::Granted(budget))
+        let grant = Grant {
+            budget: given,
+            tiled: planned.tiled,
+            build,
+            planned: planned_took,
+        };
+        Ok((Reservation::Granted(grant), memory))
+    }
+
+    /// The plan of a media job that runs one at a time: every text model
+    /// has unloaded and the job takes the whole device, so the plan only
+    /// settles how an image is drawn and what the job's measurement is
+    /// weighed against.
+    pub async fn plan_alone(
+        &self,
+        model: &ModelRecord,
+        request: &crate::memory::media::Request,
+    ) -> Result<(Grant, MemoryPlan)> {
+        let listed = self.engines.lock().unwrap().devices.clone();
+        let snapshot = crate::memory::probe::snapshot(&listed);
+        let settings = self.settings.read().unwrap().clone();
+        let holders = self.memory_holders().await;
+        let (build, planned, memory) =
+            self.job_plan(model, request, &snapshot, &holders, &settings, &model.name)?;
+        let grant = Grant {
+            budget: BTreeMap::new(),
+            tiled: planned.tiled,
+            build,
+            planned: planned.took(),
+        };
+        Ok((grant, memory))
+    }
+
+    /// Adds what a finished job's process held to what later plans weigh.
+    pub fn learn_job(
+        &self,
+        key: crate::memory::media::Key,
+        units: u64,
+        took: crate::measurements::Took,
+    ) {
+        self.media.lock().unwrap().learn(key, units, took);
+    }
+
+    /// The plan of a job of a present media model, for the request the
+    /// catalogue states it for: a picture of the size its settings ask, a
+    /// clip of the length they ask, else the longest text, audio or clip a
+    /// request may carry. None where its family has no build selected.
+    fn media_memory(
+        &self,
+        model: &ModelRecord,
+        snapshot: &crate::memory::probe::Snapshot,
+        holders: &[Holder],
+        settings: &crate::settings::Settings,
+    ) -> Option<MemoryPlan> {
+        // The words stand beside the model's own name wherever they show.
+        const SUBJECT: &str = "It";
+        let kind = crate::render::Kind::of_role(&model.role)?;
+        let resolved = self.resolved_settings(model);
+        let ((units, about), tiled) = match kind {
+            crate::render::Kind::Image => {
+                let (width, height) = resolved.image.size();
+                (
+                    crate::render::image_size(width, height),
+                    resolved.image.vae_tiling.filter(|tiled| *tiled),
+                )
+            }
+            crate::render::Kind::Music => (crate::music::size(&resolved.music), Some(false)),
+            crate::render::Kind::Speech => (
+                crate::render::text_size(crate::audio::LONGEST_TEXT_BYTES as u64),
+                Some(false),
+            ),
+            crate::render::Kind::Transcription => (
+                crate::render::audio_size(crate::audio::longest_seconds()),
+                Some(false),
+            ),
+        };
+        let request = crate::memory::media::Request {
+            kind,
+            units,
+            about,
+            tiled,
+        };
+        self.job_plan(model, &request, snapshot, holders, settings, SUBJECT)
+            .ok()
+            .map(|(_, _, memory)| memory)
     }
 
     /// Takes a finished media job's claim off the ledger; a load that waits
@@ -2019,7 +2206,7 @@ impl AppState {
             graphics_mib: takes.graphics_mib,
             system_mib: takes.system_mib,
             growth_mib: takes.growth_mib,
-            context_tokens: planned.context,
+            context_tokens: Some(planned.context),
             ready,
         })
     }

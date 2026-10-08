@@ -245,23 +245,26 @@ pub struct CatalogModel {
     pub fits: Option<bool>,
     /// What loading the model takes now, as the memory broker plans it:
     /// stated for a present model of a language runtime that its build has
-    /// read, and not while it is resident.
+    /// read, and not while it is resident; for a present media model, what
+    /// a job of it takes for the request the plan's words name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub memory: Option<MemoryPlan>,
 }
 
-/// The plan of a load against the memory as it stands, in MiB. A loaded
-/// model's process holds the graphics and system memory, and may fill the
-/// growth beside them as it keeps conversations ready.
+/// The plan of a load or a media job against the memory as it stands, in
+/// MiB. A loaded model's process holds the graphics and system memory, and
+/// may fill the growth beside them as it keeps conversations ready; a
+/// job's process holds them at most while it runs.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MemoryPlan {
     pub graphics_mib: u64,
     pub system_mib: u64,
     pub growth_mib: u64,
-    /// The context the load takes, shorter than its settings ask where the
-    /// memory free now holds no more.
-    pub context_tokens: u32,
+    /// The context a language model's load takes, shorter than its settings
+    /// ask where the memory free now holds no more; none for a media job.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context_tokens: Option<u32>,
     /// Whether a load can start now.
     pub ready: bool,
     /// The plan in words, or why the load cannot start now and what the
