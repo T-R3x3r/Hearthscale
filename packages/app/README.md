@@ -7,9 +7,9 @@ tab's web page (`HostSlot`). The package carries no runtime: the app host serves
 itself, so a bundle with the package marked external ships nothing of the
 platform.
 
-`pnpm --filter @hearthscale/app build` writes `apps/landing/public/app.schema.json`
-from the manifest parser in `@hearthscale/contract`; the schema is never
-edited by hand.
+`npm run contract` in `apps/platform/scripts` writes
+`apps/landing/public/app.schema.json` from the schema the platform checks
+every manifest against; the schema is never edited by hand.
 
 A view draws with the UI kit, `@hearthscale/app-ui` beside this package:
 the tokens, the `hs-*` classes, React parts and the Remix Icon font the host

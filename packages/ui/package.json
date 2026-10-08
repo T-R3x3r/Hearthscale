@@ -26,7 +26,8 @@
       "types": "./dist/kit.d.ts",
       "default": "./dist/kit.js"
     },
-    "./ui.css": "./dist/ui.css"
+    "./ui.css": "./dist/ui.css",
+    "./view-host/*": "./dist/view-host/*"
   },
   "files": [
     "dist"

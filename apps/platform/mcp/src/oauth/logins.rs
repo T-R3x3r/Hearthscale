@@ -21,12 +21,12 @@ use authority::secrets::KeychainStore;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use chrono::{DateTime, SecondsFormat};
-use consent::asks::{Answer as CardAnswer, AnswerError, Asks};
+use consent::asks::{AnswerError, Asks};
 use contract::authority::AuthorityAct;
 use contract::connectors::AppSignIn;
 use contract::principal::PrincipalRef;
 use contract::relay::FetchParams;
-use contract::session::{AskFacts, AskKind, AskOption, CoreAskKind};
+use contract::session::{AskAnswer, AskFacts, AskKind, AskOption, CoreAskKind};
 use contract::surface::ErrorCode;
 use fence::hosts::{allows, bare};
 use fence::relay::Relay;
@@ -561,7 +561,7 @@ impl AppLogins {
         }
         let answered = self.options.asks.answer(
             &card.id,
-            CardAnswer {
+            AskAnswer {
                 allow: true,
                 option: Some("yes".into()),
                 path: None,

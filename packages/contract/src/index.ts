@@ -1,9 +1,9 @@
 /**
  * The shared contracts: the inference contract between the Server
- * (`hearthd`) and every requester, the session API between the platform
- * daemon and every surface, the app manifest, the workspace a window
- * reports, the app channel, the view bridge, the Marketplace's entries
- * and the performance reports.
+ * (`hearthd`) and every requester, the platform's types, generated from
+ * its Rust contract, the values and checks beside them, the app manifest's
+ * rules, the view bridge, the Marketplace's rules and the performance
+ * reports.
  *
  * Versioned, and versioned loudly: a peer speaking another major version is
  * told so in the handshake response; it must never fail as if it had never
@@ -23,11 +23,9 @@ export const IROH_ALPN = 'hearthscale/contract/5';
 export * from './control.ts';
 export * from './model-settings.ts';
 export * from './model-tasks.ts';
+export * from './platform.ts';
 export * from './manifest.ts';
 export * from './session.ts';
-export * from './events.ts';
-export * from './workspace.ts';
-export * from './channel.ts';
 export * from './view.ts';
 export * from './peers.ts';
 export * from './market.ts';

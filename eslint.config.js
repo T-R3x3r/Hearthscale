@@ -132,9 +132,9 @@ export default tseslint.config(
       '**/dist/**',
       '**/target/**',
       // electron-vite's build output, the client's resources tree (the
-      // daemon's bundle linked by tools/release/link-resources.mjs, the
-      // inference programs copied by tools/release/stage-resources.mjs) and
-      // the Windows package tools/release/package.mjs writes.
+      // platform and the inference programs copied by
+      // tools/release/stage-resources.mjs) and the Windows package
+      // tools/release/package.mjs writes.
       'apps/desktop/out/**',
       'apps/desktop/resources/**',
       'build-output/**',
@@ -157,22 +157,8 @@ export default tseslint.config(
     },
   },
   {
-    // The forked app host and the iroh worker: plain CommonJS entries that
-    // Node loads directly, outside the daemon's bundle.
-    files: ['apps/hearthp/host/*.cjs'],
-    languageOptions: {
-      ecmaVersion: 2022,
-      sourceType: 'commonjs',
-      globals: { ...globals.node },
-    },
-    rules: {
-      '@typescript-eslint/no-require-imports': 'off',
-    },
-  },
-  {
-    // The CLI's bin wrapper and its bundle step, and the tools folder's
-    // scripts: plain Node ES modules.
-    files: ['apps/*/bin/*.mjs', 'apps/*/build.mjs', 'tools/*.mjs', 'tools/*/*.mjs'],
+    // The tools folder's scripts: plain Node ES modules.
+    files: ['tools/*.mjs', 'tools/*/*.mjs'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',
@@ -211,7 +197,6 @@ export default tseslint.config(
     files: [
       'packages/ui/src/**/*.{ts,tsx}',
       'apps/desktop/src/**/*.{ts,tsx}',
-      'apps/hearthp/src/commands/**/*.ts',
       'apps/api/src/**/*.{ts,tsx}',
       'apps/landing/**/*.{ts,tsx,mjs}',
       '.design-sync/previews/**/*.tsx',

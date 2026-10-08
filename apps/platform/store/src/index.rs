@@ -7,9 +7,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use contract::harness::SpentTokens;
 use contract::principal::PrincipalRef;
-use contract::session::{SessionCell, SessionProcess, SessionRoot};
-use ports::sessions::{LastTurn, Spent};
+use contract::session::{LastTurn, SessionCell, SessionProcess, SessionRoot};
 use rusqlite::types::Value as SqlValue;
 use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
 use serde::{Deserialize, Serialize};
@@ -49,7 +49,7 @@ pub struct SessionRow {
     /// Whether the open turn waits on a card.
     pub waiting: bool,
     pub last_turn: Option<LastTurn>,
-    pub spent: Spent,
+    pub spent: SpentTokens,
     pub roots: Vec<SessionRoot>,
     /// The programs that run now.
     pub cells: Vec<SessionCell>,

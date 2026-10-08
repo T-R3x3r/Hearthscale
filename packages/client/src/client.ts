@@ -41,6 +41,7 @@ import type {
   PickedFiles,
   Grant,
   HarnessView,
+  HostedView,
   Hello,
   Job,
   JobInput,
@@ -75,15 +76,14 @@ import type {
   SessionEvent,
   SessionRoot,
   SettingValues,
+  SettingsPatch,
   SurfaceAttachment,
   SurfaceResult,
   TerminalFrame,
   TerminalSnapshot,
   UserPart,
-  Uses,
   ViewPolicy,
   ViewResourceRead,
-  ViewSize,
   VcsDiff,
   VcsDiffQuery,
   VcsFile,
@@ -416,15 +416,7 @@ export interface Client {
       body:
         | { app: string; view: string; input?: Record<string, unknown> }
         | { app: string; view: string; session: string; call: string },
-    ): Promise<{
-      instance: string;
-      sizes: ViewSize[];
-      title: string;
-      policy: ViewPolicy;
-      uses: Uses[];
-      settings?: SettingValues;
-      prefersBorder?: boolean;
-    }>;
+    ): Promise<HostedView>;
     /** What a view may reach, for the host that frames it. */
     policy(app: string, view: string): Promise<ViewPolicy>;
     /** One of the view's app's offered tools, for a hosted instance;
@@ -457,7 +449,7 @@ export interface Client {
         structuredContent?: Record<string, unknown>;
         activation: boolean;
       },
-    ): Promise<{ updateId: string; state: ModelContextState }>;
+    ): Promise<{ updateId: string; state: ModelContextState | null }>;
     /** The chips this window holds, oldest first. */
     chips(): Promise<ContextChip[]>;
     /** The person removes one chip of this window. */
@@ -868,7 +860,8 @@ export function connect(
         return { bytes: await readAll(body), mediaType: mediaTypeOf(name) };
       },
       settings: (id) => call('GET', `/apps/${id}/settings`),
-      setSettings: (id, set) => call('PATCH', `/apps/${id}/settings`, { set }),
+      setSettings: (id, set) =>
+        call('PATCH', `/apps/${id}/settings`, { set } satisfies SettingsPatch),
       settingsTool: (id, tool) =>
         call('POST', `/apps/${id}/settings/tools/${encodeURIComponent(tool)}`),
       quickAction: (id, index) => call('POST', `/apps/${id}/quick-actions/${index}`),

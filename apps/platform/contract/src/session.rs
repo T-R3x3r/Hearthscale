@@ -7,7 +7,9 @@ use serde_json::{Map, Value};
 use serde_with::skip_serializing_none;
 
 use crate::authority::{Grant, Right};
+use crate::harness::SpentTokens;
 use crate::manifest::ChatIconRole;
+use crate::models::EffectiveModel;
 use crate::principal::{CallContext, Origin, PrincipalRef};
 use crate::schema::{JsNumber, True};
 
@@ -177,6 +179,31 @@ pub struct Ask {
     pub deadline: Option<String>,
 }
 
+/// A person's answer to a card: the option they chose, or a refusal, with
+/// what a pick, a question or a form adds.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AskAnswer {
+    pub allow: bool,
+    pub option: Option<String>,
+    /// What the person picked for a pick option.
+    pub path: Option<String>,
+    /// The person's own words, answering a `question` card.
+    pub text: Option<String>,
+    /// The form's values, answering an `elicitation` card.
+    pub content: Option<Map<String, Value>>,
+}
+
+/// The body of `POST /asks/:id/previews`: one resource a field of an open
+/// form offers, by the field's name and the resource's address. It
+/// answers, as `AppCallResult`, what the preview the form's server names
+/// for that resource shows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AskPreviewRequest {
+    pub field: String,
+    pub uri: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum MountMode {
@@ -323,6 +350,21 @@ pub struct MentionItem {
     pub mime_type: Option<String>,
 }
 
+/// Where the composer's menus look: a session, or before a conversation's
+/// first message, the app and the project it will be created in.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum ComposerTarget {
+    Session {
+        session: String,
+    },
+    App {
+        app: String,
+        project: Option<String>,
+    },
+}
+
 /// A part of an agent message.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -357,7 +399,9 @@ pub enum Content {
 
 /// A tool's structured value: the object its declared output schema
 /// describes.
-pub type Structured = Map<String, Value>;
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(transparent)]
+pub struct Structured(pub Map<String, Value>);
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ToolCall {
@@ -827,4 +871,85 @@ pub enum EntryBody {
         turn: String,
         calls: Vec<String>,
     },
+}
+
+/// The turn a session ended last, and why.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LastTurn {
+    pub id: String,
+    pub stop_reason: StopReason,
+}
+
+/// A session as its log and the index know it.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionRecord {
+    pub id: String,
+    pub app: String,
+    pub app_version: String,
+    pub agent: String,
+    pub project: Option<String>,
+    pub started_by: Option<PrincipalRef>,
+    pub title: String,
+    pub preview: String,
+    /// The card the next turn uses, when a person chose one.
+    pub model: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+    pub status: SessionStatus,
+    pub stop_reason: Option<StopReason>,
+    #[serialize_always]
+    pub leaf: Option<String>,
+    pub entries: u64,
+    pub bytes: u64,
+    pub pinned: bool,
+    pub archived: bool,
+    pub rank: JsNumber,
+    pub forked_from: Option<String>,
+    pub spawned_by: Option<String>,
+    /// On a helper: the parent's `spawn_agent` call that started it.
+    pub spawned_by_call: Option<String>,
+    pub authority_session: String,
+    pub spent: SpentTokens,
+    pub roots: Vec<SessionRoot>,
+    pub last_turn: Option<LastTurn>,
+    /// The programs running now, each with the `exec` call that started
+    /// it.
+    pub cells: Vec<SessionCell>,
+    /// The commands running in the background now, each with the `bash`
+    /// call that started it.
+    pub processes: Vec<SessionProcess>,
+}
+
+/// One session as `GET /sessions` lists it: its record, its agent's display
+/// name, its own name else the app's, and the card its next turn runs on
+/// by the daemon's rule.
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Session {
+    #[serde(flatten)]
+    pub record: SessionRecord,
+    pub agent_name: String,
+    pub effective: EffectiveModel,
+}
+
+/// What a surface posts to `/sessions/:id/events`: a message, or a stop of
+/// the running turn and every program of the session.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all_fields = "camelCase")]
+pub enum SessionEvent {
+    #[serde(rename = "user.message")]
+    UserMessage {
+        parts: Vec<UserPart>,
+        /// The leaf the client believes is current; a mismatch answers
+        /// `stale-leaf` with the real one.
+        #[serde(default, with = "::serde_with::rust::double_option")]
+        #[schemars(with = "Option<String>", extend("x-nullable" = true))]
+        expected_leaf: Option<Option<String>>,
+    },
+    #[serde(rename = "user.interrupt")]
+    UserInterrupt,
 }

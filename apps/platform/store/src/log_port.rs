@@ -4,7 +4,8 @@ use contract::session::{Entry, EntryBody, SessionCell, SessionProcess};
 use ports::sessions::{AppendOptions, CreateOptions, SessionLog, SessionState, Summary};
 
 use crate::index::{ListOptions, SpawnedBy};
-use crate::sessions::{SessionRecord, SessionStore, filed_project};
+use crate::sessions::{SessionStore, filed_project};
+use contract::session::SessionRecord;
 
 fn summary_of(record: SessionRecord) -> Summary {
     Summary {

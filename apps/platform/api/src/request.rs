@@ -1,6 +1,6 @@
-//! What a route reads from a request as the TypeScript daemon reads it: a
-//! body that is not JSON is an empty object, and a query value is decoded
-//! as the URL search parameters decode it.
+//! What a route reads from a request: a body that is not JSON is an empty
+//! object, and a query value is decoded as a browser's URL search
+//! parameters decode it.
 
 use axum::body::Bytes;
 use serde_json::{Value, json};

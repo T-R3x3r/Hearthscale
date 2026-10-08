@@ -28,12 +28,10 @@
  *
  * Every block a view sends with `ui/update-model-context` shows as a
  * removable chip above the composer of each chat on screen in the same
- * window, and rides the next message sent there as a `ContextPart`; no
+ * window, and rides the next message sent there as a `context` part; no
  * block reaches a model without a chip, whatever its
  * `annotations.audience` says.
  */
-import type { Placement, SettingValues, Uses, ViewPermission } from './manifest.ts';
-import type { Room } from './peers.ts';
 import type {
   CompletionDelta,
   CompletionRequest,
@@ -43,18 +41,25 @@ import type {
   Job,
   JobInput,
   JobKind,
+  ModelContextState,
   Mount,
+  OpenedFile,
+  Placement,
   ProjectRecord,
+  ResourceWriteResult,
+  Room,
   Session,
+  SettingValues,
   TerminalFrame,
   TerminalSnapshot,
+  Uses,
   VcsDiff,
   VcsDiffQuery,
   VcsFile,
   VcsFileQuery,
   VcsRefs,
   VcsRepo,
-} from './session.ts';
+} from './platform.ts';
 
 // ---------- Display modes ----------
 
@@ -84,25 +89,7 @@ export const MCP_DISPLAY_MODES: Record<DisplayMode, 'inline' | 'fullscreen'> = {
  *  `resources/read`: this prefix and the asset's id. */
 export const VIEW_ASSET_SCHEME = 'hearthscale-asset://';
 
-/** The largest file `hearthscale/fs/raw` answers, in bytes. */
-export const VIEW_RAW_BYTES = 64 * 1024 * 1024;
-
-// ---------- Network and device capabilities ----------
-
-/** What a view may reach beyond the daemon it loads from, as the content
- *  security policy source expressions of its app's `environment.network`,
- *  and the device capabilities its app declares. `GET
- *  /views/policy/:app/:view` answers it, and the host puts it in the
- *  view's `sandbox` capabilities. */
-export interface ViewPolicy {
-  /** `connect-src`: fetch, XHR and WebSocket. */
-  connectDomains: string[];
-  /** Scripts, styles, pictures, fonts and media. */
-  resourceDomains: string[];
-  /** `frame-src`: the documents the view may frame. */
-  frameDomains: string[];
-  permissions: ViewPermission[];
-}
+// ---------- Network ----------
 
 /** The port each scheme a policy names takes when an address names none. */
 const DEFAULT_PORTS: Record<string, string> = {
@@ -162,16 +149,6 @@ export interface HearthscaleHostCapability {
   extensions: ViewExtension[];
 }
 
-/** What the chips of a view hold from its last `ui/update-model-context`:
- *  the id the host gave that update, and its blocks; null once no chip of
- *  it is left. */
-export type ModelContextState = {
-  updateId: string;
-  /** The MCP content blocks of the update. */
-  content?: Record<string, unknown>[];
-  structuredContent?: Record<string, unknown>;
-} | null;
-
 /** The look a window wears, which it dresses its views in. */
 export interface ViewAppearance {
   scheme: 'light' | 'dark';
@@ -194,7 +171,9 @@ export interface ViewHostContext {
   'hearthscale/appearance': string;
   /** The app's settings; absent for an app that declares none. */
   'hearthscale/settings'?: SettingValues;
-  'openai/modelContext': ModelContextState;
+  /** What the view's chips hold from its last `ui/update-model-context`;
+   *  null once no chip of it is left. */
+  'openai/modelContext': ModelContextState | null;
   /** The state the view last saved with `hearthscale/ui/set-widget-state`,
    *  given back when the host loads a discarded view again; null before
    *  the first save. */
@@ -223,23 +202,6 @@ export interface ModelContextAnswer {
   updateId: string;
 }
 
-/** One chip a window holds: one block of a view's last
- *  `ui/update-model-context`, or its structured content, which rides the
- *  window's next message as a `ContextPart` unless the person removes it
- *  with `DELETE /views/context/:id`. `GET /views/context` answers the
- *  window's chips, oldest first. */
-export interface ContextChip {
-  id: string;
-  /** The app whose view pushed it, and that view's instance. */
-  app: string;
-  instance: string;
-  /** The label: the block's `openai/title`, else none. */
-  title?: string;
-  /** The MCP content block as the view sent it, or the update's
-   *  structured content. */
-  block: { type: string; [key: string]: unknown };
-}
-
 /** `_meta['openai/message']` on a `ui/message` request. */
 export interface MessageOptions {
   /** `active`, also when absent: the conversation whose transcript shows
@@ -256,13 +218,6 @@ export interface MessageOptions {
 }
 
 // ---------- Opened files ----------
-
-/** A file a view was given: its name with the extension and without a
- *  path, and an opaque address that only the host resolves. */
-export interface OpenedFile {
-  name: string;
-  resourceUri: string;
-}
 
 /** The tool input a view gets when its surface opens a file. */
 export interface FileInput {
@@ -307,13 +262,6 @@ export type ViewResourceRead = {
     { text: string } | { blob: string }
   ))[];
 };
-
-export type ResourceWriteResult =
-  | { outcome: 'saved'; etag: string }
-  /** Nothing was written; `etag` is the version on disk. */
-  | { outcome: 'conflict'; etag: string }
-  /** Nothing was written: the bytes exceed `maxBytes`. */
-  | { outcome: 'too-large'; maxBytes: number };
 
 // ---------- Host slots ----------
 
@@ -472,7 +420,7 @@ export interface ViewHostMethods {
     params: { accept?: string[]; multiple?: boolean };
     result: { files: OpenedFile[] };
   };
-  /** Stores `blob`, base64 of at most `VIEW_RAW_BYTES` bytes, as an
+  /** Stores `blob`, base64 of at most 64 MiB, as an
    *  asset of the conversation the view belongs to, else of its app; the
    *  view reads it back as `hearthscale-asset://<asset>` and hands `asset`
    *  to its tools. */
@@ -704,8 +652,8 @@ export interface ViewExtensionMethods {
   'hearthscale/fs/list': { uses: 'roots'; params: { path: string }; result: FsListing };
   /** A file's size, and its head as text unless it is binary. */
   'hearthscale/fs/read': { uses: 'roots'; params: { path: string }; result: FsRead };
-  /** A whole file of at most `VIEW_RAW_BYTES`, in base64, with the media
-   *  type of its extension. */
+  /** A whole file of at most 64 MiB, in base64, with the media type of
+   *  its extension. */
   'hearthscale/fs/raw': {
     uses: 'roots';
     params: { path: string };

@@ -25,7 +25,7 @@ use std::time::Duration;
 
 use contract::app::{MANIFEST_API, Manifest};
 use contract::catalogue::{
-    Listing, ManifestKind, MarketEntry, MarketListing, MarketRefresh, PackageListing,
+    ManifestKind, MarketArtifact, MarketEntry, MarketListing, MarketPackageEntry, MarketRefresh,
 };
 use contract::events::{InstallPhase, PlatformEvent};
 use contract::principal::PrincipalRef;
@@ -114,15 +114,12 @@ fn asset_allowed(catalogue: &str, asset: &str) -> bool {
 }
 
 /// The ids an entry recommends, read out of the facts its listing carries.
-fn recommends_of(entry: &MarketEntry) -> Vec<String> {
-    match &entry.listing {
-        Listing::Package(package) => package
-            .facts
-            .iter()
-            .filter_map(|f| f.strip_prefix("recommends:").map(String::from))
-            .collect(),
-        Listing::Theme(_) => Vec::new(),
-    }
+fn recommends_of(package: &MarketPackageEntry) -> Vec<String> {
+    package
+        .facts
+        .iter()
+        .filter_map(|f| f.strip_prefix("recommends:").map(String::from))
+        .collect()
 }
 
 /// A package kind with its article: "an app", "a connector".
@@ -136,17 +133,15 @@ fn article(kind: ManifestKind) -> &'static str {
 
 /// Refuses a listing built for another manifest major before anything is
 /// downloaded.
-fn refuse_api(entry: &MarketEntry, package: &PackageListing) -> Result<(), String> {
+fn refuse_api(package: &MarketPackageEntry) -> Result<(), String> {
     if package.api == MANIFEST_API {
         return Ok(());
     }
+    let name = &package.artifact.name;
     Err(if package.api > MANIFEST_API {
-        format!("api.mismatch: {} needs a newer Hearthscale", entry.name)
+        format!("api.mismatch: {name} needs a newer Hearthscale")
     } else {
-        format!(
-            "api.mismatch: {} was built for an older Hearthscale",
-            entry.name
-        )
+        format!("api.mismatch: {name} was built for an older Hearthscale")
     })
 }
 
@@ -177,11 +172,8 @@ fn escaping_path(name: &str) -> bool {
 /// The manifest of an unpacked package, once it matches its listing: the
 /// id, the version, the api, every file it names, the consent facts byte
 /// for byte, and the kind; a connector brings one MCP server.
-fn checked(
-    unpacked: &Path,
-    entry: &MarketEntry,
-    package: &PackageListing,
-) -> Result<Manifest, String> {
+fn checked(unpacked: &Path, package: &MarketPackageEntry) -> Result<Manifest, String> {
+    let entry = &package.artifact;
     let file = unpacked.join("app.json");
     let text = fs::read_to_string(&file).map_err(|e| e.to_string())?;
     let raw: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
@@ -299,7 +291,11 @@ impl Market {
     }
 
     fn entry(&self, id: &str) -> Option<MarketEntry> {
-        self.cache().entries.iter().find(|e| e.id == id).cloned()
+        self.cache()
+            .entries
+            .iter()
+            .find(|e| e.artifact().id == id)
+            .cloned()
     }
 
     pub fn list(&self) -> MarketListing {
@@ -332,35 +328,29 @@ impl Market {
         let entry = self
             .entry(id)
             .ok_or_else(|| format!("{id} is not in the catalogue"))?;
-        let Listing::Package(package) = &entry.listing else {
+        let MarketEntry::Package(package) = &entry else {
             return Err(format!("{id} is a theme, which the client installs"));
         };
         if package.kind == ManifestKind::Connector {
-            return self.install_connector(&entry, package, by).await;
+            return self.install_connector(package, by).await;
         }
-        self.install_artifact(&entry, package, by.clone(), enable)
-            .await?;
+        self.install_artifact(package, by.clone(), enable).await?;
         let mcp = &self.options.mcp;
-        for extra in recommends_of(&entry) {
-            let Some(wanted) = self.entry(&extra) else {
-                continue;
-            };
-            let Listing::Package(wanted_package) = &wanted.listing else {
+        for extra in recommends_of(package) {
+            let Some(MarketEntry::Package(wanted)) = self.entry(&extra) else {
                 continue;
             };
             let ticked = recommends.contains(&extra);
-            if wanted_package.kind == ManifestKind::Connector {
+            if wanted.kind == ManifestKind::Connector {
                 if !mcp.has_connector(&extra) {
                     if !ticked {
                         continue;
                     }
-                    self.install_connector(&wanted, wanted_package, by.clone())
-                        .await?;
+                    self.install_connector(&wanted, by.clone()).await?;
                 }
                 mcp.attach(id, &extra, by.clone()).await?;
             } else if ticked && self.options.catalogue.record(&extra).is_none() {
-                self.install_artifact(&wanted, wanted_package, by.clone(), enable)
-                    .await?;
+                self.install_artifact(&wanted, by.clone(), enable).await?;
             }
         }
         Ok(())
@@ -395,11 +385,11 @@ impl Market {
     /// its one MCP server written as the connector's configuration.
     async fn install_connector(
         &self,
-        entry: &MarketEntry,
-        package: &PackageListing,
+        package: &MarketPackageEntry,
         by: PrincipalRef,
     ) -> Result<(), String> {
-        refuse_api(entry, package)?;
+        refuse_api(package)?;
+        let entry = &package.artifact;
         let id = entry.id.clone();
         let mcp = self.options.mcp.clone();
         let words = format!("the connector {id} {}", entry.version);
@@ -412,7 +402,7 @@ impl Market {
                 .stage_and_swap(
                     entry,
                     &target,
-                    |unpacked| checked(unpacked, entry, package),
+                    |unpacked| checked(unpacked, package),
                     || Box::pin(async move { stop.disconnect(&stopping).await }),
                 )
                 .await;
@@ -436,17 +426,17 @@ impl Market {
     /// An app or a headless app: moved into `<data>/apps/<id>` and adopted.
     async fn install_artifact(
         &self,
-        entry: &MarketEntry,
-        package: &PackageListing,
+        package: &MarketPackageEntry,
         by: PrincipalRef,
         enable: bool,
     ) -> Result<(), String> {
+        let entry = &package.artifact;
         let id = entry.id.clone();
         let catalogue = self.options.catalogue.clone();
         if catalogue.is_dev(&id) {
             return Err(format!("{id} is a dev-link on this machine"));
         }
-        refuse_api(entry, package)?;
+        refuse_api(package)?;
         let words = format!("{id} {}", entry.version);
         let target = self.options.data_root.join("apps").join(&id);
         self.run(&id, &words, async {
@@ -454,7 +444,7 @@ impl Market {
             self.stage_and_swap(
                 entry,
                 &target,
-                |unpacked| checked(unpacked, entry, package).map(|_| ()),
+                |unpacked| checked(unpacked, package).map(|_| ()),
                 || (self.options.stop_for_update)(stopping),
             )
             .await?;
@@ -469,10 +459,7 @@ impl Market {
     async fn apply_updates(&self) {
         let installed = self.cache().installed.clone();
         for id in installed {
-            let Some(entry) = self.entry(&id) else {
-                continue;
-            };
-            let Listing::Package(package) = &entry.listing else {
+            let Some(MarketEntry::Package(package)) = self.entry(&id) else {
                 continue;
             };
             if package.kind == ManifestKind::Connector {
@@ -482,15 +469,15 @@ impl Market {
                 continue;
             };
             let version = record.manifest.version;
-            if version == entry.version || self.installing().contains(&id) {
+            if version == package.artifact.version || self.installing().contains(&id) {
                 continue;
             }
             self.log(&format!(
                 "{id} {version} is installed and the catalogue lists {}",
-                entry.version
+                package.artifact.version
             ));
             if let Err(e) = self
-                .install_artifact(&entry, package, PrincipalRef::Core, false)
+                .install_artifact(&package, PrincipalRef::Core, false)
                 .await
             {
                 self.log(&format!("updating {id} failed: {e}"));
@@ -504,7 +491,7 @@ impl Market {
     /// outside the watched tree, and it leaves none behind.
     async fn stage_and_swap<T, F>(
         &self,
-        entry: &MarketEntry,
+        entry: &MarketArtifact,
         target: &Path,
         check: impl FnOnce(&Path) -> Result<T, String>,
         stop_first: impl FnOnce() -> F,
@@ -554,7 +541,7 @@ impl Market {
 
     /// Streams the artifact into `<id>.part`, hashing as it goes. A body
     /// that runs past the weight the catalogue lists is abandoned.
-    async fn download(&self, entry: &MarketEntry, part: &Path) -> Result<Received, String> {
+    async fn download(&self, entry: &MarketArtifact, part: &Path) -> Result<Received, String> {
         let local = is_loopback_url(&self.registry) && is_loopback_url(&entry.url);
         let answer = fence::fetch::safe_get(&entry.url, local).await?;
         if !(200..300).contains(&answer.status) {
@@ -596,9 +583,11 @@ impl Market {
         if !cache.installed.iter().any(|i| i == id) {
             return false;
         }
-        cache.entries.iter().find(|e| e.id == id).is_some_and(|e| {
-            matches!(&e.listing, Listing::Package(p) if p.kind == ManifestKind::Connector)
-                && e.version != version
+        cache.entries.iter().any(|e| {
+            matches!(e, MarketEntry::Package(p)
+                if p.artifact.id == id
+                    && p.kind == ManifestKind::Connector
+                    && p.artifact.version != version)
         })
     }
 

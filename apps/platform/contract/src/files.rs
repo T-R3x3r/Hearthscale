@@ -1,7 +1,7 @@
 //! What the file, repository and terminal routes answer.
 
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
 
 use crate::schema::JsNumber;
@@ -65,6 +65,39 @@ pub struct VcsDiff {
     /// How many changed files the patch leaves out because they lie in the
     /// deny-read set.
     pub hidden: JsNumber,
+}
+
+/// What a patch compares: the working tree with the index, the index with
+/// `HEAD`, or the current branch with a base.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum VcsScope {
+    Working,
+    Staged,
+    Branch,
+}
+
+/// `GET /vcs/diff`: one scope's patch of a repository.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct VcsDiffQuery {
+    pub root: String,
+    pub scope: VcsScope,
+    /// The ref a `branch` scope compares the current branch against.
+    pub base: Option<String>,
+    /// Root-relative pathspecs the patch is narrowed to.
+    pub paths: Option<Vec<String>>,
+}
+
+/// `GET /vcs/file`: one file whole, as a scope's new side holds it, which
+/// the diff panel's unmodified runs are read from: the working tree's copy
+/// for `working`, the index's for `staged` and `HEAD`'s for `branch`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct VcsFileQuery {
+    pub root: String,
+    pub scope: VcsScope,
+    /// Relative to the repository's top, as the patch names it.
+    pub path: String,
 }
 
 /// One file whole, as a scope's new side holds it.

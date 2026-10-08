@@ -21,7 +21,7 @@ pub const STRUCTURED_CHARS: usize = 50_000;
 /// A structured result as a model reads it: its JSON, cut past
 /// `STRUCTURED_CHARS`.
 pub fn structured_text(structured: &Structured) -> String {
-    let json = js::stringify(&Value::Object(structured.clone()));
+    let json = js::stringify(&Value::Object(structured.0.clone()));
     let length = js::length(&json);
     if length <= STRUCTURED_CHARS {
         return json;

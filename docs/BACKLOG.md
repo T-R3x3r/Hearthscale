@@ -115,7 +115,7 @@ there is one, comes before the rest.
 - **Paid apps, and the headless apps bundled with them.** Allowed as
   listing facts; the entitlement work is not written.
 
-### Desktop capabilities for apps, never on the TypeScript daemon
+### Desktop capabilities for apps
 
 - **Triggers and events.** An app names the events that start its backend:
   a global hotkey with press, hold and release, a tray item, a call on a
@@ -218,20 +218,12 @@ there is one, comes before the rest.
 
 ### Platform and apps
 
-- **`hearthp` in Rust.** The rest of the platform daemon and the CLI ported
-  to `apps/platform` module by module against the integration suite, and
-  switched over in one cutover that deletes `apps/hearthp`: the agent
-  harness as a crate that sees the platform only through port traits, the
-  TypeScript contract generated from the Rust types in place of the
-  hand-written one, the Windows sandbox calling the system without a helper
-  executable, and bundled MCP servers in V8 isolates of the JS host's
-  fenced worker process, where app backends and `exec` programs run.
-  `apps/platform` holds the session store, the authority and a `serve`
-  that boots the data root. The desktop client stays TypeScript.
-- **A posix sandbox in the Rust platform.** The Rust platform's fence needs
-  a macOS and Linux sandbox of its own beside the Windows one in `srt-win`;
-  the TypeScript daemon's fence fails every run on Linux and cannot write a
-  workspace on macOS.
+- **The Windows sandbox without a helper executable.** The fence starts
+  every fenced command through `srt-win.exe`; the platform calls the system
+  itself in its place.
+- **A posix sandbox in the platform.** The platform's fence needs a macOS
+  and Linux sandbox of its own beside the Windows one in `srt-win`; until
+  then the fence reports itself not enforced on those systems.
 - **A file-system driver for the Windows fence.** The Windows fence grants
   folders to one sandbox account by writing a permission onto every file in
   them, so each folder is walked once, commands get no home folder, and a
@@ -239,8 +231,7 @@ there is one, comes before the rest.
   driver that checks each path as it is opened, as the macOS and Linux
   sandboxes do, walks nothing, gives commands the home folder and keeps
   each process to its own folders. It needs a Microsoft-signed kernel
-  driver, so it waits on Windows signing, and belongs with `hearthp` in
-  Rust.
+  driver, so it waits on Windows signing.
 - **Offline discovery of nearby Servers.** The Rust sides register mDNS; the
   platform's iroh dialer does not, and no surface lists a nearby Server.
 - **A per-session permission level; a level shown per turn in the

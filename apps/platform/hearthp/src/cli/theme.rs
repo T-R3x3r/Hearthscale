@@ -1,7 +1,8 @@
 //! A theme folder as `pack` reads it: its `manifest.json`, checked in the
-//! words the TypeScript parser gives, and the lint every sheet passes
-//! before it ships.
+//! words the theme parser of `packages/contract` gives, and the lint every
+//! sheet passes before it ships.
 
+use contract::catalogue::ThemeManifest;
 use serde_json::Value;
 use toolkit::js;
 
@@ -15,12 +16,6 @@ pub const THEME_FOLDERS: [&str; 2] = ["icons", "fonts"];
 const FIELDS: [&str; 6] = ["id", "name", "version", "description", "author", "payment"];
 
 const PAYMENT_KINDS: [&str; 3] = ["free", "optional", "paid"];
-
-/// A theme's manifest: what its zip is named by and the tag it carries.
-pub struct ThemeManifest {
-    pub id: String,
-    pub version: String,
-}
 
 /// The type word of a value as the parser reports it.
 fn received(value: Option<&Value>) -> &'static str {
@@ -103,17 +98,7 @@ pub fn parse_theme_manifest(text: &str) -> Result<ThemeManifest, String> {
     if !problems.is_empty() {
         return Err(format!("manifest.json: {}", problems.join("; ")));
     }
-    let text = |field: &str| {
-        fields
-            .get(field)
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string()
-    };
-    Ok(ThemeManifest {
-        id: text("id"),
-        version: text("version"),
-    })
+    serde_json::from_value(value).map_err(|e| format!("manifest.json: {e}"))
 }
 
 /// The 1-based line a byte index falls on.

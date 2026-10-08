@@ -1,8 +1,8 @@
 //! Reading an app's manifest: the file as `JSON.parse` reads it, the api
 //! check, the generated schema of `contract::app::Manifest`, and the checks
 //! the schema cannot express. A refusal names every problem it finds, so a
-//! developer fixes them in one pass, in the words the TypeScript platform
-//! uses.
+//! developer fixes them in one pass, in the words the manifest parser of
+//! `packages/contract` uses.
 
 use std::collections::HashSet;
 use std::fs;

@@ -131,20 +131,16 @@ jobs:
 
       - run: pnpm --filter @hearthscale/ui build
 
-      # The kit every view loads, which the platform's build stages beside
-      # its bundle.
+      # The kit every view loads, which the platform's build script copies
+      # beside `hearthp`, so it precedes the cargo build.
       - run: pnpm --filter @hearthscale/app-ui build
 
-      # The platform's build copies the Windows sandbox helper beside its
-      # bundle, so the helper precedes it.
-      - name: The Windows sandbox helper
-        if: runner.os == 'Windows'
-        working-directory: apps/srt-win
+      # `hearthp` and what it reads beside itself: the JS host, the Windows
+      # sandbox helper, the kit, and the esbuild program for this leg's
+      # target, which the build script fetches.
+      - name: The platform
+        working-directory: apps/platform
         run: cargo build --release
-
-      - run: pnpm --filter hearthp build
-
-      - run: node tools/release/link-resources.mjs
 
       - run: pnpm --filter @hearthscale/desktop build
 
@@ -192,8 +188,9 @@ jobs:
         working-directory: apps/inference/shell
         run: cargo tauri build
 
-      # The client carries the Server bundle, so the staging that copies it
-      # out of the Cargo target directory follows the build that writes it.
+      # The client carries the platform and the Server bundle, so the staging
+      # that copies them out of the Cargo target directory follows the builds
+      # that write them.
       - name: Stage the client's resources
         run: node tools/release/stage-resources.mjs
 
@@ -209,29 +206,22 @@ jobs:
           case "$RUNNER_OS" in
             Windows)
               res="build-output/win-unpacked/resources"
-              own=(tray.ico app.asar.unpacked/node_modules/@number0/iroh-win32-x64-msvc inference/hearthd.exe
-                   'inference/Hearthscale Server.exe' ../bin/hearthscale.cmd
-                   app.asar.unpacked/hearthp/sandbox/srt-win.exe)
+              own=(tray.ico inference/hearthd.exe 'inference/Hearthscale Server.exe'
+                   ../bin/hearthscale.cmd hearthp/hearthp.exe hearthp/hearthscale-jshost.exe
+                   hearthp/esbuild.exe hearthp/srt-win.exe)
               programs=()
               ;;
             Linux)
               res="build-output/linux-unpacked/resources"
-              own=(tray.png tray@2x.png app.asar.unpacked/node_modules/@number0/iroh-linux-x64-gnu
-                   inference/hearthd inference/hearthscale-server)
-              programs=(bin/hearthscale inference/hearthd inference/hearthscale-server)
+              own=(tray.png tray@2x.png)
+              programs=(bin/hearthscale hearthp/hearthp hearthp/hearthscale-jshost hearthp/esbuild
+                        inference/hearthd inference/hearthscale-server)
               ;;
           esac
-          hearthp=app.asar.unpacked/hearthp
-          modules=app.asar.unpacked/node_modules
           for entry in icon.ico icon.png THIRD-PARTY-NOTICES.md themes fonts \
-                       inference/catalog.json $modules/@number0/iroh $modules/@napi-rs/keyring \
-                       $modules/@anthropic-ai/sandbox-runtime $modules/@modelcontextprotocol/sdk \
-                       $modules/web-tree-sitter $modules/tree-sitter-bash/tree-sitter-bash.wasm \
-                       $modules/node-pty \
-                       $hearthp/hearthp.mjs $hearthp/host/app-host.cjs \
-                       $hearthp/host/connector-host.cjs $hearthp/host/iroh-endpoint.cjs \
-                       $hearthp/ui/ui.css $hearthp/ui/realm/chat.js \
-                       $hearthp/ui/view-host/sandbox.html $hearthp/ui/mcp-apps.js \
+                       inference/catalog.json app.asar.unpacked/node_modules/@napi-rs/keyring \
+                       hearthp/ui/ui.css hearthp/ui/mcp-apps.js \
+                       hearthp/node_modules/@modelcontextprotocol/sdk hearthp/node_modules/zod \
                        "${own[@]}"; do
             [ -e "$res/$entry" ] || { echo "::error::$res/$entry is missing"; exit 1; }
           done

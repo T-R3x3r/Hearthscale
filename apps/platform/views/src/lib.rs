@@ -6,7 +6,8 @@
 //! becomes the window's chips; the messages it sends; and the window's
 //! calls on a view's behalf under `/view/<instance>`. The view never holds
 //! a token: behind the prefix the window's call acts as the view's app, on
-//! the routes of the extensions its app names in `uses`.
+//! the routes of the extensions its app names in `uses`. Beside them, the
+//! workspace each window reports.
 
 mod app_store;
 mod calls;
@@ -15,9 +16,11 @@ mod framing;
 mod messages;
 mod previews;
 mod resources;
+mod workspace;
 
 pub use contexts::ViewContexts;
 pub use resources::OpenedFiles;
+pub use workspace::Workspaces;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -34,7 +37,7 @@ use axum::extract::{DefaultBodyLimit, OriginalUri, Request, State};
 use axum::http::{Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{any, delete, get, post};
+use axum::routing::{any, delete, get, post, put};
 use axum::{Extension, Json, Router};
 use consent::asks::Asks;
 use contract::app::Uses;
@@ -70,6 +73,8 @@ pub struct Views {
     pub calls: AppCalls,
     pub contexts: Arc<ViewContexts>,
     pub opened: Arc<OpenedFiles>,
+    /// What each window reports it shows.
+    pub workspaces: Arc<Workspaces>,
     /// The windows that run the sessions' surface commands.
     pub surface: Arc<Surface>,
     /// `app-data`: each app's data folder, which holds its store.
@@ -99,6 +104,7 @@ pub fn routes(views: Views, reachable: Router) -> Router {
         .route("/views/context/{chip}", delete(contexts::remove))
         .route("/views/messages", post(messages::message))
         .route("/asks/{id}/previews", post(previews::preview))
+        .route("/workspace", put(workspace::report))
         // A view's own requests check their size themselves: a context or a
         // message by its characters, a write or an upload by its bytes.
         .layer(DefaultBodyLimit::disable())

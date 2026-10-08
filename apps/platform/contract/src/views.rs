@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 use serde_with::skip_serializing_none;
 
 use crate::app::{Uses, ViewPermission, ViewSize};
-use crate::events::SettingValue;
+use crate::events::SettingValues;
 
 /// What a view may reach, for the host that frames it.
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
@@ -36,7 +36,7 @@ pub struct HostedView {
     pub sizes: Vec<ViewSize>,
     pub policy: ViewPolicy,
     pub uses: Vec<Uses>,
-    #[schemars(with = "Option<indexmap::IndexMap<String, SettingValue>>")]
+    #[schemars(with = "Option<SettingValues>")]
     pub settings: Option<Map<String, Value>>,
     pub prefers_border: Option<bool>,
 }

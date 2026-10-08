@@ -2,56 +2,107 @@
 
 The shapes every program implements against, and the rules both sides of a
 shape must apply alike: the inference contract between `hearthd` (Rust) and
-its requesters, the session API's wire vocabulary between the platform and
-every surface, the app manifest, the app channel, the view bridge and the
-Marketplace's entries.
+its requesters, the platform's session API between `hearthp` (Rust) and
+every surface, the app manifest, what an app's backend reaches through its
+`ctx`, the view bridge and the Marketplace's entries.
 
-- **Control** (`src/control.ts`) — the first-party API for what the OpenAI
-  shape cannot say: the handshake, health and engine state, the catalogue
-  with each model's publisher identity, capability flags, Hub tasks, window
-  and residency, download progress, the error codes, the render jobs, the
-  runtime spec and the installation plans. The platform forwards catalogue
-  identity into model cards without guessing publisher artwork from
-  architecture or a display name.
-- **Model settings** (`src/model-settings.ts`) — saved load, generation, prompt,
-  image, audio and music defaults, their resolved values, and runtime option support.
-  The Server editor and daemon use the same field names and validation bounds.
-- **Model tasks** (`src/model-tasks.ts`) — the Hugging Face Hub task
-  vocabulary, a label and a modality per task.
-- **Session** (`src/session.ts`) — the session API's vocabulary:
-  `PLATFORM_API`, the discovery file, principals and origins, the error
-  codes, attachments and the `GET /hello` payload, the authority log's acts,
-  the app record, the model cards and roles, the completion shapes, the
-  session and its entries, the session events a surface posts. Node-free, so
-  browser renderers import it directly.
-- **Events** (`src/events.ts`) — the frames of the platform's one event
-  stream.
-- **Manifest** (`src/manifest.ts`) — the app contract: the manifest schema
-  (`parseManifest`), the package problems a build reports, the consent facts
-  a listing publishes, the core-tool names, the kind an `app.json` makes.
-- **Workspace** (`src/workspace.ts`) — what a window reports with
-  `PUT /workspace`, and the open an agent's `workspace_open` asks of it.
-- **Channel** (`src/channel.ts`) — the app channel: the methods an app's host
-  calls on the core, the methods the core calls on a host, and the events the
-  core sends it.
-- **View** (`src/view.ts`) — the view bridge: what a view and its host say
-  beyond MCP Apps, under OpenAI's `openai/*` names where those exist and
-  `hearthscale/*` for the rest, the display modes, and the host slots a
-  view reserves for the shell's chat, composer, cards and live terminal.
-- **Schemas** (`src/schemas.ts`) — the JSON Schema checks of tool inputs and
-  outputs, on Ajv: whether a schema compiles, which the package problems
-  use, and what a value breaks in words, which the platform answers a call
-  with.
-- **Market** (`src/market.ts`) — the Marketplace's entries, the archive caps
-  and the theme lint.
-- **File kinds** (`src/file-kinds.ts`) — the kinds of file named by
-  extension, one table for the client and the daemon: the media type a file
-  is served and uploaded under, and whether a copy may open in the system's
-  own app. It is also the package's second entry,
-  `@hearthscale/contract/file-kinds`.
-- **Compaction** (`src/compaction.ts`) — the model's view of a branch under
-  compaction, one rule for the daemon that builds it and the transcript
-  that marks it.
+## Generated: the platform's types
+
+`src/platform.ts` holds every type of the platform half: the session log's
+entries, the authority log, the event stream, the routes' bodies and
+answers, the app manifest and its record, the models, the jobs, the
+Marketplace's catalogue, what a backend sends and reads through `ctx`, and
+what a window learns of a view it hosts. It is generated, not written:
+the Rust types of the `contract` crate in `apps/platform/contract`
+(`serde` and `schemars`) are the source, and
+
+```
+cd apps/platform/scripts && npm install && npm run contract
+```
+
+turns them into it. The crate's `emit` writes one JSON Schema document in
+which every root type and every type it references is one named
+definition (`target/contract/contract.schema.json`), and
+json-schema-to-typescript compiles that document once, each definition one
+exported type of the same name. Two Rust types of one name fail the emit,
+and a TypeScript name that is not a definition's fails the compile. A Rust
+type that mirrors a type of the inference half names it with `tsType`,
+and the file imports that type from `control.ts`. The command formats the
+file with the repository's own prettier and its configuration, so
+`pnpm format` leaves it as it is. The same command writes
+`apps/landing/public/app.schema.json`, the manifest's schema the site
+publishes for an editor's completion: the schema the platform checks every
+manifest against, with its `$id` and title.
+
+`npm run contract:check` generates both files in memory and exits 1,
+naming each committed file that differs. Run it after a change to a type
+of the `contract` crate, and commit what `npm run contract` writes with
+the change.
+
+## Hand-written: what JSON Schema cannot carry
+
+- **Control** (`src/control.ts`), **model settings**
+  (`src/model-settings.ts`), **model tasks** (`src/model-tasks.ts`),
+  **reports** (`src/reports.ts`) and the constants of `src/index.ts`: the
+  inference half, mirrored by hand in `apps/inference` (see Rules). The
+  first-party API for what the OpenAI shape cannot say: the handshake,
+  health and engine state, the catalogue with each model's publisher
+  identity, download progress, the error codes, the render jobs, the
+  runtime spec, the installation plans, the saved model settings, the Hub
+  task vocabulary and the performance reports.
+- **Session** (`src/session.ts`): the values and words beside the
+  platform's types: `PLATFORM_API`, the bound on a daemon's close, the
+  names of the levels, the words of a load, a read and the bypass warning,
+  and `isTreeEntry`.
+- **Manifest** (`src/manifest.ts`): the manifest's rules in TypeScript, for
+  the Marketplace's scan in `apps/api` and the store: the zod parser
+  (`parseManifest`), the package problems a build reports
+  (`packageProblems`), the consent facts a listing publishes
+  (`consentFacts`, `declaredFacts`), the kind an `app.json` makes
+  (`manifestKind`, `connectorServer`), `networkCovers`, `serverBuiltin`,
+  `serverExportRefusal`, the core-tool names and the lists the parser and
+  the store read.
+- **Market** (`src/market.ts`): the assets a catalogue may list, the
+  archive caps, the theme manifest's parser and the theme lint.
+- **View** (`src/view.ts`): the view bridge a view and the desktop's host
+  speak, beyond MCP Apps, under OpenAI's `openai/*` names where those exist
+  and `hearthscale/*` for the rest: the display modes, the host context, the
+  host slots, the web page of a tab and the methods gated by `uses`. Its
+  platform types (`ViewPolicy`, `HostedView`, `ContextChip`, `OpenedFile`,
+  `ResourceWriteResult`) come from `platform.ts`.
+- **Peers** (`src/peers.ts`): the most bytes one room message takes.
+- **Schemas** (`src/schemas.ts`): the JSON Schema checks of tool inputs and
+  outputs on Ajv: whether a schema compiles, which the package problems
+  use, and what a value breaks in words.
+- **File kinds** (`src/file-kinds.ts`): the kinds of file named by
+  extension, one table for the client: the media type a file is served and
+  uploaded under, and whether a copy may open in the system's own app. It
+  is also the package's second entry, `@hearthscale/contract/file-kinds`.
+- **Compaction** (`src/compaction.ts`): the model's view of a branch under
+  compaction, which the transcript marks.
+
+These are values and functions, which a JSON Schema document cannot carry,
+and the inference half, which `hearthd` owns.
+
+## The manifest's rules live twice
+
+The `Manifest` type and every part of it come from Rust. The rules that
+check a manifest live in two places, for two runtimes: the Rust `apps`
+crate checks every manifest the platform reads and every package
+`hearthscale pack` builds, and `src/manifest.ts` checks every package the
+Marketplace's scan reads, because the scan runs in `apps/api`, a
+TypeScript service, and the desktop reads `manifestKind` and
+`networkCovers`. The theme manifest's rules live the same way: in
+`hearthscale pack` and in `src/market.ts`. Three things keep each pair
+equal:
+
+- `exactly<T>()` binds each zod schema to its generated type, so `tsc`
+  fails when the parser accepts a field, a value or a shape the Rust type
+  does not hold, or misses one it holds.
+- The Rust crates word every problem as the TypeScript parser does, in its
+  order (`apps/platform/apps/src/issues.rs`, `hearthp/src/cli/theme.rs`),
+  and the integration tests `05-apps` and `16-cli` assert those words.
+- A change to a rule changes both sides in the same commit.
 
 One protocol, two transports: loopback HTTP on one machine, the identical
 protocol over an iroh stream between paired devices. Requesters must not know
@@ -86,7 +137,7 @@ the difference.
   `AppCallResult`.
 - `mentions.tool` answers the composer's `@` list (`MentionSearch` in,
   `MentionResult` out, `GET /mentions?q=`); a picked item rides the
-  message as a `MentionPart`, which the model reads fenced with its app
+  message as a `mention` part, which the model reads fenced with its app
   and its address. `mentions:<tool>` is a consent fact: once the person
   accepted it, the search they start by typing `@` runs at every level,
   and what its body asks for (hosts, commands, other tools) keeps its own
@@ -143,8 +194,9 @@ the difference.
   alone, each by its bare name or with `node:`. `serverBuiltin` reads a
   specifier as the platform's runtime does (`apps/platform/jshost`,
   `servers/modules.rs`, whose list of Node's built-ins it mirrors) and
-  answers the runtime's words for any other built-in, which the scan and
-  `pack` in both CLIs show.
+  answers the runtime's words for any other built-in, and
+  `serverExportRefusal` the runtime's words for a name a module of it does
+  not give; the scan shows both as `hearthscale pack` does.
 - The rail shows an app by the one surface it places in the rail. The
   manifest (`api` 6) has no `contributes`: a backend's ask kinds are
   `asks`, and the file formats it reads for the read tool are `formats`.
@@ -157,7 +209,7 @@ view written for ChatGPT runs unchanged: `openai/modelContext`,
 `openai/message`, `openai/title`, `openai/resource`,
 `openai/resources/write`, `openai/files/open` and `openai/deepLink`. The
 host adds context chips (`ui/update-model-context`, each block a removable
-chip that rides the next message as a `ContextPart`), `ui/message` with
+chip that rides the next message as a `context` part), `ui/message` with
 `openai/message` (`target`, `send`), `sampling`, `ui/download-file`,
 sandbox permissions and the CSP of `environment.network`, and the
 `hearthscale/ui/*` methods: modal, widget state, the tab's name, file
@@ -197,12 +249,8 @@ tile has focus, and which tab is the conversation itself. The agent's
   jobs are mirrored where the Server uses them, in `load.rs`,
   `model_settings.rs`, `music.rs`, `plans.rs`, `state.rs` and `render.rs`.
   Change both sides in the same commit.
-- The `contract` crate of `apps/platform` holds the platform types its
-  crates use: the session log's `Entry`, the authority log, grants,
-  levels, the attachment, `/hello`, the discovery file, the error shape
-  and assets. `npm run contract` in `apps/platform/scripts` turns them
-  into TypeScript and prints every difference from the types here; run it
-  after a change to either side.
+- `src/platform.ts` is never edited by hand: a platform type changes in the
+  `contract` crate, and `npm run contract` writes the file again.
 - `@hearthscale/contract/file-kinds` is the file-kinds module alone. The
   client imports its values from there and only types from the package
   root, so a bundle of the client, the window's preload among them, takes

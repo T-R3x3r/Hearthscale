@@ -6,7 +6,7 @@
  * a later read or write of the same path made obsolete; only results at or
  * before the watermark are subject to it.
  */
-import type { Entry, Structured } from './session.ts';
+import type { Entry, Structured } from './platform.ts';
 
 type ToolResult = Extract<Entry, { type: 'tool.result' }>;
 type Prepared = Extract<Entry, { type: 'call.prepared' }>;

@@ -16,21 +16,21 @@ use axum::{Extension, Json, Router};
 use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::authority::AuthorityAct;
 use contract::events::PlatformEvent;
+use contract::models::EffectiveModel;
 use contract::principal::{Origin, PrincipalRef};
 use contract::schema::JsNumber;
 use contract::session::{EntryBody, MentionItem, MountMode, RootKind, SessionRoot, UserPart};
+use contract::session::{Session, SessionRecord};
 use contract::surface::ErrorCode;
 use harness::{
     Posted, StartMessage, file_handle, folder_handle, is_absolute, resolve_in, root_holds,
 };
 use ports::CancellationToken;
-use ports::agents::Agents;
 use ports::policy::Target;
 use ports::sessions::{AppendOptions, CreateOptions};
 use serde::Deserialize;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use store::index::SpawnedBy;
-use store::sessions::SessionRecord;
 use toolkit::js;
 use toolkit::paths::resolve;
 
@@ -127,21 +127,18 @@ impl Sessions {
             }
         };
         let effective = match self.catalogue.agent_of(&record.app, &record.agent) {
-            Err(reason) => json!({ "card": null, "reason": reason }),
-            Ok(pinned) => serde_json::to_value(self.models.effective(
-                &record.app,
-                &pinned.agent,
-                record.model.as_deref(),
-            ))
-            .unwrap_or_default(),
+            Err(reason) => EffectiveModel::Refused { card: (), reason },
+            Ok(pinned) => {
+                self.models
+                    .effective(&record.app, &pinned.agent, record.model.as_deref())
+            }
         };
-        let mut out = match serde_json::to_value(record) {
-            Ok(Value::Object(map)) => map,
-            _ => Map::new(),
-        };
-        out.insert("agentName".into(), Value::String(agent_name));
-        out.insert("effective".into(), effective);
-        Value::Object(out)
+        serde_json::to_value(Session {
+            record,
+            agent_name,
+            effective,
+        })
+        .unwrap_or_default()
     }
 
     fn present_id(&self, id: &str) -> Result<Value, No> {
@@ -379,15 +376,12 @@ impl Sessions {
                 "project names one of the app’s projects",
             ));
         };
-        let found = self.catalogue.project(project).filter(|p| p.app == app);
-        let refusal = match (&found, agent) {
-            (None, _) => Some("no such project in this app"),
-            (Some(_), "agent") => None,
-            (Some(_), _) => Some("only the default agent’s conversations are filed into projects"),
-        };
-        match refusal {
+        let projects = self.catalogue.projects();
+        match projects.file_refusal(project, app, agent) {
             None => Ok(project.to_string()),
-            Some(words) if found.is_some() => Err(no(ErrorCode::Invalid, words)),
+            Some(words) if projects.get(project).is_some_and(|p| p.app == app) => {
+                Err(no(ErrorCode::Invalid, words))
+            }
             Some(words) => Err(no(ErrorCode::NotFound, words)),
         }
     }
@@ -412,6 +406,24 @@ impl Sessions {
         for session in doomed {
             self.harness.stop(&session).await;
             self.harness.forget(&session).await;
+            // Only the app that holds the conversation, and the one that
+            // started it, hear that it is gone.
+            let summary = self
+                .store
+                .summary(&session)
+                .map_err(|e| self.fault(route, e))?;
+            let mut told: Vec<String> = Vec::new();
+            for holder in summary.into_iter().flat_map(|s| {
+                let starter = match s.started_by {
+                    Some(PrincipalRef::App { id }) => Some(id),
+                    _ => None,
+                };
+                [Some(s.app), starter]
+            }) {
+                if let Some(holder) = holder.filter(|h| !told.contains(h)) {
+                    told.push(holder);
+                }
+            }
             self.store
                 .delete(&session)
                 .map_err(|e| self.fault(route, e))?;
@@ -421,7 +433,13 @@ impl Sessions {
                     id: session.clone(),
                 })
                 .map_err(|e| self.fault(route, e))?;
-            self.emit(PlatformEvent::SessionDeleted { id: session });
+            self.emit(PlatformEvent::SessionDeleted {
+                id: session.clone(),
+            });
+            for holder in &told {
+                self.hosts
+                    .event(holder, "session.deleted", json!({ "id": session }));
+            }
         }
         let dropped = self
             .grants

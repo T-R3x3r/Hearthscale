@@ -1,6 +1,29 @@
-import { join } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'electron-vite';
+import { defineConfig, type Plugin } from 'electron-vite';
+
+/** The design system's view-host pages, carried into the main build as
+ *  `view-host/` beside the main process, which serves every view from
+ *  them. */
+function viewHostPages(): Plugin {
+  const folder = dirname(
+    createRequire(import.meta.url).resolve('@hearthscale/ui/view-host/sandbox.html'),
+  );
+  return {
+    name: 'view-host-pages',
+    generateBundle() {
+      for (const page of readdirSync(folder)) {
+        this.emitFile({
+          type: 'asset',
+          fileName: `view-host/${page}`,
+          source: readFileSync(join(folder, page)),
+        });
+      }
+    },
+  };
+}
 
 /**
  * Main and preload bundle the workspace packages (they ship TypeScript
@@ -13,6 +36,7 @@ import { defineConfig } from 'electron-vite';
  */
 export default defineConfig({
   main: {
+    plugins: [viewHostPages()],
     build: {
       rollupOptions: {
         external: ['@napi-rs/keyring', 'koffi'],

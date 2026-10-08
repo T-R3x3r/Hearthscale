@@ -1,8 +1,9 @@
 //! The traits through which the platform's crates reach what the daemon
-//! supplies, and the nine the agent harness sees the platform through:
+//! supplies, and the ten the agent harness sees the platform through:
 //! the session log, model completion, tool resolve and call, the agent
 //! catalogue, the capability index, the policy, the sandbox, the isolates
-//! its programs run in, and the outlet for events and assets. The harness
+//! its programs run in, the outlet for events and assets, and what the
+//! windows show. The harness
 //! depends on this crate alone; the platform implements each trait over
 //! its own crates.
 
@@ -15,6 +16,7 @@ pub mod policy;
 pub mod sandbox;
 pub mod sessions;
 pub mod tools;
+pub mod workspace;
 
 use std::sync::Arc;
 
@@ -49,4 +51,5 @@ pub struct Ports {
     pub sandbox: Arc<dyn sandbox::Sandbox>,
     pub cells: Arc<dyn cells::Cells>,
     pub outlet: Arc<dyn outlet::Outlet>,
+    pub workspace: Arc<dyn workspace::Workspace>,
 }

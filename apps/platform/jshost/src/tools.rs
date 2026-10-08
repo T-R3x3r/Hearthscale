@@ -9,7 +9,7 @@ use apps::catalogue::Catalogue;
 use apps::readers::{ReaderOwner, Readers};
 use contract::harness::CapabilityEntry;
 use contract::principal::CallContext;
-use contract::session::{Content, ViewRef};
+use contract::session::{Content, Structured, ViewRef};
 use ports::CancellationToken;
 use ports::async_trait;
 use ports::tools::{
@@ -195,7 +195,7 @@ impl Tools for AppTools {
         };
         Ok(RemoteAnswer {
             content,
-            structured: object("structured"),
+            structured: object("structured").map(Structured),
             meta: None,
             view: answer_view(
                 answer.get("view").and_then(Value::as_str),

@@ -1,8 +1,7 @@
 // The macOS signing pass over what electron-builder's own list does not
-// reach: `hearthd`, the Server bundle, every engine binary and dylib,
-// node-pty's `spawn-helper` and every `.node` arrive through
-// `extraResources` and `asarUnpack`, outside the executable the packager
-// signs.
+// reach: the platform's programs, `hearthd`, the Server bundle, every
+// engine binary and dylib and every `.node` arrive through `extraResources`
+// and `asarUnpack`, outside the executable the packager signs.
 //
 // It runs on `afterPack` rather than `afterSign` because electron-builder
 // notarises inside its signing step: a binary signed after that would

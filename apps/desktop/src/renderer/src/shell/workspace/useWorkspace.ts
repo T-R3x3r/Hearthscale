@@ -489,6 +489,9 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
   // daemon that came back is a new instance and hears it again.
   const instance = daemon?.kind === 'running' ? daemon.instanceId : null;
   const sent = useRef<string | null>(null);
+  /** The answer to the last report sent, which a change the platform must
+   *  hear before the next call waits for. */
+  const answered = useRef<Promise<void>>(Promise.resolve());
   const report = useRef(() => {});
   report.current = () => {
     const layout = layoutRef.current;
@@ -498,7 +501,7 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     const said = `${instance}:${JSON.stringify(body)}`;
     if (sent.current === said) return;
     sent.current = said;
-    void client.workspace.report(body).catch(() => {
+    answered.current = client.workspace.report(body).catch(() => {
       sent.current = null;
     });
   };
@@ -611,6 +614,8 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     boot,
     runCommand,
     openSurface: (...args: Parameters<typeof openSurface.current>) => openSurface.current(...args),
+    /** Settles once the platform answered the last report the window sent. */
+    reported: () => answered.current,
     ...actions,
   };
 }

@@ -18,7 +18,7 @@
 use std::sync::Arc;
 
 use contract::app::{AppState, ToolDeclaration, ToolVisibility};
-use contract::catalogue::Listing;
+use contract::catalogue::MarketEntry;
 use contract::harness::{CapabilityEntry, CapabilityKind, CapabilityState};
 use ports::capabilities::{Callable, CapabilityIndex, Search};
 use ports::tools::RemoteTool;
@@ -234,9 +234,10 @@ impl Capabilities {
         }
         out.extend(self.mcp.connector_entries(caller));
         for entry in self.market.entries() {
-            let Listing::Package(package) = &entry.listing else {
+            let MarketEntry::Package(package) = &entry else {
                 continue;
             };
+            let entry = &package.artifact;
             if records.iter().any(|r| r.id == entry.id) {
                 continue;
             }
@@ -363,8 +364,13 @@ impl Capabilities {
         if let Some(manifest) = self.catalogue.manifest(source) {
             return manifest.description;
         }
-        if let Some(listed) = self.market.entries().into_iter().find(|e| e.id == source) {
-            return listed.description;
+        if let Some(listed) = self
+            .market
+            .entries()
+            .into_iter()
+            .find(|e| e.artifact().id == source)
+        {
+            return listed.artifact().description.clone();
         }
         rows.first()
             .map_or_else(|| source.to_string(), |r| r.description.clone())

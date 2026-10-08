@@ -43,8 +43,10 @@ pub enum ProviderKind {
     OpenaiCompatible,
 }
 
-/// The model's publisher as a Server resolves it.
+/// The model's publisher as a Server resolves it: the inference
+/// contract's `ModelIdentity`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(inline, extend("tsType" = "ModelIdentity"))]
 pub struct ModelIdentity {
     pub publisher: String,
     /// The Hub repository whose publisher supplies the artwork; null for
@@ -358,9 +360,11 @@ pub enum CompletionDelta {
     },
 }
 
-/// Where one model of a Server stands, from absent to resident.
+/// Where one model of a Server stands, from absent to resident: the
+/// inference contract's `CatalogModelState`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(inline, extend("tsType" = "CatalogModelState"))]
 pub enum CatalogModelState {
     Absent,
     Downloading,
@@ -371,8 +375,11 @@ pub enum CatalogModelState {
     Unavailable,
 }
 
+/// How much of a download has arrived: the inference contract's
+/// `DownloadProgressBytes`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(inline, extend("tsType" = "DownloadProgressBytes"))]
 pub struct DownloadProgressBytes {
     pub received_bytes: u64,
     pub total_bytes: u64,
@@ -401,4 +408,100 @@ pub enum ModelEvent {
         /// busy models hold.
         waiting: Option<String>,
     },
+}
+
+/// The fields a person may write on a provider record.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderPatch {
+    pub label: Option<String>,
+    pub base_url: Option<String>,
+    pub context_tokens: Option<u64>,
+    pub tools: Option<bool>,
+    pub vision: Option<bool>,
+    /// Written to the keychain; empty deletes the stored key.
+    pub key: Option<String>,
+}
+
+/// The kinds of provider a person adds by hand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum NewProviderKind {
+    OpenaiCompatible,
+    Hearthd,
+}
+
+/// The body of `POST /models/providers`: an OpenAI-compatible endpoint, or
+/// a paired Server named by its endpoint id from the account's directory.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NewProvider {
+    pub kind: NewProviderKind,
+    pub label: String,
+    pub base_url: Option<String>,
+    pub context_tokens: Option<u64>,
+    pub tools: Option<bool>,
+    pub vision: Option<bool>,
+    /// Written to the keychain.
+    pub key: Option<String>,
+    pub remote: Option<RemoteServer>,
+}
+
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ImageJobInput {
+    pub prompt: String,
+    pub size: Option<String>,
+}
+
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MusicJobInput {
+    pub prompt: String,
+    pub seconds: f64,
+    pub lyrics: Option<String>,
+}
+
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SpeechJobInput {
+    pub text: String,
+    pub voice: Option<String>,
+}
+
+/// `audio` is an asset.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct TranscriptionJobInput {
+    pub audio: String,
+    pub language: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct EmbeddingJobInput {
+    pub texts: Vec<String>,
+}
+
+/// What one job of each kind takes, by kind. Audio and images cross as
+/// assets.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct JobInputs {
+    pub image: ImageJobInput,
+    pub music: MusicJobInput,
+    pub speech: SpeechJobInput,
+    pub transcription: TranscriptionJobInput,
+    pub embedding: EmbeddingJobInput,
+}
+
+/// What one job takes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum JobInput {
+    Image(ImageJobInput),
+    Music(MusicJobInput),
+    Speech(SpeechJobInput),
+    Transcription(TranscriptionJobInput),
+    Embedding(EmbeddingJobInput),
 }

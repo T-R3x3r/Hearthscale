@@ -1,12 +1,13 @@
 //! The model registry as the agent harness reaches it: the card a turn
-//! runs on, the utility card beside it, the vision model, and one streamed
-//! completion.
+//! runs on, the utility card beside it, the vision model, one streamed
+//! completion, and one job a tool waits for.
 
 use contract::app::AgentDefinition;
 use contract::harness::CompletionRequest;
-use contract::models::{CompletionDelta, ModelCard};
+use contract::models::{CompletionDelta, JobStatus, ModelCard};
 use ports::models::{
-    Card, Described, Finished, Frame, ModelFailure, NoCard, PromptProgress, VisionTarget,
+    Card, Described, Finished, Frame, Generated, Generation, Made, ModelFailure, NoCard,
+    PromptProgress, VisionTarget,
 };
 use ports::{CancellationToken, async_trait};
 use tokio::sync::mpsc;
@@ -148,5 +149,59 @@ impl ports::models::Models for Models {
                 transient: false,
             }),
         }
+    }
+
+    async fn generate(
+        &self,
+        generation: Generation<'_>,
+        signal: &CancellationToken,
+    ) -> Result<Generated, String> {
+        let kind = generation.kind;
+        let card = self
+            .registry
+            .card_for(Some(generation.app), kind.model_kind())?;
+        let label = card.label.clone();
+        let job = self.jobs.submit(
+            kind,
+            generation.input,
+            card,
+            generation.app,
+            generation.session,
+            Some(generation.call),
+        );
+        let ended = tokio::select! {
+            ended = self.jobs.wait(&job.id) => ended,
+            () = signal.cancelled() => {
+                self.jobs.cancel(&job.id);
+                self.jobs.wait(&job.id).await
+            }
+        }
+        .ok_or_else(|| format!("the {} job is gone", kind.model_kind().as_str()))?;
+        if ended.status != JobStatus::Completed {
+            let status = serde_json::to_value(ended.status)
+                .ok()
+                .and_then(|v| v.as_str().map(String::from))
+                .unwrap_or_default();
+            return Err(ended.error.unwrap_or_else(|| {
+                format!("the {} job was {status}", kind.model_kind().as_str())
+            }));
+        }
+        let made = ended
+            .result
+            .unwrap_or_default()
+            .into_iter()
+            .map(|asset| {
+                let stored = self.assets.get(&asset).ok().flatten();
+                Made {
+                    media_type: stored
+                        .as_ref()
+                        .map(|a| a.media_type.clone())
+                        .unwrap_or_else(|| "application/octet-stream".into()),
+                    name: stored.and_then(|a| a.references.into_iter().find_map(|r| r.name)),
+                    asset,
+                }
+            })
+            .collect();
+        Ok(Generated { label, made })
     }
 }

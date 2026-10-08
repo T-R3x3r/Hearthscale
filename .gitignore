@@ -46,10 +46,9 @@ target/
 # Electron build output
 apps/desktop/out/
 
-# The client's resources tree: the daemon's bundle, linked by
-# tools/release/link-resources.mjs, and the inference programs, copied by
-# tools/release/stage-resources.mjs. The committed part is the icons, the
-# colourways and the fonts.
+# The client's resources tree: the platform and the inference programs,
+# copied by tools/release/stage-resources.mjs. The committed part is the
+# icons, the colourways and the fonts.
 apps/desktop/resources/hearthp
 apps/desktop/resources/inference
 

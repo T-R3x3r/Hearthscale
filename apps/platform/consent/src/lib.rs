@@ -1,6 +1,7 @@
 //! Consent: the ladder every call of a turn climbs, the cards that ask the
 //! person and their answers, the lasting grants a yes mints, the levels,
-//! and the Auto review's judge and reviewer.
+//! the Auto review's judge and reviewer, and the fence's one elevated
+//! set-up step.
 
 pub mod asks;
 pub mod judge;
@@ -21,12 +22,13 @@ use axum::{Extension, Json, Router};
 use chrono::{SecondsFormat, Utc};
 use contract::authority::{Grant, PermissionLevel, Right};
 use contract::principal::PrincipalRef;
+use contract::session::AskAnswer;
 use contract::surface::ErrorCode;
 use ports::{Log, LogLevel};
 use serde_json::{Value, json};
 use toolkit::js;
 
-use crate::asks::{Answer, AnswerError, Asks};
+use crate::asks::{AnswerError, Asks};
 use crate::levels::Levels;
 
 /// What the consent routes reach.
@@ -42,14 +44,26 @@ const RIGHTS: &str =
     "fs.read, fs.write, net.host, connector, capability, sessions.create, terminal, reader";
 
 /// The routes of the open asks and their answers, the grants a surface
-/// adds, and the levels, for a surface.
+/// adds, the levels and the sandbox's set-up, for a surface.
 pub fn routes(consent: Consent) -> Router {
     Router::new()
         .route("/asks", get(list))
         .route("/asks/{id}", post(answer))
         .route("/grants", post(add_grant))
         .route("/levels", get(levels).put(set_level))
+        .route("/sandbox/setup", post(sandbox_setup))
         .with_state(Arc::new(consent))
+}
+
+/// `POST /sandbox/setup`: the one elevated step, behind the system's
+/// administrator prompt. A dismissed prompt is a choice, not a fault.
+async fn sandbox_setup(State(consent): State<Shared>) -> Response {
+    match fence::setup().await {
+        Ok((cancelled, status)) => {
+            Json(json!({ "cancelled": cancelled, "status": status })).into_response()
+        }
+        Err(message) => failed(&consent, "POST /sandbox/setup", message),
+    }
 }
 
 type Shared = Arc<Consent>;
@@ -112,7 +126,7 @@ async fn answer(
     let Some(allow) = body.get("allow").and_then(Value::as_bool) else {
         return invalid("allow is a boolean");
     };
-    let read = || -> Result<Answer, String> {
+    let read = || -> Result<AskAnswer, String> {
         let option = text_field(&body, "option")?;
         let path = text_field(&body, "path")?;
         let text = text_field(&body, "text")?;
@@ -121,7 +135,7 @@ async fn answer(
             Some(Value::Object(content)) => Some(content.clone()),
             Some(_) => return Err("content is an object".into()),
         };
-        Ok(Answer {
+        Ok(AskAnswer {
             allow,
             option,
             path,

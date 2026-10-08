@@ -304,9 +304,13 @@ pub fn turn_block(facts: &[String]) -> String {
     )
 }
 
-/// The date fact, as the block carries it: the day of the year in UTC and
-/// the weekday where the computer is.
+/// The date fact, as the block carries it: the day and its weekday where
+/// the computer is.
 pub fn date_fact(at: DateTime<Utc>) -> String {
-    let weekday = at.with_timezone(&Local).format("%A");
-    format!("Today is {} ({weekday}).", at.format("%Y-%m-%d"))
+    let local = at.with_timezone(&Local);
+    format!(
+        "Today is {} ({}).",
+        local.format("%Y-%m-%d"),
+        local.format("%A")
+    )
 }

@@ -1,5 +1,5 @@
 /**
- * A real platform daemon for one test file: the built bundle serving a
+ * A real platform daemon for one test file: the platform's build serving a
  * fresh data root in the system's temporary folder, reached the way the
  * desktop client and the CLI reach it (the bootstrap token from the OS
  * keychain, a registered surface attachment, the typed client). Stopping
@@ -11,13 +11,13 @@ import { mkdir, mkdtemp } from 'node:fs/promises';
 import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { endTree, hearthpLaunch, removeTree, repo, requireFrom } from './repo.ts';
+import { endTree, platformProgram, removeTree, repo, requireFrom } from './repo.ts';
 import { ScriptedModel } from './model.ts';
 import { connect, register, type Client } from '../../packages/client/src/index.ts';
 import type { Entry, PlatformEvent } from '../../packages/contract/src/index.ts';
 
-/** The OS keychain, through the binding the daemon itself uses. */
-export const keyring = requireFrom('apps/hearthp')('@napi-rs/keyring') as {
+/** The OS keychain, through the binding the desktop client uses. */
+export const keyring = requireFrom('apps/desktop')('@napi-rs/keyring') as {
   Entry: new (
     service: string,
     account: string,
@@ -135,8 +135,7 @@ export async function startDaemon(options: StartOptions = {}): Promise<Daemon> {
   await mkdir(scratch, { recursive: true });
   const args = ['serve', '--data-root', dataRoot, '--port', '0'];
   if (options.dev !== false) args.push('--dev');
-  const launch = hearthpLaunch(args);
-  const child = spawn(launch.command, launch.args, {
+  const child = spawn(platformProgram(), args, {
     cwd: repo,
     env: {
       ...process.env,

@@ -30,7 +30,7 @@ import {
   type ModelsAnswer,
 } from '../../../packages/contract/src/index.ts';
 
-const fflate = requireFrom('apps/hearthp')('fflate') as {
+const fflate = requireFrom('apps/desktop')('fflate') as {
   unzipSync(data: Uint8Array): Record<string, Uint8Array>;
 };
 

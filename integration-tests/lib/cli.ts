@@ -1,11 +1,11 @@
 /**
- * The `hearthscale` command as a person runs it: the built bundle with a
+ * The `hearthscale` command as a person runs it: the platform's build with a
  * data root named by `HEARTHSCALE_DATA_ROOT`, and the catalogue and the
  * account service on the closed loopback port unless a test names its
  * own. A command either runs to its end or is followed while it runs.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
-import { endTree, hearthpLaunch, repo } from './repo.ts';
+import { endTree, platformProgram, repo } from './repo.ts';
 import { CLOSED_URL } from './daemon.ts';
 
 export interface CliOptions {
@@ -45,8 +45,7 @@ function environment(options: CliOptions): NodeJS.ProcessEnv {
 
 /** Starts a command and follows its output. */
 export function startCli(args: string[], options: CliOptions): RunningCli {
-  const launch = hearthpLaunch(args);
-  const child = spawn(launch.command, launch.args, {
+  const child = spawn(platformProgram(), args, {
     cwd: repo,
     env: environment(options),
     stdio: ['pipe', 'pipe', 'pipe'],

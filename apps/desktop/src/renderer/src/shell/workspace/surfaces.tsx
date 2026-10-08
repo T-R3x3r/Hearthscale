@@ -8,6 +8,7 @@
  * and the mark, the names and the title its lane shows.
  */
 import type { ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import type { AppRecord } from '@hearthscale/contract';
 import {
   DocsIcon,
@@ -202,7 +203,12 @@ function ChatSurface({ tab, app }: { tab: AppTab; app: AppRecord }) {
         app={app}
         session={tab.session}
         current={workspace.current?.id === tab.id}
-        onSession={(session) => workspace.showSession(tab.id, session)}
+        onSession={async (session) => {
+          // The tab shows the new conversation, and the platform hears so,
+          // before its first message starts a turn.
+          flushSync(() => workspace.showSession(tab.id, session));
+          await workspace.reported();
+        }}
         onOpenSession={sessions.openSession}
       />
     </div>

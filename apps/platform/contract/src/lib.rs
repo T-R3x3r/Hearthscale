@@ -6,6 +6,7 @@ pub mod account;
 pub mod app;
 pub mod asset;
 pub mod authority;
+pub mod backend;
 pub mod catalogue;
 pub mod connectors;
 pub mod consent;

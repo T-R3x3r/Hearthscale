@@ -8,30 +8,42 @@ use schemars::generate::{Contract, SchemaSettings};
 use schemars::transform::{RecursiveTransform, RemoveRefSiblings, Transform};
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::account::{AccountDirectory, AccountState};
 use crate::app::{AppRecord, Manifest};
 use crate::asset::Asset;
 use crate::authority::AuthorityEntry;
+use crate::backend::{
+    AppAnswer, AppEvent, AppListing, AppNotice, AppQuestion, ModelListing, MountPath, OAuthLogin,
+    OpenedSession, ProjectListing, SessionCreate, SessionListing, SurfaceAnswer, ToolAnswer,
+    TurnOutcome,
+};
 use crate::catalogue::{
-    AppCallResult, AppEnvironment, AppLeftover, FileOpen, LinkOpen, MarketListing, MarketRefresh,
-    MentionGroup, ProjectRecord, ReaderClaim,
+    AppCallResult, AppEnvironment, AppLeftover, FileOpen, FileOpenRequest, LinkOpen, MarketListing,
+    MarketRefresh, MentionGroup, MentionResult, MentionSearch, PickedFiles, ProjectRecord,
+    ReaderClaim, ThemeManifest,
 };
 use crate::connectors::{AppSignIn, ConnectorInfo, ConnectorLogin};
 use crate::consent::LevelState;
-use crate::events::{AttachedHello, PlatformEvent};
+use crate::events::{AttachedHello, PlatformEvent, SettingsPatch, SurfaceResult};
 use crate::files::{
-    FoundFiles, FsListing, FsRead, TerminalFrame, VcsDiff, VcsFile, VcsRefs, VcsRepo,
+    FoundFiles, FsListing, FsRead, TerminalFrame, VcsDiff, VcsDiffQuery, VcsFile, VcsFileQuery,
+    VcsRefs, VcsRepo,
 };
 use crate::harness::{
     CapabilityEntry, CompactResult, CompletionRequest, HarnessView, MemoryState, SkillDetail,
     SkillIndex,
 };
-use crate::models::{CompletionDelta, Job, ModelEvent, ModelsAnswer};
+use crate::models::{
+    CompletionDelta, Job, JobInput, JobInputs, ModelEvent, ModelsAnswer, NewProvider, ProviderPatch,
+};
 use crate::peers::Room;
 use crate::relay::{Conn, FetchAnswer, FetchParams, NetEvent};
-use crate::session::{Entry, SessionCell, SessionProcess, SessionStatus};
+use crate::session::{
+    AskAnswer, AskPreviewRequest, ComposerTarget, Entry, Session, SessionCell, SessionEvent,
+    SessionProcess, SessionStatus,
+};
 use crate::surface::{DiscoveryFile, ErrorBody, Hello, SurfaceAttachment};
 use crate::views::{ContextChip, HostedView, ResourceWriteResult, ViewPolicy};
 
@@ -193,6 +205,35 @@ fn plain_integers(schema: &mut Schema) {
     }
 }
 
+/// Writes a flattened enum beside an object's own fields as the
+/// intersection of the two, `allOf` of the fields and the variants: the
+/// same values, in a shape whose TypeScript names no part of it.
+fn fields_beside_variants(schema: &mut Schema) {
+    let Some(obj) = schema.as_object_mut() else {
+        return;
+    };
+    if !obj.contains_key("properties") {
+        return;
+    }
+    let Some((key, variants)) = ["oneOf", "anyOf"]
+        .into_iter()
+        .find_map(|key| obj.remove(key).map(|variants| (key, variants)))
+    else {
+        return;
+    };
+    let mut fields = serde_json::Map::new();
+    for key in ["type", "properties", "required", "additionalProperties"] {
+        if let Some(value) = obj.remove(key) {
+            fields.insert(key.into(), value);
+        }
+    }
+    let mut members = vec![Value::Object(fields), json!({ key: variants })];
+    if let Some(Value::Array(earlier)) = obj.remove("allOf") {
+        members.extend(earlier);
+    }
+    obj.insert("allOf".into(), Value::Array(members));
+}
+
 #[derive(Clone)]
 struct ContractRules;
 
@@ -203,76 +244,165 @@ impl Transform for ContractRules {
     }
 }
 
-/// The schema of one type as the platform writes it.
-pub fn written<T: JsonSchema>() -> Schema {
+/// The generator every schema of the contract is made with.
+fn generator() -> SchemaGenerator {
     SchemaSettings::draft07()
         .with(|s| s.contract = Contract::Serialize)
         .with_transform(RecursiveTransform(ContractRules))
+        .with_transform(RecursiveTransform(fields_beside_variants))
         .with_transform(RemoveRefSiblings::default())
         .into_generator()
-        .into_root_schema_for::<T>()
 }
 
-/// Every document the contract emits, by the name its files take.
-pub fn documents() -> Vec<(&'static str, Schema)> {
-    vec![
-        ("entry", written::<Entry>()),
-        ("authority-entry", written::<AuthorityEntry>()),
-        ("hello", written::<Hello>()),
-        ("attached-hello", written::<AttachedHello>()),
-        ("platform-event", written::<PlatformEvent>()),
-        ("surface-attachment", written::<SurfaceAttachment>()),
-        ("discovery-file", written::<DiscoveryFile>()),
-        ("error-body", written::<ErrorBody>()),
-        ("asset", written::<Asset>()),
-        ("session-cell", written::<SessionCell>()),
-        ("session-process", written::<SessionProcess>()),
-        ("session-status", written::<SessionStatus>()),
-        ("app", written::<Manifest>()),
-        ("app-record", written::<AppRecord>()),
-        ("models-answer", written::<ModelsAnswer>()),
-        ("job", written::<Job>()),
-        ("completion-delta", written::<CompletionDelta>()),
-        ("model-event", written::<ModelEvent>()),
-        ("fetch-params", written::<FetchParams>()),
-        ("fetch-answer", written::<FetchAnswer>()),
-        ("conn", written::<Conn>()),
-        ("net-event", written::<NetEvent>()),
-        ("completion-request", written::<CompletionRequest>()),
-        ("capability-entry", written::<CapabilityEntry>()),
-        ("harness-view", written::<HarnessView>()),
-        ("compact-result", written::<CompactResult>()),
-        ("skill-index", written::<SkillIndex>()),
-        ("skill-detail", written::<SkillDetail>()),
-        ("memory-state", written::<MemoryState>()),
-        ("level-state", written::<LevelState>()),
-        ("connector-info", written::<ConnectorInfo>()),
-        ("connector-login", written::<ConnectorLogin>()),
-        ("app-sign-in", written::<AppSignIn>()),
-        ("app-leftover", written::<AppLeftover>()),
-        ("app-environment", written::<AppEnvironment>()),
-        ("project-record", written::<ProjectRecord>()),
-        ("reader-claim", written::<ReaderClaim>()),
-        ("market-listing", written::<MarketListing>()),
-        ("market-refresh", written::<MarketRefresh>()),
-        ("app-call-result", written::<AppCallResult>()),
-        ("mention-group", written::<MentionGroup>()),
-        ("file-open", written::<FileOpen>()),
-        ("link-open", written::<LinkOpen>()),
-        ("fs-listing", written::<FsListing>()),
-        ("fs-read", written::<FsRead>()),
-        ("found-files", written::<FoundFiles>()),
-        ("vcs-repo", written::<VcsRepo>()),
-        ("vcs-refs", written::<VcsRefs>()),
-        ("vcs-diff", written::<VcsDiff>()),
-        ("vcs-file", written::<VcsFile>()),
-        ("terminal-frame", written::<TerminalFrame>()),
-        ("view-policy", written::<ViewPolicy>()),
-        ("hosted-view", written::<HostedView>()),
-        ("room", written::<Room>()),
-        ("account-state", written::<AccountState>()),
-        ("account-directory", written::<AccountDirectory>()),
-        ("context-chip", written::<ContextChip>()),
-        ("resource-write-result", written::<ResourceWriteResult>()),
-    ]
+/// The schema of one type as the platform writes it.
+pub fn written<T: JsonSchema>() -> Schema {
+    generator().into_root_schema_for::<T>()
+}
+
+/// The manifest's schema as the site publishes it for an editor's
+/// completion, at its own address.
+pub fn published_manifest() -> Schema {
+    let mut published = serde_json::Map::new();
+    published.insert(
+        "$id".into(),
+        "https://hearthscale.com/app.schema.json".into(),
+    );
+    published.insert("title".into(), "Hearthscale app manifest".into());
+    if let Value::Object(schema) = written::<Manifest>().to_value() {
+        for (key, value) in schema {
+            published.entry(key).or_insert(value);
+        }
+    }
+    Schema::from(published)
+}
+
+/// The types a client of the platform names. Each one, and every type it
+/// references, is one definition of the contract's document.
+const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
+    SchemaGenerator::subschema_for::<Entry>,
+    SchemaGenerator::subschema_for::<AuthorityEntry>,
+    SchemaGenerator::subschema_for::<Hello>,
+    SchemaGenerator::subschema_for::<AttachedHello>,
+    SchemaGenerator::subschema_for::<PlatformEvent>,
+    SchemaGenerator::subschema_for::<SurfaceAttachment>,
+    SchemaGenerator::subschema_for::<DiscoveryFile>,
+    SchemaGenerator::subschema_for::<ErrorBody>,
+    SchemaGenerator::subschema_for::<Asset>,
+    SchemaGenerator::subschema_for::<SessionCell>,
+    SchemaGenerator::subschema_for::<SessionProcess>,
+    SchemaGenerator::subschema_for::<SessionStatus>,
+    SchemaGenerator::subschema_for::<Manifest>,
+    SchemaGenerator::subschema_for::<AppRecord>,
+    SchemaGenerator::subschema_for::<ModelsAnswer>,
+    SchemaGenerator::subschema_for::<Job>,
+    SchemaGenerator::subschema_for::<CompletionDelta>,
+    SchemaGenerator::subschema_for::<ModelEvent>,
+    SchemaGenerator::subschema_for::<FetchParams>,
+    SchemaGenerator::subschema_for::<FetchAnswer>,
+    SchemaGenerator::subschema_for::<Conn>,
+    SchemaGenerator::subschema_for::<NetEvent>,
+    SchemaGenerator::subschema_for::<CompletionRequest>,
+    SchemaGenerator::subschema_for::<CapabilityEntry>,
+    SchemaGenerator::subschema_for::<HarnessView>,
+    SchemaGenerator::subschema_for::<CompactResult>,
+    SchemaGenerator::subschema_for::<SkillIndex>,
+    SchemaGenerator::subschema_for::<SkillDetail>,
+    SchemaGenerator::subschema_for::<MemoryState>,
+    SchemaGenerator::subschema_for::<LevelState>,
+    SchemaGenerator::subschema_for::<ConnectorInfo>,
+    SchemaGenerator::subschema_for::<ConnectorLogin>,
+    SchemaGenerator::subschema_for::<AppSignIn>,
+    SchemaGenerator::subschema_for::<AppLeftover>,
+    SchemaGenerator::subschema_for::<AppEnvironment>,
+    SchemaGenerator::subschema_for::<ProjectRecord>,
+    SchemaGenerator::subschema_for::<ReaderClaim>,
+    SchemaGenerator::subschema_for::<MarketListing>,
+    SchemaGenerator::subschema_for::<MarketRefresh>,
+    SchemaGenerator::subschema_for::<AppCallResult>,
+    SchemaGenerator::subschema_for::<MentionGroup>,
+    SchemaGenerator::subschema_for::<FileOpen>,
+    SchemaGenerator::subschema_for::<LinkOpen>,
+    SchemaGenerator::subschema_for::<FsListing>,
+    SchemaGenerator::subschema_for::<FsRead>,
+    SchemaGenerator::subschema_for::<FoundFiles>,
+    SchemaGenerator::subschema_for::<VcsRepo>,
+    SchemaGenerator::subschema_for::<VcsRefs>,
+    SchemaGenerator::subschema_for::<VcsDiff>,
+    SchemaGenerator::subschema_for::<VcsFile>,
+    SchemaGenerator::subschema_for::<TerminalFrame>,
+    SchemaGenerator::subschema_for::<ViewPolicy>,
+    SchemaGenerator::subschema_for::<HostedView>,
+    SchemaGenerator::subschema_for::<Room>,
+    SchemaGenerator::subschema_for::<AccountState>,
+    SchemaGenerator::subschema_for::<AccountDirectory>,
+    SchemaGenerator::subschema_for::<ContextChip>,
+    SchemaGenerator::subschema_for::<ResourceWriteResult>,
+    SchemaGenerator::subschema_for::<Session>,
+    SchemaGenerator::subschema_for::<SessionEvent>,
+    SchemaGenerator::subschema_for::<AskAnswer>,
+    SchemaGenerator::subschema_for::<AskPreviewRequest>,
+    SchemaGenerator::subschema_for::<ComposerTarget>,
+    SchemaGenerator::subschema_for::<FileOpenRequest>,
+    SchemaGenerator::subschema_for::<PickedFiles>,
+    SchemaGenerator::subschema_for::<VcsDiffQuery>,
+    SchemaGenerator::subschema_for::<VcsFileQuery>,
+    SchemaGenerator::subschema_for::<JobInputs>,
+    SchemaGenerator::subschema_for::<JobInput>,
+    SchemaGenerator::subschema_for::<NewProvider>,
+    SchemaGenerator::subschema_for::<ProviderPatch>,
+    SchemaGenerator::subschema_for::<SurfaceResult>,
+    SchemaGenerator::subschema_for::<ThemeManifest>,
+    SchemaGenerator::subschema_for::<MountPath>,
+    SchemaGenerator::subschema_for::<ToolAnswer>,
+    SchemaGenerator::subschema_for::<SurfaceAnswer>,
+    SchemaGenerator::subschema_for::<SessionListing>,
+    SchemaGenerator::subschema_for::<OpenedSession>,
+    SchemaGenerator::subschema_for::<SessionCreate>,
+    SchemaGenerator::subschema_for::<TurnOutcome>,
+    SchemaGenerator::subschema_for::<AppListing>,
+    SchemaGenerator::subschema_for::<ModelListing>,
+    SchemaGenerator::subschema_for::<ProjectListing>,
+    SchemaGenerator::subschema_for::<AppQuestion>,
+    SchemaGenerator::subschema_for::<AppAnswer>,
+    SchemaGenerator::subschema_for::<AppEvent>,
+    SchemaGenerator::subschema_for::<AppNotice>,
+    SchemaGenerator::subschema_for::<OAuthLogin>,
+    SchemaGenerator::subschema_for::<MentionSearch>,
+    SchemaGenerator::subschema_for::<MentionResult>,
+    SchemaGenerator::subschema_for::<SettingsPatch>,
+];
+
+/// Whether a definition's name is another's with a number after it: the
+/// name the generator gives a second type whose own name is taken.
+fn renamed_copy(name: &str, definitions: &serde_json::Map<String, Value>) -> bool {
+    let base = name.trim_end_matches(|c: char| c.is_ascii_digit());
+    base.len() < name.len()
+        && name[base.len()..].parse::<u32>().is_ok_and(|n| n >= 2)
+        && definitions.contains_key(base)
+}
+
+/// The contract's one document: every type `ROOTS` names and every type
+/// they reference, each once under `definitions` by its name. Two types of
+/// one name are refused.
+pub fn document() -> Result<Schema, String> {
+    let mut generator = generator();
+    for root in ROOTS {
+        root(&mut generator);
+    }
+    let definitions = generator.take_definitions(true);
+    let copies: Vec<&str> = definitions
+        .keys()
+        .filter(|name| renamed_copy(name, &definitions))
+        .map(String::as_str)
+        .collect();
+    if !copies.is_empty() {
+        return Err(format!(
+            "two types share a name, and the generator renamed the second: {}",
+            copies.join(", ")
+        ));
+    }
+    Ok(json_schema!({
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "definitions": definitions,
+    }))
 }

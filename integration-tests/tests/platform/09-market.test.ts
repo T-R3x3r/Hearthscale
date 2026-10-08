@@ -41,7 +41,7 @@ import type {
   PlatformEvent,
 } from '../../../packages/contract/src/index.ts';
 
-const { zipSync } = requireFrom('apps/hearthp')('fflate') as {
+const { zipSync } = requireFrom('apps/desktop')('fflate') as {
   zipSync(files: Record<string, Uint8Array>): Uint8Array;
 };
 
