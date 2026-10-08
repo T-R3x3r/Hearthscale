@@ -43,7 +43,7 @@ const MEMORY_RW_WORDS =
 const SWITCHED_OFF_WORDS =
   'You keep no notes in this conversation: the person switched memory off for every agent on the Memory page of Settings. When the person asks you to remember something, say this, and never say that you noted or saved it.';
 const PROJECTS_ONLY_WORDS =
-  "You keep no notes in this conversation: you keep notes only in the conversations of a project, or in every conversation once the person turns on Memory for all conversations on this app's page in Settings. When the person asks you to remember something, say this, and never say that you noted or saved it.";
+  'You keep no notes in this conversation: you keep notes only in the conversations of a project, or in every conversation once the person switches this app on under Your user-wide notes on the Memory page of Settings. When the person asks you to remember something, say this, and never say that you noted or saved it.';
 const MEMORY_TOOL = {
   name: 'memory',
   description:
@@ -615,7 +615,7 @@ test('switching memory off takes the root, the tool and the index away; the file
   assert.equal((await daemon.client.memory.get()).enabled, true);
 });
 
-test('memory for all conversations gives an app’s sessions outside projects its user-wide store and the memory tool', async () => {
+test('user-wide notes give an app’s sessions outside projects its store, read and write, and the memory tool', async () => {
   const before = await startSession(daemon, model, { app: 'notes' }, 'Remember that I like tea.');
   const unkept = systemOf(before.requests[0]!);
   assert.ok(!unkept.includes('- memory: '), 'no memory root outside a project');

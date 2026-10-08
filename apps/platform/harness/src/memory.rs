@@ -1,8 +1,8 @@
 //! Memory: the roots an agent keeps durable facts in, one store per app
 //! and project under `<data>/roots/<app>/project-<id>/`, and one user-wide
 //! store per app under `<data>/roots/<app>/user/` for the conversations
-//! outside projects, which the person turns on per app as memory for all
-//! conversations. A store holds `index.md`, one line per fact, and one
+//! outside projects, which the person switches on per app on the Memory
+//! page. A store holds `index.md`, one line per fact, and one
 //! Markdown file per fact; only the index enters a prompt, fenced as notes
 //! to weigh and check. Every change keeps the previous version of the file
 //! under `.previous/`, so a bad one can be undone. The Memory switch, on by
@@ -31,8 +31,9 @@ const PREVIOUS: &str = ".previous";
 const SWITCHED_OFF: &str = "You keep no notes in this conversation: the person switched memory off for every agent on the Memory page of Settings. When the person asks you to remember something, say this, and never say that you noted or saved it.";
 
 /// What an agent that names memory is told in a conversation outside a
-/// project while memory for all conversations is off for its app.
-const PROJECTS_ONLY: &str = "You keep no notes in this conversation: you keep notes only in the conversations of a project, or in every conversation once the person turns on Memory for all conversations on this app's page in Settings. When the person asks you to remember something, say this, and never say that you noted or saved it.";
+/// project while the person has not switched its app on under the
+/// user-wide notes.
+const PROJECTS_ONLY: &str = "You keep no notes in this conversation: you keep notes only in the conversations of a project, or in every conversation once the person switches this app on under Your user-wide notes on the Memory page of Settings. When the person asks you to remember something, say this, and never say that you noted or saved it.";
 
 /// Whether an agent names the `memory` root.
 fn names_memory(agent: &AgentDefinition) -> bool {
@@ -174,9 +175,9 @@ impl Memory {
     }
 
     /// The memory root of one session: the project's store, or the app's
-    /// user-wide store outside a project while memory for all
-    /// conversations is on for the app; none when memory is off, the agent
-    /// does not name `memory`, or neither applies.
+    /// user-wide store outside a project while the person switched it on
+    /// for the app; none when memory is off, the agent does not name
+    /// `memory`, or neither applies.
     pub fn root_for(
         &self,
         app: &str,

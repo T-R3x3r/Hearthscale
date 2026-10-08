@@ -107,8 +107,12 @@ fn words(entry: &AuthorityEntry) -> String {
             format!("{at} {by} switched memory {on}")
         }
         AuthorityAct::MemoryUserWide { app, on } => {
-            let on = if *on { "on" } else { "off" };
-            format!("{at} {by} switched memory for all conversations {on} for {app}")
+            let (verb, to) = if *on {
+                ("gave", "to")
+            } else {
+                ("took", "from")
+            };
+            format!("{at} {by} {verb} the user-wide memory {to} {app}")
         }
         AuthorityAct::ConnectorInstalled { connector } => {
             format!("{at} {by} installed the connector {connector}")
