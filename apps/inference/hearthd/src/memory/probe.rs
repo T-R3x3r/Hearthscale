@@ -190,6 +190,15 @@ pub fn resident_by_listener(ports: &[u16]) -> std::collections::HashMap<u16, u64
     platform::resident_by_listener(ports)
 }
 
+/// System memory the process listening on each of these loopback ports
+/// holds now, in MiB, by port: on Windows its private bytes less its
+/// graphics memory on the device, since Windows charges a program's device
+/// memory to the commit as well; on Linux its resident and swapped memory.
+/// None on a Mac, whose one pool the device's own figure already describes.
+pub fn held_by_listener(ports: &[u16]) -> std::collections::HashMap<u16, u64> {
+    platform::held_by_listener(ports)
+}
+
 /// The driver version of each graphics device the system describes, by
 /// the device's name.
 pub fn drivers() -> std::collections::HashMap<String, String> {
@@ -364,15 +373,49 @@ mod platform {
     }
 
     pub fn resident_by_listener(ports: &[u16]) -> HashMap<u16, u64> {
-        let pids: HashMap<u32, u16> = listeners()
+        let pids = listening(ports);
+        if pids.is_empty() {
+            return HashMap::new();
+        }
+        dedicated(&pids)
+    }
+
+    pub fn held_by_listener(ports: &[u16]) -> HashMap<u16, u64> {
+        use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+        let pids = listening(ports);
+        if pids.is_empty() {
+            return HashMap::new();
+        }
+        let on_device = dedicated(&pids);
+        let wanted: Vec<Pid> = pids.keys().map(|pid| Pid::from_u32(*pid)).collect();
+        let mut system = System::new();
+        system.refresh_processes_specifics(
+            ProcessesToUpdate::Some(&wanted),
+            true,
+            ProcessRefreshKind::nothing().with_memory(),
+        );
+        pids.iter()
+            .filter_map(|(pid, port)| {
+                let private = system.process(Pid::from_u32(*pid))?.virtual_memory() / MIB;
+                let device = on_device.get(port).copied().unwrap_or(0);
+                Some((*port, private.saturating_sub(device)))
+            })
+            .collect()
+    }
+
+    /// The processes listening on these ports, by process id.
+    fn listening(ports: &[u16]) -> HashMap<u32, u16> {
+        listeners()
             .into_iter()
             .filter(|(port, _)| ports.contains(port))
             .map(|(port, pid)| (pid, port))
-            .collect();
+            .collect()
+    }
+
+    /// Graphics memory each of these processes holds on its devices, in
+    /// MiB, by the port it listens on.
+    fn dedicated(pids: &HashMap<u32, u16>) -> HashMap<u16, u64> {
         let mut resident = HashMap::new();
-        if pids.is_empty() {
-            return resident;
-        }
         for (instance, bytes) in counter("\\GPU Process Memory(*)\\Dedicated Usage") {
             let Some(port) = instance
                 .strip_prefix("pid_")
@@ -547,6 +590,32 @@ mod platform {
     pub fn resident_by_listener(_ports: &[u16]) -> HashMap<u16, u64> {
         HashMap::new()
     }
+
+    /// A runtime's child names its port on its command line; its resident
+    /// memory is what it holds of the system's.
+    pub fn held_by_listener(ports: &[u16]) -> HashMap<u16, u64> {
+        use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+        let mut system = System::new();
+        system.refresh_processes_specifics(
+            ProcessesToUpdate::All,
+            true,
+            ProcessRefreshKind::nothing()
+                .with_memory()
+                .with_cmd(UpdateKind::OnlyIfNotSet),
+        );
+        let mut held = HashMap::new();
+        for process in system.processes().values() {
+            let port = process
+                .cmd()
+                .windows(2)
+                .find(|pair| pair[0] == "--port")
+                .and_then(|pair| pair[1].to_str()?.parse::<u16>().ok());
+            if let Some(port) = port.filter(|port| ports.contains(port)) {
+                held.insert(port, process.memory() / MIB);
+            }
+        }
+        held
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -566,6 +635,10 @@ mod platform {
     }
 
     pub fn resident_by_listener(_ports: &[u16]) -> HashMap<u16, u64> {
+        HashMap::new()
+    }
+
+    pub fn held_by_listener(_ports: &[u16]) -> HashMap<u16, u64> {
         HashMap::new()
     }
 

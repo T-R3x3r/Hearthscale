@@ -15,7 +15,7 @@ use std::time::Duration;
 use authority::secrets::KeychainStore;
 use contract::app::ModelKind;
 use contract::models::{
-    CardState, CatalogModelState, DownloadProgressBytes, ModelCard, ModelIdentity,
+    CardState, CatalogModelState, DownloadProgressBytes, MemoryPlan, ModelCard, ModelIdentity,
 };
 use contract::schema::JsNumber;
 use contract::session::ModelLocation;
@@ -83,6 +83,8 @@ pub struct CatalogModel {
     /// Whether the computer holds the model with half of its system memory
     /// left to everything else; stated for a model of a language runtime.
     pub fits: Option<bool>,
+    /// What loading the model takes now, as the Server plans it.
+    pub memory: Option<MemoryPlan>,
 }
 
 /// `GET /control/models`, as far as the platform reads it: the rows, and
@@ -216,6 +218,7 @@ pub fn cards_of(provider: &str, location: ModelLocation, catalog: &ModelCatalog)
                 .reason
                 .clone()
                 .filter(|_| row.state == CatalogModelState::Unavailable),
+            memory: row.memory.clone(),
         });
     }
     cards

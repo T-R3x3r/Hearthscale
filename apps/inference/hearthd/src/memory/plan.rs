@@ -1,0 +1,216 @@
+//! The plan of a language model's load: the context it gets, what it takes
+//! on each device and in system memory there, and the broker's decision
+//! against the memory as it stands. A load follows the plan, and the
+//! catalogue shows the same plan before it.
+
+use std::collections::BTreeMap;
+
+use super::probe::Snapshot;
+use super::{crowded_words, decide, gigabytes, headroom, Decision, Holder, Limits, Need};
+use crate::fit::{Estimate, Load};
+
+/// What a plan weighs besides the estimate.
+pub struct Inputs<'a> {
+    pub snapshot: &'a Snapshot,
+    pub limits: &'a Limits,
+    pub holders: &'a [Holder],
+    /// The graphics memory a runtime's process takes of its own on each
+    /// device, beside its buffers, as loads measured it.
+    pub contexts: &'a BTreeMap<String, u64>,
+    /// The system memory the runtime takes of its own, beside its buffers,
+    /// as loads measured it.
+    pub base_mib: u64,
+    /// The context checkpoints each slot keeps where the person set a
+    /// count; the plan sets one otherwise.
+    pub checkpoints: Option<u32>,
+    /// The tokens the build leaves at least between two checkpoints of a
+    /// slot.
+    pub spacing: u32,
+    /// The shortest context a load may take.
+    pub least_context: u32,
+    /// The model's longest context.
+    pub most_context: Option<u32>,
+    /// The context the settings ask for; none lets the plan take the
+    /// longest that fits the graphics devices, as the runtime would.
+    pub asked: Option<u32>,
+}
+
+/// One plan.
+pub struct Planned {
+    /// The estimate at the planned context.
+    pub estimate: Estimate,
+    pub context: u32,
+    /// The checkpoints each slot keeps, where the plan sets the count.
+    pub checkpoints: Option<u32>,
+    pub need: Need,
+    pub decision: Decision,
+}
+
+/// Plans a load from an estimate at any context: the context the settings
+/// ask for, or the longest whose every layer fits the graphics devices;
+/// shorter, down to the shortest a load may take, where the broker would
+/// not load it at that length.
+pub fn plan(estimate: &Estimate, load: &Load, inputs: &Inputs, name: &str) -> Planned {
+    // An estimate with no context asked for holds the model's own, which
+    // the runtime would take where the devices hold it.
+    let most = inputs.most_context.map_or(estimate.context_tokens, |most| {
+        most.min(estimate.context_tokens)
+    });
+    let least = inputs.least_context.min(inputs.asked.unwrap_or(most));
+    let start = inputs.asked.unwrap_or_else(|| {
+        let room: BTreeMap<String, u64> = headroom(inputs.snapshot, inputs.limits, inputs.holders)
+            .devices
+            .into_iter()
+            .map(|(device, mib)| {
+                let own = inputs.contexts.get(&device).copied().unwrap_or(0);
+                (device, mib.saturating_sub(own))
+            })
+            .collect();
+        (estimate.longest_on_devices(load, &room, least, most) / CELLS * CELLS).max(least)
+    });
+    let at = |tokens: u32| at_context(estimate, tokens, load, inputs, name);
+    let first = at(start);
+    if matches!(
+        first.decision,
+        Decision::Load { .. } | Decision::Wait { .. }
+    ) || start <= least
+    {
+        return first;
+    }
+    // The longest shorter context the broker loads.
+    let (mut low, mut high) = (least, start);
+    let shortest = at(low);
+    if !matches!(
+        shortest.decision,
+        Decision::Load { .. } | Decision::Wait { .. }
+    ) {
+        return first;
+    }
+    let mut found = shortest;
+    while high - low > CELLS {
+        let middle = low + (high - low) / 2;
+        let planned = at(middle);
+        if matches!(
+            planned.decision,
+            Decision::Load { .. } | Decision::Wait { .. }
+        ) {
+            low = middle;
+            found = planned;
+        } else {
+            high = middle;
+        }
+    }
+    let whole = (found.context / CELLS * CELLS).max(least);
+    if whole == found.context {
+        found
+    } else {
+        at(whole)
+    }
+}
+
+/// The runtime allocates its attention cache in steps of this many tokens.
+const CELLS: u32 = 256;
+
+fn at_context(
+    estimate: &Estimate,
+    tokens: u32,
+    load: &Load,
+    inputs: &Inputs,
+    name: &str,
+) -> Planned {
+    let estimate = if tokens == estimate.context_tokens {
+        estimate.clone()
+    } else {
+        estimate.at_context(tokens)
+    };
+    let mut need = estimate.need(load);
+    for (device, mib) in need.devices.iter_mut() {
+        *mib += inputs.contexts.get(device).copied().unwrap_or(0);
+    }
+    need.host_mib += inputs.base_mib;
+    // A slot keeps a checkpoint at least every `spacing` tokens of its
+    // context, and the task it serves adds up to three of its own: at its
+    // start, at its last message and near its end. Each saves the slot's
+    // own state.
+    let checkpoints = (estimate.state_mib > 0).then(|| {
+        inputs
+            .checkpoints
+            .unwrap_or_else(|| tokens.div_ceil(inputs.spacing.max(1)) + 3)
+    });
+    need.growth_mib = checkpoints.map_or(0, |count| estimate.state_mib * u64::from(count));
+    let decision = decide(inputs.snapshot, inputs.limits, inputs.holders, &need, name);
+    Planned {
+        estimate,
+        context: tokens,
+        checkpoints: checkpoints.filter(|_| inputs.checkpoints.is_none()),
+        need,
+        decision,
+    }
+}
+
+/// What a planned load takes once loaded, in MiB: on the graphics devices,
+/// in system memory, and what it may still fill as it serves.
+pub struct Takes {
+    pub graphics_mib: u64,
+    pub system_mib: u64,
+    pub growth_mib: u64,
+}
+
+/// The plan in words: what the load takes at its context, or why it cannot
+/// start now and what the person does about it. `asked` is the context the
+/// settings ask for.
+pub fn words(name: &str, planned: &Planned, takes: &Takes, asked: Option<u32>) -> String {
+    match &planned.decision {
+        Decision::Load { .. } | Decision::Wait { .. } => {
+            let parts = if takes.graphics_mib > 0 {
+                format!(
+                    "{} of graphics memory and {} of system memory",
+                    gigabytes(takes.graphics_mib),
+                    gigabytes(takes.system_mib)
+                )
+            } else {
+                format!("{} of system memory", gigabytes(takes.system_mib))
+            };
+            let context = match asked.filter(|asked| *asked > planned.context) {
+                Some(asked) => format!(
+                    "{} of the {} tokens of context it is set to, as memory allows now",
+                    tokens(planned.context),
+                    tokens(asked)
+                ),
+                None => format!("{} tokens of context", tokens(planned.context)),
+            };
+            let growth = if takes.growth_mib > 0 {
+                format!(
+                    " It may fill up to {} more as it keeps conversations ready.",
+                    gigabytes(takes.growth_mib)
+                )
+            } else {
+                String::new()
+            };
+            format!(
+                "Takes {}: {parts}, at {context}.{growth}",
+                gigabytes(takes.graphics_mib + takes.system_mib)
+            )
+        }
+        Decision::Crowded {
+            need_mib,
+            free_mib,
+            commit,
+            ..
+        } => crowded_words(name, *need_mib, *free_mib, *commit),
+        Decision::Refuse { reason } => reason.clone(),
+    }
+}
+
+/// A token count as the person reads it, with thousands separated.
+fn tokens(count: u32) -> String {
+    let digits = count.to_string();
+    let mut out = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
+}

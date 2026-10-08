@@ -21,22 +21,42 @@ pub fn tool(server: &Path) -> PathBuf {
     server.with_file_name(format!("llama-fit-params{}", std::env::consts::EXE_SUFFIX))
 }
 
-/// What one device would hold with every layer on it.
+/// What one device would hold with every layer on it, in MiB.
+#[derive(Clone)]
 struct DeviceNeed {
     id: String,
-    /// The model, its context and its compute buffers, in MiB.
-    need_mib: u64,
+    model_mib: u64,
+    context_mib: u64,
     compute_mib: u64,
 }
 
+impl DeviceNeed {
+    fn need_mib(&self) -> u64 {
+        self.model_mib + self.context_mib + self.compute_mib
+    }
+}
+
 /// The fit tool's estimate for one set of engine arguments.
+#[derive(Clone)]
 pub struct Estimate {
     devices: Vec<DeviceNeed>,
     /// The weights that stay in system memory wherever the layers go, in
     /// MiB.
     host_weights_mib: u64,
-    /// The context and compute buffers in system memory, in MiB.
-    host_buffers_mib: u64,
+    /// The context and the compute buffers in system memory, in MiB.
+    host_context_mib: u64,
+    host_compute_mib: u64,
+    /// The context length the estimate holds, for every slot together.
+    pub context_tokens: u32,
+    /// The part of the context that grows with its length, in MiB: the
+    /// attention cache of the layers that see the whole context.
+    kv_mib: u64,
+    /// The part each sequence keeps for itself, for every sequence, in MiB:
+    /// the recurrent state and the sliding-window cache. A context
+    /// checkpoint saves one sequence's part.
+    pub state_mib: u64,
+    /// Whether the model is a mixture of experts.
+    mixture: bool,
     /// The physical batch the compute buffers were measured at.
     ubatch: u32,
     /// The build's devices as it sees them at the estimate, its own free
@@ -101,12 +121,12 @@ pub async fn estimate(server: &Path, weights: &Path, args: &[String]) -> Result<
 }
 
 /// Reads the tool's `<device> <model> <context> <compute>` lines, in MiB,
-/// and the physical batch its verbose log states.
+/// and from its verbose log the physical batch, the context length and the
+/// sizes of the attention cache and of the per-sequence state.
 fn parse(stdout: &str, stderr: &str, listed: Vec<Device>) -> Result<Estimate> {
-    let ubatch = stderr
-        .lines()
-        .find_map(|line| {
-            line.split("n_ubatch")
+    let stated = |key: &str| {
+        stderr.lines().find_map(|line| {
+            line.split(key)
                 .nth(1)?
                 .trim_start()
                 .strip_prefix('=')?
@@ -114,10 +134,34 @@ fn parse(stdout: &str, stderr: &str, listed: Vec<Device>) -> Result<Estimate> {
                 .parse::<u32>()
                 .ok()
         })
-        .context("The memory estimate states no batch size")?;
+    };
+    let ubatch = stated("n_ubatch").context("The memory estimate states no batch size")?;
+    let context_tokens = stated("n_ctx ").context("The memory estimate states no context")?;
+    let mixture = stated("n_expert ").is_some_and(|experts| experts > 0);
+    // A model with a sliding window states two attention caches, each after
+    // the line that creates it; the window's cache is per sequence.
+    let size = |line: &str| -> Option<u64> {
+        let (_, rest) = line.split_once(" size = ")?;
+        let mib: f64 = rest.split_whitespace().next()?.parse().ok()?;
+        Some(mib.ceil() as u64)
+    };
+    let (mut kv_mib, mut state_mib, mut window) = (0, 0, false);
+    for line in stderr.lines() {
+        if line.contains("SWA KV cache") {
+            window = !line.contains("non-SWA");
+        } else if line.contains("llama_kv_cache: size = ") {
+            let mib = size(line).context("The memory estimate's cache size is not a number")?;
+            if window {
+                state_mib += mib;
+            } else {
+                kv_mib += mib;
+            }
+        } else if line.contains("llama_memory_recurrent: size = ") {
+            state_mib += size(line).context("The memory estimate's state size is not a number")?;
+        }
+    }
     let mut devices = Vec::new();
-    let mut host_weights_mib = 0;
-    let mut host_buffers_mib = 0;
+    let (mut host_weights_mib, mut host_context_mib, mut host_compute_mib) = (0, 0, 0);
     for line in stdout.lines() {
         let fields: Vec<&str> = line.split_whitespace().collect();
         let [name, model, context, compute] = fields[..] else {
@@ -130,8 +174,7 @@ fn parse(stdout: &str, stderr: &str, listed: Vec<Device>) -> Result<Estimate> {
         });
         let (model, context, compute) = (model?, context?, compute?);
         if name == "Host" {
-            host_weights_mib = model;
-            host_buffers_mib = context + compute;
+            (host_weights_mib, host_context_mib, host_compute_mib) = (model, context, compute);
             continue;
         }
         anyhow::ensure!(
@@ -140,14 +183,20 @@ fn parse(stdout: &str, stderr: &str, listed: Vec<Device>) -> Result<Estimate> {
         );
         devices.push(DeviceNeed {
             id: name.to_owned(),
-            need_mib: model + context + compute,
+            model_mib: model,
+            context_mib: context,
             compute_mib: compute,
         });
     }
     Ok(Estimate {
         devices,
         host_weights_mib,
-        host_buffers_mib,
+        host_context_mib,
+        host_compute_mib,
+        context_tokens,
+        kv_mib,
+        state_mib,
+        mixture,
         ubatch,
         listed,
     })
@@ -160,13 +209,72 @@ pub struct Load {
     /// The projector's memory, in MiB, and whether it goes to a device.
     pub projector_mib: u64,
     pub projector_on_device: bool,
-    /// Whether the model is a mixture of experts.
-    pub mixture: bool,
     /// Whether the load config states a batch size of its own.
     pub batch_set: bool,
 }
 
 impl Estimate {
+    /// The estimate at another context length: the attention cache grows
+    /// and shrinks with it, on each device in the share of the context it
+    /// holds there, and the per-sequence state stays.
+    pub fn at_context(&self, tokens: u32) -> Estimate {
+        let context: u64 =
+            self.host_context_mib + self.devices.iter().map(|d| d.context_mib).sum::<u64>();
+        let scale = |mib: u64| {
+            if context == 0 || self.context_tokens == 0 {
+                return mib;
+            }
+            let kv = mib * self.kv_mib.min(context) / context;
+            mib - kv + kv * u64::from(tokens) / u64::from(self.context_tokens)
+        };
+        Estimate {
+            devices: self
+                .devices
+                .iter()
+                .map(|d| DeviceNeed {
+                    context_mib: scale(d.context_mib),
+                    ..d.clone()
+                })
+                .collect(),
+            host_context_mib: scale(self.host_context_mib),
+            context_tokens: tokens,
+            kv_mib: self.kv_mib * u64::from(tokens) / u64::from(self.context_tokens.max(1)),
+            ..self.clone()
+        }
+    }
+
+    /// The longest context, from `least` up to `most` tokens, whose every
+    /// layer, and the projector, fits each device within `room`; `least`
+    /// where none does.
+    pub fn longest_on_devices(
+        &self,
+        load: &Load,
+        room: &BTreeMap<String, u64>,
+        least: u32,
+        most: u32,
+    ) -> u32 {
+        let fits = |tokens: u32| {
+            self.at_context(tokens)
+                .need(load)
+                .devices
+                .iter()
+                .all(|(id, mib)| *mib <= room.get(id).copied().unwrap_or(0))
+        };
+        let (mut low, mut high) = (least, most.max(least));
+        if fits(high) {
+            return high;
+        }
+        while high - low > 256 {
+            let middle = low + (high - low) / 2;
+            if fits(middle) {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        low
+    }
+
     /// What the load needs: every layer on the devices the estimate names,
     /// the projector on the first of them, and in system memory what stays
     /// there wherever the layers go.
@@ -174,7 +282,7 @@ impl Estimate {
         let mut devices: BTreeMap<String, u64> = self
             .devices
             .iter()
-            .map(|d| (d.id.clone(), d.need_mib))
+            .map(|d| (d.id.clone(), d.need_mib()))
             .collect();
         // With no device the tool counts only part of the weights it keeps
         // in system memory; there, all of them stay.
@@ -182,7 +290,8 @@ impl Estimate {
             self.host_weights_mib.max(load.weights_mib)
         } else {
             self.host_weights_mib
-        } + self.host_buffers_mib;
+        } + self.host_context_mib
+            + self.host_compute_mib;
         match self.devices.first() {
             Some(first) if load.projector_on_device => {
                 *devices
@@ -194,6 +303,7 @@ impl Estimate {
         Need {
             devices,
             host_mib,
+            growth_mib: 0,
             weights_mib: load.weights_mib,
             floor: BTreeMap::new(),
         }
@@ -217,13 +327,16 @@ pub struct Plan {
 const BATCHES: [u32; 3] = [4096, 2048, 1024];
 
 /// `listed` is the build's devices as it sees them just before the load,
-/// which the memory `--fit` leaves free is stated against.
+/// which the memory `--fit` leaves free is stated against. `room_mib` is
+/// the system memory the broker leaves free beside the load; `cache` says
+/// whether the model keeps a prompt cache at all.
 pub fn plan(
     estimate: &Estimate,
     load: &Load,
     budget: &BTreeMap<String, u64>,
     listed: &[Device],
-    system_available_mib: u64,
+    room_mib: u64,
+    cache: bool,
     cache_ram_limit_mib: Option<u32>,
 ) -> Plan {
     let need = estimate.need(load);
@@ -239,7 +352,7 @@ pub fn plan(
     // the budget on each device, and push that much more of the experts
     // off it.
     let ubatch = u64::from(estimate.ubatch);
-    let batch = if load.mixture && !load.batch_set && spill > 0 {
+    let batch = if estimate.mixture && !load.batch_set && spill > 0 {
         BATCHES.into_iter().find(|&batch| {
             u64::from(batch) > ubatch
                 && estimate
@@ -258,10 +371,14 @@ pub fn plan(
             .sum()
     });
     let host_mib = need.host_mib + spill + growth;
-    // The prompt cache takes at most half of what stays available once the
-    // model is in memory; the person's programs keep the other half.
-    let half = system_available_mib.saturating_sub(host_mib) / 2;
-    let cache_ram_mib = cache_ram_limit_mib.map_or(half, |limit| half.min(u64::from(limit)));
+    // The prompt cache takes at most half of what stays free beside the
+    // load; the person's programs keep the other half.
+    let half = room_mib.saturating_sub(growth) / 2;
+    let cache_ram_mib = if cache {
+        cache_ram_limit_mib.map_or(half, |limit| half.min(u64::from(limit)))
+    } else {
+        0
+    };
     let fit_target = listed
         .iter()
         .filter(|device| !device.id.starts_with("CPU"))

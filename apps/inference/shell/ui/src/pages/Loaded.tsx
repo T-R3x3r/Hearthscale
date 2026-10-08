@@ -77,6 +77,7 @@ function holds(view: MemoryView | null, id: string): string | null {
   const parts = [
     ...(graphics > 0 ? [`${gb(graphics * MIB)} graphics memory`] : []),
     `${gb(claim.hostMib * MIB)} system memory`,
+    ...(claim.growthMib > 0 ? [`up to ${gb(claim.growthMib * MIB)} more as it serves`] : []),
     ...(model.spilledMib > 0 ? [`${gb(model.spilledMib * MIB)} moved off the graphics card`] : []),
   ];
   return `${parts.join(', ')}${claim.measured ? '' : ', estimated'}`;

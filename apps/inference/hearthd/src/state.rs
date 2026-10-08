@@ -13,7 +13,7 @@ use anyhow::Result;
 use crate::clock::unix_now;
 use crate::contract::{
     CatalogCapabilities, CatalogModel, CatalogModelState, ControlEvent, DownloadProgressBytes,
-    EngineRunState, EngineState, HealthStatus, ModelCatalog, ModelInstance,
+    EngineRunState, EngineState, HealthStatus, MemoryPlan, ModelCatalog, ModelInstance,
 };
 use crate::download::Fetched;
 use crate::engines::{Compat, EngineSpec, Engines, Progress, Shape};
@@ -139,6 +139,9 @@ pub struct AppState {
     /// The graphics memory a llama.cpp process has taken of its own on each
     /// device, beside its buffers, at most, as loads measured it.
     contexts: std::sync::Mutex<std::collections::BTreeMap<String, u64>>,
+    /// The system memory a llama.cpp process takes of its own beside its
+    /// buffers, by build and model, as the last measured load showed it.
+    bases: std::sync::Mutex<BTreeMap<(String, String), u64>>,
     /// What each running media job holds, by job id, beside the loaded
     /// models.
     jobs: std::sync::Mutex<HashMap<String, Holder>>,
@@ -222,6 +225,34 @@ fn last_loads(models: &[ModelRecord]) -> HashMap<String, (f64, u64)> {
         }
     }
     loads
+}
+
+/// What a load's plan weighs of the model itself under a config.
+fn shape(model: &ModelRecord, config: &LoadConfig) -> crate::fit::Load {
+    crate::fit::Load {
+        weights_mib: library::weights_mib(model),
+        projector_mib: library::projector_mib(model),
+        projector_on_device: config.offload_projector != Some(false),
+        batch_set: config.eval_batch_size.is_some() || config.micro_batch_size.is_some(),
+    }
+}
+
+/// The runtime's own system memory each build and model showed at its last
+/// measured load.
+fn last_bases() -> BTreeMap<(String, String), u64> {
+    let mut bases = BTreeMap::new();
+    for record in crate::measurements::since(0) {
+        if let crate::measurements::Record::Load {
+            model,
+            build,
+            base_mib: Some(base),
+            ..
+        } = record
+        {
+            bases.insert((build, model), base);
+        }
+    }
+    bases
 }
 
 /// One request counted on a model; dropping it balances the count, when
@@ -322,6 +353,7 @@ impl AppState {
             journal: crate::memory::Journal::default(),
             reports: tokio::sync::Mutex::new(()),
             contexts: std::sync::Mutex::new(Default::default()),
+            bases: std::sync::Mutex::new(last_bases()),
             jobs: std::sync::Mutex::new(HashMap::new()),
             reloads: std::sync::Mutex::new(reloads),
             events: Events::default(),
@@ -439,6 +471,7 @@ impl AppState {
                 row.status = survey.status;
                 row.supported_options = survey.options;
                 row.supported_values = survey.values;
+                row.checkpoint_spacing = survey.checkpoint_spacing;
                 row.install_error = result.as_ref().err().map(|e| format!("{e:#}"));
             }
             if installed
@@ -980,6 +1013,7 @@ impl AppState {
 
     /// The library and what is loaded, in one document.
     pub async fn catalog_document(&self) -> ModelCatalog {
+        let holders = self.memory_holders().await;
         let routers = self.routers.lock().await;
         let planned: HashSet<String> = self
             .plans
@@ -1015,6 +1049,7 @@ impl AppState {
         };
         let snapshot = crate::memory::probe::snapshot(&devices);
         let limits = crate::memory::limits(&settings, &snapshot.system);
+        let library_models = self.models();
         let tier_rows = self.tier_rows();
         let tier_bytes = tier_rows
             .iter()
@@ -1098,6 +1133,17 @@ impl AppState {
                     }
                 };
                 let config = self.resolved_config(&m, &LoadConfig::default());
+                let memory = matches!(
+                    state,
+                    CatalogModelState::Present | CatalogModelState::Failed
+                )
+                .then(|| {
+                    let builds = families.get(&m.engine)?.as_ref()?;
+                    let args = load::estimate_args(&config, &m, &library_models).ok()?;
+                    let estimate = self.reads.surveyed(&m.id, builds, &args)?;
+                    self.memory_plan(&m, &config, &estimate, &snapshot, &holders, &settings)
+                })
+                .flatten();
                 let streams = if config.unified_kv == Some(true) {
                     1
                 } else {
@@ -1175,6 +1221,7 @@ impl AppState {
                             library::weights_mib(&m) + library::projector_mib(&m),
                         )
                     }),
+                    memory,
                 }
             })
             .collect();
@@ -1333,47 +1380,101 @@ impl AppState {
             router.unload(id).await?;
             self.touch(id, Runtime::unloaded);
         }
-        let server = self.engines.lock().unwrap().selected_binary(&kind)?;
-        let args = load::estimate_args(&config, model, &self.models())?;
-        let estimate = crate::reads::estimate(self, model, &args).await?;
-        let shape = crate::fit::Load {
-            weights_mib: library::weights_mib(model),
-            projector_mib: library::projector_mib(model),
-            projector_on_device: config.offload_projector != Some(false),
-            mixture: library::gguf_info(model)?
-                .expert_count
-                .is_some_and(|experts| experts > 0),
-            batch_set: config.eval_batch_size.is_some() || config.micro_batch_size.is_some(),
+        let (server, build, spacing) = {
+            let engines = self.engines.lock().unwrap();
+            (
+                engines.selected_binary(&kind)?,
+                engines.selected.get(&kind).cloned().unwrap_or_default(),
+                engines.checkpoint_spacing(&kind),
+            )
         };
+        let spacing = spacing.ok_or_else(|| {
+            fail(
+                "engine_failed",
+                format!(
+                    "The selected {kind} build publishes no spacing of its context checkpoints"
+                ),
+            )
+        })?;
+        let library_models = self.models();
+        let args = load::estimate_args(&config, model, &library_models)?;
+        let mut estimate = crate::reads::estimate(self, model, &args).await?;
+        let shape = shape(model, &config);
         // A runtime's process takes graphics memory of its own on each
-        // device it uses, beside the buffers the fit tool counts; the
-        // broker weighs the whole, and the engine's budget is the rest.
+        // device it uses and system memory of its own, beside the buffers
+        // the fit tool counts; the broker weighs the whole, and the
+        // engine's budget is the rest.
         let contexts = self.contexts.lock().unwrap().clone();
         let context = |device: &str| contexts.get(device).copied().unwrap_or(0);
-        let mut need = estimate.need(&shape);
-        for (device, mib) in need.devices.iter_mut() {
-            *mib += context(device);
-        }
-        let snapshot = crate::memory::probe::snapshot(&estimate.listed);
+        let base_mib = self.base(&build, id);
         let settings_now = self.settings.read().unwrap().clone();
-        let limits = crate::memory::limits(&settings_now, &snapshot.system);
         let holders = self.memory_holders().await;
-        let (budget, evict, shrunk, short_mib) =
-            match crate::memory::decide(&snapshot, &limits, &holders, &need, &model.name) {
-                Decision::Load {
-                    budget,
-                    evict,
-                    shrunk,
-                    short_mib,
-                } => (budget, evict, shrunk, short_mib),
-                Decision::Wait { reason } => return Ok(Attempt::Wait(reason)),
-                Decision::Refuse { reason } => {
-                    self.journal
-                        .note(format!("Refused {}: {reason}", model.name));
-                    return Err(fail("model_unavailable", reason));
-                }
+        let snapshot = crate::memory::probe::snapshot(&estimate.listed);
+        let limits = crate::memory::limits(&settings_now, &snapshot.system);
+        let inputs = |snapshot, asked| crate::memory::plan::Inputs {
+            snapshot,
+            limits: &limits,
+            holders: &holders,
+            contexts: &contexts,
+            base_mib,
+            checkpoints: config.context_checkpoints,
+            spacing,
+            least_context: settings_now.fit_min_context,
+            most_context: model.max_context_length,
+            asked,
+        };
+        let mut planned = crate::memory::plan::plan(
+            &estimate,
+            &shape,
+            &inputs(&snapshot, config.context_length),
+            &model.name,
+        );
+        // The fit tool reads the planned context again where the plan
+        // weighed another length, so the load follows exact sizes.
+        for _ in 0..3 {
+            if planned.context == estimate.context_tokens {
+                break;
+            }
+            let at = LoadConfig {
+                context_length: Some(planned.context),
+                ..config.clone()
             };
-        let mut listed = estimate.listed.clone();
+            let args = load::estimate_args(&at, model, &library_models)?;
+            estimate = crate::reads::estimate(self, model, &args).await?;
+            planned = crate::memory::plan::plan(
+                &estimate,
+                &shape,
+                &inputs(&snapshot, Some(planned.context)),
+                &model.name,
+            );
+        }
+        let (budget, evict, shrunk, room_mib) = match planned.decision {
+            Decision::Load {
+                budget,
+                evict,
+                shrunk,
+                room_mib,
+            } => (budget, evict, shrunk, room_mib),
+            Decision::Wait { reason } => return Ok(Attempt::Wait(reason)),
+            Decision::Crowded {
+                need_mib,
+                free_mib,
+                commit,
+                ..
+            } => {
+                let reason = crate::memory::crowded_words(&model.name, need_mib, free_mib, commit);
+                self.journal
+                    .note(format!("Refused {}: {reason}", model.name));
+                return Err(fail("model_unavailable", reason));
+            }
+            Decision::Refuse { reason } => {
+                self.journal
+                    .note(format!("Refused {}: {reason}", model.name));
+                return Err(fail("model_unavailable", reason));
+            }
+        };
+        let need = &planned.need;
+        let mut listed = planned.estimate.listed.clone();
         if !evict.is_empty() {
             let evicted: Vec<&Holder> = holders.iter().filter(|h| evict.contains(&h.id)).collect();
             self.evict(&evicted, &model.name).await?;
@@ -1390,42 +1491,51 @@ impl AppState {
                 crate::memory::gigabytes(whole)
             ));
         }
-        if short_mib > 0 {
+        if let Some(asked) = config
+            .context_length
+            .filter(|asked| *asked > planned.context)
+        {
             self.journal.note(format!(
-                "{} needs {} more system memory than is free now. The system moves memory of \
-                 other programs to disk, and the computer can be slow until some of them close.",
-                model.name,
-                crate::memory::gigabytes(short_mib)
+                "Loaded {} with {} of the {asked} tokens of context it is set to: the computer \
+                 has too little memory free for more.",
+                model.name, planned.context
             ));
         }
         let buffers: std::collections::BTreeMap<String, u64> = budget
             .iter()
             .map(|(device, mib)| (device.clone(), mib.saturating_sub(context(device))))
             .collect();
-        let planned = crate::fit::plan(
-            &estimate,
+        let fitted = crate::fit::plan(
+            &planned.estimate,
             &shape,
             &buffers,
             &listed,
-            crate::memory::probe::system().available_mib,
+            room_mib,
+            !matches!(model.role.as_str(), "embedding" | "rerank"),
             settings_now.cache_ram_mib,
         );
         tracing::info!(
-            "{id}: budget {budget:?} MiB, about {} MiB in system memory, batch {}, prompt cache {} MiB",
-            planned.host_mib,
-            planned.batch.map_or_else(
+            "{id}: context {}, budget {budget:?} MiB, about {} MiB in system memory, batch {}, prompt cache {} MiB, checkpoints {} MiB",
+            planned.context,
+            fitted.host_mib + base_mib,
+            fitted.batch.map_or_else(
                 || "as the engine sets it".to_owned(),
                 |batch| batch.to_string()
             ),
-            planned.cache_ram_mib
+            fitted.cache_ram_mib,
+            need.growth_mib
         );
-        let loaded = planned.apply(config.clone());
+        let loaded = fitted.apply(LoadConfig {
+            context_length: Some(planned.context),
+            context_checkpoints: planned.checkpoints.or(config.context_checkpoints),
+            ..config.clone()
+        });
         let section = Section {
             model: model.clone(),
             config: loaded.clone(),
             prompt: prompt.clone(),
-            cache_ram_mib: Some(planned.cache_ram_mib),
-            fit_target: Some(planned.fit_target.clone()),
+            cache_ram_mib: Some(fitted.cache_ram_mib),
+            fit_target: Some(fitted.fit_target.clone()),
         };
         self.preset_apply(&kind, &self.preset_text(&kind, Some(&section))?)
             .await?;
@@ -1435,7 +1545,8 @@ impl AppState {
                 .iter()
                 .map(|(device, mib)| (device.clone(), (*mib).min(need.devices[device])))
                 .collect(),
-            host_mib: planned.host_mib,
+            host_mib: fitted.host_mib + base_mib,
+            growth_mib: need.growth_mib + u64::from(fitted.cache_ram_mib),
             measured: false,
         };
         self.touch(id, |r| {
@@ -1443,8 +1554,8 @@ impl AppState {
             r.requested_config = Some(config.clone());
             r.loaded_config = Some(loaded.clone());
             r.loaded_prompt = Some(prompt.clone());
-            r.cache_ram_mib = Some(planned.cache_ram_mib);
-            r.fit_target = Some(planned.fit_target.clone());
+            r.cache_ram_mib = Some(fitted.cache_ram_mib);
+            r.fit_target = Some(fitted.fit_target.clone());
             r.claim = Some(claim.clone());
         });
         drop(plan);
@@ -1453,15 +1564,9 @@ impl AppState {
         let started = Instant::now();
         let outcome = router.load(id).await?;
         let seconds = started.elapsed().as_secs_f64();
-        let build = self
-            .engines
-            .lock()
-            .unwrap()
-            .selected
-            .get(&kind)
-            .cloned()
-            .unwrap_or_default();
-        let record = |ok: bool, context: Option<u32>, measured: Option<Claim>| {
+        let record = |ok: bool, context: Option<u32>, measured: Option<(Claim, Option<u64>)>| {
+            let (measured, base_mib) =
+                measured.map_or((None, None), |(claim, base)| (Some(claim), base));
             crate::measurements::append(&crate::measurements::Record::Load {
                 at: unix_now(),
                 model: id.to_owned(),
@@ -1471,6 +1576,7 @@ impl AppState {
                 ok,
                 planned: claim.clone(),
                 measured,
+                base_mib,
             })
         };
         let _plan = self.residency.lock().await;
@@ -1499,7 +1605,12 @@ impl AppState {
                 return Err(fail("invalid_config", reason));
             }
         }
-        let measured = self.measure(id, &router, &claim, &before);
+        let projector_mib = if shape.projector_on_device {
+            shape.projector_mib
+        } else {
+            0
+        };
+        let measured = self.measure(id, &router, &build, &claim, projector_mib, &before);
         record(true, router.status(id).and_then(|m| m.n_ctx), measured);
         self.reloads
             .lock()
@@ -1519,7 +1630,11 @@ impl AppState {
             .values()
             .flat_map(|router| router.loaded_ids())
             .collect();
+        let ports: HashMap<String, u16> =
+            routers.values().flat_map(|router| router.ports()).collect();
         drop(routers);
+        let listening: Vec<u16> = ports.values().copied().collect();
+        let held = crate::memory::probe::held_by_listener(&listening);
         let jobs: Vec<Holder> = self.jobs.lock().unwrap().values().cloned().collect();
         let reloads = self.reloads.lock().unwrap().clone();
         // The disk's read speed as loads have shown it, in MiB a second:
@@ -1555,6 +1670,7 @@ impl AppState {
                         (None, Some(speed)) => weights_mib as f64 / speed,
                         (None, None) => weights_mib as f64,
                     },
+                    held_mib: ports.get(&id).and_then(|port| held.get(port)).copied(),
                     id,
                 })
             })
@@ -1579,15 +1695,25 @@ impl AppState {
         let settings = self.settings.read().unwrap().clone();
         let limits = crate::memory::limits(&settings, &snapshot.system);
         let holders = self.memory_holders().await;
-        let (budget, evict, shrunk, short_mib) =
+        let (budget, evict, shrunk) =
             match crate::memory::decide(&snapshot, &limits, &holders, need, name) {
                 Decision::Load {
                     budget,
                     evict,
                     shrunk,
-                    short_mib,
-                } => (budget, evict, shrunk, short_mib),
+                    ..
+                } => (budget, evict, shrunk),
                 Decision::Wait { reason } => return Ok(Reservation::Wait(reason)),
+                Decision::Crowded {
+                    need_mib,
+                    free_mib,
+                    commit,
+                    ..
+                } => {
+                    let reason = crate::memory::crowded_words(name, need_mib, free_mib, commit);
+                    self.journal.note(format!("Refused {name}: {reason}"));
+                    return Err(fail("model_unavailable", reason));
+                }
                 Decision::Refuse { reason } => {
                     self.journal.note(format!("Refused {name}: {reason}"));
                     return Err(fail("model_unavailable", reason));
@@ -1605,13 +1731,6 @@ impl AppState {
                 crate::memory::gigabytes(need.devices.values().sum())
             ));
         }
-        if short_mib > 0 {
-            self.journal.note(format!(
-                "{name} needs {} more system memory than is free now. The system moves memory \
-                 of other programs to disk, and the computer can be slow until some of them close.",
-                crate::memory::gigabytes(short_mib)
-            ));
-        }
         let spill: u64 = need
             .devices
             .iter()
@@ -1625,6 +1744,7 @@ impl AppState {
                 claim: Claim {
                     devices: budget.clone(),
                     host_mib: need.host_mib + spill,
+                    growth_mib: 0,
                     measured: false,
                 },
                 busy: true,
@@ -1633,6 +1753,7 @@ impl AppState {
                 resident_seconds: 0,
                 weights_mib: need.weights_mib,
                 reload_cost: need.weights_mib as f64,
+                held_mib: None,
             },
         );
         Ok(Reservation::Granted(budget))
@@ -1712,55 +1833,88 @@ impl AppState {
     }
 
     /// Replaces a loaded model's planned claim with what it holds, and
-    /// answers it: the buffers its engine reports, and on each device
-    /// whatever more the device lost while it loaded, which is the
-    /// runtime's own context, up to what such a context takes at most. None
-    /// where the engine reported no buffer.
+    /// answers it with the system memory the runtime holds of its own
+    /// beside its buffers, which later plans of this build and model weigh.
+    /// On each device: the buffers its engine reports, and whatever more
+    /// the process holds there, which is the runtime's own context and a
+    /// projector's weights, up to what those take at most. In system
+    /// memory: what the system reports the process holds, else its buffers.
+    /// None where the engine reported no buffer.
     fn measure(
         &self,
         id: &str,
         router: &Router,
+        build: &str,
         planned: &Claim,
+        projector_mib: u64,
         before: &std::collections::BTreeMap<String, u64>,
-    ) -> Option<Claim> {
+    ) -> Option<(Claim, Option<u64>)> {
         const CONTEXT_MAX_MIB: u64 = 1024;
         let after = self.devices_now();
         let mut claim = Claim {
+            growth_mib: planned.growth_mib,
             measured: true,
             ..Claim::default()
         };
+        let mut buffers_mib = 0;
         for (kind, mib) in router.buffers(id) {
             if before.contains_key(&kind) {
                 *claim.devices.entry(kind).or_insert(0) += mib;
             } else {
-                claim.host_mib += mib;
+                buffers_mib += mib;
             }
         }
-        if claim.devices.is_empty() && claim.host_mib == 0 {
+        if claim.devices.is_empty() && buffers_mib == 0 {
             return None;
         }
-        for (device, held) in claim.devices.iter_mut() {
-            let free = before[device];
-            let lost = free.saturating_sub(after.get(device).copied().unwrap_or(free));
-            let context = lost.saturating_sub(*held).min(CONTEXT_MAX_MIB);
-            *held += context;
-            let mut learned = self.contexts.lock().unwrap();
-            let known = learned.entry(device.clone()).or_insert(0);
-            *known = (*known).max(context);
-        }
-        let resident = router
+        let port = router
             .ports()
             .into_iter()
             .find(|(model, _)| model == id)
-            .and_then(|(_, port)| {
-                crate::memory::probe::resident_by_listener(&[port])
-                    .get(&port)
-                    .copied()
-            });
+            .map(|(_, port)| port);
+        let resident = port.and_then(|port| {
+            crate::memory::probe::resident_by_listener(&[port])
+                .get(&port)
+                .copied()
+        });
+        // On one device the system states what the process itself holds
+        // there; otherwise what each device lost while it loaded, which
+        // other programs move as well.
+        let single = claim.devices.len() == 1;
+        for (device, held) in claim.devices.iter_mut() {
+            let free = before[device];
+            let lost = match resident.filter(|_| single) {
+                Some(resident) => resident,
+                None => free.saturating_sub(after.get(device).copied().unwrap_or(free)),
+            };
+            let extra = lost.saturating_sub(*held);
+            *held += extra.min(CONTEXT_MAX_MIB + projector_mib);
+            // A projector's weights have no buffer line; only a load without
+            // one shows the runtime's own context alone.
+            if projector_mib == 0 {
+                let mut learned = self.contexts.lock().unwrap();
+                let known = learned.entry(device.clone()).or_insert(0);
+                *known = (*known).max(extra.min(CONTEXT_MAX_MIB));
+            }
+        }
+        let held = port.and_then(|port| {
+            crate::memory::probe::held_by_listener(&[port])
+                .get(&port)
+                .copied()
+        });
+        claim.host_mib = held.unwrap_or(buffers_mib);
+        let base = held.map(|held| held.saturating_sub(buffers_mib));
+        if let Some(base) = base {
+            self.bases
+                .lock()
+                .unwrap()
+                .insert((build.to_owned(), id.to_owned()), base);
+        }
         tracing::info!(
-            "{id}: holds {:?} MiB of graphics memory and {} MiB of system memory; planned {:?} and {}",
+            "{id}: holds {:?} MiB of graphics memory and {} MiB of system memory, {} MiB of it the runtime's own; planned {:?} and {}",
             claim.devices,
             claim.host_mib,
+            base.map_or_else(|| "unknown".to_owned(), |base| base.to_string()),
             planned.devices,
             planned.host_mib
         );
@@ -1768,7 +1922,125 @@ impl AppState {
             r.claim = Some(claim.clone());
             r.resident_at_load = resident;
         });
-        Some(claim)
+        Some((claim, base))
+    }
+
+    /// The plan of a model's load under a config, from an estimate of it,
+    /// against the memory as it stands, in the catalogue's terms: the
+    /// figures and the words the dashboard and the picker show. None where
+    /// the model's family has no usable build selected.
+    pub fn memory_plan(
+        &self,
+        model: &ModelRecord,
+        config: &LoadConfig,
+        estimate: &crate::fit::Estimate,
+        snapshot: &crate::memory::probe::Snapshot,
+        holders: &[Holder],
+        settings: &crate::settings::Settings,
+    ) -> Option<MemoryPlan> {
+        use crate::memory::plan::{Inputs, Takes};
+        // The words stand beside the model's own name wherever they show.
+        const SUBJECT: &str = "It";
+        let (build, spacing) = {
+            let engines = self.engines.lock().unwrap();
+            (
+                engines.selected.get(&model.engine).cloned()?,
+                engines.checkpoint_spacing(&model.engine)?,
+            )
+        };
+        let shape = shape(model, config);
+        let contexts = self.contexts.lock().unwrap().clone();
+        let base_mib = self.base(&build, &model.id);
+        let limits = crate::memory::limits(settings, &snapshot.system);
+        let inputs = Inputs {
+            snapshot,
+            limits: &limits,
+            holders,
+            contexts: &contexts,
+            base_mib,
+            checkpoints: config.context_checkpoints,
+            spacing,
+            least_context: settings.fit_min_context,
+            most_context: model.max_context_length,
+            asked: config.context_length,
+        };
+        let planned = crate::memory::plan::plan(estimate, &shape, &inputs, SUBJECT);
+        let need = &planned.need;
+        let (graphics_mib, system_mib) = crate::memory::alone(snapshot, &limits, need);
+        let whole = Takes {
+            graphics_mib,
+            system_mib,
+            growth_mib: need.growth_mib,
+        };
+        let (takes, ready) = match &planned.decision {
+            Decision::Load {
+                budget, room_mib, ..
+            } => {
+                let buffers: BTreeMap<String, u64> = budget
+                    .iter()
+                    .map(|(device, mib)| {
+                        let own = contexts.get(device).copied().unwrap_or(0);
+                        (device.clone(), mib.saturating_sub(own))
+                    })
+                    .collect();
+                let fitted = crate::fit::plan(
+                    &planned.estimate,
+                    &shape,
+                    &buffers,
+                    &planned.estimate.listed,
+                    *room_mib,
+                    !matches!(model.role.as_str(), "embedding" | "rerank"),
+                    settings.cache_ram_mib,
+                );
+                let takes = Takes {
+                    graphics_mib: budget.values().sum(),
+                    system_mib: fitted.host_mib + base_mib,
+                    growth_mib: need.growth_mib + u64::from(fitted.cache_ram_mib),
+                };
+                (takes, true)
+            }
+            Decision::Wait { .. } => (whole, true),
+            Decision::Crowded {
+                graphics_mib,
+                system_mib,
+                ..
+            } => (
+                Takes {
+                    graphics_mib: *graphics_mib,
+                    system_mib: *system_mib,
+                    growth_mib: need.growth_mib,
+                },
+                false,
+            ),
+            Decision::Refuse { .. } => (whole, false),
+        };
+        Some(MemoryPlan {
+            words: crate::memory::plan::words(SUBJECT, &planned, &takes, config.context_length),
+            graphics_mib: takes.graphics_mib,
+            system_mib: takes.system_mib,
+            growth_mib: takes.growth_mib,
+            context_tokens: planned.context,
+            ready,
+        })
+    }
+
+    /// The system memory the runtime of a build takes of its own beside its
+    /// buffers when it serves a model, as the last measured load of that
+    /// model showed it, else the most any model of the build showed; none
+    /// before the build's first measured load.
+    fn base(&self, build: &str, model: &str) -> u64 {
+        let bases = self.bases.lock().unwrap();
+        bases
+            .get(&(build.to_owned(), model.to_owned()))
+            .copied()
+            .or_else(|| {
+                bases
+                    .iter()
+                    .filter(|((of, _), _)| of == build)
+                    .map(|(_, mib)| *mib)
+                    .max()
+            })
+            .unwrap_or(0)
     }
 
     /// Records a model its router holds as resident under a config, and

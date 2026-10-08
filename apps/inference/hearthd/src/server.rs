@@ -1315,6 +1315,7 @@ async fn local_survey(State(state): State<SharedState>) -> Response {
                 row.status = surveyed.status;
                 row.supported_options = surveyed.supported_options;
                 row.supported_values = surveyed.supported_values;
+                row.checkpoint_spacing = surveyed.checkpoint_spacing;
             }
         }
         guard.devices = engines.devices;
@@ -1378,6 +1379,16 @@ async fn local_engines_select(
     let server =
         state.engines.lock().unwrap().shape_of(&pick.engine) == Some(crate::engines::Shape::Server);
     if server {
+        // What the plans weigh is the devices the selected build sees.
+        let binary = state.engines.lock().unwrap().selected_binary(&pick.engine);
+        let devices = match binary {
+            Ok(binary) => crate::engines::list_devices(&binary).await,
+            Err(e) => Err(e),
+        };
+        match devices {
+            Ok(devices) => state.engines.lock().unwrap().devices = devices,
+            Err(e) => return refuse(e),
+        }
         state.router_stop(&pick.engine).await;
         if let Err(e) = state.router_start(&pick.engine).await {
             return refuse(e);
@@ -1591,11 +1602,10 @@ async fn local_plans_discard(
     }
 }
 
-/// What a model takes under the settings the resolution order gives it,
-/// from the build's fit tool, against what the memory broker could give a
-/// new load now without unloading anything: whether the whole model fits
-/// on its devices that way, the graphics memory it would take, and the
-/// graphics memory there is for it.
+/// The plan of a model's load under the settings the resolution order
+/// gives it, from the build's fit tool, against the memory as it stands
+/// with the model itself unloaded: the plan the catalogue states for the
+/// model's saved settings, for the settings the person is editing.
 async fn local_models_estimate(
     State(state): State<SharedState>,
     Json(req): Json<LoadRequest>,
@@ -1650,35 +1660,24 @@ async fn local_models_estimate(
         Ok(estimate) => estimate,
         Err(e) => return refuse(e),
     };
-    let need = estimate.need(&crate::fit::Load {
-        weights_mib: crate::library::weights_mib(&model),
-        projector_mib: crate::library::projector_mib(&model),
-        projector_on_device: config.offload_projector != Some(false),
-        mixture: false,
-        batch_set: true,
-    });
     let snapshot = crate::memory::probe::snapshot(&estimate.listed);
     let settings = state.settings.read().unwrap().clone();
-    let limits = crate::memory::limits(&settings, &snapshot.system);
     let holders: Vec<crate::memory::Holder> = state
         .memory_holders()
         .await
         .into_iter()
         .filter(|holder| holder.id != model.id)
         .collect();
-    let headroom = crate::memory::headroom(&snapshot, &limits, &holders);
-    let gpu: u64 = need.devices.values().sum();
-    let free: u64 = need
-        .devices
-        .keys()
-        .map(|device| headroom.devices.get(device).copied().unwrap_or(0))
-        .sum();
-    Json(json!({
-        "fits": headroom.holds(&need, &snapshot),
-        "gpuBytes": gpu * 1024 * 1024,
-        "freeBytes": free * 1024 * 1024,
-    }))
-    .into_response()
+    match state.memory_plan(&model, &config, &estimate, &snapshot, &holders, &settings) {
+        Some(plan) => Json(plan).into_response(),
+        None => error(
+            StatusCode::CONFLICT,
+            fail(
+                "engine_absent",
+                format!("No usable {} build is selected", model.engine),
+            ),
+        ),
+    }
 }
 
 /// The memory view: every device and system memory as the system reads
