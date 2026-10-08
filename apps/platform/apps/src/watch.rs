@@ -1,8 +1,10 @@
 //! The watches of the catalogue's folders: one recursive watch on the apps
 //! folder as a whole, and one on each dev-link's folder. A folder is read
 //! again only when the sizes and newest times of what it holds stand still
-//! across two windows of 300 ms. A dev-link's watch closes with its link,
-//! and a read it had armed then changes nothing.
+//! across two windows of 300 ms. An access changes nothing and arms no
+//! read: on Linux the catalogue's own read of a folder is one. A
+//! dev-link's watch closes with its link, and a read it had armed then
+//! changes nothing.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -10,7 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Duration;
 
-use notify::{RecommendedWatcher, RecursiveMode, Watcher};
+use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
@@ -47,7 +49,9 @@ impl Watches {
     pub(crate) fn watch(&self, catalogue: Weak<Catalogue>, dir: &Path, dev: Option<String>) {
         let (sender, mut changed) = mpsc::unbounded_channel::<PathBuf>();
         let watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-            if let Ok(event) = event {
+            if let Ok(event) = event
+                && !matches!(event.kind, EventKind::Access(_))
+            {
                 for path in event.paths {
                     let _ = sender.send(path);
                 }
