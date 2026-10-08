@@ -2085,11 +2085,14 @@ fn read_json_file(path: &std::path::Path) -> serde_json::Value {
         .unwrap_or(serde_json::Value::Null)
 }
 
-/// The machine-shared appearance preference with the selected colourway's
-/// two palettes, for the shell UI. Mirrors the desktop app's reader: the
-/// shared file first, this app's own data-dir file overriding per field. A
-/// colourway is a folder under the shared themes directory holding
-/// `manifest.json` (its name), `light.css` and `dark.css`.
+/// The machine-shared appearance preference for the shell UI: the scheme,
+/// and for each scheme the colourway folder it names, with that scheme's
+/// sheet where the shared themes directory holds the folder. Mirrors the
+/// desktop app's reader: the shared file first, this app's own data-dir
+/// file overriding per field. A colourway there is a folder holding
+/// `manifest.json` (its name), `light.css` and `dark.css`; a colourway
+/// that ships with the client is not there, and the UI wears it from the
+/// client's own folder of them.
 async fn local_appearance() -> Response {
     let shared = crate::paths::shared_dir();
     let mut scheme = "system".to_string();
@@ -2113,15 +2116,19 @@ async fn local_appearance() -> Response {
         }
     }
     // Each scheme wears its own colourway's sheet for that scheme.
-    let sheet = |folder: Option<String>, file: &str| -> Option<String> {
-        let dir = shared.join("themes").join(folder?);
-        read_json_file(&dir.join("manifest.json"))
-            .get("name")?
-            .as_str()?;
-        std::fs::read_to_string(dir.join(file)).ok()
+    let worn = |folder: Option<String>, file: &str| -> serde_json::Value {
+        let Some(folder) = folder else {
+            return serde_json::Value::Null;
+        };
+        let dir = shared.join("themes").join(&folder);
+        let sheet = read_json_file(&dir.join("manifest.json"))
+            .get("name")
+            .and_then(|name| name.as_str())
+            .and_then(|_| std::fs::read_to_string(dir.join(file)).ok());
+        json!({ "folder": folder, "sheet": sheet })
     };
-    let light = sheet(light_name, "light.css");
-    let dark = sheet(dark_name, "dark.css");
+    let light = worn(light_name, "light.css");
+    let dark = worn(dark_name, "dark.css");
     Json(json!({ "scheme": scheme, "light": light, "dark": dark })).into_response()
 }
 
