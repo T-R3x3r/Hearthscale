@@ -3,7 +3,7 @@ title: The view bridge
 description: Every request a view may send and every notification it hears, with the uses entry each needs.
 ---
 
-A view talks to Hearthscale over the MCP Apps transport, as JSON-RPC requests and notifications of its `App`. Hearthscale answers the standard MCP Apps requests, OpenAI's `openai/*` keys under their own names, and the `hearthscale/*` methods below. The types of every method are in `@hearthscale/app` as `ViewExtensionMethods` and `ViewExtensionNotification`, with `ViewExtensionCall` for one typed call:
+A view talks to Hearthscale over the MCP Apps transport, as JSON-RPC requests and notifications of its `App`. Hearthscale answers the standard MCP Apps requests, OpenAI's `openai/*` keys under their own names, and the `hearthscale/*` methods below. The types are in `@hearthscale/app`: the methods as `ViewHostMethods` and `ViewExtensionMethods`, the notifications as `HostSlotNotification` and `ViewExtensionNotification`, the keys Hearthscale adds to the host context as `ViewHostContext`, and the `_meta` of the standard messages as `ContentBlockMeta`, `ModelContextAnswer`, `MessageOptions`, `ResourceReadOptions`, `ResourceVersion` and `ResourcePath`. `ViewExtensionCall` types one call of an extension:
 
 ```javascript
 import { App, McpUiMessageResultSchema } from '@modelcontextprotocol/ext-apps';

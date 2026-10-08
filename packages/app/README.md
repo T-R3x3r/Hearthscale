@@ -15,10 +15,15 @@ A view draws with the UI kit, `@hearthscale/app-ui` beside this package:
 the tokens, the `hs-*` classes, React parts and the Remix Icon font the host
 loads into every view.
 
-A view calls the `hearthscale/*` extensions and `openai/files/open`
-(`ViewExtensionMethods`) as requests of its MCP Apps `App`, and hears the
-host's notifications (`ViewExtensionNotification`) on
-`app.fallbackNotificationHandler`. `ViewExtensionCall` types one call:
+A view calls the methods every view may call (`ViewHostMethods`), the
+`hearthscale/*` extensions and `openai/files/open` (`ViewExtensionMethods`)
+as requests of its MCP Apps `App`, and hears the host's notifications
+(`HostSlotNotification`, `ViewExtensionNotification`) on
+`app.fallbackNotificationHandler`. `ViewHostContext` types the keys the host
+adds to the host context, and `ContentBlockMeta`, `ModelContextAnswer`,
+`MessageOptions`, `ResourceReadOptions`, `ResourceVersion` and
+`ResourcePath` the `_meta` of the standard messages. `ViewExtensionCall`
+types one call of an extension:
 
 ```js
 import { App, McpUiMessageResultSchema } from '@modelcontextprotocol/ext-apps';
