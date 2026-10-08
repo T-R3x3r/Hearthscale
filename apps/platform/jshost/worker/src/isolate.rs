@@ -359,10 +359,16 @@ static BUDGETED: v8::RustAllocatorVtable<Budget> = v8::RustAllocatorVtable {
 /// its array buffers hold one more.
 const SHARE: u64 = 8;
 
+/// The unit a cap is counted in. V8 reserves an isolate's code range at
+/// the size of its heap limit, between 64 and 512 MiB, and a reservation
+/// that does not fill whole allocation pages ends the process; a whole
+/// number of mebibytes fills them.
+const MIB: u64 = 1 << 20;
+
 /// The most bytes an isolate's heap holds, and the most its array buffers
 /// hold, by the same rule whatever it runs: an eighth each of the memory
-/// the machine had available when the isolate started, so one isolate
-/// holds at most a quarter of it.
+/// the machine had available when the isolate started, in whole
+/// mebibytes, so one isolate holds at most a quarter of it.
 #[derive(Clone, Copy)]
 pub struct Cap(usize);
 
@@ -372,8 +378,15 @@ impl Cap {
         let system = System::new_with_specifics(
             RefreshKind::nothing().with_memory(MemoryRefreshKind::nothing().with_ram()),
         );
-        match system.available_memory() / SHARE {
-            0 => Err("the memory this machine has available could not be read".into()),
+        let available = system.available_memory();
+        if available == 0 {
+            return Err("the memory this machine has available could not be read".into());
+        }
+        match available / SHARE / MIB * MIB {
+            0 => Err(format!(
+                "this machine has {} MB of memory available, too little to start a script",
+                available / MIB
+            )),
             bytes => Ok(Cap(usize::try_from(bytes).unwrap_or(usize::MAX))),
         }
     }
