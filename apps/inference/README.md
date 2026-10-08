@@ -78,6 +78,10 @@ whose process lost graphics memory to the driver since it loaded: Windows
 moves memory off a full card without an error, and the model then runs
 several times slower. `GET /local/memory` is the dashboard's Memory view.
 
+A model goes by one label (`library::label`): each catalogue row carries
+it as `label`, the dashboard, the tray and the platform show it, and every
+word of the broker names the model by it. No client builds it again.
+
 Each catalogue row of a present language model states `fits`
 (`memory::roomy`): whether the computer holds the model's files and
 still leaves half of its system memory to the person's programs, the

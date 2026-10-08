@@ -17,7 +17,7 @@
 use std::collections::BTreeMap;
 
 use super::probe::Snapshot;
-use super::{alone, crowded_words, decide, gigabytes, Decision, Holder, Limits, Need};
+use super::{alone, amount, crowded_words, decide, Decision, Holder, Limits, Need};
 use crate::contract::MemoryPlan;
 use crate::measurements::{Record, Took};
 use crate::render::Kind;
@@ -355,12 +355,12 @@ pub fn memory(
             let parts = if graphics_mib > 0 {
                 format!(
                     "{}: {} of graphics memory and {} of system memory",
-                    gigabytes(graphics_mib + system_mib),
-                    gigabytes(graphics_mib),
-                    gigabytes(system_mib)
+                    amount(graphics_mib + system_mib),
+                    amount(graphics_mib),
+                    amount(system_mib)
                 )
             } else {
-                format!("{} of system memory", gigabytes(system_mib))
+                format!("{} of system memory", amount(system_mib))
             };
             let tiles = if planned.tiled && request.tiled.is_none() {
                 " It draws the picture in tiles, as memory allows now."
@@ -381,6 +381,7 @@ pub fn memory(
         graphics_mib,
         system_mib,
         growth_mib: 0,
+        takes: amount(graphics_mib + system_mib),
         context_tokens: None,
         ready,
         words,

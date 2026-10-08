@@ -8,7 +8,7 @@ import { Tip, useFloatingTips } from './ShellMenu.js';
  *  dashboard and the model picker show the same plan. @category Models */
 export function ModelMemory({ plan }: { plan: MemoryPlan }) {
   const tips = useFloatingTips();
-  const label = `${((plan.graphicsMib + plan.systemMib) / 1024).toFixed(1)} GB in memory`;
+  const label = `${plan.takes} in memory`;
   const { hover, tip } = tips('memory', plan.words);
   return (
     <span

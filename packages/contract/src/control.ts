@@ -94,6 +94,9 @@ export interface CatalogModel {
   /** `<publisher>/<model>` on this device. */
   id: string;
   name: string;
+  /** The name the person sees the model under, in every list and in the
+   *  Server's own words. */
+  label: string;
   identity: ModelIdentity;
   role: CatalogRole;
   engine: string;
@@ -147,6 +150,9 @@ export interface MemoryPlan {
   graphicsMib: number;
   systemMib: number;
   growthMib: number;
+  /** The graphics and system memory together, written as the words write
+   *  an amount of memory. */
+  takes: string;
   /** The context a language model's load takes, shorter than its settings
    *  ask where the memory free now holds no more; absent for a media job. */
   contextTokens?: number;
@@ -178,27 +184,6 @@ export interface ModelCatalog {
    *  chat model, or null. */
   visionModel: string | null;
   models: CatalogModel[];
-}
-
-/** The name each row of a Server's library shows under: a curated row's
- *  own name; a hub download's repository name without a trailing segment
- *  that names its file format, words split on dashes and underscores, with
- *  its quantization beside it when the library holds the repository in
- *  more than one file. */
-export function catalogLabels(models: CatalogModel[]): (row: CatalogModel) => string {
-  const held = new Map<string, number>();
-  for (const row of models) {
-    if (!row.curated) held.set(row.name, (held.get(row.name) ?? 0) + 1);
-  }
-  return (row) => {
-    if (row.curated) return row.name;
-    const suffix = `-${row.format}`.toLowerCase();
-    const bare = row.name.toLowerCase().endsWith(suffix)
-      ? row.name.slice(0, -suffix.length)
-      : row.name;
-    const name = bare.replace(/[-_]+/g, ' ').trim();
-    return (held.get(row.name) ?? 0) > 1 && row.quantization ? `${name} ${row.quantization}` : name;
-  };
 }
 
 /** Every code an error body of the Server states. */

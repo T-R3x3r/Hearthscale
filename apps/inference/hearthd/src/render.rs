@@ -705,7 +705,9 @@ async fn reserve(state: &SharedState, id: &str) -> anyhow::Result<Option<crate::
                     Some(JobState::Waiting { reason: shown }) if *shown == reason
                 );
                 if changed {
-                    state.journal.note(format!("{}: {reason}.", model.name));
+                    state
+                        .journal
+                        .note(format!("{}: {reason}.", state.label(&model)));
                     state.renders.set(id, JobState::Waiting { reason });
                     announce(state, id);
                 }

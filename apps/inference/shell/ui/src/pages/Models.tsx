@@ -14,7 +14,7 @@ import {
   SettingsSelect,
   TrashGlyph,
 } from '@hearthscale/ui';
-import { catalogLabels, type CatalogModel, type InstallPlan } from '@hearthscale/contract';
+import type { CatalogModel, InstallPlan } from '@hearthscale/contract';
 import { del, patch, post } from '../daemon.ts';
 import { ModelImport } from '../ModelImport.tsx';
 import { PlanInbox } from '../PlanInbox.tsx';
@@ -48,7 +48,6 @@ export function ModelsPage({
   const [kind, setKind] = useState('all');
   const [pending, setPending] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<{ id: string; message: string } | null>(null);
-  const nameOf = catalogLabels(models);
   const installed = new Set(installedIds);
   const incomplete = new Set(pendingIds);
   const imports = new Set(importIds);
@@ -68,7 +67,7 @@ export function ModelsPage({
     .filter(
       (model) =>
         (kind === 'all' || (kind === 'draft' ? isDraftRole(model.role) : model.role === kind)) &&
-        `${nameOf(model)} ${model.id}`.toLowerCase().includes(query.toLowerCase()),
+        `${model.label} ${model.id}`.toLowerCase().includes(query.toLowerCase()),
     )
     .sort((a, b) => Number(b.state === 'downloading') - Number(a.state === 'downloading'));
   const run = async (id: string, action: () => Promise<unknown>) => {
@@ -126,7 +125,7 @@ export function ModelsPage({
         {visible.map((model) => (
           <ModelLibraryRow
             key={model.id}
-            name={nameOf(model)}
+            name={model.label}
             mark={<ModelAvatar identity={model.identity} size={24} />}
             facts={
               <>
@@ -160,7 +159,7 @@ export function ModelsPage({
                 {installed.has(model.id) && (
                   <IconButton
                     className="hs-model-hover-action"
-                    aria-label={`${isDraftRole(model.role) ? 'Info' : 'Settings'} for ${nameOf(model)}`}
+                    aria-label={`${isDraftRole(model.role) ? 'Info' : 'Settings'} for ${model.label}`}
                     size="sm"
                     onClick={() => onModelSettings(model.id)}
                   >
@@ -171,7 +170,7 @@ export function ModelsPage({
                   (incomplete.has(model.id) && model.state !== 'downloading')) && (
                   <IconButton
                     className="hs-model-hover-action"
-                    aria-label={`Delete ${nameOf(model)}`}
+                    aria-label={`Delete ${model.label}`}
                     size="sm"
                     disabled={pending !== null}
                     onClick={() => setRemove(model)}
@@ -258,12 +257,12 @@ export function ModelsPage({
                 disabled={pending !== null}
                 options={[
                   { value: '', label: 'None' },
-                  ...visionModels.map((model) => ({ value: model.id, label: nameOf(model) })),
+                  ...visionModels.map((model) => ({ value: model.id, label: model.label })),
                   ...(visionModel && !visionModels.some((model) => model.id === visionModel)
                     ? [
                         {
                           value: visionModel,
-                          label: visionRow ? nameOf(visionRow) : 'Unavailable model',
+                          label: visionRow ? visionRow.label : 'Unavailable model',
                           disabled: true,
                         },
                       ]
@@ -297,7 +296,7 @@ export function ModelsPage({
 
       {remove && (
         <Modal
-          title={`Delete ${nameOf(remove)}?`}
+          title={`Delete ${remove.label}?`}
           onClose={() => {
             if (!pending) setRemove(null);
           }}
