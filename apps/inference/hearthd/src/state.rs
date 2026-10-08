@@ -401,6 +401,11 @@ impl AppState {
         self.models.read().unwrap().clone()
     }
 
+    /// The name a model goes by wherever the person sees it.
+    pub fn label(&self, model: &ModelRecord) -> String {
+        library::label(model, &self.models.read().unwrap(), &self.curated)
+    }
+
     /// The tier this machine's device memory earns, as the survey
     /// measured it.
     pub fn tier(&self) -> &'static str {
@@ -1197,6 +1202,7 @@ impl AppState {
                 CatalogModel {
                     id: m.id.clone(),
                     name: m.name.clone(),
+                    label: library::label(&m, &library_models, &self.curated),
                     identity: crate::model_identity::for_model(&m),
                     role: m.role.clone(),
                     engine: m.engine.clone(),
@@ -1302,6 +1308,7 @@ impl AppState {
         if !library::present(&model) {
             return Err(fail("model_unavailable", format!("{id} is not downloaded")));
         }
+        let label = self.label(&model);
         let since = Instant::now();
         let mut noted = None;
         loop {
@@ -1317,10 +1324,10 @@ impl AppState {
                             load: None,
                             waiting: None,
                         });
-                        return Err(fail("no_capacity", format!("{}: {reason}", model.name)));
+                        return Err(fail("no_capacity", format!("{label}: {reason}")));
                     }
                     if noted.as_ref() != Some(&reason) {
-                        self.journal.note(format!("{}: {reason}.", model.name));
+                        self.journal.note(format!("{label}: {reason}."));
                         noted = Some(reason.clone());
                     }
                     self.events.control(ControlEvent::ModelResidency {
@@ -1345,6 +1352,7 @@ impl AppState {
         request: &LoadConfig,
     ) -> Result<Attempt> {
         let id = model.id.as_str();
+        let label = self.label(model);
         let kind = model.engine.clone();
         let _load = self.loads.lock().await;
         let plan = self.residency.lock().await;
@@ -1392,8 +1400,7 @@ impl AppState {
             // with it.
             if self.active(id) > 0 {
                 return Ok(Attempt::Wait(format!(
-                    "Waiting for {} to finish under its other settings",
-                    model.name
+                    "Waiting for {label} to finish under its other settings"
                 )));
             }
             tracing::info!("{id} loads again under other settings");
@@ -1447,7 +1454,7 @@ impl AppState {
             &estimate,
             &shape,
             &inputs(&snapshot, config.context_length),
-            &model.name,
+            &label,
         );
         // The fit tool reads the planned context again where the plan
         // weighed another length, so the load follows exact sizes.
@@ -1465,7 +1472,7 @@ impl AppState {
                 &estimate,
                 &shape,
                 &inputs(&snapshot, Some(planned.context)),
-                &model.name,
+                &label,
             );
         }
         let (budget, evict, shrunk, room_mib) = match planned.decision {
@@ -1482,14 +1489,12 @@ impl AppState {
                 commit,
                 ..
             } => {
-                let reason = crate::memory::crowded_words(&model.name, need_mib, free_mib, commit);
-                self.journal
-                    .note(format!("Refused {}: {reason}", model.name));
+                let reason = crate::memory::crowded_words(&label, need_mib, free_mib, commit);
+                self.journal.note(format!("Refused {label}: {reason}"));
                 return Err(fail("model_unavailable", reason));
             }
             Decision::Refuse { reason } => {
-                self.journal
-                    .note(format!("Refused {}: {reason}", model.name));
+                self.journal.note(format!("Refused {label}: {reason}"));
                 return Err(fail("model_unavailable", reason));
             }
         };
@@ -1497,7 +1502,7 @@ impl AppState {
         let mut listed = planned.estimate.listed.clone();
         if !evict.is_empty() {
             let evicted: Vec<&Holder> = holders.iter().filter(|h| evict.contains(&h.id)).collect();
-            self.evict(&evicted, &model.name).await?;
+            self.evict(&evicted, &label).await?;
             self.settle(&snapshot, &evicted).await;
             listed = crate::engines::list_devices(&server).await?;
         }
@@ -1505,8 +1510,7 @@ impl AppState {
             let given: u64 = budget.values().sum();
             let whole: u64 = need.devices.values().sum();
             self.journal.note(format!(
-                "Loaded {} with {} of its {} on the graphics card: {cause}.",
-                model.name,
+                "Loaded {label} with {} of its {} on the graphics card: {cause}.",
                 crate::memory::gigabytes(given),
                 crate::memory::gigabytes(whole)
             ));
@@ -1516,9 +1520,9 @@ impl AppState {
             .filter(|asked| *asked > planned.context)
         {
             self.journal.note(format!(
-                "Loaded {} with {} of the {asked} tokens of context it is set to: the computer \
-                 has too little memory free for more.",
-                model.name, planned.context
+                "Loaded {label} with {} of the {asked} tokens of context it is set to: the \
+                 computer has too little memory free for more.",
+                planned.context
             ));
         }
         let buffers: std::collections::BTreeMap<String, u64> = budget
@@ -1674,7 +1678,7 @@ impl AppState {
                 let r = runtime.get(&id);
                 let weights_mib = library::weights_mib(&model);
                 Some(Holder {
-                    name: model.name.clone(),
+                    name: self.label(&model),
                     claim: r.and_then(|r| r.claim.clone()).unwrap_or_default(),
                     busy: r.is_some_and(|r| r.active > 0),
                     pinned: r.is_some_and(|r| r.pinned),
@@ -1770,7 +1774,7 @@ impl AppState {
         let snapshot = crate::memory::probe::snapshot(&listed);
         let settings = self.settings.read().unwrap().clone();
         let holders = self.memory_holders().await;
-        let name = &model.name;
+        let name = &self.label(model);
         let (build, planned, memory) =
             self.job_plan(model, request, &snapshot, &holders, &settings, name)?;
         let planned_took = planned.took();
@@ -1881,8 +1885,9 @@ impl AppState {
         let snapshot = crate::memory::probe::snapshot(&listed);
         let settings = self.settings.read().unwrap().clone();
         let holders = self.memory_holders().await;
+        let label = self.label(model);
         let (build, planned, memory) =
-            self.job_plan(model, request, &snapshot, &holders, &settings, &model.name)?;
+            self.job_plan(model, request, &snapshot, &holders, &settings, &label)?;
         let grant = Grant {
             budget: BTreeMap::new(),
             tiled: planned.tiled,
@@ -2453,7 +2458,9 @@ impl AppState {
                 .map(|(id, ..)| id)
                 .collect();
             for id in spilled {
-                let name = self.model(&id).map_or_else(|| id.clone(), |m| m.name);
+                let name = self
+                    .model(&id)
+                    .map_or_else(|| id.clone(), |m| self.label(&m));
                 match router.unload(&id).await {
                     Ok(()) => {
                         self.touch(&id, Runtime::unloaded);
@@ -2972,7 +2979,7 @@ impl AppState {
         if let Some(parent) = loaded_parent {
             let name = self
                 .model(&parent)
-                .map(|model| model.name)
+                .map(|model| self.label(&model))
                 .unwrap_or(parent);
             return Err(fail("no_capacity", format!("{name} is loaded with this draft model. Unload it before deleting these weights.")));
         }
@@ -2981,7 +2988,7 @@ impl AppState {
             .iter()
             .find(|model| self.resolved_settings(model).load.draft_model.as_deref() == Some(id))
         {
-            return Err(fail("no_capacity", format!("{} uses this model for speculative decoding. Clear its draft model setting first.", parent.name)));
+            return Err(fail("no_capacity", format!("{} uses this model for speculative decoding. Clear its draft model setting first.", self.label(parent))));
         }
         if self.renders.active().iter().any(|job| job.model == id) {
             return Err(fail(

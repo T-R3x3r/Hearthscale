@@ -265,7 +265,7 @@ async fn refresh_tray(handle: AppHandle) {
                         m.progress.map(|p| (p.received_bytes, p.total_bytes)),
                     )
                 };
-                format!("{} — {label}", m.name)
+                format!("{} — {label}", m.label)
             })
             .collect();
         if models.is_empty() {

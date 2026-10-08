@@ -9,7 +9,6 @@
  * `provider.changed`.
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { catalogLabels } from '@hearthscale/contract';
 import type {
   AccountDirectory,
   CatalogModel,
@@ -230,7 +229,6 @@ export function ProvidersPage() {
   const patch = (id: string, body: ProviderPatch) => act(() => client.providers.update(id, body));
 
   const cards = models?.cards ?? [];
-  const labelOf = catalogLabels(library);
   const device = providers.find((p) => p.kind === 'hearthd' && !p.remote);
   const computers = providers.filter((p) => p.kind === 'hearthd' && p.remote);
   const runtimes = providers.filter((p) => p.kind === 'ollama' || p.kind === 'lmstudio');
@@ -523,7 +521,7 @@ export function ProvidersPage() {
               key={row.id}
               id={`device-${row.id}`}
               mark={<ModelAvatar identity={row.identity} size={18} />}
-              title={labelOf(row)}
+              title={row.label}
               sub={[sizeWords(row.sizeBytes), row.quantization, stateWords(row)]
                 .filter(Boolean)
                 .join(', ')}

@@ -206,6 +206,9 @@ pub struct ModelIdentity {
 pub struct CatalogModel {
     pub id: String,
     pub name: String,
+    /// The name the person sees the model under, in every list and in the
+    /// Server's own words.
+    pub label: String,
     pub identity: ModelIdentity,
     #[serde(deserialize_with = "deserialize_catalog_role")]
     pub role: String,

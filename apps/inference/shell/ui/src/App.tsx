@@ -23,12 +23,7 @@ import {
   SettingsBreadcrumbs,
   SidebarAction,
 } from '@hearthscale/ui';
-import {
-  catalogLabels,
-  type CatalogModel,
-  type InstallPlan,
-  type ModelCatalog,
-} from '@hearthscale/contract';
+import type { CatalogModel, InstallPlan, ModelCatalog } from '@hearthscale/contract';
 import {
   ContractMismatch,
   get,
@@ -392,7 +387,7 @@ export function App() {
                     label: PAGES.find((entry) => entry.id === page)?.name ?? '',
                     ...(selectedModel ? { onPick: () => navigate('models') } : {}),
                   },
-                  ...(selectedModel ? [{ label: catalogLabels(models)(selectedModel) }] : []),
+                  ...(selectedModel ? [{ label: selectedModel.label }] : []),
                 ]}
               />
             )}

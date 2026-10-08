@@ -67,11 +67,10 @@ pub struct Capabilities {
 #[serde(rename_all = "camelCase")]
 pub struct CatalogModel {
     pub id: String,
-    pub name: String,
+    /// The name the person sees the model under.
+    pub label: String,
     pub identity: ModelIdentity,
     pub role: String,
-    pub format: String,
-    pub quantization: String,
     pub params: Option<u64>,
     pub context_tokens: Option<u64>,
     pub capabilities: Capabilities,
@@ -79,7 +78,6 @@ pub struct CatalogModel {
     /// On `unavailable`, what the model needs to run, in words.
     pub reason: Option<String>,
     pub load: Option<JsNumber>,
-    pub curated: bool,
     /// Whether the computer holds the model with half of its system memory
     /// left to everything else; stated for a model of a language runtime.
     pub fits: Option<bool>,
@@ -120,53 +118,6 @@ fn card_kind(role: &str) -> Option<ModelKind> {
     }
 }
 
-/// The name each row of a Server's library shows under: a curated row's own
-/// name; a hub download's repository name without a trailing segment that
-/// names its file format, words split on dashes and underscores, with its
-/// quantization beside it when the library holds the repository in more
-/// than one file.
-fn label_of(row: &CatalogModel, held: &HashMap<&str, usize>) -> String {
-    if row.curated {
-        return row.name.clone();
-    }
-    let suffix = format!("-{}", row.format).to_lowercase();
-    let bare: String = if row.name.to_lowercase().ends_with(&suffix) {
-        let keep = row.name.chars().count() - suffix.chars().count();
-        row.name.chars().take(keep).collect()
-    } else {
-        row.name.clone()
-    };
-    let mut name = String::with_capacity(bare.len());
-    let mut joined = false;
-    for c in bare.chars() {
-        if c == '-' || c == '_' {
-            if !joined {
-                name.push(' ');
-                joined = true;
-            }
-        } else {
-            name.push(c);
-            joined = false;
-        }
-    }
-    let name = name.trim().to_string();
-    if held.get(row.name.as_str()).copied().unwrap_or(0) > 1 && !row.quantization.is_empty() {
-        format!("{name} {}", row.quantization)
-    } else {
-        name
-    }
-}
-
-/// How many rows of a catalogue name each repository, which decides
-/// whether a label carries its quantization.
-fn held_of(catalog: &ModelCatalog) -> HashMap<&str, usize> {
-    let mut held: HashMap<&str, usize> = HashMap::new();
-    for row in catalog.models.iter().filter(|row| !row.curated) {
-        *held.entry(row.name.as_str()).or_default() += 1;
-    }
-    held
-}
-
 /// Whether a row's model is on the machine.
 fn is_present(row: &CatalogModel) -> bool {
     !matches!(
@@ -178,18 +129,16 @@ fn is_present(row: &CatalogModel) -> bool {
 /// The rows of a catalogue that read pictures and are on the machine, with
 /// the names they show under.
 pub fn vision_rows(catalog: &ModelCatalog) -> HashMap<String, String> {
-    let held = held_of(catalog);
     catalog
         .models
         .iter()
         .filter(|row| row.capabilities.vision && is_present(row))
-        .map(|row| (row.id.clone(), label_of(row, &held)))
+        .map(|row| (row.id.clone(), row.label.clone()))
         .collect()
 }
 
 /// The cards one Server's catalogue serves.
 pub fn cards_of(provider: &str, location: ModelLocation, catalog: &ModelCatalog) -> Vec<ModelCard> {
-    let held = held_of(catalog);
     let mut cards = Vec::new();
     for row in &catalog.models {
         let Some(kind) = card_kind(&row.role) else {
@@ -200,7 +149,7 @@ pub fn cards_of(provider: &str, location: ModelLocation, catalog: &ModelCatalog)
             id: format!("{provider}/{}", row.id),
             kind,
             provider: provider.to_string(),
-            label: label_of(row, &held),
+            label: row.label.clone(),
             context_tokens: row.context_tokens,
             params: row.params,
             vision: Some(row.capabilities.vision),
