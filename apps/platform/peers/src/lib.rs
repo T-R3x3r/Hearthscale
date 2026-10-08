@@ -9,14 +9,20 @@
 //! A room carries the messages its app defines and the members' comings
 //! and goings, and nothing else: the opener's endpoint speaks only the
 //! room's protocol, no route of the platform answers on it, and a message
-//! is data the platform hands to the app without reading it. Nothing of a
-//! room is kept: it lives while this daemon runs and its app is in it, and
-//! it ends for every member when its opener leaves.
+//! is data the platform hands to the app without reading it. No message
+//! is kept. A room lives while its opener's daemon runs and its app is in
+//! it, and it ends for every member when its opener leaves. A member
+//! keeps its place until it leaves or the room ends: when its connection
+//! drops it dials the opener again on its own, and after a restart of its
+//! platform it joins again from the place kept in the data root, under
+//! the same member id.
 
+mod kept;
 mod routes;
 mod ticket;
 mod wire;
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -32,6 +38,7 @@ use toolkit::ids::random_hex;
 
 pub use routes::routes;
 
+use crate::kept::{Kept, Place};
 use crate::ticket::Ticket;
 use crate::wire::{Fault, FromMember, ToMember, Writer, fits, read};
 
@@ -44,12 +51,20 @@ const ONLINE: Duration = Duration::from_secs(5);
 /// How long a member waits for the opener to admit it, and the opener for
 /// a member to say hello.
 const ANSWER: Duration = Duration::from_secs(30);
+/// How long a member waits for the reason its connection closed once the
+/// opener's stream finished.
+const CLOSING: Duration = Duration::from_secs(5);
+/// The first wait before a member that lost its room dials again, and the
+/// longest, which the wait doubles towards after each try.
+const RETRY_FIRST: Duration = Duration::from_secs(1);
+const RETRY_MOST: Duration = Duration::from_secs(10);
 /// The close code of a room that ended or a member that left.
 const ENDED: u32 = 0;
 /// The close code of a refusal, whose reason is its words.
 const REFUSED: u32 = 1;
 
 const NOT_A_FRAME: &str = "this is not a frame of a room";
+const OUT_OF_REACH: &str = "the room is out of reach until the platform joins it again";
 
 pub type Emit = Arc<dyn Fn(PlatformEvent) + Send + Sync>;
 
@@ -65,8 +80,13 @@ fn no_room(room: &str) -> String {
     format!("the app is in no room \"{room}\"")
 }
 
-/// A member as its room's opener holds it.
-struct Member {
+fn already() -> String {
+    "the app is in this room already".into()
+}
+
+/// One connection between a member and its room's opener, as either side
+/// holds it: the stream it writes frames to, and the connection.
+struct Link {
     writer: Writer,
     connection: Connection,
 }
@@ -77,12 +97,13 @@ enum Side {
     /// relays between them.
     Opener {
         secret: String,
-        members: Mutex<IndexMap<String, Member>>,
+        members: Mutex<IndexMap<String, Link>>,
     },
-    /// It joined the room through its opener.
+    /// It joined the room through its opener; the link is none while the
+    /// member dials the opener again.
     Member {
-        opener: Writer,
-        connection: Connection,
+        ticket: Ticket,
+        link: Mutex<Option<Link>>,
     },
 }
 
@@ -93,7 +114,7 @@ struct Live {
     ticket: String,
     me: String,
     opener: String,
-    /// The other members, in the order they came.
+    /// The other members this platform is with, in the order they came.
     peers: Mutex<Vec<String>>,
     endpoint: Endpoint,
     side: Side,
@@ -112,20 +133,58 @@ impl Live {
             peers: locked(&self.peers).clone(),
         }
     }
+
+    /// A room this platform is a member of, with the members it was told
+    /// of and its link to the opener, when it has one.
+    fn member(
+        app: &str,
+        ticket: Ticket,
+        endpoint: Endpoint,
+        present: Vec<String>,
+        link: Option<Link>,
+    ) -> Live {
+        Live {
+            id: ticket.room.clone(),
+            app: app.to_string(),
+            ticket: ticket.encode(),
+            me: endpoint.id().to_string(),
+            opener: ticket.addr.id.to_string(),
+            peers: Mutex::new(present),
+            endpoint,
+            side: Side::Member {
+                ticket,
+                link: Mutex::new(link),
+            },
+            ended: AtomicBool::new(false),
+        }
+    }
+
+    fn ended(&self) -> bool {
+        self.ended.load(Ordering::SeqCst)
+    }
+}
+
+/// Why a member's link to its opener ended.
+enum Gone {
+    /// The opener ended the room.
+    Ended(String),
+    /// The connection dropped, or the opener let the member go.
+    Lost(String),
 }
 
 /// The rooms the apps of this platform are in.
 pub struct Peers {
     rooms: Mutex<IndexMap<String, Arc<Live>>>,
+    kept: Kept,
     emit: Emit,
     log: Arc<dyn Log>,
 }
 
-/// An endpoint with a key of its own, which accepts the protocols
-/// `alpns` names and none when it names none.
-async fn bind(alpns: Vec<Vec<u8>>) -> Result<Endpoint, String> {
+/// An endpoint with the key given, which accepts the protocols `alpns`
+/// names and none when it names none.
+async fn bind(key: SecretKey, alpns: Vec<Vec<u8>>) -> Result<Endpoint, String> {
     let endpoint = Endpoint::builder(presets::N0)
-        .secret_key(SecretKey::generate())
+        .secret_key(key)
         .alpns(alpns)
         .bind()
         .await
@@ -162,12 +221,12 @@ fn same(given: &str, held: &str) -> bool {
 }
 
 /// Dials a room's opener, says hello with the ticket's secret, and waits
-/// for the welcome: the connection, the stream to the opener, the stream
-/// from it, and the members already in the room.
+/// for the welcome: the link to the opener, the stream from it, and the
+/// members already in the room.
 async fn enter(
     endpoint: &Endpoint,
     ticket: &Ticket,
-) -> Result<(Connection, Writer, RecvStream, Vec<String>), String> {
+) -> Result<(Link, RecvStream, Vec<String>), String> {
     let connection = endpoint
         .connect(ticket.addr.clone(), ROOM_ALPN)
         .await
@@ -176,13 +235,13 @@ async fn enter(
         .open_bi()
         .await
         .map_err(|_| closed_words(&connection))?;
-    let opener = Writer::start(send);
-    opener.send(&FromMember::Hello {
+    let writer = Writer::start(send);
+    writer.send(&FromMember::Hello {
         secret: ticket.secret.clone(),
         app: ticket.app.clone(),
     });
     match read::<ToMember>(&mut recv).await {
-        Ok(Some(ToMember::Welcome { peers })) => Ok((connection, opener, recv, peers)),
+        Ok(Some(ToMember::Welcome { peers })) => Ok((Link { writer, connection }, recv, peers)),
         Ok(None) | Err(Fault::Lost) => Err(closed_words(&connection)),
         Ok(Some(_)) | Err(Fault::Bad) => {
             refuse(&connection, NOT_A_FRAME);
@@ -191,10 +250,27 @@ async fn enter(
     }
 }
 
+/// [`enter`], bounded by the time a member waits for its welcome.
+async fn enter_in_time(
+    endpoint: &Endpoint,
+    ticket: &Ticket,
+) -> Result<(Link, RecvStream, Vec<String>), String> {
+    tokio::time::timeout(ANSWER, enter(endpoint, ticket))
+        .await
+        .unwrap_or_else(|_| Err("the room did not answer".into()))
+}
+
 impl Peers {
-    pub fn new(emit: Emit, log: Arc<dyn Log>) -> Arc<Peers> {
+    /// The rooms of this platform's apps, with the places it keeps in
+    /// `kept`, the file of the rooms it joined.
+    pub fn new(emit: Emit, log: Arc<dyn Log>, kept: PathBuf) -> Arc<Peers> {
+        let (kept, problem) = Kept::load(kept);
+        if let Some(problem) = problem {
+            log.write("peers", LogLevel::Warn, &problem);
+        }
         Arc::new(Peers {
             rooms: Mutex::new(IndexMap::new()),
+            kept,
             emit,
             log,
         })
@@ -211,7 +287,7 @@ impl Peers {
 
     /// Opens a new room of an app, with this platform as its opener.
     pub async fn open(self: &Arc<Self>, app: &str) -> Result<Room, String> {
-        let endpoint = bind(vec![ROOM_ALPN.to_vec()]).await?;
+        let endpoint = bind(SecretKey::generate(), vec![ROOM_ALPN.to_vec()]).await?;
         let me = endpoint.id().to_string();
         let secret = random_hex(16);
         let ticket = Ticket {
@@ -246,56 +322,82 @@ impl Peers {
         Ok(live.room())
     }
 
-    /// Joins the room a ticket opens, for the app the ticket names.
+    /// Joins the room a ticket opens, for the app the ticket names, and
+    /// keeps the place.
     pub async fn join(self: &Arc<Self>, app: &str, text: &str) -> Result<Room, String> {
         let ticket = Ticket::decode(text)?;
         if ticket.app != app {
             return Err(format!("this ticket opens a room of {}", ticket.app));
         }
-        let already = || "the app is in this room already".to_string();
         if locked(&self.rooms).contains_key(&ticket.room) {
             return Err(already());
         }
-        let endpoint = bind(Vec::new()).await?;
-        let entered = tokio::time::timeout(ANSWER, enter(&endpoint, &ticket))
-            .await
-            .unwrap_or_else(|_| Err("the room did not answer".into()));
-        let (connection, opener, recv, present) = match entered {
+        let key = SecretKey::generate();
+        let endpoint = bind(key.clone(), Vec::new()).await?;
+        let (link, recv, present) = match enter_in_time(&endpoint, &ticket).await {
             Ok(entered) => entered,
             Err(words) => {
                 endpoint.close().await;
                 return Err(words);
             }
         };
-        let live = Arc::new(Live {
-            id: ticket.room.clone(),
-            app: app.to_string(),
-            ticket: ticket.encode(),
-            me: endpoint.id().to_string(),
-            opener: ticket.addr.id.to_string(),
-            peers: Mutex::new(present),
-            endpoint,
-            side: Side::Member { opener, connection },
-            ended: AtomicBool::new(false),
-        });
-        let raced = {
-            let mut rooms = locked(&self.rooms);
-            let raced = rooms.contains_key(&live.id);
-            if !raced {
-                rooms.insert(live.id.clone(), live.clone());
-            }
-            raced
-        };
-        if raced {
-            if let Side::Member { connection, .. } = &live.side {
-                connection.close(VarInt::from_u32(ENDED), b"left");
+        let live = Arc::new(Live::member(app, ticket, endpoint, present, Some(link)));
+        if !self.list(&live) {
+            if let Side::Member { link, .. } = &live.side
+                && let Some(link) = locked(link).take()
+            {
+                link.connection.close(VarInt::from_u32(ENDED), b"left");
             }
             live.endpoint.close().await;
             return Err(already());
         }
-        tokio::spawn(self.clone().follow(live.clone(), recv));
+        if let Err(words) = self
+            .kept
+            .keep(Place::new(&live.id, app, &live.ticket, &key))
+        {
+            self.log.write("peers", LogLevel::Warn, &words);
+        }
+        tokio::spawn(self.clone().stay(live.clone(), Some(recv)));
         self.entered(&live, "joined");
         Ok(live.room())
+    }
+
+    /// Joins again the rooms this platform kept a place in before it
+    /// stopped, for the apps that may still be in a room; the place of any
+    /// other app goes.
+    pub fn resume(self: &Arc<Self>, may: impl Fn(&str) -> bool) {
+        for place in self.kept.all() {
+            let parts = Ticket::decode(&place.ticket)
+                .ok()
+                .zip(place.key())
+                .filter(|(ticket, _)| ticket.app == place.app && may(&place.app));
+            let Some((ticket, key)) = parts else {
+                self.forget(&place.room);
+                continue;
+            };
+            tokio::spawn(self.clone().rejoin(place.app, ticket, key));
+        }
+    }
+
+    /// Takes a kept place up again: the member's endpoint under its key,
+    /// the room listed with no other member, and the opener dialled until
+    /// it answers.
+    async fn rejoin(self: Arc<Self>, app: String, ticket: Ticket, key: SecretKey) {
+        let endpoint = match bind(key, Vec::new()).await {
+            Ok(endpoint) => endpoint,
+            Err(words) => {
+                let words = format!("{app} did not join room {} again: {words}", ticket.room);
+                self.log.write("peers", LogLevel::Warn, &words);
+                return;
+            }
+        };
+        let live = Arc::new(Live::member(&app, ticket, endpoint, Vec::new(), None));
+        if !self.list(&live) {
+            live.endpoint.close().await;
+            return;
+        }
+        self.entered(&live, "is joining again");
+        self.stay(live, None).await;
     }
 
     /// Sends a message of an app to every other member of its room.
@@ -309,13 +411,11 @@ impl Peers {
                 self.relay(&live, &live.me, data);
                 Ok(())
             }
-            Side::Member { opener, .. } => {
-                if opener.send(&FromMember::Message { data }) {
-                    Ok(())
-                } else {
-                    Err("the room has fallen behind".into())
-                }
-            }
+            Side::Member { link, .. } => match locked(link).as_ref() {
+                Some(link) if link.writer.send(&FromMember::Message { data }) => Ok(()),
+                Some(_) => Err("the room has fallen behind".into()),
+                None => Err(OUT_OF_REACH.into()),
+            },
         }
     }
 
@@ -324,6 +424,7 @@ impl Peers {
         self.live(app, room)?;
         let held = locked(&self.rooms).shift_remove(room);
         if let Some(live) = held {
+            self.forget(&live.id);
             self.close(live, "it left").await;
         }
         Ok(())
@@ -342,11 +443,14 @@ impl Peers {
             ids.iter().filter_map(|id| rooms.shift_remove(id)).collect()
         };
         for live in gone {
+            self.forget(&live.id);
             self.close(live, "the app stopped").await;
         }
     }
 
-    /// Ends every room, as the platform closes.
+    /// Ends this platform's part in every room, as the platform closes:
+    /// the rooms it opened end, and it keeps its places in the rooms it
+    /// joined.
     pub async fn close_all(&self) {
         let gone: Vec<Arc<Live>> = locked(&self.rooms).drain(..).map(|(_, l)| l).collect();
         for live in gone {
@@ -362,6 +466,23 @@ impl Peers {
             .ok_or_else(|| no_room(room))
     }
 
+    /// Lists a room this platform became a member of; false when it is
+    /// listed already.
+    fn list(&self, live: &Arc<Live>) -> bool {
+        let mut rooms = locked(&self.rooms);
+        if rooms.contains_key(&live.id) {
+            return false;
+        }
+        rooms.insert(live.id.clone(), live.clone());
+        true
+    }
+
+    fn forget(&self, room: &str) {
+        if let Err(words) = self.kept.forget(room) {
+            self.log.write("peers", LogLevel::Warn, &words);
+        }
+    }
+
     fn entered(&self, live: &Live, how: &str) {
         self.log.write(
             "peers",
@@ -372,14 +493,14 @@ impl Peers {
     }
 
     fn changed(&self, live: &Live) {
-        if !live.ended.load(Ordering::SeqCst) {
+        if !live.ended() {
             (self.emit)(PlatformEvent::PeersChanged { room: live.room() });
         }
     }
 
     /// A message that reached this platform's app.
     fn heard(&self, live: &Live, from: String, data: Value) {
-        if !live.ended.load(Ordering::SeqCst) {
+        if !live.ended() {
             (self.emit)(PlatformEvent::PeersMessage {
                 app: live.app.clone(),
                 room: live.id.clone(),
@@ -412,7 +533,8 @@ impl Peers {
     /// One connection to a room this platform opened: a member that holds
     /// the ticket's secret and runs the room's app is welcomed, told of
     /// the others and they of it, and its messages are relayed until it
-    /// goes.
+    /// goes. A member that comes back while its earlier connection is
+    /// still held takes that connection's place.
     async fn admit(self: Arc<Self>, live: Arc<Live>, incoming: Incoming) {
         let Side::Opener { secret, members } = &live.side else {
             return;
@@ -440,28 +562,35 @@ impl Peers {
             return refuse(&connection, &format!("this is a room of {}", live.app));
         }
         let peer = connection.remote_id().to_string();
-        {
+        let back = {
             let mut held = locked(members);
-            if held.contains_key(&peer) {
-                return refuse(&connection, "this member is in the room already");
-            }
             let writer = Writer::start(send);
             let mut present = vec![live.me.clone()];
-            present.extend(held.keys().cloned());
+            present.extend(held.keys().filter(|p| **p != peer).cloned());
             writer.send(&ToMember::Welcome { peers: present });
-            for member in held.values() {
-                member.writer.send(&ToMember::Joined { peer: peer.clone() });
+            let link = Link {
+                writer,
+                connection: connection.clone(),
+            };
+            match held.insert(peer.clone(), link) {
+                Some(earlier) => {
+                    refuse(&earlier.connection, "this member joined again");
+                    true
+                }
+                None => {
+                    for (other, member) in held.iter() {
+                        if *other != peer {
+                            member.writer.send(&ToMember::Joined { peer: peer.clone() });
+                        }
+                    }
+                    false
+                }
             }
-            held.insert(
-                peer.clone(),
-                Member {
-                    writer,
-                    connection: connection.clone(),
-                },
-            );
+        };
+        if !back {
+            locked(&live.peers).push(peer.clone());
+            self.changed(&live);
         }
-        locked(&live.peers).push(peer.clone());
-        self.changed(&live);
         loop {
             match read::<FromMember>(&mut recv).await {
                 Ok(Some(FromMember::Message { data })) => {
@@ -478,7 +607,14 @@ impl Peers {
                 }
             }
         }
-        if locked(members).shift_remove(&peer).is_none() {
+        let gone = {
+            let mut held = locked(members);
+            let current = held
+                .get(&peer)
+                .is_some_and(|link| link.connection.stable_id() == connection.stable_id());
+            current && held.shift_remove(&peer).is_some()
+        };
+        if !gone {
             return;
         }
         for member in locked(members).values() {
@@ -488,24 +624,72 @@ impl Peers {
         self.changed(&live);
     }
 
-    /// What the opener tells a member, until the connection ends; then the
-    /// room is lost to this platform.
-    async fn follow(self: Arc<Self>, live: Arc<Live>, mut recv: RecvStream) {
-        let Side::Member { connection, .. } = &live.side else {
+    /// A member's part in its room until it is out: it follows the
+    /// opener's frames while it has a link, and when the link drops it
+    /// dials the opener again, waiting longer after each try, until the
+    /// opener answers, the opener ends the room, or the member leaves.
+    async fn stay(self: Arc<Self>, live: Arc<Live>, mut recv: Option<RecvStream>) {
+        let Side::Member { ticket, link } = &live.side else {
             return;
         };
+        let mut wait = RETRY_FIRST;
+        loop {
+            if let Some(stream) = recv.take() {
+                let Some(connection) = locked(link).as_ref().map(|l| l.connection.clone()) else {
+                    return;
+                };
+                let gone = self.follow(&live, &connection, stream).await;
+                if live.ended() {
+                    return;
+                }
+                match gone {
+                    Gone::Ended(why) => return self.room_ended(&live, &why).await,
+                    Gone::Lost(why) => self.lost(&live, &why),
+                }
+                wait = RETRY_FIRST;
+            }
+            if live.ended() {
+                return;
+            }
+            match enter_in_time(&live.endpoint, ticket).await {
+                Ok((entered, stream, present)) => {
+                    if live.ended() {
+                        entered.connection.close(VarInt::from_u32(ENDED), b"left");
+                        return;
+                    }
+                    *locked(link) = Some(entered);
+                    *locked(&live.peers) = present;
+                    self.log.write(
+                        "peers",
+                        LogLevel::Info,
+                        &format!("{} is in room {} again", live.app, live.id),
+                    );
+                    self.changed(&live);
+                    recv = Some(stream);
+                }
+                Err(_) => {
+                    tokio::time::sleep(wait).await;
+                    wait = (wait * 2).min(RETRY_MOST);
+                }
+            }
+        }
+    }
+
+    /// What the opener tells a member over one link, until the link ends,
+    /// and why it ended.
+    async fn follow(&self, live: &Live, connection: &Connection, mut recv: RecvStream) -> Gone {
         loop {
             match read::<ToMember>(&mut recv).await {
                 Ok(Some(ToMember::Joined { peer })) => {
                     locked(&live.peers).push(peer);
-                    self.changed(&live);
+                    self.changed(live);
                 }
                 Ok(Some(ToMember::Left { peer })) => {
                     locked(&live.peers).retain(|p| *p != peer);
-                    self.changed(&live);
+                    self.changed(live);
                 }
                 Ok(Some(ToMember::Message { from, data })) if fits(&data) => {
-                    self.heard(&live, from, data);
+                    self.heard(live, from, data);
                 }
                 Ok(None) | Err(Fault::Lost) => break,
                 Ok(Some(_)) | Err(Fault::Bad) => {
@@ -514,16 +698,47 @@ impl Peers {
                 }
             }
         }
+        match tokio::time::timeout(CLOSING, connection.closed()).await {
+            Ok(ConnectionError::ApplicationClosed(close))
+                if close.error_code == VarInt::from_u32(ENDED) =>
+            {
+                Gone::Ended(String::from_utf8_lossy(&close.reason).into_owned())
+            }
+            Ok(_) => Gone::Lost(closed_words(connection)),
+            Err(_) => {
+                connection.close(VarInt::from_u32(ENDED), b"left");
+                Gone::Lost("the room stopped sending".into())
+            }
+        }
+    }
+
+    /// A member whose link dropped: it is with no one until it dials the
+    /// opener again.
+    fn lost(&self, live: &Live, why: &str) {
+        if let Side::Member { link, .. } = &live.side {
+            locked(link).take();
+        }
+        locked(&live.peers).clear();
+        self.log.write(
+            "peers",
+            LogLevel::Info,
+            &format!("{} lost room {}: {why}; it joins again", live.app, live.id),
+        );
+        self.changed(live);
+    }
+
+    /// The opener ended a room this platform is a member of.
+    async fn room_ended(&self, live: &Arc<Live>, why: &str) {
         let held = {
             let mut rooms = locked(&self.rooms);
             match rooms.get(&live.id) {
-                Some(listed) if Arc::ptr_eq(listed, &live) => rooms.shift_remove(&live.id),
+                Some(listed) if Arc::ptr_eq(listed, live) => rooms.shift_remove(&live.id),
                 _ => None,
             }
         };
         if let Some(live) = held {
-            let why = closed_words(connection);
-            self.close(live, &why).await;
+            self.forget(&live.id);
+            self.close(live, why).await;
         }
     }
 
@@ -548,8 +763,10 @@ impl Peers {
                         .close(VarInt::from_u32(ENDED), b"the room ended");
                 }
             }
-            Side::Member { connection, .. } => {
-                connection.close(VarInt::from_u32(ENDED), b"left");
+            Side::Member { link, .. } => {
+                if let Some(link) = locked(link).take() {
+                    link.connection.close(VarInt::from_u32(ENDED), b"left");
+                }
             }
         }
         live.endpoint.close().await;

@@ -97,7 +97,9 @@ peers/       rooms for apps over iroh and the routes under
              /apps/<id>/rooms: a room opened on an endpoint of its own,
              with a key made for it, that accepts only the room's protocol
              and relays its members' messages; a room joined by its ticket
-             from an endpoint that accepts nothing; nothing of a room kept
+             from an endpoint that accepts nothing, whose place the member
+             keeps in `rooms.json` and takes up again after a drop or a
+             restart; no message kept
 mcp/         MCP: the client of every MCP server (`rmcp`), a bundled one
              on its isolate's standard streams and a remote one over
              Streamable HTTP; the connectors, installed once and attached

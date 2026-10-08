@@ -1071,6 +1071,15 @@ export type SurfaceDeclaration =
        * this machine, whose host `environment.network` covers.
        */
       entry: string;
+      /**
+       * Local storage the page finds at each load: on the origin of
+       * `entry`, each key holds its value before the page's own scripts
+       * run, so a setting the site keeps there, such as its theme, is the
+       * app's.
+       */
+      storage?: {
+        [k: string]: string;
+      };
       kind: 'web';
     };
 /**
@@ -1878,7 +1887,9 @@ export interface SettingValues {
 }
 /**
  * One room an app of this platform is in. A member is a platform in the
- * room, named by its peer id, which is new for each room.
+ * room, named by its peer id, which is new for each room and stays the
+ * member's while it keeps its place: through a dropped connection and a
+ * restart of its platform, until it leaves or the room ends.
  */
 export interface Room {
   /**
@@ -1887,7 +1898,10 @@ export interface Room {
   id: string;
   app: string;
   /**
-   * What a person pastes on another computer to join the room.
+   * What a person passes on to another computer to join the room: a
+   * `hearthscale://join?app=<id>&ticket=<…>` link, which opens the
+   * client's join sheet with the ticket filled in, and which the sheet
+   * also takes pasted.
    */
   ticket: string;
   /**
@@ -1899,7 +1913,9 @@ export interface Room {
    */
   opener: string;
   /**
-   * The other members, in the order they came.
+   * The other members this platform is with now, in the order they
+   * came. A member that is with no one is out of reach of the opener
+   * and dials it again.
    */
   peers: string[];
 }

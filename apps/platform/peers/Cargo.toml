@@ -15,5 +15,6 @@ serde_json.workspace = true
 indexmap.workspace = true
 tokio.workspace = true
 axum.workspace = true
+url.workspace = true
 base64 = "0.22.1"
 iroh = "1.3.0"

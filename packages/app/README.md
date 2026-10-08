@@ -64,7 +64,8 @@ JSON of at most `PEER_MESSAGE_BYTES`, to the room's other members, hear
 theirs (`hearthscale/peers/message`, `ctx.peers.on('message')`) and leave.
 A room carries only these messages: no file, process or credential of
 either platform. It ends for everyone when the computer that opened it
-leaves, and nothing of it is kept.
+leaves. A member keeps its place and joins again on its own after a drop
+or a restart; no message is kept.
 
 ## Traps
 

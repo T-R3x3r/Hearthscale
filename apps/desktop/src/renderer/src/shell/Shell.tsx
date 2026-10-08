@@ -47,7 +47,15 @@ export function Shell() {
   const chat = useChat({ platform, sessions, panels });
   const modals = useModals({ platform, workspace });
   const asks = useAsks({ platform, sessions, pages, workspace, modals, panels });
-  const commands = useCommands({ frame, pages, sessions, memory, panels, workspace });
+  const commands = useCommands({
+    frame,
+    pages,
+    sessions,
+    memory,
+    panels,
+    workspace,
+    tickets,
+  });
   usePlatformStream({ platform, sessions, memory, panels, workspace });
 
   const { sdrag } = frame;

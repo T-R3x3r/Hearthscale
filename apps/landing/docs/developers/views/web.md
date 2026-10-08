@@ -23,6 +23,23 @@ Your app's tools drive the page in either case, with [surface commands](/docs/de
 
 `entry` is an `https:` address, or `http:` on this computer, and `environment.network` must cover its host. The page opens on the address it showed last, else on `entry`. In a tab it names the tab with its own title and icon. A web surface takes the `rail` and `tab` placements, never `inline` or `modal`.
 
+### A site's own settings {#storage}
+
+Many sites keep a setting of their own in local storage, such as their theme. `storage` sets such keys on the origin of `entry` each time the page loads, before the page's own scripts run, so the setting is your app's:
+
+```json title="app.json"
+{
+  "id": "board",
+  "kind": "web",
+  "title": "Board",
+  "entry": "https://excalidraw.com/",
+  "placements": ["rail", "tab"],
+  "storage": { "excalidraw-theme": "system" }
+}
+```
+
+Every page sees the window's scheme as the system's, through `prefers-color-scheme`, so a site whose theme follows the system follows the window, in dark and light looks and when the person changes the look. Values are text, and a key not named keeps what the page wrote.
+
 ## A view with a web page
 
 A view that fills a tab has a web page of its tab. The page loads its first address when your view asks for one, and lies over your view's `web` slot:

@@ -72,8 +72,9 @@ view-extensions.ts  the window's side of the views' `hearthscale/*`
                  the picker, the system's file icons, the surfaces,
                  conversations and files a view opens, the rooms, and the
                  notifications it hears
-rooms.tsx        the sheet the person pastes a room's ticket in, the one
-                 way a ticket reaches the platform from a view
+rooms.tsx        the sheet the person gives a room's ticket in, the one
+                 way a ticket reaches the platform, from a view or from a
+                 `hearthscale://join` link
 paths.ts         paths on the platform's machine as the window compares them
 chat.ts          the chat source, the window's view chips, the greeting
 composer.ts      each chat's model picker, its model's load, and the level

@@ -867,6 +867,13 @@
               "description": "The page the surface opens on: an `https:` address, or `http:` on\nthis machine, whose host `environment.network` covers.",
               "type": "string"
             },
+            "storage": {
+              "description": "Local storage the page finds at each load: on the origin of\n`entry`, each key holds its value before the page's own scripts\nrun, so a setting the site keeps there, such as its theme, is the\napp's.",
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
             "kind": {
               "type": "string",
               "const": "web"

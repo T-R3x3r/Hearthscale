@@ -645,6 +645,16 @@ async function start(): Promise<void> {
     const page = signInPage(event);
     return page ? credentials.fill(page.app, page.origin) : [];
   });
+  // The local storage a page's app declares for its origin, which the
+  // page's preload sets before the page's own scripts run.
+  ipcMain.on('hs:web-storage', (event) => {
+    const contents = event.sender;
+    const owner = webSurfaces.appFor(contents.session);
+    event.returnValue =
+      owner && contents.hostWebContents === win.webContents
+        ? webSurfaces.storage(owner, event.senderFrame?.origin ?? '')
+        : {};
+  });
   /** An app's id as the window names it; null for anything else. */
   const appId = (value: unknown): string | null =>
     typeof value === 'string' && /^[a-z0-9][a-z0-9-]*$/.test(value) ? value : null;

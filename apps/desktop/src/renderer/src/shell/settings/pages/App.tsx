@@ -789,7 +789,8 @@ function SignInSection({
 
 /** The rooms the app is in, each with the others in it, and the press
  *  that takes the app out: a room this computer opened ends for everyone
- *  in it. */
+ *  in it. A room this computer joined and is with no one in is out of
+ *  reach, and the platform joins it again. */
 function RoomsSection({
   app,
   busy,
@@ -820,9 +821,11 @@ function RoomsSection({
             key={room.id}
             mark={<LaptopGlyph size={14} />}
             title={
-              room.peers.length === 0
-                ? 'No one else yet'
-                : `With ${plural(room.peers.length, 'other computer')}`
+              room.peers.length > 0
+                ? `With ${plural(room.peers.length, 'other computer')}`
+                : room.opener === room.me
+                  ? 'No one else yet'
+                  : 'Joining again'
             }
             actions={
               <Button

@@ -19,6 +19,7 @@ import type { PagesState } from './pages.ts';
 import type { PanelsState } from './panels.tsx';
 import { client } from '../platform.ts';
 import { readShellRecord } from './records.ts';
+import type { TicketsState } from './rooms.tsx';
 import type { SessionsState } from './sessions.tsx';
 import { problemWords } from './words.ts';
 import type { WorkspaceHook } from './workspace/useWorkspace.ts';
@@ -43,6 +44,7 @@ export function useCommands({
   memory,
   panels,
   workspace,
+  tickets,
 }: {
   frame: FrameState;
   pages: PagesState;
@@ -50,10 +52,11 @@ export function useCommands({
   memory: MemoryState;
   panels: PanelsState;
   workspace: WorkspaceHook;
+  tickets: TicketsState;
 }) {
   const { setCollapsed } = frame;
   const { openSettings, openMarket } = pages;
-  const { selAppId, shellApps, newSession } = sessions;
+  const { selAppId, shellApps, newSession, openApp } = sessions;
   const { setMemory, keepComposer } = memory;
   const commandRef = useRef<(command: string) => boolean>(() => false);
   useEffect(() => {
@@ -97,8 +100,9 @@ export function useCommands({
   // the text as its draft. A `hearthscale://install?id=…` link opens the
   // entry in the Marketplace. A `hearthscale://open?app=…&surface=…&path=…`
   // link opens an app's surface in the focused tile, on the address it
-  // names. Each comes from elsewhere on the machine, from a reply, or from
-  // a view.
+  // names. A `hearthscale://join?app=…&ticket=…` link, a room's ticket,
+  // opens the app and the join sheet with the ticket filled in. Each comes
+  // from elsewhere on the machine, from a reply, or from a view.
   const openPrompt = useRef<(text: string, app?: string) => void>(() => {});
   openPrompt.current = (text, named) => {
     const app = named ?? selAppId ?? shellApps[0]?.id;
@@ -110,6 +114,20 @@ export function useCommands({
       [key]: { ...readShellRecord(key), ...m[key], draft: textDraft(text) },
     }));
     keepComposer(key);
+  };
+  const refusedLink = (words: string) =>
+    window.hearthscale.notify({ title: 'The link did not open', body: words });
+  const joinRoom = async (app: string, link: string) => {
+    try {
+      // The platform refuses an app that cannot be in a room before the
+      // sheet asks the person anything.
+      await client.peers.rooms(app);
+      if (shellApps.some((a) => a.id === app)) openApp(app);
+      const ticket = await tickets.ask(app, link);
+      if (ticket !== null) await client.peers.join(app, ticket);
+    } catch (e) {
+      refusedLink(problemWords(e));
+    }
   };
   const openAppLink = (link: string) => {
     let url: URL;
@@ -123,6 +141,8 @@ export function useCommands({
     if (url.host === 'prompt' && text) openPrompt.current(text);
     const id = url.searchParams.get('id');
     if (url.host === 'install' && id) openMarket(id);
+    const app = url.searchParams.get('app');
+    if (url.host === 'join' && app) void joinRoom(app, link);
     if (url.host === 'open') {
       void client.opens.link(link).then(
         (open) => {
@@ -130,10 +150,9 @@ export function useCommands({
             ...(open.path !== undefined && { path: open.path }),
             here: true,
           });
-          if (refused) window.hearthscale.notify({ title: 'The link did not open', body: refused });
+          if (refused) refusedLink(refused);
         },
-        (e: unknown) =>
-          window.hearthscale.notify({ title: 'The link did not open', body: problemWords(e) }),
+        (e: unknown) => refusedLink(problemWords(e)),
       );
     }
   };
