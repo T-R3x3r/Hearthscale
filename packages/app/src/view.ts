@@ -1,18 +1,28 @@
 /**
- * The types a view imports: the `hearthscale/*` extensions and
+ * The types a view imports: the methods every view may call
+ * (`ViewHostMethods`), the `hearthscale/*` extensions and
  * `openai/files/open`, which it calls through its MCP Apps `App`, each
- * answered only when its app names the method's entry in `uses`, and the
- * notifications the host sends it. The host lists what the view may call
- * in `getHostCapabilities().experimental.hearthscale`.
+ * answered only when its app names the method's entry in `uses`, the
+ * notifications the host sends it, the keys the host adds to the host
+ * context, and the `_meta` of the standard messages. The host lists what
+ * the view may call in `getHostCapabilities().experimental.hearthscale`.
  */
 import type { ViewExtensionMethod, ViewExtensionMethods } from '@hearthscale/contract';
 
 export type {
+  ContentBlockMeta,
   HearthscaleHostCapability,
+  MessageOptions,
+  ModelContextAnswer,
+  ResourcePath,
+  ResourceReadOptions,
+  ResourceVersion,
   ViewExtension,
   ViewExtensionMethod,
   ViewExtensionMethods,
   ViewExtensionNotification,
+  ViewHostContext,
+  ViewHostMethods,
 } from '@hearthscale/contract';
 
 /** One extension call, typed by its method: the request's params in, its

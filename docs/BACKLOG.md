@@ -338,12 +338,6 @@ there is one, comes before the rest.
   folders, the helper's registry key and folder, and the grants on the
   person's folders stay.
   `srt-win uninstall` does this and has no caller; it needs elevation.
-- **The sandbox helper's unused parts.** Nothing runs the helper's
-  `status`, `keep`, `forget` or `wfp verify` commands, which the platform
-  calls in its own process; nothing uses the `--proxy-port-range` and
-  `--force` options, the debug variable `SANDBOX_RUNTIME_WIN_DEBUG`, or the
-  database renamed aside on a schema change; and `exec --quiet` is always
-  given.
 - **A paired Server after it restarts.** A paired Server whose computer
   restarts, or whose Server updates, is never dialled again: its row says it
   did not answer until the person presses Check again. It needs a second

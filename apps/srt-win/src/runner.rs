@@ -6,7 +6,7 @@
 //!
 //! The broker (running as the **real** user) decrypts the sandbox
 //! account's password and `CreateProcessWithLogonW`s **this**
-//! subcommand under that account. The runner reads a [`RunnerCmd`]
+//! subcommand under that account. The runner reads a [`RunnerSpec`]
 //! from stdin and runs [`crate::launch::run_lockdown`] (restricted
 //! token, job, desktop, mitigations, handle whitelist). The child
 //! inherits the runner's stdio, which are the broker's pipes: after the
@@ -23,29 +23,11 @@ use std::io::Read;
 
 use crate::launch;
 
-/// What the broker asks the runner to do. Passed over stdin (4-byte
-/// LE length prefix + JSON). Stdin — not argv or env — because the
-/// env overlay can exceed what `lpCommandLine` reliably carries, and
-/// a temp file would need a path the account can read.
-#[derive(Debug, Serialize, Deserialize)]
-pub enum RunnerCmd {
-    /// Per-exec: run the target under [`crate::launch::run_lockdown`].
-    Exec(RunnerSpec),
-    /// `wfp verify` probe: attempt a direct TCP connect to `target`
-    /// (`host:port`) **as the sandbox account**. The WFP block-user
-    /// filter fires at `ALE_AUTH_CONNECT` — before any packet leaves
-    /// — so an active fence yields WSAEACCES immediately; a missing
-    /// fence lets the connect through. Exit **0** = WSAEACCES (fence
-    /// active), **3** = connected (fence MISSING), **2** = any other
-    /// error (timeout/unreachable — the broker treats it as
-    /// failure). Exit 1 is reserved for the runner's own anyhow
-    /// `Err` path. No desk/grants/lockdown — the probe runs as the
-    /// bare runner; the WFP filter keys on the user SID, which the
-    /// runner already carries.
-    ProbeEgress { target: String },
-}
-
-/// Inputs to a single [`RunnerCmd::Exec`].
+/// The one process the broker asks the runner to start under
+/// [`crate::launch::run_lockdown`]. Passed over stdin (4-byte LE
+/// length prefix + JSON). Stdin — not argv or env — because the env
+/// overlay can exceed what `lpCommandLine` reliably carries, and a
+/// temp file would need a path the account can read.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct RunnerSpec {
     /// `argv[0]` = target executable; `argv[1..]` = its arguments.
@@ -62,7 +44,7 @@ pub struct RunnerSpec {
 /// Read a 4-byte little-endian length prefix followed by that many
 /// bytes of JSON from stdin. Unbuffered: the bytes after the spec are
 /// the child's input, which a buffered reader would take.
-fn read_cmd_from_stdin() -> Result<RunnerCmd> {
+fn read_spec_from_stdin() -> Result<RunnerSpec> {
     use std::os::windows::io::{AsRawHandle, FromRawHandle};
     let handle = std::io::stdin().as_raw_handle();
     // The handle stays open for the child, so the `File` never closes it.
@@ -87,77 +69,23 @@ fn read_cmd_from_stdin() -> Result<RunnerCmd> {
     serde_json::from_slice(&buf).context("runner: parse spec JSON")
 }
 
-/// Serialize `cmd` as `<u32 LE length><JSON>`. Broker-side helper —
+/// Serialize `spec` as `<u32 LE length><JSON>`. Broker-side helper —
 /// lives here so the wire format has one definition.
-pub fn encode_cmd(cmd: &RunnerCmd) -> Result<Vec<u8>> {
-    let json = serde_json::to_vec(cmd).context("runner: encode cmd")?;
+pub fn encode_spec(spec: &RunnerSpec) -> Result<Vec<u8>> {
+    let json = serde_json::to_vec(spec).context("runner: encode spec")?;
     let mut out = Vec::with_capacity(4 + json.len());
     out.extend_from_slice(&(json.len() as u32).to_le_bytes());
     out.extend_from_slice(&json);
     Ok(out)
 }
 
-/// Entry point for `srt-win runner`. Reads the command from stdin,
-/// dispatches, and returns the exit code.
+/// Entry point for `srt-win runner`. Reads the spec from stdin, runs
+/// its target, and returns the exit code.
 pub fn run() -> Result<u32> {
-    match read_cmd_from_stdin()? {
-        RunnerCmd::Exec(spec) => {
-            if spec.argv.is_empty() {
-                return Err(anyhow!("runner: spec.argv is empty"));
-            }
-            if std::env::var_os("SANDBOX_RUNTIME_WIN_DEBUG").is_some() {
-                eprintln!(
-                    "srt-win: runner: spec read (argv={} env_overlay={})",
-                    spec.argv.len(),
-                    spec.env_overlay.len(),
-                );
-            }
-            let exe = std::path::PathBuf::from(&spec.argv[0]);
-            launch::run_lockdown(&exe, &spec.argv[1..], &spec.env_overlay)
-        }
-        RunnerCmd::ProbeEgress { target } => {
-            use std::net::{SocketAddr, TcpStream};
-            use std::time::Duration;
-            // WSAEACCES — what WFP returns from ALE_AUTH_CONNECT
-            // when the block-user filter denies the connect. Match
-            // on the raw code (not `ErrorKind::PermissionDenied`)
-            // so `ERROR_ACCESS_DENIED` (5) — which would mean
-            // something OTHER than the WFP fence — falls through
-            // to `unreachable`.
-            const WSAEACCES: i32 = 10013;
-            let addr: SocketAddr = target
-                .parse()
-                .with_context(|| format!("runner: ProbeEgress target '{target}'"))?;
-            // stderr (not stdout): `spawn_runner` pumps the
-            // runner's stdout straight to the broker's stdout, and
-            // the broker writes its own JSON there. The exit code
-            // is the contract; the line is diagnostic.
-            match TcpStream::connect_timeout(&addr, Duration::from_secs(2)) {
-                Err(e) if e.raw_os_error() == Some(WSAEACCES) => {
-                    eprintln!(
-                        "srt-win: runner: egress probe {target}: \
-                         BLOCKED ({e})"
-                    );
-                    Ok(0)
-                }
-                Ok(_) => {
-                    eprintln!(
-                        "srt-win: runner: egress probe {target}: \
-                         CONNECTED — WFP block-user filter is NOT in \
-                         effect"
-                    );
-                    Ok(3)
-                }
-                Err(e) => {
-                    eprintln!(
-                        "srt-win: runner: egress probe {target}: \
-                         UNREACHABLE: {e} (kind={:?}, os={:?})",
-                        e.kind(),
-                        e.raw_os_error(),
-                    );
-                    Ok(2)
-                }
-            }
-        }
+    let spec = read_spec_from_stdin()?;
+    if spec.argv.is_empty() {
+        return Err(anyhow!("runner: spec.argv is empty"));
     }
+    let exe = std::path::PathBuf::from(&spec.argv[0]);
+    launch::run_lockdown(&exe, &spec.argv[1..], &spec.env_overlay)
 }

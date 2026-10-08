@@ -12,7 +12,6 @@
 //! appears gets its deny before the next run starts.
 
 use anyhow::{Result, anyhow};
-use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::acl::{DenyMask, GrantMask, SbAce};
@@ -20,21 +19,15 @@ use crate::path_id::{self, CanonError};
 use crate::state_db::{self, Want};
 
 /// One holder's request: paths as the caller names them.
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[derive(Debug)]
 pub struct Request {
     pub name: String,
-    #[serde(default)]
     pub read: Vec<String>,
-    #[serde(default)]
     pub write: Vec<String>,
     /// Folders the holder may add entries to, with no right on what
     /// they already hold.
-    #[serde(default)]
     pub create: Vec<String>,
-    #[serde(default)]
     pub deny_read: Vec<String>,
-    #[serde(default)]
     pub deny_write: Vec<String>,
 }
 

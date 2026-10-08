@@ -458,7 +458,6 @@ impl Sandbox {
             argv.extend(["--env".into(), format!("{key}={value}")]);
         }
         argv.extend([
-            "--quiet".into(),
             "--".into(),
             text(&find_bash()?),
             "-c".into(),
