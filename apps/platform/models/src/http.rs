@@ -253,10 +253,17 @@ pub async fn request(
     })
 }
 
+/// The words of a connection the far side ended before it answered. Whether
+/// that end arrives as a close, a reset, an abort or a broken pipe depends
+/// only on whether the request reached the far side before it closed, so
+/// every one of them reads the same.
+const CLOSED_WORDS: &str = "other side closed";
+
 /// What a transport failure says: the dialer's own words for a connection
-/// that did not open, a reset as a reset, and a connection the far side
-/// closed early says so.
+/// that did not open, and one set of words for a connection the far side
+/// ended.
 pub fn transport_words(e: &(dyn Error + 'static)) -> String {
+    use std::io::ErrorKind::{BrokenPipe, ConnectionAborted, ConnectionReset};
     let mut innermost = e.to_string();
     let mut cause: Option<&(dyn Error + 'static)> = Some(e);
     while let Some(at) = cause {
@@ -264,14 +271,14 @@ pub fn transport_words(e: &(dyn Error + 'static)) -> String {
             return unopened.0.clone();
         }
         if let Some(io) = at.downcast_ref::<std::io::Error>()
-            && io.kind() == std::io::ErrorKind::ConnectionReset
+            && matches!(io.kind(), ConnectionReset | ConnectionAborted | BrokenPipe)
         {
-            return "read ECONNRESET".into();
+            return CLOSED_WORDS.into();
         }
         if let Some(hyper) = at.downcast_ref::<hyper::Error>()
-            && (hyper.is_incomplete_message() || hyper.is_closed())
+            && (hyper.is_incomplete_message() || hyper.is_closed() || hyper.is_canceled())
         {
-            return "other side closed".into();
+            return CLOSED_WORDS.into();
         }
         innermost = at.to_string();
         cause = at.source();

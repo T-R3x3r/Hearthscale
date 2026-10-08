@@ -252,7 +252,11 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   again.
 - A transport failure of a provider reads in the words of Node's fetch
   (`connect ECONNREFUSED <ip>:<port>`, `getaddrinfo ENOTFOUND <host>`),
-  because a row's message and the suite's assertions carry them.
+  because a row's message and the suite's assertions carry them. A
+  connection the far side ended before it answered reads
+  `other side closed` whether a close, a reset or an abort reached this
+  side: which one arrives is a race with the request, and a row's words
+  that moved with it would send `provider.changed` while nothing changed.
 - A paired Server is reached through a loopback proxy that pipes each
   socket through one iroh bi-stream, so the one HTTP client serves every
   provider. The dial waits until this machine's endpoint reaches its relay.

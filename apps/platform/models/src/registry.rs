@@ -233,16 +233,30 @@ struct State {
     cramped: HashSet<String>,
 }
 
+/// What a window reads of one provider: its row without the time of its
+/// last check, its cards, and the cards it says this computer cannot hold
+/// with room to spare.
+#[derive(PartialEq)]
+struct Seen {
+    row: ProviderSummary,
+    cards: Vec<ModelCard>,
+    cramped: Vec<String>,
+}
+
 impl State {
-    /// What the row says right now, so a re-probe that moved nothing emits
-    /// nothing.
-    fn answer(&self) -> String {
-        format!(
-            "{}:{}:{}",
-            status_word(self.status),
-            self.cards.len(),
-            self.message.as_deref().unwrap_or("")
-        )
+    /// What a window reads of the provider right now, so a probe that moved
+    /// nothing emits nothing.
+    fn seen(&self) -> Seen {
+        let mut cramped: Vec<String> = self.cramped.iter().cloned().collect();
+        cramped.sort();
+        Seen {
+            row: ProviderSummary {
+                checked_at: 0,
+                ..self.wire()
+            },
+            cards: self.cards.clone(),
+            cramped,
+        }
     }
 
     fn wire(&self) -> ProviderSummary {
@@ -304,15 +318,15 @@ impl State {
         self.message = Some(message);
         self.checked_at = now();
     }
-}
 
-fn status_word(status: ProviderStatus) -> &'static str {
-    match status {
-        ProviderStatus::Ready => "ready",
-        ProviderStatus::Unreachable => "unreachable",
-        ProviderStatus::Unauthenticated => "unauthenticated",
-        ProviderStatus::Error => "error",
-        ProviderStatus::Stopped => "stopped",
+    /// An installed runtime whose server does not run says so in its own
+    /// words, and its last cards stay listed and cannot run.
+    fn stop(&mut self, words: &str) {
+        self.status = ProviderStatus::Stopped;
+        self.message = Some(words.to_string());
+        for card in &mut self.cards {
+            card.state = CardState::Unavailable;
+        }
     }
 }
 
@@ -936,7 +950,7 @@ impl Registry {
             .map(String::from);
         let base_url = stated.unwrap_or_else(runtime.base_url);
         let installed = (runtime.installed)();
-        let known = self.lock().states.get(runtime.id).map(State::answer);
+        let known = self.lock().states.get(runtime.id).map(State::seen);
         let before = match known {
             Some(before) => {
                 let mut inner = self.lock();
@@ -986,23 +1000,16 @@ impl Registry {
         };
         self.probe(runtime.id).await;
         let mut inner = self.lock();
-        let Some(state) = inner.states.get_mut(runtime.id) else {
+        let Some(state) = inner.states.get(runtime.id) else {
             return;
         };
-        if state.status == ProviderStatus::Unreachable {
-            if !installed {
-                inner.states.shift_remove(runtime.id);
-                drop(inner);
-                self.changed(runtime.id);
-                return;
-            }
-            state.status = ProviderStatus::Stopped;
-            state.message = Some(runtime.stopped.into());
-            for card in &mut state.cards {
-                card.state = CardState::Unavailable;
-            }
+        if state.status == ProviderStatus::Unreachable && !installed {
+            inner.states.shift_remove(runtime.id);
+            drop(inner);
+            self.changed(runtime.id);
+            return;
         }
-        let moved = Some(state.answer()) != before;
+        let moved = Some(state.seen()) != before;
         drop(inner);
         if moved {
             self.changed(runtime.id);
@@ -1870,7 +1877,10 @@ impl Registry {
 
     /// One catalogue read for a record with no event stream. What the
     /// provider answers becomes the row's cards; how it refused becomes the
-    /// row's status and message, in the provider's own words.
+    /// row's status and message, in the provider's own words, except that
+    /// an installed runtime whose server does not answer says it is
+    /// stopped. The row moves once, to what the read found, so a discovery
+    /// that runs beside another never reads a row halfway.
     async fn reach(&self, id: &str, serial: u64) {
         let Some(snapshot) = self.with_state(id, serial, |s| {
             s.checked_at = now();
@@ -1895,30 +1905,41 @@ impl Registry {
             vision: record.vision,
         };
         let found = cards_from(&facts, record.location(), &endpoint, &self.shown).await;
-        self.with_state(id, serial, |s| match found {
-            Ok(cards) => {
-                s.cards = cards;
-                s.status = ProviderStatus::Ready;
-                s.message = None;
+        let stopped = RUNTIMES
+            .iter()
+            .find(|runtime| record.derived && runtime.id == record.id)
+            .filter(|runtime| (runtime.installed)())
+            .map(|runtime| runtime.stopped);
+        self.with_state(id, serial, |s| {
+            match found {
+                Ok(cards) => {
+                    s.cards = cards;
+                    s.status = ProviderStatus::Ready;
+                    s.message = None;
+                }
+                Err(Failure::Model(e)) => {
+                    s.status = match e.code {
+                        "upstream_auth" => ProviderStatus::Unauthenticated,
+                        "upstream_unavailable" => ProviderStatus::Unreachable,
+                        _ => ProviderStatus::Error,
+                    };
+                    s.message = Some(e.message);
+                }
+                Err(Failure::Other(words)) => {
+                    s.status = ProviderStatus::Error;
+                    s.message = Some(words);
+                }
             }
-            Err(Failure::Model(e)) => {
-                s.status = match e.code {
-                    "upstream_auth" => ProviderStatus::Unauthenticated,
-                    "upstream_unavailable" => ProviderStatus::Unreachable,
-                    _ => ProviderStatus::Error,
-                };
-                s.message = Some(e.message);
-            }
-            Err(Failure::Other(words)) => {
-                s.status = ProviderStatus::Error;
-                s.message = Some(words);
+            if let Some(words) = stopped.filter(|_| s.status == ProviderStatus::Unreachable) {
+                s.stop(words);
             }
         });
     }
 
     /// This device's own Server identity, read once from its control route;
-    /// a paired Server states its id in the record.
-    async fn identify(&self, id: &str, serial: u64) {
+    /// a paired Server states its id in the record. Answers whether the row
+    /// moved.
+    async fn identify(&self, id: &str, serial: u64) -> bool {
         let endpoint = self.with_state(id, serial, |s| {
             if s.endpoint_id.is_some() {
                 None
@@ -1927,11 +1948,17 @@ impl Registry {
             }
         });
         let Some(Some(endpoint)) = endpoint else {
-            return;
+            return false;
         };
-        if let Some(found) = endpoint_id_of(&endpoint).await {
-            self.with_state(id, serial, |s| s.endpoint_id = Some(found));
-        }
+        let Some(found) = endpoint_id_of(&endpoint).await else {
+            return false;
+        };
+        let moved = self.with_state(id, serial, |s| {
+            let before = s.seen();
+            s.endpoint_id = Some(found);
+            s.seen() != before
+        });
+        moved == Some(true)
     }
 }
 
@@ -1948,7 +1975,8 @@ impl LinkEvents for Sink {
         let Some(registry) = self.registry.upgrade() else {
             return;
         };
-        registry.with_state(&self.id, self.serial, |s| {
+        let moved = registry.with_state(&self.id, self.serial, |s| {
+            let before = s.seen();
             s.cards = cards_of(&s.record.id, s.record.location(), catalog);
             s.cramped = cramped(&s.record.id, catalog);
             s.vision_model = catalog.vision_model.clone();
@@ -1956,11 +1984,16 @@ impl LinkEvents for Sink {
             s.status = ProviderStatus::Ready;
             s.message = None;
             s.checked_at = now();
+            s.seen() != before
         });
+        let Some(moved) = moved else {
+            return;
+        };
         let (id, serial) = (self.id.clone(), self.serial);
         tokio::spawn(async move {
-            registry.identify(&id, serial).await;
-            registry.changed(&id);
+            if registry.identify(&id, serial).await || moved {
+                registry.changed(&id);
+            }
         });
     }
 
@@ -1972,7 +2005,7 @@ impl LinkEvents for Sink {
         };
         let moved = registry.with_state(&self.id, self.serial, |s| {
             s.hold.clear();
-            let before = s.answer();
+            let before = s.seen();
             if s.record.remote.is_some() {
                 let reason = s.dial.as_ref().and_then(|d| d.close_reason());
                 s.word_machine(reason);
@@ -1981,7 +2014,7 @@ impl LinkEvents for Sink {
                 s.message = Some(message);
                 s.checked_at = now();
             }
-            s.answer() != before
+            s.seen() != before
         });
         if moved == Some(true) {
             registry.changed(&self.id);
@@ -1992,11 +2025,13 @@ impl LinkEvents for Sink {
         let Some(registry) = self.registry.upgrade() else {
             return;
         };
-        let held = registry.with_state(&self.id, self.serial, |s| {
+        let moved = registry.with_state(&self.id, self.serial, |s| {
             s.hold.clear();
+            let before = s.seen();
             s.refuse(message);
+            s.seen() != before
         });
-        if held.is_some() {
+        if moved == Some(true) {
             registry.changed(&self.id);
         }
     }
