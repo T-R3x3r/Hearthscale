@@ -473,7 +473,9 @@ async fn submit(
         Ok(card) => card,
         Err(words) => return refuse(ErrorCode::Unavailable, words),
     };
-    let job = models.jobs.submit(kind, input.clone(), card, app, session);
+    let job = models
+        .jobs
+        .submit(kind, input.clone(), card, app, session, None);
     (StatusCode::ACCEPTED, Json(job)).into_response()
 }
 

@@ -182,26 +182,20 @@ them, and do not extend what they replace.
     `terminal` slot, and the person's keystrokes reach the shell without
     passing through app code. This is the one part of the Terminal app's
     UI that this repository holds.
-12. **The platform moves to Rust.** `hearthp` is rewritten in Rust in a new
-    Cargo workspace, `apps/platform`, and replaces the TypeScript daemon in
-    one cutover, with no shims. The agent harness is a standalone crate
-    that sees the platform only through port traits, and it stays the one
-    path of every tool call, the consent check included. The Rust types,
-    with `serde` and `schemars`, are the source of the contract: one command
-    turns them into JSON Schema and then into TypeScript with
-    json-schema-to-typescript, and that output replaces the hand-written
-    TypeScript contract at the cutover. App backends, bundled MCP servers
-    and `exec` programs run in V8 isolates (`deno_core`) inside one fenced
-    worker process, never in the daemon, and cannot use Node built-ins,
-    except one confined set the platform gives a bundled MCP server, so a
-    server built for ChatGPT runs unchanged: `process` stdio and env,
-    `Buffer`, `path`, `os.homedir`, hashes, and files only in its own
-    package and data folder. The
-    desktop client stays Electron and TypeScript. Until the cutover, the
-    TypeScript daemon gains no capability beyond the app-model work of the
-    rework: the manifest and package kinds, the workspace,
-    views, MCP apps, app settings, mentions, file opens, deep links and
-    import. Every other new platform capability is built in Rust only.
+12. **The platform is Rust.** `hearthp` is a Rust program in its own
+    Cargo workspace, `apps/platform`. The agent harness is a standalone
+    crate that sees the platform only through port traits, and it is the
+    one path of every tool call, the consent check included. The Rust
+    types, with `serde` and `schemars`, are the source of the contract: one
+    command turns them into JSON Schema and then into TypeScript with
+    json-schema-to-typescript, and that output is the TypeScript of the
+    platform contract. App backends, bundled MCP servers and `exec`
+    programs run in V8 isolates (`deno_core`) inside one fenced worker
+    process, never in the daemon, and cannot use Node built-ins, except one
+    confined set the platform gives a bundled MCP server, so a server built
+    for ChatGPT runs unchanged: `process` stdio and env, `Buffer`, `path`,
+    `os.homedir`, hashes, and files only in its own package and data
+    folder. The desktop client stays Electron and TypeScript.
 13. **The current look stays, and themes act through tokens.** The rework
     moves parts into the new frame and does not restyle them: two classes
     merge only where they already look the same, and every search, filter
@@ -241,22 +235,22 @@ apps/
                the discovery file, otherwise starts it as a child process.
                The rail and the tiles frame the apps, whose views and web
                pages one stable surface layer places over their tabs.
-  hearthp/     The TypeScript `hearthp` daemon and the `hearthscale` CLI,
-               one bundle with one entry: `serve` runs the daemon, and every
-               other command is a client of it except `sandbox`, `fsck`,
-               `logs`, `pack`, `publish` and `import`, which run alone.
   inference/   The Rust inference Server — its own Cargo workspace.
     hearthd/     The daemon: engines, models, plans, iroh, the contract.
     shell/       The Tauri shell (tray, dashboard); shell/ui is the pnpm member.
-  platform/    The Rust platform daemon, `hearthp`, and its crates — its own
-               Cargo workspace. The integration tests run it when
-               `HEARTHSCALE_HEARTHP` names its build; `scripts/` turn the
-               contract crate's types into JSON Schema and TypeScript.
+  platform/    The platform daemon `hearthp` and the `hearthscale` CLI, one
+               Rust program with one entry, and its crates — its own Cargo
+               workspace. `serve` runs the daemon, and every other command
+               is a client of it except `sandbox`, `fsck`, `logs`, `pack`,
+               `publish` and `import`, which run alone. `scripts/` turn the
+               contract crate's types into the TypeScript of
+               `packages/contract`.
   installer/   The Windows bootstrapper — its own Cargo workspace; `ui` is
                the pnpm member.
   srt-win/     The Windows sandbox helper — its own Cargo workspace. It runs
-               each fenced process as a sandbox account; `hearthp`'s build
-               copies it beside the bundle.
+               each fenced process as a sandbox account; the platform's
+               fence links it, and the platform's build places `srt-win.exe`
+               beside `hearthp`.
   api/         Express — the cloud service: sign-in and the account, the
                device directory and link approval, the Marketplace's
                registry, scan, verified builds and catalogue, the enterprise
@@ -303,34 +297,40 @@ pnpm command touches.
 ```
 pnpm install
 pnpm typecheck · pnpm lint · pnpm build · pnpm format
-pnpm --filter @hearthscale/desktop dev      # the Electron app
-pnpm --filter hearthp cli serve             # the platform daemon in a terminal
-pnpm --filter hearthp cli logs              # the `hearthscale` CLI; `logs` follows the daemon's log
+pnpm --filter @hearthscale/desktop dev      # the Electron app; it builds and starts the platform
+```
+
+The platform daemon and the `hearthscale` CLI are one program, the release
+build of `apps/platform`:
+
+```
+apps/platform/target/release/hearthp serve --dev   # the platform daemon in a terminal
+apps/platform/target/release/hearthp logs          # any CLI command; `logs` follows the daemon's log
 ```
 
 For the Rust side, each Cargo workspace builds into its own `target/`, where
-the release scripts look for the programs they ship:
+the release scripts look for the programs they ship. The platform's build
+script copies the app UI kit's build beside `hearthp`, so `pnpm build` runs
+before it:
 
 ```
 cd apps/inference && cargo check --workspace
 cd apps/installer && cargo check
 cd apps/platform && cargo build --release
-cd apps/srt-win && cargo build --release
+cd apps/srt-win && cargo check
 ```
 
 The contract pipeline, from the Rust types to JSON Schema and TypeScript,
 with the check against `packages/contract`:
 `cd apps/platform/scripts && npm install && npm run contract`.
 
-On Windows the fence needs the sandbox helper: build it before
-`pnpm --filter hearthp build`, which copies it beside the bundle.
-
 The integration tests run from their own folder, against those builds: see
 `integration-tests/README.md`.
 
-The daemon runs inside the Server shell, so a daemon change needs a release
-build of `hearthscale-server` copied into `apps/desktop/resources/inference`
-before the dev desktop shows it (`tools/release/stage-resources.mjs`).
+The inference daemon runs inside the Server shell, so a change to it needs
+a release build of `hearthscale-server` copied into
+`apps/desktop/resources/inference` before the dev desktop shows it
+(`tools/release/stage-resources.mjs`, which stages the platform too).
 
 The installer's window can be worked on without installing anything: its
 `preview` feature rehearses every step on a clock, and the window loads the

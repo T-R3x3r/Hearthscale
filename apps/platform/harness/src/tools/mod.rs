@@ -9,10 +9,12 @@ pub mod bash;
 pub mod bridge;
 pub mod edit;
 pub mod find;
+pub mod generate;
 pub mod grep;
 pub mod memory;
 pub mod program;
 pub mod read;
+pub mod workspace;
 pub mod write;
 
 use ports::async_trait;
@@ -212,9 +214,11 @@ pub fn core_tools(
         grep::grep_tool(),
     ];
     all.extend(bash::bash_tools(sandbox));
+    all.push(generate::generate_tool());
     all.extend(crate::helpers::helper_tools(agents));
     all.push(ask::ask_tool());
     all.extend(bridge::bridge_tools());
+    all.push(workspace::workspace_open_tool());
     all.into_iter()
         .filter(|tool| names.iter().any(|n| n == tool.name()))
         .collect()

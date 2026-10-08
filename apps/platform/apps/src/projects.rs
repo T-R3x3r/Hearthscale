@@ -113,6 +113,17 @@ impl ProjectStore {
             .map(|p| self.with_folder(p))
     }
 
+    /// Why a conversation of an app's agent cannot be filed in a project,
+    /// or none when it can: the project is the app's own, and only the
+    /// default agent's conversations are filed.
+    pub fn file_refusal(&self, project: &str, app: &str, agent: &str) -> Option<&'static str> {
+        if self.get(project).is_none_or(|p| p.app != app) {
+            return Some("no such project in this app");
+        }
+        (agent != "agent")
+            .then_some("only the default agent’s conversations are filed into projects")
+    }
+
     /// Names are unique per app without regard to case.
     fn taken(projects: &[Stored], app: &str, name: &str, except: Option<&str>) -> bool {
         let key = name.to_lowercase();

@@ -1,6 +1,7 @@
 //! Consent: the ladder every call of a turn climbs, the cards that ask the
 //! person and their answers, the lasting grants a yes mints, the levels,
-//! and the Auto review's judge and reviewer.
+//! the Auto review's judge and reviewer, and the fence's one elevated
+//! set-up step.
 
 pub mod asks;
 pub mod judge;
@@ -43,14 +44,26 @@ const RIGHTS: &str =
     "fs.read, fs.write, net.host, connector, capability, sessions.create, terminal, reader";
 
 /// The routes of the open asks and their answers, the grants a surface
-/// adds, and the levels, for a surface.
+/// adds, the levels and the sandbox's set-up, for a surface.
 pub fn routes(consent: Consent) -> Router {
     Router::new()
         .route("/asks", get(list))
         .route("/asks/{id}", post(answer))
         .route("/grants", post(add_grant))
         .route("/levels", get(levels).put(set_level))
+        .route("/sandbox/setup", post(sandbox_setup))
         .with_state(Arc::new(consent))
+}
+
+/// `POST /sandbox/setup`: the one elevated step, behind the system's
+/// administrator prompt. A dismissed prompt is a choice, not a fault.
+async fn sandbox_setup(State(consent): State<Shared>) -> Response {
+    match fence::setup().await {
+        Ok((cancelled, status)) => {
+            Json(json!({ "cancelled": cancelled, "status": status })).into_response()
+        }
+        Err(message) => failed(&consent, "POST /sandbox/setup", message),
+    }
 }
 
 type Shared = Arc<Consent>;

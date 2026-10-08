@@ -20,6 +20,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
+import { flushSync } from 'react-dom';
 import {
   SLOT_MIN_HEIGHT,
   SLOT_MIN_WIDTH,
@@ -335,7 +336,15 @@ function SlotLayer({
               {...(slot.project && { project: slot.project })}
               layout={slot.kind}
               current={current}
-              onSession={(made) => moveTo(slot, made)}
+              onSession={async (made) => {
+                // The tab shows the new conversation, and the platform
+                // hears so, before its first message starts a turn.
+                flushSync(() => {
+                  moveTo(slot, made);
+                  if (slot === chatSlot && focused) workspace.showSession(tab, made);
+                });
+                await workspace.reported();
+              }}
               onOpenSession={(opened) =>
                 appOf(opened) === app.id ? moveTo(slot, opened) : sessions.openSession(opened)
               }

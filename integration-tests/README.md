@@ -7,29 +7,25 @@ npm, and deleting it breaks nothing.
 
 ## Running
 
-Build what the tests run, from the repository root. On Windows the
-daemon's build copies the sandbox helper beside its bundle, so the helper
-is built first:
+Build what the tests run, from the repository root. The platform's build
+script copies the app UI kit's build beside `hearthp`, so the workspace's
+build comes first:
 
 ```
 pnpm install
-cd apps/srt-win
+pnpm build
+cd apps/platform
 cargo build --release
-cd ../..
-pnpm --filter hearthp build
-pnpm --filter @hearthscale/desktop build
-node tools/release/link-resources.mjs
 ```
 
-The last line links the daemon's bundle into `apps/desktop/resources/hearthp`,
-where a client with no daemon on its data root starts its own; without it the
-owned-daemon tests of `09-lifecycle` fail. A fresh checkout or worktree needs
-it once.
+The tests start `apps/platform/target/release/hearthp` as the daemon and as
+every CLI command, and a desktop client with no daemon on its data root
+starts that same program.
 
 Set up the sandbox once, with its one elevated step:
 
 ```
-pnpm --filter hearthp cli sandbox setup
+apps/platform/target/release/hearthp sandbox setup
 ```
 
 Many tests need the fence enforced, and a machine without it fails them
@@ -55,17 +51,9 @@ One file: `node --experimental-transform-types --no-warnings --test tests/platfo
 Node 22.16 or later runs the TypeScript directly; `--experimental-transform-types`
 is needed because the client's source uses parameter properties.
 
-`HEARTHSCALE_HEARTHP` names a program the suite starts in place of the
-bundle, such as the Rust build of `apps/platform`
-(`HEARTHSCALE_HEARTHP=../apps/platform/target/release/hearthp.exe`). A
-relative path resolves against the folder the tests run from. It replaces the daemon and the
-CLI commands the tests start themselves (`lib/daemon.ts`, `lib/cli.ts`,
-`lib/market.ts`); a desktop client that starts its own daemon still runs
-the linked bundle.
-
 ## How a test runs
 
-- `lib/daemon.ts` starts the built daemon (`serve --dev`) on a fresh data
+- `lib/daemon.ts` starts the platform's build (`serve --dev`) on a fresh data
   root under the system's temporary folder, registers an attachment with the
   bootstrap token from the OS keychain, and hands back the typed client of
   `packages/client`. `stop()` shuts it down, deletes its keychain entries and

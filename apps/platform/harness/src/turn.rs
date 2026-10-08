@@ -22,7 +22,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use chrono::{SecondsFormat, Utc};
+use chrono::{DateTime, Local, Utc};
 use futures_util::future::join_all;
 use ports::agents::AgentOf;
 use ports::capabilities::Callable;
@@ -53,7 +53,7 @@ use toolkit::kinds::is_image;
 use crate::Harness;
 use crate::compaction::{FoldOptions, Thresholds, fold_of, thresholds_of};
 use crate::dispatch::{CallSession, Invocation, TurnScope, context_of, failed, path_key, skipped};
-use crate::prompt::{Prefix, PrefixInput, build_prefix, date_fact, sha256, turn_block};
+use crate::prompt::{Prefix, PrefixInput, build_prefix, date_fact, fenced, sha256, turn_block};
 use crate::roots::{project_root, root_words};
 use crate::skills::{SkillOrigin, merge_skills, scan_skills, skill_roots, skills_index};
 use crate::tools::{Args, Tool};
@@ -939,6 +939,7 @@ impl Harness {
         let held = self.readable(session, &state, &agent, &card, false)?;
         let mut facts = turn_facts(&state);
         facts.extend(self.helper_ends(session, &state));
+        facts.extend(self.workspace_facts(session));
         let block = turn_block(&facts);
         let t = thresholds_of(card.context_tokens, held.prefix.tokens());
         let (_, _, history) = self.view_of(session, &state, &card, &held, &t, &block)?;
@@ -1400,6 +1401,16 @@ impl Harness {
         Ok(fresh)
     }
 
+    /// What the window that shows the conversation holds as the turn
+    /// starts, fenced, since it names apps by their own titles; none while
+    /// no window shows it.
+    fn workspace_facts(&self, session: &str) -> Option<String> {
+        self.ports
+            .workspace
+            .words(session)
+            .map(|words| fenced("workspace", &words))
+    }
+
     /// One line per helper that ended while its parent had no turn running,
     /// since the parent's previous turn ended.
     fn helper_ends(&self, session: &str, state: &SessionState) -> Vec<String> {
@@ -1487,6 +1498,7 @@ impl Harness {
         };
         let mut facts = turn_facts(&state);
         facts.extend(self.helper_ends(session, &state));
+        facts.extend(self.workspace_facts(session));
         if let Some(before) = &held_before {
             if before.memory_key != held.memory_key {
                 facts.push("Your memory index changed since your previous turn.".into());
@@ -2488,18 +2500,21 @@ impl Harness {
 }
 
 /// The facts the turn block carries: the date when it changed since the
-/// previous turn; the first turn always carries it.
+/// previous turn, where the computer is; the first turn always carries it.
 fn turn_facts(state: &SessionState) -> Vec<String> {
     let now = Utc::now();
-    let today = now.to_rfc3339_opts(SecondsFormat::Millis, true);
-    let previous = state
+    let today = now.with_timezone(&Local).date_naive();
+    let same_day = state
         .entries
         .iter()
         .rev()
-        .find(|e| matches!(e.body, EntryBody::TurnStarted { .. }));
-    match previous {
-        Some(previous) if previous.at.get(..10) == today.get(..10) => Vec::new(),
-        _ => vec![date_fact(now)],
+        .find(|e| matches!(e.body, EntryBody::TurnStarted { .. }))
+        .and_then(|previous| DateTime::parse_from_rfc3339(&previous.at).ok())
+        .is_some_and(|at| at.with_timezone(&Local).date_naive() == today);
+    if same_day {
+        Vec::new()
+    } else {
+        vec![date_fact(now)]
     }
 }
 

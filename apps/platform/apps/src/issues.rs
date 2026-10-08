@@ -1,10 +1,10 @@
 //! The problems the generated manifest schema finds, worded and ordered as
-//! the TypeScript platform's parser words them: an object's fields in the
-//! order the manifest declares them, each with its own problems, then the
-//! object's unknown keys, then the checks of the object itself; a custom
-//! message where the manifest gives one; the default words of each check
-//! otherwise. A problem that stops a value stops the checks after it, as
-//! the parser stops them.
+//! the manifest parser of `packages/contract` words them: an object's
+//! fields in the order the manifest declares them, each with its own
+//! problems, then the object's unknown keys, then the checks of the object
+//! itself; a custom message where the manifest gives one; the default words
+//! of each check otherwise. A problem that stops a value stops the checks
+//! after it, as the parser stops them.
 
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -587,8 +587,9 @@ fn javascript_checks(
 }
 
 /// Every problem the schema finds with a manifest, in the words and the
-/// order the TypeScript platform gives them, each once. A web surface's
-/// address is checked here too, because the parser checks it.
+/// order the manifest parser of `packages/contract` gives them, each once.
+/// A web surface's address is checked here too, because the parser checks
+/// it.
 pub fn schema_issues(value: &Value) -> Vec<String> {
     let schema = &*MANIFEST_SCHEMA;
     let mut issues = Vec::new();

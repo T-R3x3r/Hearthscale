@@ -1,6 +1,6 @@
-//! The kinds of file Hearthscale names by extension, as the client and the
-//! TypeScript platform share them: the media type a file is served and
-//! uploaded under.
+//! The kinds of file Hearthscale names by extension, as the client names
+//! them in `@hearthscale/contract/file-kinds`: the media type a file is
+//! served and uploaded under.
 
 const KINDS: &[(&str, &str)] = &[
     (".pdf", "application/pdf"),

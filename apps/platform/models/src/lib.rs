@@ -182,7 +182,7 @@ impl Models {
         session: Option<&str>,
     ) -> Result<Job, String> {
         let card = self.registry.card_for(Some(app), kind.model_kind())?;
-        Ok(self.jobs.submit(kind, input, card, app, session))
+        Ok(self.jobs.submit(kind, input, card, app, session, None))
     }
 
     pub fn job(&self, id: &str) -> Option<Job> {

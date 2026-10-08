@@ -76,7 +76,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use toolkit::ids::random_hex;
 use uuid::Uuid;
-use views::{OpenedFiles, ViewContexts, Views};
+use views::{OpenedFiles, ViewContexts, Views, Workspaces};
 
 use crate::discovery::{describe_holder, remove_discovery, write_discovery};
 use crate::format::ensure_format;
@@ -233,6 +233,9 @@ async fn boot(
     // A window that ends takes the chips of the views it hosted with it.
     let contexts: Arc<OnceLock<Arc<ViewContexts>>> = Arc::new(OnceLock::new());
     let chips = contexts.clone();
+    // A window that ends takes its workspace report with it.
+    let workspaces: Arc<OnceLock<Arc<Workspaces>>> = Arc::new(OnceLock::new());
+    let reported = workspaces.clone();
     let terminals = Arc::new(Terminals::default());
     started.terminals = Some(terminals.clone());
     let shells = terminals.clone();
@@ -243,6 +246,9 @@ async fn boot(
         }
         if let Some(contexts) = chips.get() {
             contexts.ended(&attachment.id);
+        }
+        if let Some(workspaces) = reported.get() {
+            workspaces.ended(&attachment.id);
         }
         let _ = detached.append(
             PrincipalRef::Core,
@@ -409,6 +415,17 @@ async fn boot(
             Arc::new(ViewContexts::new(
                 attachments.clone(),
                 assets.clone(),
+                Arc::new(move |event| emit.emit(event)),
+            ))
+        })
+        .clone();
+    let emit = events.clone();
+    let workspaces = workspaces
+        .get_or_init(|| {
+            Arc::new(Workspaces::new(
+                catalogue.clone(),
+                store.clone(),
+                attachments.clone(),
                 Arc::new(move |event| emit.emit(event)),
             ))
         })
@@ -638,6 +655,7 @@ async fn boot(
             events: events.clone(),
             assets: assets.clone(),
         }),
+        workspace: workspaces.clone(),
     };
     let harness = Harness::start(
         ports,
@@ -687,6 +705,7 @@ async fn boot(
         },
         contexts: contexts.clone(),
         opened,
+        workspaces,
         surface: surface.clone(),
         app_data_dir: data_root.join("app-data"),
         emit: Arc::new(move |event| emit.emit(event)),
@@ -758,6 +777,7 @@ async fn boot(
             grants: grants.clone(),
             fence: fence.clone(),
             surface: surface.clone(),
+            hosts: hosts.clone(),
             contexts,
             log: log.clone(),
             emit: Arc::new(move |event| emit.emit(event)),

@@ -1,11 +1,13 @@
 //! Model completion: the card a turn runs on, one streamed completion of
-//! a request in the OpenAI v1 dialect, and the description of a picture.
+//! a request in the OpenAI v1 dialect, the description of a picture, and
+//! one job of a kind other than chat.
 
 use async_trait::async_trait;
 use contract::app::AgentDefinition;
 use contract::harness::CompletionRequest;
-use contract::models::CompletionStop;
+use contract::models::{CompletionStop, JobKind};
 use contract::session::{ModelLocation, ToolCall, Usage};
+use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 /// A card a request can run on: a model with a known window.
@@ -83,6 +85,32 @@ pub struct Described {
     pub usage: Option<Usage>,
 }
 
+/// One job a tool asks for: its kind and input, the app it runs for, and
+/// the session and the call it runs inside.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Generation<'a> {
+    pub kind: JobKind,
+    pub input: Value,
+    pub app: &'a str,
+    pub session: Option<&'a str>,
+    pub call: &'a str,
+}
+
+/// One asset a job made.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Made {
+    pub asset: String,
+    pub media_type: String,
+    pub name: Option<String>,
+}
+
+/// What a job made, and the name of the model that made it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Generated {
+    pub label: String,
+    pub made: Vec<Made>,
+}
+
 #[async_trait]
 pub trait Models: Send + Sync {
     /// The chat card a session's turn runs on: the session's own model,
@@ -120,4 +148,12 @@ pub trait Models: Send + Sync {
         signal: &CancellationToken,
         frame: &mut (dyn FnMut(Frame) + Send),
     ) -> Result<Finished, ModelFailure>;
+    /// One job on the card the app runs its kind on, chosen at the call,
+    /// waited for until it ends: what it made, or the reason in words it
+    /// made nothing. The signal cancels the job.
+    async fn generate(
+        &self,
+        generation: Generation<'_>,
+        signal: &CancellationToken,
+    ) -> Result<Generated, String>;
 }
