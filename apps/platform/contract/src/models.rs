@@ -54,6 +54,20 @@ pub struct ModelIdentity {
     pub repository: Option<String>,
 }
 
+/// What loading a model takes now, as a Server's memory broker plans it,
+/// in MiB: the inference contract's `MemoryPlan`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(inline, extend("tsType" = "MemoryPlan"))]
+pub struct MemoryPlan {
+    pub graphics_mib: u64,
+    pub system_mib: u64,
+    pub growth_mib: u64,
+    pub context_tokens: u32,
+    pub ready: bool,
+    pub words: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum CardState {
@@ -85,6 +99,8 @@ pub struct ModelCard {
     /// Why an unavailable card cannot run, in its provider's words, where
     /// the provider states it.
     pub reason: Option<String>,
+    /// What loading the card's model takes now, where a Server plans it.
+    pub memory: Option<MemoryPlan>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

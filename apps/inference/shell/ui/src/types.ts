@@ -96,12 +96,13 @@ export interface DaemonSettings {
   fitMinContext: number;
 }
 
-/** What a loaded model holds, in MiB: graphics memory by device, and
- *  system memory. */
+/** What a loaded model holds, in MiB: graphics memory by device, system
+ *  memory, and the system memory it may still fill as it serves. */
 interface MemoryClaim {
   devices: Record<string, number>;
   hostMib: number;
-  /** The runtime reported the sizes once the model loaded. */
+  growthMib: number;
+  /** The system reported what the process held once the model loaded. */
   measured: boolean;
 }
 
@@ -206,14 +207,6 @@ export interface Listing {
   files: number;
   candidates: Candidate[];
   capabilities: { vision: boolean; tools: boolean; reasoning: boolean; tasks: string[] };
-}
-
-/** What `POST /local/models/estimate` projects: the engine's own fit tool,
- *  which reports no total. */
-export interface Estimate {
-  fits: boolean;
-  gpuBytes: number | null;
-  freeBytes: number | null;
 }
 
 export const gb = (bytes: number) =>

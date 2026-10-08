@@ -4,8 +4,10 @@
 //! build does not know) is listed as unavailable, in words that name the
 //! family's build that can read it or say where another build is added,
 //! instead of being offered as if it could run. Each present model is read
-//! once for each set of its family's builds: at start, and after every
-//! change of the library or the engines.
+//! once for each set of its family's builds and its settings: at start, and
+//! after every change of the library, the engines or the settings. That
+//! read's estimate is kept, and the catalogue plans the model's load from
+//! it.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -81,9 +83,20 @@ struct Verdict {
     refusal: Option<String>,
 }
 
-/// Every model's last verdict, by model id.
+/// The estimate a survey made of a model under its own settings.
+struct Surveyed {
+    builds: Builds,
+    args: Vec<String>,
+    estimate: Estimate,
+}
+
+/// Every model's last verdict, and the estimate of its last survey, by
+/// model id.
 #[derive(Default)]
-pub struct Reads(Mutex<HashMap<String, Verdict>>);
+pub struct Reads(
+    Mutex<HashMap<String, Verdict>>,
+    Mutex<HashMap<String, Surveyed>>,
+);
 
 impl Reads {
     /// Why a model cannot run on its family's builds as they are, where the
@@ -97,12 +110,25 @@ impl Reads {
             .and_then(|verdict| verdict.refusal.clone())
     }
 
-    fn has(&self, model: &str, builds: &Builds) -> bool {
-        self.0
+    /// The estimate the survey made of a model under these engine
+    /// arguments with these builds.
+    pub fn surveyed(&self, model: &str, builds: &Builds, args: &[String]) -> Option<Estimate> {
+        self.1
             .lock()
             .unwrap()
             .get(model)
-            .is_some_and(|verdict| verdict.builds == *builds)
+            .filter(|kept| kept.builds == *builds && kept.args == args)
+            .map(|kept| kept.estimate.clone())
+    }
+
+    /// Whether the survey read a model with these builds and arguments: a
+    /// refusal holds for every argument.
+    fn has(&self, model: &str, builds: &Builds, args: &[String]) -> bool {
+        self.refusal(model, builds).is_some() || self.surveyed(model, builds, args).is_some()
+    }
+
+    fn keep(&self, model: &str, kept: Surveyed) {
+        self.1.lock().unwrap().insert(model.to_owned(), kept);
     }
 
     /// Keeps a verdict; answers whether the listing reads otherwise now.
@@ -206,22 +232,36 @@ async fn survey(state: &AppState) {
         if library::is_draft(model) || !library::present(model) {
             continue;
         }
-        let unread = {
-            let engines = state.engines.lock().unwrap();
-            engines.shape_of(&model.engine) == Some(Shape::Server)
-                && builds(&engines, &model.engine)
-                    .is_some_and(|builds| !state.reads.has(&model.id, &builds))
-        };
-        if !unread {
-            continue;
-        }
         let config = state.resolved_config(model, &LoadConfig::default());
         let Ok(args) = load::estimate_args(&config, model, &library) else {
             continue;
         };
+        let unread = {
+            let engines = state.engines.lock().unwrap();
+            if engines.shape_of(&model.engine) == Some(Shape::Server) {
+                builds(&engines, &model.engine)
+                    .filter(|builds| !state.reads.has(&model.id, builds, &args))
+            } else {
+                None
+            }
+        };
+        let Some(builds) = unread else {
+            continue;
+        };
         let _load = state.loads.lock().await;
-        if let Err(error) = estimate(state, model, &args).await {
-            tracing::debug!(model = %model.id, "reading the model: {error:#}");
+        match estimate(state, model, &args).await {
+            Ok(estimate) => {
+                state.reads.keep(
+                    &model.id,
+                    Surveyed {
+                        builds,
+                        args,
+                        estimate,
+                    },
+                );
+                state.events.control(ControlEvent::CatalogChanged);
+            }
+            Err(error) => tracing::debug!(model = %model.id, "reading the model: {error:#}"),
         }
     }
 }

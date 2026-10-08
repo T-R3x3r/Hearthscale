@@ -664,6 +664,7 @@ fn need(state: &SharedState, id: &str) -> anyhow::Result<(crate::memory::Need, S
         crate::memory::Need {
             devices,
             host_mib: 512,
+            growth_mib: 0,
             weights_mib,
             floor: floors,
         }
@@ -676,6 +677,7 @@ fn need(state: &SharedState, id: &str) -> anyhow::Result<(crate::memory::Need, S
         Kind::Speech | Kind::Transcription => crate::memory::Need {
             devices: BTreeMap::new(),
             host_mib: weights_mib * 2 + 256,
+            growth_mib: 0,
             weights_mib,
             floor: BTreeMap::new(),
         },

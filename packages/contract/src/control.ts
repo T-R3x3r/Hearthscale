@@ -132,6 +132,27 @@ export interface CatalogModel {
    *  the model's files, never from what is free at the moment. Stated for
    *  a present model of a language runtime. */
   fits?: boolean;
+  /** What loading the model takes now, as the memory broker plans it:
+   *  stated for a present model of a language runtime that its build has
+   *  read, and not while it is resident. */
+  memory?: MemoryPlan;
+}
+
+/** The plan of a load against the memory as it stands, in MiB. A loaded
+ *  model's process holds the graphics and system memory, and may fill the
+ *  growth beside them as it keeps conversations ready. */
+export interface MemoryPlan {
+  graphicsMib: number;
+  systemMib: number;
+  growthMib: number;
+  /** The context the load takes, shorter than its settings ask where the
+   *  memory free now holds no more. */
+  contextTokens: number;
+  /** Whether a load can start now. */
+  ready: boolean;
+  /** The plan in words, or why the load cannot start now and what the
+   *  person closes or chooses. */
+  words: string;
 }
 
 export interface DownloadProgressBytes {

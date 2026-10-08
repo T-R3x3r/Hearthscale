@@ -39,17 +39,41 @@ command line and reads from the output.
 memory from the system, never from a runtime: on Windows, DXGI names each
 adapter and its PDH counters give the used memory (CUDA's own free figure
 is 1.6 to 2.7 GB too high on an RTX 3080, a Vulkan budget about 2 GB); NVML
-and the amdgpu counters on Linux; one pool on a Mac. Each loaded model
-holds a claim, planned from `llama-fit-params` (`fit.rs`) and replaced by
-the buffer sizes its child prints at `log-verbosity = 4` plus the context
-its process took. `decide` in `memory/mod.rs` gives a load its budget, or
-unloads idle models first, or has it wait for busy ones, or refuses it; the
-budget reaches the engine as that model's own `fit-target`, stated in the
-build's view of free memory. A smaller model does not push out a larger one
-used within two minutes. The sweeper unloads an idle model whose process
-lost graphics memory to the driver since it loaded: Windows moves memory
-off a full card without an error, and the model then runs several times
-slower. `GET /local/memory` is the dashboard's Memory view.
+and the amdgpu counters on Linux; one pool on a Mac. On Windows it also
+reads what the system can still commit: Windows charges a program's
+graphics memory to the commit (RAM and page file together) as well, so a
+model on the card takes commit it never takes of RAM.
+
+A language model's load follows one plan (`memory/plan.rs`), and the
+catalogue states the same plan for each present model (`memory` on the row:
+the figures and the words the dashboard and the picker show). The plan
+reads `llama-fit-params` (`fit.rs`) with the server's slots (four, sharing
+one cache, where none is set), and adds what no buffer line states: the
+graphics memory the process takes of its own on each device, the system
+memory the runtime takes of its own (learned per build and model from each
+load: the process's private bytes less its graphics memory less its
+buffers, kept in the measurement record), the prompt cache (`cache-ram`,
+half of what stays free beside the load) and the context checkpoints of a
+model with recurrent or sliding-window state (the Server sets
+`ctx-checkpoints` to the spacing the build publishes over the context, plus
+three a task adds). The claim holds what the process holds once loaded and
+what it may still fill; the measured claim takes the system's figure for
+the process. With no context set, the plan takes the longest whose every
+layer fits the graphics devices, as the runtime's own fit would.
+
+`decide` in `memory/mod.rs` gives a load its budget, or unloads idle models
+first, or has it wait for busy ones, or refuses it. A load must fit what is
+free now (system memory less a tenth of it, at least 2 GB, kept free, less
+what loaded models may still fill) and on Windows what can still be
+committed; where it does not, the plan shortens its context down to
+`fitMinContext`, and past that the load is refused in words that say what
+it needs, what is free, and to close other programs or choose a smaller
+model. The budget reaches the engine as that model's own `fit-target`,
+stated in the build's view of free memory. A smaller model does not push
+out a larger one used within two minutes. The sweeper unloads an idle model
+whose process lost graphics memory to the driver since it loaded: Windows
+moves memory off a full card without an error, and the model then runs
+several times slower. `GET /local/memory` is the dashboard's Memory view.
 
 Each catalogue row of a present language model states `fits`
 (`memory::roomy`): whether the computer holds the model's files and

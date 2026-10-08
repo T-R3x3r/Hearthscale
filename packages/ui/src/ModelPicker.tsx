@@ -10,6 +10,7 @@
 import { useMemo, useState } from 'react';
 import type { ModelCard, ModelKind, ProviderSummary } from '@hearthscale/contract';
 import { ModelAvatar } from './ModelAvatar.js';
+import { ModelMemory } from './ModelFit.js';
 import { ProviderMark } from './ProviderMark.js';
 import { AppsGlyph, CheckGlyph, ChevronDownGlyph, LaptopGlyph } from './shell-icons.js';
 import { MenuSurface, Tip, type MenuAnchor } from './ShellMenu.js';
@@ -107,6 +108,7 @@ function Picker({
           <span className="hs-picker-row-name">{card.label}</span>
           <span className="hs-picker-row-sub">{whereWords(card, byId.get(card.provider))}</span>
         </span>
+        {card.memory && <ModelMemory plan={card.memory} />}
         {card.id === chosen && <CheckGlyph size={13} />}
       </button>
     );

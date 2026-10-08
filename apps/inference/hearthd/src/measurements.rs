@@ -31,6 +31,9 @@ pub enum Record {
         planned: Claim,
         /// What it held once loaded; none for a failed load.
         measured: Option<Claim>,
+        /// The system memory the runtime held of its own beside its
+        /// buffers once loaded, in MiB, where the system reported it.
+        base_mib: Option<u64>,
     },
     #[serde(rename_all = "camelCase")]
     Completion {
