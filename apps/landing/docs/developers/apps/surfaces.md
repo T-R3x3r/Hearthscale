@@ -35,7 +35,7 @@ The rail shows a button for every enabled app with a surface placed in the `rail
 
 A `view` surface is a document of yours, in a sandboxed frame: its `entry` is a module of the package, such as `views/notes.js`, or a `ui://` address one of the app's [MCP servers](/docs/developers/apps/mcp) serves. A `web` surface is a web page, its `entry` an `https:` address whose host `environment.network` covers; it takes the `rail` and `tab` placements. See [Build a view](/docs/developers/views) and [Web pages](/docs/developers/views/web).
 
-A view surface may name a `tool`, which Hearthscale calls when the view opens, with the view's tool input: its result is the view's first tool result. And it may list the file extensions it `opens`, in a tab of its own for each file; see [Open files and links](/docs/developers/apps/files#opens).
+A view surface may name a `tool`, which Hearthscale calls when the view opens, with the view's tool input: its result is the view's first tool result. And it may list the file extensions it `opens`, in a tab of its own for each file; see [Open files and links](/docs/developers/apps/files#opens). With `shows`, it shows a file a turn changed, or the change, on an address; see [Changed files](/docs/developers/apps/files#changed).
 
 ## Quick actions {#quick-actions}
 

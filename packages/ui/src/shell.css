@@ -129,7 +129,11 @@
 }
 /* A tip that floats free of a trigger: it keeps its box however the
    trigger's own tip is placed, and keeps the line breaks of what it
-   quotes, such as the lines of a terminal. */
+   quotes, such as the lines of a terminal. The pointer passes through it
+   to what lies below, such as the next chip of a row. */
+.hs-floating-tip {
+  pointer-events: none;
+}
 .hs-floating-tip > .hs-tip {
   position: static;
   opacity: 1;

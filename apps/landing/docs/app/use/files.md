@@ -57,7 +57,7 @@ For a picture you sent, the lightbox also shows what the picture model read, and
 
 ## See what an agent made {#output}
 
-When a reply changed files, the transcript lists them, for example under "Changed 2 files". For files in a Git repository it also counts the lines each gained and lost; the [Diff app](/docs/app/use/coding#diff) shows the changes themselves.
+When a reply changed files, the transcript lists them, for example under "Changed 2 files". For files in a Git repository it also counts the lines each gained and lost. Choose a file to open it: a change in a Git repository opens in the [Diff app](/docs/app/use/coding#diff), and any other file opens in the [Files app](#files-app) with the file selected and its preview shown. The app may then read that repository or that folder, and you can take this back in [Settings → Permissions](/docs/app/settings/permissions). Without the Diff or the Files app, the file opens as below. Point at a file to see where it opens.
 
 > Save the summary as meeting-summary.md, then list any decisions that still need an owner.
 

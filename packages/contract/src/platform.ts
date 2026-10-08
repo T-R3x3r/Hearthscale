@@ -1048,6 +1048,16 @@ export type SurfaceDeclaration =
        * @minItems 1
        */
       opens?: Opened[];
+      /**
+       * What the view shows at an address. A file a turn changed opens in
+       * the one usable app whose view shows its change when the working
+       * tree of its repository holds one, and in the one whose view shows
+       * files when it does not; the window first gives that app read
+       * access to the repository or the file's folder.
+       *
+       * @minItems 1
+       */
+      shows?: Shown[];
       kind: 'view';
     }
   | {
@@ -1096,6 +1106,13 @@ export type Placement = 'rail' | 'tab' | 'inline' | 'modal';
  * addresses.
  */
 export type Opened = string;
+/**
+ * What a view surface shows at an address the window opens it on,
+ * `/?path=<absolute path>` with the path percent-encoded: `file`, a file
+ * of this machine in its folder; `change`, a file's change in the working
+ * tree of its git repository.
+ */
+export type Shown = 'file' | 'change';
 /**
  * The literal `object`, the type of a settings schema.
  */

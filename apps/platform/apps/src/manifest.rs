@@ -417,6 +417,14 @@ fn surface_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
                         "{place} opens files and has no \"tab\" placement to show them in"
                     ));
                 }
+                if view.shows.is_some()
+                    && !placements.contains(&"tab")
+                    && !placements.contains(&"rail")
+                {
+                    problems.push(format!(
+                        "{place} shows files or changes and has no \"rail\" or \"tab\" placement to show them in"
+                    ));
+                }
                 for extension in view.opens.iter().flatten() {
                     if let Some((_, other)) = opened.iter().find(|(e, _)| *e == extension.0) {
                         problems.push(format!(

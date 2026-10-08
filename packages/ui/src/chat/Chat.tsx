@@ -66,7 +66,7 @@ import {
 } from './TurnRows.js';
 import { callsUnder, mediaOf, workEntriesOf, type MediaItem, type WorkEntry } from './work.js';
 
-export type { AssetUrl, ChatRecord, ChatRecords, ChatSource } from './source.js';
+export type { AssetUrl, ChangedFile, ChatRecord, ChatRecords, ChatSource } from './source.js';
 export type { ChatContext } from './ChatComposer.js';
 
 /** A draft as the composer's editor holds it, chips and all. */

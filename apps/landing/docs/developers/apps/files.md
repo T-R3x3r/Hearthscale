@@ -77,6 +77,26 @@ hearthscale://open?app=parts&surface=viewer&path=%2Fparts%2Fbracket
 
 A link opens this way from the system, from a reply in a conversation, and from a view, on a click, with `ui/open-link`. A view whose app names `surfaces.open` in `uses` opens a surface of its app, or of another, beside its tile with `hearthscale/surfaces/open` and a `path`, the same way; with a `session` and no `surface`, it opens that conversation in its own app.
 
+## Changed files {#changed}
+
+Under a reply, the card **Changed N files** lists the files the turn changed, and the person opens each from it. A view surface takes these files by naming what it shows in `shows`:
+
+```json
+{
+  "id": "diff",
+  "kind": "view",
+  "title": "Diff",
+  "entry": "views/diff.js",
+  "placements": ["rail", "tab"],
+  "shows": ["change"]
+}
+```
+
+- `change`: a file whose change the working tree of its git repository holds opens in the app whose view shows changes.
+- `file`: any other file the turn changed opens in the app whose view shows files, in its folder.
+
+Each opens in the one enabled app that shows it; with none, or with several, the file opens as the person opens any file, by the rules above. Before the view opens, Hearthscale gives the app read access to the repository or the file's folder, the same grant a folder the person picks for the app makes. The surface opens beside the conversation on the address `/?path=<absolute path>`, the path percent-encoded, which the view reads as `openai/deepLink`, as for a deep link.
+
 ## Web links
 
 An `https:` link in a reply or a view opens in a tab of the browser app the person picked, else in the system's browser. An app becomes a browser the person may pick when a surface of it opens `https:` and `http:`; see [Build a browser](/docs/developers/views/web#browser).

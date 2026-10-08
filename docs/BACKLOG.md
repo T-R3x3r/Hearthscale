@@ -62,9 +62,6 @@ there is one, comes before the rest.
 - **More kinds of file opened from a view.** `openai/files/open` opens
   only the kinds `file-kinds.ts` marks as opening, so the Files app opens
   no archive, older Office document or source file in the system's app.
-- **The changed files of a turn in the Diff app.** The chat's card of
-  changed files has no Show changes; it would open the Diff app on an
-  address that names the files (`openai/deepLink`).
 - **The Bypass all permissions mark on the rail.** An app at Bypass all
   permissions shows no mark on its rail plate; the window draws no app
   row, and an app's own view draws its sidebar.

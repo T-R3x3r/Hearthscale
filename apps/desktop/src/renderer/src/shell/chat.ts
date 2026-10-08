@@ -10,10 +10,11 @@ import { parsePatch, type ChatContext, type ChatSource } from '@hearthscale/ui';
 import { client } from '../platform.ts';
 import { appPicture } from './appPicture.ts';
 import { attachHeld, pickFiles, takeFiles } from './attach.ts';
-import type { PanelsState } from './panels.tsx';
+import { notifyRefusal, type PanelsState } from './panels.tsx';
 import { kindOf, placesOf, type PlatformState } from './platform.ts';
 import type { SessionsState } from './sessions.tsx';
 import { keptPlace } from './transcriptViews.tsx';
+import { problemWords } from './words.ts';
 
 /** The empty screen's headline. One is drawn per session, so a new
  *  session rarely repeats the last one's words. */
@@ -42,6 +43,33 @@ async function reposOf(paths: string[], app: string): Promise<Map<string, string
     if (!head) continue;
     const inside = path.replace(/\\/g, '/').slice(head.root.replace(/\\/g, '/').length + 1);
     out.set(head.root, [...(out.get(head.root) ?? []), inside]);
+  }
+  return out;
+}
+
+/** The files whose change the working tree of their repository holds,
+ *  each with that repository, written as the file's path writes it, and
+ *  how many lines it gained and lost. */
+async function workingChanges(
+  paths: string[],
+  app: string,
+): Promise<Map<string, { repo: string; added: number; removed: number }>> {
+  const out = new Map<string, { repo: string; added: number; removed: number }>();
+  for (const [root, inside] of await reposOf(paths, app)) {
+    const parsed = parsePatch(
+      (await client.vcs.diff({ root, scope: 'working', paths: inside }, app)).patch,
+    );
+    if (parsed.kind !== 'files') continue;
+    for (const changed of parsed.files) {
+      const path = paths.find((p) => slashed(p) === slashed(`${root}/${changed.path}`));
+      if (path) {
+        out.set(path, {
+          repo: path.slice(0, root.replace(/[\\/]+$/, '').length),
+          added: changed.additions,
+          removed: changed.deletions,
+        });
+      }
+    }
   }
   return out;
 }
@@ -86,21 +114,27 @@ export function useChat({
         );
       },
       canOpenFile: (path) => placesOf(chatLive.current.apps, kindOf(path)).length > 0,
-      changeCounts: async (paths) => {
-        const app = chatLive.current.app ?? '';
-        const counts: Record<string, { added: number; removed: number }> = {};
-        for (const [root, inside] of await reposOf(paths, app)) {
-          const parsed = parsePatch(
-            (await client.vcs.diff({ root, scope: 'working', paths: inside }, app)).patch,
-          );
-          if (parsed.kind !== 'files') continue;
-          for (const changed of parsed.files) {
-            const path = paths.find((p) => slashed(p) === slashed(`${root}/${changed.path}`));
-            if (path) counts[path] = { added: changed.additions, removed: changed.deletions };
-          }
-        }
-        return counts;
+      changedFiles: async (paths) => {
+        const known = await workingChanges(paths, chatLive.current.app ?? '');
+        return Object.fromEntries(
+          paths.map((path) => {
+            const change = known.get(path);
+            const opens = chatLive.current.changedWords(path, change?.repo ?? null);
+            return [
+              path,
+              {
+                ...(change && { counts: { added: change.added, removed: change.removed } }),
+                ...(opens !== null && { opens }),
+              },
+            ];
+          }),
+        );
       },
+      openChanged: (session, path, at) =>
+        void workingChanges([path], chatLive.current.app ?? '').then(
+          (known) => chatLive.current.openChanged(path, session, known.get(path)?.repo ?? null, at),
+          (e: unknown) => notifyRefusal(problemWords(e)),
+        ),
       views: keptPlace,
       entries: (id, path) => client.sessions.entries(id, path === 'leaf' ? { path: 'leaf' } : {}),
       events: subscribeTurn,

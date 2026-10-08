@@ -178,6 +178,7 @@ export {
 export {
   Chat,
   type AssetUrl,
+  type ChangedFile,
   type ChatContext,
   type ChatProps,
   type ChatRecord,

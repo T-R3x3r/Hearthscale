@@ -179,6 +179,17 @@ pub struct Opened(
     #[schemars(regex(pattern = OPENED), extend("errorMessage" = OPENED_WORDS))] pub String,
 );
 
+/// What a view surface shows at an address the window opens it on,
+/// `/?path=<absolute path>` with the path percent-encoded: `file`, a file
+/// of this machine in its folder; `change`, a file's change in the working
+/// tree of its git repository.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Shown {
+    File,
+    Change,
+}
+
 /// What an app is for: one to three per listing, from this list and no
 /// other.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -468,6 +479,13 @@ pub struct ViewSurface {
     /// makes the app one the person may pick as their browser.
     #[schemars(length(min = 1))]
     pub opens: Option<Vec<Opened>>,
+    /// What the view shows at an address. A file a turn changed opens in
+    /// the one usable app whose view shows its change when the working
+    /// tree of its repository holds one, and in the one whose view shows
+    /// files when it does not; the window first gives that app read
+    /// access to the repository or the file's folder.
+    #[schemars(length(min = 1))]
+    pub shows: Option<Vec<Shown>>,
 }
 
 #[skip_serializing_none]
