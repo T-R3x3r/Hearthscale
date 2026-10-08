@@ -380,7 +380,7 @@ export function App() {
           </div>
         </div>
 
-        <div className="hs-window-wrap">
+        <div className="hs-server-window">
           <div className="hs-window">
             {!(page === 'explore' && host && settings && !stopped) && (
               <SettingsBreadcrumbs
