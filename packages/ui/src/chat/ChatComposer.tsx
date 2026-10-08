@@ -265,12 +265,13 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
       const timer = setTimeout(() => {
         // Files and the items of the apps' searches, asked at once; either
         // that fails lists nothing of its own.
-        const files = source.findFiles(p.target, trigger.query).catch(() => null);
+        const waiting = p.shelf.flatMap((i) => (i.kind === 'folder' ? [i.path] : []));
+        const files = source.findFiles(p.target, trigger.query, waiting).catch(() => null);
         const groups = source.mentions?.(trigger.query).catch(() => []) ?? Promise.resolve([]);
         void Promise.all([files, groups]).then(([found, offered]) => {
           if (!live) return;
           const fileRows: MenuRow[] = (found?.entries ?? []).slice(0, FIND_LIMIT).map((entry) => ({
-            key: `file:${entry.path}`,
+            key: `file:${entry.root}:${entry.path}`,
             icon: entry.dir ? (
               <FolderGlyph size={14} />
             ) : (
@@ -282,12 +283,11 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
               />
             ),
             label: baseName(entry.path),
-            sub: parentOf(entry.path),
+            sub: [entry.folder, parentOf(entry.path)].filter(Boolean).join('/'),
             run: () =>
-              found &&
               editor.current?.insertChip(range, {
                 kind: 'file',
-                root: found.root,
+                root: entry.root,
                 path: entry.path,
                 dir: entry.dir,
               }),

@@ -81,7 +81,7 @@ export interface ChatSource {
   /** The skills the conversation's agent carries, for `/`. */
   skills(target: ComposerTarget): Promise<SkillRow[]>;
   /** The files and folders `@` finds. */
-  findFiles(target: ComposerTarget, query: string): Promise<FoundFiles>;
+  findFiles(target: ComposerTarget, query: string, folders: string[]): Promise<FoundFiles>;
   /** The items `@` finds in the apps that offer a search, one group per
    *  app. */
   mentions?(query: string): Promise<MentionGroup[]>;

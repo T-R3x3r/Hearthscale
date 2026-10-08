@@ -286,6 +286,8 @@ test('fs.raw answers a whole file or one range, with its type', async () => {
 });
 
 test('fs.find ranks the workspace’s paths for the composer, best match first, up to the limit', async () => {
+  const inWorkspace = (entries: { path: string; dir: boolean }[]) =>
+    entries.map((e) => ({ root: 'workspace', folder: 'Workspace', ...e }));
   const ws = workspace('files');
   for (const dir of ['reports', 'docs', 'src', 'archive/report', 'notes', 'node_modules', '.git'])
     await mkdir(join(ws, dir), { recursive: true });
@@ -312,29 +314,30 @@ test('fs.find ranks the workspace’s paths for the composer, best match first, 
     { path: 'reports/summary.txt', dir: false },
   ];
   assert.deepEqual(await daemon.client.fs.find({ app: 'files' }, 'report'), {
-    root: 'workspace',
-    entries: ranked,
+    entries: inWorkspace(ranked),
     truncated: false,
   });
   assert.deepEqual(await daemon.client.fs.find({ app: 'files' }, 'REPORT', 3), {
-    root: 'workspace',
-    entries: ranked.slice(0, 3),
+    entries: inWorkspace(ranked.slice(0, 3)),
     truncated: false,
   });
-  assert.deepEqual((await daemon.client.fs.find({ app: 'files' }, 'docs\\report')).entries, [
-    { path: 'docs/report-final.md', dir: false },
-  ]);
-  assert.deepEqual((await daemon.client.fs.find({ app: 'files' }, '', 5)).entries, [
-    { path: 'src', dir: true },
-    { path: 'docs', dir: true },
-    { path: 'notes', dir: true },
-    { path: 'archive', dir: true },
-    { path: 'reports', dir: true },
-  ]);
+  assert.deepEqual(
+    (await daemon.client.fs.find({ app: 'files' }, 'docs\\report')).entries,
+    inWorkspace([{ path: 'docs/report-final.md', dir: false }]),
+  );
+  assert.deepEqual(
+    (await daemon.client.fs.find({ app: 'files' }, '', 5)).entries,
+    inWorkspace([
+      { path: 'src', dir: true },
+      { path: 'docs', dir: true },
+      { path: 'notes', dir: true },
+      { path: 'archive', dir: true },
+      { path: 'reports', dir: true },
+    ]),
+  );
   const loose = await daemon.client.sessions.create({ app: 'files' });
   assert.deepEqual(await daemon.client.fs.find({ session: loose.id }, 'report'), {
-    root: 'workspace',
-    entries: ranked,
+    entries: inWorkspace(ranked),
     truncated: false,
   });
 
@@ -369,7 +372,7 @@ test('fs.find ranks the workspace’s paths for the composer, best match first, 
     daemon.client.fs.find({ app: 'bare' }, 'x'),
     403,
     'refused',
-    'this agent has no workspace and no project to search',
+    'this agent has no workspace, project or folder to search',
   );
 
   const view = await hostView(daemon, 'files');
@@ -381,23 +384,24 @@ test('fs.find ranks the workspace’s paths for the composer, best match first, 
   );
 });
 
-test('fs.find searches the project folder for a target in a project', async () => {
+test('fs.find searches the project folder and the workspace for a target in a project', async () => {
   const project = await daemon.client.projects.create('files', 'Findme');
   await mkdir(join(project.folder, 'img'), { recursive: true });
   await writeFile(join(project.folder, 'draft.md'), 'draft');
   await writeFile(join(project.folder, 'img', 'photo.png'), PNG);
+  const folder = parse(project.folder).base;
   assert.deepEqual(await daemon.client.fs.find({ app: 'files', project: project.id }, 'draft'), {
-    root: 'project',
-    entries: [{ path: 'draft.md', dir: false }],
+    entries: [{ root: 'project', folder, path: 'draft.md', dir: false }],
     truncated: false,
   });
   const filed = await daemon.client.sessions.create({ app: 'files', project: project.id });
   assert.deepEqual(await daemon.client.fs.find({ session: filed.id }, 'photo'), {
-    root: 'project',
-    entries: [{ path: 'img/photo.png', dir: false }],
+    entries: [{ root: 'project', folder, path: 'img/photo.png', dir: false }],
     truncated: false,
   });
-  assert.deepEqual((await daemon.client.fs.find({ session: filed.id }, 'report')).entries, []);
+  assert.deepEqual((await daemon.client.fs.find({ session: filed.id }, 'report.md')).entries, [
+    { root: 'workspace', folder: 'Workspace', path: 'report.md', dir: false },
+  ]);
 });
 
 // ---------- /vcs ----------

@@ -1,6 +1,6 @@
 //! `/fs`: a folder's folders and files by name, the head of a file, a
 //! whole file or one range of it, and the composer's search of a target's
-//! root.
+//! roots.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -12,13 +12,14 @@ use axum::{Extension, Router};
 use contract::app::AgentDefinition;
 use contract::files::{FoundEntry, FoundFiles, FsListing, FsRead};
 use contract::schema::JsNumber;
-use contract::session::{RootKind, SessionRoot};
+use contract::session::{MountMode, RootKind, SessionRoot};
 use contract::surface::ErrorCode;
-use harness::project_root;
+use harness::{folder_handle, project_root};
 use toolkit::js::{locale_compare_base, number};
-use toolkit::walk::{rank_matches, walk_root};
+use toolkit::paths::{is_inside, resolve, same_path};
+use toolkit::walk::{best_first, matches, walk_root};
 
-use crate::{Answer, Kind, NOT_A_FILE, No, Query, Shared, no, ok, read_refusal};
+use crate::{Answer, Kind, NOT_A_FILE, No, Query, Shared, no, ok, read_refusal, refuse_denied};
 
 /// Only the head of a file is ever shown, so only the head is read.
 const HEAD_BYTES: usize = 256 * 1024;
@@ -173,27 +174,67 @@ async fn raw(
     Ok(answer)
 }
 
-/// The search behind the composer's mention menu: paths relative to the
-/// target's primary root, its project's folder or else its workspace,
-/// answered with that root's handle, so a client never learns an absolute
-/// path it did not already hold.
+/// The name a hit of the search gives its root's folder.
+fn folder_name(root: &SessionRoot) -> String {
+    if root.kind == RootKind::Workspace {
+        return "Workspace".into();
+    }
+    Path::new(&root.path)
+        .file_name()
+        .map_or_else(|| root.path.clone(), |n| n.to_string_lossy().into_owned())
+}
+
+/// The search behind the composer's mention menu, in every folder the
+/// target reaches: its project's folder, the folders attached to its
+/// conversation, the folders a window names in `folder` that wait to be
+/// attached with the first message, and its workspace. A folder reached
+/// twice is searched once, and a root inside another is left out of the
+/// outer one's walk, so each file is found once, by its nearest root. Each
+/// hit names its root by handle and its folder by name, with its path
+/// relative to that root, so a client never learns an absolute path it did
+/// not already hold.
 async fn find(State(files): State<Shared>, RawQuery(query): RawQuery) -> Answer {
     let query = Query::of(query.as_deref());
-    let (app, agent, project) = target_of(&files, &query)?;
-    let root: SessionRoot = match project {
-        Some(folder) => project_root(&folder),
-        None => files
+    let (app, agent, project, attached) = target_of(&files, &query)?;
+    let mut roots: Vec<SessionRoot> = project
+        .map(|folder| project_root(&folder))
+        .into_iter()
+        .collect();
+    roots.extend(attached.into_iter().filter(|r| r.kind == RootKind::Folder));
+    for raw in query.all("folder") {
+        let path = resolve(Path::new(raw));
+        refuse_denied(&path, files.denied_for(&app))?;
+        let path = path.to_string_lossy().into_owned();
+        roots.push(SessionRoot {
+            handle: folder_handle(&path),
+            path,
+            mode: MountMode::Read,
+            kind: RootKind::Folder,
+        });
+    }
+    roots.extend(
+        files
             .roots
             .roots_for(&app, &agent, &[], &[])
             .into_iter()
-            .find(|root| root.kind == RootKind::Workspace)
-            .ok_or_else(|| {
-                no(
-                    ErrorCode::Refused,
-                    "this agent has no workspace and no project to search",
-                )
-            })?,
-    };
+            .filter(|root| root.kind == RootKind::Workspace),
+    );
+    let mut kept: Vec<SessionRoot> = Vec::new();
+    for root in roots {
+        if !kept
+            .iter()
+            .any(|k| same_path(Path::new(&k.path), Path::new(&root.path)))
+        {
+            kept.push(root);
+        }
+    }
+    let roots = kept;
+    if roots.is_empty() {
+        return Err(no(
+            ErrorCode::Refused,
+            "this agent has no workspace, project or folder to search",
+        ));
+    }
     let limit = query.get("limit").map_or(FIND_LIMIT, number);
     if limit.fract() != 0.0 || !limit.is_finite() || limit < 1.0 {
         return Err(no(ErrorCode::Invalid, "limit is a positive integer"));
@@ -201,18 +242,44 @@ async fn find(State(files): State<Shared>, RawQuery(query): RawQuery) -> Answer 
     let q = query.get("q").unwrap_or("").to_string();
     let deny = files.deny_read.clone();
     let found = tokio::task::spawn_blocking(move || {
-        let base = Path::new(&root.path);
-        let walk = walk_root(base, &deny);
+        let mut truncated = false;
+        let mut scored: Vec<(FoundEntry, u8)> = Vec::new();
+        for root in &roots {
+            let base = Path::new(&root.path);
+            let mut skip = deny.clone();
+            skip.extend(
+                roots
+                    .iter()
+                    .map(|other| PathBuf::from(&other.path))
+                    .filter(|other| is_inside(other, base) && !same_path(other, base)),
+            );
+            let walk = walk_root(base, &skip);
+            truncated |= walk.truncated;
+            let folder = folder_name(root);
+            scored.extend(
+                matches(&walk.entries, &q, base)
+                    .into_iter()
+                    .map(|(e, score)| {
+                        (
+                            FoundEntry {
+                                root: root.handle.clone(),
+                                folder: folder.clone(),
+                                path: e.path,
+                                dir: e.dir,
+                            },
+                            score,
+                        )
+                    }),
+            );
+        }
+        best_first(&mut scored, |e| &e.path);
         FoundFiles {
-            root: root.handle,
-            entries: rank_matches(&walk.entries, &q, base, limit as usize)
+            entries: scored
                 .into_iter()
-                .map(|e| FoundEntry {
-                    path: e.path,
-                    dir: e.dir,
-                })
+                .take(limit as usize)
+                .map(|(e, _)| e)
                 .collect(),
-            truncated: walk.truncated,
+            truncated,
         }
     })
     .await
@@ -222,11 +289,12 @@ async fn find(State(files): State<Shared>, RawQuery(query): RawQuery) -> Answer 
 
 /// The composer's target as the query names it: `session`, or, before a
 /// conversation's first message, `app` and an optional `project`; the app,
-/// its agent and the folder of the project it is filed in.
+/// its agent, the folder of the project it is filed in, and the roots
+/// attached to its conversation.
 fn target_of(
     files: &Shared,
     query: &Query,
-) -> Result<(String, AgentDefinition, Option<String>), No> {
+) -> Result<(String, AgentDefinition, Option<String>, Vec<SessionRoot>), No> {
     if let Some(session) = query.given("session") {
         let summary = files
             .store
@@ -241,7 +309,7 @@ fn target_of(
             .project
             .and_then(|id| files.agents.project(&id))
             .map(|p| p.folder);
-        return Ok((summary.app, agent.agent, folder));
+        return Ok((summary.app, agent.agent, folder, summary.roots));
     }
     let app = query.given("app").ok_or_else(|| {
         no(
@@ -264,5 +332,5 @@ fn target_of(
         ),
         None => None,
     };
-    Ok((app.to_string(), agent.agent, folder))
+    Ok((app.to_string(), agent.agent, folder, Vec::new()))
 }

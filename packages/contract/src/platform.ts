@@ -3111,18 +3111,20 @@ export interface FsRead {
   text?: string;
 }
 /**
- * What `/fs/find` answers: paths inside one root of the target, by its
- * handle, best match first.
+ * What `/fs/find` answers: paths inside the roots of the target, best
+ * match first.
  */
 export interface FoundFiles {
-  root: string;
   entries: FoundEntry[];
   truncated: boolean;
 }
 /**
- * One path `/fs/find` found, relative to the root it names.
+ * One path `/fs/find` found: the handle of the root it lies in, the name
+ * of that root's folder, and the path relative to it.
  */
 export interface FoundEntry {
+  root: string;
+  folder: string;
   path: string;
   dir: boolean;
 }

@@ -103,15 +103,10 @@ fn score(name: &str, path: &str, query: &str) -> u8 {
     }
 }
 
-/// The ranked answer, with each path made relative to `base` and its
-/// separators written as `/`, the form a match is scored against. A path
-/// outside `base` keeps its absolute form.
-pub fn rank_matches(
-    entries: &[WalkEntry],
-    query: &str,
-    base: &Path,
-    limit: usize,
-) -> Vec<WalkEntry> {
+/// The entries that answer the query, each with how well it does, its path
+/// made relative to `base` and its separators written as `/`, the form a
+/// match is scored against. A path outside `base` keeps its absolute form.
+pub fn matches(entries: &[WalkEntry], query: &str, base: &Path) -> Vec<(WalkEntry, u8)> {
     let wanted = js::trim(query).to_lowercase().replace('\\', "/");
     let mut scored: Vec<(WalkEntry, u8)> = Vec::new();
     for entry in entries {
@@ -134,11 +129,28 @@ pub fn rank_matches(
             found,
         ));
     }
+    scored
+}
+
+/// Orders matches best first: the better score, then the shorter path,
+/// then the paths in locale order.
+pub fn best_first<T>(scored: &mut [(T, u8)], path: impl Fn(&T) -> &str) {
     scored.sort_by(|a, b| {
         b.1.cmp(&a.1)
-            .then_with(|| js::length(&a.0.path).cmp(&js::length(&b.0.path)))
-            .then_with(|| js::locale_compare(&a.0.path, &b.0.path))
+            .then_with(|| js::length(path(&a.0)).cmp(&js::length(path(&b.0))))
+            .then_with(|| js::locale_compare(path(&a.0), path(&b.0)))
     });
+}
+
+/// The ranked answer: the matches best first, at most `limit`.
+pub fn rank_matches(
+    entries: &[WalkEntry],
+    query: &str,
+    base: &Path,
+    limit: usize,
+) -> Vec<WalkEntry> {
+    let mut scored = matches(entries, query, base);
+    best_first(&mut scored, |e| &e.path);
     scored.into_iter().take(limit).map(|(e, _)| e).collect()
 }
 
