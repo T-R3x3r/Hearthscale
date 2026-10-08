@@ -20,12 +20,25 @@ use serde_json::json;
 use crate::engines::{self, EngineSpec};
 use crate::fail::fail;
 use crate::library::{self, ModelRecord};
+use crate::memory::probe::Peak;
 use crate::model_settings::AudioConfig;
 use crate::render::{Input, Job};
 use crate::server::{principal_of, refuse};
 use crate::state::SharedState;
 
 pub const MAX_AUDIO_BYTES: usize = 25 * 1024 * 1024;
+
+/// The longest text a speech request may carry, in bytes.
+pub const LONGEST_TEXT_BYTES: usize = 16000;
+
+/// The lowest sample rate a WAV may have.
+const LOWEST_RATE: u32 = 8000;
+
+/// The longest audio a transcription request may carry, in seconds: the
+/// largest WAV at the lowest sample rate.
+pub fn longest_seconds() -> u64 {
+    (MAX_AUDIO_BYTES as u64) / 2 / u64::from(LOWEST_RATE)
+}
 
 pub fn router() -> Router<SharedState> {
     Router::new()
@@ -68,7 +81,7 @@ pub async fn submit_speech(
     voice: Option<String>,
     speed: Option<f32>,
 ) -> Result<String> {
-    if text.trim().is_empty() || text.len() > 16000 {
+    if text.trim().is_empty() || text.len() > LONGEST_TEXT_BYTES {
         return Err(invalid("speech input must contain 1–16000 bytes of text"));
     }
     let _plan = state.residency.lock().await;
@@ -122,7 +135,11 @@ pub async fn submit_transcription(
     state.renders.submit(Job::new(
         model.id,
         format!("{}:{:02} of audio", seconds / 60, seconds % 60),
-        Input::Transcription { wav, config },
+        Input::Transcription {
+            wav,
+            seconds,
+            config,
+        },
     ))
 }
 
@@ -303,16 +320,16 @@ fn runtime(state: &SharedState, id: &str) -> Result<(ModelRecord, EngineSpec)> {
     Ok((model, spec))
 }
 
-/// Runs a transcription job and answers the transcript as UTF-8 text.
-/// whisper.cpp reports the share of the audio it has passed; sherpa-onnx
-/// reports nothing before it ends.
+/// Runs a transcription job and answers the transcript as UTF-8 text, with
+/// the most memory the runtime held. whisper.cpp reports the share of the
+/// audio it has passed; sherpa-onnx reports nothing before it ends.
 pub async fn transcribe(
     state: &SharedState,
     id: &str,
     model_id: &str,
     wav: Vec<u8>,
     config: AudioConfig,
-) -> Result<Vec<u8>> {
+) -> Result<(Vec<u8>, Peak)> {
     let (model, spec) = runtime(state, model_id)?;
     let dir = tempfile::Builder::new()
         .prefix("hearthscale-audio-")
@@ -386,7 +403,7 @@ pub async fn transcribe(
         // whisper-cli exits 0 with no transcript when it refuses an
         // argument, and says why in one stderr line among its usage text.
         return match std::fs::read_to_string(output_path.with_extension("txt")) {
-            Ok(text) => Ok(text.trim().as_bytes().to_vec()),
+            Ok(text) => Ok((text.trim().as_bytes().to_vec(), output.peak)),
             Err(_) => Err(fail(
                 "engine_failed",
                 format!(
@@ -398,22 +415,22 @@ pub async fn transcribe(
     }
     let result: serde_json::Value = serde_json::from_str(output.stdout.trim())
         .context("transcription runtime did not return JSON")?;
-    Ok(result["text"]
+    let text = result["text"]
         .as_str()
-        .context("transcription runtime returned no text")?
-        .as_bytes()
-        .to_vec())
+        .context("transcription runtime returned no text")?;
+    Ok((text.as_bytes().to_vec(), output.peak))
 }
 
-/// Runs a speech job and answers the WAV. sherpa-onnx synthesizes the text
-/// one sentence at a time and reports the share of sentences done.
+/// Runs a speech job and answers the WAV with the most memory the runtime
+/// held. sherpa-onnx synthesizes the text one sentence at a time and
+/// reports the share of sentences done.
 pub async fn speak(
     state: &SharedState,
     id: &str,
     model_id: &str,
     text: String,
     config: AudioConfig,
-) -> Result<Vec<u8>> {
+) -> Result<(Vec<u8>, Peak)> {
     let (model, spec) = runtime(state, model_id)?;
     let dir = tempfile::Builder::new()
         .prefix("hearthscale-speech-")
@@ -486,13 +503,13 @@ pub async fn speak(
         .arg(format!("--output-filename={}", output_path.display()))
         .arg("--")
         .arg(text);
-    execute(state, id, &model.engine, command, speech_progress).await?;
+    let output = execute(state, id, &model.engine, command, speech_progress).await?;
     let wav = std::fs::read(&output_path).context("speech runtime produced no WAV")?;
     anyhow::ensure!(
         wav.len() >= 44 && wav.starts_with(b"RIFF"),
         "speech runtime produced an invalid WAV"
     );
-    Ok(wav)
+    Ok((wav, output.peak))
 }
 
 /// whisper-cli's `--print-progress` line on stderr: `…: progress =  35%`.
@@ -554,7 +571,7 @@ fn validate_wav(bytes: &[u8]) -> Result<f64> {
                 "upload a mono, 16-bit PCM WAV file"
             );
             anyhow::ensure!(
-                (8000..=384000).contains(&sample_rate)
+                (LOWEST_RATE..=384000).contains(&sample_rate)
                     && byte_rate == sample_rate * 2
                     && block_align == 2,
                 "WAV file has an invalid sample rate or block alignment"

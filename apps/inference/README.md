@@ -83,20 +83,37 @@ at the moment, so it reads the same at every start; the platform's
 Automatic pick passes over a row that does not fit.
 
 Media jobs run on two lanes (`render.rs`): images and music on the first
-graphics device, speech and transcription on the CPU. A job asks the same
-broker for a budget (`reserve_job`) and holds a busy claim while it runs;
-an image or music job has a floor below which it cannot compute, so it
-waits or makes room rather than shrink past it. stable-diffusion.cpp takes
-the budget as `--auto-fit --max-vram` where the person set no placement of
-their own; the music worker holds PyTorch to it and, where the person chose
-no memory mode, gets `none`, `model` or `group` by what fits. One-at-a-time
-mode keeps the old gate: it waits for turns and unloads every text model.
+graphics device, speech and transcription on the CPU. A job follows a plan
+too (`memory/media.rs`), which the same broker weighs (`reserve_job`), and
+the catalogue states the same plan for each present media model: for a
+picture of the size its settings ask, a clip of the length they ask, else
+the longest text, audio or clip a request may carry. `job.rs` reads each
+job's process as it runs: on Windows its peak commit (the system's own
+counter, graphics memory included) and its graphics memory every 100 ms;
+on Linux its peak resident memory. The measurement record keeps what the
+latest job of each request size held, by build, model and whether an
+image was drawn in tiles. The plan for a request is what a job of that
+size held; between two sizes, for an image the line through them and
+otherwise what the larger held; past the largest, the growth between the
+two largest sizes goes on, in the square of the pixels for an image. A
+model with no measured job takes its weights and the most the build's
+other models held beyond theirs; a build's first job plans its weights
+alone. Where the whole picture does not get the graphics memory it needs
+now, the plan draws it in tiles; past that the job is refused before its
+process starts, in the words of a language model's load. The ledger holds
+the plan while the job runs, and the runtime may take all a new load could
+have of the device: stable-diffusion.cpp places its parts itself under
+`--auto-fit --max-vram` where the person set no placement of their own, so
+what a job holds follows what the card has free. The music worker holds
+PyTorch to that budget and, where the person chose no memory mode, gets
+`none`, `model` or `group` by what fits. One-at-a-time mode keeps the old
+gate: it waits for turns and unloads every text model.
 
 `measurements.rs` appends one JSON line per load, completion and media job
 to `<data>/measurements.jsonl` (rotated at 8 MiB): load seconds with the
 planned and measured claims, prompt and answer speed from the engine's own
-`timings`, job seconds with the budget. No prompt, answer, file name or
-path. The broker weighs an eviction by the model's last measured load time.
+`timings`, job seconds with the request's size, the plan and what the
+process held. No prompt, answer, file name or path. The broker weighs an eviction by the model's last measured load time.
 
 `reports.rs` builds the weekly performance report from that record: the
 hardware (`sysinfo`, the probe, the driver versions), and per model its

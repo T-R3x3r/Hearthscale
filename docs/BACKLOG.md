@@ -193,12 +193,6 @@ there is one, comes before the rest.
   had too little free system memory for its 27 GB. A job once ended with
   the Python process's access violation (`0xc0000005`) at 5 % beside a 35B
   chat model, before the broker.
-- **Media jobs planned from what they take.** A language model's load is
-  planned from the fit tool and the runtime's own memory its process
-  showed; image, music, speech and transcription jobs still ask the broker
-  for fixed figures beside their weights (2.5 GB of compute for an image,
-  512 MiB of system memory, twice the weights on the CPU), and nothing
-  measures what their processes hold.
 - **The runtime's own memory before a build's first load, and on a Mac.**
   The plan learns what a llama.cpp process holds beside its buffers from
   each load's private bytes on Windows and its resident memory on Linux;
@@ -208,9 +202,17 @@ there is one, comes before the rest.
 - **Where an image model gets slow.** stable-diffusion.cpp keeps its main
   model on the graphics card only above a budget of its own, and below it a
   picture takes many times longer (Stable Diffusion 1.5: 9 s at 5.4 GB, 173 s
-  at 4.9 GB). The broker lets an image job start down to its compute floor;
-  the measurement record has the job times and budgets to learn each
+  at 4.9 GB; 80 s against 4 s with 4.5 GB of the card free). The broker lets
+  an image job start with what the card has free; the measurement record
+  has each job's time, size and the graphics memory it held to learn each
   model's edge from.
+- **A media job's first plan, and its graphics memory off Windows.** A media
+  job's plan learns from what earlier jobs' processes held; a build's first
+  job plans its model's weights alone (Whisper Tiny 74 MiB planned, 684
+  held; SD-Turbo 1.9 GB planned, 3.0 GB held). Linux reads a job's peak
+  resident memory but not its graphics memory, and a Mac reads neither. The
+  music worker's choice of memory mode inside its budget still counts 1.5
+  GB of working memory and 512 MiB for PyTorch's context.
 - **A llama.cpp router that dies stays dead until the next load.** hearthd
   replaces the router process only when a model is loaded; a completion on
   a model it still lists as resident answers 502 until then, so the

@@ -2425,7 +2425,8 @@ export interface ModelCard {
    */
   reason?: string;
   /**
-   * What loading the card's model takes now, where a Server plans it.
+   * What loading the card's model, or a job of it, takes now, where a
+   * Server plans it.
    */
   memory?: MemoryPlan;
 }

@@ -44,7 +44,7 @@ impl MusicConfig {
             (
                 !self
                     .duration_seconds
-                    .is_none_or(|v| v.is_finite() && (1.0..=300.0).contains(&v)),
+                    .is_none_or(|v| v.is_finite() && (1.0..=LONGEST_SECONDS).contains(&v)),
                 "Music duration must be 1–300 seconds",
             ),
             (
@@ -70,6 +70,31 @@ impl MusicConfig {
             }
         }
         Ok(())
+    }
+}
+
+/// The longest clip a request may ask for, in seconds.
+const LONGEST_SECONDS: f64 = 300.0;
+
+/// A music request's size in seconds, and the request in the plan's words.
+/// A request that sets no length is planned as the longest one may ask
+/// for, since the pipeline chooses its own.
+pub fn size(config: &MusicConfig) -> (u64, String) {
+    match config.duration_seconds {
+        Some(seconds) => {
+            let seconds = seconds.ceil() as u64;
+            (
+                seconds,
+                format!("a clip of {}", crate::clock::duration_words(seconds)),
+            )
+        }
+        None => {
+            let seconds = LONGEST_SECONDS as u64;
+            (
+                seconds,
+                format!("a clip of up to {}", crate::clock::duration_words(seconds)),
+            )
+        }
     }
 }
 
@@ -168,7 +193,7 @@ pub async fn generate(
     lyrics: String,
     mut config: MusicConfig,
     budget_mib: Option<u64>,
-) -> Result<Vec<u8>> {
+) -> Result<(Vec<u8>, crate::memory::probe::Peak)> {
     let record = state.model(model).context("Music model is missing")?;
     let spec = state
         .engines

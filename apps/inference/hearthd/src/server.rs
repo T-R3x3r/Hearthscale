@@ -919,13 +919,14 @@ async fn submit_image(
             &engines.selected_values("stable-diffusion.cpp"),
         )?;
     }
+    let (width, height) = config.size();
     state.renders.submit(crate::render::Job::new(
         model.id,
         prompt,
         crate::render::Input::Image(crate::render::ImageInput {
             negative: config.negative_prompt.unwrap_or_default(),
-            width: config.width.unwrap_or(512),
-            height: config.height.unwrap_or(512),
+            width,
+            height,
             steps: config.steps.unwrap_or(20),
             seed: config.seed.unwrap_or(-1),
             cfg_scale: config.cfg_scale,

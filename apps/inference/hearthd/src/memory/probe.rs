@@ -205,6 +205,57 @@ pub fn drivers() -> std::collections::HashMap<String, String> {
     platform::drivers()
 }
 
+/// The most memory a job's process held while it ran, in MiB.
+#[derive(Clone, Copy, Debug)]
+pub struct Peak {
+    /// On its graphics devices, as read while it ran; none where the
+    /// system names no process's graphics memory.
+    pub graphics_mib: Option<u64>,
+    /// In system memory: on Windows its peak commit less its graphics
+    /// memory, since Windows charges a program's device memory to the
+    /// commit as well; on Linux its peak resident memory. None on a Mac.
+    pub system_mib: Option<u64>,
+}
+
+/// Follows one running process's memory: `sample` reads it while the
+/// process runs, `peak` answers the most it held once it has exited and
+/// before its handle closes.
+pub struct Watch {
+    pid: u32,
+    graphics_mib: Option<u64>,
+    resident_mib: Option<u64>,
+}
+
+impl Watch {
+    pub fn new(pid: u32) -> Self {
+        Self {
+            pid,
+            graphics_mib: None,
+            resident_mib: None,
+        }
+    }
+
+    pub fn sample(&mut self) {
+        if let Some(mib) = platform::graphics_of(self.pid) {
+            self.graphics_mib = Some(self.graphics_mib.unwrap_or(0).max(mib));
+        }
+        if let Some(mib) = platform::resident_peak_of(self.pid) {
+            self.resident_mib = Some(self.resident_mib.unwrap_or(0).max(mib));
+        }
+    }
+
+    pub fn peak(&self, child: &std::process::Child) -> Peak {
+        let system_mib = match platform::commit_peak_of(child) {
+            Some(commit) => Some(commit.saturating_sub(self.graphics_mib.unwrap_or(0))),
+            None => self.resident_mib,
+        };
+        Peak {
+            graphics_mib: self.graphics_mib,
+            system_mib,
+        }
+    }
+}
+
 #[cfg(windows)]
 mod platform {
     use std::collections::HashMap;
@@ -403,6 +454,35 @@ mod platform {
             .collect()
     }
 
+    /// Graphics memory one process holds on its devices now, in MiB; none
+    /// where the counters name no device memory of it.
+    pub fn graphics_of(pid: u32) -> Option<u64> {
+        let prefix = format!("pid_{pid}_");
+        let held: Vec<u64> = counter("\\GPU Process Memory(*)\\Dedicated Usage")
+            .into_iter()
+            .filter(|(instance, _)| instance.starts_with(&prefix))
+            .map(|(_, bytes)| bytes)
+            .collect();
+        (!held.is_empty()).then(|| held.iter().sum::<u64>() / MIB)
+    }
+
+    /// The system's own figure of a process's peak commit, in MiB, which it
+    /// keeps after the process exits while a handle to it is open.
+    pub fn commit_peak_of(child: &std::process::Child) -> Option<u64> {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::System::ProcessStatus::{
+            K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
+        };
+        let mut counters: PROCESS_MEMORY_COUNTERS = unsafe { std::mem::zeroed() };
+        let size = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+        let read = unsafe { K32GetProcessMemoryInfo(child.as_raw_handle(), &mut counters, size) };
+        (read != 0).then_some(counters.PeakPagefileUsage as u64 / MIB)
+    }
+
+    pub fn resident_peak_of(_pid: u32) -> Option<u64> {
+        None
+    }
+
     /// The processes listening on these ports, by process id.
     fn listening(ports: &[u16]) -> HashMap<u32, u16> {
         listeners()
@@ -591,6 +671,28 @@ mod platform {
         HashMap::new()
     }
 
+    pub fn graphics_of(_pid: u32) -> Option<u64> {
+        None
+    }
+
+    pub fn commit_peak_of(_child: &std::process::Child) -> Option<u64> {
+        None
+    }
+
+    /// The most resident memory a process has held, in MiB, as the kernel
+    /// keeps it while the process runs.
+    pub fn resident_peak_of(pid: u32) -> Option<u64> {
+        let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+        let kib: u64 = status
+            .lines()
+            .find_map(|line| line.strip_prefix("VmHWM:"))?
+            .split_whitespace()
+            .next()?
+            .parse()
+            .ok()?;
+        Some(kib / 1024)
+    }
+
     /// A runtime's child names its port on its command line; its resident
     /// memory is what it holds of the system's.
     pub fn held_by_listener(ports: &[u16]) -> HashMap<u16, u64> {
@@ -640,6 +742,18 @@ mod platform {
 
     pub fn held_by_listener(_ports: &[u16]) -> HashMap<u16, u64> {
         HashMap::new()
+    }
+
+    pub fn graphics_of(_pid: u32) -> Option<u64> {
+        None
+    }
+
+    pub fn commit_peak_of(_child: &std::process::Child) -> Option<u64> {
+        None
+    }
+
+    pub fn resident_peak_of(_pid: u32) -> Option<u64> {
+        None
     }
 
     /// The graphics driver ships inside macOS, whose version the report

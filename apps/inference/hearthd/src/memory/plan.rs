@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use super::probe::Snapshot;
-use super::{crowded_words, decide, gigabytes, headroom, Decision, Holder, Limits, Need};
+use super::{crowded_words, decide, gigabytes, grouped, headroom, Decision, Holder, Limits, Need};
 use crate::fit::{Estimate, Load};
 
 /// What a plan weighs besides the estimate.
@@ -174,10 +174,10 @@ pub fn words(name: &str, planned: &Planned, takes: &Takes, asked: Option<u32>) -
             let context = match asked.filter(|asked| *asked > planned.context) {
                 Some(asked) => format!(
                     "{} of the {} tokens of context it is set to, as memory allows now",
-                    tokens(planned.context),
-                    tokens(asked)
+                    grouped(planned.context.into()),
+                    grouped(asked.into())
                 ),
-                None => format!("{} tokens of context", tokens(planned.context)),
+                None => format!("{} tokens of context", grouped(planned.context.into())),
             };
             let growth = if takes.growth_mib > 0 {
                 format!(
@@ -200,17 +200,4 @@ pub fn words(name: &str, planned: &Planned, takes: &Takes, asked: Option<u32>) -
         } => crowded_words(name, *need_mib, *free_mib, *commit),
         Decision::Refuse { reason } => reason.clone(),
     }
-}
-
-/// A token count as the person reads it, with thousands separated.
-fn tokens(count: u32) -> String {
-    let digits = count.to_string();
-    let mut out = String::new();
-    for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(digit);
-    }
-    out
 }

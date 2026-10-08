@@ -186,6 +186,11 @@ pub fn weights_mib(record: &ModelRecord) -> u64 {
         / (1024 * 1024)
 }
 
+/// Every file of a model, in MiB: what a media runtime reads for a job.
+pub fn files_mib(record: &ModelRecord) -> u64 {
+    record.files.iter().map(|file| file.size_bytes).sum::<u64>() / (1024 * 1024)
+}
+
 /// The memory a loaded projector takes, in MiB: its weights and buffers
 /// take about a third more than its file.
 pub fn projector_mib(record: &ModelRecord) -> u64 {
