@@ -67,8 +67,10 @@ pub fn status() -> anyhow::Result<Status> {
     })
 }
 
-/// Converges the kept grants of `holders` for the sandbox account, as
-/// `keep` does; answers the best-effort stamps that were skipped, and adds
+/// Converges the kept grants of `holders` for the sandbox account: each
+/// holder ends up holding exactly the read, write and add-entry grants
+/// and the denies it names, until a later `keep` of the same name or a
+/// `forget`. Answers the best-effort stamps that were skipped, and adds
 /// to `warnings` what is left for a later run, which the caller reports:
 /// the library prints nothing.
 pub fn keep(holders: &[Request], warnings: &mut Vec<String>) -> anyhow::Result<Vec<String>> {

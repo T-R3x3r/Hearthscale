@@ -1,11 +1,12 @@
 # srt-win — the Windows sandbox helper
 
 The fence of `hearthp` on Windows (`apps/platform/fence`) links the crate
-as a library: `status`, `keep` and `forget` run in its own process, and
-every fenced command starts through `exec` of the helper, which the
-platform's build places beside `hearthp` from the same library. Its own
-Cargo workspace, derived from srt-win of Anthropic's sandbox-runtime under
-Apache-2.0 (`LICENSE`); every source file keeps its derived-from header.
+as a library: `status`, `keep`, `forget` and `holders` run in its own
+process, and every fenced command starts through `exec` of the helper,
+which the platform's build places beside `hearthp` from the same library.
+Its own Cargo workspace, derived from srt-win of Anthropic's sandbox-runtime
+under Apache-2.0 (`LICENSE`); every source file keeps its derived-from
+header.
 
 ```
 srt-win install      the one elevated step: the group hearthscale-sandbox, its
@@ -16,23 +17,23 @@ srt-win uninstall    release every kept grant, then remove the WFP filters,
                      the write-denies, the account and its profile, the
                      group and the registry key
 srt-win status       one JSON line: provisioned, wfp, ambient, proxyPortRange
-srt-win wfp verify   the non-elevated check that the filters block the
-                     account's direct connections (--target host:port)
-srt-win keep         the folders each holder keeps, as JSON on stdin
 srt-win forget       release the holders whose name starts with a prefix
+                     (--prefix, repeatable)
 srt-win exec -- …    run one command as the account: the broker (the real
                      user) starts `srt-win runner` through the Secondary
                      Logon service, and the runner starts the command under
-                     a restricted token and a job, on a separate desktop
+                     a restricted token and a job, on a separate desktop;
+                     it prints only errors
 ```
 
-The platform links the crate and calls `status`, `keep`, `forget` and
-`holders` in its own process; it runs the program for `exec`, and for
-`install` behind the system's elevation prompt (`POST /sandbox/setup`).
-Nothing runs `uninstall`.
+The platform runs the program for `exec`, and for `install` behind the
+system's elevation prompt (`POST /sandbox/setup`). A person runs `status`
+to see the install and `forget` to release holders by hand. Nothing runs
+`uninstall`.
 
 The kept grants live in `%LOCALAPPDATA%\hearthscale\sandbox\state.db`, one
-database per Windows user. The Rust platform names each holder
+database per Windows user; a database at another schema version is
+refused. The Rust platform names each holder
 `<data root>|<owner> <label>`, so daemons of one user with other data roots
 never converge or forget each other's holders; at its start a daemon forgets
 its holders of apps and conversations that are gone, and every holder of a

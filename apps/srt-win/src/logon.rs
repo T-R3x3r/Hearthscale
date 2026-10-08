@@ -7,7 +7,7 @@
 //! Spawns `srt-win.exe runner` under the sandbox account (via the
 //! Secondary Logon service — no `SeAssignPrimaryTokenPrivilege`
 //! needed on the broker), wires three anonymous pipes to its stdio,
-//! writes the [`crate::runner::RunnerCmd`] over stdin, pumps
+//! writes the [`crate::runner::RunnerSpec`] over stdin, pumps
 //! stdout/stderr back to the broker's own stdio, waits, and returns
 //! the runner's exit code.
 //!
@@ -173,20 +173,17 @@ fn pump(src: HANDLE, dst: HANDLE) {
     }
 }
 
-/// Spawn `srt-win runner` as `username`, send `cmd` over stdin, and
+/// Spawn `srt-win runner` as `username`, send `spec` over stdin, and
 /// return its exit code. `cwd` is set as the runner's working
 /// directory; `None` inherits the broker's. `sb_sid` is the
 /// account's user-SID string (for the desktop DACL and the
-/// `WinSta0` station grant). `quiet` suppresses the informational
-/// stderr lines (the seclogon-job note); `SANDBOX_RUNTIME_WIN_DEBUG`
-/// checkpoints are gated separately on `dbg` and are unaffected.
+/// `WinSta0` station grant).
 pub fn spawn_runner(
     username: &str,
     password: &str,
     sb_sid: &str,
     cwd: Option<&str>,
-    cmd: &crate::runner::RunnerCmd,
-    quiet: bool,
+    spec: &crate::runner::RunnerSpec,
 ) -> Result<u32> {
     // Mapped/network-drive cwd pre-check: `DRIVE_REMOTE` on the
     // cwd's root means CPWLW would fail inside seclogon with
@@ -199,7 +196,7 @@ pub fn spawn_runner(
         return Err(MappedDriveCwd { drive: root }.into());
     }
 
-    let cmd_bytes = crate::runner::encode_cmd(cmd)?;
+    let spec_bytes = crate::runner::encode_spec(spec)?;
     let stdin = make_pipe(false)?;
     let stdout = make_pipe(true)?;
     let stderr = make_pipe(true)?;
@@ -210,7 +207,6 @@ pub fn spawn_runner(
     // not — so this MUST happen here, not inside the runner. Held
     // open until the runner exits so the kernel object survives the
     // whole two-hop chain. See `winsta.rs` module doc.
-    let dbg = std::env::var_os("SANDBOX_RUNTIME_WIN_DEBUG").is_some();
     let mut desk = IsolatedDesk::new(sb_sid).context("broker IsolatedDesk")?;
 
     let exe = std::env::current_exe().context("current_exe")?;
@@ -304,12 +300,6 @@ pub fn spawn_runner(
              Secondary Logon service (seclogon) is running."
         ));
     }
-    if dbg {
-        eprintln!(
-            "srt-win: spawn_runner: CPWLW ok pid={} (suspended)",
-            pi.dwProcessId
-        );
-    }
     // Runner exists, suspended. The guard is never defused: its
     // `Drop` `TerminateProcess`es the runner on every in-process
     // exit — `?`/panic reap directly; on normal return the runner
@@ -333,39 +323,25 @@ pub fn spawn_runner(
     // a concurrent `srt-win exec`. See `winsta.rs`.
     grant_sandbox_on_winsta(sb_sid)?;
     grant_sandbox_on_session_bno(sb_sid)?;
-    if dbg {
-        eprintln!("srt-win: spawn_runner: WinSta0 + BNO grants applied");
-    }
 
     // Assign before resuming so there is no window where broker
     // death orphans it. ERROR_NOT_SUPPORTED (seclogon's job won't
-    // nest) → log + continue; any OTHER error → propagate (the guard
-    // terminates the suspended runner).
-    if let Err(e) = job.assign(child.process()) {
-        if e.root_cause()
+    // nest) → continue on the runner→child Job for the kill-chain;
+    // any OTHER error → propagate (the guard terminates the suspended
+    // runner).
+    if let Err(e) = job.assign(child.process())
+        && !e
+            .root_cause()
             .downcast_ref::<windows::core::Error>()
-            .map(|we| we.code() == ERROR_NOT_SUPPORTED.to_hresult())
-            .unwrap_or(false)
-        {
-            if !quiet {
-                eprintln!(
-                    "srt-win: broker→runner Job assign not supported \
-                     (seclogon job); relying on runner→child Job for \
-                     kill-chain"
-                );
-            }
-        } else {
-            return Err(e.context("assign runner to job"));
-        }
+            .is_some_and(|we| we.code() == ERROR_NOT_SUPPORTED.to_hresult())
+    {
+        return Err(e.context("assign runner to job"));
     }
     if unsafe { ResumeThread(child.thread()) } == u32::MAX {
         return Err(anyhow!(
             "ResumeThread(runner): {}",
             std::io::Error::last_os_error()
         ));
-    }
-    if dbg {
-        eprintln!("srt-win: spawn_runner: runner resumed; writing spec");
     }
     // No `child.defuse()` — the guard stays armed (see its decl).
 
@@ -380,14 +356,19 @@ pub fn spawn_runner(
     {
         let mut wrote = 0u32;
         unsafe {
-            WriteFile(stdin.broker.raw(), Some(&cmd_bytes), Some(&mut wrote), None)
-                .context("write RunnerCmd to runner stdin")?;
+            WriteFile(
+                stdin.broker.raw(),
+                Some(&spec_bytes),
+                Some(&mut wrote),
+                None,
+            )
+            .context("write the spec to runner stdin")?;
         }
-        if wrote as usize != cmd_bytes.len() {
+        if wrote as usize != spec_bytes.len() {
             return Err(anyhow!(
-                "short write of RunnerCmd ({}/{} bytes)",
+                "short write of the spec ({}/{} bytes)",
                 wrote,
-                cmd_bytes.len()
+                spec_bytes.len()
             ));
         }
     }

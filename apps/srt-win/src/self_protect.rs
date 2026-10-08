@@ -39,19 +39,13 @@
 //! pseudo-handle (which bypasses the DACL).
 
 use anyhow::{Context, Result, anyhow};
-use std::ffi::c_void;
 use std::mem::size_of;
-use windows::Win32::Foundation::HANDLE;
-use windows::Win32::Security::Authorization::{
-    ConvertSecurityDescriptorToStringSecurityDescriptorW, GetSecurityInfo, SDDL_REVISION_1,
-    SE_KERNEL_OBJECT, SetSecurityInfo,
-};
+use windows::Win32::Security::Authorization::{SE_KERNEL_OBJECT, SetSecurityInfo};
 use windows::Win32::Security::{
     ACL, ACL_REVISION, AddAccessAllowedAce, DACL_SECURITY_INFORMATION, GetLengthSid, InitializeAcl,
     PROTECTED_DACL_SECURITY_INFORMATION,
 };
 use windows::Win32::System::Threading::{GetCurrentProcess, PROCESS_ALL_ACCESS};
-use windows::core::PWSTR;
 
 use crate::sid::LocalPsid;
 
@@ -152,55 +146,5 @@ pub fn install_broker_dacl(extra_allow: Option<&str>) -> Result<()> {
     }
     // `buf` can drop here — `SetSecurityInfo` copies the ACL into
     // the kernel object's SECURITY_DESCRIPTOR.
-
-    // Diagnostic: read back and dump the DACL as SDDL so a debug run
-    // can confirm exactly what's on the broker process. Gated on
-    // SANDBOX_RUNTIME_WIN_DEBUG — production callers (one exec per
-    // user command) don't want a stderr line per command.
-    if std::env::var_os("SANDBOX_RUNTIME_WIN_DEBUG").is_some() {
-        match read_self_dacl_sddl() {
-            Some(sddl) => eprintln!("srt-win: self-protect applied (DACL: {sddl})"),
-            None => eprintln!("srt-win: self-protect applied"),
-        }
-    }
     Ok(())
-}
-
-/// Best-effort read of the current process's DACL as an SDDL
-/// string. Returns `None` on any failure rather than erroring —
-/// this is diagnostic only.
-fn read_self_dacl_sddl() -> Option<String> {
-    use crate::util::{from_pwstr, local_free};
-    use windows::Win32::Security::PSECURITY_DESCRIPTOR;
-    unsafe {
-        let mut psd = PSECURITY_DESCRIPTOR::default();
-        let r = GetSecurityInfo(
-            HANDLE(GetCurrentProcess().0),
-            SE_KERNEL_OBJECT,
-            DACL_SECURITY_INFORMATION,
-            None,
-            None,
-            None,
-            None,
-            Some(&mut psd),
-        );
-        if r.is_err() || psd.0.is_null() {
-            return None;
-        }
-        let mut s = PWSTR::null();
-        let ok = ConvertSecurityDescriptorToStringSecurityDescriptorW(
-            psd,
-            SDDL_REVISION_1,
-            DACL_SECURITY_INFORMATION,
-            &mut s,
-            None,
-        );
-        local_free(psd.0);
-        if ok.is_err() {
-            return None;
-        }
-        let out = from_pwstr(s);
-        local_free(s.0 as *mut c_void);
-        Some(out)
-    }
 }

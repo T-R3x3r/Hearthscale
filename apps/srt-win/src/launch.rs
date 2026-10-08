@@ -38,7 +38,7 @@ use crate::job::{Job, is_process_in_job};
 use crate::self_protect;
 use crate::token::{self, open_self_token, to_primary};
 use crate::util::{pcwstr, wstr};
-use crate::winsta::{current_desktop_name, current_winsta_name, on_default_desktop};
+use crate::winsta::on_default_desktop;
 
 // ─── RAII handle wrappers ───────────────────────────────────────────
 
@@ -160,9 +160,7 @@ pub fn run_lockdown(
     let job = Job::new(false).context("Job::new")?;
 
     // `on_default` gates the fail-closed assertion; the breakaway
-    // flag is gated separately on `IsProcessInJob(self)`. Computed
-    // (and logged) BEFORE step 4 so the diagnostic identifies which
-    // desktop the runner landed on.
+    // flag is gated separately on `IsProcessInJob(self)`.
     let on_default = on_default_desktop();
     let caller_in_job = is_process_in_job(unsafe { GetCurrentProcess() }, None);
     // Breakaway: the caller is in seclogon's job (and the
@@ -174,17 +172,6 @@ pub fn run_lockdown(
     } else {
         PROCESS_CREATION_FLAGS(0)
     };
-    let dbg = std::env::var_os("SANDBOX_RUNTIME_WIN_DEBUG").is_some();
-    if dbg {
-        eprintln!(
-            "srt-win: run_lockdown: caller_in_job={} caller_desk={}\\{} \
-             breakaway={}",
-            caller_in_job,
-            current_winsta_name().ok().as_deref().unwrap_or("?"),
-            current_desktop_name().as_deref().unwrap_or("?"),
-            breakaway.0 != 0,
-        );
-    }
 
     // 4) Desktop isolation — fail closed. The broker created a
     //    `WinSta0\srt-sb-…` desktop and passed it via `lpDesktop` to
@@ -315,17 +302,6 @@ pub fn run_lockdown(
     }
     // From here the job owns lifetime; disarm terminate-on-drop.
     child.defuse();
-    if dbg {
-        // Post-spawn diagnostic — paired with the pre-spawn line above
-        // so a hung run can tell whether `WaitForSingleObject` is
-        // the wait point (this line present) or spawn/assign/resume
-        // itself is the stall (this line absent).
-        eprintln!(
-            "srt-win: run_lockdown: child pid={} assigned+resumed \
-             (prev_suspend={prev_suspend}); waiting",
-            pi.dwProcessId,
-        );
-    }
 
     // 11) Wait + collect exit code.
     let rc = unsafe { WaitForSingleObject(child.process(), INFINITE) };

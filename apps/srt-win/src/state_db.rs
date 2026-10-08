@@ -40,7 +40,6 @@ use rusqlite::{Connection, OptionalExtension, params};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
 use windows::Win32::Foundation::HANDLE;
 
 use crate::acl::{self, SbAce};
@@ -178,7 +177,7 @@ fn open(warnings: &mut Vec<String>, held: bool) -> Result<Connection> {
     } else {
         Some(InitMutex::acquire()?)
     };
-    open_db_at(&path, warnings)
+    open_db_at(&path)
 }
 
 /// The DB at `path` when it is already at [`SCHEMA_VERSION`]; such an
@@ -229,60 +228,23 @@ fn stamped_dir(warnings: &mut Vec<String>) -> Result<PathBuf> {
 }
 
 /// Open the DB at `path` with [`SCHEMA_SQL`] at [`SCHEMA_VERSION`],
-/// under the lock. A schema mismatch renames the old DB aside and
-/// recreates a fresh one — no migration.
-fn open_db_at(path: &std::path::Path, warnings: &mut Vec<String>) -> Result<Connection> {
-    if path.exists() {
-        let probe = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY);
-        if let Ok(c) = probe {
-            // A garbage (non-SQLite) file fails the pragma — mark it
-            // ver -1 so it takes the rename-away path below.
-            let ver: i64 = c
-                .query_row("PRAGMA user_version", [], |r| r.get(0))
-                .unwrap_or(-1);
-            drop(c);
-            if ver != 0 && ver != SCHEMA_VERSION {
-                let dir = path
-                    .parent()
-                    .ok_or_else(|| anyhow!("state DB path '{}' has no parent", path.display()))?;
-                let stem = path
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("state.db");
-                let ts = unix_now();
-                let bak = dir.join(format!("{stem}.v{ver}.{ts}.bak"));
-                std::fs::rename(path, &bak).map_err(|e| {
-                    if e.raw_os_error() == Some(32) {
-                        anyhow!(
-                            "rename incompatible state DB {} → {}: {e} \
-                             — the DB is open in another process \
-                             (likely a running srt-win); close it and \
-                             retry",
-                            path.display(),
-                            bak.display()
-                        )
-                    } else {
-                        anyhow::Error::new(e).context(format!(
-                            "rename incompatible state DB {} → {}",
-                            path.display(),
-                            bak.display()
-                        ))
-                    }
-                })?;
-                for ext in ["-wal", "-shm"] {
-                    let p = dir.join(format!("{stem}{ext}"));
-                    let to = dir.join(format!("{stem}.v{ver}.{ts}.bak{ext}"));
-                    let _ = std::fs::rename(&p, &to);
-                }
-                warnings.push(format!(
-                    "srt-win: state DB at schema v{ver} found, expected \
-                     v{SCHEMA_VERSION}; renamed to {} and created fresh",
-                    bak.display(),
-                ));
-            }
-        }
-    }
+/// under the lock. A new DB is set up; a DB at another schema version
+/// is refused.
+fn open_db_at(path: &std::path::Path) -> Result<Connection> {
     let conn = Connection::open(path).with_context(|| format!("sqlite open {}", path.display()))?;
+    let ver: i64 = conn
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .with_context(|| format!("read the schema version of {}", path.display()))?;
+    if ver == SCHEMA_VERSION {
+        configure(&conn)?;
+        return Ok(conn);
+    }
+    if ver != 0 {
+        bail!(
+            "the state DB {} is at schema v{ver}; this helper reads v{SCHEMA_VERSION}",
+            path.display()
+        );
+    }
     // WAL = concurrent readers + single writer + crash safety.
     conn.pragma_update(None, "journal_mode", "WAL")?;
     configure(&conn)?;
@@ -778,11 +740,4 @@ fn recompose_at(conn: &Connection, sid: &str, canon: &str) -> Result<()> {
     )
     .context("DELETE working_aces (revoked)")?;
     Ok(())
-}
-
-fn unix_now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
 }
