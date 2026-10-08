@@ -22,6 +22,8 @@ use consent::reviewer::Reviewer;
 use contract::app::{Manifest, ModelKind, Schemed, Uses};
 use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::authority::{Grant, Right};
+use contract::backend::{AppListing, ModelListing, OpenedSession, ProjectListing, SessionListing};
+use contract::connectors::SchemedIcon;
 use contract::events::PlatformEvent;
 use contract::models::{CompletionDelta, CompletionStop, JobKind};
 use contract::principal::{Origin, PrincipalRef};
@@ -444,10 +446,7 @@ impl Hosts {
             "oauth.token" => {
                 needs(manifest, Uses::Oauth)?;
                 let issuer = str_of(&params, "issuer")?;
-                let token = deps
-                    .logins
-                    .token(app, &self.network_of(app), issuer)
-                    .await;
+                let token = deps.logins.token(app, &self.network_of(app), issuer).await;
                 Ok(token.map_or(Value::Null, Value::String))
             }
             "oauth.logout" => {
@@ -478,12 +477,10 @@ impl Hosts {
                     LogLevel::Info,
                     &format!(
                         "notify \"{title}\"{}",
-                        session
-                            .as_deref()
-                            .map_or(String::new(), |s| format!(
-                                " for session {}",
-                                js::slice(s, 0, 8)
-                            ))
+                        session.as_deref().map_or(String::new(), |s| format!(
+                            " for session {}",
+                            js::slice(s, 0, 8)
+                        ))
                     ),
                 );
                 (deps.emit)(PlatformEvent::Notify {
@@ -501,23 +498,25 @@ impl Hosts {
                 }
                 Ok(Value::Null)
             }
-            "apps.list" => Ok(Value::Array(
+            "apps.list" => listed(
                 deps.catalogue
                     .records()
                     .into_iter()
                     .filter(|r| r.state == contract::app::AppState::Enabled)
-                    .map(|r| {
-                        json!({
-                            "id": r.id,
-                            "name": r.manifest.name,
-                            "description": r.manifest.description,
-                            "icon": r.manifest.icon.as_ref().map(per_scheme),
-                            "agent": r.manifest.agent.is_some(),
-                            "capabilities": r.manifest.capabilities.as_ref().and_then(|c| c.tools.clone()).unwrap_or_default(),
-                        })
+                    .map(|r| AppListing {
+                        icon: r.manifest.icon.as_ref().map(per_scheme),
+                        agent: r.manifest.agent.is_some(),
+                        capabilities: r
+                            .manifest
+                            .capabilities
+                            .and_then(|c| c.tools)
+                            .unwrap_or_default(),
+                        id: r.id,
+                        name: r.manifest.name,
+                        description: r.manifest.description,
                     })
-                    .collect(),
-            )),
+                    .collect::<Vec<_>>(),
+            ),
             "ask" => self.ask(running, &params, call).await,
             "roots.list" => {
                 needs(manifest, Uses::Roots)?;
@@ -529,7 +528,12 @@ impl Hosts {
                 let queries: Vec<String> = params
                     .get("queries")
                     .and_then(Value::as_array)
-                    .map(|q| q.iter().filter_map(Value::as_str).map(str::to_string).collect())
+                    .map(|q| {
+                        q.iter()
+                            .filter_map(Value::as_str)
+                            .map(str::to_string)
+                            .collect()
+                    })
                     .unwrap_or_default();
                 if queries.is_empty() {
                     return Err("\"queries\" names at least one query".into());
@@ -568,23 +572,23 @@ impl Hosts {
             "projects.list" => {
                 let target = self.creatable_in(manifest, app, params.get("app"))?;
                 let target = target.as_str().unwrap_or(app).to_string();
-                Ok(Value::Array(
+                listed(
                     deps.catalogue
                         .projects()
                         .list(Some(&target))
                         .into_iter()
-                        .map(|p| json!({ "id": p.id, "name": p.name, "folder": p.folder }))
-                        .collect(),
-                ))
+                        .map(|p| ProjectListing {
+                            id: p.id,
+                            name: p.name,
+                            folder: p.folder,
+                        })
+                        .collect::<Vec<_>>(),
+                )
             }
             "readers.register" => {
                 needs(manifest, Uses::Readers)?;
                 let format = str_of(&params, "format")?;
-                let declared = manifest
-                    .formats
-                    .iter()
-                    .flatten()
-                    .any(|f| f.id == format);
+                let declared = manifest.formats.iter().flatten().any(|f| f.id == format);
                 if !declared {
                     return Err(format!("the manifest declares no format \"{format}\""));
                 }
@@ -608,20 +612,21 @@ impl Hosts {
                 needs(manifest, Uses::Models)?;
                 let target = self.creatable_in(manifest, app, params.get("app"))?;
                 let target = target.as_str().unwrap_or(app);
-                let agent = deps
-                    .catalogue
-                    .record(target)
-                    .and_then(|r| r.manifest.agent);
+                let agent = deps.catalogue.record(target).and_then(|r| r.manifest.agent);
                 if agent.is_none() {
                     return Err(format!("{target} has no agent"));
                 }
-                Ok(Value::Array(
+                listed(
                     deps.models
                         .chat_cards()
                         .into_iter()
-                        .map(|c| json!({ "id": c.id, "name": c.label, "provider": c.provider }))
-                        .collect(),
-                ))
+                        .map(|c| ModelListing {
+                            id: c.id,
+                            name: c.label,
+                            provider: c.provider,
+                        })
+                        .collect::<Vec<_>>(),
+                )
             }
             "models.effective" => {
                 needs(manifest, Uses::Models)?;
@@ -629,7 +634,10 @@ impl Hosts {
                 let target = target.as_str().unwrap_or(app);
                 let kind = str_of(&params, "kind")?;
                 let Some(kind) = contract::models::model_kind(kind) else {
-                    return Err("\"kind\" is one of chat, embedding, image, music, speech, transcription".into());
+                    return Err(
+                        "\"kind\" is one of chat, embedding, image, music, speech, transcription"
+                            .into(),
+                    );
                 };
                 let agent = deps
                     .catalogue
@@ -644,9 +652,13 @@ impl Hosts {
                 let kind = str_of(&params, "kind")?;
                 let Some(kind) = JobKind::parse(kind).filter(|_| kind != ModelKind::Chat.as_str())
                 else {
-                    return Err("kind is one of embedding, image, music, speech, transcription".into());
+                    return Err(
+                        "kind is one of embedding, image, music, speech, transcription".into(),
+                    );
                 };
-                let Some(input) = params.get("input").filter(|i| i.is_object() || i.is_array())
+                let Some(input) = params
+                    .get("input")
+                    .filter(|i| i.is_object() || i.is_array())
                 else {
                     return Err("input is an object".into());
                 };
@@ -710,7 +722,10 @@ impl Hosts {
                 }
                 let head = &bytes[..bytes.len().min(READ_MAX_BYTES)];
                 let text = String::from_utf8_lossy(head);
-                let lines: Vec<&str> = text.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l)).collect();
+                let lines: Vec<&str> = text
+                    .split('\n')
+                    .map(|l| l.strip_suffix('\r').unwrap_or(l))
+                    .collect();
                 let start = params
                     .get("offset")
                     .and_then(Value::as_f64)
@@ -719,14 +734,16 @@ impl Hosts {
                 let end = params
                     .get("limit")
                     .and_then(Value::as_f64)
-                    .map_or(lines.len(), |l| (start + l.floor().max(0.0) as usize).min(lines.len()));
+                    .map_or(lines.len(), |l| {
+                        (start + l.floor().max(0.0) as usize).min(lines.len())
+                    });
                 Ok(json!({ "text": lines[start..end.max(start)].join("\n") }))
             }
             "fs.list" => {
                 needs(manifest, Uses::Roots)?;
                 let target = in_mount(running, &params, false)?;
-                let entries = std::fs::read_dir(&target)
-                    .map_err(|e| node_words(&e, "scandir", &target))?;
+                let entries =
+                    std::fs::read_dir(&target).map_err(|e| node_words(&e, "scandir", &target))?;
                 let (mut dirs, mut files) = (Vec::new(), Vec::new());
                 for entry in entries.flatten() {
                     let name = entry.file_name().to_string_lossy().into_owned();
@@ -788,20 +805,18 @@ impl Hosts {
                     .store
                     .list(&ListOptions::default())
                     .map_err(|e| e.to_string())?;
-                Ok(Value::Array(
+                listed(
                     all.into_iter()
                         .filter(|s| s.app == app || started_here(s.started_by.as_ref(), app))
-                        .map(|s| {
-                            json!({
-                                "id": s.id,
-                                "app": s.app,
-                                "title": s.title,
-                                "createdAt": s.created_at,
-                                "updatedAt": s.updated_at,
-                            })
+                        .map(|s| SessionListing {
+                            id: s.id,
+                            app: s.app,
+                            title: s.title,
+                            created_at: s.created_at,
+                            updated_at: s.updated_at,
                         })
-                        .collect(),
-                ))
+                        .collect::<Vec<_>>(),
+                )
             }
             "sessions.open" => {
                 needs(manifest, Uses::Sessions)?;
@@ -812,11 +827,11 @@ impl Hosts {
                     .entries(&id)
                     .map_err(|e| e.to_string())?
                     .unwrap_or_default();
-                Ok(json!({
-                    "id": id,
-                    "title": summary.map(|s| s.title).unwrap_or_default(),
-                    "entries": entries,
-                }))
+                listed(OpenedSession {
+                    title: summary.map(|s| s.title).unwrap_or_default(),
+                    entries,
+                    id,
+                })
             }
             "sessions.create" => self.sessions_create(running, &params, call),
             "sessions.send" => {
@@ -843,15 +858,7 @@ impl Hosts {
                 needs(manifest, Uses::Sessions)?;
                 let id = self.own_session(app, str_of(&params, "id")?)?;
                 let end = self.harness()?.wait(&id).await?;
-                let mut answer = json!({
-                    "turn": end.turn,
-                    "stopReason": end.stop_reason,
-                    "text": end.text,
-                });
-                if let Some(result) = end.result {
-                    answer["result"] = Value::Object(result);
-                }
-                Ok(answer)
+                serde_json::to_value(end).map_err(|e| e.to_string())
             }
             "peers.list" => {
                 needs(manifest, Uses::Peers)?;
@@ -917,7 +924,7 @@ impl Hosts {
         }
         let mut answer = json!({ "content": settled.content });
         if let Some(structured) = settled.structured {
-            answer["structured"] = Value::Object(structured);
+            answer["structured"] = Value::Object(structured.0);
         }
         Ok(answer)
     }
@@ -1476,11 +1483,22 @@ pub struct AppCard {
 }
 
 /// An icon as one picture per colour scheme.
-fn per_scheme(icon: &Schemed) -> Value {
+fn per_scheme(icon: &Schemed) -> SchemedIcon {
     match icon {
-        Schemed::One(picture) => json!({ "light": picture.0, "dark": picture.0 }),
-        Schemed::PerScheme(pair) => json!({ "light": pair.light.0, "dark": pair.dark.0 }),
+        Schemed::One(picture) => SchemedIcon {
+            light: picture.0.clone(),
+            dark: picture.0.clone(),
+        },
+        Schemed::PerScheme(pair) => SchemedIcon {
+            light: pair.light.0.clone(),
+            dark: pair.dark.0.clone(),
+        },
     }
+}
+
+/// A listing as the channel answers it.
+fn listed(value: impl serde::Serialize) -> Answer {
+    serde_json::to_value(value).map_err(|e| e.to_string())
 }
 
 /// Whether an app started a session that lives in another app.

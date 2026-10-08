@@ -170,7 +170,7 @@ pub struct ContextEstimate {
 }
 
 /// What a conversation's requests have spent, by the log.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SpentTokens {
     pub tokens: u64,
     pub rounds: u64,

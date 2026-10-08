@@ -12,10 +12,11 @@ use authority::principals::Caller;
 use axum::extract::{RawQuery, State};
 use axum::routing::get;
 use axum::{Extension, Router};
+use contract::files::VcsScope;
 use contract::surface::ErrorCode;
 use toolkit::paths::{is_inside, resolve};
 
-use crate::git::{FileFailure, Scope, diff_of, file_of, refs_of, repo_at, top_of};
+use crate::git::{FileFailure, diff_of, file_of, refs_of, repo_at, top_of};
 use crate::{Answer, Kind, No, Query, Shared, no, ok, read_refusal, refuse_denied};
 
 /// The refusal of a repository a view reads that reaches past its app's
@@ -45,11 +46,11 @@ fn is_ref_name(base: &str) -> bool {
             .any(|c| toolkit::js::is_space(c) || "~^:?*[\\".contains(c))
 }
 
-fn scope_of(query: &Query) -> Result<Scope, No> {
+fn scope_of(query: &Query) -> Result<VcsScope, No> {
     match query.get("scope") {
-        Some("working") => Ok(Scope::Working),
-        Some("staged") => Ok(Scope::Staged),
-        Some("branch") => Ok(Scope::Branch),
+        Some("working") => Ok(VcsScope::Working),
+        Some("staged") => Ok(VcsScope::Staged),
+        Some("branch") => Ok(VcsScope::Branch),
         _ => Err(no(ErrorCode::Invalid, "scope is working, staged or branch")),
     }
 }
@@ -104,7 +105,7 @@ async fn diff(
     let query = Query::of(query.as_deref());
     let (root, app) = repository(&files, &caller, &query).await?;
     let scope = scope_of(&query)?;
-    if scope == Scope::Branch && query.given("base").is_none() {
+    if scope == VcsScope::Branch && query.given("base").is_none() {
         return Err(no(ErrorCode::Invalid, "base is required"));
     }
     if query.get("base").is_some_and(|base| !is_ref_name(base)) {

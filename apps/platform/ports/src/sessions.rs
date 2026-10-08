@@ -3,12 +3,12 @@
 
 use std::collections::{HashMap, HashSet};
 
+use contract::harness::SpentTokens;
 use contract::principal::{Origin, PrincipalRef};
 use contract::session::{
-    Entry, EntryBody, ForkPoint, SessionCell, SessionProcess, SessionRoot, SessionStatus,
-    SpawnPoint, StopReason,
+    Entry, EntryBody, ForkPoint, LastTurn, SessionCell, SessionProcess, SessionRoot, SessionStatus,
+    SpawnPoint,
 };
-use serde::{Deserialize, Serialize};
 
 /// The facts of a session's `session.created` entry.
 #[derive(Debug, Clone, PartialEq)]
@@ -22,21 +22,6 @@ pub struct Created {
     pub forked_from: Option<ForkPoint>,
     pub spawned_by: Option<SpawnPoint>,
     pub started_by: Option<PrincipalRef>,
-}
-
-/// The turn a session ended last, and why.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LastTurn {
-    pub id: String,
-    pub stop_reason: StopReason,
-}
-
-/// What a conversation's requests have spent, by the log.
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
-pub struct Spent {
-    pub tokens: u64,
-    pub rounds: u64,
 }
 
 pub struct AppendOptions {
@@ -75,7 +60,7 @@ pub struct SessionState {
     pub project: Option<String>,
     pub open_turn: Option<String>,
     pub last_turn: Option<LastTurn>,
-    pub spent: Spent,
+    pub spent: SpentTokens,
     /// The folders attached to the session by `session.roots` entries.
     pub roots: Vec<SessionRoot>,
     /// Every path a completed call read or wrote, in the form two paths
@@ -99,7 +84,7 @@ pub struct Summary {
     pub spawned_by: Option<String>,
     pub started_by: Option<PrincipalRef>,
     pub authority_session: String,
-    pub spent: Spent,
+    pub spent: SpentTokens,
 }
 
 /// The append-only log every durable fact of a session is one entry of.

@@ -1,5 +1,11 @@
 import { useRef, type CSSProperties, type ReactNode } from 'react';
-import { CATEGORIES, PAYMENT_LABELS, recommendsOf, type MarketEntry } from '@hearthscale/contract';
+import {
+  CATEGORIES,
+  PAYMENT_LABELS,
+  recommendsOf,
+  type MarketEntry,
+  type ThemeAxes,
+} from '@hearthscale/contract';
 import { sizeWords } from '../chat/tool-words.js';
 import { DocsMarkdown } from '../docs/DocsMarkdown.js';
 import { HelpTip } from '../settings.js';
@@ -420,7 +426,7 @@ export function information(entry: MarketEntry): { label: string; value: string;
 }
 
 /** The axes a theme supplies, in words. */
-function supplies(theme: Record<string, boolean>): string {
+function supplies(theme: ThemeAxes): string {
   return Object.entries(theme)
     .filter(([, on]) => on)
     .map(([axis]) => AXIS[axis] ?? axis)

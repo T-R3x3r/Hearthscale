@@ -27,6 +27,7 @@ use futures_util::future::join_all;
 use ports::agents::AgentOf;
 use ports::capabilities::Callable;
 use ports::contract::app::{AgentDefinition, Budget, JsonSchemaObject, Sampling};
+use ports::contract::backend::TurnOutcome;
 use ports::contract::events::PlatformEvent;
 use ports::contract::harness::{
     ChatContent, ChatMessage, ChatRole, CompactResult, CompletionRequest, ContextEstimate,
@@ -104,17 +105,6 @@ pub enum Posted {
     Queued,
 }
 
-/// What a turn ended with, for a waiter.
-#[derive(Debug, Clone)]
-pub struct TurnEnd {
-    pub turn: String,
-    pub stop_reason: StopReason,
-    /// The last reply's text.
-    pub text: String,
-    /// The result the turn answered through `finish`.
-    pub result: Option<Structured>,
-}
-
 /// A turn that runs now.
 struct ActiveTurn {
     signal: CancellationToken,
@@ -188,7 +178,7 @@ impl HeldPrefix {
     }
 }
 
-type Waiter = oneshot::Sender<Result<TurnEnd, String>>;
+type Waiter = oneshot::Sender<Result<TurnOutcome, String>>;
 
 #[derive(Default)]
 pub struct Turns {
@@ -288,7 +278,7 @@ fn result_of(entries: &[Entry], turn: &str) -> Option<Structured> {
 
 /// How a turn ended, with the newest reply's text and the result the turn
 /// answered.
-fn end_of(entries: &[Entry], turn: &str, stop_reason: StopReason) -> TurnEnd {
+fn end_of(entries: &[Entry], turn: &str, stop_reason: StopReason) -> TurnOutcome {
     let text = entries
         .iter()
         .rev()
@@ -297,7 +287,7 @@ fn end_of(entries: &[Entry], turn: &str, stop_reason: StopReason) -> TurnEnd {
             _ => None,
         })
         .unwrap_or_default();
-    TurnEnd {
+    TurnOutcome {
         turn: turn.to_string(),
         stop_reason,
         text,
@@ -430,6 +420,7 @@ fn found_tools(entries: &[Entry]) -> Vec<String> {
                 ..
             } if searches.contains(call_id) => {
                 for name in structured
+                    .0
                     .get("found")
                     .and_then(Value::as_array)
                     .into_iter()
@@ -728,7 +719,7 @@ impl Harness {
 
     /// Resolves when the session's running turn ends; a session with no
     /// running turn answers its last turn at once.
-    pub async fn wait(&self, session: &str) -> Result<TurnEnd, String> {
+    pub async fn wait(&self, session: &str) -> Result<TurnOutcome, String> {
         let receiver = {
             let mut turns = self.turns();
             if turns.active.contains_key(session) {
@@ -752,7 +743,7 @@ impl Harness {
     }
 
     /// The end of a session's last turn, while no turn of it runs.
-    fn last_end(&self, session: &str) -> Result<TurnEnd, String> {
+    fn last_end(&self, session: &str) -> Result<TurnOutcome, String> {
         let state = self.ports.sessions.open(session)?;
         let failed = self.turns().failures.get(session).cloned();
         match (state, failed) {

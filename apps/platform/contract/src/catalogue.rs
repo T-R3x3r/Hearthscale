@@ -7,9 +7,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
 
-use crate::app::{Category, Enforcement, EnvironmentKind, PaymentKind, Schemed};
+use crate::app::{APP_ID, Category, Enforcement, EnvironmentKind, PaymentKind, Schemed};
 use crate::schema::{JsNumber, True};
-use crate::session::{Content, MountMode, Structured, ViewRef};
+use crate::session::{Content, MentionItem, MountMode, Structured, ViewRef};
 
 /// What an app the catalogue holds no more left on this machine.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -137,51 +137,13 @@ pub struct ThemeAxes {
     pub font: bool,
 }
 
-/// What a package with an `app.json` lists beside the common fields: its
-/// kind, its manifest major, and every consent fact the enable card asks
-/// for.
-#[skip_serializing_none]
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct PackageListing {
-    pub kind: ManifestKind,
-    pub api: u32,
-    pub categories: Vec<Category>,
-    pub facts: Vec<String>,
-    pub capabilities: Option<MarketCapabilities>,
-    /// The sample prompts of the manifest's `examples`, which the listing's
-    /// page shows.
-    pub examples: Option<Vec<String>>,
-}
-
-/// What a theme lists beside the common fields.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct ThemeListing {
-    pub kind: ThemeKind,
-    pub theme: ThemeAxes,
-}
-
-/// The kind of a theme's listing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum ThemeKind {
-    Theme,
-}
-
-/// A listing's own fields: a package or a theme.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(untagged)]
-pub enum Listing {
-    Package(PackageListing),
-    Theme(ThemeListing),
-}
-
-/// One row of the Marketplace's catalogue: one release on the
-/// publisher's own repository, with the pictures and text beside it at the
-/// release tag. Ids are global across the kinds.
+/// What every listed artifact carries: one release on the publisher's own
+/// repository, and the pictures and text that live beside it at the
+/// release tag.
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct MarketEntry {
+pub struct MarketArtifact {
     pub id: String,
     pub name: String,
     pub version: String,
@@ -203,8 +165,79 @@ pub struct MarketEntry {
     pub updated_at: String,
     /// Drawn large above the grid; written by an admin.
     pub featured: Option<True>,
+}
+
+/// A package with an `app.json`: its artifact, the kind its manifest
+/// makes, which decides how it installs, its manifest major, and every
+/// consent fact the enable card asks for, so the listing cannot promise
+/// less than the installer enables.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MarketPackageEntry {
     #[serde(flatten)]
-    pub listing: Listing,
+    pub artifact: MarketArtifact,
+    pub kind: ManifestKind,
+    pub api: u32,
+    pub categories: Vec<Category>,
+    pub facts: Vec<String>,
+    pub capabilities: Option<MarketCapabilities>,
+    /// The sample prompts of the manifest's `examples`, which the listing's
+    /// page shows.
+    pub examples: Option<Vec<String>>,
+}
+
+/// The kind of a theme's listing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ThemeKind {
+    Theme,
+}
+
+/// A theme: a folder of sheets the client installs into its own themes
+/// directory, with no facts and no api major.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MarketThemeEntry {
+    #[serde(flatten)]
+    pub artifact: MarketArtifact,
+    pub kind: ThemeKind,
+    pub theme: ThemeAxes,
+}
+
+/// One row of the Marketplace's catalogue. Ids are global across the
+/// kinds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum MarketEntry {
+    Package(MarketPackageEntry),
+    Theme(MarketThemeEntry),
+}
+
+impl MarketEntry {
+    pub fn artifact(&self) -> &MarketArtifact {
+        match self {
+            MarketEntry::Package(package) => &package.artifact,
+            MarketEntry::Theme(theme) => &theme.artifact,
+        }
+    }
+}
+
+/// A theme's `manifest.json`: the id equals the folder's name, and the
+/// version is semver, shown and never interpreted.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ThemeManifest {
+    #[schemars(regex(pattern = APP_ID))]
+    pub id: String,
+    #[schemars(length(min = 1))]
+    pub name: String,
+    #[schemars(length(min = 1))]
+    pub version: String,
+    #[schemars(length(min = 1))]
+    pub description: String,
+    #[schemars(length(min = 1))]
+    pub author: Option<String>,
+    pub payment: Option<PaymentKind>,
 }
 
 /// What `GET /market` answers.
@@ -238,17 +271,6 @@ pub struct AppCallResult {
     pub view: Option<ViewRef>,
 }
 
-/// One item of an app's `@` search.
-#[skip_serializing_none]
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct MentionItem {
-    pub uri: String,
-    pub name: String,
-    pub title: Option<String>,
-    pub mime_type: Option<String>,
-}
-
 /// `GET /mentions?q=` answers one group per enabled app that declares
 /// `mentions`, with the items its tool answered.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -263,6 +285,25 @@ pub struct MentionGroup {
 pub struct OpenedFile {
     pub name: String,
     pub resource_uri: String,
+}
+
+/// The body of `POST /opens`: a file by its absolute path on the
+/// platform's machine, and the app to open it in when several enabled apps
+/// open its extension.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct FileOpenRequest {
+    pub path: String,
+    pub app: Option<String>,
+}
+
+/// The body of `POST /opens/picked`: files the person picked in the
+/// system's dialog for an app, by their absolute paths on the platform's
+/// machine. It answers each as an `OpenedFile` of that app.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PickedFiles {
+    pub app: String,
+    pub paths: Vec<String>,
 }
 
 /// What `POST /opens` answers: the view surface that opens the file and

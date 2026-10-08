@@ -16,9 +16,11 @@ use axum::{Extension, Json, Router};
 use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::authority::AuthorityAct;
 use contract::events::PlatformEvent;
+use contract::models::EffectiveModel;
 use contract::principal::{Origin, PrincipalRef};
 use contract::schema::JsNumber;
 use contract::session::{EntryBody, MentionItem, MountMode, RootKind, SessionRoot, UserPart};
+use contract::session::{Session, SessionRecord};
 use contract::surface::ErrorCode;
 use harness::{
     Posted, StartMessage, file_handle, folder_handle, is_absolute, resolve_in, root_holds,
@@ -28,9 +30,8 @@ use ports::agents::Agents;
 use ports::policy::Target;
 use ports::sessions::{AppendOptions, CreateOptions};
 use serde::Deserialize;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use store::index::SpawnedBy;
-use store::sessions::SessionRecord;
 use toolkit::js;
 use toolkit::paths::resolve;
 
@@ -127,21 +128,18 @@ impl Sessions {
             }
         };
         let effective = match self.catalogue.agent_of(&record.app, &record.agent) {
-            Err(reason) => json!({ "card": null, "reason": reason }),
-            Ok(pinned) => serde_json::to_value(self.models.effective(
-                &record.app,
-                &pinned.agent,
-                record.model.as_deref(),
-            ))
-            .unwrap_or_default(),
+            Err(reason) => EffectiveModel::Refused { card: (), reason },
+            Ok(pinned) => {
+                self.models
+                    .effective(&record.app, &pinned.agent, record.model.as_deref())
+            }
         };
-        let mut out = match serde_json::to_value(record) {
-            Ok(Value::Object(map)) => map,
-            _ => Map::new(),
-        };
-        out.insert("agentName".into(), Value::String(agent_name));
-        out.insert("effective".into(), effective);
-        Value::Object(out)
+        serde_json::to_value(Session {
+            record,
+            agent_name,
+            effective,
+        })
+        .unwrap_or_default()
     }
 
     fn present_id(&self, id: &str) -> Result<Value, No> {

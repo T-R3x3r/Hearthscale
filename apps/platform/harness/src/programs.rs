@@ -171,14 +171,14 @@ fn value_of(name: &str, settled: Settled) -> Result<Value, String> {
             text
         });
     }
-    let mut value = settled.structured.clone().unwrap_or_default();
+    let mut value = settled.structured.clone().unwrap_or_default().0;
     let shown = match (&settled.structured, text.is_empty()) {
-        (Some(structured), true) => js::stringify(&Value::Object(structured.clone())),
+        (Some(structured), true) => js::stringify(&Value::Object(structured.0.clone())),
         _ => text,
     };
     value.insert("text".into(), Value::String(shown));
     if let Some(structured) = settled.structured {
-        value.insert("structured".into(), Value::Object(structured));
+        value.insert("structured".into(), Value::Object(structured.0));
     }
     let assets: Vec<Value> = settled
         .content

@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
-use contract::files::{VcsDiff, VcsFile, VcsRefs, VcsRepo};
+use contract::files::{VcsDiff, VcsFile, VcsRefs, VcsRepo, VcsScope};
 use contract::schema::JsNumber;
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
@@ -32,15 +32,6 @@ const DEADLINE: Duration = Duration::from_secs(10);
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 const TOO_LARGE: &str = "This file is too large to show whole.";
-
-/// One scope of a comparison: the working tree against the index, the
-/// index against `HEAD`, or the current branch against a base.
-#[derive(Clone, Copy, PartialEq)]
-pub enum Scope {
-    Working,
-    Staged,
-    Branch,
-}
 
 struct Outcome {
     stdout: String,
@@ -263,16 +254,16 @@ async fn exclusions_of(root: &Path, hidden: &[PathBuf]) -> Result<Vec<String>, S
 /// to the cut; `hidden` counts the changed files the patch leaves out.
 pub async fn diff_of(
     root: &Path,
-    scope: Scope,
+    scope: VcsScope,
     base: Option<&str>,
     paths: &[String],
     hidden: &[PathBuf],
 ) -> Result<VcsDiff, String> {
     let range = base.map(|base| format!("{base}...HEAD"));
     let scoped: Vec<&str> = match scope {
-        Scope::Staged => vec!["--cached"],
-        Scope::Branch => range.iter().map(String::as_str).collect(),
-        Scope::Working => Vec::new(),
+        VcsScope::Staged => vec!["--cached"],
+        VcsScope::Branch => range.iter().map(String::as_str).collect(),
+        VcsScope::Working => Vec::new(),
     };
     let literal: Vec<String> = paths.iter().map(|p| format!(":(literal){p}")).collect();
     let exclusions = exclusions_of(root, hidden).await?;
@@ -334,8 +325,8 @@ pub enum FileFailure {
 
 /// One file whole, as the scope's new side holds it: the working tree's
 /// copy, the index's, or `HEAD`'s.
-pub async fn file_of(root: &Path, scope: Scope, path: &str) -> Result<VcsFile, FileFailure> {
-    if scope == Scope::Working {
+pub async fn file_of(root: &Path, scope: VcsScope, path: &str) -> Result<VcsFile, FileFailure> {
+    if scope == VcsScope::Working {
         let full = root.join(path);
         let info = tokio::fs::metadata(&full).await.map_err(FileFailure::Io)?;
         if info.is_dir() {
@@ -347,7 +338,11 @@ pub async fn file_of(root: &Path, scope: Scope, path: &str) -> Result<VcsFile, F
         let bytes = tokio::fs::read(&full).await.map_err(FileFailure::Io)?;
         return text_of(String::from_utf8_lossy(&bytes).into_owned());
     }
-    let at = if scope == Scope::Staged { "" } else { "HEAD" };
+    let at = if scope == VcsScope::Staged {
+        ""
+    } else {
+        "HEAD"
+    };
     let named = format!("{at}:{path}");
     let outcome = git(&["--no-pager", "show", &named], root)
         .await

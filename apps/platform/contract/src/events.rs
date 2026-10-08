@@ -9,6 +9,7 @@ use serde_json::{Map, Value};
 use serde_with::skip_serializing_none;
 
 use crate::app::{AppState, Enforcement, EnvironmentKind};
+use crate::backend::SurfaceAnswer;
 use crate::models::ModelEvent;
 use crate::peers::Room;
 use crate::schema::{JsNumber, True};
@@ -105,6 +106,17 @@ pub struct SurfaceCommand {
     pub args: Map<String, Value>,
 }
 
+/// The executor's answer to a command: what the command answers the body,
+/// or the error it met.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SurfaceResult {
+    pub id: String,
+    #[serde(flatten)]
+    pub answer: SurfaceAnswer,
+    pub error: Option<String>,
+}
+
 /// One tab of a tile that shows an app: the app, the surface by the id
 /// its manifest declares, and the conversation it shows, if any.
 #[skip_serializing_none]
@@ -148,6 +160,11 @@ pub enum SettingValue {
     Number(JsNumber),
     Flag(bool),
 }
+
+/// Every setting's value, by its name.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(transparent)]
+pub struct SettingValues(pub IndexMap<String, SettingValue>);
 
 /// How far a catalogue install has got.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -299,10 +316,7 @@ pub enum PlatformEvent {
     },
     /// An app's settings changed; `values` holds every setting.
     #[serde(rename = "settings.changed")]
-    SettingsChanged {
-        app: String,
-        values: IndexMap<String, SettingValue>,
-    },
+    SettingsChanged { app: String, values: SettingValues },
     /// An app opened or joined a room, or a member came to it or left it.
     #[serde(rename = "peers.changed")]
     PeersChanged { room: Room },

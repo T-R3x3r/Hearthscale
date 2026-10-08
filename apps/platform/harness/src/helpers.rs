@@ -18,7 +18,9 @@ use indexmap::IndexMap;
 use ports::async_trait;
 use ports::contract::app::{AgentDefinition, JsonSchemaObject};
 use ports::contract::principal::{Origin, PrincipalRef};
-use ports::contract::session::{EntryBody, SessionStatus, SpawnPoint, StopReason, UserPart};
+use ports::contract::session::{
+    EntryBody, SessionStatus, SpawnPoint, StopReason, Structured, UserPart,
+};
 use ports::sessions::{AppendOptions, CreateOptions, Summary};
 use serde_json::{Map, Value, json};
 use tokio::sync::Mutex;
@@ -154,7 +156,7 @@ async fn report(run: &ToolRun, id: &str) -> Result<Map<String, Value>, String> {
         out.insert("state".into(), json!(state));
         out.insert("text".into(), json!(end.text));
         if let Some(result) = end.result {
-            out.insert("result".into(), Value::Object(result));
+            out.insert("result".into(), Value::Object(result.0));
         }
         return Ok(out);
     };
@@ -268,7 +270,7 @@ impl Body for Spawn {
             content: crate::tools::text(format!(
                 "Started helper {id} (\"{title}\"). It works on its own; read its answer with wait_agents."
             )),
-            structured: Some(object(json!({ "id": id, "title": title }))),
+            structured: Some(Structured(object(json!({ "id": id, "title": title })))),
             ..Answer::default()
         })
     }
@@ -378,9 +380,9 @@ impl Body for Wait {
             .join("\n\n");
         Ok(Answer {
             content: crate::tools::text(text),
-            structured: Some(object(json!({
+            structured: Some(Structured(object(json!({
                 "helpers": helpers.into_iter().map(Value::Object).collect::<Vec<_>>()
-            }))),
+            })))),
             ..Answer::default()
         })
     }
@@ -519,7 +521,7 @@ impl Body for Finish {
             &run.session,
             EntryBody::SessionResult {
                 turn: run.turn.clone(),
-                result: args.clone(),
+                result: Structured(args.clone()),
             },
             AppendOptions {
                 by: PrincipalRef::Core,

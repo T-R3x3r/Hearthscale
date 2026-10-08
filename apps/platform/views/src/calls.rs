@@ -32,7 +32,7 @@ fn answer(settled: Settled) -> Response {
         serde_json::to_value(&settled.content).unwrap_or_default(),
     );
     if let Some(structured) = settled.structured {
-        out.insert("structured".into(), Value::Object(structured));
+        out.insert("structured".into(), Value::Object(structured.0));
     }
     out.insert("isError".into(), Value::Bool(settled.is_error));
     Json(Value::Object(out)).into_response()

@@ -9,9 +9,9 @@
 use std::sync::Arc;
 
 use authority::principals::Refusal;
-use contract::catalogue::{AppCallResult, MentionGroup, MentionItem};
+use contract::catalogue::{AppCallResult, MentionGroup};
 use contract::principal::Origin;
-use contract::session::Structured;
+use contract::session::{MentionItem, Structured};
 use contract::surface::ErrorCode;
 use harness::{Harness, Settled};
 use ports::policy::Activation;
@@ -50,7 +50,7 @@ fn mention_item(value: &Value) -> Option<MentionItem> {
 /// The items of a mention tool's structured result, or what a result that
 /// is not a `MentionResult` lacks.
 fn items_of(structured: Option<&Structured>) -> Result<Vec<MentionItem>, String> {
-    let Some(Value::Array(items)) = structured.and_then(|s| s.get("items")) else {
+    let Some(Value::Array(items)) = structured.and_then(|s| s.0.get("items")) else {
         return Err("the result has no \"items\" list".into());
     };
     items
@@ -263,7 +263,7 @@ impl AppCalls {
             serde_json::to_value(&settled.content).unwrap_or(Value::Null),
         );
         if let Some(structured) = settled.structured {
-            answer.insert("structured".into(), Value::Object(structured));
+            answer.insert("structured".into(), Value::Object(structured.0));
         }
         Ok(Value::Object(answer))
     }

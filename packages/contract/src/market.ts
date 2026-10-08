@@ -1,27 +1,19 @@
 /**
- * The marketplace: one catalogue of the packages publishers release — an
- * app, a headless app, a connector and a theme — and the theme manifest
- * with the lint every theme sheet must pass. The api writes the catalogue,
- * the daemon and the client read it, and the packer, the scanner and the
- * client all validate a theme through the one parser and the one lint
- * here.
+ * The Marketplace's rules beside its types, which `platform.ts` holds: the
+ * assets a catalogue may list, the archive caps, and the theme manifest
+ * with the lint every theme sheet must pass. The scan in the api and the
+ * client validate a theme through the one parser and the one lint here;
+ * `hearthscale pack` applies the Rust copy of them, in the same words.
  */
 
 import { z } from 'zod';
-import {
-  APP_ID_PATTERN,
-  parsed,
-  paymentSchema,
-  type Category,
-  type ManifestKind,
-  type PaymentKind,
-  type Schemed,
-} from './manifest.ts';
+import { APP_ID_PATTERN, exactly, parsed, paymentSchema } from './manifest.ts';
+import type { MarketEntry, ThemeManifest } from './platform.ts';
 
 // ---------- The catalogue ----------
 
 /** Whether an address names this machine. */
-export function isLoopbackUrl(url: string): boolean {
+function isLoopbackUrl(url: string): boolean {
   try {
     const host = new URL(url).hostname;
     return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1';
@@ -37,102 +29,12 @@ export function assetAllowed(catalogueUrl: string, assetUrl: string): boolean {
   return assetUrl.startsWith('https:') || (isLoopbackUrl(catalogueUrl) && isLoopbackUrl(assetUrl));
 }
 
-/** What every listed artifact carries: one release on the publisher's
- *  own repository, and the pictures and text that live beside it at the
- *  release tag. */
-interface MarketArtifactBase {
-  id: string;
-  name: string;
-  version: string;
-  description: string;
-  payment: PaymentKind;
-  author: string;
-  homepage: string;
-  /** GitHub's SPDX id for the repository's licence, or "Other". */
-  license: string;
-  /** The asset on the publisher's release. */
-  url: string;
-  sha256: string;
-  bytes: number;
-  /** An `https:` address at the release tag, or a `data:image/svg+xml` or
-   *  `data:image/png` one; a pair is the picture each colour scheme
-   *  wears. */
-  icon: Schemed;
-  /** `https:` addresses at the release tag, at most ten. */
-  screenshots: string[];
-  /** The README's `https:` address at the release tag. */
-  readme: string;
-  source: {
-    repo: string;
-    publisher: string;
-    firstPublished: string;
-    /** The build on GitHub's runner matched the asset. `repo` names the
-     *  source repository where it is public. */
-    verified?: { repo?: string; at: string };
-  };
-  /** When the entry was first listed, and when this version's release was
-   *  published. */
-  publishedAt: string;
-  updatedAt: string;
-  /** Drawn large above the grid; written by an admin. */
-  featured?: true;
-}
-
-/** A package with an `app.json`: one release artifact, and every consent
- *  fact the enable card would ask for. `kind` is `manifestKind` of the
- *  manifest, which also decides how the daemon installs it, and `facts`
- *  is `consentFacts` of it, so the browse card cannot promise less than
- *  the installer enables. */
-export interface MarketPackageEntry extends MarketArtifactBase {
-  kind: ManifestKind;
-  api: number;
-  categories: Category[];
-  facts: string[];
-  /** What the package offers other apps, as the scan summarised it. */
-  capabilities?: MarketCapabilities;
-  /** The sample prompts of the manifest's `examples`, which the listing's
-   *  page shows. */
-  examples?: string[];
-}
-
-/** The capabilities summary of a listing: enough for the catalogue to
- *  index and suggest, never a schema. */
-export interface MarketCapabilities {
-  tools: { name: string; title: string; summary: string; mutating: boolean; outbound: boolean }[];
-}
-
-/** A theme: a folder of sheets the client installs into its own themes
- *  directory, with no facts and no api major. */
-export interface MarketThemeEntry extends MarketArtifactBase {
-  kind: 'theme';
-  /** Which axes the folder supplies. */
-  theme: { shape: boolean; light: boolean; dark: boolean; icons: boolean; font: boolean };
-}
-
-/** One row of the catalogue. Ids are global across the kinds. */
-export type MarketEntry = MarketPackageEntry | MarketThemeEntry;
-
 /** The ids an entry recommends, read out of the facts its listing carries. */
 export function recommendsOf(entry: MarketEntry): string[] {
   if (!('facts' in entry)) return [];
   return entry.facts
     .filter((fact) => fact.startsWith('recommends:'))
     .map((fact) => fact.slice('recommends:'.length));
-}
-
-/** What `GET /market` answers. */
-export interface MarketListing {
-  entries: MarketEntry[];
-  fetchedAt: string | null;
-  /** The ids this machine took from the catalogue. */
-  installed: string[];
-}
-
-/** What `POST /market/refresh` answers: 200 replaced the entries, 304
- *  confirmed the ones in hand. */
-export interface MarketRefresh {
-  status: 200 | 304;
-  fetchedAt: string;
 }
 
 // ---------- The archive ----------
@@ -177,23 +79,21 @@ export function archiveFilter(): (file: { name: string; originalSize: number }) 
 // ---------- Themes ----------
 
 /** The sheets a theme folder may hold, each worn on its own axis. */
-export const THEME_SHEETS = ['theme.css', 'light.css', 'dark.css'] as const;
+const THEME_SHEETS = ['theme.css', 'light.css', 'dark.css'] as const;
 
 /** The folders a theme may hold beside its sheets. */
-export const THEME_FOLDERS = ['icons', 'fonts'] as const;
+const THEME_FOLDERS = ['icons', 'fonts'] as const;
 
-const themeManifestSchema = z.strictObject({
-  /** Equals the folder name. */
-  id: z.string().regex(APP_ID_PATTERN, 'must be lowercase kebab-case'),
-  name: z.string().min(1),
-  /** Semver, shown and never interpreted. */
-  version: z.string().min(1),
-  description: z.string().min(1),
-  author: z.string().min(1).optional(),
-  payment: paymentSchema.optional(),
-});
-
-export type ThemeManifest = z.infer<typeof themeManifestSchema>;
+const themeManifestSchema = exactly<ThemeManifest>()(
+  z.strictObject({
+    id: z.string().regex(APP_ID_PATTERN, 'must be lowercase kebab-case'),
+    name: z.string().min(1),
+    version: z.string().min(1),
+    description: z.string().min(1),
+    author: z.string().min(1).exactOptional(),
+    payment: paymentSchema.exactOptional(),
+  }),
+);
 
 /** Parses and validates a theme's `manifest.json`; throws with every
  *  problem it finds. */

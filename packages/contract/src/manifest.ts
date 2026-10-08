@@ -1,16 +1,40 @@
 /**
- * The app manifest, `app.json` at a package root: one strict parser shared
- * by the daemon, the CLI, the Marketplace's scan and the store, the
- * derived package kind, the package-level checks, and the consent facts an
- * enable card shows and an installer compares with the listing.
+ * The app manifest's rules in TypeScript, for the Marketplace's scan and
+ * the store: the strict parser of `app.json`, the derived package kind,
+ * the package-level checks, and the consent facts an enable card shows and
+ * an installer compares with the listing. The `Manifest` type comes from
+ * the Rust contract, and the parser is bound to it. The platform and
+ * `hearthscale pack` check a manifest with the Rust copy of these rules,
+ * in the same words.
  *
  * Every field beyond the five required ones is absent by default, and
  * absence means "none", never a substitute value. Unknown fields are
  * refused. The file stays free of Node imports: browser renderers import
- * it for the shapes.
+ * it.
  */
 import { z } from 'zod';
+import type {
+  AgentDefinition,
+  Category,
+  ManifestKind,
+  Manifest,
+  McpServerDeclaration,
+  PaymentKind,
+  Schemed,
+  ToolDeclaration,
+} from './platform.ts';
 import { schemaError, schemaProblem } from './schemas.ts';
+
+/** Whether two types are the same type. */
+type Same<A, B> =
+  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+
+/** A zod schema, accepted only when what it parses is exactly `T`, the
+ *  generated type of the shape it checks, so the two cannot drift apart. */
+export function exactly<T>() {
+  return <S extends z.ZodType>(schema: S & (Same<z.output<S>, T> extends true ? unknown : never)) =>
+    schema;
+}
 
 /** The major of the app manifest format. */
 export const MANIFEST_API = 6;
@@ -84,16 +108,7 @@ const GIVEN_CORE_TOOLS: Readonly<Record<string, string>> = {
 };
 
 /** The kinds a model card answers on. */
-export const MODEL_KINDS = [
-  'chat',
-  'embedding',
-  'image',
-  'music',
-  'speech',
-  'transcription',
-] as const;
-
-export type ModelKind = (typeof MODEL_KINDS)[number];
+const MODEL_KINDS = ['chat', 'embedding', 'image', 'music', 'speech', 'transcription'] as const;
 
 /** The roles a card is chosen for: every kind, and `utility`, the card the
  *  core's own work runs on. */
@@ -102,8 +117,6 @@ export const ROLE_KINDS = [...MODEL_KINDS, 'utility'] as const;
 /** The well-known roots an agent may name; a project adds `project` on
  *  its own. */
 const AGENT_ROOTS = ['home', 'workspace', 'memory'] as const;
-
-export type AgentRoot = (typeof AGENT_ROOTS)[number];
 
 /** The namespaces `uses` may name: the backend's channel namespaces, the
  *  view extensions `VIEW_EXTENSIONS` lists, and `files.open`. A backend
@@ -131,23 +144,17 @@ const USES = [
   'peers',
 ] as const;
 
-export type Uses = (typeof USES)[number];
-
 /** Where a surface appears: `rail` gives the app its rail button, which
  *  opens the surface in the focused tile; `tab` lists it in the launcher
  *  as a tab of a tile; `inline` draws it in a transcript, under the result
  *  of each of the app's tools whose `view` names it; `modal` draws it over
  *  a tile of its app when a view of the app opens it with
  *  `hearthscale/ui/open-modal`. */
-export const PLACEMENTS = ['rail', 'tab', 'inline', 'modal'] as const;
-
-export type Placement = (typeof PLACEMENTS)[number];
+const PLACEMENTS = ['rail', 'tab', 'inline', 'modal'] as const;
 
 /** The device capabilities a view may ask for, each a consent fact, as
  *  the MCP Apps sandbox permissions name them. */
-export const VIEW_PERMISSIONS = ['camera', 'microphone', 'geolocation', 'clipboard-write'] as const;
-
-export type ViewPermission = (typeof VIEW_PERMISSIONS)[number];
+const VIEW_PERMISSIONS = ['camera', 'microphone', 'geolocation', 'clipboard-write'] as const;
 
 /** The transcript's mark roles a tool or an onboarding row may name. */
 export const CHAT_ICON_NAMES = [
@@ -181,8 +188,6 @@ export const CHAT_ICON_NAMES = [
   'view',
 ] as const;
 
-export type ChatIconRole = (typeof CHAT_ICON_NAMES)[number];
-
 /** What a package is for: one to three per listing, from this list and
  *  no other. */
 export const CATEGORIES = {
@@ -204,17 +209,13 @@ export const CATEGORIES = {
   lifestyle: 'Lifestyle',
   automation: 'Automation',
   utilities: 'Utilities',
-} as const;
-
-export type Category = keyof typeof CATEGORIES;
+} as const satisfies Record<Category, string>;
 
 export const CATEGORY_NAMES = Object.keys(CATEGORIES) as [Category, ...Category[]];
 
 /** What a listing discloses about money, never a price: nothing is paid,
  *  something behind it is, or the whole of it is. */
 const PAYMENT_KINDS = ['free', 'optional', 'paid'] as const;
-
-export type PaymentKind = (typeof PAYMENT_KINDS)[number];
 
 export const PAYMENT_LABELS: Record<PaymentKind, string> = {
   free: 'Free',
@@ -230,9 +231,6 @@ const categoriesSchema = z
   .refine((list) => new Set(list).size === list.length, { message: 'names a category twice' });
 
 export const paymentSchema = z.enum(PAYMENT_KINDS);
-
-/** One picture for both colour schemes, or one per scheme. */
-export type Schemed = string | { light: string; dark: string };
 
 /** The picture each scheme wears. */
 export function perScheme(icon: Schemed): { light: string; dark: string } {
@@ -286,40 +284,40 @@ const jsonSchema = z.record(z.string(), z.unknown());
 
 const modelSchema = z.strictObject({
   kind: z.enum(MODEL_KINDS),
-  tools: z.boolean().optional(),
-  vision: z.boolean().optional(),
+  tools: z.boolean().exactOptional(),
+  vision: z.boolean().exactOptional(),
   /** Models the author knows the agent runs well on, as a catalogue spells
    *  them; a preference in the pick, never a requirement. */
-  recommend: z.array(z.string().min(1)).optional(),
+  recommend: z.array(z.string().min(1)).exactOptional(),
   sampling: z
     .strictObject({
-      temperature: z.number().min(0).max(2).optional(),
-      topP: z.number().min(0).max(1).optional(),
-      maxTokens: z.number().int().positive().optional(),
+      temperature: z.number().min(0).max(2).exactOptional(),
+      topP: z.number().min(0).max(1).exactOptional(),
+      maxTokens: z.number().int().positive().exactOptional(),
     })
-    .optional(),
-  reasoning: z.enum(['none', 'auto', 'high']).optional(),
+    .exactOptional(),
+  reasoning: z.enum(['none', 'auto', 'high']).exactOptional(),
 });
 
 const budgetSchema = z.strictObject({
-  tokens: z.number().int().positive().optional(),
-  rounds: z.number().int().positive().optional(),
+  tokens: z.number().int().positive().exactOptional(),
+  rounds: z.number().int().positive().exactOptional(),
 });
 
 const agentSchema = z.strictObject({
   name: z.string().min(1),
-  description: z.string().min(1).max(300).optional(),
+  description: z.string().min(1).max(300).exactOptional(),
   model: modelSchema,
-  prompt: z.array(packagePath).optional(),
-  compaction: z.strictObject({ focus: z.string().min(1).max(2000) }).optional(),
-  skills: z.array(packagePath).optional(),
-  tools: z.array(z.string().regex(TOOL_NAME_PATTERN)).optional(),
-  roots: z.array(z.enum(AGENT_ROOTS)).optional(),
-  budget: budgetSchema.optional(),
-  projects: z.boolean().optional(),
+  prompt: z.array(packagePath).exactOptional(),
+  compaction: z.strictObject({ focus: z.string().min(1).max(2000) }).exactOptional(),
+  skills: z.array(packagePath).exactOptional(),
+  tools: z.array(z.string().regex(TOOL_NAME_PATTERN)).exactOptional(),
+  roots: z.array(z.enum(AGENT_ROOTS)).exactOptional(),
+  budget: budgetSchema.exactOptional(),
+  projects: z.boolean().exactOptional(),
   /** The result a session of this agent answers through `finish`, when a
    *  helper's parent or an app started it: an object schema. */
-  result: jsonSchema.optional(),
+  result: jsonSchema.exactOptional(),
 });
 
 const toolSchema = z.strictObject({
@@ -327,27 +325,21 @@ const toolSchema = z.strictObject({
   title: z.string().min(1),
   description: z.string().min(1),
   input: jsonSchema,
-  output: jsonSchema.optional(),
+  output: jsonSchema.exactOptional(),
   mutating: z.boolean(),
   outbound: z.boolean(),
-  timeoutMs: z.number().int().positive().optional(),
+  timeoutMs: z.number().int().positive().exactOptional(),
   /** The view that renders the tool's result: a view surface placed
    *  `inline`. */
-  view: z.string().min(1).optional(),
-  icon: z.enum(CHAT_ICON_NAMES).optional(),
+  view: z.string().min(1).exactOptional(),
+  icon: z.enum(CHAT_ICON_NAMES).exactOptional(),
   /** Who may call the tool, as MCP Apps names them: `model`, the agents;
    *  `app`, the app's own views. Absent, both. */
   visibility: z
     .array(z.enum(['model', 'app']))
     .min(1)
-    .optional(),
+    .exactOptional(),
 });
-
-/** Where a framed view may show: `inline` under its result, and
- *  `fullscreen` in a tab of its own or a modal over its tile. A view
- *  surface takes `inline` where it is placed inline, and `fullscreen`
- *  where it is placed in the rail, a tab or a modal. */
-export type ViewSize = 'inline' | 'fullscreen';
 
 /** A right-click entry of the app's rail button: a call of one of the
  *  app's tools with these arguments, `{}` when absent. A result that names
@@ -355,7 +347,7 @@ export type ViewSize = 'inline' | 'fullscreen';
 const quickActionSchema = z.strictObject({
   title: z.string().min(1),
   tool: z.string().regex(HOST_TOOL_PATTERN),
-  args: z.record(z.string(), z.unknown()).optional(),
+  args: z.record(z.string(), z.unknown()).exactOptional(),
 });
 
 /** The fields every surface kind has. `icon` is the mark of the
@@ -363,9 +355,9 @@ const quickActionSchema = z.strictObject({
 const surfaceFields = {
   id: z.string().regex(APP_ID_PATTERN),
   title: z.string().min(1),
-  icon: schemedSchema.optional(),
+  icon: schemedSchema.exactOptional(),
   placements: z.array(z.enum(PLACEMENTS)).min(1),
-  quickActions: z.array(quickActionSchema).min(1).optional(),
+  quickActions: z.array(quickActionSchema).min(1).exactOptional(),
 };
 
 const surfaceSchema = z.discriminatedUnion('kind', [
@@ -384,7 +376,7 @@ const surfaceSchema = z.discriminatedUnion('kind', [
      *  the `FileInput` of the file it opens; its result is the view's
      *  first tool result. Absent, the view receives the tool input
      *  alone. */
-    tool: z.string().regex(HOST_TOOL_PATTERN).optional(),
+    tool: z.string().regex(HOST_TOOL_PATTERN).exactOptional(),
     /** The file extensions the view opens, in a tab, in place of the
      *  system's own app; with `https:` and `http:`, the web addresses of
      *  those schemes, each as the web page of a new tab of the view, which
@@ -392,7 +384,7 @@ const surfaceSchema = z.discriminatedUnion('kind', [
     opens: z
       .array(z.string().regex(OPENED_PATTERN, 'is not a dot and an extension, or https: or http:'))
       .min(1)
-      .optional(),
+      .exactOptional(),
   }),
   z.strictObject({
     kind: z.literal('web'),
@@ -403,17 +395,10 @@ const surfaceSchema = z.discriminatedUnion('kind', [
   }),
 ]);
 
-export type SurfaceDeclaration = z.infer<typeof surfaceSchema>;
-
-/** What a surface is: `view`, an MCP Apps document in a sandboxed frame,
- *  which may reserve slots for the chat the shell draws for the app's own
- *  agent; `web`, a web page on the app's own partition. */
-export type SurfaceKind = SurfaceDeclaration['kind'];
-
 /** The words of one setting: its label, and the tooltip of its row. */
 const settingWords = {
   title: z.string().min(1),
-  description: z.string().min(1).optional(),
+  description: z.string().min(1).exactOptional(),
 };
 
 /** One setting as a JSON Schema property. `default` is the value the
@@ -423,26 +408,26 @@ const settingSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('string'),
     ...settingWords,
-    enum: z.array(z.string()).min(1).optional(),
-    minLength: z.number().int().nonnegative().optional(),
-    maxLength: z.number().int().nonnegative().optional(),
-    pattern: z.string().min(1).optional(),
+    enum: z.array(z.string()).min(1).exactOptional(),
+    minLength: z.number().int().nonnegative().exactOptional(),
+    maxLength: z.number().int().nonnegative().exactOptional(),
+    pattern: z.string().min(1).exactOptional(),
     default: z.string(),
   }),
   z.strictObject({
     type: z.literal('number'),
     ...settingWords,
-    minimum: z.number().optional(),
-    maximum: z.number().optional(),
-    multipleOf: z.number().positive().optional(),
+    minimum: z.number().exactOptional(),
+    maximum: z.number().exactOptional(),
+    multipleOf: z.number().positive().exactOptional(),
     default: z.number(),
   }),
   z.strictObject({
     type: z.literal('integer'),
     ...settingWords,
-    minimum: z.number().int().optional(),
-    maximum: z.number().int().optional(),
-    multipleOf: z.number().int().positive().optional(),
+    minimum: z.number().int().exactOptional(),
+    maximum: z.number().int().exactOptional(),
+    multipleOf: z.number().int().positive().exactOptional(),
     default: z.number().int(),
   }),
 ]);
@@ -475,16 +460,8 @@ const settingsSchema = z.strictObject({
   layout: z
     .array(z.strictObject({ title: z.string().min(1), items: z.array(settingsItemSchema).min(1) }))
     .min(1)
-    .optional(),
+    .exactOptional(),
 });
-
-export type SettingsDeclaration = z.infer<typeof settingsSchema>;
-
-/** One setting's value. */
-export type SettingValue = string | number | boolean;
-
-/** Every setting's value, by its name. */
-export type SettingValues = Record<string, SettingValue>;
 
 /** One MCP server the app brings: a remote server by its address, or a
  *  JavaScript file in the package the platform runs in the app's
@@ -493,105 +470,101 @@ export type SettingValues = Record<string, SettingValue>;
 const mcpServerSchema = z.union(
   [
     z.strictObject({ url: z.string() }),
-    z.strictObject({ entry: z.string(), env: z.array(z.string()).optional() }),
+    z.strictObject({ entry: z.string(), env: z.array(z.string()).exactOptional() }),
   ],
   { error: 'is { "url" } or { "entry", "env" }' },
 );
 
-export type McpServerDeclaration = z.infer<typeof mcpServerSchema>;
-
 const onboardingCardSchema = z.strictObject({
   title: z.string().min(1),
-  text: z.string().optional(),
-  image: servedPicture.optional(),
+  text: z.string().exactOptional(),
+  image: servedPicture.exactOptional(),
   rows: z
     .array(z.strictObject({ icon: z.enum(CHAT_ICON_NAMES), title: z.string(), text: z.string() }))
-    .optional(),
+    .exactOptional(),
   /** A model this computer's engine can pull, by the id its device row
    *  gives it. */
-  download: z.string().optional(),
+  download: z.string().exactOptional(),
 });
 
-export const manifestSchema = z.strictObject({
-  /** The address of this schema, for an editor's completion; nothing in
-   *  Hearthscale reads it. */
-  $schema: z.string().optional(),
-  id: z.string().regex(APP_ID_PATTERN, 'must be lowercase kebab-case without an underscore'),
-  name: z.string().min(1),
-  /** Semver, shown and never interpreted. */
-  version: z.string().min(1),
-  api: z.literal(MANIFEST_API, {
-    error: `must be ${MANIFEST_API}; an app built for an earlier api is refused and has to be rebuilt`,
+const manifestSchema = exactly<Manifest>()(
+  z.strictObject({
+    /** The address of this schema, for an editor's completion; nothing in
+     *  Hearthscale reads it. */
+    $schema: z.string().exactOptional(),
+    id: z.string().regex(APP_ID_PATTERN, 'must be lowercase kebab-case without an underscore'),
+    name: z.string().min(1),
+    /** Semver, shown and never interpreted. */
+    version: z.string().min(1),
+    api: z.literal(MANIFEST_API, {
+      error: `must be ${MANIFEST_API}; an app built for an earlier api is refused and has to be rebuilt`,
+    }),
+    description: z.string().min(1),
+    icon: schemedSchema.exactOptional(),
+    license: z.string().min(1).exactOptional(),
+    categories: categoriesSchema.exactOptional(),
+    payment: paymentSchema.exactOptional(),
+    author: z.string().min(1).exactOptional(),
+    environment: z
+      .strictObject({
+        kind: z.enum(['process', 'vm']),
+        /** The hosts the app reaches: its backend through the relay, its
+         *  views and its web surfaces. Each is a consent fact. */
+        network: z
+          .array(z.string().regex(NETWORK_ENTRY_PATTERN, 'is not a host[:port] or "*"'))
+          .exactOptional(),
+        lifetime: z.literal('service').exactOptional(),
+      })
+      .exactOptional(),
+    agent: agentSchema.exactOptional(),
+    agents: z.record(z.string().regex(AGENT_NAME_PATTERN), agentSchema).exactOptional(),
+    models: z
+      .partialRecord(z.enum(MODEL_KINDS), z.strictObject({ required: z.boolean() }))
+      .exactOptional(),
+    tools: z.array(toolSchema).exactOptional(),
+    capabilities: z
+      .strictObject({
+        tools: z.array(z.string().regex(TOOL_NAME_PATTERN)).exactOptional(),
+        skills: z.array(packagePath).exactOptional(),
+      })
+      .exactOptional(),
+    /** The questions the app's backend raises from inside a tool call, by
+     *  kind, each with the title its card shows: a sign-in, a handoff. */
+    asks: z
+      .array(z.strictObject({ kind: z.string().regex(APP_ID_PATTERN), title: z.string().min(1) }))
+      .exactOptional(),
+    /** The file formats the app's backend turns into text for the read
+     *  tool, each an id and the extensions it claims. */
+    formats: z
+      .array(
+        z.strictObject({
+          id: z.string().regex(APP_ID_PATTERN),
+          extensions: z.array(z.string().regex(EXTENSION_PATTERN)).min(1),
+        }),
+      )
+      .exactOptional(),
+    uses: z.array(z.enum(USES)).exactOptional(),
+    recommends: z.array(z.string().regex(APP_ID_PATTERN)).exactOptional(),
+    onboarding: z
+      .strictObject({
+        version: z.number().int().positive(),
+        cards: z.array(onboardingCardSchema).min(1),
+      })
+      .exactOptional(),
+    /** What the app shows in tiles, in the rail and in transcripts. */
+    surfaces: z.array(surfaceSchema).min(1).exactOptional(),
+    settings: settingsSchema.exactOptional(),
+    /** The tool that answers the composer's `@` list with the app's items:
+     *  it takes `MentionSearch` and answers `MentionResult` as its
+     *  structured result. A consent fact: the person's `@` runs it at
+     *  every level. */
+    mentions: z.strictObject({ tool: z.string().regex(HOST_TOOL_PATTERN) }).exactOptional(),
+    mcp: z.array(mcpServerSchema).min(1).exactOptional(),
+    permissions: z.array(z.enum(VIEW_PERMISSIONS)).min(1).exactOptional(),
+    /** Sample prompts the app's Marketplace listing shows. */
+    examples: z.array(z.string().min(1)).min(1).exactOptional(),
   }),
-  description: z.string().min(1),
-  icon: schemedSchema.optional(),
-  license: z.string().min(1).optional(),
-  categories: categoriesSchema.optional(),
-  payment: paymentSchema.optional(),
-  author: z.string().min(1).optional(),
-  environment: z
-    .strictObject({
-      kind: z.enum(['process', 'vm']),
-      /** The hosts the app reaches: its backend through the relay, its
-       *  views and its web surfaces. Each is a consent fact. */
-      network: z
-        .array(z.string().regex(NETWORK_ENTRY_PATTERN, 'is not a host[:port] or "*"'))
-        .optional(),
-      lifetime: z.literal('service').optional(),
-    })
-    .optional(),
-  agent: agentSchema.optional(),
-  agents: z.record(z.string().regex(AGENT_NAME_PATTERN), agentSchema).optional(),
-  models: z
-    .partialRecord(z.enum(MODEL_KINDS), z.strictObject({ required: z.boolean() }))
-    .optional(),
-  tools: z.array(toolSchema).optional(),
-  capabilities: z
-    .strictObject({
-      tools: z.array(z.string().regex(TOOL_NAME_PATTERN)).optional(),
-      skills: z.array(packagePath).optional(),
-    })
-    .optional(),
-  /** The questions the app's backend raises from inside a tool call, by
-   *  kind, each with the title its card shows: a sign-in, a handoff. */
-  asks: z
-    .array(z.strictObject({ kind: z.string().regex(APP_ID_PATTERN), title: z.string().min(1) }))
-    .optional(),
-  /** The file formats the app's backend turns into text for the read
-   *  tool, each an id and the extensions it claims. */
-  formats: z
-    .array(
-      z.strictObject({
-        id: z.string().regex(APP_ID_PATTERN),
-        extensions: z.array(z.string().regex(EXTENSION_PATTERN)).min(1),
-      }),
-    )
-    .optional(),
-  uses: z.array(z.enum(USES)).optional(),
-  recommends: z.array(z.string().regex(APP_ID_PATTERN)).optional(),
-  onboarding: z
-    .strictObject({
-      version: z.number().int().positive(),
-      cards: z.array(onboardingCardSchema).min(1),
-    })
-    .optional(),
-  /** What the app shows in tiles, in the rail and in transcripts. */
-  surfaces: z.array(surfaceSchema).min(1).optional(),
-  settings: settingsSchema.optional(),
-  /** The tool that answers the composer's `@` list with the app's items:
-   *  it takes `MentionSearch` and answers `MentionResult` as its
-   *  structured result. A consent fact: the person's `@` runs it at
-   *  every level. */
-  mentions: z.strictObject({ tool: z.string().regex(HOST_TOOL_PATTERN) }).optional(),
-  mcp: z.array(mcpServerSchema).min(1).optional(),
-  permissions: z.array(z.enum(VIEW_PERMISSIONS)).min(1).optional(),
-  /** Sample prompts the app's Marketplace listing shows. */
-  examples: z.array(z.string().min(1)).min(1).optional(),
-});
-
-export type Manifest = z.infer<typeof manifestSchema>;
-export type AgentDefinition = z.infer<typeof agentSchema>;
-export type ToolDeclaration = z.infer<typeof toolSchema>;
+);
 
 /** One problem in words, prefixed by the path that has it. */
 function issueWords(issue: z.core.$ZodIssue): string {
@@ -799,14 +772,15 @@ function settingsChecks(m: Manifest, own: Set<string>): string[] {
   const problems: string[] = [];
   const { schema, layout } = m.settings;
   const names = Object.keys(schema.properties);
-  const compiled = schemaError(schema);
+  const declared = { type: schema.type, properties: schema.properties };
+  const compiled = schemaError(declared);
   if (compiled) {
     problems.push(`"settings.schema" does not compile: ${compiled}`);
   } else {
     const defaults = Object.fromEntries(
       names.map((name) => [name, schema.properties[name]!.default]),
     );
-    const wrong = schemaProblem(schema, defaults, 'the defaults');
+    const wrong = schemaProblem(declared, defaults, 'the defaults');
     if (wrong) problems.push(`"settings.schema": ${wrong}`);
   }
   if (!layout) return problems;
@@ -903,8 +877,6 @@ const CONNECTOR_FIELDS = new Set<string>([
  *  every other package is a headless app, whose tools, skills, agents and
  *  the views it draws under its tool results serve other apps. A theme
  *  has a manifest of its own. */
-export type ManifestKind = 'app' | 'headless' | 'connector';
-
 export function manifestKind(manifest: Manifest): ManifestKind {
   const shown = (manifest.surfaces ?? []).some((s) =>
     s.placements.some((p) => p === 'rail' || p === 'tab'),
@@ -1207,13 +1179,13 @@ export function declaredFacts(manifest: Manifest): string[] {
 /** The consent fact of one declared tool: its name, and its flags where
  *  set. With it accepted, a tool that only the app's own views may call
  *  runs on a click inside such a view at every level. */
-export function toolFact(tool: ToolDeclaration): string {
+function toolFact(tool: ToolDeclaration): string {
   const flags = [tool.mutating && 'mutating', tool.outbound && 'outbound'].filter(Boolean);
   return `tool:${tool.name}${flags.length ? `:${flags.join(',')}` : ''}`;
 }
 
 /** The consent fact of an app's `@` search by its tool: with it accepted,
  *  the search the person starts by typing `@` runs at every level. */
-export function mentionsFact(tool: string): string {
+function mentionsFact(tool: string): string {
   return `mentions:${tool}`;
 }

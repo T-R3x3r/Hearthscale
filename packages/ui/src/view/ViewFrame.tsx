@@ -174,10 +174,10 @@ export interface ViewSource {
       structuredContent?: Record<string, unknown>;
       activation: boolean;
     },
-  ): Promise<{ updateId: string; state: ModelContextState }>;
+  ): Promise<{ updateId: string; state: ModelContextState | null }>;
   /** Hears what the view's chips hold each time the person removes one
    *  or a message takes them. */
-  onContext(instance: string, fn: (state: ModelContextState) => void): () => void;
+  onContext(instance: string, fn: (state: ModelContextState | null) => void): () => void;
   /** Hears every value of an app's settings each time one changes. */
   onSettings(app: string, fn: (values: SettingValues) => void): () => void;
   /** The view's message: the conversation it went to, or the text the
@@ -341,7 +341,7 @@ interface ViewState {
   mode: DisplayMode;
   movable: boolean;
   size: FrameSize | null;
-  modelContext: ModelContextState;
+  modelContext: ModelContextState | null;
   settings: SettingValues | undefined;
   widgetState: unknown;
   deepLink: string | undefined;
@@ -551,7 +551,7 @@ export function ViewFrame({
   const [height, setHeight] = useState(START_HEIGHT);
   const [failure, setFailure] = useState<string | null>(null);
   const [minted, setMinted] = useState<ViewInstance | null>(null);
-  const [modelContext, setModelContext] = useState<ModelContextState>(null);
+  const [modelContext, setModelContext] = useState<ModelContextState | null>(null);
   const [settings, setSettings] = useState<SettingValues | undefined>(undefined);
   /** The size of the view's frame, which the view reads as its
    *  container's. */

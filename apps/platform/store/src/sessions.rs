@@ -9,16 +9,15 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use contract::principal::PrincipalRef;
+use contract::harness::SpentTokens;
 use contract::schema::JsNumber;
 use contract::session::{
-    Entry, EntryBody, SessionCell, SessionProcess, SessionRoot, SessionStatus, UserPart,
+    Entry, EntryBody, LastTurn, SessionCell, SessionProcess, SessionRecord, SessionRoot,
+    SessionStatus, UserPart,
 };
-use ports::sessions::{AppendOptions, CreateOptions, Created, LastTurn, Spent};
+use ports::sessions::{AppendOptions, CreateOptions, Created};
 use ports::{Log, LogLevel};
-use serde::Serialize;
 use serde_json::value::RawValue;
-use serde_with::skip_serializing_none;
 
 use crate::clock::{millis_of, now_iso};
 use toolkit::ids::short_id;
@@ -61,7 +60,7 @@ pub struct Loaded {
     pub open_asks: HashSet<String>,
     pub last_turn: Option<LastTurn>,
     /// The usage the log holds, and the loop requests it holds.
-    pub spent: Spent,
+    pub spent: SpentTokens,
     /// The folders attached to the session by `session.roots` entries.
     pub roots: Vec<SessionRoot>,
     /// Every path a completed call read or wrote, for the overwrite rule.
@@ -82,43 +81,6 @@ impl Loaded {
     pub fn entry(&self, id: &str) -> Option<&Entry> {
         self.by_id.get(id).map(|&i| &self.entries[i])
     }
-}
-
-/// A session as the log and the index know it; the routes add what the
-/// installed app and the models say about it.
-#[skip_serializing_none]
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SessionRecord {
-    pub id: String,
-    pub app: String,
-    pub app_version: String,
-    pub agent: String,
-    pub project: Option<String>,
-    pub started_by: Option<PrincipalRef>,
-    pub title: String,
-    pub preview: String,
-    pub model: Option<String>,
-    pub created_at: String,
-    pub updated_at: String,
-    pub status: SessionStatus,
-    pub stop_reason: Option<contract::session::StopReason>,
-    #[serialize_always]
-    pub leaf: Option<String>,
-    pub entries: u64,
-    pub bytes: u64,
-    pub pinned: bool,
-    pub archived: bool,
-    pub rank: JsNumber,
-    pub forked_from: Option<String>,
-    pub spawned_by: Option<String>,
-    pub spawned_by_call: Option<String>,
-    pub authority_session: String,
-    pub spent: Spent,
-    pub roots: Vec<SessionRoot>,
-    pub last_turn: Option<LastTurn>,
-    pub cells: Vec<SessionCell>,
-    pub processes: Vec<SessionProcess>,
 }
 
 struct Inner {
@@ -638,7 +600,7 @@ fn build_state(entries: Vec<Entry>, bytes: u64) -> Result<Loaded> {
         open_turn: None,
         open_asks: HashSet::new(),
         last_turn: None,
-        spent: Spent::default(),
+        spent: SpentTokens::default(),
         roots: Vec::new(),
         read_paths: HashSet::new(),
         descriptions: HashMap::new(),

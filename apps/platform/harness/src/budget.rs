@@ -24,8 +24,9 @@ use std::sync::{Arc, Mutex};
 
 use ports::CancellationToken;
 use ports::contract::app::Budget;
+use ports::contract::harness::SpentTokens;
 use ports::contract::session::BudgetWhat;
-use ports::sessions::{SessionLog, Spent};
+use ports::sessions::SessionLog;
 use tokio::sync::Notify;
 
 /// The room one request holds while it runs.
@@ -44,7 +45,7 @@ struct Held {
 /// started, and the requests the session itself had recorded then.
 struct Turn {
     budget: Budget,
-    start: Spent,
+    start: SpentTokens,
     recorded: u64,
 }
 
@@ -106,8 +107,8 @@ impl Budgets {
         ids
     }
 
-    fn spent_of(&self, session: &str) -> Spent {
-        let mut spent = Spent::default();
+    fn spent_of(&self, session: &str) -> SpentTokens {
+        let mut spent = SpentTokens::default();
         for id in self.tree(session) {
             if let Ok(Some(summary)) = self.sessions.summary(&id) {
                 spent.tokens += summary.spent.tokens;

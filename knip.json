@@ -50,8 +50,7 @@
       "project": ["src/**/*.ts"]
     },
     "packages/app": {
-      "entry": ["scripts/*.ts"],
-      "project": ["src/**/*.ts", "scripts/*.ts"]
+      "project": ["src/**/*.ts"]
     },
     "packages/db": {
       "entry": ["src/index.ts"],

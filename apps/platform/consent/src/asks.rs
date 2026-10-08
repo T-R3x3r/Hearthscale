@@ -27,13 +27,15 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use contract::authority::{AuthorityAct, Grant};
 use contract::events::PlatformEvent;
 use contract::principal::{Origin, PrincipalRef};
-use contract::session::{Ask, AskKind, AskOutcome, CoreAskKind, EntryBody, GrantScope, PathShape};
+use contract::session::{
+    Ask, AskAnswer, AskKind, AskOutcome, CoreAskKind, EntryBody, GrantScope, PathShape,
+};
 use contract::surface::ErrorCode;
 use indexmap::IndexMap;
 use ports::policy::{OpenAsk, OutsideCard, Resolution};
 use ports::sessions::AppendOptions;
 use ports::{Log, LogLevel};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use store::sessions::SessionStore;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
@@ -45,17 +47,6 @@ use uuid::Uuid;
 
 /// How long an open card waits before it expires.
 const ASK_DEADLINE_MS: i64 = 10 * 60_000;
-
-/// A surface's answer to a card.
-pub struct Answer {
-    pub allow: bool,
-    pub option: Option<String>,
-    pub path: Option<String>,
-    /// The person's own words, answering a `question` card.
-    pub text: Option<String>,
-    /// The form's values, answering an `elicitation` card.
-    pub content: Option<Map<String, Value>>,
-}
 
 /// Why an answer was not recorded.
 #[derive(Debug)]
@@ -417,7 +408,7 @@ impl Asks {
     pub fn answer(
         self: &Arc<Self>,
         id: &str,
-        answer: Answer,
+        answer: AskAnswer,
         by: PrincipalRef,
     ) -> Result<bool, AnswerError> {
         let ask = match self.held().get(id) {

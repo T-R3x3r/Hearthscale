@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use contract::harness::CapabilityEntry;
 use contract::principal::CallContext;
-use contract::session::{Content, ViewRef};
+use contract::session::{Content, Structured, ViewRef};
 use ports::async_trait;
 use ports::tools::{
     RemoteAddress, RemoteAnswer, RemoteCall, RemoteFailure, RemoteRun, RemoteTool, Tools,
@@ -74,7 +74,7 @@ impl Tools for PlatformTools {
         }
         Ok(RemoteAnswer {
             content: result.content,
-            structured: result.structured,
+            structured: result.structured.map(Structured),
             meta: result.meta,
             view: result.view.map(|id| ViewRef {
                 app: tool.source.clone(),

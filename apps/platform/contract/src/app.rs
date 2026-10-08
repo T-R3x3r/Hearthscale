@@ -68,7 +68,6 @@ pub type JsonSchemaObject = Map<String, Value>;
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schemars(title = "Hearthscale app manifest")]
 pub struct Manifest {
     /// The address of this schema, for an editor's completion; nothing in
     /// Hearthscale reads it.

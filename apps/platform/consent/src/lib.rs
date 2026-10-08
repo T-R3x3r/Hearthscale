@@ -21,12 +21,13 @@ use axum::{Extension, Json, Router};
 use chrono::{SecondsFormat, Utc};
 use contract::authority::{Grant, PermissionLevel, Right};
 use contract::principal::PrincipalRef;
+use contract::session::AskAnswer;
 use contract::surface::ErrorCode;
 use ports::{Log, LogLevel};
 use serde_json::{Value, json};
 use toolkit::js;
 
-use crate::asks::{Answer, AnswerError, Asks};
+use crate::asks::{AnswerError, Asks};
 use crate::levels::Levels;
 
 /// What the consent routes reach.
@@ -112,7 +113,7 @@ async fn answer(
     let Some(allow) = body.get("allow").and_then(Value::as_bool) else {
         return invalid("allow is a boolean");
     };
-    let read = || -> Result<Answer, String> {
+    let read = || -> Result<AskAnswer, String> {
         let option = text_field(&body, "option")?;
         let path = text_field(&body, "path")?;
         let text = text_field(&body, "text")?;
@@ -121,7 +122,7 @@ async fn answer(
             Some(Value::Object(content)) => Some(content.clone()),
             Some(_) => return Err("content is an object".into()),
         };
-        Ok(Answer {
+        Ok(AskAnswer {
             allow,
             option,
             path,

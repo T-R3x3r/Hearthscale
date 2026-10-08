@@ -56,13 +56,28 @@ const github: MarketEntry = {
   kind: 'connector',
   id: 'github',
   name: 'GitHub',
+  version: '1.0.0',
+  api: 6,
   description: 'Repositories, issues, pull requests and the rest of what the GitHub MCP server serves.',
+  categories: ['coding'],
+  payment: 'free',
+  author: 'hearthscale',
   homepage: 'https://github.com/github/github-mcp-server',
-  config: {
-    transport: { kind: 'http', url: 'https://api.githubcopilot.com/mcp/x/all' },
-    scope: 'read:user read:org repo',
+  license: 'MIT',
+  url: 'https://github.com/hearthscale/github-connector/releases/download/1.0.0/github-1.0.0.zip',
+  sha256: '5e6f',
+  bytes: 2048,
+  icon: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="%23181717"/></svg>',
+  screenshots: [],
+  readme: 'https://raw.githubusercontent.com/hearthscale/github-connector/1.0.0/README.md',
+  source: {
+    repo: 'hearthscale/github-connector',
+    publisher: 'hearthscale',
+    firstPublished: '2026-09-01T10:00:00Z',
   },
-  source: { publisher: 'hearthscale' },
+  facts: ['mcp:https://api.githubcopilot.com/mcp/x/all'],
+  publishedAt: '2026-09-01T10:00:00Z',
+  updatedAt: '2026-09-01T10:00:00Z',
 };
 
 const ENTRIES = [notes, ember, github];

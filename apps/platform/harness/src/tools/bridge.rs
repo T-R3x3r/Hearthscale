@@ -7,6 +7,7 @@
 
 use ports::async_trait;
 use ports::contract::events::PlatformEvent;
+use ports::contract::session::Structured;
 use serde_json::{Value, json};
 use toolkit::js;
 
@@ -44,7 +45,10 @@ impl Body for Search {
         }
         Ok(Answer {
             content: crate::tools::text(answer.text),
-            structured: json!({ "found": answer.found }).as_object().cloned(),
+            structured: json!({ "found": answer.found })
+                .as_object()
+                .cloned()
+                .map(Structured),
             ..Answer::default()
         })
     }

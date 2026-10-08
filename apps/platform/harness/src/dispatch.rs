@@ -1442,7 +1442,7 @@ impl Harness {
         {
             return answer.content.clone();
         }
-        let json = js::stringify(&Value::Object(structured.clone()));
+        let json = js::stringify(&Value::Object(structured.0.clone()));
         if js::length(&json) <= STRUCTURED_CHARS {
             return answer.content.clone();
         }
@@ -1477,7 +1477,7 @@ impl Harness {
                 ));
             };
             if let Some(problem) =
-                schema_problem(output, &Value::Object(structured.clone()), "the result")
+                schema_problem(output, &Value::Object(structured.0.clone()), "the result")
             {
                 return failed(format!(
                     "refused: {who} answered a result its schema does not allow: {problem}"

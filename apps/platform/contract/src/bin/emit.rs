@@ -1,32 +1,39 @@
-//! Writes the contract's JSON Schema documents, `<name>.schema.json`, into
-//! the folder given as the first argument.
+//! Writes the contract's JSON Schema documents into the folder given as
+//! the first argument: `contract.schema.json`, every type of the contract
+//! once, and `app.schema.json`, the manifest's schema as the site
+//! publishes it.
 
 use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode;
+
+use schemars::Schema;
+
+fn write(file: PathBuf, schema: &Schema) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(schema).map_err(|e| e.to_string())? + "\n";
+    fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))
+}
 
 fn main() -> ExitCode {
     let Some(out) = std::env::args().nth(1).map(PathBuf::from) else {
         eprintln!("usage: emit <folder>");
         return ExitCode::FAILURE;
     };
-    if let Err(e) = fs::create_dir_all(&out) {
-        eprintln!("{}: {e}", out.display());
-        return ExitCode::FAILURE;
-    }
-    for (name, schema) in contract::schema::documents() {
-        let file = out.join(format!("{name}.schema.json"));
-        let text = match serde_json::to_string_pretty(&schema) {
-            Ok(text) => text + "\n",
-            Err(e) => {
-                eprintln!("{name}: {e}");
-                return ExitCode::FAILURE;
-            }
-        };
-        if let Err(e) = fs::write(&file, text) {
-            eprintln!("{}: {e}", file.display());
-            return ExitCode::FAILURE;
+    let written = fs::create_dir_all(&out)
+        .map_err(|e| format!("{}: {e}", out.display()))
+        .and_then(|()| contract::schema::document())
+        .and_then(|document| write(out.join("contract.schema.json"), &document))
+        .and_then(|()| {
+            write(
+                out.join("app.schema.json"),
+                &contract::schema::published_manifest(),
+            )
+        });
+    match written {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::FAILURE
         }
     }
-    ExitCode::SUCCESS
 }

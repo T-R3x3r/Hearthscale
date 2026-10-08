@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use authority::principals::Refusal;
 use contract::app::{SettingDeclaration, SettingsDeclaration};
-use contract::events::{PlatformEvent, SettingValue};
+use contract::events::{PlatformEvent, SettingValue, SettingValues};
 use contract::schema::JsNumber;
 use contract::surface::ErrorCode;
 use indexmap::IndexMap;
@@ -24,16 +24,13 @@ use toolkit::schemas::schema_problem;
 
 use crate::catalogue::Catalogue;
 
-/// Every setting's value, by its name.
-pub type SettingValues = Map<String, Value>;
-
 pub struct AppSettings {
     file: PathBuf,
     catalogue: Arc<Catalogue>,
     emit: Box<dyn Fn(PlatformEvent) + Send + Sync>,
     /// The values the person set, by app and setting; held while a change
     /// is written, so changes are written one after another.
-    kept: Mutex<IndexMap<String, SettingValues>>,
+    kept: Mutex<IndexMap<String, Map<String, Value>>>,
 }
 
 fn is_value(value: &Value) -> bool {
@@ -108,7 +105,7 @@ impl AppSettings {
         })
     }
 
-    fn kept(&self) -> MutexGuard<'_, IndexMap<String, SettingValues>> {
+    fn kept(&self) -> MutexGuard<'_, IndexMap<String, Map<String, Value>>> {
         self.kept.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -130,7 +127,7 @@ impl AppSettings {
 
     /// Every setting an app declares, with the value the person set or its
     /// default.
-    pub fn values(&self, app: &str) -> Result<SettingValues, Refusal> {
+    pub fn values(&self, app: &str) -> Result<Map<String, Value>, Refusal> {
         let (_, settings) = self.declared(app)?;
         Ok(current(self.kept().get(app), &settings))
     }
@@ -138,7 +135,7 @@ impl AppSettings {
     /// Changes the settings a patch names and answers every setting's
     /// value. A name the app does not declare, or a value its schema
     /// refuses, refuses the whole patch.
-    pub fn set(&self, app: &str, body: &Value) -> Result<SettingValues, Refusal> {
+    pub fn set(&self, app: &str, body: &Value) -> Result<Map<String, Value>, Refusal> {
         let (name, settings) = self.declared(app)?;
         let Some(Value::Object(set)) = body.as_object().and_then(|b| b.get("set")) else {
             return Err(refused(
@@ -185,10 +182,12 @@ impl AppSettings {
         if js::stringify(&Value::Object(values.clone())) != js::stringify(&Value::Object(before)) {
             (self.emit)(PlatformEvent::SettingsChanged {
                 app: app.to_string(),
-                values: values
-                    .iter()
-                    .map(|(k, v)| (k.clone(), setting_value(v)))
-                    .collect(),
+                values: SettingValues(
+                    values
+                        .iter()
+                        .map(|(k, v)| (k.clone(), setting_value(v)))
+                        .collect(),
+                ),
             });
         }
         Ok(values)
@@ -208,7 +207,7 @@ impl AppSettings {
         Ok(())
     }
 
-    fn save(&self, state: &IndexMap<String, SettingValues>) -> Result<(), String> {
+    fn save(&self, state: &IndexMap<String, Map<String, Value>>) -> Result<(), String> {
         let all: Map<String, Value> = js::ordered(
             state
                 .iter()
@@ -224,7 +223,10 @@ impl AppSettings {
 
 /// Every setting's value: the one the person set where it still fits, else
 /// the default.
-fn current(kept: Option<&SettingValues>, settings: &SettingsDeclaration) -> SettingValues {
+fn current(
+    kept: Option<&Map<String, Value>>,
+    settings: &SettingsDeclaration,
+) -> Map<String, Value> {
     let mut values = Map::new();
     for (key, property) in &settings.schema.properties {
         let value = kept

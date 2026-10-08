@@ -36,7 +36,7 @@ pub use crate::roots::{
     Roots, file_handle, folder_handle, is_absolute, project_root, resolve_in, root_holds,
 };
 pub use crate::skills::{SkillOrigin, SkillSwitches, merge_skills, scan_skills};
-pub use crate::turn::{Posted, StartMessage, TurnEnd};
+pub use crate::turn::{Posted, StartMessage};
 
 use crate::budget::Budgets;
 use crate::compaction::Compaction;
