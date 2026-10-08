@@ -236,7 +236,7 @@ export const ShieldGlyph = remix('shield', 'shield-fill');
 export const PaletteGlyph = remix('palette', 'palette-fill');
 /** Keybinding settings. @category Icons */
 export const KeyboardGlyph = remix('keyboard', 'keyboard-box-fill');
-/** Plugin package. @category Icons */
+/** A package: an app or a model. @category Icons */
 export const PackageGlyph = remix('package', 'box-3-fill');
 /** Provider integration. @category Icons */
 export const PlugGlyph = remix('plug', 'plug-fill');

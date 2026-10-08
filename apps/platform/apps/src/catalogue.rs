@@ -372,15 +372,15 @@ impl Catalogue {
     /// Attaches a headless app to an app with an agent, or detaches it.
     pub fn set_attached(
         &self,
-        plugin: &str,
+        headless: &str,
         app: &str,
         on: bool,
         by: PrincipalRef,
     ) -> Result<AppRecord, String> {
         let mut inner = self.inner();
-        let name = match inner.held.get(plugin) {
+        let name = match inner.held.get(headless) {
             Some(held) if is_headless(&held.manifest) => held.manifest.name.clone(),
-            _ => return Err(format!("no headless app \"{plugin}\"")),
+            _ => return Err(format!("no headless app \"{headless}\"")),
         };
         if inner
             .held
@@ -389,7 +389,7 @@ impl Catalogue {
         {
             return Err(format!("no app with an agent \"{app}\""));
         }
-        let Some(entry) = inner.state.get_mut(plugin) else {
+        let Some(entry) = inner.state.get_mut(headless) else {
             return Err(format!("{name} is not enabled"));
         };
         let mut rest: Vec<String> = entry
@@ -405,13 +405,13 @@ impl Catalogue {
         entry.detached_from = Some(rest);
         self.persist(&inner)?;
         let act = if on {
-            AuthorityAct::PluginAttached {
-                plugin: plugin.to_string(),
+            AuthorityAct::HeadlessAttached {
+                headless: headless.to_string(),
                 app: app.to_string(),
             }
         } else {
-            AuthorityAct::PluginDetached {
-                plugin: plugin.to_string(),
+            AuthorityAct::HeadlessDetached {
+                headless: headless.to_string(),
                 app: app.to_string(),
             }
         };
@@ -419,9 +419,9 @@ impl Catalogue {
             .authority
             .append(by, act)
             .map_err(|e| e.to_string())?;
-        self.emit_changed(&inner, plugin);
+        self.emit_changed(&inner, headless);
         self.emit_changed(&inner, app);
-        Ok(self.record_in(&inner, plugin).expect("the app is held"))
+        Ok(self.record_in(&inner, headless).expect("the app is held"))
     }
 
     /// Why this machine cannot run an app as its manifest needs, or none.

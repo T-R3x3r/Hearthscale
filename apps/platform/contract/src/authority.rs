@@ -134,10 +134,10 @@ pub enum AuthorityAct {
     ConnectorInstalled { connector: String },
     #[serde(rename = "connector.removed")]
     ConnectorRemoved { connector: String },
-    #[serde(rename = "plugin.attached")]
-    PluginAttached { plugin: String, app: String },
-    #[serde(rename = "plugin.detached")]
-    PluginDetached { plugin: String, app: String },
+    #[serde(rename = "headless.attached")]
+    HeadlessAttached { headless: String, app: String },
+    #[serde(rename = "headless.detached")]
+    HeadlessDetached { headless: String, app: String },
     #[serde(rename = "connector.attached")]
     ConnectorAttached { connector: String, app: String },
     #[serde(rename = "connector.detached")]

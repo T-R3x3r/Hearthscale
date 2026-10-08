@@ -312,7 +312,7 @@ export interface AppContext {
    *  room, an event of it starts the backend when it is not up. */
   peers?: {
     list(): Promise<Room[]>;
-    /** Sends `data`, at most `PEER_MESSAGE_BYTES` as JSON, to every other
+    /** Sends `data`, at most 64 KiB as JSON, to every other
      *  member; inside a tool body, the tool is declared outbound. */
     send(room: string, data: unknown): Promise<void>;
     leave(room: string): Promise<void>;

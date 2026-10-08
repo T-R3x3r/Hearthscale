@@ -120,11 +120,11 @@ fn words(entry: &AuthorityEntry) -> String {
         AuthorityAct::ConnectorRemoved { connector } => {
             format!("{at} {by} removed the connector {connector}")
         }
-        AuthorityAct::PluginAttached { plugin, app } => {
-            format!("{at} {by} attached the headless app {plugin} to {app}")
+        AuthorityAct::HeadlessAttached { headless, app } => {
+            format!("{at} {by} attached the headless app {headless} to {app}")
         }
-        AuthorityAct::PluginDetached { plugin, app } => {
-            format!("{at} {by} detached the headless app {plugin} from {app}")
+        AuthorityAct::HeadlessDetached { headless, app } => {
+            format!("{at} {by} detached the headless app {headless} from {app}")
         }
         AuthorityAct::ConnectorAttached { connector, app } => {
             format!("{at} {by} attached {connector} to {app}")
