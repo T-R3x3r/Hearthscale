@@ -61,6 +61,10 @@
         "to": "hearthp"
       },
       {
+        "from": "resources/hearthp/node_modules",
+        "to": "hearthp/node_modules"
+      },
+      {
         "from": "resources/inference",
         "to": "inference"
       }

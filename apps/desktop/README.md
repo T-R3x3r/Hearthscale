@@ -296,6 +296,10 @@ or the address the page showed.
 - The main and preload bundles include every workspace dependency; Electron
   and every `dependencies` entry stay external (`electron.vite.config.ts`),
   the keychain and koffi among them, which carry native binaries.
+- electron-builder never copies a `node_modules` folder at the root of an
+  `extraResources` source, so the platform's `node_modules` (the MCP SDK
+  the connectors import) is an entry of its own, beside the one of
+  `resources/hearthp`.
 - `dependencies` names only what the client itself loads: the ad blocker,
   the keychain, `electron-updater` and koffi. electron-builder packs those
   packages with their own dependencies, and `asarUnpack` keeps every module

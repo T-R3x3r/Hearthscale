@@ -321,7 +321,8 @@ cd apps/srt-win && cargo check
 ```
 
 The contract pipeline, from the Rust types to JSON Schema and TypeScript,
-with the check against `packages/contract`:
+writes `packages/contract/src/platform.ts` and
+`apps/landing/public/app.schema.json`; `contract:check` finds a stale one:
 `cd apps/platform/scripts && npm install && npm run contract`.
 
 The integration tests run from their own folder, against those builds: see
@@ -346,9 +347,10 @@ TAURI_CONFIG='{"build":{"devUrl":"http://localhost:5173"}}' cargo run --features
 - **`packages/contract` has two Rust counterparts.** Its inference half is
   mirrored by hand in `apps/inference/hearthd/src/contract.rs` and the
   Server modules the package's README names: change both sides in the same
-  commit, or they drift silently. The platform types ported so far live in
-  the `contract` crate of `apps/platform`; after a change to either side,
-  `npm run contract` in `apps/platform/scripts` prints every difference.
+  commit, or they drift silently. Its platform types are generated from the
+  `contract` crate of `apps/platform` into `src/platform.ts`, which is
+  never edited by hand: after a change to the crate, run `npm run contract`
+  in `apps/platform/scripts` and commit what it writes.
 - **Brand changes go through `web/brand/`**: everything visual is regenerable
   from `web/brand/mark.svg` plus the two gradient stops.
 - **Write in the design system.** If a component does not exist in

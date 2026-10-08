@@ -1,8 +1,8 @@
-# platform — the Rust platform daemon
+# platform — the platform daemon
 
-A Cargo workspace of its own. `hearthp` reads and writes the same data root
-as the TypeScript daemon in `apps/hearthp`, file for file, and serves the
-same session API for the parts it holds.
+A Cargo workspace of its own. `hearthp` is the platform daemon and the
+`hearthscale` command: it keeps the data root, hosts the apps and serves
+the session API every surface speaks.
 
 ```
 contract/    the wire types (serde + schemars), the source of the platform
@@ -15,8 +15,9 @@ contract/    the wire types (serde + schemars), the source of the platform
              Schema document of them all and the manifest's published
              schema
 ports/       the traits the crates reach the daemon through: the local log,
-             and the nine the harness runs on (session log, models, tools,
-             agents, capability index, policy, sandbox, cells, outlet)
+             and the ten the harness runs on (session log, models, tools,
+             agents, capability index, policy, sandbox, cells, outlet,
+             workspace)
 toolkit/     the helpers the tools and the platform share: atomic writes
              and Node's error words, paths, ids, JavaScript's string rules,
              JSON Schema checks, the edit match and the folder walk
@@ -137,12 +138,12 @@ Rust types of one name fail `emit`. `npm run contract:check` writes
 nothing and exits 1, naming each committed file that differs from what the
 Rust types make; run it after a change to the `contract` crate.
 
-The integration suite starts this binary in place of the bundle when
-`HEARTHSCALE_HEARTHP` names it:
+The integration suite starts the release build as the daemon and as
+every CLI command:
 
 ```
 cd integration-tests
-HEARTHSCALE_HEARTHP=../apps/platform/target/release/hearthp.exe node --experimental-transform-types --no-warnings --test tests/platform/00-smoke.test.ts
+node --experimental-transform-types --no-warnings --test tests/platform/00-smoke.test.ts
 ```
 
 ## A module's routes and events
@@ -152,8 +153,7 @@ fallback; `hearthp`'s boot adds it to the `modules` router it passes to
 `api::router`, one line per module (`.nest("/models", models::routes(..))`).
 The api puts every module route behind the authentication, so a handler
 reads `Extension<authority::principals::Caller>`, and an unknown path or
-method answers `unauthorized` or `not-found` as the TypeScript daemon
-does. A crate raises events through a callback it takes at start; boot
+method answers `unauthorized` or `not-found`. A crate raises events through a callback it takes at start; boot
 wires it to `EventBus::emit`, the one funnel every stream reads.
 
 ## Traps
@@ -205,10 +205,10 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   own process. Its checks run only from a shell outside
   Claude Code's sandbox, in a folder the run is given.
 - The keychain crates are the ones `@napi-rs/keyring` 2 links
-  (keyring-core 1, windows-native-keyring-store 1.1), so a token one
-  daemon writes is the token the other and the tests read: the Windows
-  target is `<account>.<service>`.
-- A session line is kept by the TypeScript rule (an object with a string
+  (keyring-core 1, windows-native-keyring-store 1.1), so a token the
+  daemon writes is the token the desktop client and the tests read: the
+  Windows target is `<account>.<service>`.
+- A session line is kept by the log's own rule (an object with a string
   `id` and a numeric `seq`) before it is read as a typed entry, and a line
   that passes and is no entry of this contract fails the read before the
   torn tail is cut, so a newer writer's line is never cut away.
@@ -226,9 +226,9 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   provider. The dial waits until this machine's endpoint reaches its relay.
 - A manifest is read as `JSON.parse` reads it before it is checked:
   integer-like keys first, whole numbers without a fraction. A refusal
-  words each problem as the TypeScript parser does and in its order, so a
-  change to a manifest type is checked against `packages/contract` words
-  too, not only against the types `npm run contract` compares.
+  words each problem as the manifest parser of `packages/contract` does
+  and in its order, so a change to a manifest type changes that parser's
+  words too, beside the types `npm run contract` generates.
 - A schema a manifest declares is checked as Ajv checks it: against Ajv's
   own copy of the draft-07 meta-schema, with no format asserted, its
   problems in the meta-schema's keyword order, and `multipleOf` decided by
@@ -238,9 +238,8 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
 - The judge parses with the native build of tree-sitter-bash, whose
   scanner asks the C library which characters are white space. On Windows
   it splits a word at U+00A0, U+1680, U+180E, U+2007 and U+202F, and at a
-  code point above U+FFFF whose low 16 bits are white space, where the
-  TypeScript daemon's wasm build does not. The judge then abstains where
-  the TypeScript judge may clear the command, never the other way round.
+  code point above U+FFFF whose low 16 bits are white space. Such a split
+  can only make the judge abstain on a command, never clear one.
 - The harness counts, cuts and sorts text as JavaScript does: lengths and
   slices in UTF-16 code units, `localeCompare` as ICU's root collation,
   `trim` with JavaScript's white space, and a file error in Node's words
