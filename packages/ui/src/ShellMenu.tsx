@@ -86,13 +86,16 @@ export function MenuSurface({
     focused.current = true;
   }, [keyboard, pos.visibility]);
   // A press outside closes the menu; so does the focus leaving the
-  // document, as a press into an embedded page does.
+  // document, as a press into an embedded page does. A press inside is
+  // one the menu's own element hears, which React carries up from a
+  // submenu too, though the submenu draws into the popup root.
+  const pressed = useRef<Event | null>(null);
   useEffect(() => {
     if (!keyboard) return;
     const outside = (event: PointerEvent) => {
       if (
+        pressed.current !== event &&
         event.target instanceof Node &&
-        !menu.current?.contains(event.target) &&
         !anchor.element.contains(event.target)
       )
         onDismiss();
@@ -186,6 +189,9 @@ export function MenuSurface({
     <div
       ref={menu}
       className="hs-menu-position"
+      onPointerDown={(event) => {
+        pressed.current = event.nativeEvent;
+      }}
       onMouseLeave={keyboard ? undefined : onDismiss}
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(event) => {
