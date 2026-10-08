@@ -82,6 +82,9 @@ pub struct ModelCard {
     /// The model's publisher as a Server resolves it; cards of other
     /// providers have none.
     pub identity: Option<ModelIdentity>,
+    /// Why an unavailable card cannot run, in its provider's words, where
+    /// the provider states it.
+    pub reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -249,9 +252,24 @@ pub struct ModelsAnswer {
     /// The cards apps were given by hand, by app id.
     pub apps: IndexMap<String, AppCards>,
     pub effective: Effective,
+    /// The card the daemon's own rule picks for each kind while no role
+    /// names one.
+    pub automatic: Automatic,
     /// The choice of each kind for each enabled app, by app id; the kind of
     /// an app's agent is chosen for the agent's need.
     pub app_effective: IndexMap<String, AppEffective>,
+}
+
+/// The card the daemon's own rule picks for each kind, whatever role is
+/// set: null where none fits.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Automatic {
+    pub chat: Option<String>,
+    pub embedding: Option<String>,
+    pub image: Option<String>,
+    pub music: Option<String>,
+    pub speech: Option<String>,
+    pub transcription: Option<String>,
 }
 
 /// The kinds a job runs on: every kind but chat.

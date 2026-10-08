@@ -195,6 +195,7 @@ export function SettingsSelect<T extends string>({
   onPick,
   minWidth = 180,
   menuHeight,
+  menuWidth,
   placeholder,
   disabled,
   label,
@@ -207,6 +208,8 @@ export function SettingsSelect<T extends string>({
   minWidth?: number;
   /** Caps the menu of a long list, which then scrolls. */
   menuHeight?: number;
+  /** Caps the menu of rows whose sub lines carry prose, which then wraps. */
+  menuWidth?: number;
   placeholder?: string;
   disabled?: boolean;
   label?: string;
@@ -238,6 +241,7 @@ export function SettingsSelect<T extends string>({
           onDismiss={() => setAnchor(null)}
           minWidth={minWidth}
           {...(menuHeight !== undefined && { maxHeight: menuHeight })}
+          {...(menuWidth !== undefined && { maxWidth: menuWidth })}
         >
           {options.map((option) => (
             <MItem

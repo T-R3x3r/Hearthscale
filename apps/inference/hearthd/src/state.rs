@@ -126,7 +126,9 @@ pub struct AppState {
     /// Serialises the loads themselves: each runtime fits a load to the
     /// device memory the load before it left, and a second request for a
     /// model waits for the load under way and finds the model resident.
-    loads: tokio::sync::Mutex<()>,
+    pub(crate) loads: tokio::sync::Mutex<()>,
+    /// What each family's builds made of each model they read.
+    pub reads: crate::reads::Reads,
     /// Woken when a model's last request ends or a model unloads: a load
     /// that waits for memory busy models hold tries again.
     freed: tokio::sync::Notify,
@@ -216,14 +218,7 @@ fn last_loads(models: &[ModelRecord]) -> HashMap<String, (f64, u64)> {
             let Some(found) = models.iter().find(|m| m.id == model) else {
                 continue;
             };
-            let weights = found
-                .files
-                .iter()
-                .filter(|file| matches!(file.part.as_str(), "weights" | "shard"))
-                .map(|file| file.size_bytes)
-                .sum::<u64>()
-                / (1024 * 1024);
-            loads.insert(model, (seconds, weights));
+            loads.insert(model, (seconds, library::weights_mib(found)));
         }
     }
     loads
@@ -322,6 +317,7 @@ impl AppState {
             router_errors: std::sync::Mutex::new(HashMap::new()),
             residency: tokio::sync::Mutex::new(()),
             loads: tokio::sync::Mutex::new(()),
+            reads: crate::reads::Reads::default(),
             freed: tokio::sync::Notify::new(),
             journal: crate::memory::Journal::default(),
             reports: tokio::sync::Mutex::new(()),
@@ -993,23 +989,32 @@ impl AppState {
             .filter(|plan| plan.state.live())
             .map(|plan| plan.model.id.clone())
             .collect();
-        let (keep_alive, vision_model, fit_min_context) = {
-            let settings = self.settings.read().unwrap();
-            (
-                settings.keep_alive_seconds,
-                settings.vision_model.clone(),
-                settings.fit_min_context,
-            )
-        };
-        let engine_kinds: Vec<String> = {
+        let settings = self.settings.read().unwrap().clone();
+        let (keep_alive, vision_model, fit_min_context) = (
+            settings.keep_alive_seconds,
+            settings.vision_model.clone(),
+            settings.fit_min_context,
+        );
+        let (engine_kinds, families, devices) = {
             let engines = self.engines.lock().unwrap();
-            engines
+            let kinds: Vec<String> = engines
                 .rows
                 .iter()
                 .filter(|r| r.installed)
                 .map(|r| r.spec.engine.clone())
-                .collect()
+                .collect();
+            let families: HashMap<String, Option<crate::reads::Builds>> = engines
+                .server_kinds()
+                .into_iter()
+                .map(|kind| {
+                    let builds = crate::reads::builds(&engines, &kind);
+                    (kind, builds)
+                })
+                .collect();
+            (kinds, families, engines.devices.clone())
         };
+        let snapshot = crate::memory::probe::snapshot(&devices);
+        let limits = crate::memory::limits(&settings, &snapshot.system);
         let tier_rows = self.tier_rows();
         let tier_bytes = tier_rows
             .iter()
@@ -1047,12 +1052,18 @@ impl AppState {
                     (
                         CatalogModelState::Unavailable,
                         Some(format!(
-                            "engine_absent: no {} engine on this machine",
+                            "Needs a {} build: install one on the Server's Runtime page.",
                             m.engine
                         )),
                         None,
                         None,
                     )
+                } else if let Some(words) = families
+                    .get(&m.engine)
+                    .and_then(Option::as_ref)
+                    .and_then(|builds| self.reads.refusal(&m.id, builds))
+                {
+                    (CatalogModelState::Unavailable, Some(words), None, None)
                 } else {
                     match routed {
                         Some(r) if r.status == RouterStatus::Loaded => (
@@ -1154,6 +1165,16 @@ impl AppState {
                     unused: m.source.kind == "huggingface"
                         && !self.curated.contains(&m.id)
                         && !planned.contains(&m.id),
+                    fits: (families.contains_key(&m.engine)
+                        && !library::is_draft(&m)
+                        && library::present(&m))
+                    .then(|| {
+                        crate::memory::roomy(
+                            &snapshot,
+                            &limits,
+                            library::weights_mib(&m) + library::projector_mib(&m),
+                        )
+                    }),
                 }
             })
             .collect();
@@ -1313,28 +1334,11 @@ impl AppState {
             self.touch(id, Runtime::unloaded);
         }
         let server = self.engines.lock().unwrap().selected_binary(&kind)?;
-        let weights = library::weights_path(model).ok_or_else(|| {
-            fail(
-                "model_unavailable",
-                format!("{} has no weights file", model.id),
-            )
-        })?;
         let args = load::estimate_args(&config, model, &self.models())?;
-        let estimate = crate::fit::estimate(&server, &weights, &args).await?;
-        let mib = |part: &str| {
-            model
-                .files
-                .iter()
-                .filter(|file| file.part == part)
-                .map(|file| file.size_bytes)
-                .sum::<u64>()
-                / (1024 * 1024)
-        };
+        let estimate = crate::reads::estimate(self, model, &args).await?;
         let shape = crate::fit::Load {
-            weights_mib: mib("weights") + mib("shard"),
-            // A projector's weights and buffers take about a third more than
-            // its file.
-            projector_mib: mib("projector") * 4 / 3,
+            weights_mib: library::weights_mib(model),
+            projector_mib: library::projector_mib(model),
             projector_on_device: config.offload_projector != Some(false),
             mixture: library::gguf_info(model)?
                 .expert_count
@@ -1533,13 +1537,7 @@ impl AppState {
             .filter_map(|id| {
                 let model = self.model(&id)?;
                 let r = runtime.get(&id);
-                let weights_mib = model
-                    .files
-                    .iter()
-                    .filter(|file| matches!(file.part.as_str(), "weights" | "shard"))
-                    .map(|file| file.size_bytes)
-                    .sum::<u64>()
-                    / (1024 * 1024);
+                let weights_mib = library::weights_mib(&model);
                 Some(Holder {
                     name: model.name.clone(),
                     claim: r.and_then(|r| r.claim.clone()).unwrap_or_default(),

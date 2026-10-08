@@ -174,6 +174,32 @@ pub fn weights_path(record: &ModelRecord) -> Option<PathBuf> {
         .map(|f| file_path(&record.id, f))
 }
 
+/// The weights a load reads from disk, in MiB: the weights file or every
+/// shard of a shard set.
+pub fn weights_mib(record: &ModelRecord) -> u64 {
+    record
+        .files
+        .iter()
+        .filter(|file| matches!(file.part.as_str(), "weights" | "shard"))
+        .map(|file| file.size_bytes)
+        .sum::<u64>()
+        / (1024 * 1024)
+}
+
+/// The memory a loaded projector takes, in MiB: its weights and buffers
+/// take about a third more than its file.
+pub fn projector_mib(record: &ModelRecord) -> u64 {
+    record
+        .files
+        .iter()
+        .filter(|file| file.part == "projector")
+        .map(|file| file.size_bytes)
+        .sum::<u64>()
+        / (1024 * 1024)
+        * 4
+        / 3
+}
+
 pub fn projector_path(record: &ModelRecord) -> Option<PathBuf> {
     record
         .files

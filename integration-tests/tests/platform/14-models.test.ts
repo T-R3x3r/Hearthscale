@@ -692,17 +692,19 @@ describe('providers', () => {
 });
 
 describe('the catalogue, roles and app cards', () => {
-  test('GET /models answers every provider, card, role, app card and the effective choice of each kind', async () => {
+  test('GET /models answers every provider, card, role, app card, the effective choice and the automatic pick of each kind', async () => {
     await clearChoices(daemon);
     const models = await daemon.client.models.list();
     assert.deepEqual(Object.keys(models).sort(), [
       'appEffective',
       'apps',
+      'automatic',
       'cards',
       'effective',
       'providers',
       'roles',
     ]);
+    assert.equal(models.automatic.chat, 'ollama/qwen:7b');
     assert.deepEqual(
       models.providers.map((p) => p.id),
       (await daemon.client.providers.list()).map((p) => p.id),

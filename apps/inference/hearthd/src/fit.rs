@@ -44,8 +44,23 @@ pub struct Estimate {
     pub listed: Vec<Device>,
 }
 
+/// A model file the build's fit tool could not read at all: a tensor type,
+/// a file format or an architecture that build does not know. The words
+/// are the tool's own.
+#[derive(Debug)]
+pub struct Unreadable(pub String);
+
+impl std::fmt::Display for Unreadable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Unreadable {}
+
 /// Asks the build's fit tool what the model takes under these engine
-/// arguments, and the build what its devices hold now.
+/// arguments, and the build what its devices hold now. A file the build
+/// cannot read fails as [`Unreadable`].
 pub async fn estimate(server: &Path, weights: &Path, args: &[String]) -> Result<Estimate> {
     let exe = tool(server);
     let mut command = tokio::process::Command::new(&exe);
@@ -66,12 +81,20 @@ pub async fn estimate(server: &Path, weights: &Path, args: &[String]) -> Result<
         .context("running the fit tool")?;
     let stderr = String::from_utf8_lossy(&output.stderr);
     if !output.status.success() {
+        let reason = crate::diagnostics::reason(&stderr);
+        if stderr.contains("error loading model") {
+            // The tool's error lines, which name what the build does not
+            // know before the loader gives up.
+            let errors: Vec<&str> = stderr
+                .lines()
+                .map(str::trim)
+                .filter(|line| line.contains(" E "))
+                .collect();
+            return Err(anyhow::Error::new(Unreadable(errors.join(" "))));
+        }
         return Err(fail(
             "engine_failed",
-            format!(
-                "The memory estimate failed: {}",
-                crate::diagnostics::reason(&stderr)
-            ),
+            format!("The memory estimate failed: {reason}"),
         ));
     }
     parse(&String::from_utf8_lossy(&output.stdout), &stderr, devices?)

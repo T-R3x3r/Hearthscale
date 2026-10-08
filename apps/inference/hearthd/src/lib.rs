@@ -35,6 +35,7 @@ pub mod model_tasks;
 pub mod music;
 pub mod paths;
 pub mod plans;
+pub mod reads;
 pub mod render;
 pub mod reports;
 pub mod router;
