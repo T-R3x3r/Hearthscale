@@ -1682,6 +1682,7 @@ impl Harness {
                     format: None,
                     sampling,
                     reasoning: agent.agent.model.reasoning,
+                    repeatable: None,
                 };
                 let request_leaf_seq = path.last().map_or(0, |e| e.seq);
 
