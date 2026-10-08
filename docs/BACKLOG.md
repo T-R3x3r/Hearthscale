@@ -321,12 +321,6 @@ there is one, comes before the rest.
 - **An origin for the core's own words.** The core's "Call finish now"
   reminder is written with origin `steer`, so the reviewer counts it as the
   person's words; the contract has no origin for the core.
-- **Taking back the fence grants of owners that are gone.** Only an app's
-  removal and a conversation's deletion send the Windows helper's `forget`,
-  in the background and not while the fence is not enforced, so the grants
-  of an owner whose `forget` did not run stay on the sandbox account; a
-  `forget` at boot of the owners that are no longer live would take them
-  back.
 - **The floor for a command with no fence.** Where no fence is enforced (on
   Linux, and on Windows before the sandbox setup), an agent's command runs
   with the person's own access: at Full access it can read the keychain and

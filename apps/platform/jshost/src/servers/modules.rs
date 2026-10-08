@@ -17,15 +17,80 @@ use super::folders::{Folders, HOME, Reach, dirname, join, normalize};
 use super::locked;
 use crate::worker::Answer;
 
-/// The built-in modules the prelude gives a server.
-const OFFERED: [&str; 7] = [
-    "process",
-    "buffer",
-    "path",
-    "os",
-    "crypto",
-    "fs",
-    "fs/promises",
+/// The built-in modules the prelude gives a server, each with the names
+/// its module exports beside its default export, the whole module: an
+/// import of any other name fails when the module links. Each name is a
+/// property the prelude's module of that name holds.
+const OFFERED: [(&str, &[&str]); 7] = [
+    (
+        "process",
+        &[
+            "env", "argv", "platform", "exitCode", "stdin", "stdout", "stderr", "cwd", "exit",
+            "nextTick",
+        ],
+    ),
+    ("buffer", &["Buffer"]),
+    (
+        "path",
+        &[
+            "sep",
+            "delimiter",
+            "resolve",
+            "normalize",
+            "isAbsolute",
+            "join",
+            "relative",
+            "toNamespacedPath",
+            "dirname",
+            "basename",
+            "extname",
+            "format",
+            "parse",
+            "posix",
+            "win32",
+        ],
+    ),
+    ("os", &["homedir"]),
+    ("crypto", &["createHash"]),
+    (
+        "fs",
+        &[
+            "constants",
+            "promises",
+            "readFileSync",
+            "writeFileSync",
+            "appendFileSync",
+            "mkdirSync",
+            "renameSync",
+            "rmSync",
+            "unlinkSync",
+            "rmdirSync",
+            "statSync",
+            "lstatSync",
+            "readdirSync",
+            "accessSync",
+            "existsSync",
+        ],
+    ),
+    (
+        "fs/promises",
+        &[
+            "constants",
+            "readFile",
+            "writeFile",
+            "appendFile",
+            "mkdir",
+            "rename",
+            "rm",
+            "unlink",
+            "rmdir",
+            "stat",
+            "lstat",
+            "readdir",
+            "access",
+            "open",
+        ],
+    ),
 ];
 
 /// Node's built-in modules that a bare specifier names.
@@ -466,11 +531,26 @@ pub fn builtin(specifier: &str) -> Result<Option<String>, String> {
         None if BUILTIN.contains(&specifier) => specifier,
         None => return Ok(None),
     };
-    if OFFERED.contains(&name) {
+    if exports(name).is_some() {
         Ok(Some(format!("node:{name}")))
     } else {
         Err(format!("a bundled MCP server cannot load node:{name}"))
     }
+}
+
+/// The names the module of a built-in a server loads exports, by the
+/// module's name; none for a module the prelude does not give.
+pub fn exports(name: &str) -> Option<&'static [&'static str]> {
+    OFFERED
+        .iter()
+        .find(|(module, _)| *module == name)
+        .map(|(_, names)| *names)
+}
+
+/// The runtime's words for an import of a name that the module it names
+/// does not export, as V8 refuses it when the module links.
+pub fn unexported(specifier: &str, name: &str) -> String {
+    format!("The requested module '{specifier}' does not provide an export named '{name}'")
 }
 
 /// A package specifier's name and the subpath in it, as `.` or `./x`.

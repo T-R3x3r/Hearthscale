@@ -1246,7 +1246,9 @@ fs.existsSync = (target) => {
   }
 };
 
-/** The built-in modules a server may import or require, by name. */
+/** The built-in modules a server may import or require, by name. An
+ *  import names only the properties that `OFFERED` in
+ *  `jshost/src/servers/modules.rs` lists for the module. */
 const BUILTINS = new Map([
   ['process', process],
   ['buffer', { Buffer }],

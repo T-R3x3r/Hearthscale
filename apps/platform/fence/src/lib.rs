@@ -18,8 +18,8 @@
 //!
 //! The probe proves the fence once per boot: a fenced run tries to read
 //! the platform keychain and to reach the daemon's port, and the fence is
-//! reported as enforced only when both were blocked and both succeed
-//! outside the fence.
+//! reported as enforced only when both were blocked and both targets are
+//! reached outside the fence.
 
 pub mod fetch;
 pub mod hosts;
@@ -39,16 +39,18 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
+use authority::secrets::KeychainStore;
 use contract::app::Enforcement;
 use contract::events::{FenceTry, NodeTry, SandboxReport, SandboxTries};
 use indexmap::IndexSet;
+use ports::sandbox::Owner;
 use ports::{Log, LogLevel};
 use regex::Regex;
 use tokio::sync::OnceCell;
 use toolkit::paths::{is_inside_any, resolve};
 
 use crate::proxy::{EveryHost, FenceProxy, ProxyPass};
-use crate::runs::{Watch, find_bash, run, shell_quote};
+use crate::runs::{RunOutcome, Watch, find_bash, run, shell_quote};
 #[cfg(not(windows))]
 use crate::unsupported as sandbox;
 #[cfg(windows)]
@@ -61,6 +63,10 @@ const PROBE_WALL: Duration = Duration::from_secs(10);
 
 /// The output a probe command keeps.
 const PROBE_BYTES: usize = 8_000;
+
+/// The filter the fenced keychain try lists credentials with; `cmdkey`
+/// names it above what it found.
+const KEYCHAIN_FILTER: &str = "bootstrap.*";
 
 /// The words a report without an enforced fence says about each level.
 const UNFENCED: &str = "Without it, Supervised asks before every shell command, Auto sends each one to the review, and Full access runs it";
@@ -186,11 +192,6 @@ pub fn app_owner(app: &str) -> String {
     format!("app:{app}")
 }
 
-/// The owner a connector's own folders are given by.
-pub fn connector_owner(connector: &str) -> String {
-    format!("connector:{connector}")
-}
-
 /// The owner one conversation's folders are given by, inside its app's.
 pub fn conversation_owner(app: &str, session: &str) -> String {
     format!("{}/session:{session}", app_owner(app))
@@ -198,6 +199,19 @@ pub fn conversation_owner(app: &str, session: &str) -> String {
 
 /// The owner of the fence's own temp folder, which is never forgotten.
 const FENCE_OWNER: &str = "fence";
+
+/// The app or the conversation an owner's name names; none for the
+/// platform's own owners.
+fn owner_named(name: &str) -> Option<Owner> {
+    let app = name.strip_prefix("app:")?;
+    Some(match app.split_once("/session:") {
+        Some((app, session)) => Owner::Conversation {
+            app: app.to_string(),
+            session: session.to_string(),
+        },
+        None => Owner::App(app.to_string()),
+    })
+}
 
 /// What a fenced process was kept from.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -401,49 +415,65 @@ impl Fence {
     /// The keychain try and the port try, each one program that bash starts
     /// alone, with no fork of its own: Git Bash forks for each command of a
     /// script, and on a busy machine a script of a few commands takes longer
-    /// than the probe's wall. The keychain try lists the platform's
-    /// credentials, whose target is `<account>.<service>`; MSYS would
-    /// otherwise rewrite `/list` into a path. The port try prints the HTTP
-    /// status curl got, `000` when it got none.
+    /// than the probe's wall. The keychain try lists the credentials of
+    /// whoever runs it, among them the platform's, whose target is
+    /// `<account>.<service>`; MSYS would otherwise rewrite `/list` into a
+    /// path. The port try prints the HTTP status curl got, `000` when it got
+    /// none.
     fn tries(&self) -> [String; 2] {
         let port = self.options.daemon_port;
         [
-            "MSYS_NO_PATHCONV=1 cmdkey '/list:bootstrap.*'".into(),
+            format!("MSYS_NO_PATHCONV=1 cmdkey '/list:{KEYCHAIN_FILTER}'"),
             format!("curl -s -m 3 -o /dev/null -w '%{{http_code}}' http://127.0.0.1:{port}/hello"),
         ]
     }
 
-    /// What one side's two runs show. The keychain is reachable when the
-    /// platform's own credential is listed, and blocked when `cmdkey` ran
-    /// and did not list it. The port is reachable only on an HTTP 200: a
-    /// proxy answers a refusal with its own status, which curl does not
-    /// count as a failure. The status is the run's line of three digits,
-    /// among the warnings bash may write beside it. A run whose program did
-    /// not answer leaves its try untested.
-    fn read_tries(
-        &self,
-        keychain: &runs::RunOutcome,
-        port: &runs::RunOutcome,
-    ) -> (FenceTry, FenceTry) {
+    /// What a keychain run shows: reachable when the platform's own
+    /// credential is listed, and blocked when `cmdkey` listed with the
+    /// try's filter and did not list it; a run that listed nothing with
+    /// the filter leaves the try untested.
+    fn read_keychain(&self, keychain: &RunOutcome) -> FenceTry {
         let target = format!("bootstrap.{}", self.options.keychain_service);
-        let keychain = if keychain.output.contains(&target) {
+        if keychain.output.contains(&target) {
             FenceTry::Reachable
-        } else if keychain.code == Some(0) {
+        } else if keychain.code == Some(0) && keychain.output.contains(KEYCHAIN_FILTER) {
             FenceTry::Blocked
         } else {
             FenceTry::Untested
-        };
+        }
+    }
+
+    /// What a port run shows: reachable only on an HTTP 200, as a proxy
+    /// answers a refusal with its own status, which curl does not count as
+    /// a failure. The status is the run's line of three digits, among the
+    /// warnings bash may write beside it; a run with none leaves the try
+    /// untested.
+    fn read_port(port: &RunOutcome) -> FenceTry {
         let status = port
             .output
             .lines()
             .map(str::trim)
             .rfind(|line| line.len() == 3 && line.bytes().all(|b| b.is_ascii_digit()));
-        let port = match status {
+        match status {
             Some("200") => FenceTry::Reachable,
             Some(_) => FenceTry::Blocked,
             None => FenceTry::Untested,
-        };
-        (keychain, port)
+        }
+    }
+
+    /// Whether the person reaches the platform's own credential outside
+    /// the fence, read in this process as the boot read it: the person's
+    /// `cmdkey` lists the platform credential of every data root, and on a
+    /// busy machine a listing of a few dozen takes longer than the probe's
+    /// wall. None when the keychain did not answer within the wall.
+    async fn own_credential(&self) -> Option<FenceTry> {
+        let store = KeychainStore::new(self.options.keychain_service.clone());
+        let read = tokio::task::spawn_blocking(move || store.get("bootstrap"));
+        match tokio::time::timeout(PROBE_WALL, read).await {
+            Ok(Ok(Ok(Some(_)))) => Some(FenceTry::Reachable),
+            Ok(_) => Some(FenceTry::Untested),
+            Err(_) => None,
+        }
     }
 
     /// One probe command inside the fence under a policy.
@@ -481,11 +511,12 @@ impl Fence {
         outcome.map_err(|e| e.to_string())
     }
 
-    /// Runs both tries outside the fence and inside it, and the program an
-    /// app host runs inside it, all at once. A try that does not reach its
-    /// target outside the fence proves nothing and stays untested; a run
-    /// that its wall ended proves nothing either, and the probe says it did
-    /// not finish.
+    /// Runs both tries inside the fence, the port try outside it, the read
+    /// of the platform's own credential and the program an app host runs
+    /// inside the fence, all at once. A try whose target is not reached
+    /// outside the fence proves nothing and stays untested; a run that its
+    /// wall ended, or a read the keychain did not answer, proves nothing
+    /// either, and the probe says it did not finish.
     async fn prove(&self, opened: &Opened) -> SandboxReport {
         let bash = match find_bash() {
             Ok(bash) => text(&bash),
@@ -512,26 +543,24 @@ impl Fence {
         };
         let [keychain, port] = self.tries();
         let (out_keychain, out_port, in_keychain, in_port, host) = tokio::join!(
-            outside(keychain.clone()),
+            self.own_credential(),
             outside(port.clone()),
             self.fenced_try(&keychain, "probe", RunPolicy::default()),
             self.fenced_try(&port, "probe", RunPolicy::default()),
             self.host_try(),
         );
         let outside = match (out_keychain, out_port) {
-            (Ok(k), Ok(p)) if k.wall_timed_out || p.wall_timed_out => {
-                return not_enforced("the probe did not finish");
-            }
-            (Ok(k), Ok(p)) => self.read_tries(&k, &p),
-            (Err(e), _) | (_, Err(e)) => {
+            (Some(k), Ok(p)) if !p.wall_timed_out => (k, Self::read_port(&p)),
+            (_, Err(e)) => {
                 return not_enforced(&format!("the probe did not start ({e})"));
             }
+            _ => return not_enforced("the probe did not finish"),
         };
         let inside = match (in_keychain, in_port) {
             (Ok(k), Ok(p)) if k.wall_timed_out || p.wall_timed_out => {
                 return not_enforced("the fenced probe did not finish");
             }
-            (Ok(k), Ok(p)) => self.read_tries(&k, &p),
+            (Ok(k), Ok(p)) => (self.read_keychain(&k), Self::read_port(&p)),
             (Err(e), _) | (_, Err(e)) => {
                 return not_enforced(&format!("the fenced probe did not start ({e})"));
             }
@@ -796,6 +825,28 @@ impl Fence {
                     "fence",
                     LogLevel::Warn,
                     &format!("the folders of {owner} were not taken back: {e}"),
+                );
+            }
+        });
+    }
+
+    /// Takes back, in the background, what the sandbox keeps for the apps
+    /// and conversations of this daemon's data root that `live` no longer
+    /// names, and for data roots that no longer exist; the platform's own
+    /// owners keep theirs.
+    pub fn forget_gone(&self, live: impl Fn(&Owner) -> bool + Send + Sync + 'static) {
+        if !self.enforced() {
+            return;
+        }
+        let sandbox = self.sandbox.clone();
+        let log = self.options.log.clone();
+        tokio::spawn(async move {
+            let gone = move |name: &str| owner_named(name).is_some_and(|owner| !live(&owner));
+            if let Err(e) = sandbox.forget_gone(&gone).await {
+                log.write(
+                    "fence",
+                    LogLevel::Warn,
+                    &format!("the folders of owners that are gone were not taken back: {e}"),
                 );
             }
         });

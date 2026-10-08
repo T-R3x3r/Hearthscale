@@ -48,4 +48,11 @@ impl Sandbox {
     pub async fn forget(&self, _owner: &str) -> Result<(), String> {
         Err(NONE.into())
     }
+
+    pub async fn forget_gone(
+        &self,
+        _gone: &(dyn Fn(&str) -> bool + Send + Sync),
+    ) -> Result<(), String> {
+        Err(NONE.into())
+    }
 }

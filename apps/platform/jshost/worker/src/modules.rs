@@ -5,7 +5,8 @@
 //! A CommonJS module loads through the prelude's `require`, behind an ES
 //! module whose default export is its `module.exports` and whose named
 //! exports are the names a light lexer finds it assigning. A built-in is
-//! the prelude's own module of that name.
+//! the prelude's own module of that name, behind an ES module whose named
+//! exports are the names `jshost::servers::exports` gives it.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -57,8 +58,6 @@ pub struct Modules {
     loaded: RefCell<HashMap<String, (String, Format)>>,
     /// The source of every module the daemon sent, by path.
     sources: RefCell<HashMap<String, Rc<str>>>,
-    /// The names each built-in module exports, by its name.
-    builtins: RefCell<HashMap<String, Vec<String>>>,
 }
 
 impl Modules {
@@ -67,7 +66,6 @@ impl Modules {
             link,
             loaded: RefCell::default(),
             sources: RefCell::default(),
-            builtins: RefCell::default(),
         })
     }
 
@@ -130,14 +128,9 @@ impl Modules {
             }
             Format::Builtin => {
                 let name = path.trim_start_matches("node:");
-                let names = self
-                    .builtins
-                    .borrow()
-                    .get(name)
-                    .cloned()
-                    .unwrap_or_default();
+                let names = jshost::servers::exports(name).unwrap_or_default();
                 let reach = format!("builtin({})", quoted(name));
-                (ModuleType::JavaScript, facade(&reach, &names))
+                (ModuleType::JavaScript, facade(&reach, names))
             }
         };
         Ok(ModuleSource::new(
@@ -155,11 +148,16 @@ fn quoted(text: &str) -> String {
 
 /// An ES module whose default export is what `reach` answers through the
 /// prelude's module functions, and whose named exports are its `names`.
-fn facade(reach: &str, names: &[String]) -> String {
+fn facade(reach: &str, names: &[impl AsRef<str>]) -> String {
     let mut code = format!(
         "const exported = globalThis[Symbol.for(\"hearthscale.node\")].{reach};\nexport default exported;\n"
     );
-    for (i, name) in names.iter().filter(|n| *n != "default").enumerate() {
+    for (i, name) in names
+        .iter()
+        .map(AsRef::as_ref)
+        .filter(|n| *n != "default")
+        .enumerate()
+    {
         let name = quoted(name);
         code.push_str(&format!(
             "const n{i} = exported[{name}];\nexport {{ n{i} as {name} }};\n"
@@ -277,13 +275,4 @@ pub fn op_hs_module(
     let modules = modules(state)?;
     let source = modules.source(path)?;
     Ok((modules.url_of(path, Format::Cjs), source.to_string()))
-}
-
-/// The names each built-in module of the prelude exports, as JSON.
-#[op2(fast)]
-pub fn op_hs_builtins(state: &mut OpState, #[string] names: &str) -> Result<(), JsErrorBox> {
-    let names: HashMap<String, Vec<String>> =
-        serde_json::from_str(names).map_err(JsErrorBox::from_err)?;
-    *modules(state)?.builtins.borrow_mut() = names;
-    Ok(())
 }

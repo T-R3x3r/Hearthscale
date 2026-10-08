@@ -16,7 +16,6 @@ const {
   op_hs_random,
   op_hs_resolve,
   op_hs_module,
-  op_hs_builtins,
 } = core.ops;
 
 // ---- URL -------------------------------------------------------------------
@@ -505,11 +504,6 @@ function requireFrom(referrer) {
 Object.defineProperty(globalThis, Symbol.for('hearthscale.node'), {
   value: Object.freeze({ builtin, load }),
 });
-op_hs_builtins(
-  JSON.stringify(
-    Object.fromEntries([...BUILTINS].map(([name, exports]) => [name, Object.keys(exports)])),
-  ),
-);
 
 // ---- Lifecycle -------------------------------------------------------------
 

@@ -80,14 +80,14 @@ The scan checks:
 
 - The archive's size, file count and paths, and the manifest at its root.
 - The manifest's fields, the listing fields, the release tag and the repository's licence.
-- What each module imports: a backend only `@hearthscale/app`, never a Node built-in or a second file, a view only `@modelcontextprotocol/ext-apps`, and a bundled MCP server's entry only [the Node modules Hearthscale gives it](/docs/developers/apps/mcp#bundled), never `child_process`, `net` or `http`, with the MCP SDK and `zod` bundled in; a connector's server may import the MCP SDK and `zod` as they are.
+- What each module imports: a backend only `@hearthscale/app`, never a Node built-in or a second file, a view only `@modelcontextprotocol/ext-apps`, and a bundled MCP server's entry only [the Node modules Hearthscale gives it](/docs/developers/apps/mcp#bundled) and the names they hold, never `child_process`, `net` or `http`, with the MCP SDK and `zod` bundled in; a connector's server may import the MCP SDK and `zod` as they are.
 - Code built at runtime in a backend, such as `eval`, `new Function` or `import()`. A view and a bundled MCP server may hold it, because the view's policy and the server's environment bound what it does.
 - Concealed code, in every module.
 - The addresses the code loads or sends to, against the hosts `environment.network` declares, by the rules Hearthscale applies when the code runs: `*.example.com` does not cover `example.com`, and a host with a port covers that port alone. An address that is only text, such as a link in an error message, passes. A declared host that no code names is a warning.
 - The icon, README and screenshots.
 - A theme's files and stylesheet rules.
 
-See [packaging](/docs/developers/publish/packaging) for the limits and [developer policies](/docs/developers/publish/policies) for the code rules. The scan runs only on the Marketplace, on the release; `hearthscale pack` checks the manifest, the files it names and the Node modules each bundled MCP server imports, and not the rest. The dashboard shows the findings of the latest scan, and you get an email when a version is not listed.
+See [packaging](/docs/developers/publish/packaging) for the limits and [developer policies](/docs/developers/publish/policies) for the code rules. The scan runs only on the Marketplace, on the release; `hearthscale pack` checks the manifest, the files it names and the Node modules each bundled MCP server imports with the names it takes from them, and not the rest. The dashboard shows the findings of the latest scan, and you get an email when a version is not listed.
 
 A version that failed is not scanned again by itself. Publish a fixed release, or, when the fix was outside the release, such as the repository's licence, choose **Request review**.
 
