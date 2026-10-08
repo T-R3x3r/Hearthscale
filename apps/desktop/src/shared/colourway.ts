@@ -123,16 +123,18 @@ function rgba(c: Hsl, alpha: number): string {
 /** The least contrast body text keeps against the plate under it. */
 const BODY_CONTRAST = 4.5;
 
+/** WCAG's relative luminance of a colour, from 0 to 1. */
+function luminance(c: Hsl): number {
+  const [r, g, b] = rgb(c).map((n) => {
+    const v = n / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
 /** The contrast ratio of two colours, from 1 to 21, by WCAG's relative
  *  luminance. */
 function contrast(a: Hsl, b: Hsl): number {
-  const luminance = (c: Hsl) => {
-    const [r, g, b] = rgb(c).map((n) => {
-      const v = n / 255;
-      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-    });
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  };
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 }
@@ -158,15 +160,23 @@ function blobs(seed: Hsl, scheme: 'light' | 'dark'): string[] {
 
 /** The Marketplace front's banner: its four blobs, `--market-blob-1` to
  *  `--market-blob-4`, in the accent hue and its neighbours, over a wash of
- *  the ground from `--market-wash-top` to `--market-wash-foot`. */
+ *  the ground from `--market-wash-top` to `--market-wash-foot`. The lead
+ *  line reads in `--mut` over the blobs, so in dark no blob is brighter
+ *  than a grey of its lightness: a yellow or a green blob is far brighter
+ *  than a blue one at the same lightness. */
 function marketHero(seed: Hsl, scheme: 'light' | 'dark'): string[] {
   const light = scheme === 'light';
   const s = light ? Math.min(100, seed.s + 10) : seed.s * 0.65;
-  const tint = (turn: number, l: number, alpha: number) => rgba({ h: seed.h + turn, s, l }, alpha);
+  const tint = (turn: number, l: number, alpha: number) => {
+    let c = { h: seed.h + turn, s, l };
+    while (!light && c.l > 0 && luminance(c) > luminance({ h: 0, s: 0, l }))
+      c = { ...c, l: c.l - 0.25 };
+    return rgba(c, alpha);
+  };
   return [
     `--market-blob-1: ${tint(0, light ? 74 : 40, light ? 0.68 : 0.6)};`,
     `--market-blob-2: ${tint(-30, light ? 80 : 38, light ? 0.58 : 0.52)};`,
-    `--market-blob-3: ${tint(30, light ? 80 : 52, light ? 0.63 : 0.56)};`,
+    `--market-blob-3: ${tint(30, light ? 80 : 48, light ? 0.63 : 0.56)};`,
     `--market-blob-4: ${tint(15, light ? 74 : 36, light ? 0.72 : 0.64)};`,
     `--market-wash-top: ${hex({ ...seed, s: seed.s * 0.45, l: light ? 93 : 10 })};`,
     `--market-wash-foot: ${hex({ ...seed, h: seed.h - 15, s: seed.s * 0.35, l: light ? 95 : 7 })};`,
