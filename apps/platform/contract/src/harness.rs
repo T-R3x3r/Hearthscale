@@ -334,7 +334,8 @@ pub struct MemoryStore {
 pub struct MemoryState {
     /// The Memory switch: off, no agent gets a memory root.
     pub enabled: bool,
-    /// The apps the person gave their user-wide store, read-only.
+    /// The apps whose agents keep notes in every conversation: outside a
+    /// project, in the app's user-wide store.
     pub user_wide: Vec<String>,
     pub stores: Vec<MemoryStore>,
 }

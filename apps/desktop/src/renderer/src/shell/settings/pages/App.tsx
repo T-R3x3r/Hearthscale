@@ -17,6 +17,7 @@ import type {
   Grant,
   LevelState,
   MarketListing,
+  MemoryState,
   ModelKind,
   ModelsAnswer,
   ReaderClaim,
@@ -70,6 +71,11 @@ import { ArchiveSection } from '../ArchiveSection.tsx';
 import { ConnectorMark } from '../ConnectorMark.tsx';
 import { GrantGroups, shortPath } from '../GrantGroups.tsx';
 import { LevelRow } from '../LevelRow.tsx';
+
+/** Whether an app's agent names the memory root, so its page shows the
+ *  switch of memory for all conversations. */
+export const remembers = (a: AppRecord): boolean =>
+  a.manifest.agent?.roots?.includes('memory') === true;
 
 const STATE: Record<AppRecord['state'], [string, StatusTone]> = {
   enabled: ['Enabled', 'ok'],
@@ -178,6 +184,15 @@ export function AppPage({
       .catch(() => {});
   }, []);
   useEffect(readModels, [readModels]);
+  const [memory, setMemory] = useState<MemoryState | null>(null);
+  const readMemory = useCallback(() => {
+    void client.memory
+      .get()
+      .then(setMemory)
+      .catch(() => {});
+  }, []);
+  useEffect(readMemory, [readMemory]);
+  const everywhere = memory?.userWide.includes(id) === true;
   useEffect(() => {
     void client.market
       .list()
@@ -510,15 +525,28 @@ export function AppPage({
               sub="On this machine, in the platform's session log."
               value={`${plural(sessions.length, 'conversation')} (${sizeWords(bytes)})`}
             />
-            <InfoRow
-              title="Memory"
-              sub={
-                manifest.agent.roots?.includes('memory')
-                  ? 'Notes per project, and your user-wide notes when you give them on the Memory page.'
-                  : 'This agent keeps no notes between conversations.'
-              }
-              value={manifest.agent.roots?.includes('memory') ? 'On the Memory page' : 'None'}
-            />
+            {remembers(app) ? (
+              <ToggleRow
+                id="memory-all"
+                title="Memory for all conversations"
+                help="Off, the agent keeps notes only in the conversations of a project."
+                on={everywhere}
+                {...(!busy &&
+                  memory && {
+                    onFlip: () =>
+                      void act(async () => {
+                        await client.memory.setUserWide(id, !everywhere);
+                        readMemory();
+                      }),
+                  })}
+              />
+            ) : (
+              <InfoRow
+                title="Memory"
+                sub="This agent keeps no notes between conversations."
+                value="None"
+              />
+            )}
             <SettingsActions>
               <Button
                 variant="danger"

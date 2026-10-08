@@ -23,7 +23,7 @@ import { grantRowId, grantWords, type GrantNames } from './GrantGroups.tsx';
 import { COMMANDS } from '../../../../shared/commands.ts';
 import { COMPOSER_KEYS, bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
 import { fileRowId } from './pages/General.tsx';
-import { remembers } from './pages/Memory.tsx';
+import { remembers } from './pages/App.tsx';
 
 export interface SettingsHit {
   /** The `data-row` of the row the hit lands on; `page` for the page itself. */
@@ -395,11 +395,10 @@ export function useSettingsIndex(
       })),
       ...fontSets.map((set) => ({ id: 'font', page: 'appearance', title: set.name, sub: 'Font' })),
       ...apps.filter(remembers).map((a) => ({
-        id: `memory-user-${a.id}`,
-        page: 'memory',
-        title: `${a.manifest.name} reads your notes outside projects`,
-        sub: 'Your user-wide notes',
-        keywords: 'memory notes user-wide',
+        id: 'memory-all',
+        page: appPage(a.id),
+        title: 'Memory for all conversations',
+        keywords: 'memory notes remember outside projects',
       })),
       ...leftovers.map((row) => ({
         id: `leftover:${row.id}`,

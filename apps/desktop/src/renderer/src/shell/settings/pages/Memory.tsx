@@ -1,8 +1,8 @@
 /**
- * The Memory page: the switch that turns memory off for every agent, the
- * user-wide store each app may read, and every store's files for the
- * person to read, edit, delete and undo, each store named by its app and
- * its project.
+ * The Memory page: the switch that turns memory off for every agent, and
+ * every store's files for the person to read, edit, delete and undo, each
+ * store named by its app and its project. Memory for all conversations is
+ * switched on each app's own page.
  */
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import type { AppRecord, MemoryState, MemoryStore, ProjectRecord } from '@hearthscale/contract';
@@ -21,11 +21,6 @@ import {
 import { client } from '../../../platform.ts';
 import { usePlatformEvent } from '../../../events.ts';
 import { problemWords } from '../../words.ts';
-
-/** Whether an app's agent names the memory root, so its switch for the
- *  person's user-wide notes shows. */
-export const remembers = (a: AppRecord): boolean =>
-  a.state === 'enabled' && a.manifest.agent?.roots?.includes('memory') === true;
 
 /** A store's name in words: the app and the project, or the app's notes
  *  outside projects. */
@@ -64,8 +59,6 @@ export function MemoryPage({ apps }: { apps: AppRecord[] }) {
   };
   if (!state) return null;
 
-  const rememberers = apps.filter(remembers);
-
   return (
     <>
       <SettingsSection first>Memory</SettingsSection>
@@ -83,26 +76,6 @@ export function MemoryPage({ apps }: { apps: AppRecord[] }) {
           onFlip={() => act(() => client.memory.setEnabled(!state.enabled))}
         />
       </SettingsCard>
-
-      {rememberers.length > 0 && (
-        <>
-          <SettingsSection>Your user-wide notes</SettingsSection>
-          <SettingsCard>
-            {rememberers.map((a) => (
-              <ToggleRow
-                key={a.id}
-                id={`memory-user-${a.id}`}
-                title={`${a.manifest.name} reads your notes outside projects`}
-                sub="Read only for the agent; you write them here."
-                on={state.userWide.includes(a.id)}
-                onFlip={() =>
-                  act(() => client.memory.setUserWide(a.id, !state.userWide.includes(a.id)))
-                }
-              />
-            ))}
-          </SettingsCard>
-        </>
-      )}
 
       {notice && <SettingsNote tone="bad">{notice}</SettingsNote>}
       {state.stores.length === 0 && (

@@ -59,7 +59,7 @@ The core tools Hearthscale implements:
 | `tool_search`, `tool_call`                                  | Reach the [capability bus](/docs/developers/apps/capabilities): other apps' offered tools and the connectors the person attached.                                   |
 | `workspace_open`                                            | Open a surface of an installed app beside the conversation, in a new tile, or as a tab when the window already holds four tiles. It runs at every level.            |
 
-Two more core tools come another way, and `tools` refuses their names: `finish`, which an agent gets by declaring a [result](#result), and `memory`, which it gets in a project by naming `memory` in its [roots](#memory).
+Two more core tools come another way, and `tools` refuses their names: `finish`, which an agent gets by declaring a [result](#result), and `memory`, which it gets with a memory store by naming `memory` in its [roots](#memory).
 
 The agent names each one it gets; naming `bash` does not give it `bash_wait`, and naming `exec` does not give it `exec_wait`. The tools the model is offered stay the same for the whole conversation: a tool found on the bus is called through `tool_call` or from a program, never added to the list.
 
@@ -95,7 +95,7 @@ With `ask`, the agent puts a question to the person on a card and waits for the 
 
 An agent that names `memory` in its `roots` keeps notes across the conversations of a project. In a conversation filed in a project, the `memory` root is that project's store, and the agent gets the `memory` tool without naming it in `tools`. The tool is the one way to keep or drop a note: `remember` takes a short title and the fact, and writes the note as a file with its front matter and a line in the store's `index.md`; `forget` takes the title of a note the index lists. The file tools read the notes and never write them.
 
-Outside a project, the `memory` root is the person's own notes, read only, and only when the person gave them to the app under **Settings → Memory**; the agent gets no `memory` tool there. Either way, the prompt carries the store's index at the start of every conversation, marked as notes to weigh and check rather than instructions, and the agent reads a note's file with `read` on the `memory` root. When the person switches memory off, no agent gets the root.
+Outside a project, the `memory` root is the app's store for all its conversations outside projects, and only when the person turns on **Memory for all conversations** on the app's page in Settings; there too the agent gets the `memory` tool. Either way, the prompt carries the store's index at the start of every conversation, marked as notes to weigh and check rather than instructions, and the agent reads a note's file with `read` on the `memory` root. When the person switches memory off, no agent gets the root. Where an agent that names `memory` has no store, its prompt says why and where the person turns memory on, so that it never claims a note it did not keep.
 
 ## Skills
 

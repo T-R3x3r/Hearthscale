@@ -2673,7 +2673,8 @@ export interface MemoryState {
    */
   enabled: boolean;
   /**
-   * The apps the person gave their user-wide store, read-only.
+   * The apps whose agents keep notes in every conversation: outside a
+   * project, in the app's user-wide store.
    */
   userWide: string[];
   stores: MemoryStore[];

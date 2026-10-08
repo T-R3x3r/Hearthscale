@@ -1,7 +1,8 @@
 //! Memory: the roots an agent keeps durable facts in, one store per app
 //! and project under `<data>/roots/<app>/project-<id>/`, and one user-wide
-//! store per app under `<data>/roots/<app>/user/` that the person gives an
-//! app read-only. A store holds `index.md`, one line per fact, and one
+//! store per app under `<data>/roots/<app>/user/` for the conversations
+//! outside projects, which the person turns on per app as memory for all
+//! conversations. A store holds `index.md`, one line per fact, and one
 //! Markdown file per fact; only the index enters a prompt, fenced as notes
 //! to weigh and check. Every change keeps the previous version of the file
 //! under `.previous/`, so a bad one can be undone. The Memory switch, on by
@@ -25,6 +26,22 @@ use crate::roots::joined;
 
 /// The folder previous versions live in, beside the files they were.
 const PREVIOUS: &str = ".previous";
+
+/// What an agent that names memory is told while the Memory switch is off.
+const SWITCHED_OFF: &str = "You keep no notes in this conversation: the person switched memory off for every agent on the Memory page of Settings. When the person asks you to remember something, say this, and never say that you noted or saved it.";
+
+/// What an agent that names memory is told in a conversation outside a
+/// project while memory for all conversations is off for its app.
+const PROJECTS_ONLY: &str = "You keep no notes in this conversation: you keep notes only in the conversations of a project, or in every conversation once the person turns on Memory for all conversations on this app's page in Settings. When the person asks you to remember something, say this, and never say that you noted or saved it.";
+
+/// Whether an agent names the `memory` root.
+fn names_memory(agent: &AgentDefinition) -> bool {
+    agent
+        .roots
+        .iter()
+        .flatten()
+        .any(|r| *r == AgentRoot::Memory)
+}
 
 struct Settings {
     enabled: bool,
@@ -156,10 +173,10 @@ impl Memory {
         Ok(self.roots_dir().join(app).join(scope))
     }
 
-    /// The memory root of one session: the project's store, read-write, or
-    /// the user-wide store the person gave the app, read-only; none when
-    /// memory is off, the agent does not name `memory`, or neither
-    /// applies.
+    /// The memory root of one session: the project's store, or the app's
+    /// user-wide store outside a project while memory for all
+    /// conversations is on for the app; none when memory is off, the agent
+    /// does not name `memory`, or neither applies.
     pub fn root_for(
         &self,
         app: &str,
@@ -173,18 +190,12 @@ impl Memory {
                 settings.user_wide.iter().any(|a| a == app),
             )
         };
-        if !enabled
-            || !agent
-                .roots
-                .iter()
-                .flatten()
-                .any(|r| *r == AgentRoot::Memory)
-        {
+        if !enabled || !names_memory(agent) {
             return Ok(None);
         }
-        let (scope, mode) = match project {
-            Some(project) => (format!("project-{project}"), MountMode::ReadWrite),
-            None if user_wide => ("user".to_string(), MountMode::Read),
+        let scope = match project {
+            Some(project) => format!("project-{project}"),
+            None if user_wide => "user".to_string(),
             None => return Ok(None),
         };
         let path = self.store_path(app, &scope)?;
@@ -192,9 +203,28 @@ impl Memory {
         Ok(Some(SessionRoot {
             handle: "memory".into(),
             path: path.to_string_lossy().into_owned(),
-            mode,
+            mode: MountMode::ReadWrite,
             kind: RootKind::Memory,
         }))
+    }
+
+    /// Why an agent that names `memory` keeps no notes in a session, in
+    /// the words its prompt carries; none where it has a memory root or
+    /// names none.
+    pub fn unkept(
+        &self,
+        app: &str,
+        agent: &AgentDefinition,
+        project: Option<&str>,
+    ) -> Option<&'static str> {
+        if !names_memory(agent) {
+            return None;
+        }
+        let settings = self.held();
+        if !settings.enabled {
+            return Some(SWITCHED_OFF);
+        }
+        (project.is_none() && !settings.user_wide.iter().any(|a| a == app)).then_some(PROJECTS_ONLY)
     }
 
     /// The index of one store, or none while none is written.
