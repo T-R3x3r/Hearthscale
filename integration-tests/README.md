@@ -33,6 +33,13 @@ rather than skipping them: parts of `01-attach`, `03-turns`,
 `04-consent-auto`, `04-consent-floor` and `16-cli`, and every fence card
 in `04-consent-supervised` and `23-fence`.
 
+On Linux the fence needs bubblewrap, a kernel with Landlock and systemd's
+`busctl`, and the platform needs a Secret Service on the session bus. WSL
+has none: install `gnome-keyring`, then run the tests as a user other than
+root inside `dbus-run-session`, after
+`printf <password> | gnome-keyring-daemon --unlock --components=secrets`.
+The publish test of `16-cli` stands in a Windows `gh.exe` and fails there.
+
 Quit the Hearthscale Server before a run: the tests expect nothing on
 `127.0.0.1:7283`, and every test fails at the start of its daemon while
 that port is in use.

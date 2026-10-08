@@ -27,7 +27,8 @@ there is one, comes before the rest.
   address entry carries its client id.
 - **Linux verification by hand.** Built from Windows and checked under WSL2,
   which has no Vulkan device and no AppArmor: the Vulkan engine verdict, the
-  AppArmor unprivileged-userns trap on Ubuntu 24.04, the Linux hardware
+  AppArmor unprivileged-userns trap on Ubuntu 24.04 for Electron and for
+  the fence's bubblewrap, the Linux hardware
   tier, the memory probe's NVML and amdgpu readings and the systemd user
   unit of `hearthd service` have not been seen on a real Linux desktop.
 - **The live deploy.** `deploy.yml` is dispatched by hand. The rebuilt site,
@@ -453,6 +454,10 @@ there is one, comes before the rest.
   neither the versioned NSIS package, nor libfuse2, nor the AppArmor
   command, nor the `apt` line for bubblewrap, nor "run
   the AppImage, do not extract it", nor "install over the current version".
+- **The platform's Rust crates in the notices.** `THIRD-PARTY-NOTICES.md`
+  lists the crates of the Server, its shell, the installer and the sandbox
+  helper, and none of `apps/platform`'s, among them deno_core with V8,
+  landlock, seccompiler and rustix.
 - **The Server download's step list in its final wording**, and **the
   design pass over the store** in both hosts.
 - **A public documentation repository; documentation versioning; a second
