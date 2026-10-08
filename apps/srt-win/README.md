@@ -31,6 +31,12 @@ as they are: `srt-win forget --prefix` releases them.
 
 ## Traps
 
+- **A new state database is set up under the lock.** The switch into WAL
+  reads the header and then upgrades to a write, and SQLite answers a busy
+  upgrade with "database is locked" at once, whatever the busy timeout. The
+  fence's probe keeps three holders at once, so the first start on a new
+  machine always has openers that meet. An open of a database already at
+  the schema version takes no lock and writes nothing.
 - **The daemon runs a copy.** The account cannot read the user's profile, so
   each daemon places the helper in `%ProgramData%\hearthscale` under a name
   that carries its digest, `srt-win-<16 hex>.exe`, and holds it open while

@@ -27,12 +27,13 @@
 //!
 //! ## Locking
 //!
-//! Every change runs under an exclusive file lock on `.acl-init.lock`
-//! beside the DB (a file lock, not a named mutex: a sandbox child
-//! could squat a well-known named object, while the lock file lives in
-//! a directory the account is denied, and the kernel drops the lock
-//! when its holder dies). The lock is waited for without a deadline,
-//! because the walk of a large tree runs under it.
+//! Every change, the set-up of a new DB included, runs under an
+//! exclusive file lock on `.acl-init.lock` beside the DB (a file
+//! lock, not a named mutex: a sandbox child could squat a well-known
+//! named object, while the lock file lives in a directory the account
+//! is denied, and the kernel drops the lock when its holder dies). The
+//! lock is waited for without a deadline, because the walk of a large
+//! tree runs under it.
 
 use anyhow::{Context, Result, anyhow, bail};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -159,6 +160,52 @@ fn query_vec<T, P: rusqlite::Params>(
 /// them. What goes wrong on the way without stopping the open is added
 /// to `warnings`, in the words the helper prints.
 pub fn open_db(warnings: &mut Vec<String>) -> Result<Connection> {
+    open(warnings, false)
+}
+
+/// Open the DB; a DB not yet at [`SCHEMA_VERSION`] is set up under the
+/// lock, which `held` says the caller already holds. The switch into
+/// WAL reads the header and then upgrades to a write, and SQLite never
+/// waits on a busy upgrade: two openers that set up a new DB at once
+/// fail one of them with "database is locked".
+fn open(warnings: &mut Vec<String>, held: bool) -> Result<Connection> {
+    let path = stamped_dir(warnings)?.join("state.db");
+    if let Some(conn) = open_set_up(&path)? {
+        return Ok(conn);
+    }
+    let _mutex = if held {
+        None
+    } else {
+        Some(InitMutex::acquire()?)
+    };
+    open_db_at(&path, warnings)
+}
+
+/// The DB at `path` when it is already at [`SCHEMA_VERSION`]; such an
+/// open writes nothing.
+fn open_set_up(path: &std::path::Path) -> Result<Option<Connection>> {
+    if !path.exists() {
+        return Ok(None);
+    }
+    let conn = Connection::open(path).with_context(|| format!("sqlite open {}", path.display()))?;
+    let ver: Option<i64> = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).ok();
+    if ver != Some(SCHEMA_VERSION) {
+        return Ok(None);
+    }
+    configure(&conn)?;
+    Ok(Some(conn))
+}
+
+/// The settings each connection holds for itself.
+fn configure(conn: &Connection) -> Result<()> {
+    conn.pragma_update(None, "synchronous", "NORMAL")?;
+    conn.pragma_update(None, "foreign_keys", "ON")?;
+    conn.pragma_update(None, "busy_timeout", 5000)?;
+    Ok(())
+}
+
+/// The DB's directory, created and stamped real-user-only.
+fn stamped_dir(warnings: &mut Vec<String>) -> Result<PathBuf> {
     let dir = session_store_dir()?;
     std::fs::create_dir_all(&dir).with_context(|| format!("create_dir_all {}", dir.display()))?;
     let dir_str = dir.to_str().ok_or_else(|| {
@@ -178,12 +225,12 @@ pub fn open_db(warnings: &mut Vec<String>) -> Result<Connection> {
             dir.display()
         ));
     }
-    open_db_at(&dir.join("state.db"), warnings)
+    Ok(dir)
 }
 
-/// Open the DB at `path` with [`SCHEMA_SQL`] at [`SCHEMA_VERSION`].
-/// A schema mismatch renames the old DB aside and recreates a fresh
-/// one — no migration.
+/// Open the DB at `path` with [`SCHEMA_SQL`] at [`SCHEMA_VERSION`],
+/// under the lock. A schema mismatch renames the old DB aside and
+/// recreates a fresh one — no migration.
 fn open_db_at(path: &std::path::Path, warnings: &mut Vec<String>) -> Result<Connection> {
     if path.exists() {
         let probe = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY);
@@ -238,9 +285,7 @@ fn open_db_at(path: &std::path::Path, warnings: &mut Vec<String>) -> Result<Conn
     let conn = Connection::open(path).with_context(|| format!("sqlite open {}", path.display()))?;
     // WAL = concurrent readers + single writer + crash safety.
     conn.pragma_update(None, "journal_mode", "WAL")?;
-    conn.pragma_update(None, "synchronous", "NORMAL")?;
-    conn.pragma_update(None, "foreign_keys", "ON")?;
-    conn.pragma_update(None, "busy_timeout", 5000)?;
+    configure(&conn)?;
     conn.execute_batch(SCHEMA_SQL).context("apply schema")?;
     conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     Ok(conn)
@@ -314,7 +359,7 @@ pub fn holder_names(conn: &Connection) -> Result<Vec<String>> {
 pub fn with_lock<R>(warnings: &mut Vec<String>, f: impl FnOnce(&Locked) -> Result<R>) -> Result<R> {
     let _mutex = InitMutex::acquire()?;
     let locked = Locked {
-        conn: open_db(warnings)?,
+        conn: open(warnings, true)?,
         warnings: RefCell::new(Vec::new()),
     };
     locked.finish_pending();
