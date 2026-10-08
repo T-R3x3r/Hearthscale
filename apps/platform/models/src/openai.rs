@@ -110,9 +110,10 @@ pub struct Endpoint {
     pub base: String,
     /// What `/chat/completions` hangs off.
     pub openai: String,
-    /// Whether the provider reports how far it has read a prompt when a
-    /// request asks it to: a Hearthscale Server does.
-    pub progress: bool,
+    /// Whether the provider is a Hearthscale Server: it reports how far it
+    /// has read a prompt when a request asks it to, and hands its engine's
+    /// own request fields on.
+    pub hearthd: bool,
     http: Http,
     key: Key,
     token: Arc<Mutex<Option<Option<String>>>>,
@@ -123,7 +124,7 @@ impl Endpoint {
         provider: &str,
         base: &str,
         openai: &str,
-        progress: bool,
+        hearthd: bool,
         http: Http,
         key: Key,
     ) -> Endpoint {
@@ -131,7 +132,7 @@ impl Endpoint {
             provider: provider.to_string(),
             base: base.to_string(),
             openai: openai.to_string(),
-            progress,
+            hearthd,
             http,
             key,
             token: Arc::new(Mutex::new(None)),
@@ -552,14 +553,22 @@ fn wire_message(message: &Value) -> Value {
 }
 
 /// The body of `/chat/completions` for a checked completion request whose
-/// image parts already carry their URLs.
-fn to_wire(request: &Value, model: &str, progress: bool) -> Value {
+/// image parts already carry their URLs. A repeatable request takes a
+/// fixed seed, and on a Hearthscale Server no prompt cache, since an engine
+/// that reads part of a prompt from its cache may compute other numbers.
+fn to_wire(request: &Value, model: &str, hearthd: bool) -> Value {
     let mut out = Map::new();
     out.insert("model".into(), json!(model));
     out.insert("stream".into(), json!(true));
     out.insert("stream_options".into(), json!({ "include_usage": true }));
-    if progress {
+    if hearthd {
         out.insert("return_progress".into(), json!(true));
+    }
+    if truthy(request.get("repeatable")) {
+        out.insert("seed".into(), json!(0));
+        if hearthd {
+            out.insert("cache_prompt".into(), json!(false));
+        }
     }
     let messages: Vec<Value> = request
         .get("messages")
@@ -654,7 +663,7 @@ pub async fn stream_chat(
 ) -> Result<(), ModelError> {
     let provider = endpoint.provider.as_str();
     let sent_tools = listed(request.get("tools")).is_some();
-    let body = to_wire(request, model, endpoint.progress);
+    let body = to_wire(request, model, endpoint.hearthd);
     let mut idle = Idle::new(hold, model);
     let url = format!("{}/chat/completions", endpoint.openai);
     let headers = endpoint.headers(true);

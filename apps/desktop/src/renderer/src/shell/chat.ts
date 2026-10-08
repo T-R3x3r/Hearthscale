@@ -124,7 +124,7 @@ export function useChat({
       },
       describe: (session, asset) => client.assets.describe(asset, session),
       skills: (target) => client.skills.of(target),
-      findFiles: (target, query) => client.fs.find(target, query, FIND_LIMIT),
+      findFiles: (target, query, folders) => client.fs.find(target, query, FIND_LIMIT, folders),
       mentions: (query) => client.mentions.search(query),
       warm: (target) => void client.models.warm(target).catch(() => {}),
       harness: (session) => client.sessions.harness(session),

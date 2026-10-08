@@ -3,7 +3,9 @@
 //! on a command's processes.
 
 use std::ffi::OsString;
+use std::future::Future;
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -34,6 +36,12 @@ pub type EveryHost = Arc<dyn Fn() -> bool + Send + Sync>;
 
 /// Words to show while the fence waits for a command's grants.
 pub type OnWait = Arc<dyn Fn(&str) + Send + Sync>;
+
+/// Asks, while a fenced command runs, whether it may reach a host its
+/// policy does not cover; its connection waits for the answer. Answers
+/// whether it may, or none when nobody can be asked now.
+pub type AskHost =
+    Arc<dyn Fn(String) -> Pin<Box<dyn Future<Output = Option<bool>> + Send>> + Send + Sync>;
 
 /// What a fenced command reaches.
 #[derive(Clone)]
@@ -72,6 +80,9 @@ pub struct Wrap {
     /// The label the command's grants are kept under.
     pub label: String,
     pub on_wait: Option<OnWait>,
+    /// Asks about a host the command meets; without it such a host is
+    /// refused at once.
+    pub ask_host: Option<AskHost>,
     pub env: Vec<(String, String)>,
 }
 

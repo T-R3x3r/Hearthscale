@@ -199,6 +199,7 @@ impl Hosts {
                     policy,
                     label: &label,
                     on_wait: Some(&|words: &str| on_output(words.to_string())),
+                    ask_host: None,
                     env: Vec::new(),
                 },
             )
@@ -241,6 +242,7 @@ impl Hosts {
                 paths: (!violations.paths.is_empty()).then(|| violations.paths.clone()),
                 hosts: (!violations.hosts.is_empty()).then(|| violations.hosts.clone()),
                 stderr: None,
+                running: false,
             };
             let verdict = self.kept(running, call, &start, kept).await;
             let words = match &verdict {
@@ -258,6 +260,7 @@ impl Hosts {
                 paths: (!violations.paths.is_empty()).then(|| violations.paths.clone()),
                 hosts: (!violations.hosts.is_empty()).then(|| violations.hosts.clone()),
                 stderr: None,
+                running: false,
             };
             notes.push(format!(
                 "The sandbox kept this program from {}. It ran to its end, so it may have changed files before that. {words}",

@@ -38,11 +38,13 @@ These are the things **Supervised** asks you about. **Auto** sends the same thin
 
 - A file or folder outside the folders it reaches: **Open a folder outside Ash’s reach?**
 - A change to a file where it may not write: **Change a file?**
-- A command when no fence is enforced, or a command the fence stopped: **Run a command?**, **The sandbox stopped a command**.
+- A command when no fence is enforced, a command that wants to reach a new address, or a command the fence stopped: **Run a command?**, **The sandbox holds a command**, **The sandbox stopped a command**.
 - A tool that changes something or sends data out, also one of another app or a connector: **Let Ash use** and the tool's name.
 - An app's screen that opens your own shell, or types a line into it: **Open your shell**, **Type a line into your shell**.
 
-**Allow** on **The sandbox stopped a command** lets the conversation's later commands write the path it names, or create it if it does not exist yet, and reach the address it names, also one on this computer or your local network. The review at **Auto** and **Full access** give the same, and the agent runs the command again. A command the fence kept from reading a file asks nothing: the agent is told to read that file with its file tools.
+When a command wants to reach an address it may not reach yet, the fence holds the connection and asks while the command runs: **The sandbox holds a command**. **Allow** lets the command go on to that address, and the conversation's later commands reach it too, also one on this computer or your local network. The review at **Auto** gives the same while the command waits.
+
+**Allow** on **The sandbox stopped a command** lets the conversation's later commands write the path it names, or create it if it does not exist yet, and reach an address the command tried after the agent stopped waiting for it. The review at **Auto** and **Full access** give the same, and the agent runs the command again. A command the fence kept from reading a file asks nothing: the agent is told to read that file with its file tools.
 
 A lasting answer on a request, such as **Always allow** a tool, becomes a permission. The agent does not ask again for what it covers, at any level.
 
@@ -108,7 +110,7 @@ On Windows, the fence needs a one-time setup: while it is not enforced, **Set up
 
 On Windows, a command reaches only the folders it works in: the workspace, the project folder, the folders you attached and the app's own data. It does not reach your home folder; the agent reads files there with its file tools. The fence gives these folders to one sandbox account and keeps them until you remove the conversation or the app that got them, so a command of one app can reach a folder that a command of another app was given. Windows sets the permission on every file of a folder the first time it is given, which takes a few seconds for a project; that starts when you attach the folder or file the conversation in a project, and later commands start at once.
 
-A fenced command reaches only the addresses allowed for it: at **Supervised** the ones you allow on **The sandbox stopped a command**, at **Auto** the ones the review allows, and at **Full access** every address, this computer's own services and your local network included. No fenced command reaches Hearthscale itself, at any level below **Bypass all permissions**. What was allowed stays allowed for the conversation's later commands when you change the level. A lower level applies at once to the new connections of a command that still runs: when you leave **Full access**, it opens new connections only to the addresses allowed for it, and a connection it opened before stays open until it ends.
+A fenced command reaches only the addresses allowed for it: at **Supervised** the ones you allow on **The sandbox holds a command** or **The sandbox stopped a command**, at **Auto** the ones the review allows, and at **Full access** every address, this computer's own services and your local network included. No fenced command reaches Hearthscale itself, at any level below **Bypass all permissions**. What was allowed stays allowed for the conversation's later commands when you change the level. A lower level applies at once to the new connections of a command that still runs: when you leave **Full access**, it opens new connections only to the addresses allowed for it, and a connection it opened before stays open until it ends.
 
 Read that status rather than assuming a command is fenced. A request for a command that no fence holds says so: "No sandbox holds this command: it runs with your own access."
 

@@ -362,6 +362,7 @@ impl Worker {
                             },
                             label: "worker",
                             on_wait: None,
+                            ask_host: None,
                             env: Vec::new(),
                         },
                     )

@@ -26,18 +26,20 @@ pub struct FsRead {
     pub text: Option<String>,
 }
 
-/// One path `/fs/find` found, relative to the root it names.
+/// One path `/fs/find` found: the handle of the root it lies in, the name
+/// of that root's folder, and the path relative to it.
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
 pub struct FoundEntry {
+    pub root: String,
+    pub folder: String,
     pub path: String,
     pub dir: bool,
 }
 
-/// What `/fs/find` answers: paths inside one root of the target, by its
-/// handle, best match first.
+/// What `/fs/find` answers: paths inside the roots of the target, best
+/// match first.
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
 pub struct FoundFiles {
-    pub root: String,
     pub entries: Vec<FoundEntry>,
     pub truncated: bool,
 }

@@ -16,6 +16,11 @@
 //! capture goes to a file, which becomes an asset of the session when an
 //! answer could not show all of it. Text written to its input shows in its
 //! output where it was written.
+//!
+//! A host the fence holds a command from while it runs is decided by the
+//! call that waits for the command; with no call waiting it is refused at
+//! once. The time a decision takes counts toward neither the call's yield
+//! nor the command's timeout.
 
 use std::collections::{HashMap, VecDeque};
 use std::ffi::OsString;
@@ -28,12 +33,12 @@ use std::time::{Duration, Instant};
 use ports::contract::events::PlatformEvent;
 use ports::contract::principal::{Origin, PrincipalRef};
 use ports::contract::session::{EntryBody, ProcessOutcome};
-use ports::sandbox::{FencedRun, Violations};
+use ports::sandbox::{AskHost, FencedRun, Violations};
 use ports::sessions::AppendOptions;
 use ports::{CancellationToken, LogLevel};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::{Child, ChildStdin, Command};
-use tokio::sync::{Notify, watch};
+use tokio::sync::{Notify, mpsc, oneshot, watch};
 use toolkit::files::clip_tail;
 
 use crate::Harness;
@@ -77,6 +82,71 @@ pub struct Spec {
     pub timeout: Option<Duration>,
     /// The fence's hold on the run: what it was kept from, and its release.
     pub fenced: Option<Box<dyn FencedRun>>,
+    /// The hosts the fence holds the run from while it runs.
+    pub asks: Option<HostAsks>,
+}
+
+/// A host the fence holds a command from, and where its decision goes.
+pub(crate) struct HostAsk {
+    host: String,
+    answer: oneshot::Sender<bool>,
+}
+
+struct Asking {
+    /// Whether a call waits for the command and decides.
+    waiting: bool,
+    send: mpsc::UnboundedSender<HostAsk>,
+    receive: Option<mpsc::UnboundedReceiver<HostAsk>>,
+}
+
+/// The hosts one command's run is held from, on their way to the call
+/// that waits for it.
+#[derive(Clone)]
+pub struct HostAsks(Arc<Mutex<Asking>>);
+
+impl HostAsks {
+    pub fn new() -> HostAsks {
+        let (send, receive) = mpsc::unbounded_channel();
+        HostAsks(Arc::new(Mutex::new(Asking {
+            waiting: false,
+            send,
+            receive: Some(receive),
+        })))
+    }
+
+    fn held(&self) -> std::sync::MutexGuard<'_, Asking> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The fence's ask: the host goes to the call that waits, and none is
+    /// answered when no call waits.
+    pub fn ask_host(&self) -> AskHost {
+        let asks = self.clone();
+        Arc::new(move |host| {
+            let (answer, answered) = oneshot::channel();
+            let sent = {
+                let asking = asks.held();
+                asking.waiting && asking.send.send(HostAsk { host, answer }).is_ok()
+            };
+            Box::pin(async move { if sent { answered.await.ok() } else { None } })
+        })
+    }
+
+    /// The asks for one waiting call; none while another call waits.
+    fn take(&self) -> Option<mpsc::UnboundedReceiver<HostAsk>> {
+        let mut asking = self.held();
+        let receive = asking.receive.take()?;
+        asking.waiting = true;
+        Some(receive)
+    }
+
+    /// Ends a call's wait: an ask that came too late goes unanswered.
+    fn give_back(&self, mut receive: mpsc::UnboundedReceiver<HostAsk>) {
+        let mut asking = self.held();
+        asking.waiting = false;
+        while receive.try_recv().is_ok() {}
+        asking.receive = Some(receive);
+    }
 }
 
 /// What an answer found: the output since the last one, and the end once
@@ -127,6 +197,9 @@ pub struct Proc {
     file: Mutex<Option<std::fs::File>>,
     path: PathBuf,
     fenced: Mutex<Option<Box<dyn FencedRun>>>,
+    asks: Option<HostAsks>,
+    /// Whether a decision about a held host is open.
+    deciding: watch::Sender<bool>,
 }
 
 impl Proc {
@@ -349,6 +422,8 @@ impl Harness {
             file: Mutex::new(std::fs::File::create(&path).ok()),
             path,
             fenced: Mutex::new(spec.fenced),
+            asks: spec.asks,
+            deciding: watch::channel(false).0,
         });
         self.processes
             .held()
@@ -370,7 +445,22 @@ impl Harness {
             let harness = self.this();
             let timed = proc.clone();
             tokio::spawn(async move {
-                tokio::time::sleep(timeout).await;
+                let mut deciding = timed.deciding.subscribe();
+                let mut left = timeout;
+                loop {
+                    let from = Instant::now();
+                    let held = tokio::select! {
+                        () = tokio::time::sleep(left) => false,
+                        held = deciding.wait_for(|d| *d) => held.is_ok(),
+                    };
+                    if !held {
+                        break;
+                    }
+                    left = left.saturating_sub(from.elapsed());
+                    if deciding.wait_for(|d| !*d).await.is_err() {
+                        break;
+                    }
+                }
                 let seconds = timeout.as_secs_f64().round();
                 harness
                     .stop_command(&timed, &format!("its timeout of {seconds} s ended it"))
@@ -657,6 +747,43 @@ impl Harness {
             text: self.since(proc, max_bytes),
             end: proc.end(),
         }
+    }
+
+    /// Waits for a command as `answer` does, and meanwhile decides each
+    /// host the fence holds it from with `decide`, which answers whether
+    /// it may be reached; after a decision the yield starts again.
+    pub(crate) async fn answer_deciding<F, Fut>(
+        &self,
+        proc: &Arc<Proc>,
+        yield_for: Duration,
+        signal: &CancellationToken,
+        max_bytes: usize,
+        decide: F,
+    ) -> Got
+    where
+        F: Fn(String) -> Fut,
+        Fut: Future<Output = bool>,
+    {
+        let Some((asks, mut receive)) = proc
+            .asks
+            .as_ref()
+            .and_then(|asks| asks.take().map(|receive| (asks, receive)))
+        else {
+            return self.answer(proc, yield_for, signal, max_bytes).await;
+        };
+        let got = loop {
+            tokio::select! {
+                got = self.answer(proc, yield_for, signal, max_bytes) => break got,
+                Some(ask) = receive.recv() => {
+                    proc.deciding.send_replace(true);
+                    let allowed = decide(ask.host).await;
+                    proc.deciding.send_replace(false);
+                    let _ = ask.answer.send(allowed);
+                }
+            }
+        };
+        asks.give_back(receive);
+        got
     }
 
     /// The whole output of a command that has ended.

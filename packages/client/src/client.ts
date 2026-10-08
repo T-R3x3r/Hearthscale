@@ -285,8 +285,15 @@ export interface Client {
     read(path: string, app: string): Promise<FsRead>;
     /** A whole file's bytes, for a view of an app. */
     raw(path: string, app: string, signal: AbortSignal): Promise<Uint8Array>;
-    /** Paths inside the target's primary root, best match first. */
-    find(target: ComposerTarget, q: string, limit?: number): Promise<FoundFiles>;
+    /** Paths inside every folder the target reaches, and inside the
+     *  folders that wait to be attached with its first message, best
+     *  match first. */
+    find(
+      target: ComposerTarget,
+      q: string,
+      limit?: number,
+      folders?: string[],
+    ): Promise<FoundFiles>;
   };
   vcs: {
     repo(path: string, app: string): Promise<VcsRepo | null>;
@@ -751,7 +758,11 @@ export function connect(
       read: (path, app) => call('GET', `/fs/read${query({ path, app })}`),
       raw: async (path, app, signal) =>
         readAll(await transport.stream('GET', `/fs/raw${query({ path, app })}`, undefined, signal)),
-      find: (target, q, limit) => call('GET', `/fs/find${query({ ...target, q, limit })}`),
+      find: (target, q, limit, folders = []) => {
+        const search = new URLSearchParams(query({ ...target, q, limit }).slice(1));
+        for (const folder of folders) search.append('folder', folder);
+        return call('GET', `/fs/find?${search.toString()}`);
+      },
     },
     vcs: {
       repo: (path, app) => call('GET', `/vcs/repo${query({ path, app })}`),

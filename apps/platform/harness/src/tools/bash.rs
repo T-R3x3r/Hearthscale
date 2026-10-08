@@ -6,17 +6,19 @@
 //! the session's read-write roots, the app's own data and what was allowed
 //! in this conversation, reads the session's roots (all but the home root
 //! where the fence does not reach it), and reaches the hosts allowed in
-//! it, and every address while its app is at Full access. What the fence
-//! kept it from is found by the answer that reports its end: at
-//! Supervised a card asks, at Auto the reviewer decides, and at Full
-//! access it is allowed; what is allowed goes to the later commands of the
-//! conversation, and the agent is told to run the command again. The
-//! answer says what the command was kept from and that it may have changed
-//! files before that. Without a fence, or at Bypass all permissions, the
-//! command runs with the person's own access.
+//! it, and every address while its app is at Full access. A host it meets
+//! beyond those is held while the call waits for the command: at
+//! Supervised a card asks, at Auto the reviewer decides, and what is
+//! allowed reaches this command and the later ones of the conversation.
+//! What else the fence kept it from is found by the answer that reports
+//! its end, and decided the same way; what is allowed goes to the later
+//! commands of the conversation, and the agent is told to run the command
+//! again. The answer says what the command was kept from and that it may
+//! have changed files before that. Without a fence, or at Bypass all
+//! permissions, the command runs with the person's own access.
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ports::async_trait;
@@ -29,7 +31,7 @@ use toolkit::addresses::address_words;
 use toolkit::paths::is_inside;
 
 use crate::dispatch::{ToolRun, Violation};
-use crate::processes::{Got, Proc, Spec};
+use crate::processes::{Got, HostAsks, Proc, Spec};
 use crate::roots::home;
 use crate::tools::{
     Answer, Args, Body, Failure, Outcome, Tool, definition, number_arg, output_cap, string_arg,
@@ -113,6 +115,72 @@ fn kept_from(paths: &[String], hosts: &[String]) -> String {
         .join(", ")
 }
 
+/// What became of a host the fence held a running command from, in words.
+fn held_words(host: &str, verdict: &Violation, level: PermissionLevel) -> String {
+    let host = address_words(host);
+    match verdict {
+        Violation::Allowed { decided_by, .. } => {
+            let who = match decided_by {
+                DecisionBy::Review => "The review allowed".to_string(),
+                DecisionBy::Level => format!("{} allows", level_label(level)),
+                _ => "The person allowed".to_string(),
+            };
+            format!("{who} reaching {host} for the rest of the conversation.")
+        }
+        Violation::Refused(reason) => {
+            format!("The sandbox kept this command from reaching {host}. {reason}")
+        }
+    }
+}
+
+/// The decisions about the hosts the fence held a command from.
+type Decided = Mutex<Vec<(String, Violation)>>;
+
+/// Decides a host the fence holds a running command from; an allowed one
+/// reaches the later commands of the conversation too.
+async fn decide_host(run: &ToolRun, command: &str, host: String, decided: &Decided) -> bool {
+    let verdict = run
+        .violation(Kept {
+            command: command.to_string(),
+            paths: None,
+            hosts: Some(vec![host.clone()]),
+            stderr: None,
+            running: true,
+        })
+        .await;
+    let allowed = matches!(verdict, Violation::Allowed { .. });
+    if allowed {
+        run.harness().ports.sandbox.approve(
+            &format!("session:{}", run.authority_session),
+            &[],
+            std::slice::from_ref(&host),
+        );
+    }
+    decided
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push((host, verdict));
+    allowed
+}
+
+/// Waits for a command and answers it as the model reads it, deciding
+/// each host the fence holds it from meanwhile.
+async fn wait_and_reply(proc: &Arc<Proc>, yield_for: Duration, run: &ToolRun) -> Outcome {
+    let decided = Decided::default();
+    let got = run
+        .harness()
+        .answer_deciding(
+            proc,
+            yield_for,
+            &run.signal,
+            output_cap(run.context_tokens),
+            |host| decide_host(run, &proc.command, host, &decided),
+        )
+        .await;
+    let decided = decided.into_inner().unwrap_or_else(|e| e.into_inner());
+    reply(proc, got, run, decided).await
+}
+
 fn seconds(elapsed: Duration) -> String {
     format!("{:.1} s", elapsed.as_secs_f64())
 }
@@ -182,16 +250,31 @@ pub fn command_policy(
 
 /// An answer as the model reads it. A command that runs on: its number and
 /// its output so far. One that ended: its output, the whole capture kept
-/// when an answer left some out, what the fence kept it from, and the exit
-/// in words; a failure or a stop fails the call.
-async fn reply(proc: &Arc<Proc>, got: Got, run: &ToolRun) -> Outcome {
+/// when an answer left some out, what the fence held and kept it from,
+/// and the exit in words; a failure or a stop fails the call.
+async fn reply(
+    proc: &Arc<Proc>,
+    got: Got,
+    run: &ToolRun,
+    decided: Vec<(String, Violation)>,
+) -> Outcome {
     let harness = run.harness();
+    let held = decided
+        .iter()
+        .map(|(host, verdict)| held_words(host, verdict, run.level()))
+        .collect::<Vec<_>>()
+        .join(" ");
     let Some(end) = got.end else {
         let head = format!(
             "Process {} is running, {} so far; read it, answer what it asks or stop it with bash_wait.",
             proc.id().unwrap_or_default(),
             seconds(proc.since.elapsed())
         );
+        let head = if held.is_empty() {
+            head
+        } else {
+            format!("{head} {held}")
+        };
         return Ok(Answer::text(if got.text.is_empty() {
             head
         } else {
@@ -200,6 +283,9 @@ async fn reply(proc: &Arc<Proc>, got: Got, run: &ToolRun) -> Outcome {
     };
     let mut content: Vec<Content> = Vec::new();
     let mut text = got.text;
+    if !held.is_empty() {
+        text = toolkit::js::trim(&format!("{text}\n\n{held}")).to_string();
+    }
     if proc.cut() && proc.keep() {
         content.push(run.spill(&harness.capture(proc), "output.txt", "text/plain")?);
         text.push_str("\n[The whole output is kept as an asset.]");
@@ -232,6 +318,7 @@ async fn reply(proc: &Arc<Proc>, got: Got, run: &ToolRun) -> Outcome {
                     paths: (!kept.paths.is_empty()).then(|| kept.paths.clone()),
                     hosts: (!kept.hosts.is_empty()).then(|| kept.hosts.clone()),
                     stderr: Some(kept.lines.join("\n")),
+                    running: false,
                 })
                 .await;
             let again = "run the command again if it still needs it.";
@@ -324,6 +411,7 @@ impl Body for Bash {
             .map(Duration::from_secs_f64);
         let harness = run.harness().clone();
         let sandbox = harness.ports.sandbox.clone();
+        let asks = HostAsks::new();
         let build = async {
             let mut spec = if !sandbox.enforced() || run.level() == PermissionLevel::Bypass {
                 // Git Bash on Windows names the command's process group,
@@ -352,6 +440,7 @@ impl Body for Bash {
                     command: command.clone(),
                     timeout: None,
                     fenced: None,
+                    asks: None,
                 }
             } else {
                 let policy: Arc<dyn Policy> = harness.ports.policy.clone();
@@ -371,6 +460,7 @@ impl Body for Bash {
                             ),
                             label: command_label(&run.app),
                             on_wait: Some(progress_of(run)),
+                            ask_host: Some(asks.ask_host()),
                             env: SHELL_ENV
                                 .iter()
                                 .map(|(k, v)| (k.to_string(), v.to_string()))
@@ -385,21 +475,14 @@ impl Body for Bash {
                     command: command.clone(),
                     timeout: None,
                     fenced: Some(wrapped.run),
+                    asks: Some(asks.clone()),
                 }
             };
             spec.timeout = timeout;
             Ok(spec)
         };
         let proc = harness.start_command(run, build).await?;
-        let got = harness
-            .answer(
-                &proc,
-                wait_of(args, YIELD_MAX_S)?,
-                &run.signal,
-                output_cap(run.context_tokens),
-            )
-            .await;
-        reply(&proc, got, run).await
+        wait_and_reply(&proc, wait_of(args, YIELD_MAX_S)?, run).await
     }
 }
 
@@ -461,15 +544,12 @@ impl Body for BashWait {
             harness.write_command(&proc, &line).await?;
         }
         let reading = input.is_empty() && !stop;
-        let got = harness
-            .answer(
-                &proc,
-                wait_of(args, if reading { READ_MAX_S } else { YIELD_MAX_S })?,
-                &run.signal,
-                output_cap(run.context_tokens),
-            )
-            .await;
-        reply(&proc, got, run).await
+        wait_and_reply(
+            &proc,
+            wait_of(args, if reading { READ_MAX_S } else { YIELD_MAX_S })?,
+            run,
+        )
+        .await
     }
 }
 

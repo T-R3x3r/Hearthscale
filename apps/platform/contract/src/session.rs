@@ -133,6 +133,9 @@ pub struct AskFacts {
     pub paths: Option<Vec<String>>,
     pub hosts: Option<Vec<String>>,
     pub stderr: Option<String>,
+    /// The command still runs, and the fence holds its connection to the
+    /// hosts until the answer.
+    pub running: Option<True>,
     /// What a backend wants a folder for, on a `root` card it raised.
     pub purpose: Option<String>,
     /// On a `root` card: whether it is about a folder or one file.

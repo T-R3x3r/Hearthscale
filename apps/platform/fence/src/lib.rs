@@ -61,7 +61,7 @@ use crate::linux as sandbox;
 pub use crate::linux::{INSIDE, inside};
 #[cfg(target_os = "macos")]
 use crate::macos as sandbox;
-use crate::proxy::{EveryHost, FenceProxy, ProxyPass};
+use crate::proxy::{AskHost, EveryHost, FenceProxy, ProxyPass};
 use crate::runs::{RunOutcome, Watch, find_bash, run, shell_quote};
 #[cfg(windows)]
 use crate::windows as sandbox;
@@ -250,6 +250,9 @@ pub struct WrapOptions<'a> {
     pub policy: RunPolicy,
     pub label: &'a str,
     pub on_wait: Option<&'a (dyn Fn(&str) + Send + Sync)>,
+    /// Asks about a host the policy does not cover while the process runs;
+    /// without it such a host is refused at once.
+    pub ask_host: Option<AskHost>,
     pub env: Vec<(String, String)>,
 }
 
@@ -480,6 +483,7 @@ impl Fence {
                     policy,
                     label,
                     on_wait: None,
+                    ask_host: None,
                     env: Vec::new(),
                 },
             )
@@ -709,7 +713,7 @@ impl Fence {
             .every_host
             .clone()
             .unwrap_or_else(|| Arc::new(|| false));
-        let pass = self.proxy.open(&policy.hosts, every_host);
+        let pass = self.proxy.open(&policy.hosts, every_host, options.ask_host);
         let wrapped = self
             .sandbox
             .wrap(

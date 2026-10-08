@@ -305,12 +305,12 @@ pub fn turn_block(facts: &[String]) -> String {
 }
 
 /// The date fact, as the block carries it: the day and its weekday where
-/// the computer is.
+/// the computer is, and its time zone where the system names one.
 pub fn date_fact(at: DateTime<Utc>) -> String {
     let local = at.with_timezone(&Local);
-    format!(
-        "Today is {} ({}).",
-        local.format("%Y-%m-%d"),
-        local.format("%A")
-    )
+    let day = format!("{} ({})", local.format("%Y-%m-%d"), local.format("%A"));
+    match iana_time_zone::get_timezone() {
+        Ok(zone) => format!("Today is {day} in the time zone {zone}."),
+        Err(_) => format!("Today is {day}."),
+    }
 }

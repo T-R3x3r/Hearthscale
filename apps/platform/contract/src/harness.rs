@@ -85,6 +85,10 @@ pub struct CompletionRequest {
     pub format: Option<CompletionFormat>,
     pub sampling: Option<Sampling>,
     pub reasoning: Option<Reasoning>,
+    /// Asks for the same answer to the same request as far as the runtime
+    /// allows: a fixed seed, and on a Hearthscale Server the whole prompt
+    /// read again rather than partly from an earlier request's cache.
+    pub repeatable: Option<True>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
