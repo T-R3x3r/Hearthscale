@@ -322,6 +322,7 @@ fn card(
         state: CardState::Ready,
         identity: None,
         reason: None,
+        memory: None,
     }
 }
 

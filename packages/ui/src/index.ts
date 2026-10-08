@@ -315,7 +315,7 @@ export { factLines } from './market/facts.js';
 
 export { SignInMethod } from './SignInMethod.js';
 export { SidebarAction } from './SidebarAction.js';
-export { ModelFit } from './ModelFit.js';
+export { ModelFit, ModelMemory } from './ModelFit.js';
 export { ModelAvatar } from './ModelAvatar.js';
 export { ServerLog, ModelExecution, type ServerLogEntry } from './ServerDiagnostics.js';
 export { PerformanceReports } from './PerformanceReports.js';

@@ -3,7 +3,12 @@
  * the `contract` crate by `npm run contract` in `apps/platform/scripts`.
  * Do not edit: change the Rust types and run the command again.
  */
-import type { CatalogModelState, DownloadProgressBytes, ModelIdentity } from './control.ts';
+import type {
+  CatalogModelState,
+  DownloadProgressBytes,
+  MemoryPlan,
+  ModelIdentity,
+} from './control.ts';
 
 /**
  * One line of a session log: the body its `type` names, and the envelope
@@ -2402,6 +2407,10 @@ export interface ModelCard {
    * the provider states it.
    */
   reason?: string;
+  /**
+   * What loading the card's model takes now, where a Server plans it.
+   */
+  memory?: MemoryPlan;
 }
 export interface Roles {
   chat?: string;

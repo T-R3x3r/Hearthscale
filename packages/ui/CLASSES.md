@@ -427,7 +427,9 @@ the controls below a 470px card width without changing other settings layouts.
 - `.hs-sidebar-action` — the full-width shared sidebar action (`SidebarAction`).
 - `.hs-model-fit` — memory fit estimate with explanatory tooltip; `data-fit`
   selects `full`, `partial`, `unlikely` or `unknown`; `data-variant` selects
-  `badge` or the noninteractive `icon` at the right of a menu row.
+  `badge` or the noninteractive `icon` at the right of a menu row. A Server's
+  memory plan of a load (`ModelMemory`) is the `icon` variant with its figure,
+  `unknown` when the load can start now and `unlikely` when it cannot.
 - `.hs-model-execution` — elapsed time and determinate/indeterminate progress.
 - `.hs-server-log` — selectable bounded technical event viewer.
 - `.hs-panel-start-heading` — the launcher's heading over the surfaces other apps

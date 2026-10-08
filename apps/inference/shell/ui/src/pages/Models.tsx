@@ -6,6 +6,7 @@ import {
   ModelAvatar,
   ModelLibraryRow,
   ModelCapabilities,
+  ModelMemory,
   Modal,
   SettingsCard,
   SettingsSearch,
@@ -133,6 +134,7 @@ export function ModelsPage({
                 <span>{model.quantization || formatLabel(model.format)}</span>
                 {model.sizeBytes > 0 && <span>{gb(model.sizeBytes)}</span>}
                 <ModelCapabilities capabilities={model.capabilities} />
+                {model.memory && <ModelMemory plan={model.memory} />}
               </>
             }
             status={
