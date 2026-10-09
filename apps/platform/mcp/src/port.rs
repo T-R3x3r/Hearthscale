@@ -1,18 +1,28 @@
-//! The catalogue entries of MCP tools: a connector's tools as one app sees
-//! them, the tools an app's own servers serve beside the ones its manifest
-//! declares, and the tool an entry of either runs as.
+//! What the apps module reaches of the MCP side, `apps::mcp::Mcp`: the
+//! catalogue entries of MCP tools, a connector's tools as one app sees
+//! them and the tools an app's own servers serve beside the ones its
+//! manifest declares, the tool an entry of either runs as, the lifecycle of
+//! an app's servers and connectors, the connector packages the market
+//! installs, and what a view reaches through its source: the `ui://`
+//! document and the resources of the MCP servers behind it, the app's own
+//! `mcp` servers when an app of that id names them, else the connector of
+//! that id.
 
-use contract::app::ToolVisibility;
+use std::path::PathBuf;
+
+use apps::mcp::ServedView;
+use contract::app::{Manifest, ToolVisibility};
 use contract::authority::Right;
 use contract::harness::{CapabilityEntry, CapabilityKind, CapabilityState, ToolDefinition};
 use contract::principal::PrincipalRef;
 use contract::session::{CallLabel, CallSource, SourceKind};
+use ports::async_trait;
 use ports::policy::CapabilityPin;
 use ports::tools::{RemoteAddress, RemoteTool};
 use serde_json::{Map, Value};
 
 use crate::Mcp;
-use crate::connectors::tool_pin;
+use crate::connectors::{connector_config, tool_pin};
 use crate::names::model_names;
 use crate::server::{LiveTool, state_words};
 
@@ -24,7 +34,18 @@ fn visibility_of(tool: &LiveTool) -> Option<Vec<ToolVisibility>> {
 }
 
 impl Mcp {
-    pub(crate) fn connector_entries_of(&self, caller: &str) -> Vec<CapabilityEntry> {
+    /// Whether the app of this id names `mcp` servers, and its name.
+    fn app_of(&self, source: &str) -> Option<String> {
+        self.catalogue
+            .manifest(source)
+            .filter(|m| m.mcp.is_some())
+            .map(|m| m.name)
+    }
+}
+
+#[async_trait]
+impl apps::mcp::Mcp for Mcp {
+    fn connector_entries(&self, caller: &str) -> Vec<CapabilityEntry> {
         self.connectors
             .tools(caller)
             .into_iter()
@@ -56,7 +77,7 @@ impl Mcp {
             .collect()
     }
 
-    pub(crate) fn server_entries_of(&self, app: &str, attached: bool) -> Vec<CapabilityEntry> {
+    fn server_entries(&self, app: &str, attached: bool) -> Vec<CapabilityEntry> {
         let Some(manifest) = self.catalogue.manifest(app) else {
             return Vec::new();
         };
@@ -116,7 +137,7 @@ impl Mcp {
             .collect()
     }
 
-    pub(crate) fn tool_of_entry(&self, entry: &CapabilityEntry) -> Result<RemoteTool, String> {
+    fn tool_of(&self, entry: &CapabilityEntry) -> Result<RemoteTool, String> {
         let connector = entry.id.starts_with("connector:");
         // The name the source serves the tool by.
         let served = entry.id[entry.id.find('/').map_or(0, |i| i + 1)..].to_string();
@@ -189,5 +210,91 @@ impl Mcp {
             output: entry.output.clone(),
             address,
         })
+    }
+
+    async fn app_removed(&self, app: &str) {
+        // The connectors it was given are access, which goes with it.
+        for info in self.connectors.list() {
+            if self.connectors.attached(app, &info.config.id) {
+                self.connectors
+                    .set_attached(app, &info.config.id, false, PrincipalRef::Core);
+            }
+        }
+        self.servers.stop(app).await;
+    }
+
+    async fn app_stopped(&self, app: &str) {
+        self.servers.stop(app).await;
+    }
+
+    fn has_connector(&self, id: &str) -> bool {
+        self.connectors.has(id)
+    }
+
+    fn connector_enabled(&self, id: &str) -> Option<bool> {
+        self.connectors.config_of(id).map(|c| c.enabled)
+    }
+
+    fn connector_folder(&self, id: &str) -> PathBuf {
+        self.connectors.folder_of(id)
+    }
+
+    async fn disconnect(&self, id: &str) {
+        self.connectors.disconnect(id).await;
+    }
+
+    async fn reconnect(&self, id: &str) {
+        self.connectors.reconnect(id).await;
+    }
+
+    async fn upsert_package(&self, manifest: &Manifest, by: PrincipalRef) -> Result<(), String> {
+        let config = connector_config(manifest)?;
+        self.connectors.upsert(config, by, &[]).await
+    }
+
+    async fn attach(&self, app: &str, connector: &str, by: PrincipalRef) -> Result<(), String> {
+        if self.connectors.set_attached(app, connector, true, by) {
+            Ok(())
+        } else {
+            Err(format!("no connector {connector}"))
+        }
+    }
+
+    async fn forget_logins(&self, app: &str) -> Option<String> {
+        self.logins.forget_all(app).await
+    }
+
+    async fn view(&self, source: &str, uri: &str) -> Result<Option<ServedView>, String> {
+        let app = self.app_of(source);
+        let view = match &app {
+            Some(_) => self.servers.view(source, uri).await?,
+            None => self.connectors.view(source, uri).await?,
+        };
+        let title = app.or_else(|| self.connectors.config_of(source).map(|c| c.name));
+        Ok(view.zip(title).map(|(view, title)| ServedView {
+            title,
+            html: view.html,
+            connect_domains: view.csp.connect_domains,
+            resource_domains: view.csp.resource_domains,
+            frame_domains: view.csp.frame_domains,
+            prefers_border: view.prefers_border,
+            modes: view.modes,
+        }))
+    }
+
+    async fn read(
+        &self,
+        source: &str,
+        uri: &str,
+        meta: Option<Map<String, Value>>,
+    ) -> Result<Value, String> {
+        match self.app_of(source) {
+            Some(_) => self.servers.read(source, uri, meta).await,
+            None => self.connectors.read(source, uri, meta).await,
+        }
+    }
+
+    fn bundles(&self, app: &str, tool: &str) -> bool {
+        self.app_of(app).is_some() && self.servers.bundles(app, tool)
     }
 }

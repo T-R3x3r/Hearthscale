@@ -11,7 +11,7 @@ use contract::app::{Manifest, ModelRequirement, Schemed, SurfaceDeclaration, Too
 use sha2::{Digest, Sha256};
 use toolkit::paths::{is_inside, resolve};
 
-use crate::manifest::{CORE_TOOL_NAMES, agent_blocks, is_ui_resource, node_error};
+use crate::manifest::{CORE_TOOL_NAMES, agent_blocks, is_ui_resource, read_error};
 use toolkit::js;
 
 /// The files of one package: every path inside it with forward slashes,
@@ -28,7 +28,7 @@ impl PackageFiles {
         if !is_inside(&path, &self.dir) {
             return Err(format!("{name} is outside the package"));
         }
-        fs::read(&path).map_err(|e| node_error(&e, "open", &path))
+        fs::read(&path).map_err(|e| read_error(&e, &path))
     }
 
     fn has(&self, name: &str) -> bool {
@@ -39,13 +39,13 @@ impl PackageFiles {
 /// An app folder as package files.
 pub fn folder_files(dir: &Path) -> Result<PackageFiles, String> {
     fn walk(root: &Path, at: &Path, names: &mut Vec<String>) -> Result<(), String> {
-        let entries = fs::read_dir(at).map_err(|e| node_error(&e, "scandir", at))?;
+        let entries = fs::read_dir(at).map_err(|e| read_error(&e, at))?;
         for entry in entries {
-            let entry = entry.map_err(|e| node_error(&e, "scandir", at))?;
+            let entry = entry.map_err(|e| read_error(&e, at))?;
             let path = entry.path();
             let directory = entry
                 .file_type()
-                .map_err(|e| node_error(&e, "scandir", at))?
+                .map_err(|e| read_error(&e, at))?
                 .is_dir();
             if directory {
                 walk(root, &path, names)?;

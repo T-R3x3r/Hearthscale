@@ -19,7 +19,7 @@ use contract::authority::PermissionLevel;
 use contract::catalogue::{FileOpen, FileOpened, LinkOpen, NoOpener, OpenedFile};
 use contract::surface::ErrorCode;
 use serde_json::Value;
-use toolkit::paths::{is_inside_any, resolve, same_path};
+use toolkit::paths::{reaches_any, resolve, same_path};
 use uuid::Uuid;
 
 use crate::catalogue::Catalogue;
@@ -120,13 +120,13 @@ impl Opens {
         self.files().get(id).cloned()
     }
 
-    /// Refuses a path in the deny-read set an app reads under: none at
-    /// Bypass all permissions.
+    /// Refuses a path in the deny-read set an app reads under, as written
+    /// or by its real path: none at Bypass all permissions.
     fn refuse_denied(&self, app: &str, path: &Path) -> Result<(), Refusal> {
         if self.levels.level_for(app) == PermissionLevel::Bypass {
             return Ok(());
         }
-        if is_inside_any(path, &self.deny_read) {
+        if reaches_any(path, &self.deny_read) {
             return Err(Refusal::new(ErrorCode::Refused, DENY_READ_WORDS));
         }
         Ok(())

@@ -3,7 +3,7 @@
 //! starts again with a backoff when it is lost, lists the server's tools
 //! with what their annotations and `_meta.ui` say, calls them, reads the
 //! server's resources and its `ui://` views, and passes the forms the
-//! server asks the person to fill to the call that is running.
+//! server asks the person to fill to the call that asked for them.
 //!
 //! The client declares form elicitation twice: the standard
 //! `elicitation.form` and OpenAI's `extensions["openai/elicitation"].form`,
@@ -26,12 +26,13 @@ use rmcp::model::{
     CallToolRequest, CallToolRequestParams, CancelledNotification, CancelledNotificationParam,
     ClientCapabilities, ClientConfig, ClientNotification, ClientRequest, CustomRequest,
     CustomResult, ElicitRequestParams, ElicitResult, ElicitationAction, ElicitationCapability,
-    ErrorCode, ErrorData, FormElicitationCapability, Implementation, ListResourcesRequest,
-    ListToolsRequest, MetaObject, PaginatedRequestParams, ProgressNotificationParam, ProgressToken,
-    ProtocolVersion, ReadResourceRequest, ReadResourceRequestParams, RequestMetaObject,
-    ServerResult,
+    ErrorCode, ErrorData, FormElicitationCapability, Implementation, MetaObject,
+    ProgressNotificationParam, ProgressToken, ProtocolVersion, ReadResourceRequest,
+    ReadResourceRequestParams, RequestId, RequestMetaObject, ServerResult,
 };
-use rmcp::service::{NotificationContext, PeerRequestOptions, RequestContext, RunningService};
+use rmcp::service::{
+    InboundStreamOrigin, NotificationContext, PeerRequestOptions, RequestContext, RunningService,
+};
 use rmcp::{ClientHandler, RoleClient, ServiceExt};
 use serde_json::{Map, Value, json};
 use tokio::sync::{mpsc, oneshot};
@@ -134,6 +135,24 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 /// A form a running call relays to its card, with where its answer goes.
 type FormAsk = (ElicitForm, oneshot::Sender<ElicitAnswer>);
 
+/// One call running on the server: its number, the id of its request once
+/// it is sent, and where the forms it asks for go.
+struct Running {
+    call: u64,
+    request: Option<RequestId>,
+    forms: mpsc::UnboundedSender<FormAsk>,
+}
+
+/// Runs its step when it is dropped: a call's entries leave the server's
+/// lists when the call ends, also when its future is dropped.
+struct OnDrop<F: FnMut()>(F);
+
+impl<F: FnMut()> Drop for OnDrop<F> {
+    fn drop(&mut self) {
+        (self.0)();
+    }
+}
+
 pub type Open = Box<dyn Fn() -> BoxFuture<'static, Result<Opened, String>> + Send + Sync>;
 
 pub struct McpServerOptions {
@@ -155,6 +174,8 @@ struct Inner {
     state: ConnectorState,
     error: Option<String>,
     tools: IndexMap<String, LiveTool>,
+    /// Whether `tools` holds a listing of the connection.
+    listed: bool,
     client: Option<Arc<Client>>,
     retries: u32,
     retry: Option<JoinHandle<()>>,
@@ -172,8 +193,8 @@ struct Inner {
 pub struct McpServer {
     options: McpServerOptions,
     inner: Mutex<Inner>,
-    /// The forms of the calls running now go here, newest last.
-    running: Mutex<Vec<(u64, mpsc::UnboundedSender<FormAsk>)>>,
+    /// The calls running now.
+    running: Mutex<Vec<Running>>,
     /// The progress of the calls running now goes here, by their token.
     progress: Mutex<HashMap<ProgressToken, mpsc::UnboundedSender<String>>>,
     next_call: Mutex<u64>,
@@ -206,17 +227,17 @@ impl ClientHandler for Handler {
     async fn create_elicitation(
         &self,
         request: ElicitRequestParams,
-        _context: RequestContext<RoleClient>,
+        context: RequestContext<RoleClient>,
     ) -> Result<ElicitResult, ErrorData> {
         let params = serde_json::to_value(&request).unwrap_or(Value::Null);
-        let answer = self.elicit(&params).await?;
+        let answer = self.elicit(&params, &context).await?;
         Ok(elicit_result(answer))
     }
 
     async fn on_custom_request(
         &self,
         request: CustomRequest,
-        _context: RequestContext<RoleClient>,
+        context: RequestContext<RoleClient>,
     ) -> Result<CustomResult, ErrorData> {
         if request.method != OPENAI_ELICITATION_CREATE {
             return Err(ErrorData::new(
@@ -226,7 +247,7 @@ impl ClientHandler for Handler {
             ));
         }
         let params = request.params.unwrap_or_else(|| json!({}));
-        let answer = self.elicit(&params).await?;
+        let answer = self.elicit(&params, &context).await?;
         Ok(CustomResult(
             serde_json::to_value(elicit_result(answer)).unwrap_or(Value::Null),
         ))
@@ -290,20 +311,37 @@ fn elicit_result(answer: ElicitAnswer) -> ElicitResult {
 }
 
 impl Handler {
-    /// Answers a form request through the newest running call. A form asked
-    /// while no call runs belongs to no conversation and no view, and is
-    /// cancelled.
-    async fn elicit(&self, params: &Value) -> Result<ElicitAnswer, ErrorData> {
+    /// Answers a form request through the call that asked for it: the call
+    /// whose response stream carried it, or, where the transport tells no
+    /// stream, the one call running. A form whose call ended, or that came
+    /// while no call runs, belongs to no conversation and no view, and is
+    /// cancelled; one the transport does not tie to a call while several
+    /// run is declined.
+    async fn elicit(
+        &self,
+        params: &Value,
+        context: &RequestContext<RoleClient>,
+    ) -> Result<ElicitAnswer, ErrorData> {
         let Some(schema) = params.get("requestedSchema").and_then(Value::as_object) else {
             return Err(ErrorData::invalid_params(
                 "a form request carries its requestedSchema",
                 None,
             ));
         };
-        let handler = self
-            .server
-            .upgrade()
-            .and_then(|server| locked(&server.running).last().map(|(_, h)| h.clone()));
+        let Some(server) = self.server.upgrade() else {
+            return Ok(ElicitAnswer::Cancel);
+        };
+        let handler = {
+            let running = locked(&server.running);
+            match context.extensions.get::<InboundStreamOrigin>() {
+                Some(InboundStreamOrigin::OutboundRequest(id)) => running
+                    .iter()
+                    .find(|r| r.request.as_ref() == Some(id))
+                    .map(|r| r.forms.clone()),
+                _ if running.len() > 1 => return Ok(ElicitAnswer::Decline),
+                _ => running.first().map(|r| r.forms.clone()),
+            }
+        };
         let Some(handler) = handler else {
             return Ok(ElicitAnswer::Cancel);
         };
@@ -424,19 +462,24 @@ fn live_tool(tool: &Value) -> Option<LiveTool> {
     })
 }
 
-/// The words of a failed request, as the TypeScript SDK words them.
+/// The words of a failed request.
 pub(crate) fn request_words(e: &rmcp::ServiceError) -> String {
     match e {
         rmcp::ServiceError::McpError(error) => {
-            format!("MCP error {}: {}", error.code.0, error.message)
+            format!("the server answered with an error: {}", error.message)
         }
-        rmcp::ServiceError::Timeout { timeout } => format!(
-            "MCP error -32001: Request timed out after {} ms",
-            timeout.as_millis()
-        ),
-        rmcp::ServiceError::TransportClosed => "MCP error -32000: Connection closed".into(),
+        rmcp::ServiceError::Timeout { timeout } => no_answer_words(*timeout),
+        rmcp::ServiceError::TransportClosed => "the connection to the server closed".into(),
         other => other.to_string(),
     }
+}
+
+/// The words of a server that did not answer in time.
+pub(crate) fn no_answer_words(timeout: Duration) -> String {
+    format!(
+        "the server did not answer within {} seconds",
+        timeout.as_secs()
+    )
 }
 
 impl McpServer {
@@ -447,6 +490,7 @@ impl McpServer {
                 state,
                 error: None,
                 tools: IndexMap::new(),
+                listed: false,
                 client: None,
                 retries: 0,
                 retry: None,
@@ -476,6 +520,11 @@ impl McpServer {
 
     pub fn tool(&self, name: &str) -> Option<LiveTool> {
         locked(&self.inner).tools.get(name).cloned()
+    }
+
+    /// Whether the connection listed the server's tools.
+    pub fn listed(&self) -> bool {
+        locked(&self.inner).listed
     }
 
     pub fn set_state(&self, state: ConnectorState, error: Option<String>) {
@@ -530,12 +579,7 @@ impl McpServer {
                 }
             })
             .await
-            .map_err(|_| {
-                format!(
-                    "MCP error -32001: Request timed out after {} ms",
-                    CONNECT_TIMEOUT.as_millis()
-                )
-            })?
+            .map_err(|_| no_answer_words(CONNECT_TIMEOUT))?
             .map_err(|e| e.to_string())?;
             Ok::<_, String>(Some((Arc::new(client), ended)))
         }
@@ -682,6 +726,7 @@ impl McpServer {
             let mut inner = locked(&self.inner);
             inner.listed_meta = None;
             inner.tools.clear();
+            inner.listed = false;
             inner.client.take()
         };
         if let Some(client) = client {
@@ -697,37 +742,19 @@ impl McpServer {
         let Some(client) = self.client() else {
             return Ok(());
         };
-        let mut listed = Vec::new();
-        let mut cursor: Option<String> = None;
-        loop {
-            let mut params = PaginatedRequestParams::default();
-            params.cursor = cursor.clone();
-            let answer = client
-                .send_request(ClientRequest::ListToolsRequest(
-                    ListToolsRequest::with_param(params),
-                ))
-                .await
-                .map_err(|e| request_words(&e))?;
-            let ServerResult::ListToolsResult(page) = answer else {
-                return Err("the server answered tools/list with something else".into());
-            };
-            let page = serde_json::to_value(&page).unwrap_or(Value::Null);
-            listed.extend(
-                page.get("tools")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(live_tool),
-            );
-            cursor = page
-                .get("nextCursor")
-                .and_then(Value::as_str)
-                .map(str::to_string);
-            if cursor.is_none() {
-                break;
-            }
+        let listed = client
+            .list_all_tools()
+            .await
+            .map_err(|e| request_words(&e))?;
+        {
+            let mut inner = locked(&self.inner);
+            inner.tools = listed
+                .iter()
+                .filter_map(|tool| live_tool(&serde_json::to_value(tool).ok()?))
+                .map(|t| (t.name.clone(), t))
+                .collect();
+            inner.listed = true;
         }
-        locked(&self.inner).tools = listed.into_iter().map(|t| (t.name.clone(), t)).collect();
         if let Some(listed) = &self.options.listed {
             listed().await;
         }
@@ -826,42 +853,20 @@ impl McpServer {
             return Ok(listed.get(uri).cloned());
         }
         let client = self.connected()?;
-        let mut metas = HashMap::new();
-        let mut cursor: Option<String> = None;
-        loop {
-            let mut params = PaginatedRequestParams::default();
-            params.cursor = cursor.clone();
-            let answer = client
-                .send_request(ClientRequest::ListResourcesRequest(
-                    ListResourcesRequest::with_param(params),
+        let listed = client
+            .list_all_resources()
+            .await
+            .map_err(|e| request_words(&e))?;
+        let metas: HashMap<String, Map<String, Value>> = listed
+            .into_iter()
+            .filter_map(|resource| {
+                let resource = serde_json::to_value(&resource).ok()?;
+                Some((
+                    resource.get("uri")?.as_str()?.to_string(),
+                    resource.get("_meta")?.as_object()?.clone(),
                 ))
-                .await
-                .map_err(|e| request_words(&e))?;
-            let ServerResult::ListResourcesResult(page) = answer else {
-                return Err("the server answered resources/list with something else".into());
-            };
-            let page = serde_json::to_value(&page).unwrap_or(Value::Null);
-            for resource in page
-                .get("resources")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
-                if let (Some(uri), Some(meta)) = (
-                    resource.get("uri").and_then(Value::as_str),
-                    resource.get("_meta").and_then(Value::as_object),
-                ) {
-                    metas.insert(uri.to_string(), meta.clone());
-                }
-            }
-            cursor = page
-                .get("nextCursor")
-                .and_then(Value::as_str)
-                .map(str::to_string);
-            if cursor.is_none() {
-                break;
-            }
-        }
+            })
+            .collect();
         let found = metas.get(uri).cloned();
         locked(&self.inner).listed_meta = Some(metas);
         Ok(found)
@@ -889,11 +894,16 @@ impl McpServer {
             *next
         };
         let (forms, mut asked) = mpsc::unbounded_channel::<FormAsk>();
-        locked(&self.running).push((id, forms));
-        let answered = self
-            .send_call(&client, name, args, meta, signal, run, &mut asked)
-            .await;
-        locked(&self.running).retain(|(call, _)| *call != id);
+        locked(&self.running).push(Running {
+            call: id,
+            request: None,
+            forms,
+        });
+        let answered = {
+            let _running = OnDrop(|| locked(&self.running).retain(|r| r.call != id));
+            self.send_call(&client, id, name, args, meta, signal, run, &mut asked)
+                .await
+        };
         let result = answered?;
         let mut content = Vec::new();
         let parts = result
@@ -1000,6 +1010,7 @@ impl McpServer {
     async fn send_call(
         &self,
         client: &Client,
+        call: u64,
         name: &str,
         args: Map<String, Value>,
         meta: Option<Map<String, Value>>,
@@ -1023,8 +1034,14 @@ impl McpServer {
             .map_err(|e| request_words(&e))?;
         let token = handle.progress_token.clone();
         let request = handle.id.clone();
+        if let Some(running) = locked(&self.running).iter_mut().find(|r| r.call == call) {
+            running.request = Some(request.clone());
+        }
         let (progress, mut outputs) = mpsc::unbounded_channel::<String>();
         locked(&self.progress).insert(token.clone(), progress);
+        let _progress = OnDrop(|| {
+            locked(&self.progress).remove(&token);
+        });
         let response = handle.await_response();
         tokio::pin!(response);
         let answered = loop {
@@ -1047,7 +1064,6 @@ impl McpServer {
                 }
             }
         };
-        locked(&self.progress).remove(&token);
         match answered? {
             ServerResult::CallToolResult(result) => {
                 Ok(serde_json::to_value(&result).unwrap_or(Value::Null))

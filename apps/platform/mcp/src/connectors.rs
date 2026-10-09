@@ -985,36 +985,39 @@ impl Connectors {
     }
 
     /// One app takes the changed tools at its level. An app that holds no
-    /// pin yet was attached before the tools were listed, and its
-    /// attachment was the consent.
+    /// pin yet was attached before the server listed its tools, and its
+    /// attachment was the consent to the first listing, an empty one too.
     async fn decide(&self, id: &str, app: &str) {
-        let waiting = self.waiting_for(id, app);
-        {
+        let server = {
             let mut runtimes = locked(&self.runtimes);
             let Some(r) = runtimes.get_mut(id) else {
                 return;
             };
-            if waiting.is_empty() || r.deciding.contains(app) {
+            if r.deciding.contains(app) {
                 return;
             }
             r.deciding.insert(app.to_string());
+            r.server.clone()
+        };
+        let waiting = self.waiting_for(id, app);
+        let attaching = locked(&self.grants)
+            .pins
+            .get(id)
+            .and_then(|p| p.get(app))
+            .is_none();
+        if attaching {
+            if server.listed() {
+                self.pin_for(id, app, &waiting, PrincipalRef::Core);
+            }
+        } else if !waiting.is_empty() {
+            self.take(id, app, waiting).await;
         }
-        self.take(id, app, waiting).await;
         if let Some(r) = locked(&self.runtimes).get_mut(id) {
             r.deciding.remove(app);
         }
     }
 
     async fn take(&self, id: &str, app: &str, waiting: Vec<LiveTool>) {
-        let holds_none = locked(&self.grants)
-            .pins
-            .get(id)
-            .and_then(|p| p.get(app))
-            .is_none_or(IndexMap::is_empty);
-        if holds_none {
-            self.pin_for(id, app, &waiting, PrincipalRef::Core);
-            return;
-        }
         let level = self.options.levels.level_for(app);
         if matches!(level, PermissionLevel::Bypass | PermissionLevel::Skip) {
             self.pin_for(id, app, &waiting, PrincipalRef::Core);
@@ -1117,6 +1120,9 @@ impl Connectors {
             }
         }
         self.save_grants();
+        if tools.is_empty() {
+            return;
+        }
         self.append(
             by,
             AuthorityAct::ConnectorTools {
@@ -1226,24 +1232,29 @@ impl Connectors {
                 connector: connector.to_string(),
                 disabled: None,
             });
-            let off: HashSet<String> = grants
-                .off
-                .get(connector)
-                .into_iter()
-                .flatten()
-                .cloned()
-                .collect();
-            let pins: IndexMap<String, String> = server
-                .tools()
-                .into_values()
-                .filter(|t| !off.contains(&t.name))
-                .map(|t| (t.name.clone(), tool_pin(&t)))
-                .collect();
-            grants
-                .pins
-                .entry(connector.to_string())
-                .or_default()
-                .insert(app.to_string(), pins);
+            // Attaching is the consent to the tools listed now; before the
+            // server lists them, the app pins none, and takes the first
+            // listing.
+            if server.listed() {
+                let off: HashSet<String> = grants
+                    .off
+                    .get(connector)
+                    .into_iter()
+                    .flatten()
+                    .cloned()
+                    .collect();
+                let pins: IndexMap<String, String> = server
+                    .tools()
+                    .into_values()
+                    .filter(|t| !off.contains(&t.name))
+                    .map(|t| (t.name.clone(), tool_pin(&t)))
+                    .collect();
+                grants
+                    .pins
+                    .entry(connector.to_string())
+                    .or_default()
+                    .insert(app.to_string(), pins);
+            }
         } else {
             if !held {
                 return true;

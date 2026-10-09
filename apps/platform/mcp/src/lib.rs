@@ -7,14 +7,13 @@
 
 mod app_servers;
 mod connectors;
-mod entries;
 mod names;
 mod oauth;
 pub mod once;
+mod port;
 mod routes;
 mod sdk;
 mod server;
-mod sources;
 mod tools;
 mod transport;
 
@@ -133,89 +132,5 @@ impl Mcp {
     pub async fn close_all(&self) {
         self.connectors.close_all().await;
         self.servers.close_all().await;
-    }
-}
-
-#[async_trait]
-impl apps::mcp::Mcp for Mcp {
-    fn connector_entries(&self, caller: &str) -> Vec<CapabilityEntry> {
-        self.connector_entries_of(caller)
-    }
-
-    fn server_entries(&self, app: &str, attached: bool) -> Vec<CapabilityEntry> {
-        self.server_entries_of(app, attached)
-    }
-
-    fn tool_of(&self, entry: &CapabilityEntry) -> Result<RemoteTool, String> {
-        self.tool_of_entry(entry)
-    }
-
-    async fn app_removed(&self, app: &str) {
-        // The connectors it was given are access, which goes with it.
-        for info in self.connectors.list() {
-            if self.connectors.attached(app, &info.config.id) {
-                self.connectors
-                    .set_attached(app, &info.config.id, false, PrincipalRef::Core);
-            }
-        }
-        self.servers.stop(app).await;
-    }
-
-    async fn app_stopped(&self, app: &str) {
-        self.servers.stop(app).await;
-    }
-
-    fn has_connector(&self, id: &str) -> bool {
-        self.connectors.has(id)
-    }
-
-    fn connector_enabled(&self, id: &str) -> Option<bool> {
-        self.connectors.config_of(id).map(|c| c.enabled)
-    }
-
-    fn connector_folder(&self, id: &str) -> PathBuf {
-        self.connectors.folder_of(id)
-    }
-
-    async fn disconnect(&self, id: &str) {
-        self.connectors.disconnect(id).await;
-    }
-
-    async fn reconnect(&self, id: &str) {
-        self.connectors.reconnect(id).await;
-    }
-
-    async fn upsert_package(&self, manifest: &Manifest, by: PrincipalRef) -> Result<(), String> {
-        let config = connector_config(manifest)?;
-        self.connectors.upsert(config, by, &[]).await
-    }
-
-    async fn attach(&self, app: &str, connector: &str, by: PrincipalRef) -> Result<(), String> {
-        if self.connectors.set_attached(app, connector, true, by) {
-            Ok(())
-        } else {
-            Err(format!("no connector {connector}"))
-        }
-    }
-
-    async fn forget_logins(&self, app: &str) -> Option<String> {
-        self.logins.forget_all(app).await
-    }
-
-    async fn view(&self, source: &str, uri: &str) -> Result<Option<ServedView>, String> {
-        self.served_view(source, uri).await
-    }
-
-    async fn read(
-        &self,
-        source: &str,
-        uri: &str,
-        meta: Option<Map<String, Value>>,
-    ) -> Result<Value, String> {
-        self.read_resource(source, uri, meta).await
-    }
-
-    fn bundles(&self, app: &str, tool: &str) -> bool {
-        self.serves_bundled(app, tool)
     }
 }

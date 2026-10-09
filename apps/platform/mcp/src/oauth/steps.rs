@@ -8,6 +8,7 @@
 
 use std::collections::HashMap;
 use std::future::Future;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -658,13 +659,16 @@ type Refreshing = Shared<BoxFuture<'static, Option<KeptGrant>>>;
 
 /// Grants kept in a keychain, one per account. A token past half its
 /// lifetime is refreshed by one request that every caller waits on, so a
-/// rotating refresh token is spent once. The answer is written only while
-/// the account still holds the refresh token the request spent, so a
-/// sign-out or a new sign-in during the request stands.
+/// rotating refresh token is spent once; the refresh ends its own entry,
+/// also when the caller that started it is gone. The answer is written
+/// only while the account still holds the refresh token the request spent,
+/// so a sign-out or a new sign-in during the request stands.
 pub struct KeptGrants {
     secrets: Arc<KeychainStore>,
     renewed: Renewed,
-    refreshing: Mutex<HashMap<String, Refreshing>>,
+    /// The refresh in flight of each account, by its number.
+    refreshing: Mutex<HashMap<String, (u64, Refreshing)>>,
+    next: AtomicU64,
 }
 
 /// A note about one account, in words.
@@ -676,6 +680,7 @@ impl KeptGrants {
             secrets,
             renewed,
             refreshing: Mutex::new(HashMap::new()),
+            next: AtomicU64::new(0),
         })
     }
 
@@ -703,7 +708,7 @@ impl KeptGrants {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get(account)
-            .cloned()
+            .map(|(_, running)| running.clone())
     }
 
     /// Forgets the account's grant once a refresh in flight settled, then
@@ -790,12 +795,18 @@ impl KeptGrants {
         fetch: OAuthFetch,
         note: Note,
     ) -> Option<KeptGrant> {
-        if let Some(running) = self.running(account) {
+        let mut refreshing = self
+            .refreshing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, running)) = refreshing.get(account) {
+            let running = running.clone();
+            drop(refreshing);
             return running.await;
         }
         let me = self.clone();
         let name = account.to_string();
-        let refreshing: BoxFuture<'static, Option<KeptGrant>> = Box::pin(async move {
+        let work = async move {
             let spent = held.refresh_token.clone();
             let answer = token_request(
                 &fetch,
@@ -837,17 +848,24 @@ impl KeptGrants {
                 held.token_endpoint
             ));
             me.get(&name)
+        };
+        let number = self.next.fetch_add(1, Ordering::Relaxed);
+        let me = self.clone();
+        let name = account.to_string();
+        let ending: BoxFuture<'static, Option<KeptGrant>> = Box::pin(async move {
+            let settled = work.await;
+            let mut refreshing = me.refreshing.lock().unwrap_or_else(PoisonError::into_inner);
+            if refreshing
+                .get(&name)
+                .is_some_and(|(running, _)| *running == number)
+            {
+                refreshing.remove(&name);
+            }
+            settled
         });
-        let shared = refreshing.shared();
-        self.refreshing
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(account.to_string(), shared.clone());
-        let settled = shared.await;
-        self.refreshing
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(account);
-        settled
+        let shared = ending.shared();
+        refreshing.insert(account.to_string(), (number, shared.clone()));
+        drop(refreshing);
+        shared.await
     }
 }

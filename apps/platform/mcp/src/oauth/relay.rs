@@ -22,7 +22,7 @@ use consent::asks::Asks;
 use contract::connectors::{ConnectorConfig, ConnectorLogin, ConnectorTransport};
 use contract::principal::PrincipalRef;
 use contract::session::{AskFacts, AskKind, AskOption, CoreAskKind};
-use fence::hosts::{bare, is_private_address};
+use fence::hosts::{bare, is_loopback_name, is_private_address};
 use ports::policy::OutsideCard;
 use ports::{Log, LogLevel};
 use serde_json::{Map, Value, json};
@@ -614,7 +614,9 @@ fn option(id: &str, label: &str) -> AskOption {
 /// challenge names its protected-resource document (RFC 9728), the
 /// document names the resource and its authorization server, and RFC 8414
 /// or OIDC discovery on that server names the endpoints. Every missing step
-/// is a refusal: none of it can be guessed.
+/// is a refusal: none of it can be guessed. A document whose resource is
+/// not the server's own address is refused, so a token for another
+/// service is never asked for on the server's behalf.
 async fn discover(server_url: &str, local: bool) -> Result<Discovery, String> {
     let server = Url::parse(server_url).map_err(|_| format!("{server_url} is not a URL"))?;
     let probe = within_limit(server_url, async {
@@ -646,6 +648,11 @@ async fn discover(server_url: &str, local: bool) -> Result<Discovery, String> {
             "{server_url} publishes no protected-resource document at {metadata_url}"
         ));
     };
+    if !same_resource(&resource, &server) {
+        return Err(format!(
+            "{metadata_url} describes the resource {resource}, not {server_url}"
+        ));
+    }
     let Some(issuer) = document
         .as_ref()
         .and_then(|d| d.get("authorization_servers"))
@@ -783,8 +790,17 @@ async fn is_local(url: &str) -> Result<bool, String> {
     Ok(addresses.into_iter().all(is_private_address))
 }
 
-fn is_loopback_host(host: &str) -> bool {
-    matches!(host, "localhost" | "127.0.0.1" | "::1")
+/// Whether a protected-resource document's resource is the server's own
+/// address: the same scheme, host, port and path, a path's last `/` aside.
+fn same_resource(resource: &str, server: &Url) -> bool {
+    let Ok(resource) = Url::parse(resource) else {
+        return false;
+    };
+    let path = |url: &Url| url.path().trim_end_matches('/').to_string();
+    resource.scheme() == server.scheme()
+        && resource.host_str() == server.host_str()
+        && resource.port_or_known_default() == server.port_or_known_default()
+        && path(&resource) == path(server)
 }
 
 /// The address a request to `url` is dialled at, or the refusal: a loopback
@@ -794,7 +810,7 @@ fn is_loopback_host(host: &str) -> bool {
 /// other request goes over https.
 async fn checked_address(url: &Url, local: bool) -> Result<Option<IpAddr>, String> {
     let host = bare(url.host_str().unwrap_or_default()).to_string();
-    if local && is_loopback_host(&host) {
+    if local && is_loopback_name(&host) {
         return Ok(None);
     }
     let addresses = resolve_all(&host).await?;
@@ -814,7 +830,7 @@ async fn resolve_all(host: &str) -> Result<Vec<IpAddr>, String> {
     if let Ok(address) = host.parse::<IpAddr>() {
         return Ok(vec![address]);
     }
-    if is_loopback_host(host) {
+    if is_loopback_name(host) {
         return Ok(vec![IpAddr::from([127, 0, 0, 1])]);
     }
     let found: Vec<IpAddr> = tokio::net::lookup_host((host, 0))

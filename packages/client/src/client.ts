@@ -813,9 +813,7 @@ export function connect(
         return answer.text;
       },
       instance: (body) => call('POST', '/views/instances', body),
-      release: async (instance) => {
-        await call('DELETE', `/views/instances/${encodeURIComponent(instance)}`);
-      },
+      release: (instance) => act('DELETE', `/views/instances/${encodeURIComponent(instance)}`),
       policy: (app, view) =>
         call('GET', `/views/policy/${encodeURIComponent(app)}/${encodeURIComponent(view)}`),
       call: (instance, name, input, activation) =>

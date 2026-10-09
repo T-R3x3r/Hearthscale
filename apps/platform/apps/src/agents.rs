@@ -7,7 +7,6 @@ use contract::app::{AppState, Manifest};
 use ports::agents::{AgentOf, Agents, Project};
 
 use crate::catalogue::Catalogue;
-use crate::manifest::is_headless;
 
 impl Agents for Catalogue {
     fn agent_of(&self, app: &str, agent: &str) -> Result<AgentOf, String> {
@@ -32,7 +31,7 @@ impl Agents for Catalogue {
             if record.id == app || record.state != AppState::Enabled {
                 continue;
             }
-            if is_headless(&record.manifest) && !self.attached(&record.id, app) {
+            if !self.reaches(&record.id, app) {
                 continue;
             }
             let Some(dir) = self.dir_of(&record.id) else {
