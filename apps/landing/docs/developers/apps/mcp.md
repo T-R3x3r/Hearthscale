@@ -14,7 +14,7 @@ Hearthscale starts the app's servers when the app is enabled, keeps them while i
 
 ## A bundled server {#bundled}
 
-`{ "entry": "dist/server.mjs" }` names a JavaScript file of the package that speaks MCP over its standard streams, as any stdio server does. Its kind is read as Node reads it: a `.mjs` file is an ES module and a `.cjs` file a CommonJS script, and a `.js` file is whatever the `type` of the nearest `package.json` in the carried folder says, else CommonJS. The package carries the folder that holds the entry, such as `dist/`, so the files the server reads beside it, such as the documents of its `ui://` views, come along. An entry at the package's root is carried alone.
+`{ "entry": "dist/server.mjs" }` names a JavaScript file of the package that speaks MCP over its standard streams, as any stdio server does. Its kind is read as Node reads it: a `.mjs` file is an ES module and a `.cjs` file a CommonJS script, and a `.js` file is whatever the `type` of the nearest `package.json` above it says, else CommonJS. The package carries the folder that holds the entry, such as `dist/`, so the files the server reads beside it, such as the documents of its `ui://` views, come along, and it carries that `package.json` too. An entry at the package's root is carried with no folder.
 
 The server runs in Hearthscale's own JavaScript engine, in the app's environment, with a confined part of Node, so a server built for ChatGPT runs unchanged:
 

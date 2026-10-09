@@ -22,7 +22,7 @@ facts the listing publishes:
   tool:greet
 ```
 
-The zip holds only what [the build makes](/docs/developers/start/workflow#what-the-link-does): the manifest, the backend bundled with its dependencies into one `backend.js`, the icons, `prompt/`, `skills/`, `assets/`, `views/`, the view files the manifest names, and each bundled MCP server's entry: the whole folder that holds it, or the file alone when it sits beside the manifest. The same command packs an app, a headless app and a connector, and the scan names the kind it finds.
+The zip holds only what [the build makes](/docs/developers/start/workflow#what-the-link-does): the manifest, the backend bundled with its dependencies into one `backend.js`, the icons, `prompt/`, `skills/`, `assets/`, `views/`, the view files the manifest names, and each bundled MCP server's entry: the whole folder that holds it, or the file alone when it sits beside the manifest, with the `package.json` nearest above it. The same command packs an app, a headless app and a connector, and the scan names the kind it finds.
 
 `pack` stops, and writes no zip, when the manifest does not parse, a file it names is missing, the backend does not build, or a bundled MCP server imports a Node module Hearthscale does not give it, or a name that module does not export:
 

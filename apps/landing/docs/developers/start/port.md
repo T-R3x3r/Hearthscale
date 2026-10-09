@@ -132,7 +132,7 @@ Each table lists an OpenAI key, the Hearthscale key it becomes, and what changes
 | `type: "sse"`                                     | none                                   | Hearthscale reaches remote servers over Streamable HTTP.                                                                                                                                                                                                                                              |
 | none                                              | `environment.network`                  | A bundled server reaches only the hosts this list names, each a consent fact. OpenAI's package cannot say which hosts its server calls, so add them yourself.                                                                                                                                         |
 
-The package carries the server's whole folder: `hearthscale pack` copies the folder that holds the entry, such as `dist/`, so the view documents and data the server reads beside it come along.
+The package carries the server's whole folder: `hearthscale pack` copies the folder that holds the entry, such as `dist/`, so the view documents and data the server reads beside it come along, and the `package.json` nearest above the entry, whose `"type": "module"` keeps a `.js` server an ES module.
 
 ### Tools and entrypoints
 
