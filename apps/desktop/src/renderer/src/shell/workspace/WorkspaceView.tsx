@@ -84,19 +84,8 @@ export function WorkspaceView() {
   );
   const tree = workspace.tree;
   const fronts = new Set(shownTiles(state).map((t) => t.active));
-  const discarded = useDiscarded(
-    fronts,
-    Object.values(state.tabs).flatMap((t) => (reloadable(t, platform.apps) ? [t.id] : [])),
-  );
-  const pictures = usePictures(fronts, Object.keys(state.tabs));
-  const tabs = Object.fromEntries(
-    Object.values(state.tabs).map((t) => {
-      const preview = pictures.get(t.id);
-      return [t.id, { ...describe(t), ...(preview && { preview }) }];
-    }),
-  );
   // The tabs an agent opened that no tile lists yet keep their surfaces,
-  // loaded and unseen, under the ids they take when they are listed.
+  // unseen, under the ids they take when they are listed.
   const hidden = panels.hiddenTabs
     .filter((h) => !(h.tab in state.tabs))
     .map((h): Tab => ({
@@ -107,13 +96,26 @@ export function WorkspaceView() {
       title: h.title,
       driven: true,
     }));
-  const surfaces = [
-    ...Object.values(state.tabs).filter((tab) => !discarded.has(tab.id)),
-    ...hidden,
-  ].map((tab) => ({
-    id: tab.id,
-    content: <TabSurface tab={tab} front={fronts.has(tab.id)} history={registrarFor(tab.id)} />,
-  }));
+  // A tab a running turn drives stays loaded as one in front does.
+  const discarded = useDiscarded(
+    new Set([...fronts, ...panels.drivenTabs]),
+    [...Object.values(state.tabs), ...hidden].flatMap((t) =>
+      reloadable(t, platform.apps) ? [t.id] : [],
+    ),
+  );
+  const pictures = usePictures(fronts, Object.keys(state.tabs));
+  const tabs = Object.fromEntries(
+    Object.values(state.tabs).map((t) => {
+      const preview = pictures.get(t.id);
+      return [t.id, { ...describe(t), ...(preview && { preview }) }];
+    }),
+  );
+  const surfaces = [...Object.values(state.tabs), ...hidden]
+    .filter((tab) => !discarded.has(tab.id))
+    .map((tab) => ({
+      id: tab.id,
+      content: <TabSurface tab={tab} front={fronts.has(tab.id)} history={registrarFor(tab.id)} />,
+    }));
   const shortcut = (control: LaneControl) =>
     control === 'split'
       ? keys.keyChip('tile.split')

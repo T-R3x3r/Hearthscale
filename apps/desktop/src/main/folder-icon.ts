@@ -5,9 +5,16 @@
  * Linux through the icon theme's entry for the folder's type. None
  * answers null.
  */
+import { stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { app, nativeImage } from 'electron';
 import type * as Koffi from 'koffi';
+
+/** How long a folder may take to answer before its face is given up:
+ *  `SHGetFileInfoW` runs on the main thread, and a folder on a network
+ *  share that does not answer holds it until the share times out. */
+const ANSWER_MS = 1500;
 
 const SHGFI_ICON = 0x100;
 const SHGFI_LARGEICON = 0x0;
@@ -176,7 +183,16 @@ function windowsIcon(path: string): string | null {
 }
 
 export async function folderIconOf(path: string): Promise<string | null> {
-  if (process.platform === 'win32') return windowsIcon(path);
+  if (process.platform === 'win32') {
+    const answered = await Promise.race([
+      stat(path).then(
+        () => true,
+        () => false,
+      ),
+      sleep(ANSWER_MS, false, { ref: false }),
+    ]);
+    return answered ? windowsIcon(path) : null;
+  }
   const image =
     process.platform === 'darwin'
       ? await nativeImage.createThumbnailFromPath(path, { width: 32, height: 32 })

@@ -1,10 +1,11 @@
 /**
  * The web pages of apps: a `web` surface, and the page of a view surface's
  * tab. Each app's pages run on the app's own partition,
- * `persist:web-<app>`, with no preload of the app's: only the shell's own
- * page preload, in the page's isolated world, for its passwords
+ * `persist:web-<app>`, with no preload of the app's: the shell's own page
+ * preload, in the page's isolated world, for its passwords
  * (`web-credentials.ts`) and for the local storage a `web` surface
- * declares for its entry's origin. A request filter on the
+ * declares for its entry's origin, and in the pages of the person's
+ * browser the ad blocker's preload (`ad-blocking.ts`). A request filter on the
  * partition lets a page reach only the hosts its app declares in
  * `environment.network`, its top document included, so a navigation
  * anywhere else is refused before it leaves the machine. A page is granted
@@ -72,6 +73,14 @@ export interface WebDownloadNote {
   download: WebDownload;
 }
 
+/** A download of an app's page: the item while it runs, and the file once
+ *  it is saved. */
+interface HeldDownload {
+  app: string;
+  item: DownloadItem | null;
+  path: string | null;
+}
+
 export class WebSurfaces {
   /** The app each served partition's pages belong to. */
   private readonly served = new Map<Session, string>();
@@ -80,7 +89,7 @@ export class WebSurfaces {
   /** The apps whose downloads ask where to save them. */
   private readonly asking = new Set<string>();
   /** The downloads of this window's pages, by their ids. */
-  private readonly downloads = new Map<string, { app: string; item: DownloadItem }>();
+  private readonly downloads = new Map<string, HeldDownload>();
 
   constructor(
     private readonly options: {
@@ -191,11 +200,10 @@ export class WebSurfaces {
   act(app: string, id: string, action: 'open' | 'show' | 'cancel'): void {
     const held = this.downloads.get(id);
     if (!held || held.app !== app) return;
-    const { item } = held;
-    if (action === 'cancel') item.cancel();
-    else if (item.getState() === 'completed') {
-      if (action === 'open') void shell.openPath(item.getSavePath());
-      else shell.showItemInFolder(item.getSavePath());
+    if (action === 'cancel') held.item?.cancel();
+    else if (held.path !== null) {
+      if (action === 'open') void shell.openPath(held.path);
+      else shell.showItemInFolder(held.path);
     }
   }
 
@@ -204,7 +212,8 @@ export class WebSurfaces {
    *  app asks; the window hears it start, move and end. */
   private download(app: string, item: DownloadItem, contents: WebContents | undefined): void {
     const id = randomUUID();
-    this.downloads.set(id, { app, item });
+    const held: HeldDownload = { app, item, path: null };
+    this.downloads.set(id, held);
     const folder = electronApp.getPath('downloads');
     if (this.asking.has(app)) {
       item.setSaveDialogOptions({ defaultPath: join(folder, item.getFilename()) });
@@ -231,7 +240,11 @@ export class WebSurfaces {
     item.on('updated', (_event, state) =>
       tell(state === 'interrupted' ? 'interrupted' : 'progressing'),
     );
-    item.once('done', (_event, state) => tell(state));
+    item.once('done', (_event, state) => {
+      tell(state);
+      held.item = null;
+      if (state === 'completed') held.path = item.getSavePath();
+    });
     tell('progressing');
   }
 

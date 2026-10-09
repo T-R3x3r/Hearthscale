@@ -4,8 +4,8 @@
  * client's shared folder, which maps an extension to an app's id or to the
  * system's own app.
  */
-import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { readSettings, writeSettings } from './setting-file.ts';
 
 export class FileDefaults {
   private held: Record<string, string> = {};
@@ -18,11 +18,7 @@ export class FileDefaults {
 
   /** Reads what the shared folder keeps. */
   async start(): Promise<void> {
-    try {
-      this.held = JSON.parse(await readFile(this.file, 'utf8')) as Record<string, string>;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
-    }
+    this.held = ((await readSettings(this.file)) ?? {}) as Record<string, string>;
   }
 
   all(): Record<string, string> {
@@ -34,6 +30,6 @@ export class FileDefaults {
   async set(kind: string, choice: string | null): Promise<void> {
     if (choice === null) delete this.held[kind];
     else this.held[kind] = choice;
-    await writeFile(this.file, `${JSON.stringify(this.held, null, 2)}\n`);
+    await writeSettings(this.file, this.held);
   }
 }

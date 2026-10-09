@@ -392,10 +392,14 @@ export function fieldProblem(field: FormField, value: FormValue): string | null 
   switch (field.kind) {
     case 'text': {
       const words = value as string;
-      if (field.minLength !== undefined && words.length < field.minLength)
+      // JSON Schema counts a length in code points.
+      const length = [...words].length;
+      if (field.minLength !== undefined && length < field.minLength)
         return `At least ${field.minLength} characters`;
-      if (field.maxLength !== undefined && words.length > field.maxLength)
+      if (field.maxLength !== undefined && length > field.maxLength)
         return `At most ${field.maxLength} characters`;
+      if (field.format === 'date-time' && Number.isNaN(Date.parse(words)))
+        return 'Not a date and time';
       if (field.format === 'email' && !/^[^\s@]+@[^\s@]+$/.test(words))
         return 'Not an email address';
       if (field.format === 'uri' && !URL.canParse(words)) return 'Not an address';

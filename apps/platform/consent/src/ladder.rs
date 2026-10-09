@@ -35,7 +35,7 @@ use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 use toolkit::addresses::address_words;
 use toolkit::js;
-use toolkit::paths::is_inside_any;
+use toolkit::paths::reaches_any;
 
 use crate::asks::Asks;
 use crate::judge::judge;
@@ -121,8 +121,10 @@ fn dirname(path: &str) -> String {
         .map_or_else(|| path.to_string(), |p| p.display().to_string())
 }
 
+/// Whether a path, as written or by its real path, lies in a folder of a
+/// floor set.
 fn inside_any(path: &str, list: &[PathBuf]) -> bool {
-    is_inside_any(Path::new(path), list)
+    reaches_any(Path::new(path), list)
 }
 
 /// The refusal of a path in the deny-read set, in words.

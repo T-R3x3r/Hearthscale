@@ -163,9 +163,14 @@
 }
 
 /* A surface out of sight whose web page an agent's turn drives keeps
-   rendering, unseen, so the page paints for its pictures. */
+   rendering, so the page paints for its pictures, and draws nothing on
+   screen: a page that is hidden paints no picture. */
 .hs-surface:has(webview[data-awake='true']) {
   content-visibility: visible;
+}
+
+.hs-surface:not([data-state='live']):has(webview[data-awake='true']) {
+  opacity: 0;
 }
 
 /* No guest takes the pointer while the frame drags: it would swallow the

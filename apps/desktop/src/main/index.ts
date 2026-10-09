@@ -45,6 +45,7 @@ import { BrowserChoice } from './browser-choice.ts';
 import { FileDefaults } from './file-defaults.ts';
 import { SYSTEM_APP } from '../shared/system-app.ts';
 import { WebSurfaces } from './web-surfaces.ts';
+import { answer, hear, setShellPage } from './window-channels.ts';
 
 // Pictures the platform keeps as assets draw from their own scheme, so a
 // renderer never holds the attachment token: the main process fetches the
@@ -164,8 +165,8 @@ async function start(): Promise<void> {
   await mkdir(themesDir, { recursive: true });
   const loginStart = new LoginStart(platform, join(dataDir, 'login.json'));
   await loginStart.load();
-  ipcMain.handle('hs:login', () => loginStart.state());
-  ipcMain.handle('hs:login:set', (_event, patch: { launch?: unknown; minimized?: unknown }) =>
+  answer('hs:login', () => loginStart.state());
+  answer('hs:login:set', (_event, patch: { launch?: unknown; minimized?: unknown }) =>
     loginStart.set(patch),
   );
 
@@ -182,14 +183,14 @@ async function start(): Promise<void> {
     join(sharedDir, 'server-startup.json'),
   );
   await serverApp.initialize();
-  ipcMain.handle('hs:server:state', () => serverApp.current());
-  ipcMain.handle('hs:server:retry', () => serverApp.retry());
-  ipcMain.on('hs:server:show', (event, model: unknown) => {
-    if (event.sender !== win.webContents) return;
+  stopsOnFailure.push(() => serverApp.stop());
+  answer('hs:server:state', () => serverApp.current());
+  answer('hs:server:retry', () => serverApp.retry());
+  hear('hs:server:show', (_event, model: unknown) => {
     serverApp.show(typeof model === 'string' ? model : undefined);
   });
-  ipcMain.handle('hs:server:automatic', () => serverApp.getAutomatic());
-  ipcMain.handle('hs:server:set-automatic', (_event, on: boolean) => serverApp.setAutomatic(on));
+  answer('hs:server:automatic', () => serverApp.getAutomatic());
+  answer('hs:server:set-automatic', (_event, on: boolean) => serverApp.setAutomatic(on));
 
   const daemon = new Daemon({ program: PLATFORM, dev: !app.isPackaged });
   protocol.handle('hs-asset', (request) =>
@@ -197,6 +198,7 @@ async function start(): Promise<void> {
   );
   try {
     await daemon.start();
+    stopsOnFailure.unshift(() => daemon.stop(() => {}));
   } catch (e) {
     dialog.showErrorBox(
       'Hearthscale',
@@ -305,12 +307,21 @@ async function start(): Promise<void> {
     if (!allowed) event.preventDefault();
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  setShellPage(win.webContents);
 
   // Set once the quit begins; from then on nothing in this process starts
   // work of its own or touches the window it is about to destroy.
   let quitting = false;
   /** What the quit stops at once, before it waits for anything. */
   const halts: (() => void)[] = [];
+
+  // A renderer that is gone, by a crash or for want of memory, loads the
+  // window again.
+  win.webContents.on('render-process-gone', (_event, details) => {
+    if (quitting) return;
+    console.log(`the window's renderer is gone (${details.reason}); loading it again`);
+    win.webContents.reload();
+  });
 
   serverApp.onChange((state) => {
     if (!quitting && !win.isDestroyed()) win.webContents.send('hs:server:changed', state);
@@ -363,8 +374,8 @@ async function start(): Promise<void> {
   // shell's own writes of the bindings file say so; a change made there by
   // hand is read at the next launch.
   let bindings = readKeybindings(sharedDir);
-  ipcMain.on('hs:keybindings', (event) => {
-    if (event.sender === win.webContents) bindings = readKeybindings(sharedDir);
+  hear('hs:keybindings', () => {
+    bindings = readKeybindings(sharedDir);
   });
   const relayKeys = (contents: WebContents) => {
     contents.on('before-input-event', (event, input) => {
@@ -434,9 +445,13 @@ async function start(): Promise<void> {
       return { action: 'deny' };
     });
   });
-  // An OS notification an app asked for, prefixed with the app's name.
-  ipcMain.on('hs:notify', (event, notice: Notice) => {
-    if (quitting || event.sender !== win.webContents || !Notification.isSupported()) return;
+  // An OS notification an app asked for, prefixed with the app's name. Each
+  // one shown is held until it is clicked or the person closes it: a
+  // notification the garbage collector took hears no click, and one that
+  // timed out can still be clicked in the system's list.
+  const notifications = new Set<Notification>();
+  hear('hs:notify', (_event, notice: Notice) => {
+    if (quitting || !Notification.isSupported()) return;
     const shown = win.isVisible() && !win.isMinimized();
     if (notice.whileHidden && shown) return;
     console.log(
@@ -456,6 +471,13 @@ async function start(): Promise<void> {
         win.webContents.send('hs:open-session', session);
       });
     }
+    notifications.add(notification);
+    const release = () => notifications.delete(notification);
+    notification.on('click', release);
+    notification.on('close', (details) => {
+      if (details.reason !== 'timedOut') release();
+    });
+    notification.on('failed', release);
     notification.show();
   });
 
@@ -467,24 +489,22 @@ async function start(): Promise<void> {
   // A folder or a file opened in the system's own app: the themes, icons
   // and fonts folders, a file of a conversation. shell.openPath resolves
   // to an empty string on success, an error message otherwise.
-  ipcMain.handle('hs:open-path', (_event, path: string) => shell.openPath(path));
+  answer('hs:open-path', (_event, path: string) => shell.openPath(path));
 
   // A folder the person picks for a grant or a session root: the picker
   // is the consent, so the path goes straight to the platform.
-  ipcMain.handle('hs:pick-folder', async () => {
+  answer('hs:pick-folder', async () => {
     const picked = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
     return picked.canceled ? null : (picked.filePaths[0] ?? null);
   });
   // One file the person picks for a request that asks for a file, by the
   // same consent.
-  ipcMain.handle('hs:pick-file', async () => {
+  answer('hs:pick-file', async () => {
     const picked = await dialog.showOpenDialog(win, { properties: ['openFile'] });
     return picked.canceled ? null : (picked.filePaths[0] ?? null);
   });
   // A theme from the Marketplace, checked and put under the themes folder.
-  ipcMain.handle('hs:theme-install', (_event, entry: ThemeInstall) =>
-    installTheme(themesDir, entry),
-  );
+  answer('hs:theme-install', (_event, entry: ThemeInstall) => installTheme(themesDir, entry));
   // The surface's half of a connector's or an app's sign-in: this process
   // owns the loopback listeners the browser comes back to, one per
   // sign-in, by its redirect address; the daemon owns discovery, the
@@ -493,7 +513,7 @@ async function start(): Promise<void> {
   // the sign-in needs no browser after all.
   type Landing = { code?: string; state?: string; iss?: string; error?: string } | null;
   const loopbacks = new Map<string, { landed: Promise<Landing>; close: () => void }>();
-  ipcMain.handle('hs:oauth-loopback', async () => {
+  answer('hs:oauth-loopback', async () => {
     const { createServer } = await import('node:http');
     const server = createServer();
     const port = await new Promise<number>((resolvePort) => {
@@ -526,11 +546,11 @@ async function start(): Promise<void> {
     loopbacks.set(redirectUri, { landed, close: () => end(null) });
     return redirectUri;
   });
-  ipcMain.handle(
+  answer(
     'hs:oauth-callback',
     (_event, redirectUri: string) => loopbacks.get(redirectUri)?.landed ?? null,
   );
-  ipcMain.handle('hs:oauth-close', (_event, redirectUri: string) => {
+  answer('hs:oauth-close', (_event, redirectUri: string) => {
     loopbacks.get(redirectUri)?.close();
   });
 
@@ -546,8 +566,8 @@ async function start(): Promise<void> {
   };
   // A driven tab's screenshot, captured by the process that owns the
   // guest; an unfocused or occluded webview still paints here.
-  ipcMain.handle('hs:browser-capture', async (event, id: unknown) => {
-    const contents = event.sender === win.webContents ? browserPage(id) : null;
+  answer('hs:browser-capture', async (_event, id: unknown) => {
+    const contents = browserPage(id);
     if (!contents) return null;
     const image = await contents.capturePage();
     return image.toPNG().toString('base64');
@@ -556,8 +576,8 @@ async function start(): Promise<void> {
   // holds: the memory of the processes that hold the window's views, each
   // with its proxy, and web pages, shared out over those surfaces; null
   // while none is mounted.
-  ipcMain.handle('hs:surface-memory', (event) => {
-    if (event.sender !== win.webContents || quitting) return null;
+  answer('hs:surface-memory', () => {
+    if (quitting) return null;
     const holders = new Set<number>();
     let surfaces = 0;
     for (const frame of win.webContents.mainFrame.framesInSubtree) {
@@ -579,8 +599,8 @@ async function start(): Promise<void> {
   });
   // A picture of a part of the window for a tab's hover card: what the
   // window shows there, its guests included, scaled down to the card.
-  ipcMain.handle('hs:surface-picture', async (event, rect: unknown) => {
-    if (event.sender !== win.webContents || quitting) return null;
+  answer('hs:surface-picture', async (_event, rect: unknown) => {
+    if (quitting) return null;
     const { x, y, width, height } = (rect ?? {}) as Record<string, unknown>;
     const at = [x, y, width, height].map(Number);
     if (!at.every(Number.isFinite) || at[2]! < 1 || at[3]! < 1) return null;
@@ -595,8 +615,8 @@ async function start(): Promise<void> {
   });
   // An app's web page drawn as a device's screen draws it, and what its
   // partition keeps cleared, for a page of this window.
-  ipcMain.handle('hs:web-device', (event, id: unknown, device: unknown) => {
-    const contents = event.sender === win.webContents ? browserPage(id) : null;
+  answer('hs:web-device', (_event, id: unknown, device: unknown) => {
+    const contents = browserPage(id);
     if (!contents || !webSurfaces.holds(contents.session)) return;
     const d = device as Record<string, unknown> | null;
     const sized = d && ['width', 'height', 'scale', 'fit'].every((k) => Number(d[k]) > 0);
@@ -613,14 +633,8 @@ async function start(): Promise<void> {
         : null,
     );
   });
-  ipcMain.handle('hs:web-clear', async (event, app: unknown, what: unknown) => {
-    if (
-      event.sender !== win.webContents ||
-      typeof app !== 'string' ||
-      !/^[a-z0-9][a-z0-9-]*$/.test(app)
-    ) {
-      return;
-    }
+  answer('hs:web-clear', async (_event, app: unknown, what: unknown) => {
+    if (typeof app !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(app)) return;
     const w = (what ?? {}) as Record<string, unknown>;
     await webSurfaces.clear(app, { cookies: w.cookies === true, cache: w.cache === true });
   });
@@ -639,7 +653,12 @@ async function start(): Promise<void> {
     const page = signInPage(event);
     const { username, password } = (body ?? {}) as Record<string, unknown>;
     if (!page || quitting || typeof username !== 'string' || typeof password !== 'string') return;
-    if (password) credentials.offer(page.app, page.contents, page.origin, username, password);
+    if (!password) return;
+    try {
+      credentials.offer(page.app, page.contents, page.origin, username, password);
+    } catch (e) {
+      console.error(`the keychain did not answer: ${e instanceof Error ? e.message : String(e)}`);
+    }
   });
   ipcMain.handle('hs:web-fill', (event) => {
     const page = signInPage(event);
@@ -659,41 +678,31 @@ async function start(): Promise<void> {
   const appId = (value: unknown): string | null =>
     typeof value === 'string' && /^[a-z0-9][a-z0-9-]*$/.test(value) ? value : null;
   // The icon of an app's page, for its tab.
-  ipcMain.handle('hs:web-icon', (event, owner: unknown, url: unknown) => {
+  answer('hs:web-icon', (_event, owner: unknown, url: unknown) => {
     const id = appId(owner);
-    return event.sender === win.webContents && id && typeof url === 'string'
-      ? webSurfaces.icon(id, url)
-      : null;
+    return id && typeof url === 'string' ? webSurfaces.icon(id, url) : null;
   });
   // What the window asks of an app's passwords: the list of origins and
   // accounts, a save of one a page sent, a removal, an import.
-  ipcMain.handle('hs:web-passwords', (event, owner: unknown) => {
+  answer('hs:web-passwords', (_event, owner: unknown) => {
     const id = appId(owner);
-    return event.sender === win.webContents && id ? credentials.list(id) : [];
+    return id ? credentials.list(id) : [];
   });
-  ipcMain.handle('hs:web-password-save', (event, owner: unknown, offer: unknown) => {
+  answer('hs:web-password-save', (_event, owner: unknown, offer: unknown) => {
     const id = appId(owner);
-    if (event.sender === win.webContents && id && typeof offer === 'string') {
+    if (id && typeof offer === 'string') {
       credentials.save(id, offer);
     }
   });
-  ipcMain.handle(
-    'hs:web-password-remove',
-    (event, owner: unknown, origin: unknown, username: unknown) => {
-      const id = appId(owner);
-      if (
-        event.sender === win.webContents &&
-        id &&
-        typeof origin === 'string' &&
-        typeof username === 'string'
-      ) {
-        credentials.remove(id, origin, username);
-      }
-    },
-  );
-  ipcMain.handle('hs:web-passwords-import', async (event, owner: unknown) => {
+  answer('hs:web-password-remove', (_event, owner: unknown, origin: unknown, username: unknown) => {
     const id = appId(owner);
-    if (event.sender !== win.webContents || !id) return null;
+    if (id && typeof origin === 'string' && typeof username === 'string') {
+      credentials.remove(id, origin, username);
+    }
+  });
+  answer('hs:web-passwords-import', async (_event, owner: unknown) => {
+    const id = appId(owner);
+    if (!id) return null;
     const picked = await dialog.showOpenDialog(win, {
       properties: ['openFile'],
       filters: [{ name: 'Passwords export', extensions: ['csv'] }],
@@ -703,21 +712,16 @@ async function start(): Promise<void> {
   });
   // The person's pick of a browser, the app the window names as their
   // browser now, and ad blocking and dark pages in that app's pages.
-  ipcMain.handle('hs:browser-pick', (event) =>
-    event.sender === win.webContents ? browser.pick() : null,
-  );
-  ipcMain.handle('hs:browser-set-pick', async (event, pick: unknown) => {
-    if (event.sender === win.webContents && (pick === null || pick === SYSTEM_APP || appId(pick))) {
+  answer('hs:browser-pick', () => browser.pick());
+  answer('hs:browser-set-pick', async (_event, pick: unknown) => {
+    if (pick === null || pick === SYSTEM_APP || appId(pick)) {
       await browser.setPick(pick as string | null);
     }
   });
   // The person's default app for each kind of file, by its extension.
-  ipcMain.handle('hs:file-defaults', (event) =>
-    event.sender === win.webContents ? fileDefaults.all() : null,
-  );
-  ipcMain.handle('hs:file-default-set', async (event, kind: unknown, choice: unknown) => {
+  answer('hs:file-defaults', () => fileDefaults.all());
+  answer('hs:file-default-set', async (_event, kind: unknown, choice: unknown) => {
     if (
-      event.sender === win.webContents &&
       typeof kind === 'string' &&
       /^\.[a-z0-9]+$/.test(kind) &&
       (choice === null || choice === SYSTEM_APP || appId(choice))
@@ -725,44 +729,43 @@ async function start(): Promise<void> {
       await fileDefaults.set(kind, choice as string | null);
     }
   });
-  ipcMain.handle('hs:browser-app', async (event, owner: unknown) => {
-    if (event.sender === win.webContents && (owner === null || appId(owner))) {
+  answer('hs:browser-app', async (_event, owner: unknown) => {
+    if (owner === null || appId(owner)) {
       if (await browser.setBrowser(owner as string | null)) {
         adBlocking.applyAll();
         darkPages.applyAll();
       }
     }
   });
-  ipcMain.handle('hs:web-ad-blocking', (event, owner: unknown) => {
+  answer('hs:web-ad-blocking', (_event, owner: unknown) => {
     const id = appId(owner);
-    return event.sender === win.webContents && id ? adBlocking.state(id) : null;
+    return id ? adBlocking.state(id) : null;
   });
-  ipcMain.handle('hs:web-set-ad-blocking', async (event, owner: unknown, on: unknown) => {
+  answer('hs:web-set-ad-blocking', async (_event, owner: unknown, on: unknown) => {
     const id = appId(owner);
-    if (event.sender === win.webContents && id && browser.isBrowser(id)) {
+    if (id && browser.isBrowser(id)) {
       await adBlocking.set(on === true);
     }
   });
-  ipcMain.handle('hs:web-dark-pages', (event, owner: unknown) => {
+  answer('hs:web-dark-pages', (_event, owner: unknown) => {
     const id = appId(owner);
-    return event.sender === win.webContents && id ? darkPages.state(id) : null;
+    return id ? darkPages.state(id) : null;
   });
-  ipcMain.handle('hs:web-set-dark-pages', async (event, owner: unknown, on: unknown) => {
+  answer('hs:web-set-dark-pages', async (_event, owner: unknown, on: unknown) => {
     const id = appId(owner);
-    if (event.sender === win.webContents && id && browser.isBrowser(id)) {
+    if (id && browser.isBrowser(id)) {
       await darkPages.set(on === true);
     }
   });
   // Where an app's downloads go, and a download opened, shown or
   // cancelled; only a download of that app's pages.
-  ipcMain.handle('hs:web-downloads', (event, app: unknown, ask: unknown) => {
-    if (event.sender === win.webContents && typeof app === 'string') {
+  answer('hs:web-downloads', (_event, app: unknown, ask: unknown) => {
+    if (typeof app === 'string') {
       webSurfaces.setAsking(app, ask === true);
     }
   });
-  ipcMain.handle('hs:web-download', (event, app: unknown, id: unknown, action: unknown) => {
+  answer('hs:web-download', (_event, app: unknown, id: unknown, action: unknown) => {
     if (
-      event.sender === win.webContents &&
       typeof app === 'string' &&
       typeof id === 'string' &&
       (action === 'open' || action === 'show' || action === 'cancel')
@@ -772,14 +775,13 @@ async function start(): Promise<void> {
   });
   // A page an agent's turn drives runs at full speed and draws while out
   // of sight, until the turn ends and it rests as a background page again.
-  ipcMain.handle('hs:browser-awake', (event, id: unknown, awake: unknown) => {
-    if (event.sender !== win.webContents) return;
+  answer('hs:browser-awake', (_event, id: unknown, awake: unknown) => {
     browserPage(id)?.setBackgroundThrottling(awake !== true);
   });
 
   // A page is handed to the machine's own browser. Only the web schemes
   // travel, so a page cannot aim the shell at a file or a protocol handler.
-  ipcMain.handle('hs:open-external', (_event, url: string) => {
+  answer('hs:open-external', (_event, url: string) => {
     if (!/^https?:\/\//i.test(url)) return;
     return shell.openExternal(url);
   });
@@ -831,10 +833,10 @@ async function start(): Promise<void> {
       if (!poll) poll = setInterval(read, 60);
       read();
     };
-    ipcMain.on('hs:caption-area', (_event, width: number) => {
+    hear('hs:caption-area', (_event, width: number) => {
       captionArea = width;
     });
-    ipcMain.on('hs:caption-near', watchCursor);
+    hear('hs:caption-near', watchCursor);
     win.hookWindowMessage(WM_NCMOUSEMOVE, watchCursor);
     win.on('blur', stop);
     win.on('close', stop);
@@ -846,15 +848,15 @@ async function start(): Promise<void> {
 
     // Which of the two middle symbols the page draws. It asks on mount,
     // because a reload starts it over knowing nothing, and is told after.
-    ipcMain.handle('hs:maximized', () => win.isMaximized());
+    answer('hs:maximized', () => win.isMaximized());
     const sendMaximized = () => win.webContents.send('hs:maximized-changed', win.isMaximized());
     win.on('maximize', sendMaximized);
     win.on('unmaximize', sendMaximized);
   }
 
-  // The window's backing colour is main-process state: an appearance change
-  // applies to the renderer by reload, but the first frame after a resize
-  // paints this colour. The OS scheme flipping under `system` arrives as a
+  // The window's backing colour is main-process state: the preload applies
+  // an appearance change to the page in place, but the first frame after a
+  // resize paints this colour. The OS scheme flipping under `system` arrives as a
   // nativeTheme event; a settings change as a write to an appearance file.
   const recolorFrame = () => {
     const next = frameColors();
@@ -902,12 +904,12 @@ async function start(): Promise<void> {
     appearanceChanged();
     win.webContents.send('hs:appearance-file');
   };
-  ipcMain.on('hs:appearance', appearanceChanged);
+  const unhearAppearance = hear('hs:appearance', appearanceChanged);
   const appearanceFile = join(sharedDir, 'appearance.json');
   watchFile(appearanceFile, { interval: 500 }, appearanceWritten);
   halts.push(() => {
     nativeTheme.off('updated', recolorFrame);
-    ipcMain.off('hs:appearance', appearanceChanged);
+    unhearAppearance();
     unwatchFile(appearanceFile, appearanceWritten);
     themesWatcher?.close();
     devWatcher?.close();
@@ -989,23 +991,12 @@ async function start(): Promise<void> {
     });
   };
 
-  app.on('second-instance', (_event, argv) => {
-    if (quitting) return;
-    win.show();
-    win.focus();
-    const url = linkIn(argv);
-    if (url) openLink(url);
-  });
   // macOS opens a running app again, or answers its Dock icon, with
   // `activate` in place of a second instance.
   app.on('activate', () => {
     if (quitting) return;
     win.show();
     win.focus();
-  });
-  app.on('open-url', (event, url) => {
-    event.preventDefault();
-    if (!quitting) openLink(url);
   });
   // A link that arrives before the shell listens waits for it.
   let pendingLink: string | null = null;
@@ -1016,7 +1007,7 @@ async function start(): Promise<void> {
     if (shellListening) win.webContents.send('hs:open-url', url);
     else pendingLink = url;
   };
-  ipcMain.on('hs:open-url-ready', () => {
+  hear('hs:open-url-ready', () => {
     shellListening = true;
     if (pendingLink) {
       win.webContents.send('hs:open-url', pendingLink);
@@ -1026,6 +1017,13 @@ async function start(): Promise<void> {
   if (app.isPackaged) app.setAsDefaultProtocolClient(SCHEME);
   const launchLink = linkIn(process.argv);
   if (launchLink) openLink(launchLink);
+  handOff = (link) => {
+    if (quitting) return;
+    win.show();
+    win.focus();
+    if (link) openLink(link);
+  };
+  for (const link of handedOff.splice(0)) handOff(link);
 
   win.on('close', (event) => {
     if (quitting) return;
@@ -1101,7 +1099,22 @@ async function start(): Promise<void> {
     watchFile(drive, { interval: 300 }, run);
     halts.push(() => unwatchFile(drive, run));
   }
+  stopsOnFailure.length = 0;
 }
+
+/** What a start that fails stops before the process ends: the daemon it
+ *  started or attached to, then the Server it started. */
+const stopsOnFailure: (() => Promise<void>)[] = [];
+
+/** What another start of the client, or macOS, hands over before the
+ *  window exists, in order: a link, or null for a start that carries
+ *  none; and the way the window takes one once it does. */
+const handedOff: (string | null)[] = [];
+let handOff: ((link: string | null) => void) | null = null;
+const handOver = (link: string | null) => {
+  if (handOff) handOff(link);
+  else handedOff.push(link);
+};
 
 /** The scheme other programs open the client through. */
 const SCHEME = 'hearthscale';
@@ -1127,14 +1140,22 @@ app.commandLine.appendSwitch('enable-blink-features', 'BlockingFocusWithoutUserA
 // brings its window forward. A start that fails says why and ends, so no
 // process without a window keeps the lock.
 if (app.requestSingleInstanceLock()) {
+  app.on('second-instance', (_event, argv) => handOver(linkIn(argv)));
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    handOver(url);
+  });
   app
     .whenReady()
     .then(start)
-    .catch((e: unknown) => {
+    .catch(async (e: unknown) => {
       dialog.showErrorBox(
         'Hearthscale',
         `Hearthscale could not start.\n\n${e instanceof Error ? e.message : String(e)}`,
       );
+      for (const stop of stopsOnFailure) {
+        await stop().catch((failed: unknown) => console.error('a part did not stop', failed));
+      }
       app.exit(1);
     });
 } else app.quit();

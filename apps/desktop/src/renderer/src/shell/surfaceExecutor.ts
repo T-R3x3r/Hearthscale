@@ -8,8 +8,10 @@
  * tabs: the session's tab, else, for a command that only reads, the tab in
  * front of the person, so what the person does in the page is what the
  * agent reads. A tab the agent opens for a navigation stays out of the
- * workspace, loaded and muted, until `show` lists it beside the
- * conversation with the same page.
+ * workspace, muted, until `show` lists it beside the conversation with the
+ * same page. A tab a running turn drives stays loaded until the turn
+ * ends; out of the turn, a tab out of sight goes the way of every tab the
+ * lifecycle discards, and a command that needs its page loads it again.
  * Only what needs the page is a command; every piece of page logic is a
  * script the app sends.
  */
@@ -51,7 +53,7 @@ const clip = (text: string, cap: number) =>
     : text;
 
 /** A tab of a view surface the agent opened, which the workspace does not
- *  list until `show`; the window keeps its surface loaded and unseen. */
+ *  list until `show`; the window keeps its surface unseen. */
 export interface HiddenTab {
   tab: string;
   app: string;
@@ -93,14 +95,16 @@ interface ExecutorBridge {
 }
 
 /** Mounts the command loop for the window's lifetime. Answers the tabs
- *  the agent opened that the workspace does not list, whose surfaces the
- *  window keeps, and the way to let a session's tab go when its
- *  conversation leaves the window. */
+ *  the agent opened that the workspace does not list, the tabs a running
+ *  turn drives, which the lifecycle keeps loaded, and the way to let a
+ *  session's tab go when its conversation leaves the window. */
 export function useSurfaceExecutor(bridge: ExecutorBridge): {
   hiddenTabs: HiddenTab[];
+  drivenTabs: string[];
   forget: (sessionId: string) => void;
 } {
   const [hiddenTabs, setHiddenTabs] = useState<HiddenTab[]>([]);
+  const [drivenTabs, setDrivenTabs] = useState<string[]>([]);
   const bridgeRef = useRef(bridge);
   bridgeRef.current = bridge;
   const forgetRef = useRef<(sessionId: string) => void>(() => {});
@@ -112,32 +116,42 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): {
     const driven = new Map<string, string>();
     /** The tabs of `driven` that the workspace does not list. */
     const hidden = new Map<string, HiddenTab>();
-    /** The pages each session's running turn keeps awake. */
-    const awake = new Map<string, Set<BrowserPage>>();
+    /** The tab and the pages each session's running turn keeps awake. */
+    const awake = new Map<string, { tab: string; pages: Set<BrowserPage> }>();
     const publish = () => setHiddenTabs([...hidden.values()]);
+    const publishAwake = () => setDrivenTabs([...awake.values()].map((held) => held.tab));
 
+    /** The session's running turn drives a tab: the lifecycle keeps it
+     *  loaded, or loads it again, until the turn ends. */
+    const hold = (sessionId: string, tab: string) => {
+      const held = awake.get(sessionId);
+      if (held?.tab === tab) return;
+      awake.set(sessionId, { tab, pages: held?.pages ?? new Set() });
+      publishAwake();
+    };
     /** A page runs at full speed and draws while out of sight from the
-     *  session's first command in a turn until the turn ends; its surface
-     *  keeps rendering unseen meanwhile (`data-awake`). */
+     *  session's first command in a turn until the turn ends (`data-awake`). */
     const wake = async (sessionId: string, page: BrowserPage) => {
-      const held = awake.get(sessionId) ?? new Set<BrowserPage>();
-      awake.set(sessionId, held);
-      if (held.has(page)) return;
-      held.add(page);
+      const held = awake.get(sessionId);
+      if (!held || held.pages.has(page)) return;
+      held.pages.add(page);
       page.dataset.awake = 'true';
       await window.hearthscale.browserAwake(page.getWebContentsId(), true);
     };
     const rest = (sessionId: string) => {
-      for (const page of awake.get(sessionId) ?? []) {
+      const held = awake.get(sessionId);
+      if (!held) return;
+      for (const page of held.pages) {
         delete page.dataset.awake;
         if (page.isConnected) void window.hearthscale.browserAwake(page.getWebContentsId(), false);
       }
       awake.delete(sessionId);
+      publishAwake();
     };
     const forget = (sessionId: string) => {
+      rest(sessionId);
       const tab = driven.get(sessionId);
       driven.delete(sessionId);
-      awake.delete(sessionId);
       if (tab !== undefined && hidden.delete(tab)) publish();
     };
     forgetRef.current = forget;
@@ -197,6 +211,7 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): {
         driven.set(sessionId, tab);
       }
 
+      hold(sessionId, tab);
       const page = await b().webPages.ready(tab, PAGE_WAIT_MS);
       if (!page) throw new Error("the tab's page did not open");
       try {
@@ -255,6 +270,7 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): {
         }
         driven.set(sessionId, tab);
       }
+      hold(sessionId, tab);
       let page = await b().webPages.ready(tab, 0);
       if (!page) {
         b().front(tab);
@@ -279,6 +295,9 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): {
     ): Promise<Pick<SurfaceResult, 'url' | 'title' | 'result' | 'asset'>> => {
       const url = String(args.url ?? '');
       let extra: Pick<SurfaceResult, 'result' | 'asset'> = {};
+      // A page that loads again, after the lifecycle let it go, has drawn
+      // nothing yet.
+      if (op !== 'navigate' && page.isLoading()) await settle(page);
       if (op === 'navigate') {
         if (page.getURL() !== url) {
           await page.loadURL(url).catch(() => {
@@ -332,5 +351,5 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): {
     });
   }, []);
 
-  return { hiddenTabs, forget: forgetSession };
+  return { hiddenTabs, drivenTabs, forget: forgetSession };
 }

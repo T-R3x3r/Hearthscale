@@ -208,6 +208,9 @@ export function usePlatform() {
   // that names it; a click opens its conversation.
   const seenAsks = useRef(new Set<string>());
   useEffect(() => {
+    for (const id of seenAsks.current) {
+      if (!asks.some((ask) => ask.id === id)) seenAsks.current.delete(id);
+    }
     for (const ask of asks) {
       if (seenAsks.current.has(ask.id)) continue;
       seenAsks.current.add(ask.id);
@@ -265,7 +268,10 @@ export function usePlatform() {
   const dropSuggestion = (entry: string) =>
     setSuggestions((m) =>
       Object.fromEntries(
-        Object.entries(m).map(([k, v]) => [k, v.filter((s) => s.entry !== entry)]),
+        Object.entries(m).flatMap(([k, v]) => {
+          const left = v.filter((s) => s.entry !== entry);
+          return left.length > 0 ? [[k, left]] : [];
+        }),
       ),
     );
 

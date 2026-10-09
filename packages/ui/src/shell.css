@@ -1427,7 +1427,7 @@
 }
 
 /* The shelf: pictures as tiles, other files as rows, and the chips of the
-   folders, review comments and terminal lines that ride the next prompt. */
+   folders and terminal lines that ride the next prompt. */
 .hs-composer-shelf {
   display: flex;
   flex-direction: column;
@@ -2135,10 +2135,12 @@
 /* The parts the shell draws over the slots of a view that fills its tab:
    each part on its slot, which the view's edges anchor. A chat and a
    terminal fill their slot; the composer and the cards lie on its bottom
-   edge and grow upward. Only the parts take the pointer. */
+   edge and grow upward. Only the parts take the pointer. The parts draw
+   above the tab's web page, wherever the view places its web slot. */
 .hs-slot-layer {
   position: absolute;
   inset: 0;
+  z-index: 2;
   pointer-events: none;
 }
 

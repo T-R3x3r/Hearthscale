@@ -14,7 +14,7 @@ use axum::routing::get;
 use axum::{Extension, Router};
 use contract::files::VcsScope;
 use contract::surface::ErrorCode;
-use toolkit::paths::{is_inside, resolve};
+use toolkit::paths::{is_inside, is_within, resolve};
 
 use crate::git::{FileFailure, Reader, diff_of, file_of, refs_of, repo_at, top_of};
 use crate::{Answer, Kind, No, Query, Shared, no, ok, read_refusal, refuse_denied};
@@ -143,7 +143,7 @@ async fn file(
         .given("path")
         .ok_or_else(|| no(ErrorCode::Invalid, "path is required"))?;
     let full = resolve(&root.join(raw));
-    if full == root || !is_inside(&full, &root) {
+    if full == root || !is_inside(&full, &root) || !is_within(&full, &root) {
         return Err(no(ErrorCode::Invalid, "path is not inside the repository"));
     }
     refuse_denied(&full, files.denied_for(&app))?;

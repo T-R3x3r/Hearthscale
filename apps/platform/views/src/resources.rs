@@ -74,6 +74,24 @@ fn etag_of(bytes: &[u8]) -> String {
     encoded[..22].to_string()
 }
 
+/// Replaces a file's bytes atomically while keeping the mode it had: a
+/// sibling temporary file takes the old file's permissions before it is
+/// renamed over the file.
+fn write_keeping_mode(file: &Path, bytes: &[u8], held: &std::fs::Metadata) -> std::io::Result<()> {
+    let name = file
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let temp = file.with_file_name(format!(".{name}.{}.tmp", toolkit::ids::random_hex(4)));
+    std::fs::write(&temp, bytes)?;
+    std::fs::set_permissions(&temp, held.permissions()).inspect_err(|_| {
+        let _ = std::fs::remove_file(&temp);
+    })?;
+    std::fs::rename(&temp, file).inspect_err(|_| {
+        let _ = std::fs::remove_file(&temp);
+    })
+}
+
 impl OpenedFiles {
     pub fn new(opens: Arc<Opens>, attachments: Arc<Attachments>, emit: Emit) -> Arc<OpenedFiles> {
         Arc::new_cyclic(|me| OpenedFiles {
@@ -165,14 +183,30 @@ impl OpenedFiles {
                 max_bytes: WRITE_BYTES as u64,
             });
         }
-        let current = etag_of(&Self::read_bytes(&path)?);
+        // A link is written at the file it names, so the link stays; a
+        // read-only file is not written, as the read's `writable: false`
+        // says.
+        let file = toolkit::paths::real(&path);
+        let held = std::fs::metadata(&file).map_err(|e| {
+            Refusal::new(
+                ErrorCode::Invalid,
+                toolkit::files::read_words(&e, Kind::File, "open", &file),
+            )
+        })?;
+        if held.permissions().readonly() {
+            return Err(Refusal::new(
+                ErrorCode::Refused,
+                "this file is read only, so it is not written",
+            ));
+        }
+        let current = etag_of(&Self::read_bytes(&file)?);
         if if_match.is_some_and(|tag| tag != current) {
             return Ok(ResourceWriteResult::Conflict { etag: current });
         }
-        toolkit::files::atomic_write(&path, &bytes).map_err(|e| {
+        write_keeping_mode(&file, &bytes, &held).map_err(|e| {
             Refusal::new(
                 ErrorCode::Refused,
-                toolkit::files::node_words(&e, "open", &path),
+                toolkit::files::node_words(&e, "open", &file),
             )
         })?;
         let etag = etag_of(&bytes);

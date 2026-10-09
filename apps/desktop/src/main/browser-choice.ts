@@ -4,9 +4,9 @@
  * `browser.json` of the client's shared folder. Ad blocking and dark pages
  * act in the pages of that app only.
  */
-import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { BrowserPick } from '../shared/browser.ts';
+import { readSettings, writeSettings } from './setting-file.ts';
 
 export class BrowserChoice {
   private pickHeld: BrowserPick = null;
@@ -21,12 +21,10 @@ export class BrowserChoice {
 
   /** Reads what the shared folder keeps. */
   async start(): Promise<void> {
-    let held: { pick?: BrowserPick; app?: string | null } = {};
-    try {
-      held = JSON.parse(await readFile(this.file, 'utf8')) as typeof held;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
-    }
+    const held = ((await readSettings(this.file)) ?? {}) as {
+      pick?: BrowserPick;
+      app?: string | null;
+    };
     this.pickHeld = held.pick ?? null;
     this.browser = held.app ?? null;
   }
@@ -41,10 +39,7 @@ export class BrowserChoice {
   }
 
   private async keep(): Promise<void> {
-    await writeFile(
-      this.file,
-      `${JSON.stringify({ pick: this.pickHeld, app: this.browser }, null, 2)}\n`,
-    );
+    await writeSettings(this.file, { pick: this.pickHeld, app: this.browser });
   }
 
   async setPick(pick: BrowserPick): Promise<void> {
