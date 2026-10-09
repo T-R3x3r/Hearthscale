@@ -60,6 +60,16 @@ fn automatic_reserve_mib() -> u64 {
     }
 }
 
+/// The same limits without the ones the person set on graphics and system
+/// memory, to tell whether those are what holds a load or a job back.
+pub fn unlimited(limits: &Limits) -> Limits {
+    Limits {
+        device_limit_mib: None,
+        system_limit_mib: None,
+        ..*limits
+    }
+}
+
 pub fn limits(settings: &Settings, system: &SystemMemory) -> Limits {
     Limits {
         reserve_mib: settings
@@ -323,14 +333,9 @@ pub fn decide(
     }
     // Models and jobs that stay hold what the load lacks. The limits the
     // person set refuse it where the broker would take it without them.
-    let unlimited = Limits {
-        device_limit_mib: None,
-        system_limit_mib: None,
-        ..*limits
-    };
     let limited = (limits.device_limit_mib.is_some() || limits.system_limit_mib.is_some())
         && !matches!(
-            decide(snapshot, &unlimited, holders, need, name),
+            decide(snapshot, &unlimited(limits), holders, need, name),
             Decision::Refuse { .. }
         );
     Decision::Refuse {

@@ -35,7 +35,7 @@ The memory free did not hold the context you set, so the Server loaded the model
 :::
 
 :::accordion{title="A picture, a transcription or speech is refused"}
-Each media job is planned before it starts, and refused when it does not fit, in the same words as a refused load. Close other programs, ask for a smaller picture or a shorter piece, or choose a smaller model. See [media and chat together](/docs/server/models/memory#media).
+Each media job is planned before it starts, and refused when it does not fit, in the same words as a refused load. A job that needs more memory than the computer can give it while it runs is stopped. Close other programs, ask for a smaller picture or a shorter piece, or choose a smaller model. See [media and chat together](/docs/server/models/memory#media).
 :::
 
 :::accordion{title="A model keeps unloading"}

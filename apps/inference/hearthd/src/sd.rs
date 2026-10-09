@@ -16,6 +16,8 @@ pub struct RenderArgs {
     pub input: crate::render::ImageInput,
     /// The graphics memory the memory broker gave the render, in MiB.
     pub budget_mib: Option<u64>,
+    /// The most system memory the render's process may hold, in MiB.
+    pub ceiling_mib: u64,
 }
 
 /// Renders one image and answers PNG bytes with the most memory the
@@ -113,6 +115,7 @@ pub fn generate(
         "stable-diffusion.cpp",
         command,
         None,
+        args.ceiling_mib,
         cancelled,
         move |line| {
             if let Some(fraction) = progress_of(line, steps) {

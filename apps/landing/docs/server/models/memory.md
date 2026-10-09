@@ -52,13 +52,15 @@ Each model in **Loaded** shows what it holds: its graphics memory, its system me
 
 **Memory** shows each graphics card and system memory: what the loaded models hold, what your other programs use, what the Server keeps free, and what one more model could take without unloading anything.
 
-**Memory decisions** lists the last times the Server made room for a model or a job, gave one less of the graphics card or a shorter context, had one wait, or refused one, with the reason.
+**Memory decisions** lists the last times the Server made room for a model or a job, gave one less of the graphics card or a shorter context, had one wait, refused one, or stopped a job, with the reason.
 
 ## Media and chat together {#media}
 
-An image, music, speech or transcription job is planned too, before it starts. The plan comes from the model, the size of the request, such as a picture's pixels, the seconds of audio or the length of the text, and what earlier jobs of that model held on this computer. Before a model's first job, the plan starts from its weights and what the runtime's other models needed beyond theirs. Each row under **Media jobs** shows the plan the Server weighed for it.
+An image, music, speech or transcription job is planned too, before it starts. The plan comes from the model, the size of the request, such as a picture's pixels, the seconds of audio or the length of the text, and what earlier jobs of that model held on this computer. Before a model's first job, the plan starts from its weights and what the runtime's other models needed beyond theirs. How much more a larger request takes, the Server learns from jobs of two sizes. After jobs of one size only, a larger request is planned as that size. Each row under **Media jobs** shows the plan the Server weighed for it.
 
 When the whole picture does not get the graphics memory it needs, the Server draws it in tiles. When a job does not fit even then, it is refused before it starts, in the same words as a refused load.
+
+While a job runs, it may take the system memory that one more model could take, or its plan where that is more. When it needs more than that, the Server stops it and says so. The Server then plans a job of that size or larger at least at what the stopped job held, so the same request is refused before it starts until memory comes free.
 
 **Run media and language models** in [Model defaults](/docs/server/runtime/defaults) chooses how image and music jobs share the computer:
 

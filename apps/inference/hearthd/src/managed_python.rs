@@ -178,11 +178,13 @@ async fn execute(mut command: tokio::process::Command, operation: &str) -> Resul
 }
 
 /// Runs the worker once for one request: the request as a file, the
-/// audio as a file, progress and phase as JSON lines on stdout. Blocks on
-/// the child; call it from a blocking task.
+/// audio as a file, progress and phase as JSON lines on stdout, its system
+/// memory held to `ceiling_mib`. Blocks on the child; call it from a
+/// blocking task.
 pub fn generate(
     spec: &EngineSpec,
     mut request: serde_json::Value,
+    ceiling_mib: u64,
     cancelled: impl Fn() -> bool,
     mut on_progress: impl FnMut(f64) + Send,
     mut on_phase: impl FnMut(&str) + Send,
@@ -199,7 +201,7 @@ pub fn generate(
     // The worker names its own failure on a JSON line before it exits,
     // which is a better account than the exit code.
     let mut worker_error = None::<String>;
-    let finished = crate::job::run("diffusers", command, None, cancelled, |line| {
+    let finished = crate::job::run("diffusers", command, None, ceiling_mib, cancelled, |line| {
         if let Ok(value) = serde_json::from_str::<serde_json::Value>(line) {
             if let Some(phase) = value["phase"].as_str() {
                 on_phase(phase);
@@ -219,10 +221,10 @@ pub fn generate(
         Ok(finished) => finished,
         Err(error) => {
             return Err(match worker_error {
-                Some(reason) => {
+                Some(reason) if !error.is::<crate::job::Outgrew>() => {
                     crate::fail::fail("engine_failed", format!("Diffusers failed: {reason}"))
                 }
-                None => error,
+                _ => error,
             })
         }
     };

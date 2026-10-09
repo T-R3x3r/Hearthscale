@@ -207,12 +207,26 @@ pub struct Grant {
     /// part, or all a new load could have now where that is more. Empty
     /// for a job that runs one at a time with the whole device.
     pub budget: BTreeMap<String, u64>,
+    /// The most system memory the job's process may hold, in MiB: the
+    /// plan's part, or all a new load could have now where that is more.
+    pub ceiling_mib: u64,
+    /// The limits the person set in Model defaults hold the ceiling below
+    /// what the computer could give the job.
+    pub limited: bool,
     /// The image is drawn in tiles.
     pub tiled: bool,
     /// The runtime build that runs the job, which its measurement is
     /// learned for.
     pub build: String,
     pub planned: crate::measurements::Took,
+}
+
+impl Grant {
+    /// The graphics memory the job's runtime may take, in MiB; none for a
+    /// job that runs one at a time with the whole device.
+    pub fn budget_mib(&self) -> Option<u64> {
+        self.budget.values().next().copied()
+    }
 }
 
 /// How one try at a load ended.
@@ -1830,16 +1844,22 @@ impl AppState {
         // and puts a part it does not see room for on the CPU: it may use
         // all a new load could have of the device now, while the ledger
         // holds the plan.
-        let room = {
+        let (room, unlimited) = {
             let listed = self.engines.lock().unwrap().devices.clone();
             let snapshot = crate::memory::probe::snapshot(&listed);
             let limits = crate::memory::limits(&settings, &snapshot.system);
-            crate::memory::headroom(&snapshot, &limits, &self.memory_holders().await).devices
+            let holders = self.memory_holders().await;
+            (
+                crate::memory::headroom(&snapshot, &limits, &holders),
+                crate::memory::headroom(&snapshot, &crate::memory::unlimited(&limits), &holders)
+                    .system_mib,
+            )
         };
+        let ceiling_mib = (need.host_mib + spill).max(room.system_mib);
         let given: BTreeMap<String, u64> = budget
             .iter()
             .map(|(device, mib)| {
-                let room = room.get(device).copied().unwrap_or(0);
+                let room = room.devices.get(device).copied().unwrap_or(0);
                 (device.clone(), (*mib).max(room))
             })
             .collect();
@@ -1865,6 +1885,8 @@ impl AppState {
         );
         let grant = Grant {
             budget: given,
+            ceiling_mib,
+            limited: unlimited > ceiling_mib,
             tiled: planned.tiled,
             build,
             planned: planned_took,
@@ -1888,8 +1910,16 @@ impl AppState {
         let label = self.label(model);
         let (build, planned, memory) =
             self.job_plan(model, request, &snapshot, &holders, &settings, &label)?;
+        let limits = crate::memory::limits(&settings, &snapshot.system);
+        let room = crate::memory::headroom(&snapshot, &limits, &holders).system_mib;
+        let unlimited =
+            crate::memory::headroom(&snapshot, &crate::memory::unlimited(&limits), &holders)
+                .system_mib;
+        let ceiling_mib = planned.need.host_mib.max(room);
         let grant = Grant {
             budget: BTreeMap::new(),
+            ceiling_mib,
+            limited: unlimited > ceiling_mib,
             tiled: planned.tiled,
             build,
             planned: planned.took(),
@@ -1897,14 +1927,17 @@ impl AppState {
         Ok((grant, memory))
     }
 
-    /// Adds what a finished job's process held to what later plans weigh.
+    /// Adds what a job's process held to what later plans weigh: all it
+    /// needed where it ran to its end, less than it needed where it was
+    /// stopped for its memory.
     pub fn learn_job(
         &self,
         key: crate::memory::media::Key,
         units: u64,
         took: crate::measurements::Took,
+        ended: bool,
     ) {
-        self.media.lock().unwrap().learn(key, units, took);
+        self.media.lock().unwrap().learn(key, units, took, ended);
     }
 
     /// The plan of a job of a present media model, for the request the

@@ -24,6 +24,14 @@ pub fn fail(code: &'static str, message: impl Into<String>) -> anyhow::Error {
     })
 }
 
+/// The code of a failure: the one a coded failure carries, else
+/// `engine_failed`.
+pub fn code(error: &anyhow::Error) -> &'static str {
+    error
+        .downcast_ref::<Fail>()
+        .map_or("engine_failed", |failure| failure.code)
+}
+
 /// The words of a failure, without the code a coded one carries in front.
 pub fn message(error: &anyhow::Error) -> String {
     match error.downcast_ref::<Fail>() {

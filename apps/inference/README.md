@@ -102,12 +102,20 @@ latest job of each request size held, by build, model and whether an
 image was drawn in tiles. The plan for a request is what a job of that
 size held; between two sizes, for an image the line through them and
 otherwise what the larger held; past the largest, the growth between the
-two largest sizes goes on, in the square of the pixels for an image. A
-model with no measured job takes its weights and the most the build's
-other models held beyond theirs; a build's first job plans its weights
-alone. Where the whole picture does not get the graphics memory it needs
-now, the plan draws it in tiles; past that the job is refused before its
-process starts, in the words of a language model's load. The ledger holds
+two largest sizes goes on, in the square of the pixels for an image. Past
+one size alone it grows by the build's other models' steepest growth, and
+not at all where none shows: one job cannot show which part of what it
+held grows with its request. A model with no measured job takes its
+weights and the most the build's other models held beyond theirs; a
+build's first job plans its weights alone. Where the whole picture does
+not get the graphics memory it needs now, the plan draws it in tiles;
+past that the job is refused before its process starts, in the words of
+a language model's load. While a job runs, `job.rs` holds its process to
+a ceiling of system memory: its plan, or all a new load could have now
+where that is more. A process past it is stopped at once and its job
+fails as `model_unavailable`; what it held is kept as a stop, and the
+plan for that size and larger takes at least that until a job of that
+size or larger runs to its end. The ledger holds
 the plan while the job runs, and the runtime may take all a new load could
 have of the device: stable-diffusion.cpp places its parts itself under
 `--auto-fit --max-vram` where the person set no placement of their own, so

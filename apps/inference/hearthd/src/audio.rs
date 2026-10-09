@@ -329,6 +329,7 @@ pub async fn transcribe(
     model_id: &str,
     wav: Vec<u8>,
     config: AudioConfig,
+    ceiling_mib: u64,
 ) -> Result<(Vec<u8>, Peak)> {
     let (model, spec) = runtime(state, model_id)?;
     let dir = tempfile::Builder::new()
@@ -398,7 +399,7 @@ pub async fn transcribe(
             ))
         }
     }
-    let output = execute(state, id, &model.engine, command, progress).await?;
+    let output = execute(state, id, &model.engine, command, ceiling_mib, progress).await?;
     if model.engine == "whisper.cpp" {
         // whisper-cli exits 0 with no transcript when it refuses an
         // argument, and says why in one stderr line among its usage text.
@@ -430,6 +431,7 @@ pub async fn speak(
     model_id: &str,
     text: String,
     config: AudioConfig,
+    ceiling_mib: u64,
 ) -> Result<(Vec<u8>, Peak)> {
     let (model, spec) = runtime(state, model_id)?;
     let dir = tempfile::Builder::new()
@@ -503,7 +505,15 @@ pub async fn speak(
         .arg(format!("--output-filename={}", output_path.display()))
         .arg("--")
         .arg(text);
-    let output = execute(state, id, &model.engine, command, speech_progress).await?;
+    let output = execute(
+        state,
+        id,
+        &model.engine,
+        command,
+        ceiling_mib,
+        speech_progress,
+    )
+    .await?;
     let wav = std::fs::read(&output_path).context("speech runtime produced no WAV")?;
     anyhow::ensure!(
         wav.len() >= 44 && wav.starts_with(b"RIFF"),
@@ -602,13 +612,14 @@ fn audio_command(binary: &Path) -> Command {
 }
 
 /// Runs the job's process to its end on a blocking thread, under the job's
-/// cancel and a ten-minute deadline, and reports each fraction `progress`
-/// reads off a line of its output.
+/// cancel, a ten-minute deadline and its memory ceiling, and reports each
+/// fraction `progress` reads off a line of its output.
 async fn execute(
     state: &SharedState,
     id: &str,
     engine: &str,
     command: Command,
+    ceiling_mib: u64,
     progress: fn(&str) -> Option<f64>,
 ) -> Result<crate::job::Output> {
     let state = state.clone();
@@ -619,6 +630,7 @@ async fn execute(
             &engine,
             command,
             Some(Duration::from_secs(600)),
+            ceiling_mib,
             || state.renders.cancelled(&id),
             |line| {
                 if let Some(fraction) = progress(line) {

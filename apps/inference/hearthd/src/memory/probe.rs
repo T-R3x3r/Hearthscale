@@ -252,6 +252,13 @@ impl Watch {
         }
     }
 
+    /// The most system memory the samples read so far: on Windows the
+    /// commit less the graphics memory of one sample, on Linux the peak
+    /// resident memory.
+    pub fn system_mib(&self) -> Option<u64> {
+        self.system_mib.or(self.resident_mib)
+    }
+
     /// The most it held. On Windows the system memory is the larger of the
     /// peak commit less the peak graphics memory and what one sample read:
     /// the two peaks can come at other moments, as when a runtime stages

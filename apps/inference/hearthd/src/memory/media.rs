@@ -3,17 +3,25 @@
 //! processes of earlier jobs held, and the broker's decision on it. A job
 //! follows the plan, and the catalogue shows the same plan before it.
 //!
-//! A job's process holds its model's weights and what its request makes it
-//! compute, which grows with the request's size: an image's pixels, the
-//! seconds of audio it hears or of a clip it writes, the characters of
-//! text it reads aloud. What earlier jobs of the same build and model held
-//! at each size is the plan, in all and on the graphics device: at a size
-//! measured before, what the latest job of that size held; between and
-//! past the sizes measured, the growth `Growth` describes. A model
-//! none of whose jobs has been measured takes its weights and the most
-//! that the build's other models of the kind held beyond theirs at the
-//! request's size, by the same growth; the first job of a build plans its
-//! weights alone.
+//! A job's process holds its model's weights, the runtime's own memory, and
+//! what its request makes it compute, which grows with the request's size:
+//! an image's pixels, the seconds of audio it hears or of a clip it writes,
+//! the characters of text it reads aloud. What earlier jobs of the same
+//! build and model held at each size is the plan, in all and on the
+//! graphics device: at a size measured before, what the latest job of that
+//! size held; between and past the sizes measured, the growth `Growth`
+//! describes. A model none of whose jobs has been measured takes its
+//! weights and the most that the build's other models of the kind held
+//! beyond theirs at the request's size, by the same growth; the first job
+//! of a build plans its weights alone.
+//!
+//! One job cannot show which part of what it held grows with its request,
+//! so the growth past the sizes measured comes only from two sizes: the
+//! model's own, else the build's other models'. A job's process is held to
+//! what the computer can give it while it runs (`crate::job`), and a job
+//! stopped there tells that its size needs more than it held: a request of
+//! that size or more is planned at least at that, until a job of that size
+//! or more runs to its end.
 
 use std::collections::BTreeMap;
 
@@ -32,12 +40,22 @@ pub struct Key {
     pub tiled: bool,
 }
 
+/// What the latest job of one size held: all it needed where it ran to its
+/// end, and less than it needed where the Server stopped it for holding
+/// more than the computer could give it.
+#[derive(Clone, Copy)]
+struct Point {
+    took: Took,
+    ended: bool,
+}
+
 /// What the latest measured job of each request size held, by key.
 #[derive(Default)]
-pub struct History(BTreeMap<Key, BTreeMap<u64, Took>>);
+pub struct History(BTreeMap<Key, BTreeMap<u64, Point>>);
 
 impl History {
-    /// The jobs the measurement record holds that ran to their end.
+    /// The jobs the measurement record holds that ran to their end or were
+    /// stopped for their memory.
     pub fn read() -> Self {
         let mut history = Self::default();
         for record in crate::measurements::since(0) {
@@ -47,7 +65,7 @@ impl History {
                 build,
                 units,
                 tiled,
-                ok: true,
+                ok,
                 measured: Some(took),
                 ..
             } = record
@@ -61,14 +79,21 @@ impl History {
                     },
                     units,
                     took,
+                    ok,
                 );
             }
         }
         history
     }
 
-    pub fn learn(&mut self, key: Key, units: u64, took: Took) {
-        self.0.entry(key).or_default().insert(units, took);
+    /// Adds what a job held. A job that ran to its end shows that every
+    /// size up to its own fits, so the stops at those sizes go.
+    pub fn learn(&mut self, key: Key, units: u64, took: Took, ended: bool) {
+        let points = self.0.entry(key).or_default();
+        if ended {
+            points.retain(|size, point| point.ended || *size > units);
+        }
+        points.insert(units, Point { took, ended });
     }
 }
 
@@ -189,7 +214,8 @@ fn on_device(kind: Kind) -> bool {
 }
 
 /// What the job takes, from its own model's jobs, else from the build's
-/// other models of the kind, else its weights alone.
+/// other models of the kind, else its weights alone; never less than a job
+/// of its size or less that was stopped held.
 fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
     let kind = request.kind.name();
     let key = |model: &str, tiled: bool| Key {
@@ -199,22 +225,44 @@ fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
         tiled,
     };
     let history = &inputs.history.0;
+    let ended = |points: &BTreeMap<u64, Point>| -> Vec<(u64, Took)> {
+        points
+            .iter()
+            .filter(|(_, point)| point.ended)
+            .map(|(units, point)| (*units, point.took))
+            .collect()
+    };
+    let mine = history.get(&key(inputs.model, tiled));
     // Tiles never take more than the whole picture.
-    let own = history.get(&key(inputs.model, tiled)).or_else(|| {
+    let own = [
+        mine,
         tiled
             .then(|| history.get(&key(inputs.model, false)))
-            .flatten()
-    });
-    let others: Vec<(u64, &BTreeMap<u64, Took>)> = history
+            .flatten(),
+    ]
+    .into_iter()
+    .flatten()
+    .map(ended)
+    .find(|points| !points.is_empty());
+    let stopped: Vec<Took> = mine
+        .map(|points| {
+            points
+                .range(..=request.units)
+                .filter(|(_, point)| !point.ended)
+                .map(|(_, point)| point.took)
+                .collect()
+        })
+        .unwrap_or_default();
+    let others: Vec<(u64, Vec<(u64, Took)>)> = history
         .iter()
         .filter(|(other, _)| {
             other.build == inputs.build && other.kind == kind && other.model != inputs.model
         })
-        .filter_map(|(other, points)| Some(((inputs.weights_of)(&other.model)?, points)))
+        .filter_map(|(other, points)| Some(((inputs.weights_of)(&other.model)?, ended(points))))
         .collect();
     let growth = Growth::of(request.kind);
     let estimate = |read: fn(&Took) -> Option<u64>| {
-        let series = |points: &BTreeMap<u64, Took>| -> Vec<(u64, u64)> {
+        let series = |points: &[(u64, Took)]| -> Vec<(u64, u64)> {
             points
                 .iter()
                 .filter_map(|(units, took)| Some((*units, read(took)?)))
@@ -224,7 +272,9 @@ fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
             .iter()
             .filter_map(|(_, points)| growth.last(&series(points)))
             .reduce(f64::max);
-        own.and_then(|points| growth.at(&series(points), request.units, hint, inputs.weights_mib))
+        let planned = own
+            .as_deref()
+            .and_then(|points| growth.at(&series(points), request.units, hint))
             .or_else(|| {
                 others
                     .iter()
@@ -233,11 +283,13 @@ fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
                             .into_iter()
                             .map(|(units, mib)| (units, mib.saturating_sub(*other_weights)))
                             .collect();
-                        growth.at(&beyond, request.units, None, 0)
+                        growth.at(&beyond, request.units, hint)
                     })
                     .max()
                     .map(|beyond| inputs.weights_mib + beyond)
-            })
+            });
+        let held = stopped.iter().filter_map(read).max();
+        planned.max(held)
     };
     let total = estimate(|took| Some(took.graphics_mib.unwrap_or(0) + took.system_mib))
         .unwrap_or(inputs.weights_mib);
@@ -288,10 +340,10 @@ impl Growth {
     /// above a need that grows faster than its size, and otherwise what
     /// the larger held; below the smallest, what the smallest held; past
     /// the largest, the growth between its two largest sizes goes on.
-    /// Past one size alone, what it held above `base`, the weights, grows
-    /// at least in proportion to the size, and with `hint`, the build's
-    /// other models' steepest, where that grows more.
-    fn at(&self, points: &[(u64, u64)], units: u64, hint: Option<f64>, base: u64) -> Option<u64> {
+    /// Past one size alone, `hint`, the build's other models' steepest
+    /// growth, goes on from it, and with no hint it holds what that size
+    /// held: one size cannot show which part of it grows.
+    fn at(&self, points: &[(u64, u64)], units: u64, hint: Option<f64>) -> Option<u64> {
         let below = points.iter().rev().find(|(size, _)| *size <= units);
         let above = points.iter().find(|(size, _)| *size >= units);
         Some(match (below, above) {
@@ -303,18 +355,8 @@ impl Growth {
             (Some(&(_, low_mib)), Some(&(_, high_mib))) => low_mib.max(high_mib),
             (None, Some(&(_, mib))) => mib,
             (Some(&(size, mib)), None) => {
-                let grown = |slope: f64| {
-                    mib + (slope * (self.scale(units) - self.scale(size))).ceil() as u64
-                };
-                match self.last(points) {
-                    Some(slope) => grown(slope),
-                    None => {
-                        let above = mib.saturating_sub(base) as f64;
-                        let proportional =
-                            base + (above * units as f64 / size.max(1) as f64).ceil() as u64;
-                        grown(hint.unwrap_or(0.0)).max(proportional)
-                    }
-                }
+                let slope = self.last(points).or(hint).unwrap_or(0.0);
+                mib + (slope * (self.scale(units) - self.scale(size))).ceil() as u64
             }
             (None, None) => return None,
         })

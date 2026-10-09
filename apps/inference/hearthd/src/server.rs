@@ -1043,7 +1043,7 @@ async fn render_output(
     };
     let unfinished = match &job.state {
         crate::render::JobState::Done => None,
-        crate::render::JobState::Failed { error } => {
+        crate::render::JobState::Failed { error, .. } => {
             Some(format!("render {job_id} failed and has no output: {error}"))
         }
         crate::render::JobState::Cancelled => {
