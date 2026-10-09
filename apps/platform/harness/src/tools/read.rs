@@ -144,7 +144,7 @@ fn read_bytes(bytes: &[u8], name: &str, args: &Args, cap: usize) -> Result<Strin
         ));
     }
     let wanted = limit.map_or(lines.len(), |l| {
-        (start + l.floor() as usize).min(lines.len())
+        start.saturating_add(l.floor() as usize).min(lines.len())
     });
     let mut shown: Vec<String> = Vec::new();
     let mut size = 0;
