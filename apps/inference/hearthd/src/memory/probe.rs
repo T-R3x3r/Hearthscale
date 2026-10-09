@@ -211,9 +211,9 @@ pub struct Peak {
     /// On its graphics devices, as read while it ran; none where the
     /// system names no process's graphics memory.
     pub graphics_mib: Option<u64>,
-    /// In system memory: on Windows its peak commit less its graphics
-    /// memory, since Windows charges a program's device memory to the
-    /// commit as well; on Linux its peak resident memory. None on a Mac.
+    /// In system memory: on Windows its commit less its graphics memory,
+    /// since Windows charges a program's device memory to the commit as
+    /// well; on Linux its peak resident memory. None on a Mac.
     pub system_mib: Option<u64>,
 }
 

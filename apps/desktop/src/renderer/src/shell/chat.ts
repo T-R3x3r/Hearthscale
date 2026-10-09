@@ -203,7 +203,9 @@ export function useChat({
   );
 
   // The window's chips, read again whenever a view's context changes: a
-  // view pushed, the person removed a chip, or a message took them.
+  // view pushed, the person removed a chip, a message took them, or the
+  // app of a view changed, whose chips go when it is switched off, updated
+  // or removed.
   const [chips, setChips] = useState<ContextChip[]>([]);
   const readChips = useCallback(
     () => void client.views.chips().then(setChips, () => undefined),
@@ -212,7 +214,8 @@ export function useChat({
   useEffect(() => {
     readChips();
     return subscribeTurn((event) => {
-      if (event.type === 'view.context' || event.type === 'resync') readChips();
+      if (event.type === 'view.context' || event.type === 'app.changed' || event.type === 'resync')
+        readChips();
     });
   }, [subscribeTurn, readChips]);
   const context = useMemo<ChatContext>(
