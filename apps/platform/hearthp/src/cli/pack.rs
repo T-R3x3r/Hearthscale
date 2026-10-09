@@ -84,6 +84,32 @@ fn named_files(manifest: &Manifest) -> Vec<String> {
     named.into_iter().map(str::to_string).collect()
 }
 
+/// The `package.json` nearest above each bundled server's entry, which
+/// gives the entry its module type as Node reads it.
+fn module_types(source: &Path, manifest: &Manifest) -> Vec<String> {
+    let entries = manifest
+        .mcp
+        .iter()
+        .flatten()
+        .filter_map(|server| match server {
+            McpServerDeclaration::Bundled(bundled) => Some(bundled.entry.as_str()),
+            McpServerDeclaration::Remote(_) => None,
+        });
+    entries
+        .filter_map(|entry| {
+            let mut folder = Path::new(entry).parent();
+            while let Some(dir) = folder {
+                let nearest = dir.join("package.json");
+                if source.join(&nearest).is_file() {
+                    return Some(nearest.to_string_lossy().replace('\\', "/"));
+                }
+                folder = dir.parent();
+            }
+            None
+        })
+        .collect()
+}
+
 /// Copies a file or a folder with everything under it.
 fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
     if from.is_dir() {
@@ -126,7 +152,10 @@ pub async fn build_package(source: &Path, out: &Path) -> Result<(), String> {
     let manifest = parse_manifest_text(&text)?;
     fs::copy(source.join("app.json"), out.join("app.json")).map_err(io_words)?;
     let carried = CARRIED.iter().map(|s| s.to_string());
-    for name in carried.chain(named_files(&manifest)) {
+    for name in carried
+        .chain(named_files(&manifest))
+        .chain(module_types(source, &manifest))
+    {
         let from = source.join(&name);
         let to = out.join(&name);
         if from.exists() && !to.exists() {
