@@ -5,6 +5,10 @@
  * outside the newest rounds and longer than its floor, and the reads that
  * a later read or write of the same path made obsolete; only results at or
  * before the watermark are subject to it.
+ *
+ * TypeScript mirror of `apps/platform/harness/src/projection.rs`, where the
+ * daemon builds the view. The two are kept in sync by hand: a change to the
+ * rule or its constants changes both files in the same commit.
  */
 import type { Entry, Structured } from './platform.ts';
 

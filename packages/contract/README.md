@@ -79,7 +79,9 @@ the change.
   uploaded under, and whether a copy may open in the system's own app. It
   is also the package's second entry, `@hearthscale/contract/file-kinds`.
 - **Compaction** (`src/compaction.ts`): the model's view of a branch under
-  compaction, which the transcript marks.
+  compaction, which the transcript marks. It mirrors
+  `apps/platform/harness/src/projection.rs` by hand, so a change to the
+  rule or its constants changes both files in the same commit.
 
 These are values and functions, which a JSON Schema document cannot carry,
 and the inference half, which `hearthd` owns.
