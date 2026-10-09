@@ -10,6 +10,7 @@ use std::time::Duration;
 use store::clock::now_iso;
 
 use super::Outcome;
+use super::terminal::printable;
 use crate::log::day_file;
 
 /// How often the log is read again.
@@ -48,7 +49,7 @@ impl Tail {
                 }
             };
             if shown {
-                let _ = writeln!(out, "{line}");
+                let _ = writeln!(out, "{}", printable(line));
             }
         }
         let _ = out.flush();
