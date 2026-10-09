@@ -139,6 +139,18 @@ impl Harness {
             .clone()
     }
 
+    /// Drops a session's tree lock while no append holds it; the next
+    /// append makes it again.
+    fn release_tree_lock(&self, session: &str) {
+        let mut tree = self.tree.lock().unwrap_or_else(|e| e.into_inner());
+        if tree
+            .get(session)
+            .is_some_and(|lock| Arc::strong_count(lock) == 1)
+        {
+            tree.remove(session);
+        }
+    }
+
     fn log(&self, source: &str, level: ports::LogLevel, message: &str) {
         self.ports.log.write(source, level, message);
     }

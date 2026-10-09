@@ -470,9 +470,9 @@ impl ToolRun {
         let Some((reader, format)) = tools.reader_for(&self.app, extension) else {
             return Ok(None);
         };
-        let Some(under) =
-            self.harness
-                .nested(&self.call, &reader, self.invocation.origin, &self.signal)
+        let Some(under) = self
+            .harness
+            .nested(&self.call, &reader, self.invocation.origin)
         else {
             return Ok(None);
         };
@@ -761,9 +761,24 @@ impl Harness {
                     .push(wake);
                 woken
             };
-            tokio::select! {
-                _ = woken => {}
-                () = signal.cancelled() => return None,
+            let woke = tokio::select! {
+                _ = woken => true,
+                () = signal.cancelled() => false,
+            };
+            if !woke {
+                // This wait's wake, and any other whose wait ended, go.
+                let mut awaiting = self
+                    .calls
+                    .awaiting
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                if let Some(wakes) = awaiting.get_mut(session) {
+                    wakes.retain(|wake| !wake.is_closed());
+                    if wakes.is_empty() {
+                        awaiting.remove(session);
+                    }
+                }
+                return None;
             }
         }
     }
@@ -811,15 +826,10 @@ impl Harness {
     }
 
     /// A call made inside a running one: a tool body's or a reader's. It
-    /// keeps that call's conversation and level; it is cancelled with the
-    /// outer call or by its own signal. None when no such call runs now.
-    pub fn nested(
-        &self,
-        under: &str,
-        caller: &str,
-        origin: Origin,
-        signal: &CancellationToken,
-    ) -> Option<Invocation> {
+    /// keeps that call's conversation and level; its signal is a child of
+    /// the outer call's, so it is cancelled with the outer call or on its
+    /// own. None when no such call runs now.
+    pub fn nested(&self, under: &str, caller: &str, origin: Origin) -> Option<Invocation> {
         let (outer, chain) = self
             .calls
             .running
@@ -827,15 +837,6 @@ impl Harness {
             .unwrap_or_else(|e| e.into_inner())
             .get(under)
             .cloned()?;
-        let joined = outer.signal.child_token();
-        let own = signal.clone();
-        let cut = joined.clone();
-        tokio::spawn(async move {
-            tokio::select! {
-                () = own.cancelled() => cut.cancel(),
-                () = cut.cancelled() => {}
-            }
-        });
         Some(Invocation {
             id: short_id(),
             under: Some(under.to_string()),
@@ -845,7 +846,7 @@ impl Harness {
             depth: outer.depth + 1,
             origin,
             session: outer.session.clone(),
-            signal: joined,
+            signal: outer.signal.child_token(),
             activation: None,
             given: None,
             opened_path: None,

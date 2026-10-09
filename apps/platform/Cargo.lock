@@ -4398,6 +4398,7 @@ dependencies = [
  "contract",
  "serde_json",
  "tokio-util",
+ "toolkit",
 ]
 
 [[package]]

@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use consent::ladder::{kept_floor, kept_from, landed, review_refusal};
+use consent::ladder::{kept_floor, landed, review_refusal};
 use contract::authority::PermissionLevel;
 use contract::principal::PrincipalRef;
 use contract::session::{AskFacts, AskKind, AskOption, CoreAskKind};
@@ -264,7 +264,7 @@ impl Hosts {
             };
             notes.push(format!(
                 "The sandbox kept this program from {}. It ran to its end, so it may have changed files before that. {words}",
-                kept_from(&shown)
+                shown.words()
             ));
         }
         let mut parts = vec![outcome.output];
@@ -290,13 +290,13 @@ impl Hosts {
         let deps = &self.options.deps;
         let level = deps.levels.level_for(&start.level_app);
         if level == PermissionLevel::Bypass {
-            return Ok(consent::levels::label(level).into());
+            return Ok(level.label().into());
         }
         if let Some(floor) = kept_floor(kept.paths.as_deref(), &deps.deny_read) {
             return Err(floor);
         }
         if level == PermissionLevel::Skip {
-            return Ok(consent::levels::label(level).into());
+            return Ok(level.label().into());
         }
         let shown = landed(kept).await;
         if level == PermissionLevel::Auto {
@@ -309,7 +309,7 @@ impl Hosts {
                 } else {
                     ""
                 },
-                kept_from(&shown),
+                shown.words(),
                 shown.command
             );
             let signal = call.map_or_else(|| running.ended_token(), |c| c.signal.clone());

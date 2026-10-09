@@ -19,6 +19,24 @@ pub enum PermissionLevel {
     Bypass,
 }
 
+impl PermissionLevel {
+    /// The words a level is named by.
+    pub fn label(self) -> &'static str {
+        match self {
+            PermissionLevel::Manual => "Supervised",
+            PermissionLevel::Auto => "Auto",
+            PermissionLevel::Skip => "Full access",
+            PermissionLevel::Bypass => "Bypass all permissions",
+        }
+    }
+
+    /// Whether the level allows everything below the floor with no card
+    /// and no review: Full access and Bypass all permissions.
+    pub fn at_full_access(self) -> bool {
+        matches!(self, PermissionLevel::Skip | PermissionLevel::Bypass)
+    }
+}
+
 /// The rights a grant may hold; a closed list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub enum Right {
