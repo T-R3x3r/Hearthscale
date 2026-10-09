@@ -16,7 +16,7 @@ interface ShellCommand {
 }
 
 export const COMMANDS: ShellCommand[] = [
-  { id: 'sidebar.toggle', title: 'Toggle sidebar', default: 'Control+B' },
+  { id: 'settings.navigation', title: 'Toggle settings navigation', default: null },
   { id: 'tab.new', title: 'New browser tab', default: 'Control+T' },
   { id: 'settings.open', title: 'Open settings', default: 'Control+,' },
   { id: 'tile.split', title: 'Split right', default: 'Control+\\' },

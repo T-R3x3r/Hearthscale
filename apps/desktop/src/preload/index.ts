@@ -8,7 +8,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { contextBridge, ipcRenderer, webUtils, webFrame } from 'electron';
 import type { Answer, Mount } from '@hearthscale/client';
 import type { ViewDownload } from '@hearthscale/ui';
@@ -254,13 +254,13 @@ const bridge = {
    *  process so occlusion cannot blank it. */
   browserCapture: (webContentsId: number): Promise<string | null> =>
     ipcRenderer.invoke('hs:browser-capture', webContentsId),
-  /** A picture of a part of the window, given in the page's own pixels,
-   *  small enough for a tab's hover card, as an image address; null when
-   *  the window has nothing there to show. */
   /** The machine's free memory and what one view frame or web page holds
    *  on average, in bytes; null when the window cannot say. */
   surfaceMemory: (): Promise<{ free: number; footprint: number | null } | null> =>
     ipcRenderer.invoke('hs:surface-memory'),
+  /** A picture of a part of the window, given in the page's own pixels,
+   *  small enough for a tab's hover card, as an image address; null when
+   *  the window has nothing there to show. */
   surfacePicture: (rect: { x: number; y: number; width: number; height: number }) => {
     const zoom = webFrame.getZoomFactor();
     return ipcRenderer.invoke('hs:surface-picture', {
@@ -336,8 +336,6 @@ const bridge = {
       ipcRenderer.off('hs:command', listener);
     };
   },
-  /** A side button pressed over a guest page: back or forward. Returns
-   *  the way to stop listening. */
   /** A web page of a view's tab asked for a window at an address: a
    *  popup, or a link it opens in a new window. The main process opens
    *  none; the page is named by its contents id. */
@@ -422,6 +420,8 @@ const bridge = {
       ipcRenderer.off('hs:web-download', listener);
     };
   },
+  /** A side button pressed over a guest page: back or forward. Returns
+   *  the way to stop listening. */
   onTabStep: (fn: (step: 'back' | 'forward') => void): (() => void) => {
     const listener = (_event: unknown, step: 'back' | 'forward') => fn(step);
     ipcRenderer.on('hs:tab-step', listener);
@@ -469,8 +469,12 @@ const bridge = {
   /** A theme from the catalogue, checked and put under the themes folder. */
   installTheme: (entry: ThemeInstall): Promise<void> =>
     ipcRenderer.invoke('hs:theme-install', entry),
-  /** Removes a theme folder. Only the user's own folder is reachable. */
+  /** Removes a theme folder of the user's themes folder, named by its own
+   *  name alone. */
   deleteTheme: (folder: string): void => {
+    if (!folder || folder !== basename(folder) || folder === '.' || folder === '..') {
+      throw new Error(`"${folder}" names no theme folder`);
+    }
     rmSync(join(themesDir, folder), { recursive: true, force: true });
   },
   /** Every change under the themes folder or inside the worn theme: the

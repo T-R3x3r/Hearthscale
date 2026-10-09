@@ -46,19 +46,22 @@ function ask(source: FileIconSource, path: string): Promise<string | null> {
 function useFileIcon(path: string, source: FileIconSource | undefined): string | null {
   const key = keyOf(path);
   const [, bump] = useState(0);
+  const drawn = source ? (cache.get(key) ?? null) : null;
   useEffect(() => {
     if (!source) return;
     const listener = () => bump((n) => n + 1);
     const waiting = watchers.get(key) ?? new Set();
     waiting.add(listener);
     watchers.set(key, waiting);
+    // A lookup that ended between the draw and this effect woke no one.
+    if ((cache.get(key) ?? null) !== drawn) listener();
     void ask(source, path);
     return () => {
       waiting.delete(listener);
       if (!waiting.size) watchers.delete(key);
     };
   }, [key, path, source]);
-  return source ? (cache.get(key) ?? null) : null;
+  return drawn;
 }
 
 /** A file's system icon, with the fallback until it arrives and for one

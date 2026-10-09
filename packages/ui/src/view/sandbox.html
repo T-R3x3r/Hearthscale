@@ -21,23 +21,21 @@
   <body>
     <script>
       // The sandbox proxy of the MCP Apps double-iframe host: a document on
-      // `hs-view://proxy.view.<app>`, between the trusted host and the view.
+      // `hs-view://proxy.<app>.view`, between the trusted host and the view.
       // The host sends the view's document; this page frames it in a
       // sandboxed iframe, hands it the device capabilities its app declares,
       // and relays every message both ways. The view runs on its app's
-      // origin, `hs-view://view.<app>`, which the app's views share and
+      // origin, `hs-view://<app>.view`, which the app's views share and
       // whose browser storage they keep: its frame loads `view.html` there,
       // whose answer carries the view's policy, and takes its document from
       // this page at each load, a reload of its own included. The message
       // names that origin, so no document on another origin receives it. The
       // two origins differ, so the view does not reach into this page; they
-      // are one site, so both run in one process. A request the view makes
-      // that changes something, sends a message, saves a file or opens a
-      // link carries whether a click inside the view started it, read from
-      // this frame's own user activation, which a click in the view grants
-      // and nothing outside it does; so do the view's context, which the
-      // person may have removed, and a request that moves the keyboard focus
-      // into a slot of the host.
+      // are one site, so both run in one process. A tool call, a message, a
+      // file saved, a link, the view's context, every `hearthscale/*`
+      // request and `openai/files/open` carry whether a click inside the
+      // view started them, read from this frame's own user activation,
+      // which a click in the view grants and nothing outside it does.
       const host = window.parent;
       const origin = `${location.protocol}//${location.host.slice('proxy.'.length)}`;
       let inner = null;

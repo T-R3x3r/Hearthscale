@@ -35,7 +35,7 @@ interface ExtensionWindow {
     app: string,
     surface: string,
     near: string | null,
-    at?: { session?: string; path?: string },
+    at?: { path?: string },
   ): string | null;
   /** Opens a file in the person's default for its kind or in its one
    *  place, or lets the person pick among its places; answers why it did
@@ -111,8 +111,9 @@ function base64Of(bytes: Uint8Array): Promise<string> {
   });
 }
 
-/** Whether a folder lies inside one of an app's own: one the person gave
- *  it, its data folder, or a folder of one of its projects. */
+/** Whether a folder or a file lies inside one of an app's own: a folder or
+ *  a file the person gave it, its data folder, or a folder of one of its
+ *  projects. */
 async function ownFolder(app: string, path: string): Promise<boolean> {
   const [{ mounts }, projects] = await Promise.all([
     client.apps.environment(app),
@@ -160,6 +161,7 @@ export function viewExtensions(
         case 'session.deleted':
           if (names('sessions')) {
             void sessionApps.get(event.id)?.then((app) => {
+              sessionApps.delete(event.id);
               if (app === view.app) tell('hearthscale/sessions/deleted', { id: event.id });
             });
           }
@@ -435,15 +437,17 @@ export function viewExtensions(
             host.openSession(session);
             return {};
           }
+          if (session !== undefined) {
+            throw new Error('a surface opens on no conversation; a conversation opens alone');
+          }
           const app = maybeText(params, 'app') ?? view.app;
           if (path !== undefined && !path.startsWith('/')) throw new Error('"path" starts with /');
-          if (session !== undefined && (await appOfSession(session)) !== app) {
-            throw new Error(`"${session}" is no conversation of ${app}`);
-          }
-          const refused = host.openSurface(app, text(params, 'surface'), view.session ?? null, {
-            ...(session !== undefined && { session }),
-            ...(path !== undefined && { path }),
-          });
+          const refused = host.openSurface(
+            app,
+            text(params, 'surface'),
+            view.session ?? null,
+            path === undefined ? {} : { path },
+          );
           if (refused) throw new Error(refused);
           return {};
         }
@@ -463,12 +467,15 @@ export function viewExtensions(
           return {};
         case 'openai/files/open': {
           const path = text(params, 'path');
-          if ((await window.hearthscale.files.stat(path))?.dir) {
-            if (!(await ownFolder(view.app, path))) {
-              throw new Error(
-                'This folder is outside the folders the person gave this app and its own.',
-              );
-            }
+          const dir = (await window.hearthscale.files.stat(path))?.dir === true;
+          if (!(await ownFolder(view.app, path))) {
+            throw new Error(
+              dir
+                ? 'This folder is outside the folders the person gave this app and its own.'
+                : 'This file is outside the folders and files the person gave this app and its own.',
+            );
+          }
+          if (dir) {
             const failed = await window.hearthscale.openPath(path);
             if (failed) throw new Error(failed);
             return {};

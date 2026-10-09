@@ -21,7 +21,7 @@ Open Settings from the system button near the foot of the rail, or press **Ctrl+
 | [Skills](/docs/app/extend/skills)             | The instructions available from your folders and apps.                                                                 |
 | [Privacy](/docs/app/settings/privacy)         | Whether this computer shares performance reports, and each report it sends.                                            |
 
-In a narrow tile, the column folds to the pages' icons; point at an icon for its name. **Ctrl+B** folds and opens the column in any width.
+In a narrow tile, the column folds to the pages' icons; point at an icon for its name. The command **Toggle settings navigation** folds and opens the column in any width once you give it a shortcut ([Keyboard shortcuts](/docs/app/settings/keyboard)).
 
 ## App pages {#apps}
 

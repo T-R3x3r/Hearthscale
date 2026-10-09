@@ -121,7 +121,9 @@ export function viewTransport(transport: Transport, instance: string): Transport
   };
 }
 
-/** Each `data:` payload of an SSE byte stream, parsed. */
+/** Each `data:` payload of an SSE byte stream, parsed. The stream is
+ *  cancelled when the signal aborts, also before the first read, and when
+ *  the consumer stops reading early. */
 export async function* sseFrames<T>(
   body: ReadableStream<Uint8Array>,
   signal: AbortSignal,
@@ -129,12 +131,20 @@ export async function* sseFrames<T>(
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
+  let ended = false;
   const cancel = () => void reader.cancel().catch(() => {});
+  if (signal.aborted) {
+    cancel();
+    return;
+  }
   signal.addEventListener('abort', cancel, { once: true });
   try {
     for (;;) {
       const { done, value } = await reader.read();
-      if (done) return;
+      if (done) {
+        ended = true;
+        return;
+      }
       buffer += decoder.decode(value, { stream: true });
       let cut;
       while ((cut = buffer.indexOf('\n\n')) !== -1) {
@@ -149,5 +159,6 @@ export async function* sseFrames<T>(
     }
   } finally {
     signal.removeEventListener('abort', cancel);
+    if (!ended) cancel();
   }
 }

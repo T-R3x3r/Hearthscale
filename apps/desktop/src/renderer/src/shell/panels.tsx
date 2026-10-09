@@ -339,7 +339,11 @@ export function usePanels({
 
   // The window executes the daemon's surface commands for any app, against
   // the web pages of its tabs.
-  const { hiddenTabs, forget: forgetSurface } = useSurfaceExecutor({
+  const {
+    hiddenTabs,
+    drivenTabs,
+    forget: forgetSurface,
+  } = useSurfaceExecutor({
     subscribe: subscribeTurn,
     webPages,
     listed: (tab) => tab in workspaceRef.current.state.tabs,
@@ -463,6 +467,7 @@ export function usePanels({
     openFileIn,
     webPages,
     hiddenTabs,
+    drivenTabs,
     browser,
     pickBrowser,
     browserTab,

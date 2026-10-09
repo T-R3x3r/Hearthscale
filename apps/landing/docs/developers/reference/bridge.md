@@ -29,7 +29,7 @@ app.fallbackNotificationHandler = async ({ method, params }) => {
 | `resources/subscribe`     | Watches an opened file; the view hears `notifications/resources/updated` when it changes on disk.                               |
 | `ui/update-model-context` | Chips above the composer. See [Context for a model](/docs/developers/views/context#chips).                                      |
 | `ui/message`              | A message as the person. Click to send. See [Messages](/docs/developers/views/context#messages).                                |
-| `ui/open-link`            | Opens an `https:` address, or a `hearthscale:` link on a click.                                                                 |
+| `ui/open-link`            | Opens an `https:` address or a `hearthscale:` link. Click.                                                                      |
 | `ui/request-display-mode` | Moves a result's view into a tab and back. See [Where a view shows](/docs/developers/views/display#result).                     |
 | `ui/download-file`        | Saves the bytes the view hands over. Click.                                                                                     |
 | `sampling/createMessage`  | A text completion on the app's chat model, with `models` in `uses`.                                                             |
@@ -170,7 +170,7 @@ The person's own shell, in a folder the person gave the app, which the view driv
 | `openai/files/open`         | `files.open`    | `{ path }`. Click.                            | `{}`   |
 | `hearthscale/surfaces/open` | `surfaces.open` | `{ app?, surface?, session?, path? }`. Click. | `{}`   |
 
-`openai/files/open` opens a file by its absolute path as a file the person opens: in the person's default for its extension, else in its one place, else after a menu over the view asks where, among the surfaces that open its extension and the system's own app when the system shows its kind without running it; a folder of the app's own, one the person gave it, its data folder or a project's folder, shows in the system's file manager. `hearthscale/surfaces/open` opens a surface of this app, or of `app`, placed in the rail or a tab, beside the view's tile: with `session`, a chat opens on that conversation, and with `path`, a view opens on that address. With `session` and no `surface`, the conversation opens in its own app. See [Open files and links](/docs/developers/apps/files).
+`openai/files/open` opens a file by its absolute path, inside a folder or a file the person gave the app, its data folder or a project's folder, as a file the person opens: in the person's default for its extension, else in its one place, else after a menu over the view asks where, among the surfaces that open its extension and the system's own app when the system shows its kind without running it; a folder of the app's own, one the person gave it, its data folder or a project's folder, shows in the system's file manager. `hearthscale/surfaces/open` opens a surface of this app, or of `app`, placed in the rail or a tab, beside the view's tile: with `path`, a view opens on that address. With `session` and no `surface`, the conversation opens in its own app; a surface opens on no conversation. See [Open files and links](/docs/developers/apps/files).
 
 ## Rooms: `peers` {#peers}
 

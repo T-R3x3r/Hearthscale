@@ -5,10 +5,11 @@
  */
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { app, dialog, ipcMain, type BrowserWindow } from 'electron';
+import { app, dialog, type BrowserWindow } from 'electron';
 import type { Mount } from '@hearthscale/client';
 import type { Daemon } from './daemon.ts';
 import { fileName } from './files.ts';
+import { answer } from './window-channels.ts';
 
 /** The system's picker for one app, its button naming the access: the
  *  person's act on this window. The pick becomes the app's grant on the
@@ -53,8 +54,7 @@ async function pickRoot(
 export function registerViews(win: BrowserWindow, daemon: Daemon): void {
   // The save dialog is the person's consent; the bytes are the ones the
   // view handed over.
-  ipcMain.handle('hs:view:download', async (event, file: unknown) => {
-    if (event.sender !== win.webContents) throw new Error('the window saves for its own views');
+  answer('hs:view:download', async (_event, file: unknown) => {
     const raw = (file ?? {}) as Partial<{ name: unknown; text: unknown; blob: unknown }>;
     const bytes =
       typeof raw.text === 'string'
@@ -72,10 +72,10 @@ export function registerViews(win: BrowserWindow, daemon: Daemon): void {
   });
   // The system's picker for a view the window frames, after the person's
   // click inside it.
-  ipcMain.handle(
+  answer(
     'hs:view:pick-root',
-    (event, appId: unknown, purpose: unknown, shape: unknown, mode: unknown) => {
-      if (event.sender !== win.webContents || typeof appId !== 'string') {
+    (_event, appId: unknown, purpose: unknown, shape: unknown, mode: unknown) => {
+      if (typeof appId !== 'string') {
         throw new Error('the window opens the picker for the views it frames');
       }
       return pickRoot(win, daemon, appId, purpose, shape, mode);

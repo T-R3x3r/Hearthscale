@@ -65,7 +65,7 @@ A view runs in a frame of the desktop's window, so its errors and its `console` 
 pnpm --filter @hearthscale/desktop dev --remoteDebuggingPort 9222
 ```
 
-Open `chrome://inspect` in Chrome or Edge, and add `localhost:9222` under **Configure** once. Each open view is listed as a frame, `hs-view://proxy.view.<app id>/sandbox.html?view=<surface id>`: choose **inspect**, then pick your view's document, `view.html` on `hs-view://view.<app id>`, in the console's context list to read its errors and run code in it. Keep the port for development: anything on this computer can drive a window through it.
+Open `chrome://inspect` in Chrome or Edge, and add `localhost:9222` under **Configure** once. Each open view is listed as a frame, `hs-view://proxy.<app id>.view/sandbox.html?view=<surface id>`: choose **inspect**, then pick your view's document, `view.html` on `hs-view://<app id>.view`, in the console's context list to read its errors and run code in it. Keep the port for development: anything on this computer can drive a window through it.
 
 ## Check everything at once
 

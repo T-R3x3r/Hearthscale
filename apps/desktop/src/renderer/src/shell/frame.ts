@@ -8,7 +8,7 @@ export function useFrame() {
   const [collapsed, setCollapsed] = useState(
     () => localStorage.getItem('shell:collapsed') === 'true',
   );
-  /** A sidebar row or a rail plate is being dragged. */
+  /** A rail plate is being dragged. */
   const [sdrag, setSdrag] = useState(false);
   useEffect(() => {
     localStorage.setItem('shell:collapsed', String(collapsed));
