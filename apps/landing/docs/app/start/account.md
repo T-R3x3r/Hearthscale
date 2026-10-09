@@ -15,19 +15,19 @@ Click the system button near the foot of the rail and choose **Account**. The Ac
 ![The Account tab in a tile, with the row Sign in or create an account and its Sign in button.](/docs/images/account-light.jpg)
 :::
 
-Choose **Sign in**. Your browser opens an approval page: sign in there with one of the methods it offers, then approve the computer. While you do, the Account tab says "Waiting for the approval in your browser…", with **Open the approval page** to open it again and **Cancel** to stop.
+Choose **Sign in**. Your browser opens an approval page: sign in there with one of the methods it offers, then choose **Link device** under "Link this device?". While you do, the Account tab says "Waiting for the approval in your browser…", with **Open the approval page** to open it again and **Cancel** to stop.
 
 Once you approve, the tab shows your account's name with "Signed in", and lists **Your computers**, each with what it runs: Hearthscale or the Server. **Manage your account** opens your account on hearthscale.com in your browser.
 
 ## Link a Server {#programs}
 
-Open **Hearthscale Server → Account → Sign in and link**. Approve that link in your browser too.
+Open the system button near the foot of the rail and choose **Server**. In the Server's window, open **Account** and choose **Sign in and link**. Approve that link in your browser too.
 
 The desktop app and the Server have separate identities, even on the same computer. Linking one does not link the other.
 
 ## Add the Server {#computers}
 
-Open **Settings → Providers → Add a computer** in the desktop app. Choose the Server, then approve the requesting computer in the Server's approval window.
+Open **Settings → Providers → Add a computer** in the desktop app. Choose **Add** beside the Server's name, then approve the requesting computer in the Server's approval window. Until then, the computer's row says **Not approved**.
 
 Follow [Share models between computers](/docs/server/sharing) for the complete setup.
 

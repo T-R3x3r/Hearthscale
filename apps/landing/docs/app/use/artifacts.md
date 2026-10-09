@@ -17,6 +17,6 @@ The transcript shows the step as "Show a page you wrote", and the page appears u
 
 The page works like any web page, but it is kept apart from everything else: it cannot reach the internet, your files or the conversation, and nothing on it goes back to the agent. **Run again** starts it from the beginning.
 
-The bar above the page offers **Open in a tab**, which moves the page into a tab of its own beside the conversation, and **Open over the chat**, which shows it large over the tile; **Back to the chat** or **Escape** puts it back. The page keeps its state through each move.
+The bar above the page offers **Open in a tab**, which moves the page into a tab of its own beside the conversation, named after the page, and **Open over the chat**, which shows it large over the tile. Over the chat, **Back to the chat** or **Escape** puts it back under its step; in a tab, closing the tab does. The page keeps its state through each move.
 
 To change the page, ask the agent: it writes the whole page again, and the new one appears under the new step. Earlier pages stay where they were.

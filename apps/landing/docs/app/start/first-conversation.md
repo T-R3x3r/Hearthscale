@@ -12,13 +12,13 @@ Start with a small task whose result you can check. You need a model that is rea
 
 Click Ash's button on the rail, at the left edge of the window. If the rail has no apps yet, choose **Marketplace** at its foot, open **Ash** and choose **Install** first.
 
-Ash opens in a tile, ready for a new conversation. Later, its sidebar lists your conversations, and its **+** starts a new one.
+Ash opens in a tile, ready for a new conversation. Later, its sidebar lists your conversations, and the **+** at its top starts a new one.
 :::
 :::step
 
 ### Choose a model
 
-Click the model's name in the composer's footer, beside **Send**. **Automatic** lets Hearthscale pick the model that fits; you can also choose a model from any available provider. A local model may take a moment to load before its first reply.
+Click the model's name in the composer's footer, beside **Attach** (**+**). **Automatic** lets Hearthscale pick the model that fits, and the button then names the model it picked, such as "Automatic (qwen3-8b)". You can also choose a model from any available provider. A local model may take a moment to load before its first reply.
 :::
 :::step
 

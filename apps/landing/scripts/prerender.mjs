@@ -275,7 +275,7 @@ const llms = `# Hearthscale
 
 > The local AI platform, built for everyone, not just developers. Free, private, secure, with no setup needed.
 
-Hearthscale is a desktop app for Windows, macOS and Linux that runs AI models on your own computer, and the platform for the apps and agents that use them. Apps are installed from its Marketplace, each runs in a sandbox and asks before it acts, and Hearthscale Server runs a model on one machine so every computer you own can use it.
+Hearthscale is a desktop app for Windows and Linux that runs AI models on your own computer, and the platform for the apps and agents that use them. Apps are installed from its Marketplace, each runs in a sandbox at the permission level you set, and Hearthscale Server runs a model on one machine so every computer you own can use it.
 
 ## Pages
 

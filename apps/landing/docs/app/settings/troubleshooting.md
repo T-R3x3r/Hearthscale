@@ -13,7 +13,7 @@ For local models, open Server and check **My models** and **Runtime**. See [Serv
 
 ## The local Server is not reachable {#daemon}
 
-Look at **This device** in Providers. If it reports that the Server stopped after repeated restarts, inspect the Server log and use **Retry** after addressing the cause.
+Look at **This device** in Providers. When the Server cannot start, or stops five times within ten minutes, the row says "Server stopped" with the reason; inspect the Server log and use **Retry** after addressing the cause.
 
 If it reports that port **7283** is held by another program, identify that program before restarting Hearthscale. Only one local Server can own the port.
 
@@ -47,7 +47,7 @@ Open the conversation the task started, in the app it ran in, and read where it 
 
 Linux uses **$XDG_DATA_HOME/hearthscale/platform** when XDG_DATA_HOME is set. A development instance may use a separate data root.
 
-The **skills** folder holds your skills. Daily platform logs live under **logs**, grouped by month. The **inference** folder beside **platform** holds Server data.
+The **skills** folder holds your skills, and the **prompt** folder the instructions every agent reads ([Conversations and projects](/docs/app/use/conversations#projects)). Daily platform logs live under **logs**, grouped by month. Beside **platform**, the **inference** folder holds Server data, the **desktop** folder the desktop app's own files, and the **shared** folder your themes, fonts, icon sets, keybindings and appearance.
 
 Keep runtime data outside folders synchronized by Dropbox, OneDrive or similar services. Do not delete the data directory as a first troubleshooting step: it contains your conversations and app state.
 

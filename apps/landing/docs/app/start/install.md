@@ -12,33 +12,35 @@ Download **Hearthscale** from the [download page](/download) on the computer whe
 
 ### Choose your download
 
-The download page shows the builds available for your operating system. Use the availability shown there; a platform listed as coming soon does not have a released installer.
+The download page offers Hearthscale for Windows 10 and 11 and for 64-bit Linux. A platform marked **Coming soon** has no installer to download.
 :::
 :::step
 
 ### Run the installer
 
-Open the downloaded installer and follow its steps. Keep an internet connection available while it downloads the application. Local models and their runtimes may need additional downloads when you first use them.
+On Windows, open the downloaded installer, choose the install folder and choose **Install**. Keep an internet connection available while it downloads the application. Its **Your setup** step then offers the models that fit this computer: download the ones you want, or choose **Skip** when another computer runs Hearthscale Server for you. You can add models later.
+
+On Linux, Hearthscale is an AppImage: make the downloaded file executable, for example with `chmod +x Hearthscale-x86_64.AppImage`, and run it.
 :::
 :::step
 
 ### Complete setup
 
-Open Hearthscale and follow the onboarding pages. The pages reflect what is already available on this computer, including its model downloads and sandbox setup.
+Open Hearthscale and follow the first-run steps. They introduce Hearthscale and Hearthscale Server, let you sign in so your computers find one another (you can skip this), explain where your data goes, and ask whether to share performance reports. On Windows, **Enable the sandbox** sets up the [fence](/docs/app/settings/permissions#sandbox) after one administrator prompt. When a model you chose is still downloading, a step shows its progress. **Finish** closes the steps.
 
-You can see them again from **Settings → General → Show onboarding**.
+The steps read what this computer already has, so a step you have completed shows as done. You can see them again from **Settings → General → Show onboarding**.
 :::
 :::step
 
 ### Install Ash
 
-A new Hearthscale has no apps yet, so the rail on the left of the window is empty. Choose **Marketplace**, the last button on the rail, open **Ash** and choose **Install**. Ash's button then appears on the rail.
+A fresh Hearthscale has no apps, so the rail on the left of the window is empty and the first tile says "No apps yet". Choose **Marketplace**, there or as the last button on the rail, open **Ash** and choose **Install**. The confirmation lists what Ash may do, and the [Browser](/docs/app/use/browser), which Ash brings along, with a switch to leave it out. Confirm with **Install 2**, or **Install** without the Browser, and Ash's button appears on the rail.
 :::
 :::step
 
 ### Choose a model
 
-Open Ash and click the model's name in the composer, beside **Send**. If no model is available, open **Settings → Providers** and follow [Choose a model](/docs/app/extend/models).
+Open Ash and click the model's name in the composer's footer, beside **Attach** (**+**). If no model is available, open **Settings → Providers** and follow [Choose a model](/docs/app/extend/models).
 :::
 ::::
 

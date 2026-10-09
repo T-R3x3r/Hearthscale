@@ -29,7 +29,7 @@ The picker lists only the models that meet the app's needs, such as tool support
 
 ## Models on this computer {#device}
 
-Hearthscale Server runs the local models. **Settings → Providers → This device** lists them with their size, quantization and state. Their settings belong to the Server: choose **Settings in the Server** on a model's row to open the Server's window at that model, or open the system button near the foot of the rail and choose **Server** to download and manage models.
+Hearthscale Server runs the local models. **Settings → Providers → This device** lists them with their size, quantization and state. Their settings belong to the Server: while the Server runs on this computer, choose **Settings in the Server** on a model's row to open the Server's window at that model, or open the system button near the foot of the rail and choose **Server** to download and manage models.
 
 Use **Explore** to find a model, **My models** to manage downloads, and **Loaded** to see what is in memory. Follow [Find and download models](/docs/server/models/explore) for the full walkthrough.
 
@@ -57,7 +57,7 @@ The model runs on that computer. File operations and tools still run where the a
 
 ## Set defaults {#defaults}
 
-Under **Defaults**, choose the model for each role. **Automatic** lets Hearthscale pick one.
+Under **Defaults**, choose the model for each role. **Automatic** lets Hearthscale pick one; for the Utility model, the unset choice is **The chat model**.
 
 | Role                | What it does                                                                   |
 | ------------------- | ------------------------------------------------------------------------------ |

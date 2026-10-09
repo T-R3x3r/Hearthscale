@@ -21,7 +21,7 @@ Each set is a folder of Markdown files. `index.md` has one line per fact, and ev
 
 ## Edit, delete and undo
 
-Open any file with **Edit** to read and change it, or remove it with **Delete**. Each change keeps the previous version, so **Undo last change** puts the earlier text back.
+Open any file with **Edit** to read and change it, then choose **Save**. Each change keeps the previous version, so **Undo last change** on that file puts the earlier text back. **Delete** removes a file after you confirm, and it leaves the list.
 
 ## Your user-wide notes
 

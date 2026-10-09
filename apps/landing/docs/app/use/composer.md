@@ -36,13 +36,13 @@ After the commands, the menu lists the [skills](/docs/app/extend/skills) this ap
 
 ## Files, folders and app items with @ {#mention}
 
-Type **@** at the start of a word to search the files and folders the agent works in: the project's folder when the conversation is in a [project](/docs/app/use/conversations#projects), otherwise the app's own workspace. Apps can offer their own items here too, such as a page or a note, each with its app's name and mark. Pick one to put it in your message as a chip. The agent then knows exactly which file, folder or item you mean.
+Type **@** at the start of a word to search the files and folders the agent works in: the project's folder when the conversation is in a [project](/docs/app/use/conversations#projects), the folders you gave the conversation, and the app's own workspace. Apps can offer their own items here too, such as a page or a note, each with its app's name and mark. Pick one to put it in your message as a chip. The agent then knows exactly which file, folder or item you mean.
 
 To bring in a file from anywhere else on your computer, attach it instead.
 
 ## Context from apps {#app-context}
 
-An app beside the conversation can hand it something to read: the file you chose **Add to chat** for in [Files](/docs/app/use/files#files-app), a [comment on a change](/docs/app/use/coding#diff), or your [notes on a web page](/docs/app/use/browser#annotate). Each one shows as a chip above your text, with the app's name, and goes to the model with your next message. Nothing an app hands over reaches the model without a chip you can see.
+An app beside the conversation can hand it something to read: the file you chose **Add to chat** for in [Files](/docs/app/use/files#files-app), a [comment on a change](/docs/app/use/coding#diff), or your [notes on a web page](/docs/app/use/browser#annotate). Each one shows as a chip above your text; point at the chip to see which app it comes from. Chips belong to the window, so every composer in it shows them, and they go to the model with the next message you send from any of them. Nothing an app hands over reaches the model without a chip you can see.
 
 Remove a chip with its **×**. It stays removed until you act in that app again, for example with another **Add to chat**.
 
@@ -54,7 +54,7 @@ Click **Attach** (the **+** in the footer) to open its menu:
 - **A folder** gives the conversation a folder, **Read only…** or **Read and write…**.
 - Under **Connectors**, a switch for each connector attached to this app turns its tools on or off for the app. **Manage connectors** opens their settings.
 
-You can also drop files anywhere on the conversation, or paste a picture. Everything you attach waits above your text until you send it; remove one with its **×**. [Work with files](/docs/app/use/files) explains what attaching a file gives the agent.
+You can also drop files anywhere on the conversation, or paste a picture. Files wait above your text until you send them; remove one with its **×**. A folder you give a conversation that has started is given at once and shows as a chip; in a new conversation it waits with the files until the first message. [Work with files](/docs/app/use/files) explains what attaching a file gives the agent.
 
 ## The model {#model}
 
@@ -72,7 +72,7 @@ The ring beside **Send** shows how full the model's context window is: how much 
 
 Click the ring to see the share used in words and to **Compact** now. The answer shows beside the button: **Compacted**, **Nothing to compact yet**, or **Wait for the reply to finish**. Open **Details** for:
 
-- **What must the summary keep?**, a field that tells the next compaction what to keep.
+- **What must the summary keep?**, a field whose words go with **Compact** in this panel, to tell that summary what to keep.
 - The tokens used and the model's window, for example "12k of 32k tokens on Qwen3 4B".
 - What the conversation has spent so far, in tokens and requests.
 - The tools of other apps and connectors that the agent found with a search, after **Found**.
@@ -90,7 +90,7 @@ Some of an agent's work runs beside its reply, and can go on after the reply end
 
 - **Helpers.** The agent hands parts of a task to helpers, which work in conversations of their own. The transcript shows "Started 2 helpers", and later "2 helpers finished". Click the row to list the helpers, and a helper to open it.
 - **Programs.** The agent writes a short program that calls its tools, where it would otherwise make many calls one by one. The transcript shows **Running a program**, then **Ran a program**, with the calls the program made grouped under the row.
-- **Commands in the background.** A long command, such as a build, a test run or a server, keeps running after a few seconds, and the transcript shows **Running in the background** with the command's name. The agent reads its output as it goes, and can type an answer when the command asks for one.
+- **Commands in the background.** A long command, such as a build, a test run or a server, keeps running after about ten seconds, and the transcript shows **Running in the background** with the command's name. The agent reads its output as it goes, and can type an answer when the command asks for one.
 
 A running program or command has **Stop** on its row. While any of this work runs, a banner on top of the composer counts it, for example **2 helpers working, 1 program running, 1 command running**. **View** opens the first helper that still runs, or scrolls to the first running program or command, and **Stop** stops everything the banner counts. The banner stays after the conversation's own reply has ended, as long as something still runs. Programs and commands end when you delete the conversation, disable its app or quit Hearthscale. In Ash, helpers also show in the sidebar, under the conversation that started them ([Helpers](/docs/app/use/conversations#helpers)).
 
@@ -102,7 +102,7 @@ A running program or command has **Stop** on its row. While any of this work run
 
 When an app runs at **Supervised** and the agent wants to do something that needs your answer, the request appears on top of the composer of that conversation. While it waits, the composer rests with "Answer the request above to continue", so you cannot miss it. A request raised by one of the conversation's helpers appears there too.
 
-The request says in one line what the agent wants, such as **Run a command?**, **Change a file?**, **Open a folder outside Ash’s reach?** or **Let Ash use Search the web?**, with the app's name on the right. A request from a helper names it, for example "Ash, in the helper Water reminder". The line under it names the command, the file or the folder exactly. When several requests wait, the head counts them, for example "1 of 3".
+The request says in one line what the agent wants, such as **Run a command?**, **Change a file?**, **Open a file outside Ash’s reach?** or **Let Ash use Search the web?**, with the app's name on the right. A request from a helper names it, for example "Ash, in the helper Water reminder". The line under it names the command, the file or the folder exactly. When several requests wait, the head counts them, for example "1 of 3".
 
 - The main button gives the first answer, usually **Allow once**. **Enter** presses it.
 - **Not now** refuses. **Escape** presses it.
@@ -110,7 +110,9 @@ The request says in one line what the agent wants, such as **Run a command?**, *
 
 A request from an app that asks you to choose lists its choices instead, each with its number key, and **Cancel**.
 
-A request ignores clicks for a short moment after it appears or moves, so a click meant for something else never answers it. It shows on the composer of every tile that shows its conversation. A request of a conversation that no tile shows floats over its app's tile, or over the whole window when the app has no tile open, and Ash's sidebar marks that conversation as waiting for you. No app's screen can cover a request.
+A request ignores clicks and keys for half a second after it appears or moves, so a click meant for something else never answers it. It shows on the composer of every tile that shows its conversation. A request of a conversation that no tile shows appears on the composer of its app's tab, or floats over the whole window when no tile shows the app, and Ash's sidebar marks that conversation as waiting for you. No app's screen can cover a request.
+
+A request you leave unanswered for ten minutes is refused, and the agent is told that nobody answered. A request raised while no Hearthscale window is open waits until you open one.
 
 :::figure{caption="A request waits on the composer: the first answer, Not now, and the lasting answers under More."}
 ![A request on top of an Ash composer, showing what Ash wants to do, Ash's name on the right, the Enter and Esc keys, and the More, Not now and Allow once buttons.](/docs/images/composer-request-light.jpg)
@@ -118,7 +120,7 @@ A request ignores clicks for a short moment after it appears or moves, so a clic
 
 ## Answer a question {#questions}
 
-An agent can stop to ask you something only you can decide, such as which of two plans you prefer. The question appears on top of the composer under the title **Question**, at every permission level, with the answers the agent offers, each with its number key. Click an answer or press its number, or type your own answer in the composer, which then reads "Answer in your own words, or pick an answer above", and press **Answer**. The agent goes on with your answer in the same reply. **Cancel** tells it that you did not answer.
+An agent can stop to ask you something only you can decide, such as which of two plans you prefer. The question appears on top of the composer under the title **Question**, at every permission level, with up to four answers the agent offers, each with its number key. Click an answer, or press its number while the focus is not in the composer, or type your own answer in the composer, which then reads "Answer in your own words, or pick an answer above", and press **Answer**. The agent goes on with your answer in the same reply. **Cancel** tells it that you did not answer.
 
 A question waits as long as it takes: it never expires, and it is still there after Hearthscale restarts. A question from one of the conversation's helpers appears here too, and names the helper.
 
