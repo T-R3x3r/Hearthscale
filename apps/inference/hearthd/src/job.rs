@@ -65,7 +65,7 @@ pub fn run(
         let err = scope.spawn(|| crate::diagnostics::relay(engine, stderr, each));
         let started = Instant::now();
         let mut sampled = started;
-        watch.sample();
+        watch.sample(&child);
         let waited = loop {
             let timed_out = deadline.is_some_and(|limit| started.elapsed() > limit);
             if cancelled() || timed_out {
@@ -81,7 +81,7 @@ pub fn run(
                 });
             }
             if sampled.elapsed() >= SAMPLE_EVERY {
-                watch.sample();
+                watch.sample(&child);
                 sampled = Instant::now();
             }
             match child.try_wait() {

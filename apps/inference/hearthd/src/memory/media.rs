@@ -11,8 +11,9 @@
 //! measured before, what the latest job of that size held; between and
 //! past the sizes measured, the growth `Growth` describes. A model
 //! none of whose jobs has been measured takes its weights and the most
-//! that the build's other models of the kind held beyond theirs; the first
-//! job of a build plans its weights alone.
+//! that the build's other models of the kind held beyond theirs at the
+//! request's size, by the same growth; the first job of a build plans its
+//! weights alone.
 
 use std::collections::BTreeMap;
 
@@ -223,15 +224,16 @@ fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
             .iter()
             .filter_map(|(_, points)| growth.last(&series(points)))
             .reduce(f64::max);
-        own.and_then(|points| growth.at(&series(points), request.units, hint))
+        own.and_then(|points| growth.at(&series(points), request.units, hint, inputs.weights_mib))
             .or_else(|| {
                 others
                     .iter()
                     .filter_map(|(other_weights, points)| {
-                        series(points)
-                            .iter()
-                            .map(|(_, mib)| mib.saturating_sub(*other_weights))
-                            .max()
+                        let beyond: Vec<(u64, u64)> = series(points)
+                            .into_iter()
+                            .map(|(units, mib)| (units, mib.saturating_sub(*other_weights)))
+                            .collect();
+                        growth.at(&beyond, request.units, None, 0)
                     })
                     .max()
                     .map(|beyond| inputs.weights_mib + beyond)
@@ -285,9 +287,11 @@ impl Growth {
     /// between two sizes, for an image the line through them, which lies
     /// above a need that grows faster than its size, and otherwise what
     /// the larger held; below the smallest, what the smallest held; past
-    /// the largest, the growth between its two largest sizes goes on, or
-    /// `hint`, the build's other models' steepest, where it has one size.
-    fn at(&self, points: &[(u64, u64)], units: u64, hint: Option<f64>) -> Option<u64> {
+    /// the largest, the growth between its two largest sizes goes on.
+    /// Past one size alone, what it held above `base`, the weights, grows
+    /// at least in proportion to the size, and with `hint`, the build's
+    /// other models' steepest, where that grows more.
+    fn at(&self, points: &[(u64, u64)], units: u64, hint: Option<f64>, base: u64) -> Option<u64> {
         let below = points.iter().rev().find(|(size, _)| *size <= units);
         let above = points.iter().find(|(size, _)| *size >= units);
         Some(match (below, above) {
@@ -299,8 +303,18 @@ impl Growth {
             (Some(&(_, low_mib)), Some(&(_, high_mib))) => low_mib.max(high_mib),
             (None, Some(&(_, mib))) => mib,
             (Some(&(size, mib)), None) => {
-                let slope = self.last(points).or(hint).unwrap_or(0.0);
-                mib + (slope * (self.scale(units) - self.scale(size))).ceil() as u64
+                let grown = |slope: f64| {
+                    mib + (slope * (self.scale(units) - self.scale(size))).ceil() as u64
+                };
+                match self.last(points) {
+                    Some(slope) => grown(slope),
+                    None => {
+                        let above = mib.saturating_sub(base) as f64;
+                        let proportional =
+                            base + (above * units as f64 / size.max(1) as f64).ceil() as u64;
+                        grown(hint.unwrap_or(0.0)).max(proportional)
+                    }
+                }
             }
             (None, None) => return None,
         })
