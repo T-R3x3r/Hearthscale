@@ -96,8 +96,8 @@ test('the fence status says whether it is enforced, and what each level does wit
     assert.match(sandbox.status, /^Enforced through /);
     const keeps =
       process.platform === 'win32'
-        ? 'each one keeps the hosts it started with, and reaches the folders given to any of them until their app or conversation is removed'
-        : 'each one keeps the folders and hosts it started with';
+        ? 'each one reaches the hosts it started with and those allowed while it runs, and the folders given to any of them until their app or conversation is removed'
+        : 'each one reaches the hosts it started with and those allowed while it runs, and only the folders it started with';
     assert.ok(sandbox.status.includes(keeps), sandbox.status);
   } else {
     assert.match(sandbox.status, /^Not enforced: /);

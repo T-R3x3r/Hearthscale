@@ -1,12 +1,61 @@
 //! The host rules the relay and the fence's proxy share: an allowlist
-//! entry is `host[:port]` or `*.domain[:port]`, and a name is dialled only
-//! at an address it resolved to when it was checked. A name that resolves
-//! to a loopback, link-local or private address is refused unless the
-//! allowlist names that host itself, which is its own consent fact.
+//! entry is `host[:port]`, `*.domain[:port]` or `*` for every host, and a
+//! name is dialled only at an address it resolved to when it was checked.
+//! A name that resolves to a loopback, link-local or private address is
+//! refused unless the allowlist names that host itself, which is its own
+//! consent fact. No loopback port this process serves is reached.
 
+use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::sync::{LazyLock, Mutex, PoisonError};
 
 use toolkit::addresses::{address_words, plain};
+
+/// The loopback ports this process serves beyond its own HTTP port, each
+/// with the number of listeners that hold it.
+static SERVED: LazyLock<Mutex<HashMap<u16, usize>>> = LazyLock::new(Mutex::default);
+
+/// A loopback port this process serves, which no fenced process and no
+/// app reaches while the hold lives.
+pub struct Served(u16);
+
+impl Served {
+    pub fn hold(port: u16) -> Served {
+        *SERVED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(port)
+            .or_default() += 1;
+        Served(port)
+    }
+}
+
+impl Drop for Served {
+    fn drop(&mut self) {
+        let mut served = SERVED.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(held) = served.get_mut(&self.0) {
+            *held -= 1;
+            if *held == 0 {
+                served.remove(&self.0);
+            }
+        }
+    }
+}
+
+/// Whether a port on this computer is the platform's own: its HTTP port
+/// or a loopback port it serves.
+pub fn platform_port(port: u16, daemon_port: u16) -> bool {
+    port == daemon_port
+        || SERVED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains_key(&port)
+}
+
+/// Whether a URL's host names this computer by its loopback name.
+pub fn is_loopback_name(host: &str) -> bool {
+    matches!(bare(host), "localhost" | "127.0.0.1" | "::1")
+}
 
 /// A URL's host without the brackets of an IPv6 address.
 pub fn bare(hostname: &str) -> &str {
@@ -83,9 +132,12 @@ fn split(entry: &str) -> (String, Option<&str>) {
     }
 }
 
-/// Whether one allowlist entry covers a host and port. A port that is no
-/// number covers none.
+/// Whether one allowlist entry covers a host and port: `*` covers every
+/// one. A port that is no number covers none.
 fn covers(entry: &str, host: &str, port: u16) -> bool {
+    if entry == "*" {
+        return true;
+    }
     let (e, entry_port) = split(entry);
     if let Some(text) = entry_port
         && text.parse::<u16>().ok() != Some(port)

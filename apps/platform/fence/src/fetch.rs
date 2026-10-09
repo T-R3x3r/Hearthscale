@@ -1,7 +1,7 @@
 //! The platform's own downloads: one GET of an address with the resolved
 //! address pinned, so a name cannot resolve one way for the check and
 //! another for the dial, and redirects followed by hand with the same
-//! checks, five at most. An address that resolves into a private range is
+//! checks, four at most. An address that resolves into a private range is
 //! refused unless the download is local, and anything but https is
 //! refused unless every address of the host is private. The body is
 //! handed back unread.
@@ -13,13 +13,13 @@ use http_body_util::Empty;
 use hyper::Request;
 use hyper::body::Incoming;
 use hyper::header::{HOST, LOCATION};
-use hyper_util::rt::TokioIo;
 use tokio::net::TcpStream;
 use url::{Position, Url};
 
-use crate::hosts::{bare, is_private_address, lookup_host};
-use crate::relay::tls_over;
+use crate::hosts::{bare, is_loopback_name, is_private_address, lookup_host};
+use crate::relay::sender_on;
 
+/// The requests one download makes, its redirects included.
 const REDIRECTS_MAX: usize = 5;
 
 /// An answer whose body is still on the wire.
@@ -28,16 +28,10 @@ pub struct Fetched {
     pub body: Incoming,
 }
 
-fn is_loopback_host(host: &str) -> bool {
-    matches!(host, "localhost" | "127.0.0.1" | "::1")
-}
-
-/// Every address a host resolves to; a loopback name is this computer.
+/// Every address a host resolves to; `localhost` is this computer's IPv4
+/// loopback, and an address is itself.
 async fn resolve_all(host: &str) -> Result<Vec<IpAddr>, String> {
-    if let Ok(address) = host.parse::<IpAddr>() {
-        return Ok(vec![address]);
-    }
-    if is_loopback_host(host) {
+    if host == "localhost" {
         return Ok(vec![IpAddr::from([127, 0, 0, 1])]);
     }
     lookup_host(host)
@@ -53,7 +47,7 @@ async fn checked_address(url: &Url, local: bool) -> Result<IpAddr, String> {
         .first()
         .copied()
         .ok_or_else(|| format!("{host} did not resolve"))?;
-    if local && is_loopback_host(&host) {
+    if local && is_loopback_name(&host) {
         return Ok(first);
     }
     if !local && let Some(private) = addresses.iter().find(|a| is_private_address(**a)) {
@@ -79,28 +73,8 @@ async fn hop(url: &Url, address: IpAddr) -> Result<hyper::Response<Incoming>, St
         .header(HOST, &url[Position::BeforeHost..Position::AfterPort])
         .body(Empty::<Bytes>::new())
         .map_err(|e| e.to_string())?;
-    if url.scheme() == "https" {
-        let secure = tls_over(plain, url.host_str().unwrap_or_default())
-            .await
-            .map_err(|e| e.to_string())?;
-        send(TokioIo::new(secure), request).await
-    } else {
-        send(TokioIo::new(plain), request).await
-    }
-}
-
-async fn send<S>(
-    io: TokioIo<S>,
-    request: Request<Empty<Bytes>>,
-) -> Result<hyper::Response<Incoming>, String>
-where
-    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
-{
-    let (mut sender, connection) = hyper::client::conn::http1::handshake(io)
-        .await
-        .map_err(|e| e.to_string())?;
-    tokio::spawn(connection);
-    sender
+    sender_on(plain, url)
+        .await?
         .send_request(request)
         .await
         .map_err(|e| e.to_string())

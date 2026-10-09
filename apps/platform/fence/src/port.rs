@@ -7,13 +7,11 @@ use std::path::PathBuf;
 use ports::async_trait;
 use ports::sandbox::{
     Approved, FencedRun, Folders as PortFolders, Owner, RunPolicy as PortPolicy, Sandbox,
-    Violations as PortViolations, Wrap, Wrapped,
+    Violations, Wrap, Wrapped,
 };
 
 use crate::runs::{find_bash, kill_tree};
-use crate::{
-    Fence, Fenced, Folders, RunPolicy, Violations, WrapOptions, app_owner, conversation_owner,
-};
+use crate::{Fence, Fenced, Folders, RunPolicy, WrapOptions, app_owner, conversation_owner};
 
 fn owner_of(owner: &Owner) -> String {
     match owner {
@@ -39,22 +37,12 @@ fn policy_of(policy: PortPolicy) -> RunPolicy {
     }
 }
 
-fn violations_of(v: Violations) -> PortViolations {
-    PortViolations {
-        paths: v.paths,
-        reads: v.reads,
-        hosts: v.hosts,
-        platform: v.platform,
-        lines: v.lines,
-    }
-}
-
 struct Run(Fenced);
 
 #[async_trait]
 impl FencedRun for Run {
-    fn violations(&self, stderr: &str) -> PortViolations {
-        violations_of(self.0.violations(stderr))
+    fn violations(&self, stderr: &str) -> Violations {
+        self.0.violations(stderr)
     }
 
     async fn release(self: Box<Self>) {
@@ -77,12 +65,7 @@ impl Sandbox for Fence {
     }
 
     fn approved_in(&self, scope: &str) -> Approved {
-        let approved = Fence::approved_in(self, scope);
-        Approved {
-            write: approved.write,
-            create: approved.create,
-            hosts: approved.hosts,
-        }
+        Fence::approved_in(self, scope)
     }
 
     fn approve(&self, scope: &str, paths: &[String], hosts: &[String]) {

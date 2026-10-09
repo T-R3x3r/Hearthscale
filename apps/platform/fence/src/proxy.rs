@@ -8,17 +8,18 @@
 //! while it asks, one host at a time, and an allowed host joins what it
 //! covers; a refused one is refused again without asking. A host refused
 //! with nobody to ask is kept for the process, as a violation. No request
-//! reaches the platform's own port on this computer, whatever the
+//! reaches a port of the platform's own on this computer, whatever the
 //! credential covers. A refused HTTP request is answered with status 403.
-//! A credential is dropped when its process ends. A process whose network
-//! the sandbox cuts off from loopback hands the proxy a pair of listeners
-//! it opened where only it reaches them, and the proxy serves them as its
-//! own until the credential ends.
+//! A credential ends when the fence lets go of its process. A process
+//! whose network the sandbox cuts off from loopback hands the proxy a pair
+//! of listeners it opened where only it reaches them, and the proxy serves
+//! them as its own until the credential ends.
 
 use std::collections::HashMap;
 use std::convert::Infallible;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -39,12 +40,15 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 use toolkit::ids::random_hex;
 
-use crate::hosts::{allows, bare, host_port, lookup_host, on_this_computer, private_refusal};
+use crate::hosts::{
+    Served, allows, bare, host_port, lookup_host, on_this_computer, platform_port, private_refusal,
+};
 
-pub use ports::sandbox::AskHost;
+pub use ports::sandbox::{AskHost, EveryHost};
 
-/// Whether a process reaches every address now, read at each request.
-pub type EveryHost = Arc<dyn Fn() -> bool + Send + Sync>;
+/// How long an accept loop rests after a failed accept, such as one with
+/// no file handle left, before it accepts again.
+pub(crate) const ACCEPT_REST: Duration = Duration::from_millis(100);
 
 /// The realm a request without a valid credential is asked to sign in to.
 const REALM: &str = "Basic realm=\"Hearthscale\"";
@@ -153,8 +157,10 @@ impl ProxyPass {
     pub(crate) fn ports(&self) -> Ports {
         self.ports
     }
+}
 
-    pub fn close(&self) {
+impl Drop for ProxyPass {
+    fn drop(&mut self) {
         self.pass.ended.cancel();
         locked(&self.passes).remove(&self.user);
     }
@@ -184,7 +190,7 @@ impl Shared {
 
     /// The addresses one request of a pass is dialled at, or its refusal:
     /// a host the pass does not cover, a private address it does not name,
-    /// or the platform's own port on this computer, each kept for the
+    /// or a port of the platform's own on this computer, each kept for the
     /// process; or a name that does not resolve. An address is looked up
     /// as itself.
     async fn dial(&self, pass: &Pass, host: &str, port: u16) -> Result<Vec<IpAddr>, Dial> {
@@ -205,7 +211,7 @@ impl Shared {
             locked(&pass.refused).insert(host.to_string());
             return Err(Dial::Refused(refusal));
         }
-        if port == self.daemon_port && found.iter().any(|&a| on_this_computer(a)) {
+        if platform_port(port, self.daemon_port) && found.iter().any(|&a| on_this_computer(a)) {
             let target = host_port(host, port);
             locked(&pass.platform).insert(target.clone());
             return Err(Dial::Refused(format!(
@@ -233,6 +239,8 @@ pub struct FenceProxy {
     shared: Arc<Shared>,
     close: watch::Sender<bool>,
     ports: Mutex<Ports>,
+    /// The holds on the two ports it listens on.
+    served: Mutex<Vec<Served>>,
 }
 
 impl FenceProxy {
@@ -247,6 +255,7 @@ impl FenceProxy {
             }),
             close,
             ports: Mutex::default(),
+            served: Mutex::default(),
         }
     }
 
@@ -264,6 +273,7 @@ impl FenceProxy {
             socks: socks.local_addr().map_err(|e| e.to_string())?.port(),
         };
         *locked(&self.ports) = ports;
+        *locked(&self.served) = vec![Served::hold(ports.http), Served::hold(ports.socks)];
         self.serve(http, socks, CancellationToken::new());
         Ok(())
     }
@@ -346,6 +356,7 @@ impl FenceProxy {
     /// Drops every credential and ends both proxies and their connections.
     pub fn close(&self) {
         locked(&self.shared.passes).clear();
+        locked(&self.served).clear();
         let _ = self.close.send(true);
     }
 }
@@ -375,8 +386,8 @@ async fn accept<F, Fut>(
         tokio::select! {
             _ = shared.closed() => return,
             () = ended.cancelled() => return,
-            accepted = listener.accept() => {
-                if let Ok((stream, _)) = accepted {
+            accepted = listener.accept() => match accepted {
+                Ok((stream, _)) => {
                     let connection = serve(stream, shared.clone());
                     let closing = shared.clone();
                     tokio::spawn(async move {
@@ -386,6 +397,7 @@ async fn accept<F, Fut>(
                         }
                     });
                 }
+                Err(_) => tokio::time::sleep(ACCEPT_REST).await,
             }
         }
     }
@@ -506,7 +518,10 @@ async fn handle(request: Request<Incoming>, shared: Arc<Shared>) -> Answer {
     };
     let targets: Vec<SocketAddr> = found.iter().map(|&a| SocketAddr::new(a, port)).collect();
     if connect {
-        let mut target = TcpStream::connect(targets.as_slice()).await?;
+        let mut target = match TcpStream::connect(targets.as_slice()).await {
+            Ok(target) => target,
+            Err(e) => return Ok(upstream_failure(e.kind())),
+        };
         tokio::spawn(async move {
             let Ok(upgraded) = hyper::upgrade::on(request).await else {
                 return;
@@ -611,21 +626,17 @@ async fn serve_socks(mut socket: TcpStream, shared: Arc<Shared>) -> std::io::Res
             socket.read_exact(&mut octets).await?;
             octets.map(|o| o.to_string()).join(".")
         }
-        3 => read_text(&mut socket).await?,
+        3 => read_text(&mut socket).await?.to_lowercase(),
         4 => {
             let mut octets = [0u8; 16];
             socket.read_exact(&mut octets).await?;
-            octets
-                .chunks(2)
-                .map(|pair| format!("{:02x}{:02x}", pair[0], pair[1]))
-                .collect::<Vec<_>>()
-                .join(":")
+            Ipv6Addr::from(octets).to_string()
         }
         _ => return Ok(()),
     };
     let port = socket.read_u16().await?;
     if command != 1 {
-        return socket.write_all(&[5, 7]).await;
+        return socket.write_all(&socks_reply(7)).await;
     }
     let Ok(found) = shared.dial(&pass, &host, port).await else {
         return socket.write_all(&socks_reply(2)).await;

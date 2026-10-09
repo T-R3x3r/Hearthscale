@@ -2,9 +2,12 @@
 //! each socket of a local loopback listener through one outbound
 //! bi-stream, so the one HTTP client reaches it as it reaches every other
 //! provider. The endpoint it binds advertises no ALPN and accepts nothing.
+//! The listener's port is the platform's own while the dial lives, so no
+//! fenced process and no app reaches the Server through it.
 
 use std::str::FromStr;
 
+use fence::hosts::Served;
 use iroh::endpoint::{Connection, presets};
 use iroh::{Endpoint, EndpointId, SecretKey};
 use tokio::io::{AsyncWriteExt, copy};
@@ -28,6 +31,7 @@ pub struct EngineDial {
     endpoint: Endpoint,
     connection: Connection,
     proxy: JoinHandle<()>,
+    _served: Served,
 }
 
 const UNTRIED: DialFailed = DialFailed { close_reason: None };
@@ -81,6 +85,7 @@ pub async fn dial(secret: &str, endpoint_id: &str) -> Result<EngineDial, DialFai
         endpoint,
         connection,
         proxy,
+        _served: Served::hold(port),
     })
 }
 

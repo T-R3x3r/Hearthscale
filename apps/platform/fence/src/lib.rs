@@ -2,7 +2,8 @@
 //! sandbox enforces it, and an app never authors one. A policy is fixed
 //! when its process starts: the folders it writes and reads, each given
 //! by an owner (an app, one of its conversations, a connector, or the
-//! fence itself), and the hosts it reaches. Only whether it reaches every
+//! fence itself), and the hosts it reaches. A host allowed while the
+//! process waits on it joins those hosts, and whether it reaches every
 //! address follows its level as the level is at each request. On Linux and
 //! macOS the folders belong to that process alone. On Windows they are
 //! given to the one sandbox account and kept for their owner until the
@@ -10,12 +11,15 @@
 //! live owner was given. Every fenced process reaches the
 //! network through the fence's own proxy, with a credential of its own
 //! bound to its hosts; the credential ends with the process, and no
-//! credential reaches the platform's own port.
+//! credential reaches a port of the platform's own.
 //!
 //! What a violation card, the Auto review or the level allowed widens the
 //! policies of the later processes of the same scope, a conversation's
-//! tree or an app outside any conversation, and never a process that
-//! already runs.
+//! tree or an app outside any conversation. A path that did not exist is
+//! allowed as that one new path: on Linux and macOS the process may make
+//! it and nothing else beside it, and on Windows, where a grant cannot
+//! name a path that does not exist, it may add entries to the folder
+//! above it and change nothing that folder already holds.
 //!
 //! The probe proves the fence once per boot: a fenced run tries to read
 //! the platform keychain and to reach the daemon's port, and the fence is
@@ -49,7 +53,7 @@ use authority::secrets::KeychainStore;
 use contract::app::Enforcement;
 use contract::events::{FenceTry, NodeTry, SandboxReport, SandboxTries};
 use indexmap::IndexSet;
-use ports::sandbox::Owner;
+use ports::sandbox::{Approved, Owner, Violations};
 use ports::{Log, LogLevel};
 use regex::Regex;
 use tokio::sync::OnceCell;
@@ -175,8 +179,7 @@ pub struct Folders {
     pub write: Vec<PathBuf>,
     /// Folders it reads beyond the ones it writes.
     pub read: Vec<PathBuf>,
-    /// Folders it may add a file or a folder to, with no right on what
-    /// they already hold.
+    /// Paths that do not exist yet, each of which it may make.
     pub create: Vec<PathBuf>,
 }
 
@@ -203,8 +206,9 @@ pub fn conversation_owner(app: &str, session: &str) -> String {
     format!("{}/session:{session}", app_owner(app))
 }
 
-/// The owner of the fence's own temp folder, which is never forgotten.
-const FENCE_OWNER: &str = "fence";
+/// The owner of the temp folder and the working folder of a process whose
+/// policy names no owner, which is never forgotten.
+pub(crate) const FENCE_OWNER: &str = "fence";
 
 /// The app or the conversation an owner's name names; none for the
 /// platform's own owners.
@@ -217,29 +221,6 @@ fn owner_named(name: &str) -> Option<Owner> {
         },
         None => Owner::App(app.to_string()),
     })
-}
-
-/// What a fenced process was kept from.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Violations {
-    /// Paths it was kept from writing, which a card may allow.
-    pub paths: Vec<String>,
-    /// Paths it was kept from reading, which no card widens.
-    pub reads: Vec<String>,
-    pub hosts: Vec<String>,
-    /// The platform's own port it tried, as `host:port`, which nothing
-    /// widens.
-    pub platform: Vec<String>,
-    /// The lines that said so.
-    pub lines: Vec<String>,
-}
-
-/// What violations allowed for one scope, as the next process gets it.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Approved {
-    pub write: Vec<PathBuf>,
-    pub create: Vec<PathBuf>,
-    pub hosts: Vec<String>,
 }
 
 /// How one fenced process starts: its working folder, its policy, its
@@ -290,7 +271,7 @@ fn text(path: &Path) -> String {
 }
 
 /// A path's folder; a root is its own.
-fn dirname(path: &Path) -> PathBuf {
+pub(crate) fn dirname(path: &Path) -> PathBuf {
     path.parent()
         .filter(|p| !p.as_os_str().is_empty())
         .map_or_else(|| path.to_path_buf(), Path::to_path_buf)
@@ -670,29 +651,16 @@ impl Fence {
 
     /// What violations allowed for one scope, as the next process gets it:
     /// a path that exists is written, and one that does not yet may be
-    /// created in the nearest folder above it that exists.
+    /// made.
     pub fn approved_in(&self, scope: &str) -> Approved {
-        let mut approved = locked(&self.approved);
-        let (paths, hosts) = approved.entry(scope.to_string()).or_default();
-        let mut write = Vec::new();
-        let mut create: IndexSet<PathBuf> = IndexSet::new();
-        for p in paths.iter().map(PathBuf::from) {
-            if p.exists() {
-                write.push(p);
-                continue;
-            }
-            let mut above = dirname(&p);
-            while !above.exists() && dirname(&above) != above {
-                above = dirname(&above);
-            }
-            // A volume root is never given as a folder to create in.
-            if dirname(&above) != above {
-                create.insert(above);
-            }
-        }
+        let approved = locked(&self.approved);
+        let Some((paths, hosts)) = approved.get(scope) else {
+            return Approved::default();
+        };
+        let (write, create) = paths.iter().map(PathBuf::from).partition(|p| p.exists());
         Approved {
             write,
-            create: create.into_iter().collect(),
+            create,
             hosts: hosts.iter().cloned().collect(),
         }
     }
@@ -724,26 +692,24 @@ impl Fence {
                 options.on_wait,
                 &options.env,
             )
-            .await;
-        match wrapped {
-            Ok(wrapped) => Ok(Fenced {
-                argv: wrapped.argv,
-                env: wrapped.env,
-                pass,
-                own: wrapped.own,
-                cwd: options.cwd.to_path_buf(),
-                write,
-                data_root: self.options.data_root.clone(),
-            }),
-            Err(e) => {
-                pass.close();
-                Err(e)
-            }
-        }
+            .await?;
+        Ok(Fenced {
+            argv: wrapped.argv,
+            env: wrapped.env,
+            pass,
+            own: wrapped.own,
+            cwd: options.cwd.to_path_buf(),
+            write,
+            data_root: self.options.data_root.clone(),
+        })
     }
 
-    /// A policy with the temp folder every fenced process writes, and a
-    /// working folder outside every folder read under the first owner.
+    /// A policy with the temp folder every fenced process writes, given by
+    /// the fence, which is never forgotten, so the grant on it is made once
+    /// and nothing takes it back; and a working folder outside every folder
+    /// read, given by the most specific owner, a conversation before its
+    /// app, so two conversations with different such folders do not share a
+    /// holder.
     fn whole(&self, policy: RunPolicy, cwd: Option<&Path>) -> RunPolicy {
         let mut folders = vec![Folders {
             owner: FENCE_OWNER.into(),
@@ -759,8 +725,9 @@ impl Fence {
             && !is_inside_any(cwd, &reach)
         {
             let owner = folders
-                .get(1)
-                .map_or(FENCE_OWNER.to_string(), |f| f.owner.clone());
+                .last()
+                .map_or(FENCE_OWNER, |f| f.owner.as_str())
+                .to_string();
             folders.push(Folders {
                 owner,
                 read: vec![cwd.to_path_buf()],
@@ -805,10 +772,19 @@ impl Fence {
         });
     }
 
-    /// Takes back the folders an owner that ended was given, and those of
-    /// every owner inside it. It runs on in the background, because taking
-    /// a large folder back walks every file below it.
+    /// Takes back what violations allowed the owner's own scope, then the
+    /// folders an owner that ended was given, and those of every owner
+    /// inside it. The folders are taken back in the background, because
+    /// taking a large folder back walks every file below it.
     pub fn forget(&self, owner: &str) {
+        let scope = match owner_named(owner) {
+            Some(Owner::App(app)) => Some(app_owner(&app)),
+            Some(Owner::Conversation { session, .. }) => Some(format!("session:{session}")),
+            None => None,
+        };
+        if let Some(scope) = scope {
+            locked(&self.approved).remove(&scope);
+        }
         if !self.enforced() {
             return;
         }
@@ -937,11 +913,10 @@ impl Fenced {
         }
     }
 
-    /// Ends the process's credential and removes its own folder once the
-    /// process has ended.
+    /// Removes the process's own folder once the process has ended; its
+    /// credential ends as the run is dropped.
     pub async fn release(self) {
-        self.pass.close();
-        if let Some(own) = self.own {
+        if let Some(own) = &self.own {
             let _ = tokio::fs::remove_dir_all(own).await;
         }
     }
