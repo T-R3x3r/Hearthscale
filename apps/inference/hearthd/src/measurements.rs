@@ -58,8 +58,8 @@ pub enum Record {
         /// The runtime build that ran it, as the engine set names it.
         build: String,
         /// The size of the request in the units its memory grows with: an
-        /// image's pixels, the seconds of audio or of a clip, the bytes of
-        /// text to speak.
+        /// image's pixels, the seconds of audio or of a clip, the
+        /// characters of text to speak.
         units: u64,
         /// The image was drawn in tiles.
         tiled: bool,

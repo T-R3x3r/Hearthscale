@@ -70,6 +70,17 @@ pub struct Estimate {
 #[derive(Debug)]
 pub struct Unreadable(pub String);
 
+/// The loader's words for what a build decides: an architecture, a tensor
+/// type, a file version or a tokenizer it does not know. Another build may
+/// read such a file. A file the loader cannot open, or finds cut short or
+/// missing a part, reads no better in another build.
+const UNKNOWN_TO_THE_BUILD: [&str; 4] = [
+    "unknown model architecture",
+    "invalid ggml type",
+    "only supports up to version",
+    "unknown pre-tokenizer type",
+];
+
 impl std::fmt::Display for Unreadable {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
@@ -102,7 +113,10 @@ pub async fn estimate(server: &Path, weights: &Path, args: &[String]) -> Result<
     let stderr = String::from_utf8_lossy(&output.stderr);
     if !output.status.success() {
         let reason = crate::diagnostics::reason(&stderr);
-        if stderr.contains("error loading model") {
+        if UNKNOWN_TO_THE_BUILD
+            .iter()
+            .any(|words| stderr.contains(words))
+        {
             // The tool's error lines, which name what the build does not
             // know before the loader gives up.
             let errors: Vec<&str> = stderr

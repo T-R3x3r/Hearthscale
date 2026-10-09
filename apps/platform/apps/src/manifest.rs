@@ -51,32 +51,22 @@ const GIVEN_CORE_TOOLS: [(&str, &str); 2] = [
     ("memory", "naming \"memory\" in \"roots\""),
 ];
 
-/// A file system failure in the words Node gives it.
-pub fn node_error(e: &std::io::Error, syscall: &str, path: &Path) -> String {
+/// A failed read of a package's file or folder, in words.
+pub fn read_error(e: &std::io::Error, path: &Path) -> String {
     let path = path.display();
     match e.kind() {
-        ErrorKind::NotFound => {
-            format!("ENOENT: no such file or directory, {syscall} '{path}'")
-        }
-        ErrorKind::PermissionDenied => {
-            format!("EPERM: operation not permitted, {syscall} '{path}'")
-        }
-        _ => e.to_string(),
+        ErrorKind::NotFound => format!("{path} does not exist"),
+        ErrorKind::PermissionDenied => format!("{path} may not be read"),
+        _ => format!("{path} cannot be read: {e}"),
     }
 }
 
-/// The words of a document that does not parse as JSON.
+/// The words of an `app.json` that does not parse as JSON.
 fn parse_words(e: &serde_json::Error) -> String {
     if e.is_eof() {
-        return "Unexpected end of JSON input".into();
+        return "app.json ends before its JSON is complete".into();
     }
-    let text = e.to_string();
-    let words = text
-        .split(" at line ")
-        .next()
-        .unwrap_or(text.as_str())
-        .to_string();
-    format!("{words} in JSON at line {} column {}", e.line(), e.column())
+    format!("app.json is not valid JSON: {e}")
 }
 
 /// The parsed manifest of a folder; an api other than this platform's is
@@ -84,16 +74,13 @@ fn parse_words(e: &serde_json::Error) -> String {
 pub fn read_manifest(dir: &Path) -> Result<Manifest, String> {
     let file = dir.join("app.json");
     if file.is_dir() {
-        return Err("EISDIR: illegal operation on a directory, read".into());
+        return Err("app.json is a folder, not a file".into());
     }
-    let bytes = fs::read(&file).map_err(|e| node_error(&e, "open", &file))?;
+    let bytes = fs::read(&file).map_err(|e| read_error(&e, &file))?;
     let text = String::from_utf8_lossy(&bytes);
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     let raw: Value = serde_json::from_str(text).map_err(|e| parse_words(&e))?;
     let raw = as_parsed(raw);
-    if raw.is_null() {
-        return Err("Cannot read properties of null (reading 'api')".into());
-    }
     if let Some(Value::Number(api)) = raw.get("api") {
         let value = api.as_f64().unwrap_or(f64::NAN);
         if value != f64::from(MANIFEST_API) {
@@ -136,8 +123,7 @@ pub fn reachable_url(value: &str) -> bool {
     match Url::parse(value) {
         Ok(url) if url.scheme() == "https" => true,
         Ok(url) => {
-            url.scheme() == "http"
-                && matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
+            url.scheme() == "http" && url.host_str().is_some_and(fence::hosts::is_loopback_name)
         }
         Err(_) => false,
     }
@@ -444,15 +430,15 @@ fn surface_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
                             .filter(|&p| p != 0)
                             .unwrap_or(if https { 443 } else { 80 });
                     let host = url.host_str().unwrap_or_default();
-                    let network: Vec<&str> = m
+                    let network: Vec<String> = m
                         .environment
                         .as_ref()
                         .and_then(|e| e.network.as_deref())
                         .unwrap_or_default()
                         .iter()
-                        .map(|n| n.0.as_str())
+                        .map(|n| n.0.clone())
                         .collect();
-                    if !network_covers(&network, host, port) {
+                    if !fence::hosts::allows(&network, host, port) {
                         let shown = match url.port() {
                             Some(p) => format!("{host}:{p}"),
                             None => host.to_string(),
@@ -473,29 +459,6 @@ fn surface_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
         ));
     }
     problems
-}
-
-/// Whether `environment.network` names a host: `*`, the host itself, a
-/// `*.` entry over it, each with the port when the entry names one.
-fn network_covers(network: &[&str], host: &str, port: u16) -> bool {
-    network.iter().any(|entry| {
-        if *entry == "*" {
-            return true;
-        }
-        let (name, named_port) = match entry.rfind(':') {
-            Some(at) => (&entry[..at], Some(&entry[at + 1..])),
-            None => (*entry, None),
-        };
-        if let Some(named) = named_port
-            && named.parse::<f64>().ok() != Some(f64::from(port))
-        {
-            return false;
-        }
-        match name.strip_prefix('*') {
-            Some(suffix) if name.starts_with("*.") => host.ends_with(suffix),
-            _ => host == name,
-        }
-    })
 }
 
 fn settings_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {

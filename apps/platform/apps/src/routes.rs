@@ -632,7 +632,8 @@ async fn refresh(State(apps): State<Shared>) -> Response {
 
 /// `enable: false` lands the package without enabling it: the install a
 /// person accepted from an agent's suggestion, whose facts they have not
-/// seen, waits on its enable card.
+/// seen, waits on its enable card. The install runs to its end on its own,
+/// also when the request that started it is gone.
 async fn install(
     State(apps): State<Shared>,
     Extension(caller): Extension<Caller>,
@@ -648,14 +649,17 @@ async fn install(
         _ => Vec::new(),
     };
     let enable = body.get("enable") != Some(&Value::Bool(false));
-    match apps
-        .market
-        .install(&id, caller.principal, &recommends, enable)
-        .await
-    {
-        Ok(()) => Json(json!({ "installed": true })).into_response(),
-        Err(e) if e == "market.busy" => refused(ErrorCode::Busy, e),
-        Err(e) => refused(ErrorCode::Refused, e),
+    let market = apps.market.clone();
+    let installing = tokio::spawn(async move {
+        market
+            .install(&id, caller.principal, &recommends, enable)
+            .await
+    });
+    match installing.await {
+        Ok(Ok(())) => Json(json!({ "installed": true })).into_response(),
+        Ok(Err(e)) if e == "market.busy" => refused(ErrorCode::Busy, e),
+        Ok(Err(e)) => refused(ErrorCode::Refused, e),
+        Err(e) => fault(e.to_string()),
     }
 }
 

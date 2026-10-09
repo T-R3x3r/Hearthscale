@@ -5,15 +5,15 @@
 //! so.
 
 use rmcp::model::{
-    ClientCapabilities, ClientConfig, ClientRequest, Implementation, ListResourcesRequest,
-    ListToolsRequest, PaginatedRequestParams, ProtocolVersion, ReadResourceRequest,
-    ReadResourceRequestParams, ServerResult,
+    ClientCapabilities, ClientConfig, ClientRequest, Implementation, ProtocolVersion,
+    ReadResourceRequest, ReadResourceRequestParams, ServerResult,
 };
 use rmcp::service::RunningService;
 use rmcp::{ClientHandler, RoleClient, ServiceExt};
+use serde::Serialize;
 use serde_json::Value;
 
-use crate::server::{CONNECT_TIMEOUT, request_words};
+use crate::server::{CONNECT_TIMEOUT, no_answer_words, request_words};
 use crate::transport::Opened;
 
 /// The client a one-time reader introduces itself as.
@@ -38,46 +38,15 @@ pub struct OneTime {
     client: RunningService<RoleClient, Reader>,
 }
 
-/// Every page of one listing, the items under `field`.
-async fn pages(
-    client: &RunningService<RoleClient, Reader>,
-    field: &str,
-    request: impl Fn(PaginatedRequestParams) -> ClientRequest,
+/// The items of every page of one listing, as JSON.
+fn json_items<T: Serialize>(
+    listed: Result<Vec<T>, rmcp::ServiceError>,
 ) -> Result<Vec<Value>, String> {
-    let mut items = Vec::new();
-    let mut cursor: Option<String> = None;
-    loop {
-        let mut params = PaginatedRequestParams::default();
-        params.cursor = cursor.clone();
-        let answer = client
-            .send_request(request(params))
-            .await
-            .map_err(|e| request_words(&e))?;
-        let page = match answer {
-            ServerResult::ListToolsResult(page) => serde_json::to_value(&page),
-            ServerResult::ListResourcesResult(page) => serde_json::to_value(&page),
-            _ => {
-                return Err(format!(
-                    "the server answered its {field} with something else"
-                ));
-            }
-        }
-        .unwrap_or(Value::Null);
-        items.extend(
-            page.get(field)
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .cloned(),
-        );
-        cursor = page
-            .get("nextCursor")
-            .and_then(Value::as_str)
-            .map(str::to_string);
-        if cursor.is_none() {
-            return Ok(items);
-        }
-    }
+    Ok(listed
+        .map_err(|e| request_words(&e))?
+        .iter()
+        .filter_map(|item| serde_json::to_value(item).ok())
+        .collect())
 }
 
 impl OneTime {
@@ -94,12 +63,7 @@ impl OneTime {
             }
         })
         .await
-        .map_err(|_| {
-            format!(
-                "MCP error -32001: Request timed out after {} ms",
-                CONNECT_TIMEOUT.as_millis()
-            )
-        })?
+        .map_err(|_| no_answer_words(CONNECT_TIMEOUT))?
         .map_err(|e| e.to_string())?;
         Ok(OneTime { client })
     }
@@ -114,18 +78,12 @@ impl OneTime {
 
     /// Every tool the server lists.
     pub async fn tools(&self) -> Result<Vec<Value>, String> {
-        pages(&self.client, "tools", |params| {
-            ClientRequest::ListToolsRequest(ListToolsRequest::with_param(params))
-        })
-        .await
+        json_items(self.client.list_all_tools().await)
     }
 
     /// Every resource the server lists.
     pub async fn resources(&self) -> Result<Vec<Value>, String> {
-        pages(&self.client, "resources", |params| {
-            ClientRequest::ListResourcesRequest(ListResourcesRequest::with_param(params))
-        })
-        .await
+        json_items(self.client.list_all_resources().await)
     }
 
     /// One `resources/read`, as the server answers it.

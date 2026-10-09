@@ -424,6 +424,9 @@ export interface Client {
         | { app: string; view: string; input?: Record<string, unknown> }
         | { app: string; view: string; session: string; call: string },
     ): Promise<HostedView>;
+    /** Lets go of a view this window hosted, once its frame is gone; its
+     *  chips stay. */
+    release(instance: string): Promise<void>;
     /** What a view may reach, for the host that frames it. */
     policy(app: string, view: string): Promise<ViewPolicy>;
     /** One of the view's app's offered tools, for a hosted instance;
@@ -810,6 +813,7 @@ export function connect(
         return answer.text;
       },
       instance: (body) => call('POST', '/views/instances', body),
+      release: (instance) => act('DELETE', `/views/instances/${encodeURIComponent(instance)}`),
       policy: (app, view) =>
         call('GET', `/views/policy/${encodeURIComponent(app)}/${encodeURIComponent(view)}`),
       call: (instance, name, input, activation) =>

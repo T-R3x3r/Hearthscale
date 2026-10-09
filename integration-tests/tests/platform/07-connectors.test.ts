@@ -1494,7 +1494,7 @@ test('a sign-in is refused for a stdio connector, a bad redirect, a refused card
 
   const refusedStart = login('vault', { redirectUri: 'http://127.0.0.1:5001/cb' });
   await answerAsk(daemon, (a) => a.kind === 'connector.login', { allow: false });
-  isRefusal(await refusedStart, 403, 'refused', 'consent.refused');
+  isRefusal(await refusedStart, 403, 'refused', 'the sign-in card was declined or closed');
 
   const start = async () => {
     const pending = daemon.client.connectors.login('vault', 'http://127.0.0.1:5002/cb');

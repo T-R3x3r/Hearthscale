@@ -31,7 +31,7 @@ struct Live {
 /// One view a window hosts: the app whose view it is, and the app whose
 /// session hosts it, which is the view's own app for a view outside any
 /// conversation. The instance id is known to the window alone and ends
-/// with the attachment.
+/// when the window releases it, or with the attachment.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ViewInstance {
     pub instance: String,
@@ -65,6 +65,17 @@ struct State {
     by_id: IndexMap<String, Live>,
     /// The views the windows host, by instance.
     views: HashMap<String, ViewInstance>,
+    /// The views a window released while it still holds their chips, by
+    /// instance.
+    released: HashMap<String, Released>,
+}
+
+/// What the chips of a released view need: the window that holds them,
+/// and the apps whose change ends them.
+struct Released {
+    attachment: String,
+    app: String,
+    host: String,
 }
 
 type Ended = Box<dyn Fn(&SurfaceAttachment, DetachReason) + Send + Sync>;
@@ -219,12 +230,61 @@ impl Attachments {
             .cloned()
     }
 
-    /// Every view of an app ends: the app was disabled, updated or
-    /// removed.
+    /// A window lets go of a view it hosts: the instance no longer
+    /// answers, and its chips stay with the window until the last of them
+    /// goes ([`Attachments::chips_gone`]). The view, or none when the
+    /// window hosts no such view.
+    pub fn release_view(&self, attachment: &str, instance: &str) -> Option<ViewInstance> {
+        let mut state = self.lock();
+        if state
+            .views
+            .get(instance)
+            .is_none_or(|view| view.attachment != attachment)
+        {
+            return None;
+        }
+        let view = state.views.remove(instance)?;
+        state.released.insert(
+            view.instance.clone(),
+            Released {
+                attachment: view.attachment.clone(),
+                app: view.app.clone(),
+                host: view.host.clone(),
+            },
+        );
+        Some(view)
+    }
+
+    /// Whether a window's chips of a view stay: it hosts the view, or it
+    /// released the view and the view's apps have not ended their views
+    /// since.
+    pub fn keeps_chips_of(&self, attachment: &str, instance: &str) -> bool {
+        let state = self.lock();
+        state
+            .views
+            .get(instance)
+            .is_some_and(|view| view.attachment == attachment)
+            || state
+                .released
+                .get(instance)
+                .is_some_and(|released| released.attachment == attachment)
+    }
+
+    /// The last chip of a released view went.
+    pub fn chips_gone(&self, instance: &str) {
+        self.lock().released.remove(instance);
+    }
+
+    /// Every view of an app ends, with the chips of the ones its windows
+    /// released: the app was disabled, updated or removed.
     pub fn end_views_of(&self, app: &str) {
-        self.lock()
+        let mut state = self.lock();
+        state
             .views
             .retain(|_, view| view.app != app && view.host != app);
+        state
+            .released
+            .retain(|_, released| released.app != app && released.host != app);
     }
 
     /// Ends one attachment: its token answers `unauthorized` from now, and
@@ -237,6 +297,9 @@ impl Attachments {
             };
             state.by_token.remove(&live.token);
             state.views.retain(|_, view| view.attachment != id);
+            state
+                .released
+                .retain(|_, released| released.attachment != id);
             live
         };
         if let Some(grace) = live.grace {

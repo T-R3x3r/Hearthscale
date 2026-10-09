@@ -8,6 +8,7 @@
 
 use std::collections::HashMap;
 use std::future::Future;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -658,13 +659,16 @@ type Refreshing = Shared<BoxFuture<'static, Option<KeptGrant>>>;
 
 /// Grants kept in a keychain, one per account. A token past half its
 /// lifetime is refreshed by one request that every caller waits on, so a
-/// rotating refresh token is spent once. The answer is written only while
-/// the account still holds the refresh token the request spent, so a
-/// sign-out or a new sign-in during the request stands.
+/// rotating refresh token is spent once; the refresh ends its own entry,
+/// also when the caller that started it is gone. The answer is written
+/// only while the account still holds the refresh token the request spent,
+/// so a sign-out or a new sign-in during the request stands.
 pub struct KeptGrants {
     secrets: Arc<KeychainStore>,
     renewed: Renewed,
-    refreshing: Mutex<HashMap<String, Refreshing>>,
+    /// The refresh in flight of each account, by its number.
+    refreshing: Mutex<HashMap<String, (u64, Refreshing)>>,
+    next: AtomicU64,
 }
 
 /// A note about one account, in words.
@@ -676,6 +680,7 @@ impl KeptGrants {
             secrets,
             renewed,
             refreshing: Mutex::new(HashMap::new()),
+            next: AtomicU64::new(0),
         })
     }
 
@@ -703,7 +708,7 @@ impl KeptGrants {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get(account)
-            .cloned()
+            .map(|(_, running)| running.clone())
     }
 
     /// Forgets the account's grant once a refresh in flight settled, then
@@ -790,64 +795,81 @@ impl KeptGrants {
         fetch: OAuthFetch,
         note: Note,
     ) -> Option<KeptGrant> {
-        if let Some(running) = self.running(account) {
-            return running.await;
-        }
-        let me = self.clone();
-        let name = account.to_string();
-        let refreshing: BoxFuture<'static, Option<KeptGrant>> = Box::pin(async move {
-            let spent = held.refresh_token.clone();
-            let answer = token_request(
-                &fetch,
-                &held.token_endpoint,
-                &[
-                    ("grant_type", Some("refresh_token")),
-                    ("refresh_token", spent.as_deref()),
-                    ("client_id", Some(&held.client_id)),
-                    ("client_secret", held.client_secret.as_deref()),
-                    ("resource", held.resource.as_deref()),
-                ],
-            )
-            .await;
-            let current = me.get(&name);
-            let words = match answer {
-                Ok(answer) => match &answer.grant {
-                    Some(grant) => {
-                        let Some(current) = current.filter(|c| c.refresh_token == spent) else {
-                            return me.get(&name);
-                        };
-                        let next = (me.renewed)(current.renewed(grant), grant);
-                        let _ = me.keep(&name, &next);
-                        return Some(next);
+        let shared = {
+            let mut refreshing = self
+                .refreshing
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if let Some((_, running)) = refreshing.get(account) {
+                running.clone()
+            } else {
+                let me = self.clone();
+                let name = account.to_string();
+                let work = async move {
+                    let spent = held.refresh_token.clone();
+                    let answer = token_request(
+                        &fetch,
+                        &held.token_endpoint,
+                        &[
+                            ("grant_type", Some("refresh_token")),
+                            ("refresh_token", spent.as_deref()),
+                            ("client_id", Some(&held.client_id)),
+                            ("client_secret", held.client_secret.as_deref()),
+                            ("resource", held.resource.as_deref()),
+                        ],
+                    )
+                    .await;
+                    let current = me.get(&name);
+                    let words = match answer {
+                        Ok(answer) => match &answer.grant {
+                            Some(grant) => {
+                                let Some(current) = current.filter(|c| c.refresh_token == spent)
+                                else {
+                                    return me.get(&name);
+                                };
+                                let next = (me.renewed)(current.renewed(grant), grant);
+                                let _ = me.keep(&name, &next);
+                                return Some(next);
+                            }
+                            None => {
+                                if answer.error.as_deref() == Some("invalid_grant")
+                                    && let Some(mut current) =
+                                        current.filter(|c| c.refresh_token == spent)
+                                {
+                                    current.refresh_token = None;
+                                    let _ = me.keep(&name, &current);
+                                }
+                                refused_words(&answer)
+                            }
+                        },
+                        Err(words) => words,
+                    };
+                    note(format!(
+                        "the refresh at {} failed: {words}",
+                        held.token_endpoint
+                    ));
+                    me.get(&name)
+                };
+                let number = self.next.fetch_add(1, Ordering::Relaxed);
+                let me = self.clone();
+                let name = account.to_string();
+                let ending: BoxFuture<'static, Option<KeptGrant>> = Box::pin(async move {
+                    let settled = work.await;
+                    let mut refreshing =
+                        me.refreshing.lock().unwrap_or_else(PoisonError::into_inner);
+                    if refreshing
+                        .get(&name)
+                        .is_some_and(|(running, _)| *running == number)
+                    {
+                        refreshing.remove(&name);
                     }
-                    None => {
-                        if answer.error.as_deref() == Some("invalid_grant")
-                            && let Some(mut current) = current.filter(|c| c.refresh_token == spent)
-                        {
-                            current.refresh_token = None;
-                            let _ = me.keep(&name, &current);
-                        }
-                        refused_words(&answer)
-                    }
-                },
-                Err(words) => words,
-            };
-            note(format!(
-                "the refresh at {} failed: {words}",
-                held.token_endpoint
-            ));
-            me.get(&name)
-        });
-        let shared = refreshing.shared();
-        self.refreshing
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(account.to_string(), shared.clone());
-        let settled = shared.await;
-        self.refreshing
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(account);
-        settled
+                    settled
+                });
+                let shared = ending.shared();
+                refreshing.insert(account.to_string(), (number, shared.clone()));
+                shared
+            }
+        };
+        shared.await
     }
 }

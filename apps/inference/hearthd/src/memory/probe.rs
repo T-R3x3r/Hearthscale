@@ -193,8 +193,8 @@ pub fn resident_by_listener(ports: &[u16]) -> std::collections::HashMap<u16, u64
 /// System memory the process listening on each of these loopback ports
 /// holds now, in MiB, by port: on Windows its private bytes less its
 /// graphics memory on the device, since Windows charges a program's device
-/// memory to the commit as well; on Linux its resident and swapped memory.
-/// None on a Mac, whose one pool the device's own figure already describes.
+/// memory to the commit as well; on Linux its resident memory. None on a
+/// Mac, whose one pool the device's own figure already describes.
 pub fn held_by_listener(ports: &[u16]) -> std::collections::HashMap<u16, u64> {
     platform::held_by_listener(ports)
 }
@@ -211,9 +211,9 @@ pub struct Peak {
     /// On its graphics devices, as read while it ran; none where the
     /// system names no process's graphics memory.
     pub graphics_mib: Option<u64>,
-    /// In system memory: on Windows its peak commit less its graphics
-    /// memory, since Windows charges a program's device memory to the
-    /// commit as well; on Linux its peak resident memory. None on a Mac.
+    /// In system memory: on Windows its commit less its graphics memory,
+    /// since Windows charges a program's device memory to the commit as
+    /// well; on Linux its peak resident memory. None on a Mac.
     pub system_mib: Option<u64>,
 }
 
@@ -224,6 +224,8 @@ pub struct Watch {
     pid: u32,
     graphics_mib: Option<u64>,
     resident_mib: Option<u64>,
+    /// On Windows, the most commit less graphics memory one sample read.
+    system_mib: Option<u64>,
 }
 
 impl Watch {
@@ -232,21 +234,34 @@ impl Watch {
             pid,
             graphics_mib: None,
             resident_mib: None,
+            system_mib: None,
         }
     }
 
-    pub fn sample(&mut self) {
-        if let Some(mib) = platform::graphics_of(self.pid) {
+    pub fn sample(&mut self, child: &std::process::Child) {
+        let graphics = platform::graphics_of(self.pid);
+        if let Some(mib) = graphics {
             self.graphics_mib = Some(self.graphics_mib.unwrap_or(0).max(mib));
         }
         if let Some(mib) = platform::resident_peak_of(self.pid) {
             self.resident_mib = Some(self.resident_mib.unwrap_or(0).max(mib));
         }
+        if let Some((commit, _)) = platform::commit_of(child) {
+            let system = commit.saturating_sub(graphics.unwrap_or(0));
+            self.system_mib = Some(self.system_mib.unwrap_or(0).max(system));
+        }
     }
 
+    /// The most it held. On Windows the system memory is the larger of the
+    /// peak commit less the peak graphics memory and what one sample read:
+    /// the two peaks can come at other moments, as when a runtime stages
+    /// its weights in system memory before it uploads them.
     pub fn peak(&self, child: &std::process::Child) -> Peak {
-        let system_mib = match platform::commit_peak_of(child) {
-            Some(commit) => Some(commit.saturating_sub(self.graphics_mib.unwrap_or(0))),
+        let system_mib = match platform::commit_of(child) {
+            Some((_, peak)) => Some(
+                peak.saturating_sub(self.graphics_mib.unwrap_or(0))
+                    .max(self.system_mib.unwrap_or(0)),
+            ),
             None => self.resident_mib,
         };
         Peak {
@@ -466,9 +481,10 @@ mod platform {
         (!held.is_empty()).then(|| held.iter().sum::<u64>() / MIB)
     }
 
-    /// The system's own figure of a process's peak commit, in MiB, which it
-    /// keeps after the process exits while a handle to it is open.
-    pub fn commit_peak_of(child: &std::process::Child) -> Option<u64> {
+    /// The system's own figures of a process's commit, in MiB: what it
+    /// holds now, and the most it held, which the system keeps after the
+    /// process exits while a handle to it is open.
+    pub fn commit_of(child: &std::process::Child) -> Option<(u64, u64)> {
         use std::os::windows::io::AsRawHandle;
         use windows_sys::Win32::System::ProcessStatus::{
             K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
@@ -476,7 +492,10 @@ mod platform {
         let mut counters: PROCESS_MEMORY_COUNTERS = unsafe { std::mem::zeroed() };
         let size = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
         let read = unsafe { K32GetProcessMemoryInfo(child.as_raw_handle(), &mut counters, size) };
-        (read != 0).then_some(counters.PeakPagefileUsage as u64 / MIB)
+        (read != 0).then_some((
+            counters.PagefileUsage as u64 / MIB,
+            counters.PeakPagefileUsage as u64 / MIB,
+        ))
     }
 
     pub fn resident_peak_of(_pid: u32) -> Option<u64> {
@@ -675,7 +694,7 @@ mod platform {
         None
     }
 
-    pub fn commit_peak_of(_child: &std::process::Child) -> Option<u64> {
+    pub fn commit_of(_child: &std::process::Child) -> Option<(u64, u64)> {
         None
     }
 
@@ -748,7 +767,7 @@ mod platform {
         None
     }
 
-    pub fn commit_peak_of(_child: &std::process::Child) -> Option<u64> {
+    pub fn commit_of(_child: &std::process::Child) -> Option<(u64, u64)> {
         None
     }
 

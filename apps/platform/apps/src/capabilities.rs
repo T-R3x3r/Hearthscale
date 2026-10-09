@@ -28,7 +28,6 @@ use toolkit::js;
 use toolkit::schema_text::{declaration_of, sample_arguments, signature_of, type_of};
 
 use crate::catalogue::Catalogue;
-use crate::manifest::is_headless;
 use crate::market::Market;
 use crate::mcp::Mcp;
 use crate::stem::{SearchRow, rank};
@@ -131,7 +130,7 @@ impl Capabilities {
         for record in &records {
             let manifest = &record.manifest;
             let enabled = record.state == AppState::Enabled;
-            let attached = !is_headless(manifest) || self.catalogue.attached(&record.id, caller);
+            let attached = self.catalogue.reaches(&record.id, caller);
             let state = |available: bool| match (enabled, available) {
                 (false, _) => CapabilityState::Unenabled,
                 (true, true) => CapabilityState::Available,

@@ -877,8 +877,3 @@ pub fn estimate_args(
     }
     Ok(args)
 }
-
-/// The slots a load serves.
-pub fn slots(config: &LoadConfig) -> u32 {
-    config.parallel.unwrap_or(SERVER_SLOTS)
-}

@@ -39,6 +39,7 @@ use toolkit::js;
 use toolkit::paths::{is_inside, resolve};
 
 use crate::manifest::{is_headless, read_manifest};
+use crate::market::{SWAP_RETRY, is_busy};
 use crate::package::{
     Signature, consent_facts, folder_files, folder_signatures, named_code, package_problems,
 };
@@ -71,6 +72,8 @@ struct Persisted {
 struct Held {
     dir: PathBuf,
     manifest: Manifest,
+    /// Whether the manifest makes a headless app, read at the scan.
+    headless: bool,
     facts: Option<Vec<String>>,
     enabled: bool,
     /// The facts an update added that the person has not accepted.
@@ -251,8 +254,13 @@ impl Catalogue {
             .flatten()
             .filter(|entry| entry.file_type().is_ok_and(|t| t.is_dir()))
             .map(|entry| entry.file_name().to_string_lossy().into_owned())
-            .filter(|name| !name.ends_with(".deleting"))
             .collect();
+        let (doomed, folders): (Vec<String>, Vec<String>) = folders
+            .into_iter()
+            .partition(|name| name.ends_with(".deleting"));
+        for name in doomed {
+            let _ = fs::remove_dir_all(options.apps_dir.join(name));
+        }
         for folder in folders {
             let dir = options.apps_dir.join(&folder);
             self.scan_one(&folder, &dir, None).await;
@@ -328,7 +336,7 @@ impl Catalogue {
     fn record_in(&self, inner: &Inner, id: &str) -> Option<AppRecord> {
         let held = inner.held.get(id)?;
         let unavailable = self.unavailable_reason(&held.manifest);
-        let attached_to = if is_headless(&held.manifest) {
+        let attached_to = if held.headless {
             inner
                 .held
                 .iter()
@@ -363,10 +371,11 @@ impl Catalogue {
         })
     }
 
-    /// Whether a headless app is attached to an app: every headless app
-    /// is, to every app with an agent, until the person detaches it.
-    pub fn attached(&self, offerer: &str, app: &str) -> bool {
-        attached(&self.inner(), offerer, app)
+    /// Whether an app reaches what another app offers: always, and a
+    /// headless app's offers only while it is attached to the app.
+    pub fn reaches(&self, offerer: &str, app: &str) -> bool {
+        let inner = self.inner();
+        !inner.held.get(offerer).is_some_and(|held| held.headless) || attached(&inner, offerer, app)
     }
 
     /// Attaches a headless app to an app with an agent, or detaches it.
@@ -379,7 +388,7 @@ impl Catalogue {
     ) -> Result<AppRecord, String> {
         let mut inner = self.inner();
         let name = match inner.held.get(headless) {
-            Some(held) if is_headless(&held.manifest) => held.manifest.name.clone(),
+            Some(held) if held.headless => held.manifest.name.clone(),
             _ => return Err(format!("no headless app \"{headless}\"")),
         };
         if inner
@@ -505,7 +514,7 @@ impl Catalogue {
     /// An install put a folder in place: it is read at once, and enabled
     /// when the store showed every fact before the press and nothing on it
     /// needs a review. An install accepted from a suggestion showed no
-    /// facts, so it stays found until its enable card is answered.
+    /// facts, so it is not enabled here.
     pub async fn adopt(&self, id: &str, by: PrincipalRef, enable: bool) -> Result<(), String> {
         let dir = self.options.apps_dir.join(id);
         self.scan_one(id, &dir, None).await;
@@ -667,8 +676,11 @@ impl Catalogue {
     }
 
     /// Removes an installed app's folder: the backend stops first, the
-    /// folder moves aside and goes, the grants go, and what the app left
-    /// behind is a leftover the person removes. A dev-link is unlinked
+    /// folder moves aside and goes, and only then does the app leave the
+    /// list; a folder still held open is tried once more a moment later.
+    /// The grants go, the app is left switched off, so an install of it
+    /// again does not run before the person switches it on, and what it
+    /// left behind is a leftover the person removes. A dev-link is unlinked
     /// instead: its folder is the developer's own.
     pub async fn remove(&self, id: &str, by: PrincipalRef) -> Result<(), String> {
         if !self.inner().held.contains_key(id) {
@@ -676,22 +688,31 @@ impl Catalogue {
         }
         (self.options.on_changed)(id.to_string(), AppChange::Removed).await;
         self.watches.close(id);
-        let held = {
-            let mut inner = self.inner();
-            let Some(held) = inner.held.shift_remove(id) else {
-                return Err(format!("no app \"{id}\""));
-            };
-            held
+        let Some((dir, dev)) = self
+            .inner()
+            .held
+            .get(id)
+            .map(|held| (held.dir.clone(), held.dev.is_some()))
+        else {
+            return Err(format!("no app \"{id}\""));
         };
-        if held.dev.is_none() && is_inside(&held.dir, &self.options.apps_dir) {
-            let doomed = PathBuf::from(format!("{}.deleting", held.dir.display()));
-            fs::rename(&held.dir, &doomed).map_err(|e| e.to_string())?;
+        if !dev && is_inside(&dir, &self.options.apps_dir) {
+            let doomed = PathBuf::from(format!("{}.deleting", dir.display()));
+            if let Err(e) = fs::rename(&dir, &doomed) {
+                if !is_busy(&e) {
+                    return Err(e.to_string());
+                }
+                tokio::time::sleep(SWAP_RETRY).await;
+                fs::rename(&dir, &doomed).map_err(|e| e.to_string())?;
+            }
             let _ = fs::remove_dir_all(&doomed);
         }
+        self.inner().held.shift_remove(id);
         self.drop_grants(id, &by)?;
         {
             let mut inner = self.inner();
             if let Some(entry) = inner.state.get_mut(id) {
+                entry.enabled = false;
                 entry.dev = None;
             }
             self.persist(&inner)?;
@@ -1000,9 +1021,10 @@ impl Catalogue {
     /// is an update; one whose facts grew parks for review. Either stops
     /// what the app runs before the next step.
     pub(crate) async fn scan_one(&self, id: &str, dir: &Path, dev: Option<DevLink>) {
+        let read = read_folder(id, dir);
         let (change, revision) = {
             let mut inner = self.inner();
-            self.scan_locked(&mut inner, id, dir, dev)
+            self.scan_locked(&mut inner, id, dir, dev, read)
         };
         let Some(change) = change else {
             return;
@@ -1019,14 +1041,16 @@ impl Catalogue {
         }
     }
 
-    /// The scan of one folder under the lock: the change it saw, and the
-    /// revision it moved to when the folder read.
+    /// The scan of one folder under the lock, from what the folder held:
+    /// the change it saw, and the revision it moved to when the folder
+    /// read.
     fn scan_locked(
         &self,
         inner: &mut Inner,
         id: &str,
         dir: &Path,
         dev: Option<DevLink>,
+        read: Result<Read, String>,
     ) -> (Option<AppChange>, Option<String>) {
         let previous = inner.held.get(id);
         let previous_signature = previous.and_then(|p| p.signature.clone());
@@ -1034,7 +1058,9 @@ impl Catalogue {
         let quarantined = previous.and_then(|p| p.quarantined.clone());
         let crashes = previous.map(|p| p.crashes.clone()).unwrap_or_default();
         let fallback = previous.map(|p| (p.manifest.clone(), p.facts.clone()));
-        match self.read_one(inner, id, dir, dev.clone(), previous_signature) {
+        match read
+            .and_then(|read| self.read_one(inner, id, dir, dev.clone(), previous_signature, read))
+        {
             Ok((mut held, change)) => {
                 held.quarantined = quarantined;
                 held.crashes = crashes;
@@ -1048,6 +1074,7 @@ impl Catalogue {
                     id.to_string(),
                     Held {
                         dir: dir.to_path_buf(),
+                        headless: is_headless(&manifest),
                         manifest,
                         facts,
                         enabled: false,
@@ -1075,21 +1102,15 @@ impl Catalogue {
         dir: &Path,
         mut dev: Option<DevLink>,
         previous: Option<Signature>,
+        read: Read,
     ) -> Result<(Held, Option<AppChange>), String> {
-        let manifest = read_manifest(dir)?;
-        if manifest.id != id {
-            return Err(format!(
-                "folder \"{id}\" does not match the manifest id \"{}\"",
-                manifest.id
-            ));
-        }
-        let files = folder_files(dir)?;
-        let problems = package_problems(&manifest, &files);
-        if !problems.is_empty() {
-            return Err(problems.join("; "));
-        }
+        let Read {
+            manifest,
+            headless,
+            facts,
+            signature,
+        } = read;
         let persisted = inner.state.get(id).cloned();
-        let signature = folder_signatures(dir, &named_code(&manifest)).ok();
         let mut change = match (&previous, &signature) {
             (Some(before), Some(now)) if before.code != now.code => Some(AppChange::Update),
             (Some(before), Some(now)) if before.text != now.text => Some(AppChange::Prompt),
@@ -1097,6 +1118,7 @@ impl Catalogue {
         };
         let mut held = Held {
             dir: dir.to_path_buf(),
+            headless,
             manifest,
             facts: persisted.as_ref().map(|p| p.facts.clone()),
             enabled: persisted.as_ref().is_some_and(|p| p.enabled),
@@ -1108,7 +1130,7 @@ impl Catalogue {
             signature,
         };
         if let (true, Some(accepted)) = (held.enabled, held.facts.clone()) {
-            let now = consent_facts(&held.manifest, &files)?;
+            let now = facts?;
             let additions: Vec<String> = now
                 .iter()
                 .filter(|fact| !accepted.contains(fact))
@@ -1173,6 +1195,38 @@ impl Catalogue {
             .map(|h| named_code(&h.manifest))
             .unwrap_or_default()
     }
+}
+
+/// What one folder holds, read before the catalogue's lock is taken: its
+/// manifest, whether it makes a headless app, its consent facts, and the
+/// signature of what it holds.
+struct Read {
+    manifest: Manifest,
+    headless: bool,
+    facts: Result<Vec<String>, String>,
+    signature: Option<Signature>,
+}
+
+/// Reads one folder whose name is the app's id, or why it holds no app.
+fn read_folder(id: &str, dir: &Path) -> Result<Read, String> {
+    let manifest = read_manifest(dir)?;
+    if manifest.id != id {
+        return Err(format!(
+            "folder \"{id}\" does not match the manifest id \"{}\"",
+            manifest.id
+        ));
+    }
+    let files = folder_files(dir)?;
+    let problems = package_problems(&manifest, &files);
+    if !problems.is_empty() {
+        return Err(problems.join("; "));
+    }
+    Ok(Read {
+        headless: is_headless(&manifest),
+        facts: consent_facts(&manifest, &files),
+        signature: folder_signatures(dir, &named_code(&manifest)).ok(),
+        manifest,
+    })
 }
 
 /// Whether a headless app is attached to an app: every headless app is,

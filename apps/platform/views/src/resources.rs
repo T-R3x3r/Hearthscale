@@ -8,9 +8,9 @@
 //! when the view asks for one, with an ETag of the bytes. A write replaces
 //! the bytes while the file on disk still has the ETag the view names. A
 //! view that subscribes hears of every other change of the bytes as
-//! `view.resource.updated`, until it unsubscribes or its window lets it
-//! go. A call the view makes to its app's MCP server carries the file's
-//! path, which the view itself never sees.
+//! `view.resource.updated`, until it unsubscribes or its window releases
+//! it or ends. A call the view makes to its app's MCP server carries the
+//! file's path, which the view itself never sees.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -282,6 +282,21 @@ impl OpenedFiles {
         held.views.shift_remove(&view.instance);
         if held.views.is_empty() {
             Self::forget(&mut watched, uri);
+        }
+    }
+
+    /// A window released a view: it watches nothing more.
+    pub fn released(&self, instance: &str) {
+        let mut watched = self.lock();
+        let emptied: Vec<String> = watched
+            .iter_mut()
+            .filter_map(|(uri, held)| {
+                held.views.shift_remove(instance);
+                held.views.is_empty().then(|| uri.clone())
+            })
+            .collect();
+        for uri in emptied {
+            Self::forget(&mut watched, &uri);
         }
     }
 

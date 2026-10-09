@@ -133,7 +133,8 @@ export function ConnectorsPage({
     act('login', () =>
       browserSignIn(async (redirectUri) => {
         const started = await client.connectors.login(id, redirectUri).catch((e: unknown) => {
-          if (e instanceof ClientError && e.message === 'consent.refused') return null;
+          if (e instanceof ClientError && e.message === 'the sign-in card was declined or closed')
+            return null;
           throw e;
         });
         if (!started || started.kind === 'device') return null;

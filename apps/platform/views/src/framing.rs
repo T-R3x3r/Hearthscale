@@ -282,11 +282,18 @@ fn settings_of(
 /// What a host needs to frame a view: its title, the sizes it may take,
 /// what it may reach, the `uses` of its app, which gate the extensions it
 /// calls, its app's settings when the app declares any, and whether a
-/// `ui://` view's server asks for a border.
+/// `ui://` view's server asks for a border. An app that may not run now
+/// frames none: a host and a `uses` entry of an update that waits for a
+/// review are not the person's yes.
 pub(crate) async fn framing(views: &Views, app: &str, view: &str) -> Result<Framed, Refusal> {
+    let manifest = views.catalogue.manifest(app);
+    if manifest.is_some()
+        && let Some(words) = views.catalogue.runnable(app)
+    {
+        return Err(Refusal::new(ErrorCode::Refused, words));
+    }
     if view.starts_with("ui://") {
         let served = served(views, app, view).await?;
-        let manifest = views.catalogue.manifest(app);
         return Ok(Framed {
             title: served.title.clone(),
             sizes: served.modes.clone(),

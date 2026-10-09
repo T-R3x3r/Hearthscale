@@ -28,7 +28,7 @@ use contract::principal::PrincipalRef;
 use contract::relay::FetchParams;
 use contract::session::{AskAnswer, AskFacts, AskKind, AskOption, CoreAskKind};
 use contract::surface::ErrorCode;
-use fence::hosts::{allows, bare};
+use fence::hosts::{allows, bare, is_loopback_name};
 use fence::relay::Relay;
 use indexmap::IndexMap;
 use jshost::channel::AppCard;
@@ -165,12 +165,7 @@ fn strings(value: Option<&Value>) -> Vec<String> {
 }
 
 fn is_loopback_url(address: &str) -> bool {
-    Url::parse(address).is_ok_and(|url| {
-        matches!(
-            url.host_str(),
-            Some("localhost" | "127.0.0.1" | "[::1]" | "::1")
-        )
-    })
+    Url::parse(address).is_ok_and(|url| url.host_str().is_some_and(is_loopback_name))
 }
 
 /// An address a sign-in may name: https, or http on this computer.

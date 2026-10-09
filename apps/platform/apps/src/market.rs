@@ -29,6 +29,7 @@ use contract::catalogue::{
 };
 use contract::events::{InstallPhase, PlatformEvent};
 use contract::principal::PrincipalRef;
+use fence::hosts::is_loopback_name;
 use futures_util::future::BoxFuture;
 use http_body_util::BodyExt;
 use ports::{Log, LogLevel};
@@ -41,7 +42,7 @@ use toolkit::files::atomic_write;
 use toolkit::js;
 
 use crate::catalogue::Catalogue;
-use crate::manifest::{connector_server, manifest_kind, parse_manifest};
+use crate::manifest::{connector_server, is_app_id, manifest_kind, parse_manifest};
 use crate::mcp::Mcp;
 use crate::package::{consent_facts, folder_files, package_problems};
 
@@ -50,9 +51,9 @@ use crate::package::{consent_facts, folder_files, package_problems};
 const REGISTRY_URL: &str = "https://hearthscale.com/api/market";
 /// How often the catalogue is fetched again.
 const REFRESH: Duration = Duration::from_secs(6 * 60 * 60);
-/// How long a swap waits before its one retry: on Windows a just-stopped
-/// backend's handles are released a moment after it is gone.
-const SWAP_RETRY: Duration = Duration::from_millis(500);
+/// How long a swap or a removal waits before its one retry: on Windows a
+/// just-stopped backend's handles are released a moment after it is gone.
+pub(crate) const SWAP_RETRY: Duration = Duration::from_millis(500);
 /// What one artifact may unpack to and how many entries it may hold; a
 /// matching hash says nothing about what the bytes expand to.
 const ARCHIVE_BYTES: u64 = 64 * 1024 * 1024;
@@ -98,12 +99,7 @@ pub struct Market {
 
 /// Whether an address names this machine.
 fn is_loopback_url(address: &str) -> bool {
-    url::Url::parse(address).is_ok_and(|u| {
-        matches!(
-            u.host_str(),
-            Some("localhost" | "127.0.0.1" | "[::1]" | "::1")
-        )
-    })
+    url::Url::parse(address).is_ok_and(|u| u.host_str().is_some_and(is_loopback_name))
 }
 
 /// Whether a catalogue may list an asset at an address: the published
@@ -155,18 +151,39 @@ fn storage_error(e: std::io::Error) -> String {
 }
 
 /// Whether the target of a rename is still held open.
-fn is_busy(e: &std::io::Error) -> bool {
+pub(crate) fn is_busy(e: &std::io::Error) -> bool {
     e.kind() == std::io::ErrorKind::PermissionDenied || e.kind() == std::io::ErrorKind::ResourceBusy
 }
 
-/// Whether an archive entry's name reaches outside the folder it is
-/// unpacked into: a parent step, an absolute path, or a drive.
-fn escaping_path(name: &str) -> bool {
+/// Whether an archive entry's name is other than one plain path inside the
+/// folder it is unpacked into: an empty, `.` or `..` step, an absolute
+/// path, or a drive. A folder's entry ends in `/`.
+fn stray_path(name: &str) -> bool {
     let bytes = name.as_bytes();
-    name.split(['\\', '/']).any(|part| part == "..")
-        || name.starts_with('/')
-        || name.starts_with('\\')
+    name.strip_suffix('/')
+        .unwrap_or(name)
+        .split(['\\', '/'])
+        .any(|step| matches!(step, "" | "." | ".."))
         || (bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':')
+}
+
+/// Refuses a catalogue entry whose id or version cannot be part of a path
+/// under the staging folder: an id that is not an app id, or a version
+/// with a `/`, a `\` or `..`.
+fn refuse_names(entry: &MarketArtifact) -> Result<(), String> {
+    let id = &entry.id;
+    if !is_app_id(id) {
+        return Err(format!(
+            "market.artifact: the catalogue lists \"{id}\", which is not an app id"
+        ));
+    }
+    let version = &entry.version;
+    if version.contains(['/', '\\']) || version.contains("..") {
+        return Err(format!(
+            "market.artifact: {id}: the catalogue lists the version \"{version}\", which is not a plain name"
+        ));
+    }
+    Ok(())
 }
 
 /// The manifest of an unpacked package, once it matches its listing: the
@@ -499,6 +516,7 @@ impl Market {
     where
         F: std::future::Future<Output = ()>,
     {
+        refuse_names(entry)?;
         if !asset_allowed(&self.registry, &entry.url) {
             return Err(format!(
                 "market.artifact: {} is not an https URL",
@@ -731,13 +749,16 @@ impl Market {
 }
 
 /// One pass over an artifact, its limits checked entry by entry before
-/// any is unpacked: past them, a name twice, or a path outside the folder
-/// abandons the pass.
+/// any is unpacked: past them, a stored entry whose length is not the one
+/// it declares, one file named twice where case is ignored, or a name that
+/// is not a plain path abandons the pass. Each entry is then read only up
+/// to the length it declares, and one that unpacks to another length is
+/// refused, so the limits hold for the bytes written.
 fn unpack(id: &str, part: &Path, unpacked: &Path) -> Result<(), String> {
     let file = fs::File::open(part).map_err(|e| e.to_string())?;
     let mut archive =
         zip::ZipArchive::new(file).map_err(|e| format!("market.artifact: {id}: {e}"))?;
-    let mut names: HashMap<String, ()> = HashMap::new();
+    let mut names: HashMap<String, String> = HashMap::new();
     let mut total: u64 = 0;
     for i in 0..archive.len() {
         let entry = archive
@@ -756,12 +777,31 @@ fn unpack(id: &str, part: &Path, unpacked: &Path) -> Result<(), String> {
                 "market.artifact: {id}: the archive holds more than {ARCHIVE_ENTRIES} entries"
             ));
         }
-        if names.insert(name.clone(), ()).is_some() {
+        if entry.compression() == zip::CompressionMethod::Stored
+            && entry.compressed_size() != entry.size()
+        {
             return Err(format!(
-                "market.artifact: {id}: the archive names \"{name}\" twice"
+                "market.artifact: {id}: the archive stores {} bytes for \"{name}\" and declares {}",
+                entry.compressed_size(),
+                entry.size()
             ));
         }
-        if escaping_path(&name) {
+        let key = name.replace('\\', "/").to_lowercase();
+        match names.get(&key) {
+            Some(earlier) if *earlier == name => {
+                return Err(format!(
+                    "market.artifact: {id}: the archive names \"{name}\" twice"
+                ));
+            }
+            Some(earlier) => {
+                return Err(format!(
+                    "market.artifact: {id}: the archive names \"{earlier}\" and \"{name}\", one file where case is ignored"
+                ));
+            }
+            None => {}
+        }
+        names.insert(key, name.clone());
+        if stray_path(&name) {
             return Err(format!(
                 "market.artifact: {id}: the archive holds the path \"{name}\""
             ));
@@ -779,10 +819,23 @@ fn unpack(id: &str, part: &Path, unpacked: &Path) -> Result<(), String> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(storage_error)?;
         }
+        let declared = entry.size();
         let mut bytes = Vec::new();
-        entry
+        (&mut entry)
+            .take(declared + 1)
             .read_to_end(&mut bytes)
             .map_err(|e| format!("market.artifact: {id}: {e}"))?;
+        let read = bytes.len() as u64;
+        if read > declared {
+            return Err(format!(
+                "market.artifact: {id}: \"{name}\" unpacks to more than the {declared} bytes it declares"
+            ));
+        }
+        if read < declared {
+            return Err(format!(
+                "market.artifact: {id}: \"{name}\" unpacks to {read} bytes and declares {declared}"
+            ));
+        }
         fs::write(&path, bytes).map_err(storage_error)?;
     }
     Ok(())

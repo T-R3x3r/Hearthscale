@@ -390,7 +390,7 @@ test('a manifest the daemon cannot accept is refused with the problems it names'
   await mkdir(empty, { recursive: true });
   const none = await linkRefused(daemon, empty);
   assert.equal(none.status, 403);
-  assert.match(none.message, /ENOENT/);
+  assert.match(none.message, /does not exist/);
   assert.ok(none.message.includes(join(empty, 'app.json')), none.message);
 });
 
