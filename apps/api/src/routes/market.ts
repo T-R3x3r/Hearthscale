@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Router, type Response } from 'express';
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { marketEntry, marketScan, type MarketState } from '@hearthscale/db';
 import type { MarketEntry } from '@hearthscale/contract';
 import { getDb } from '../db/client.js';
@@ -8,18 +8,18 @@ import { requireAdmin } from '../auth/admin.js';
 import { resolveUserId } from '../auth/session.js';
 import {
   checkRelease,
-  latestScan,
   publisherLogin,
   rescan,
   submit,
   withheldForOlderMajor,
+  type EntryRow,
 } from '../market/registry.js';
 import {
   appInstallUrl,
   canVerify,
   dispatchVerify,
   readVerifications,
-  unverified,
+  unmarked,
 } from '../market/verify.js';
 import { repoName } from '../market/github.js';
 
@@ -106,14 +106,30 @@ marketRouter.get('/market/mine', async (req, res) => {
     .from(marketEntry)
     .where(eq(marketEntry.ownerUserId, userId))
     .orderBy(asc(marketEntry.createdAt));
-  const entries = [];
-  for (const row of rows) {
-    const scan = await latestScan(row.id);
-    const [count] = await db
-      .select({ value: sql<number>`count(*)::int` })
-      .from(marketScan)
-      .where(eq(marketScan.entryId, row.id));
-    entries.push({
+  // Each entry's latest scan, with the number of scans it has.
+  const scans =
+    rows.length === 0
+      ? []
+      : await db
+          .selectDistinctOn([marketScan.entryId], {
+            entryId: marketScan.entryId,
+            version: marketScan.version,
+            passed: marketScan.passed,
+            findings: marketScan.findings,
+            at: marketScan.createdAt,
+            releases: sql<number>`count(*) over (partition by ${marketScan.entryId})::int`,
+          })
+          .from(marketScan)
+          .where(
+            inArray(
+              marketScan.entryId,
+              rows.map((row) => row.id),
+            ),
+          )
+          .orderBy(marketScan.entryId, desc(marketScan.createdAt));
+  const entries = rows.map((row) => {
+    const scan = scans.find((s) => s.entryId === row.id);
+    return {
       id: row.id,
       kind: row.kind,
       repo: row.repo,
@@ -123,15 +139,12 @@ marketRouter.get('/market/mine', async (req, res) => {
       entry: row.entry,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
-      releases: count?.value ?? 0,
-      scan: scan && {
-        version: scan.version,
-        passed: scan.passed,
-        findings: scan.findings,
-        at: scan.createdAt,
-      },
-    });
-  }
+      releases: scan?.releases ?? 0,
+      scan: scan
+        ? { version: scan.version, passed: scan.passed, findings: scan.findings, at: scan.at }
+        : null,
+    };
+  });
   return res.json({
     ok: true,
     login: await publisherLogin(userId),
@@ -166,7 +179,8 @@ async function ownRow(req: Parameters<typeof resolveUserId>[0], id: string) {
   if (!userId) return { status: 401, error: 'Not signed in', row: null };
   const [row] = await db.select().from(marketEntry).where(eq(marketEntry.id, id)).limit(1);
   if (!row || row.ownerUserId !== userId) return { status: 404, error: 'No such entry', row: null };
-  return { status: 200, error: null, row };
+  const owned: EntryRow = { ...row, ownerUserId: userId };
+  return { status: 200, error: null, row: owned };
 }
 
 /** Reads the repository's latest release now, without waiting for the poll. */
@@ -204,7 +218,7 @@ marketRouter.post('/market/:id/source', async (req, res) => {
     .update(marketEntry)
     .set({
       sourceRepo: source,
-      ...(!source && { entry: unverified(row.entry as MarketEntry | null) }),
+      ...(!source && { entry: unmarked() }),
       verifyTag: null,
       updatedAt: new Date(),
     })
@@ -269,21 +283,18 @@ marketRouter.put('/admin/market/:id/featured', requireAdmin, async (req, res) =>
   if (typeof featured !== 'boolean') {
     return res.status(400).json({ ok: false, error: '"featured" must be a boolean' });
   }
-  const [row] = await db
-    .select({ entry: marketEntry.entry })
-    .from(marketEntry)
-    .where(eq(marketEntry.id, id))
-    .limit(1);
-  if (!row) return res.status(404).json({ ok: false, error: 'No such entry' });
-  const entry = row.entry as Record<string, unknown> | null;
-  await db
+  const changed = await db
     .update(marketEntry)
     .set({
       featured,
-      ...(entry && { entry: featured ? { ...entry, featured: true } : omitFeatured(entry) }),
+      entry: featured
+        ? sql`jsonb_set(${marketEntry.entry}, '{featured}', 'true')`
+        : sql`${marketEntry.entry} - 'featured'`,
       updatedAt: new Date(),
     })
-    .where(eq(marketEntry.id, id));
+    .where(eq(marketEntry.id, id))
+    .returning({ id: marketEntry.id });
+  if (changed.length === 0) return res.status(404).json({ ok: false, error: 'No such entry' });
   return res.json({ ok: true });
 });
 
@@ -299,8 +310,3 @@ marketRouter.delete('/admin/market/:id', requireAdmin, async (req, res) => {
   if (changed.length === 0) return res.status(404).json({ ok: false, error: 'No such entry' });
   return res.json({ ok: true });
 });
-
-function omitFeatured(entry: Record<string, unknown>): Record<string, unknown> {
-  const { featured: _featured, ...rest } = entry;
-  return rest;
-}

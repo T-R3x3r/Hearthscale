@@ -1,10 +1,10 @@
-import { and, desc, eq, isNotNull } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { marketEntry, marketScan, type ScanFinding } from '@hearthscale/db';
 import type { MarketEntry } from '@hearthscale/contract';
 import { config } from '../config.js';
 import { getDb } from '../db/client.js';
 import { repository } from './github.js';
-import type { EntryRow } from './registry.js';
+import type { MarketRow } from './registry.js';
 
 /**
  * Build verification: a publisher links a source repository, public or
@@ -25,6 +25,7 @@ export const appInstallUrl = (): string =>
   `https://github.com/apps/${config.github.appSlug}/installations/new`;
 
 async function verifyApi(path: string, init?: RequestInit): Promise<Response> {
+  if (!config.github.verifyRepo) throw new Error('GITHUB_VERIFY_REPO is not set');
   return fetch(`https://api.github.com/repos/${config.github.verifyRepo}${path}`, {
     ...init,
     headers: {
@@ -44,7 +45,7 @@ const outcomePath = (id: string, tag: string) => `/contents/results/${id}-${tag}
  *  and no run is in flight for that version. An outcome an earlier run
  *  left for the version is deleted first, so the read that follows sees
  *  this run's. */
-export async function dispatchVerify(row: EntryRow): Promise<void> {
+export async function dispatchVerify(row: MarketRow): Promise<void> {
   if (!canVerify() || !row.sourceRepo) return;
   const entry = row.entry as MarketEntry | null;
   if (!entry || row.verifyTag === entry.version) return;
@@ -82,34 +83,35 @@ export async function dispatchVerify(row: EntryRow): Promise<void> {
 }
 
 interface Outcome {
+  id: string;
   verified: boolean;
   reason: string;
   at: string;
 }
 
 /** The outcome file a run left for a version, or null while there is
- *  none yet. */
+ *  none yet. The file names its package: one path can hold the outcome
+ *  of another id and tag, as `foo` at `bar-1.0.0` and `foo-bar` at
+ *  `1.0.0`, which is no outcome of this one. */
 async function outcomeOf(id: string, tag: string): Promise<Outcome | null> {
   const response = await verifyApi(outcomePath(id, tag), {
     headers: { accept: 'application/vnd.github.raw+json' },
   });
   if (response.status !== 200) return null;
-  return (await response.json()) as Outcome;
+  const outcome = (await response.json()) as Outcome;
+  return outcome.id === id ? outcome : null;
 }
 
-/** The entry with its verified mark taken off: a build that did not
- *  match, or a source no longer linked, leaves the release scanned only. */
-export function unverified(entry: MarketEntry | null): MarketEntry | null {
-  if (!entry?.source.verified) return entry;
-  const { verified: _verified, ...source } = entry.source;
-  return { ...entry, source };
-}
+/** The row's entry as it stands, with its verified mark taken off: a
+ *  build that did not match, or a source no longer linked, leaves the
+ *  release scanned only. */
+export const unmarked = () => sql`${marketEntry.entry} #- '{source,verified}'`;
 
-/** Reads the outcome of every run in flight: a match becomes the entry's
- *  verified mark, with the source named where it is public; a mismatch
- *  becomes a warning on the version's scan and takes any mark off. The
- *  entry is written only where a mark comes off: any other write could
- *  put back a version replaced since the read. */
+/** Reads the outcome of every run in flight: a match becomes the verified
+ *  mark of the entry while it still lists that version, with the source
+ *  named where it is public; any other outcome becomes a finding on the
+ *  version's scan and takes that version's mark off. Every write changes
+ *  the row as it stands, so a version listed since the read stays. */
 export async function readVerifications(): Promise<void> {
   const db = getDb();
   if (!db || !canVerify()) return;
@@ -120,21 +122,23 @@ export async function readVerifications(): Promise<void> {
   for (const row of rows) {
     const tag = row.verifyTag!;
     const source = row.sourceRepo!;
+    const listsTag = sql`${marketEntry.entry}->>'version' = ${tag}`;
     try {
       const outcome = await outcomeOf(row.id, tag);
       if (!outcome) continue;
-      const entry = row.entry as MarketEntry | null;
-      if (outcome.verified && entry) {
-        if (entry.version === tag) {
-          const found = await repository(source);
-          const isPublic = found.status === 200 && found.body?.private === false;
-          const verified = { at: outcome.at, ...(isPublic && { repo: source }) };
-          await db
-            .update(marketEntry)
-            .set({ entry: { ...entry, source: { ...entry.source, verified } }, verifyTag: null })
-            .where(eq(marketEntry.id, row.id));
-          continue;
-        }
+      if (outcome.verified && (row.entry as MarketEntry | null)?.version === tag) {
+        const found = await repository(source);
+        const isPublic = found.status === 200 && found.body?.private === false;
+        const verified = { at: outcome.at, ...(isPublic && { repo: source }) };
+        const marked = await db
+          .update(marketEntry)
+          .set({
+            entry: sql`jsonb_set(${marketEntry.entry}, '{source,verified}', ${JSON.stringify(verified)}::jsonb)`,
+            verifyTag: null,
+          })
+          .where(and(eq(marketEntry.id, row.id), listsTag))
+          .returning({ id: marketEntry.id });
+        if (marked.length > 0) continue;
       }
       const finding: ScanFinding = {
         section: 'source',
@@ -144,26 +148,62 @@ export async function readVerifications(): Promise<void> {
           : `the build could not be verified from ${source}: ${outcome.reason}`,
       };
       await noteOnScan(row.id, tag, finding);
-      const cleared = unverified(entry);
       await db
         .update(marketEntry)
-        .set({ ...(cleared !== entry && { entry: cleared }), verifyTag: null })
-        .where(eq(marketEntry.id, row.id));
+        .set({
+          entry: sql`case when ${listsTag} then ${unmarked()} else ${marketEntry.entry} end`,
+          verifyTag: null,
+        })
+        .where(and(eq(marketEntry.id, row.id), eq(marketEntry.verifyTag, tag)));
     } catch (e) {
       console.error(`[market] reading the verification of ${row.id}:`, e);
     }
   }
+  await startMissedRuns();
 }
 
-/** Appends a finding to the latest scan of a version. */
-async function noteOnScan(id: string, version: string, finding: ScanFinding): Promise<void> {
-  const db = getDb()!;
-  const [scan] = await db
+/** Starts a run for every listed version that has none: a source is
+ *  linked, no run is in flight, and the version carries neither a mark
+ *  nor an outcome on its scan, as after a dispatch that failed. */
+async function startMissedRuns(): Promise<void> {
+  const rows = await getDb()!
+    .select()
+    .from(marketEntry)
+    .where(
+      and(
+        eq(marketEntry.state, 'listed'),
+        isNotNull(marketEntry.sourceRepo),
+        isNull(marketEntry.verifyTag),
+      ),
+    );
+  for (const row of rows) {
+    const entry = row.entry as MarketEntry | null;
+    if (!entry || entry.source.verified) continue;
+    const scan = await scanOf(row.id, entry.version);
+    if (scan?.findings.some((f) => f.section === 'source')) continue;
+    try {
+      await dispatchVerify(row);
+    } catch (e) {
+      console.error(`[market] starting the verification of ${row.id}:`, e);
+    }
+  }
+}
+
+/** The latest scan of one version of an entry. */
+async function scanOf(id: string, version: string) {
+  const [scan] = await getDb()!
     .select()
     .from(marketScan)
     .where(and(eq(marketScan.entryId, id), eq(marketScan.version, version)))
     .orderBy(desc(marketScan.createdAt))
     .limit(1);
+  return scan ?? null;
+}
+
+/** Appends a finding to the latest scan of a version. */
+async function noteOnScan(id: string, version: string, finding: ScanFinding): Promise<void> {
+  const db = getDb()!;
+  const scan = await scanOf(id, version);
   if (!scan) return;
   await db
     .update(marketScan)

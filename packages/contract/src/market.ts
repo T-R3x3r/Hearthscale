@@ -44,24 +44,31 @@ export function recommendsOf(entry: MarketEntry): string[] {
  *  because a matching hash says nothing about what the bytes expand to. */
 const ARCHIVE_LIMITS = { bytes: 64 * 1024 * 1024, entries: 2000 } as const;
 
-/** Whether an archive entry's name reaches outside the folder it is
- *  unpacked into: a parent step, an absolute path, or a drive. */
-function escapingPath(name: string): boolean {
+/** Whether an archive entry's name is other than one plain path inside the
+ *  folder it is unpacked into: an empty, `.` or `..` step, an absolute
+ *  path, or a drive. A folder's entry ends in `/`. */
+function strayPath(name: string): boolean {
+  const steps = name.replace(/\/$/, '').split(/[\\/]/);
   return (
-    name.split(/[\\/]/).includes('..') ||
-    name.startsWith('/') ||
-    name.startsWith('\\') ||
-    /^[a-zA-Z]:/.test(name)
+    steps.some((step) => step === '' || step === '.' || step === '..') || /^[a-zA-Z]:/.test(name)
   );
 }
 
 /** An unzip filter for one pass over an artifact: it throws on the first
- *  entry that takes the archive past its limits, names a path twice, or
- *  reaches outside the folder, so nothing past that point is unpacked. */
-export function archiveFilter(): (file: { name: string; originalSize: number }) => boolean {
-  const names = new Set<string>();
+ *  entry that takes the archive past its limits, stores other bytes than
+ *  it declares, names one file twice on a disk that ignores case, or is
+ *  not a plain path inside the folder, so nothing past that point is
+ *  unpacked. `size` is the entry's stored length, `originalSize` the length
+ *  it declares unpacked, and `compression` 0 for a stored entry. */
+export function archiveFilter(): (file: {
+  name: string;
+  size: number;
+  originalSize: number;
+  compression: number;
+}) => boolean {
+  const names = new Map<string, string>();
   let total = 0;
-  return ({ name, originalSize }) => {
+  return ({ name, size, originalSize, compression }) => {
     total += originalSize;
     if (total > ARCHIVE_LIMITS.bytes) {
       throw new Error(`the archive unpacks to more than ${ARCHIVE_LIMITS.bytes / 1024 / 1024} MB`);
@@ -69,9 +76,21 @@ export function archiveFilter(): (file: { name: string; originalSize: number }) 
     if (names.size >= ARCHIVE_LIMITS.entries) {
       throw new Error(`the archive holds more than ${ARCHIVE_LIMITS.entries} entries`);
     }
-    if (names.has(name)) throw new Error(`the archive names "${name}" twice`);
-    names.add(name);
-    if (escapingPath(name)) throw new Error(`the archive holds the path "${name}"`);
+    if (compression === 0 && size !== originalSize) {
+      throw new Error(
+        `the archive stores ${size} bytes for "${name}" and declares ${originalSize}`,
+      );
+    }
+    const key = name.replace(/\\/g, '/').toLowerCase();
+    const earlier = names.get(key);
+    if (earlier === name) throw new Error(`the archive names "${name}" twice`);
+    if (earlier !== undefined) {
+      throw new Error(
+        `the archive names "${earlier}" and "${name}", one file where case is ignored`,
+      );
+    }
+    names.set(key, name);
+    if (strayPath(name)) throw new Error(`the archive holds the path "${name}"`);
     return true;
   };
 }
@@ -101,20 +120,38 @@ export function parseThemeManifest(value: unknown): ThemeManifest {
   return parsed(themeManifestSchema, 'manifest.json', value);
 }
 
-/** What a sheet may never contain: a reach off the machine, a declaration
- *  that outranks the layer above it. */
-const BANNED: { find: RegExp; why: string }[] = [
-  { find: /@import/g, why: '@import — a theme reads nothing off the network' },
+/** What a sheet may never contain, in any case: a reach off the machine,
+ *  as an `@import`, a `url()` or a quoted address that names `http:`,
+ *  `https:` or `//`, and a declaration that outranks the layer above it. */
+const BANNED: { find: RegExp; why: (match: string) => string }[] = [
+  { find: /@import/gi, why: () => '@import — a theme reads nothing off the network' },
   {
-    find: /url\(\s*['"]?(?:https?:)?\/\//g,
-    why: 'a remote url() — a theme reads nothing off the network',
+    find: /(?:url\(\s*['"]?|['"])\s*(?:https?:|\/\/)/gi,
+    why: (match) =>
+      /^url/i.test(match)
+        ? 'a remote url() — a theme reads nothing off the network'
+        : 'a remote address — a theme reads nothing off the network',
   },
-  { find: /!important/g, why: '!important — it would outrank the colourway above it' },
+  {
+    find: /!(?:\s|\/\*[\s\S]*?\*\/)*important/gi,
+    why: () => '!important — it would outrank the colourway above it',
+  },
 ];
 
-/** The 1-based line a character index falls on. */
-function lineAt(css: string, index: number): number {
-  return css.slice(0, index).split('\n').length;
+/** A reader of the 1-based line a character index of `text` falls on. */
+export function lineReader(text: string): (index: number) => number {
+  const starts = [0];
+  for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
+  return (index) => {
+    let low = 0;
+    let high = starts.length - 1;
+    while (low < high) {
+      const middle = (low + high + 1) >> 1;
+      if (starts[middle]! <= index) low = middle;
+      else high = middle - 1;
+    }
+    return low + 1;
+  };
 }
 
 /**
@@ -156,9 +193,10 @@ function braceProblem(css: string): string | null {
 /** Every problem in one sheet, each naming the file and the line. */
 export function lintThemeSheet(file: string, css: string): string[] {
   const problems: string[] = [];
+  const lineAt = lineReader(css);
   for (const { find, why } of BANNED) {
     for (const match of css.matchAll(find)) {
-      problems.push(`${file}:${lineAt(css, match.index)}: ${why}`);
+      problems.push(`${file}:${lineAt(match.index)}: ${why(match[0])}`);
     }
   }
   const brace = braceProblem(css);
