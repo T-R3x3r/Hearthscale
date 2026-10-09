@@ -18,11 +18,13 @@ An app is a folder. Hearthscale reads its manifest before any of its code runs, 
 | `assets/`              | Pictures the manifest names, such as icons per colour scheme, surface icons and onboarding pictures.          |
 | The server's folder    | A bundled [MCP server](/docs/developers/apps/mcp), such as `dist/`, with the files it reads beside its entry. |
 
-Every part is optional but the manifest. An app whose tools all come from an MCP server needs no backend, and an agent with no tools of its own needs no backend either. A headless app has no rail button and no tab; its views show only under its tool results.
+Every part is optional but the manifest. An app whose tools all come from an MCP server needs no backend, and an agent with no tools of its own needs no backend either. A headless app has no rail button and no tab: its views show under its tool results, and over the chat when they also take the `modal` placement.
+
+A package carries these files and nothing else: `hearthscale pack` takes the manifest, the bundled backend, `prompt/`, `skills/`, `views/`, `assets/` and the icons, and beside them the entry of each view and the folder of each bundled server that the manifest names. So keep the agent's prompt files under `prompt/` and its skills under `skills/`.
 
 ## From folder to running app
 
-A new folder in the platform's `apps` folder is **found**: it is listed but nothing runs. Its settings page shows everything the app would be allowed to do, and enabling it records those facts. An app installed from the Marketplace is enabled at install, because the store showed the same list first. Once enabled, an app with a surface placed in the `rail` gets its button in the rail.
+A new folder in the platform's `apps` folder is **found**: it is listed but nothing runs. Its settings page shows everything the app would be allowed to do, and enabling it records those facts. When the folder asks for something else after the page showed it, the enable is refused, so the person enables only what they saw. An app installed from the Marketplace is enabled at install, because the store showed the same list first. Once enabled, an app with a surface placed in the `rail` gets its button in the rail.
 
 :::figure{caption="The enable card lists what the manifest asks for, in plain words, before any code runs."}
 ![The settings page of Scratch board, not enabled: what it would be allowed, such as running code in its pages, keeping its own data and running its tool when you type @, an Enable Scratch board button, and the environment it would run in.](/docs/images/dev-enable-card.jpg)
@@ -35,11 +37,11 @@ An update that asks for more puts the app in **needs review** and stops it until
 - what each agent needs of a model, the roots it names and the core tools it names
 - each model kind the app runs itself, and whether it is required
 - each tool's name, with its `mutating` and `outbound`
-- each tool, view and skill folder offered to other apps, and the files of the offered skills, so an edit to an offered skill needs review
+- each tool offered to other apps, and the files of the skills it offers, so an edit to an offered skill needs review
 - each device in `permissions`, the address of each remote MCP server, and the tool that answers the `@` list
 - each `recommends` entry, each format extension and each ask kind
 
-An app whose environment cannot enforce what the manifest relies on is **unavailable** with the reason. An app that crashes three times in five minutes is **quarantined** until the person enables it again on its settings page or Hearthscale restarts.
+An app whose environment cannot enforce what the manifest relies on is **unavailable** with the reason, and so is an app whose environment is `vm`, which Hearthscale does not run. An app that crashes three times in five minutes is **quarantined** until the person enables it again on its settings page or Hearthscale restarts; an app you link with `hearthscale dev` is never quarantined.
 
 ## The backend
 
@@ -51,7 +53,7 @@ When Hearthscale stops the backend, for example because the app is disabled or u
 
 ## The views
 
-The app's screens are [views](/docs/developers/views): modules that run in sandboxed frames of the desktop window, apart from Hearthscale's own window and from every other app. A view reaches the platform only through the MCP Apps bridge, and each `hearthscale/*` extension it calls only when the manifest's `uses` names it. It never sees a token or a credential. Where it needs a conversation, a composer, the approval cards or the person's terminal, it leaves a [slot](/docs/developers/views/slots), and Hearthscale draws the part there.
+The app's screens are [views](/docs/developers/views): modules that run in sandboxed frames of the desktop window, apart from Hearthscale's own window and from every other app. A view reaches the platform only through the MCP Apps bridge, and each extension of the bridge that reaches the platform, a `hearthscale/*` method or `openai/files/open`, only when the manifest's `uses` names it. It never sees a token or a credential. Where it needs a conversation, a composer, the approval cards or the person's terminal, it leaves a [slot](/docs/developers/views/slots), and Hearthscale draws the part there.
 
 ## MCP servers
 
@@ -59,4 +61,4 @@ An app can bring [MCP servers](/docs/developers/apps/mcp), bundled in the packag
 
 ## API versions
 
-`api` in the manifest is the app API major the app was built for. This release is API **6**. A manifest built for another major is refused wherever it is read, with the words that it has to be rebuilt.
+`api` in the manifest is the app API major the app was built for. This release is API **6**. A manifest built for another major is refused wherever it is read: `hearthscale dev` and `hearthscale pack` stop with the words that the app has to be rebuilt, and Hearthscale lists an installed one as not usable, with the words to update the app or, for a newer major, Hearthscale.

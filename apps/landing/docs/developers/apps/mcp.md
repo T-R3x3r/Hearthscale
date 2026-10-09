@@ -10,7 +10,7 @@ An app can bring MCP servers beside, or instead of, a backend of its own. Their 
 "mcp": [{ "entry": "dist/server.mjs" }]
 ```
 
-Hearthscale starts the app's servers when the app is enabled and keeps them while it is. A server has 30 seconds to start.
+Hearthscale starts the app's servers when the app is enabled, keeps them while it is, and starts them again when the app is updated. A server has 30 seconds to start.
 
 ## A bundled server {#bundled}
 
@@ -20,7 +20,7 @@ The server runs in Hearthscale's own JavaScript engine, in the app's environment
 
 | Node part           | What the server gets                                                                                                                                                                            |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `process`           | Its standard streams, `process.env`, `process.argv`, `process.platform` and `process.exit`.                                                                                                     |
+| `process`           | Its standard streams, `process.env`, `process.argv`, `process.platform`, `process.cwd()`, `process.nextTick` and `process.exit`.                                                                |
 | `Buffer`, `path`    | As in Node. `path` is POSIX.                                                                                                                                                                    |
 | `os`                | `os.homedir()` alone.                                                                                                                                                                           |
 | `crypto`            | `createHash` with `sha1`, `sha256`, `sha512` or `md5`, and the web's `crypto.getRandomValues` and `crypto.randomUUID`.                                                                          |
@@ -31,17 +31,17 @@ The server sees two folders and no other path: `/app`, its package, which it rea
 
 Any other Node module is refused in words that name it, such as `a bundled MCP server cannot load node:child_process`: the server starts no program, opens no socket of its own and loads no native addon. `hearthscale pack` and the Marketplace scan refuse an entry that imports one, or requires it by name, in the same words. An import of a name the table does not list, such as `import { networkInterfaces } from 'node:os'`, fails when the module loads, with `The requested module 'node:os' does not provide an export named 'networkInterfaces'`, and `pack` and the scan refuse it in the same words. `fetch` reaches only the hosts of `environment.network`, through Hearthscale's relay, and sends `user-agent: Hearthscale` when the request names none. Not supported: package imports such as `#x`, `require` of an ES module, the callback forms of `fs`, file streams, `fs.watch`, `performance` and `setImmediate`.
 
-Bundle the server and its dependencies, the MCP SDK and `zod` included, into the entry's folder, with esbuild for `platform: "node"` or with the build your server already has. Hearthscale lends the MCP SDK and `zod` only to a [connector](/docs/developers/extensions/connectors)'s server, so the Marketplace scan refuses an app's server that imports them as they are:
+Bundle the server and everything it imports, the MCP SDK and `zod` included, into the one entry file, with esbuild for `platform: "node"` or with the build your server already has. The Marketplace scan refuses an app's server that imports anything but the Node modules above: Hearthscale lends the MCP SDK and `zod` only to a [connector](/docs/developers/extensions/connectors)'s server.
 
 ```sh
 npx esbuild src/server.mjs --bundle --platform=node --format=esm --outfile=dist/server.mjs
 ```
 
-An uncaught error ends the server, and so does `process.exit`; Hearthscale starts it again, waiting longer after each failure, up to a minute.
+An uncaught error ends the server, and so does `process.exit`; Hearthscale starts it again, waiting longer after each failure, up to a minute. A server that fails its first three starts, or ten starts in a row after it has run, stays down until the app is updated, switched off and on again, or Hearthscale restarts.
 
 ### Secrets
 
-`env` names the environment variables the server reads, each a secret of the app:
+`env` names the environment variables the server reads, each a secret of the app, named in capitals, digits and underscores and starting with a capital:
 
 ```json title="app.json"
 "mcp": [{ "entry": "dist/server.mjs", "env": ["API_KEY"] }],
@@ -56,7 +56,7 @@ Hearthscale reads each one from the app's secrets in the system keychain when th
 
 ## Tools
 
-Every tool a server lists is a tool of the app. An agent calls it by a name that model APIs accept: the app's id, an underscore, and the tool's name with each character other than a letter, a digit, `_` or `-` as an underscore, so `cad.library` is `bits-and-bolts_cad_library`. The server still receives `cad.library`. A server's tool with the name of a tool your manifest declares is hidden.
+Every tool a server lists is a tool of the app. An agent calls it by a name that model APIs accept: the app's id, an underscore, and the tool's name with each character other than a letter, a digit, `_` or `-` as an underscore, so `cad.library` is `bits-and-bolts_cad_library`. A name past 64 characters, or one that meets another tool's name that way, is cut and ends in eight characters of a hash of the tool's own name. The server still receives `cad.library`. A server's tool with the name of a tool your manifest declares is hidden.
 
 Hearthscale reads a tool's effects from its MCP annotations: a tool changes something unless `readOnlyHint` is `true`, and reaches out unless `openWorldHint` is `false`. These decide what asks, at each [permission level](/docs/developers/apps/permissions#levels), as a declared tool's `mutating` and `outbound` do. `_meta.ui.visibility` says who may call it: `["model"]` for the agents alone, `["app"]` for the app's own views alone, both when absent.
 
@@ -78,4 +78,4 @@ A `ui://` view comes as the server writes it: Hearthscale adds no kit, and the v
 
 ## The log
 
-Each line a server writes to standard error, and each line on its standard output that is not an MCP message, goes to the daemon's log as a line of the app, `[app:<id>]`: `hearthscale logs <app id>` follows them.
+A line the server writes that starts with `{`, on either stream, is read as an MCP message. Every other line goes to the daemon's log as a line of the app, `[app:<id>]`, so keep log lines from starting with `{`. `hearthscale logs <app id>` follows them.
