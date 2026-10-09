@@ -9,7 +9,7 @@
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
@@ -396,18 +396,21 @@ test('a missing, unknown or bootstrap token is refused on every route', async ()
     }
   }
   assert.equal((await attachedHello(daemon.token)).api, PLATFORM_API, 'the daemon still runs');
-  const lines = logLines(daemon.dataRoot).filter((l) => l.includes(bogus.slice(0, 8)));
+  const hashed = createHash('sha256').update(bogus).digest('hex').slice(0, 8);
+  const lines = logLines(daemon.dataRoot).filter((l) => l.includes(hashed));
   assert.equal(lines.length, 1, 'one log line per refused token');
   assert.match(
     lines[0]!,
     new RegExp(
-      `WARN  \\[auth\\] unauthorized: token ${bogus.slice(0, 8)}… names no live attachment$`,
+      `WARN  \\[auth\\] unauthorized: a token with the hash ${hashed}… names no live attachment$`,
     ),
   );
-  assert.ok(
-    logLines(daemon.dataRoot).every((l) => !l.includes(bogus.slice(8, 20))),
-    'the log never holds the whole token',
-  );
+  for (const token of [bogus, bootstrapOf(daemon.dataRoot)]) {
+    assert.ok(
+      logLines(daemon.dataRoot).every((l) => !l.includes(token.slice(0, 8))),
+      'the log holds no part of a refused token',
+    );
+  }
 });
 
 test('an attachment detaches itself and nobody else', async () => {
