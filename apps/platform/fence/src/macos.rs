@@ -68,10 +68,13 @@ impl Sandbox {
         let reach = posix::reach(&self.floor, policy);
         let people: Vec<PathBuf> = PEOPLE.iter().map(PathBuf::from).collect();
         let ports = pass.ports();
+        // A profile names a path that does not exist yet as it names any
+        // other, so a new path the process may make is written as one.
+        let write: Vec<PathBuf> = reach.write.iter().chain(&reach.create).cloned().collect();
         let written = profile(&Profile {
             people: &people,
             read: &reach.read,
-            write: &reach.write,
+            write: &write,
             hidden: &reach.hidden,
             ports: [ports.http, ports.socks],
         });

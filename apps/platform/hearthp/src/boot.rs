@@ -763,6 +763,7 @@ async fn boot(
             store: store.clone(),
             agents: catalogue.clone(),
             roots: harness::Roots::new(data_root.to_path_buf()),
+            fence: fence.clone(),
         }))
         .merge(terminals::routes(
             terminals,

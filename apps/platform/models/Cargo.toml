@@ -10,6 +10,7 @@ toolkit.workspace = true
 ports.workspace = true
 store.workspace = true
 authority.workspace = true
+fence.workspace = true
 indexmap.workspace = true
 serde.workspace = true
 serde_json.workspace = true

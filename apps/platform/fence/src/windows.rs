@@ -38,7 +38,7 @@ use windows_sys::Win32::Storage::FileSystem::{
 
 use crate::proxy::{FenceProxy, ProxyPass};
 use crate::runs::{RunOutcome, find_bash};
-use crate::{Floor, Opened, RunPolicy, Wrapped};
+use crate::{Floor, Opened, RunPolicy, Wrapped, dirname};
 
 /// How long giving the folders may take before the process says so.
 const SLOW_KEEP: Duration = Duration::from_secs(2);
@@ -267,6 +267,16 @@ fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
+/// The folder a new path is made in: the nearest folder above it that
+/// exists. A volume root is never given as a folder to make a path in.
+fn made_in(path: &Path) -> Option<PathBuf> {
+    let mut above = dirname(path);
+    while !above.exists() && dirname(&above) != above {
+        above = dirname(&above);
+    }
+    (dirname(&above) != above).then_some(above)
+}
+
 pub struct Sandbox {
     floor: Floor,
     helper: std::sync::OnceLock<Placed>,
@@ -313,7 +323,7 @@ impl Sandbox {
         Ok(Opened {
             ports: (low..=high).collect(),
             enforced_through: "a sandbox account, file permissions and a network fence",
-            keeps: "each one keeps the hosts it started with, and reaches the folders given to any of them until their app or conversation is removed",
+            keeps: "each one reaches the hosts it started with and those allowed while it runs, and the folders given to any of them until their app or conversation is removed",
         })
     }
 
@@ -340,7 +350,8 @@ impl Sandbox {
             let held = by_owner.entry(folders.owner.as_str()).or_default();
             held.0.extend(folders.write.iter().cloned());
             held.1.extend(folders.read.iter().cloned());
-            held.2.extend(folders.create.iter().cloned());
+            held.2
+                .extend(folders.create.iter().filter_map(|p| made_in(p)));
         }
         by_owner
             .into_iter()

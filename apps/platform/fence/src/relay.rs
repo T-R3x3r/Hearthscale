@@ -3,8 +3,8 @@
 //! added. A target is resolved before it is dialled and refused when it
 //! lands on a loopback, link-local or private address, unless the manifest
 //! names that host, which is its own consent fact, and always refused on
-//! the platform's own port on this computer. `fetch` is one request with
-//! the result whole; `connect` is a TCP or TLS stream, `start_tls` an
+//! a port of the platform's own on this computer. `fetch` is one request
+//! with the result whole; `connect` is a TCP or TLS stream, `start_tls` an
 //! upgrade of the same socket after the app's protocol exchange. No
 //! protocol parser lives here. One local log line names each handle by its
 //! id, destination and local port.
@@ -12,17 +12,16 @@
 use std::collections::HashMap;
 use std::io;
 use std::net::{IpAddr, SocketAddr};
-use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
-use std::task::{Context, Poll};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use bytes::Bytes;
 use contract::relay::{Conn, ConnState, FetchAnswer, FetchParams, NetEvent};
 use http_body_util::{BodyExt, Full};
-use hyper::header::{HOST, HeaderName, HeaderValue};
+use hyper::client::conn::http1::SendRequest;
+use hyper::header::{AUTHORIZATION, COOKIE, HOST, HeaderName, HeaderValue, PROXY_AUTHORIZATION};
 use hyper::{Method, Request};
 use hyper_util::rt::TokioIo;
 use indexmap::IndexMap;
@@ -30,15 +29,18 @@ use ports::{Log, LogLevel};
 use rustls::ClientConfig;
 use rustls::pki_types::ServerName;
 use rustls_platform_verifier::BuilderVerifierExt;
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf, ReadHalf, WriteHalf};
+use tokio::io::{AsyncReadExt, AsyncWriteExt, ReadHalf, WriteHalf};
 use tokio::net::TcpStream;
 use tokio::sync::{Notify, oneshot};
 use tokio::task::JoinHandle;
 use tokio_rustls::TlsConnector;
 use tokio_rustls::client::TlsStream;
+use tokio_util::either::Either;
 use url::{Position, Url};
 
-use crate::hosts::{allows, bare, host_port, on_this_computer, resolve_allowed};
+use crate::hosts::{
+    allows, bare, host_port, is_loopback_name, on_this_computer, platform_port, resolve_allowed,
+};
 
 /// The most a fetched body may hold.
 const FETCH_BODY_MAX: usize = 32 * 1024 * 1024;
@@ -99,14 +101,6 @@ fn connect_words(e: &io::Error, address: IpAddr, port: u16) -> String {
     }
 }
 
-/// Whether an address names this machine.
-fn is_loopback_url(url: &Url) -> bool {
-    matches!(
-        url.host_str(),
-        Some("localhost" | "127.0.0.1" | "[::1]" | "::1")
-    )
-}
-
 /// The TLS settings every relayed stream verifies its peer with: the
 /// system's own trust store.
 fn tls() -> Result<TlsConnector, String> {
@@ -129,50 +123,30 @@ pub(crate) async fn tls_over(plain: TcpStream, host: &str) -> io::Result<TlsStre
     tls().map_err(io::Error::other)?.connect(name, plain).await
 }
 
-/// A relayed stream, plain or under TLS.
-enum Stream {
-    Plain(TcpStream),
-    Tls(Box<TlsStream<TcpStream>>),
-}
+/// A stream, plain or under TLS.
+type Stream = Either<TcpStream, Box<TlsStream<TcpStream>>>;
 
-impl AsyncRead for Stream {
-    fn poll_read(
-        self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-        buf: &mut ReadBuf<'_>,
-    ) -> Poll<io::Result<()>> {
-        match self.get_mut() {
-            Stream::Plain(s) => Pin::new(s).poll_read(cx, buf),
-            Stream::Tls(s) => Pin::new(s).poll_read(cx, buf),
-        }
-    }
-}
-
-impl AsyncWrite for Stream {
-    fn poll_write(
-        self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-        buf: &[u8],
-    ) -> Poll<io::Result<usize>> {
-        match self.get_mut() {
-            Stream::Plain(s) => Pin::new(s).poll_write(cx, buf),
-            Stream::Tls(s) => Pin::new(s).poll_write(cx, buf),
-        }
-    }
-
-    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        match self.get_mut() {
-            Stream::Plain(s) => Pin::new(s).poll_flush(cx),
-            Stream::Tls(s) => Pin::new(s).poll_flush(cx),
-        }
-    }
-
-    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        match self.get_mut() {
-            Stream::Plain(s) => Pin::new(s).poll_shutdown(cx),
-            Stream::Tls(s) => Pin::new(s).poll_shutdown(cx),
-        }
-    }
+/// The HTTP/1 sender of a socket connected to a URL's pinned address,
+/// under TLS for https, verified against the URL's host.
+pub(crate) async fn sender_on<B>(plain: TcpStream, url: &Url) -> Result<SendRequest<B>, String>
+where
+    B: hyper::body::Body + Send + 'static,
+    B::Data: Send,
+    B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+{
+    let io: Stream = if url.scheme() == "https" {
+        let secure = tls_over(plain, url.host_str().unwrap_or_default())
+            .await
+            .map_err(|e| e.to_string())?;
+        Either::Right(Box::new(secure))
+    } else {
+        Either::Left(plain)
+    };
+    let (sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(io))
+        .await
+        .map_err(|e| e.to_string())?;
+    tokio::spawn(connection);
+    Ok(sender)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -241,11 +215,11 @@ impl Relay {
         }
     }
 
-    /// The resolved address of an allowed host, refused when it is the
-    /// platform's own port on this computer.
+    /// The resolved address of an allowed host, refused when it is a port
+    /// of the platform's own on this computer.
     async fn resolve(&self, host: &str, port: u16, allow: &[String]) -> Result<IpAddr, String> {
         let address = resolve_allowed(host, allow).await?;
-        if port == self.daemon_port && on_this_computer(address) {
+        if platform_port(port, self.daemon_port) && on_this_computer(address) {
             return Err(format!(
                 "{} is Hearthscale's own port, which no app reaches",
                 host_port(host, port)
@@ -257,7 +231,8 @@ impl Relay {
     /// One HTTP request, executed here with the resolved address pinned,
     /// redirects followed with the same checks, the body whole. With
     /// `secure`, a redirect goes only to https or to http on this computer.
-    /// Dropping the future ends the request.
+    /// A redirect to another origin carries no credential header of the
+    /// request. Dropping the future ends the request.
     pub async fn fetch(
         &self,
         app: &str,
@@ -276,7 +251,7 @@ impl Relay {
             ),
             None => None,
         };
-        let headers = params.headers.clone().unwrap_or_default();
+        let mut headers = params.headers.clone().unwrap_or_default();
         let mut hop = 0;
         loop {
             if url.scheme() != "http" && url.scheme() != "https" {
@@ -291,11 +266,22 @@ impl Relay {
                 [301, 302, 303, 307, 308].contains(&answer.status) && hop < REDIRECTS_MAX
             });
             if let Some(location) = redirect {
+                let from = url.origin();
                 url = url
                     .join(location)
                     .map_err(|_| format!("{location} is not a URL"))?;
-                if secure && url.scheme() != "https" && !is_loopback_url(&url) {
+                if secure
+                    && url.scheme() != "https"
+                    && !is_loopback_name(url.host_str().unwrap_or_default())
+                {
                     return Err(format!("the redirect to {} is not https", url.as_str()));
+                }
+                if url.origin() != from {
+                    headers.retain(|name, _| {
+                        ![AUTHORIZATION, COOKIE, PROXY_AUTHORIZATION]
+                            .iter()
+                            .any(|credential| name.eq_ignore_ascii_case(credential.as_str()))
+                    });
                 }
                 if answer.status == 303
                     || ((answer.status == 301 || answer.status == 302) && method == "POST")
@@ -349,9 +335,9 @@ impl Relay {
             let wrapped = tls_over(plain, target_host)
                 .await
                 .map_err(|e| failed(e.to_string()))?;
-            (Stream::Tls(Box::new(wrapped)), ConnState::Tls)
+            (Either::Right(Box::new(wrapped)), ConnState::Tls)
         } else {
-            (Stream::Plain(plain), ConnState::Plain)
+            (Either::Left(plain), ConnState::Plain)
         };
         let (read, write) = tokio::io::split(stream);
         let handle = Arc::new(Handle {
@@ -467,14 +453,14 @@ impl Relay {
             .to_string();
         let upgraded = match (read, write) {
             (Some(read), Some(write)) => match read.unsplit(write) {
-                Stream::Plain(plain) => tls_over(plain, &host).await,
-                Stream::Tls(_) => Err(io::Error::other("the stream already speaks TLS")),
+                Either::Left(plain) => tls_over(plain, &host).await,
+                Either::Right(_) => Err(io::Error::other("the stream already speaks TLS")),
             },
             _ => Err(io::Error::other("the connection has ended")),
         };
         match upgraded {
             Ok(secure) => {
-                let (read, write) = tokio::io::split(Stream::Tls(Box::new(secure)));
+                let (read, write) = tokio::io::split(Either::Right(Box::new(secure)));
                 *handle.writer.lock().await = Some(write);
                 *locked(&handle.phase) = Phase::Tls;
                 self.attach(&handle, read);
@@ -580,29 +566,7 @@ async fn request(
     let plain = TcpStream::connect(SocketAddr::new(address, port))
         .await
         .map_err(|e| connect_words(&e, address, port))?;
-    let host = url.host_str().unwrap_or_default();
-    if url.scheme() == "https" {
-        let secure = tls_over(plain, host).await.map_err(|e| e.to_string())?;
-        exchange(secure, url, method, headers, body).await
-    } else {
-        exchange(plain, url, method, headers, body).await
-    }
-}
-
-async fn exchange<S>(
-    io: S,
-    url: &Url,
-    method: &str,
-    headers: &IndexMap<String, String>,
-    body: Option<&[u8]>,
-) -> Result<Hop, String>
-where
-    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
-{
-    let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(io))
-        .await
-        .map_err(|e| e.to_string())?;
-    tokio::spawn(connection);
+    let mut sender = sender_on(plain, url).await?;
     let method = Method::from_bytes(method.as_bytes()).map_err(|e| e.to_string())?;
     let mut request = Request::builder()
         .method(method)
