@@ -31,7 +31,7 @@ use toolkit::addresses::address_words;
 use toolkit::paths::is_inside;
 
 use crate::dispatch::{ToolRun, Violation};
-use crate::processes::{Got, HostAsks, Proc, Spec};
+use crate::processes::{Exit, Got, HostAsks, Proc, Spec};
 use crate::roots::home;
 use crate::tools::{
     Answer, Args, Body, Failure, Outcome, Tool, definition, number_arg, output_cap, string_arg,
@@ -52,22 +52,6 @@ const SHELL_ENV: [(&str, &str); 4] = [
 
 /// What bash on Windows needs of a command and of a Windows path.
 const ON_WINDOWS: &str = " The shell is bash on Windows: use bash commands such as rm, cp and ls, not cmd commands such as del or dir, and write Windows paths with forward slashes (C:/Users/…) or in quotes.";
-
-/// The words a level is shown by.
-fn level_label(level: PermissionLevel) -> &'static str {
-    match level {
-        PermissionLevel::Manual => "Supervised",
-        PermissionLevel::Auto => "Auto",
-        PermissionLevel::Skip => "Full access",
-        PermissionLevel::Bypass => "Bypass all permissions",
-    }
-}
-
-/// Whether a level allows everything below the floor with no card and no
-/// review: Full access and Bypass all permissions.
-fn at_full_access(level: PermissionLevel) -> bool {
-    matches!(level, PermissionLevel::Skip | PermissionLevel::Bypass)
-}
 
 /// POSIX single-quoting, for a path inside a bash command.
 fn shell_quote(arg: &str) -> String {
@@ -101,20 +85,6 @@ fn backslash_hint(command: &str) -> &'static str {
     }
 }
 
-/// What the fence kept a run from, in words.
-fn kept_from(paths: &[String], hosts: &[String]) -> String {
-    paths
-        .iter()
-        .map(|p| format!("writing to {p}"))
-        .chain(
-            hosts
-                .iter()
-                .map(|h| format!("reaching {}", address_words(h))),
-        )
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
 /// What became of a host the fence held a running command from, in words.
 fn held_words(host: &str, verdict: &Violation, level: PermissionLevel) -> String {
     let host = address_words(host);
@@ -122,7 +92,7 @@ fn held_words(host: &str, verdict: &Violation, level: PermissionLevel) -> String
         Violation::Allowed { decided_by, .. } => {
             let who = match decided_by {
                 DecisionBy::Review => "The review allowed".to_string(),
-                DecisionBy::Level => format!("{} allows", level_label(level)),
+                DecisionBy::Level => format!("{} allows", level.label()),
                 _ => "The person allowed".to_string(),
             };
             format!("{who} reaching {host} for the rest of the conversation.")
@@ -291,7 +261,7 @@ async fn reply(
         text.push_str("\n[The whole output is kept as an asset.]");
     }
     let unreported = proc.report();
-    let kept = if unreported && end.stopped.is_none() {
+    let kept = if unreported && matches!(end.exit, Exit::Code(_)) {
         proc.violations()
     } else {
         None
@@ -312,15 +282,15 @@ async fn reply(
             .to_string();
         }
         if !kept.paths.is_empty() || !kept.hosts.is_empty() {
-            let verdict = run
-                .violation(Kept {
-                    command: proc.command.clone(),
-                    paths: (!kept.paths.is_empty()).then(|| kept.paths.clone()),
-                    hosts: (!kept.hosts.is_empty()).then(|| kept.hosts.clone()),
-                    stderr: Some(kept.lines.join("\n")),
-                    running: false,
-                })
-                .await;
+            let shown = Kept {
+                command: proc.command.clone(),
+                paths: (!kept.paths.is_empty()).then(|| kept.paths.clone()),
+                hosts: (!kept.hosts.is_empty()).then(|| kept.hosts.clone()),
+                stderr: Some(kept.lines.join("\n")),
+                running: false,
+            };
+            let words = shown.words();
+            let verdict = run.violation(shown).await;
             let again = "run the command again if it still needs it.";
             let then = match verdict {
                 Violation::Refused(reason) => reason,
@@ -341,7 +311,7 @@ async fn reply(
                         }
                         DecisionBy::Level => format!(
                             "{} allows this for the rest of the conversation: {again}",
-                            level_label(run.level())
+                            run.level().label()
                         ),
                         _ if lasting => format!(
                             "The person allowed this from now on, in later conversations too: {again}"
@@ -353,20 +323,15 @@ async fn reply(
                 }
             };
             text = toolkit::js::trim(&format!(
-                "{text}\n\nThe sandbox kept this command from {}. It ran to its end, so it may have changed files before that. {then}",
-                kept_from(&kept.paths, &kept.hosts)
+                "{text}\n\nThe sandbox kept this command from {words}. It ran to its end, so it may have changed files before that. {then}"
             ))
             .to_string();
         }
     }
-    let status = match (&end.stopped, end.code) {
-        (Some(stopped), _) => format!("The command was stopped: {stopped}."),
-        (None, Some(0)) => "Exit code 0.".to_string(),
-        (None, code) => format!(
-            "Exit code {}.{}",
-            code.map_or_else(|| "null".into(), |c| c.to_string()),
-            backslash_hint(&proc.command)
-        ),
+    let status = match &end.exit {
+        Exit::Stopped(stopped) => format!("The command was stopped: {stopped}."),
+        Exit::Code(0) => "Exit code 0.".to_string(),
+        Exit::Code(code) => format!("Exit code {code}.{}", backslash_hint(&proc.command)),
     };
     let left = if end.left_behind {
         " It left processes running, which ended with it: run a long command as it is, and it runs on in the background."
@@ -385,7 +350,7 @@ async fn reply(
         },
     );
     harness.close_command(proc);
-    if end.stopped.is_some() || end.code != Some(0) {
+    if !matches!(end.exit, Exit::Code(0)) {
         return Err(Failure::Content(content));
     }
     Ok(Answer {
@@ -406,14 +371,15 @@ struct Bash;
 impl Body for Bash {
     async fn run(&self, args: &Args, run: &ToolRun) -> Outcome {
         let command = string_arg(args, "command", true)?;
+        // A timeout too long for a `Duration` sets none.
         let timeout = number_arg(args, "timeout")?
             .filter(|t| *t > 0.0)
-            .map(Duration::from_secs_f64);
+            .and_then(|t| Duration::try_from_secs_f64(t).ok());
         let harness = run.harness().clone();
         let sandbox = harness.ports.sandbox.clone();
         let asks = HostAsks::new();
         let build = async {
-            let mut spec = if !sandbox.enforced() || run.level() == PermissionLevel::Bypass {
+            let spec = if !sandbox.enforced() || run.level() == PermissionLevel::Bypass {
                 // Git Bash on Windows names the command's process group,
                 // which the Windows tree loses once a process it started
                 // outlives its parent.
@@ -438,14 +404,14 @@ impl Body for Bash {
                         .map(|(k, v)| (k.to_string(), v.to_string()))
                         .collect(),
                     command: command.clone(),
-                    timeout: None,
+                    timeout,
                     fenced: None,
                     asks: None,
                 }
             } else {
                 let policy: Arc<dyn Policy> = harness.ports.policy.clone();
                 let app = run.app.clone();
-                let every_host: EveryHost = Arc::new(move || at_full_access(policy.level(&app)));
+                let every_host: EveryHost = Arc::new(move || policy.level(&app).at_full_access());
                 let wrapped = sandbox
                     .wrap(
                         &command,
@@ -473,12 +439,11 @@ impl Body for Bash {
                     env: Some(wrapped.env),
                     extra: Vec::new(),
                     command: command.clone(),
-                    timeout: None,
+                    timeout,
                     fenced: Some(wrapped.run),
                     asks: Some(asks.clone()),
                 }
             };
-            spec.timeout = timeout;
             Ok(spec)
         };
         let proc = harness.start_command(run, build).await?;

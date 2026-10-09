@@ -43,6 +43,7 @@ use toolkit::files::clip_tail;
 
 use crate::Harness;
 use crate::dispatch::ToolRun;
+use crate::tools::output_cap;
 
 const PER_SESSION: usize = 8;
 const KEEP_BYTES: usize = 512 * 1024;
@@ -57,15 +58,17 @@ const TICK: Duration = Duration::from_millis(250);
 /// How long output may still arrive after the command exited.
 const EXIT_GRACE: Duration = Duration::from_secs(2);
 
+/// How a command ended: its exit code, or why it was stopped, in words.
+#[derive(Debug, Clone)]
+pub enum Exit {
+    Code(i32),
+    Stopped(String),
+}
+
 /// How a command ended.
 #[derive(Debug, Clone)]
 pub struct ProcessEnd {
-    /// The exit code, or none for a command that was stopped.
-    pub code: Option<i32>,
-    /// Why the command was stopped, in words.
-    pub stopped: Option<String>,
-    /// The end of what it wrote on its standard error.
-    pub stderr: String,
+    pub exit: Exit,
     /// Whether it exited while a process it started still held its output.
     pub left_behind: bool,
 }
@@ -174,6 +177,9 @@ struct Output {
     /// Whether an answer reported the end.
     reported: bool,
     end: Option<ProcessEnd>,
+    /// Of a command that ended, what the next answer carries, in place of
+    /// the kept output.
+    rest: Option<String>,
     /// What the fence kept the command from, read from its error output
     /// when it ended.
     violations: Option<Violations>,
@@ -189,6 +195,8 @@ pub struct Proc {
     pub turn: String,
     pub command: String,
     pub since: Instant,
+    /// The bytes an answer of the call that started it carries.
+    cap: usize,
     pid: Option<u32>,
     output: Mutex<Output>,
     stdin: tokio::sync::Mutex<Option<ChildStdin>>,
@@ -278,6 +286,65 @@ fn size_words(bytes: usize) -> String {
         format!("{:.1} MB", bytes as f64 / 1024.0 / 1024.0)
     } else {
         format!("{} KB", ((bytes as f64 / 1024.0).round() as usize).max(1))
+    }
+}
+
+impl Output {
+    /// The output since the last answer: the part of the first 512 KB not
+    /// read yet, a line for what was not kept, and the kept end; clipped to
+    /// `max_bytes` by its middle. Of a command that ended, what its end
+    /// kept.
+    fn since(&mut self, max_bytes: usize) -> String {
+        if let Some(rest) = self.rest.take() {
+            return rest;
+        }
+        let tail_start = self.total - self.tail.len();
+        let from = self.read.max(self.head.len());
+        let mut parts: Vec<String> = Vec::new();
+        if self.read < self.head.len() {
+            parts.push(String::from_utf8_lossy(&self.head[self.read..]).into_owned());
+        }
+        if from < tail_start {
+            parts.push(format!(
+                "[{} of output left out here]",
+                size_words(tail_start - from)
+            ));
+            self.cut = true;
+        }
+        let tail: Vec<u8> = self.tail.iter().copied().collect();
+        parts.push(
+            String::from_utf8_lossy(&tail[from.saturating_sub(tail_start).min(tail.len())..])
+                .into_owned(),
+        );
+        self.read = self.total;
+        let joined = parts
+            .into_iter()
+            .filter(|p| !p.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n")
+            .replace("\r\n", "\n");
+        let text = joined.strip_suffix('\n').unwrap_or(&joined).to_string();
+        if text.len() <= max_bytes {
+            return text;
+        }
+        self.cut = true;
+        let half = max_bytes / 2;
+        let bytes = text.as_bytes();
+        format!(
+            "{}\n[{} of output left out here]\n{}",
+            String::from_utf8_lossy(&bytes[..half]),
+            size_words(bytes.len() - max_bytes),
+            String::from_utf8_lossy(&bytes[bytes.len() - half..])
+        )
+    }
+
+    /// Keeps of an ended command only what the next answer carries, cut to
+    /// `cap`.
+    fn settle(&mut self, cap: usize) {
+        let rest = self.since(cap);
+        self.rest = Some(rest);
+        self.head = Vec::new();
+        self.tail = VecDeque::new();
     }
 }
 
@@ -411,6 +478,7 @@ impl Harness {
             turn: run.turn.clone(),
             command: spec.command.clone(),
             since: Instant::now(),
+            cap: output_cap(run.context_tokens),
             pid: child.as_ref().and_then(Child::id),
             output: Mutex::new(Output {
                 stop_why: why,
@@ -447,19 +515,26 @@ impl Harness {
             tokio::spawn(async move {
                 let mut deciding = timed.deciding.subscribe();
                 let mut left = timeout;
-                loop {
-                    let from = Instant::now();
-                    let held = tokio::select! {
-                        () = tokio::time::sleep(left) => false,
-                        held = deciding.wait_for(|d| *d) => held.is_ok(),
-                    };
-                    if !held {
-                        break;
+                let run_out = async {
+                    loop {
+                        let from = Instant::now();
+                        let held = tokio::select! {
+                            () = tokio::time::sleep(left) => false,
+                            held = deciding.wait_for(|d| *d) => held.is_ok(),
+                        };
+                        if !held {
+                            break;
+                        }
+                        left = left.saturating_sub(from.elapsed());
+                        if deciding.wait_for(|d| !*d).await.is_err() {
+                            break;
+                        }
                     }
-                    left = left.saturating_sub(from.elapsed());
-                    if deciding.wait_for(|d| !*d).await.is_err() {
-                        break;
-                    }
+                };
+                // The timer ends with the command, and lets go of it.
+                tokio::select! {
+                    () = run_out => {}
+                    () = timed.wait_ended() => return,
                 }
                 let seconds = timeout.as_secs_f64().round();
                 harness
@@ -537,8 +612,15 @@ impl Harness {
             let proc = proc.clone();
             tokio::spawn(async move {
                 tokio::time::sleep(SNAPSHOT).await;
-                proc.held().snapshot = false;
-                harness.show(&proc);
+                let ended = {
+                    let mut output = proc.held();
+                    output.snapshot = false;
+                    output.end.is_some()
+                };
+                // The end shows the last output itself.
+                if !ended {
+                    harness.show(&proc);
+                }
             });
         }
     }
@@ -552,33 +634,37 @@ impl Harness {
         });
     }
 
-    /// Ends a command's record once: its end, its fence released, and its
-    /// end recorded when it ran in the background. A record that cannot be
-    /// written, such as on a full disk, is logged; the command ends all the
-    /// same.
+    /// Ends a command's record once: its end, its fence released, its end
+    /// recorded when it ran in the background, and of its output only what
+    /// no answer carried kept, cut as an answer of the call that started it
+    /// cuts it. A record that cannot be written, such as on a full disk, is
+    /// logged; the command ends all the same.
     async fn finish_command(&self, proc: &Arc<Proc>, code: Option<i32>, left_behind: bool) {
         let end = {
             let mut output = proc.held();
             if output.end.is_some() {
                 return;
             }
-            let stopped = output.stop_why.clone();
-            let end = ProcessEnd {
-                code: if stopped.is_some() { None } else { code },
-                stopped: stopped
-                    .or_else(|| code.is_none().then(|| "it was ended from outside".into())),
-                stderr: String::from_utf8_lossy(
-                    &output.stderr.iter().flatten().copied().collect::<Vec<u8>>(),
-                )
-                .into_owned(),
-                left_behind,
+            let exit = match (output.stop_why.clone(), code) {
+                (Some(why), _) => Exit::Stopped(why),
+                (None, Some(code)) => Exit::Code(code),
+                (None, None) => Exit::Stopped("it was ended from outside".into()),
             };
+            let end = ProcessEnd { exit, left_behind };
+            let stderr = String::from_utf8_lossy(
+                &std::mem::take(&mut output.stderr)
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<u8>>(),
+            )
+            .into_owned();
+            output.stderr_bytes = 0;
             output.violations = proc
                 .fenced
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .as_ref()
-                .map(|f| f.violations(&end.stderr));
+                .map(|f| f.violations(&stderr));
             output.end = Some(end.clone());
             end
         };
@@ -594,23 +680,25 @@ impl Harness {
             live.retain(|p| !Arc::ptr_eq(p, proc));
         }
         let numbered = {
-            let output = proc.held();
-            output.id.map(|id| (id, last_output(&output, TAIL_CHARS)))
+            let mut output = proc.held();
+            let numbered = output.id.map(|id| (id, last_output(&output, TAIL_CHARS)));
+            output.settle(proc.cap);
+            numbered
         };
         if let Some((id, tail)) = numbered {
             let output = toolkit::js::slice_last(&tail, TAIL_CHARS);
+            let (outcome, code, reason) = match end.exit {
+                Exit::Code(code) => (ProcessOutcome::Exited, Some(i64::from(code)), None),
+                Exit::Stopped(why) => (ProcessOutcome::Stopped, None, Some(why)),
+            };
             let recorded = self.append_process(
                 &proc.session,
                 EntryBody::ProcessEnded {
                     process: id,
                     call_id: proc.call_id.clone(),
-                    outcome: if end.code.is_none() {
-                        ProcessOutcome::Stopped
-                    } else {
-                        ProcessOutcome::Exited
-                    },
-                    code: end.code.map(i64::from),
-                    reason: end.stopped.clone(),
+                    outcome,
+                    code,
+                    reason,
                     output,
                 },
             );
@@ -671,49 +759,9 @@ impl Harness {
         }
     }
 
-    /// The output since the last answer: the part of the first 512 KB not
-    /// read yet, a line for what was not kept, and the kept end; clipped to
-    /// `max_bytes` by its middle.
+    /// The output since the last answer, clipped to `max_bytes`.
     fn since(&self, proc: &Proc, max_bytes: usize) -> String {
-        let mut output = proc.held();
-        let tail_start = output.total - output.tail.len();
-        let from = output.read.max(output.head.len());
-        let mut parts: Vec<String> = Vec::new();
-        if output.read < output.head.len() {
-            parts.push(String::from_utf8_lossy(&output.head[output.read..]).into_owned());
-        }
-        if from < tail_start {
-            parts.push(format!(
-                "[{} of output left out here]",
-                size_words(tail_start - from)
-            ));
-            output.cut = true;
-        }
-        let tail: Vec<u8> = output.tail.iter().copied().collect();
-        parts.push(
-            String::from_utf8_lossy(&tail[from.saturating_sub(tail_start).min(tail.len())..])
-                .into_owned(),
-        );
-        output.read = output.total;
-        let joined = parts
-            .into_iter()
-            .filter(|p| !p.is_empty())
-            .collect::<Vec<_>>()
-            .join("\n")
-            .replace("\r\n", "\n");
-        let text = joined.strip_suffix('\n').unwrap_or(&joined).to_string();
-        if text.len() <= max_bytes {
-            return text;
-        }
-        output.cut = true;
-        let half = max_bytes / 2;
-        let bytes = text.as_bytes();
-        format!(
-            "{}\n[{} of output left out here]\n{}",
-            String::from_utf8_lossy(&bytes[..half]),
-            size_words(bytes.len() - max_bytes),
-            String::from_utf8_lossy(&bytes[bytes.len() - half..])
-        )
+        proc.held().since(max_bytes)
     }
 
     /// Waits for a command's end, at most `yield_for`, and answers its
@@ -803,6 +851,7 @@ impl Harness {
             let mut output = proc.held();
             output.head = Vec::new();
             output.tail = VecDeque::new();
+            output.rest = None;
         }
         let _ = std::fs::remove_file(&proc.path);
         let _ = std::fs::remove_file(self.group_file(&proc.session, &proc.call_id));
@@ -905,10 +954,9 @@ impl Harness {
                 ..
             } if *process == id => {
                 let how = match outcome {
-                    ProcessOutcome::Exited => format!(
-                        "exited with code {}",
-                        code.map_or_else(|| "undefined".into(), |c| c.to_string())
-                    ),
+                    ProcessOutcome::Exited => {
+                        code.map_or_else(|| "exited".into(), |c| format!("exited with code {c}"))
+                    }
                     ProcessOutcome::Lost => "was lost when Hearthscale stopped".into(),
                     ProcessOutcome::Stopped => match reason {
                         Some(reason) => format!("was stopped: {reason}"),
