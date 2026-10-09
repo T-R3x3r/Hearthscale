@@ -1,11 +1,11 @@
 ---
 title: Loaded models and memory
-description: Keep models ready, let idle ones unload, and run media beside chat.
+description: How the Server plans each load and media job, keeps models ready, lets idle ones unload, and runs media beside chat.
 ---
 
-**Loaded** shows the language models in memory, with their context and speed. Under **Media jobs**, it lists the image, music, speech and transcription jobs that run or wait.
+**Loaded** shows the language models in memory, with their context, their speed and the memory each holds. Under **Media jobs**, it lists the image, music, speech and transcription jobs that run or wait. **Memory** and **Memory decisions** below them show what uses the memory and what the Server did to make room.
 
-:::figure{caption="Loaded, with Qwen3 0.6B kept in memory."}
+:::figure{caption="Loaded, with one model kept in memory."}
 ![The Loaded page with Qwen3 0.6B, Kept loaded, 8,192 context and 279 tokens per second, a Keep loaded switch and an Unload button.](/docs/images/server-loaded.jpg)
 :::
 
@@ -17,34 +17,55 @@ The switch beside a model keeps it loaded when it is idle. A model you load with
 
 A model that is not kept loaded unloads after **Unload idle models after**, in [Model defaults](/docs/server/runtime/defaults).
 
-When a model needs memory that idle models hold, the Server unloads the ones that have been idle longest and are quickest to load again. A smaller model, such as an embedding model an app uses during a chat, does not push out a larger model you used within the last two minutes: it puts its layers in system memory instead. When busy models hold the memory, the new model waits for them, and Hearthscale shows what it waits for. When models you keep loaded hold it, the Server loads the new model with less of the graphics card, or tells you to unload one.
+When a model needs memory that idle models hold, the Server unloads the ones that have been idle longest, free the most and are quickest to load again. A smaller model, such as an embedding model an app uses during a chat, does not push out a larger model you used within the last two minutes: where system memory has room, it takes less of the graphics card instead. When busy models hold the memory, the model waits for them, and Hearthscale shows what it waits for. When models you keep loaded hold it, the Server loads the model with less of the graphics card, or tells you to let one of them unload.
 
 When you start to write a message in Hearthscale, the conversation's model starts to load, so it is often ready by the time you send.
 
+## How the Server plans a load {#plan}
+
+Before a language model loads, the Server plans what it will take. It asks the runtime build how much the model needs on the graphics card and in system memory at the context it would get. It adds what no runtime states: the memory the runtime takes of its own, which the Server learns from each earlier load of that model on that build, and the memory the model may still fill as it serves, such as its prompt cache. It then weighs the plan against the memory free at the moment. A tenth of system memory, and at least 2 GB, always stays free for the system and your other programs. On Windows, the plan also has to fit what the system can still commit, because Windows counts a program's graphics memory there too.
+
+The plan has one of these outcomes, and the load follows it:
+
+- **It loads.** The runtime places the layers within the memory the plan gives it.
+- **Idle models unload first,** as [above](#unload).
+- **It takes less of the graphics card.** What does not fit there goes to system memory, and **Memory decisions** says so.
+- **It waits** for busy models to finish.
+- **It loads with a shorter context.** When the memory free does not hold the context you set, the Server loads the model with the longest context that fits, down to **Minimum automatic context** in [Model defaults](/docs/server/runtime/defaults). **Memory decisions** says which context it got.
+- **It is refused** before any runtime starts, and the words say what it needs and what you can do. For example: "It needs about 19.7 GB of system memory, and the computer has 5.8 GB free now. Close other programs to free 13.9 GB, or choose a smaller model." When a limit you set in Model defaults is what stops it, the words name that limit and say to raise it.
+
+The same plan shows in three places before you load anything: the mark on the model's row in [My models](/docs/server/models/library#memory), the words below the [Load tab](/docs/server/models/settings#load) of its settings, and the model picker in Hearthscale. A refusal in a conversation uses the same words, with the model's name.
+
+The first load of a model on a build plans without the runtime's own memory, so its figure can be a little low. Every later load uses what the earlier ones measured.
+
 ## Graphics and system memory {#split}
 
-Before a model loads, the Server asks the runtime how much memory the model needs, and reads how much your graphics card and your computer have free. The part that does not fit on the graphics card goes to system memory and stays there while the model is loaded, so a reply never waits for the disk. A model that fits on the graphics card takes almost no system memory.
+The part of a model that does not fit on the graphics card goes to system memory and stays there while the model is loaded, so a reply never waits for the disk. A model that fits on the graphics card takes little system memory.
 
 The Server keeps part of each graphics card free for your other programs. On Windows, when the graphics card is full, the system moves memory off it without an error, and whatever it moved runs much slower. When another program takes graphics memory and part of a loaded model moves off the card, **Loaded** says so, and the Server unloads the model once it is idle; the model loads again with the memory that is free.
-
-A model that needs more system memory besides the graphics card than your computer can give models does not load. Choose a smaller file of the same model. A model that fits but needs more system memory than is free now still loads: your computer moves memory of other programs to disk, and can be slow until some of them close. **Memory decisions** says when that happens.
 
 When a mixture-of-experts model does not fit on the graphics card, the Server gives it larger batches, so it reads a long prompt several times faster.
 
 ## See what uses memory {#view}
 
-**Memory**, in **Loaded**, shows each graphics card and system memory: what the loaded models hold, what your other programs use, what the Server keeps free, and what a new model could take now. Each loaded model shows its own share.
+Each model in **Loaded** shows what it holds: its graphics memory, its system memory, and how much more it may fill as it serves. "Estimated" means the system has not yet reported what the model's process holds.
 
-**Memory decisions** lists the last times the Server made room for a model, had one wait, or refused one, with the reason.
+**Memory** shows each graphics card and system memory: what the loaded models hold, what your other programs use, what the Server keeps free, and what one more model could take without unloading anything.
+
+**Memory decisions** lists the last times the Server made room for a model or a job, gave one less of the graphics card or a shorter context, had one wait, or refused one, with the reason.
 
 ## Media and chat together {#media}
 
+An image, music, speech or transcription job is planned too, before it starts. The plan comes from the model, the size of the request, such as a picture's pixels, the seconds of audio or the length of the text, and what earlier jobs of that model held on this computer. Before a model's first job, the plan starts from its weights and what the runtime's other models needed beyond theirs. Each row under **Media jobs** shows the plan the Server weighed for it.
+
+When the whole picture does not get the graphics memory it needs, the Server draws it in tiles. When a job does not fit even then, it is refused before it starts, in the same words as a refused load.
+
 **Run media and language models** in [Model defaults](/docs/server/runtime/defaults) chooses how image and music jobs share the computer:
 
-- **Automatic**: a job gets the memory it needs beside the loaded chat models. When there is not enough, the Server unloads idle models first, or the job waits for busy ones, and **Media jobs** in **Loaded** shows what it waits for. The image and music runtimes keep within the memory they get, putting what does not fit in system memory.
+- **Automatic**: a job gets the memory it needs beside the loaded chat models. When there is not enough, the Server unloads idle models first, or the job waits for busy ones, and **Media jobs** shows what it waits for.
 - **One at a time**: a job waits for chat requests to finish, then unloads every chat model before it starts.
 
-Speech and transcription run on the CPU, in a queue of their own, so they never wait for an image or a music job.
+Speech and transcription run on the processor, in a queue of their own, so they do not queue behind an image or a music job.
 
 ## Stop a model
 

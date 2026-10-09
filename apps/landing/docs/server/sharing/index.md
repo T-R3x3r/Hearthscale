@@ -28,7 +28,7 @@ In the desktop app, open **Settings → Providers → Add a computer**. Choose t
 
 ### Allow it on the Server
 
-The Server asks whether the new computer may use its models. Choose **Yes**. The same account does not allow a computer by itself.
+A dialog on the Server's computer shows the other computer's key and asks whether it may use this computer's models. Choose **Yes**. Being signed in to the same account does not allow a computer by itself.
 :::
 :::step
 
