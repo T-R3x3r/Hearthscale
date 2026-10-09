@@ -1,9 +1,9 @@
 ---
 title: Set up your environment
-description: Get a source checkout, run the development desktop and add the hearthscale command.
+description: Get a source checkout, run the development desktop, and add the hearthscale command and the SDK packages.
 ---
 
-You build and test extensions against the development desktop: the Hearthscale desktop app, run from a source checkout. The desktop starts the platform daemon, `hearthp`, in development mode, and only a daemon in development mode takes a linked app. The checkout also holds the packages your code imports and the `hearthscale` command that links, packs and publishes your work.
+You build and test extensions against the development desktop: the Hearthscale desktop app, run from a source checkout. The desktop starts the platform daemon, `hearthp`, in development mode, and only a daemon in development mode takes a linked app. The checkout also builds the `hearthscale` command that links, packs and publishes your work. The packages your code imports come from npm.
 
 ## What you need
 
@@ -62,7 +62,26 @@ alias hearthscale="$HOME/Hearthscale/apps/platform/target/release/hearthp"
 function hearthscale { & "$HOME\Hearthscale\apps\platform\target\release\hearthp.exe" @args }
 ```
 
-Change the path if your checkout is somewhere else. An installed Hearthscale puts a `hearthscale` command of its own on your PATH; the shortcut takes its place in your shell, so the command you run is the build of the daemon you develop against.
+Change the path if your checkout is somewhere else. On Windows, an installed Hearthscale puts a `hearthscale` command of its own on your PATH; the shortcut takes its place in your shell, so the command you run is the build of the daemon you develop against.
+
+:::callout{type="warn" title="On Windows, stop the command before the desktop starts again"}
+Each start of the development desktop builds `hearthp.exe` again, and Windows does not let a program be replaced while it runs. Stop `hearthscale dev`, and a daemon you started yourself, with Ctrl+C before you start the desktop again. Otherwise the start fails with `failed to remove file … hearthp.exe` and `Access is denied`.
+:::
+
+## Add the SDK packages
+
+Two packages on npm help you write an app. Your first app needs neither, since Hearthscale brings the platform your code calls and loads the UI kit's styles into every view, but they give your editor the types and your React views their parts:
+
+| Package               | What it gives you                                                                                                                                            |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `@hearthscale/app`    | The types of the manifest, the backend's `ctx`, the view bridge and the slots. It holds types only, and the build turns an import of it into nothing.        |
+| `@hearthscale/app-ui` | The [UI kit](/docs/developers/views/kit): React parts that draw the `hs-*` classes, the tokens and the Remix Icon font. You bundle the parts into your view. |
+
+Install them in your app's folder when you need them:
+
+```sh
+npm install --save-dev @hearthscale/app @hearthscale/app-ui
+```
 
 ## Check it
 

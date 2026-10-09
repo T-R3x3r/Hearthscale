@@ -51,9 +51,12 @@ hearthscale logs hello-hearthscale
 ```
 
 ```text
-2026-09-25T01:38:08.244Z INFO  [app:hello-hearthscale] enabled
-2026-09-25T01:40:12.246Z ERROR [app:hello-hearthscale] activation failed: the manifest declares the tool "greet" and backend.js exports no body for it
+2026-10-09T21:30:20.316Z INFO  [app:hello-hearthscale] host started (pid 43528)
+2026-10-09T21:30:22.997Z INFO  [app:hello-hearthscale] host stopped: update
+2026-10-09T21:32:50.885Z ERROR [app:hello-hearthscale] activation failed: the manifest declares the tool "greet" and backend.js exports no body for it
 ```
+
+It shows the whole day so far, then follows the file until you press Ctrl-C.
 
 Write your own lines with `ctx.log(level, message)`, where the level is `debug`, `info`, `warn` or `error`. Keep secrets and personal data out of the log.
 
@@ -94,6 +97,6 @@ The platform keeps its data in one folder:
 | macOS   | `~/Library/Application Support/Hearthscale/platform` |
 | Linux   | `~/.local/share/hearthscale/platform`                |
 
-Inside it, `apps/<id>` holds installed apps, `skills/` your own skills, and `logs/` one log file a day. `HEARTHSCALE_DATA_ROOT` names another folder for a daemon of your own. Set it also in every shell where you run `hearthscale`, which finds the daemon through that folder.
+Inside it, `apps/<id>` holds installed apps, `skills/` your own skills, and `logs/` one log file a day, in a folder for each month. `HEARTHSCALE_DATA_ROOT` names another folder for a daemon of your own. Set it also in every shell where you run `hearthscale`, which finds the daemon through that folder.
 
 Next: [how apps work](/docs/developers/apps), [the manifest](/docs/developers/apps/manifest), or [the command reference](/docs/developers/reference/cli).

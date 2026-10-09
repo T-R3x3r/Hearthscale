@@ -198,7 +198,7 @@ Change the text the tool returns and save `backend.js`. The terminal prints `reb
 | What you see                                               | What to do                                                                                                         |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `no daemon is running on …`                                | No desktop was running. Start the development desktop first, then run the command again.                           |
-| A refusal that names development links                     | The command reached an installed Hearthscale. Quit it, including its tray icon, and start the development desktop. |
+| `the daemon was not started with --dev`                    | The command reached an installed Hearthscale. Quit it, including its tray icon, and start the development desktop. |
 | An error about `app.json`, and the command stops           | Fix the manifest field it names and run the command again.                                                         |
 | The view stays empty                                       | The module failed. [Debug the view](/docs/developers/start/workflow#views) to read its error.                      |
 | The view shows no count                                    | `uses` does not name `sessions`, so the extension call is refused.                                                 |
