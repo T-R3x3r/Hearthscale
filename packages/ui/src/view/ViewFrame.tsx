@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppBridge } from '@modelcontextprotocol/ext-apps/app-bridge';
-import { PostMessageTransport } from '@modelcontextprotocol/ext-apps';
 import type { Protocol } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import type { Notification, Request, Result } from '@modelcontextprotocol/sdk/types.js';
 import {
@@ -28,6 +27,7 @@ import {
 import { readSlots, readTabName, type SlotHost, type TabName } from '../chat/slots.js';
 import { useFloatingTips } from '../ShellMenu.js';
 import { CloseGlyph, ExpandGlyph, ModalGlyph } from '../shell-icons.js';
+import { FrameTransport } from './frameTransport.js';
 
 /** One tool result a view renders, and where it came from. */
 export interface ViewTarget {
@@ -949,7 +949,7 @@ export function ViewFrame({
             .notification(note)
             .catch(() => undefined);
       }) ?? (() => {});
-    const transport = new PostMessageTransport(frame.contentWindow, frame.contentWindow);
+    const transport = new FrameTransport(frame.contentWindow);
     void bridge.connect(transport).catch((e: unknown) => setFailure(words(e)));
     return () => {
       disposed = true;

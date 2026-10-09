@@ -45,6 +45,13 @@ there is one, comes before the rest.
 - **The integration tests on a computer without the fence.** They never
   run on the development computer, where the fence is always enforced, so
   those branches are unverified.
+- **The handles of a Windows notification.** Each OS notification the
+  client shows keeps two semaphores and an event in its main process until
+  the person clicks it: Electron 43's Windows presenter keeps a dismissed
+  toast's object so that a click in the Action Center still reaches it. A
+  schedule every 15 minutes adds about 290 handles a day; it waits on an
+  Electron that frees a dismissed toast, or on a choice to raise fewer
+  notifications.
 
 ## Not built
 
@@ -86,6 +93,13 @@ there is one, comes before the rest.
   duration hardcoded in a component, checked in light and dark: rules in
   `shell.css` and some components set their own (for example `blur(8px)`
   and rgba shadows in `shell.css`, `#fff` in `ServerPicture.tsx`).
+- **A view's end of the bridge without console logging.** A view connects
+  with the MCP Apps SDK's `PostMessageTransport` from `/ui/mcp-apps.js`,
+  which passes every message to `console.debug`, and Chromium keeps the
+  last 1,000 console messages with all they hold, so a view in front all
+  day keeps its recent messages (Ash's grew about 75 KB a scheduled run).
+  The window's end uses `FrameTransport`; the view's end needs the same in
+  the app SDK, or the SDK without its logging.
 
 ### Next platform layers, in this order
 
