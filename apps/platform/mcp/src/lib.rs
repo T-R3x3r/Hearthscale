@@ -21,21 +21,14 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 use apps::catalogue::Catalogue;
-use apps::mcp::ServedView;
 use authority::levels::LevelStore;
 use authority::log::AuthorityLog;
 use authority::secrets::KeychainStore;
 use consent::asks::Asks;
 use consent::reviewer::Reviewer;
-use contract::app::Manifest;
-use contract::harness::CapabilityEntry;
-use contract::principal::PrincipalRef;
 use fence::Fence;
 use jshost::servers::Servers;
 use ports::Log;
-use ports::async_trait;
-use ports::tools::RemoteTool;
-use serde_json::{Map, Value};
 
 pub use connectors::{Emit, MarketHooks};
 pub use oauth::logins::{AppLogins, AppLoginsOptions};
@@ -44,7 +37,7 @@ pub use tools::PlatformTools;
 pub use transport::{Opened, open_bundled, open_remote};
 
 use crate::app_servers::{AppServers, AppServersOptions};
-use crate::connectors::{Connectors, ConnectorsOptions, connector_config};
+use crate::connectors::{Connectors, ConnectorsOptions};
 
 pub struct McpOptions {
     pub data_root: PathBuf,

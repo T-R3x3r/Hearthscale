@@ -43,10 +43,7 @@ pub fn folder_files(dir: &Path) -> Result<PackageFiles, String> {
         for entry in entries {
             let entry = entry.map_err(|e| read_error(&e, at))?;
             let path = entry.path();
-            let directory = entry
-                .file_type()
-                .map_err(|e| read_error(&e, at))?
-                .is_dir();
+            let directory = entry.file_type().map_err(|e| read_error(&e, at))?.is_dir();
             if directory {
                 walk(root, &path, names)?;
             } else {

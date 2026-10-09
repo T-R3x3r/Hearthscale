@@ -375,8 +375,7 @@ impl Catalogue {
     /// headless app's offers only while it is attached to the app.
     pub fn reaches(&self, offerer: &str, app: &str) -> bool {
         let inner = self.inner();
-        !inner.held.get(offerer).is_some_and(|held| held.headless)
-            || attached(&inner, offerer, app)
+        !inner.held.get(offerer).is_some_and(|held| held.headless) || attached(&inner, offerer, app)
     }
 
     /// Attaches a headless app to an app with an agent, or detaches it.
@@ -1059,7 +1058,9 @@ impl Catalogue {
         let quarantined = previous.and_then(|p| p.quarantined.clone());
         let crashes = previous.map(|p| p.crashes.clone()).unwrap_or_default();
         let fallback = previous.map(|p| (p.manifest.clone(), p.facts.clone()));
-        match read.and_then(|read| self.read_one(inner, id, dir, dev.clone(), previous_signature, read)) {
+        match read
+            .and_then(|read| self.read_one(inner, id, dir, dev.clone(), previous_signature, read))
+        {
             Ok((mut held, change)) => {
                 held.quarantined = quarantined;
                 held.crashes = crashes;

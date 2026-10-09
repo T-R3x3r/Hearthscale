@@ -297,7 +297,9 @@ impl Attachments {
             };
             state.by_token.remove(&live.token);
             state.views.retain(|_, view| view.attachment != id);
-            state.released.retain(|_, released| released.attachment != id);
+            state
+                .released
+                .retain(|_, released| released.attachment != id);
             live
         };
         if let Some(grace) = live.grace {

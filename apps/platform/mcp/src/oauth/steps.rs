@@ -795,77 +795,81 @@ impl KeptGrants {
         fetch: OAuthFetch,
         note: Note,
     ) -> Option<KeptGrant> {
-        let mut refreshing = self
-            .refreshing
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if let Some((_, running)) = refreshing.get(account) {
-            let running = running.clone();
-            drop(refreshing);
-            return running.await;
-        }
-        let me = self.clone();
-        let name = account.to_string();
-        let work = async move {
-            let spent = held.refresh_token.clone();
-            let answer = token_request(
-                &fetch,
-                &held.token_endpoint,
-                &[
-                    ("grant_type", Some("refresh_token")),
-                    ("refresh_token", spent.as_deref()),
-                    ("client_id", Some(&held.client_id)),
-                    ("client_secret", held.client_secret.as_deref()),
-                    ("resource", held.resource.as_deref()),
-                ],
-            )
-            .await;
-            let current = me.get(&name);
-            let words = match answer {
-                Ok(answer) => match &answer.grant {
-                    Some(grant) => {
-                        let Some(current) = current.filter(|c| c.refresh_token == spent) else {
-                            return me.get(&name);
-                        };
-                        let next = (me.renewed)(current.renewed(grant), grant);
-                        let _ = me.keep(&name, &next);
-                        return Some(next);
+        let shared = {
+            let mut refreshing = self
+                .refreshing
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if let Some((_, running)) = refreshing.get(account) {
+                running.clone()
+            } else {
+                let me = self.clone();
+                let name = account.to_string();
+                let work = async move {
+                    let spent = held.refresh_token.clone();
+                    let answer = token_request(
+                        &fetch,
+                        &held.token_endpoint,
+                        &[
+                            ("grant_type", Some("refresh_token")),
+                            ("refresh_token", spent.as_deref()),
+                            ("client_id", Some(&held.client_id)),
+                            ("client_secret", held.client_secret.as_deref()),
+                            ("resource", held.resource.as_deref()),
+                        ],
+                    )
+                    .await;
+                    let current = me.get(&name);
+                    let words = match answer {
+                        Ok(answer) => match &answer.grant {
+                            Some(grant) => {
+                                let Some(current) = current.filter(|c| c.refresh_token == spent)
+                                else {
+                                    return me.get(&name);
+                                };
+                                let next = (me.renewed)(current.renewed(grant), grant);
+                                let _ = me.keep(&name, &next);
+                                return Some(next);
+                            }
+                            None => {
+                                if answer.error.as_deref() == Some("invalid_grant")
+                                    && let Some(mut current) =
+                                        current.filter(|c| c.refresh_token == spent)
+                                {
+                                    current.refresh_token = None;
+                                    let _ = me.keep(&name, &current);
+                                }
+                                refused_words(&answer)
+                            }
+                        },
+                        Err(words) => words,
+                    };
+                    note(format!(
+                        "the refresh at {} failed: {words}",
+                        held.token_endpoint
+                    ));
+                    me.get(&name)
+                };
+                let number = self.next.fetch_add(1, Ordering::Relaxed);
+                let me = self.clone();
+                let name = account.to_string();
+                let ending: BoxFuture<'static, Option<KeptGrant>> = Box::pin(async move {
+                    let settled = work.await;
+                    let mut refreshing =
+                        me.refreshing.lock().unwrap_or_else(PoisonError::into_inner);
+                    if refreshing
+                        .get(&name)
+                        .is_some_and(|(running, _)| *running == number)
+                    {
+                        refreshing.remove(&name);
                     }
-                    None => {
-                        if answer.error.as_deref() == Some("invalid_grant")
-                            && let Some(mut current) = current.filter(|c| c.refresh_token == spent)
-                        {
-                            current.refresh_token = None;
-                            let _ = me.keep(&name, &current);
-                        }
-                        refused_words(&answer)
-                    }
-                },
-                Err(words) => words,
-            };
-            note(format!(
-                "the refresh at {} failed: {words}",
-                held.token_endpoint
-            ));
-            me.get(&name)
-        };
-        let number = self.next.fetch_add(1, Ordering::Relaxed);
-        let me = self.clone();
-        let name = account.to_string();
-        let ending: BoxFuture<'static, Option<KeptGrant>> = Box::pin(async move {
-            let settled = work.await;
-            let mut refreshing = me.refreshing.lock().unwrap_or_else(PoisonError::into_inner);
-            if refreshing
-                .get(&name)
-                .is_some_and(|(running, _)| *running == number)
-            {
-                refreshing.remove(&name);
+                    settled
+                });
+                let shared = ending.shared();
+                refreshing.insert(account.to_string(), (number, shared.clone()));
+                shared
             }
-            settled
-        });
-        let shared = ending.shared();
-        refreshing.insert(account.to_string(), (number, shared.clone()));
-        drop(refreshing);
+        };
         shared.await
     }
 }

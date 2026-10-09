@@ -1048,9 +1048,6 @@ fn crashed(output: &std::process::Output) -> Survey {
     )
 }
 
-/// Reads the command options a `--help` print names into the survey and,
-/// for the text and image engines, the choices it lists for the options a
-/// setting picks from.
 /// The number an option's help states as its default, as `(default:
 /// 8192`, on the option's line or the lines its description wraps onto.
 fn published_default(help: &str, option: &str) -> Option<u32> {
@@ -1069,6 +1066,9 @@ fn published_default(help: &str, option: &str) -> Option<u32> {
         .ok()
 }
 
+/// Reads the command options a `--help` print names into the survey and,
+/// for the text and image engines, the choices it lists for the options a
+/// setting picks from.
 fn read_published_options(spec: &EngineSpec, help: &str, survey: &mut Survey) -> Result<()> {
     let mut options = BTreeSet::new();
     for token in help.split_whitespace() {

@@ -193,8 +193,8 @@ pub fn resident_by_listener(ports: &[u16]) -> std::collections::HashMap<u16, u64
 /// System memory the process listening on each of these loopback ports
 /// holds now, in MiB, by port: on Windows its private bytes less its
 /// graphics memory on the device, since Windows charges a program's device
-/// memory to the commit as well; on Linux its resident and swapped memory.
-/// None on a Mac, whose one pool the device's own figure already describes.
+/// memory to the commit as well; on Linux its resident memory. None on a
+/// Mac, whose one pool the device's own figure already describes.
 pub fn held_by_listener(ports: &[u16]) -> std::collections::HashMap<u16, u64> {
     platform::held_by_listener(ports)
 }

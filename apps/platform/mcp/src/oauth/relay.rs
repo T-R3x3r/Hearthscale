@@ -807,8 +807,12 @@ fn same_resource(resource: &str, server: &Url) -> bool {
 /// name as it is where `local` allows it, else one resolved and checked
 /// address. An address on this computer or the local network is reached
 /// only where `local` allows it, and it alone may take plain http; every
-/// other request goes over https.
+/// other request goes over https, and no other scheme is taken.
 async fn checked_address(url: &Url, local: bool) -> Result<Option<IpAddr>, String> {
+    let not_https = || format!("refused: {} is not an https address", url.as_str());
+    if !matches!(url.scheme(), "https" | "http") {
+        return Err(not_https());
+    }
     let host = bare(url.host_str().unwrap_or_default()).to_string();
     if local && is_loopback_name(&host) {
         return Ok(None);
@@ -820,8 +824,8 @@ async fn checked_address(url: &Url, local: bool) -> Result<Option<IpAddr>, Strin
         ));
     }
     let inside = addresses.iter().all(|a| is_private_address(*a));
-    if url.scheme() != "https" && !(url.scheme() == "http" && inside) {
-        return Err(format!("refused: {} is not an https address", url.as_str()));
+    if url.scheme() == "http" && !inside {
+        return Err(not_https());
     }
     Ok(addresses.first().copied())
 }
