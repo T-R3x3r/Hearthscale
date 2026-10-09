@@ -30,7 +30,7 @@ import { DocsView } from '../docs/DocsView.tsx';
 import { EnableCard } from '../EnableCard.tsx';
 import { MarketView } from '../market/MarketView.tsx';
 import { TabModal } from '../modals.tsx';
-import { appTitle } from '../platform.ts';
+import { appTitle, railSurface } from '../platform.ts';
 import { SettingsView } from '../settings/SettingsView.tsx';
 import { ViewTab } from '../slots.tsx';
 import { KeptTab } from '../transcriptViews.tsx';
@@ -55,6 +55,22 @@ const PAGES: Record<ShellPage['kind'], { name: string; mark: (size: number) => R
   account: { name: 'Account', mark: (size) => <PersonGlyph size={size} /> },
 };
 
+/** A tab's mark: the picture its view named, over the mark of its app's
+ *  surface or of its app, or over the plain app mark for an app the
+ *  catalogue does not hold. */
+function tabMark(icon: string | undefined, record: AppRecord | undefined, surface?: string) {
+  return (size: number) => {
+    const own = !record ? (
+      <UiIcon name="app" size={size} />
+    ) : surface === undefined ? (
+      <AppMark app={record} size={size} />
+    ) : (
+      <SurfaceMark app={record} surface={surface} size={size} />
+    );
+    return icon ? <TabPicture src={icon} size={size} fallback={own} /> : own;
+  };
+}
+
 /** What a tab shows of itself in its lane and hover card. */
 export function useDescriptor(): (tab: Tab) => TabDescriptor {
   const { platform } = useShell();
@@ -75,12 +91,9 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
     const record = apps.find((a) => a.id === tab.app);
     if (tab.kind === 'view' || tab.kind === 'result') {
       const name = record ? appTitle(record) : tab.app;
-      const own = (size: number) =>
-        record ? <AppMark app={record} size={size} /> : <UiIcon name="app" size={size} />;
       return {
         app: name,
-        mark: (size) =>
-          tab.icon ? <TabPicture src={tab.icon} size={size} fallback={own(size)} /> : own(size),
+        mark: tabMark(tab.icon, record),
         title:
           tab.title ??
           record?.manifest.surfaces?.find((s) => s.id === tab.target.view)?.title ??
@@ -91,27 +104,17 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
     if (tab.kind === 'app') {
       const name = record ? appTitle(record) : tab.app;
       const session = tab.session ? sessions.find((s) => s.id === tab.session) : undefined;
-      const chat = record?.manifest.agent !== undefined && !surfaceOf(record, 'rail');
-      const own = (size: number) =>
-        record ? <AppMark app={record} size={size} /> : <UiIcon name="app" size={size} />;
+      const chat = record?.manifest.agent !== undefined && !railSurface(record);
       return {
         app: name,
-        mark: (size) =>
-          tab.icon ? <TabPicture src={tab.icon} size={size} fallback={own(size)} /> : own(size),
+        mark: tabMark(tab.icon, record),
         title: tab.title ?? session?.title ?? (chat ? 'New session' : name),
         surface: tab.id,
       };
     }
-    const own = (size: number) =>
-      record ? (
-        <SurfaceMark app={record} surface={tab.surface} size={size} />
-      ) : (
-        <UiIcon name="app" size={size} />
-      );
     return {
       app: record ? appTitle(record) : tab.app,
-      mark: (size) =>
-        tab.icon ? <TabPicture src={tab.icon} size={size} fallback={own(size)} /> : own(size),
+      mark: tabMark(tab.icon, record, tab.surface),
       title: tab.title,
       surface: tab.id,
       ...(tab.driven && { driven: true }),
@@ -120,13 +123,9 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
 }
 
 /** The surface of an app, a view or a web page, by its id, where the app
- *  places it. */
-function surfaceOf(app: AppRecord | undefined, placement: 'rail' | 'tab', id?: string) {
-  return (
-    app?.manifest.surfaces?.find(
-      (s) => s.placements.includes(placement) && (id === undefined || s.id === id),
-    ) ?? null
-  );
+ *  places it in a tab. */
+function tabSurface(app: AppRecord | undefined, id: string) {
+  return app?.manifest.surfaces?.find((s) => s.placements.includes('tab') && s.id === id) ?? null;
 }
 
 /** Whether a tab's surface loads again with its state: a view of a usable
@@ -136,9 +135,12 @@ export function reloadable(tab: Tab, apps: AppRecord[]): boolean {
   const usable = (id: string | undefined) =>
     apps.find((a) => a.id === id && a.state === 'enabled' && a.available);
   if (tab.kind === 'view' || tab.kind === 'result') return usable(tab.app) !== undefined;
-  if (tab.kind === 'app') return surfaceOf(usable(tab.app), 'rail') !== null;
+  if (tab.kind === 'app') {
+    const app = usable(tab.app);
+    return app !== undefined && railSurface(app) !== null;
+  }
   if (tab.kind !== 'surface') return false;
-  return surfaceOf(usable(tab.app), 'tab', tab.surface) !== null;
+  return tabSurface(usable(tab.app), tab.surface) !== null;
 }
 
 /** An app's own surface in a tab: the view or web page it places in the
@@ -159,7 +161,7 @@ function AppSurface({
   const record = apps.find((a) => a.id === tab.app);
   if (!record) return null;
   const usable = record.state === 'enabled' && record.available;
-  const rail = surfaceOf(record, 'rail');
+  const rail = railSurface(record);
   if (usable && rail?.kind === 'view') {
     return (
       <ViewTab
@@ -285,7 +287,7 @@ function PlacedSurface({
 }) {
   const { apps } = useShell().platform;
   const owner = apps.find((a) => a.id === tab.app && a.state === 'enabled' && a.available);
-  const surface = surfaceOf(owner, 'tab', tab.surface);
+  const surface = tabSurface(owner, tab.surface);
   if (owner && surface?.kind === 'view') {
     return (
       <ViewTab

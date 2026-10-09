@@ -13,7 +13,6 @@
 import { readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { BrowserWindow } from 'electron';
 import { APP_ID_PATTERN } from '@hearthscale/contract';
 import type { Daemon } from './daemon.ts';
 import { answer } from './window-channels.ts';
@@ -27,7 +26,6 @@ export class AppStorage {
   constructor(
     private readonly options: {
       daemon: Daemon;
-      window: BrowserWindow;
       /** The client's own data folder, which keeps the apps. */
       dataDir: string;
       /** Clears an app's web partition and its pages' passwords. */
@@ -77,7 +75,7 @@ export class AppStorage {
   /** The apps whose views or pages ran here and that the platform holds no
    *  more: not installed, not left behind, not a connector. */
   private async gone(): Promise<string[]> {
-    const client = this.options.daemon.windowClient(this.options.window.webContents);
+    const client = this.options.daemon.windowClient();
     if (!client || this.apps.size === 0) return [];
     const [apps, leftovers, connectors] = await Promise.all([
       client.apps.list(),

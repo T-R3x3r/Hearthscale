@@ -295,19 +295,18 @@ export function TranscriptViews({ children }: { children: ReactNode }) {
   }, [workspace.state.tabs, modals]);
 
   // A conversation that is deleted takes its views' tabs and saved states.
-  useEffect(() => {
-    const off = platform.subscribeTurn((event) => {
-      if (event.type !== 'session.deleted') return;
-      for (const tab of Object.values(live.current.workspace.state.tabs)) {
-        if (tab.kind === 'view' && tab.target.session === event.id)
-          live.current.workspace.closeTab(tab.id);
-      }
-      pruneWidgetStates((key) => !key.startsWith(`call:${event.id}:`));
-    });
-    return () => {
-      off();
-    };
-  }, [platform.subscribeTurn]);
+  useEffect(
+    () =>
+      platform.subscribeTurn((event) => {
+        if (event.type !== 'session.deleted') return;
+        for (const tab of Object.values(live.current.workspace.state.tabs)) {
+          if (tab.kind === 'view' && tab.target.session === event.id)
+            live.current.workspace.closeTab(tab.id);
+        }
+        pruneWidgetStates((key) => !key.startsWith(`call:${event.id}:`));
+      }),
+    [platform.subscribeTurn],
+  );
 
   useEffect(
     () => () => {

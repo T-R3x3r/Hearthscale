@@ -71,7 +71,6 @@ export function useComposer({
    *  was asked in. */
   const refusedIn = (app: string, session: string | null) =>
     levelRefused?.app === app && levelRefused.session === session ? levelRefused.words : undefined;
-  const shownRefused = levelRefused?.session === selSession ? levelRefused : null;
 
   /** The models a chat of an app on one of its conversations runs, one
    *  entry per kind: its agent's, and each kind its manifest names. The
@@ -142,7 +141,7 @@ export function useComposer({
       ...(waiting && { waiting }),
     };
   };
-  return { setAppLevel, refusedIn, shownRefused, modelsOf };
+  return { setAppLevel, refusedIn, modelsOf };
 }
 
 export type ComposerState = ReturnType<typeof useComposer>;

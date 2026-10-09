@@ -147,7 +147,6 @@ export function useSessions({
     appOrder,
     setAppOrder,
     shellApps,
-    session,
     forkedFrom,
     openSession,
     openApp,

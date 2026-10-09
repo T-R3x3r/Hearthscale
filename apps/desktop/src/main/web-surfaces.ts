@@ -270,7 +270,7 @@ export class WebSurfaces {
   /** The app's record, read again when `fresh`. */
   private async record(app: string, fresh: boolean): Promise<AppRecord | null> {
     if (!fresh && this.known.has(app)) return this.known.get(app)!;
-    const client = this.options.daemon.windowClient(this.options.window.webContents);
+    const client = this.options.daemon.windowClient();
     const record = client ? await client.apps.get(app).catch(() => null) : null;
     this.known.set(app, record);
     return record;

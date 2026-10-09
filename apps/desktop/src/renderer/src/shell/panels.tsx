@@ -18,7 +18,14 @@ import type { MemoryState } from './memory.ts';
 import type { MenusState } from './menus.tsx';
 import type { PagesState } from './pages.ts';
 import { holds } from './paths.ts';
-import { dropKey, kindOf, placesOf, showerOf, type PlatformState } from './platform.ts';
+import {
+  dropKey,
+  kindOf,
+  placesOf,
+  railSurface,
+  showerOf,
+  type PlatformState,
+} from './platform.ts';
 import { writeComposer } from './records.ts';
 import type { SessionsState } from './sessions.tsx';
 import { useSurfaceExecutor, type PageSurface } from './surfaceExecutor.ts';
@@ -354,9 +361,8 @@ export function usePanels({
     },
     shownTab: (app, surface, paged) => {
       const { state } = workspaceRef.current;
-      const rail = appsRef.current
-        .find((a) => a.id === app)
-        ?.manifest.surfaces?.find((s) => s.placements.includes('rail'))?.id;
+      const record = appsRef.current.find((a) => a.id === app);
+      const rail = record && railSurface(record)?.id;
       const shows = (id: string) => {
         const tab = state.tabs[id];
         const ofSurface =
