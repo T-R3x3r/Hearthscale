@@ -184,6 +184,28 @@ pub fn change_store(
     atomic_write(&file, text.as_bytes()).map_err(|e| node_words(&e, "open", &file))
 }
 
+/// The bytes of a file that a range names, its `offset` and `length` cut
+/// to the file, read alone; the whole file when no range is named.
+fn read_range(path: &Path, range: Option<&Value>) -> Result<Vec<u8>, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let words = |e: std::io::Error| node_words(&e, "open", path);
+    let Some(range) = range else {
+        return std::fs::read(path).map_err(words);
+    };
+    let offset = range.get("offset").and_then(Value::as_u64).unwrap_or(0);
+    let length = range.get("length").and_then(Value::as_u64).unwrap_or(0);
+    let mut file = std::fs::File::open(path).map_err(words)?;
+    let size = file.metadata().map_err(words)?.len();
+    let start = offset.min(size);
+    let end = start.saturating_add(length).min(size);
+    file.seek(SeekFrom::Start(start)).map_err(words)?;
+    let mut bytes = Vec::new();
+    file.take(end - start)
+        .read_to_end(&mut bytes)
+        .map_err(words)?;
+    Ok(bytes)
+}
+
 /// The absolute path a mount handle and a path name, confined. A mount of
 /// one file holds that file, named by its base name, "." or "".
 fn in_mount(running: &Running, params: &Value, write: bool) -> Result<PathBuf, String> {
@@ -274,19 +296,8 @@ impl Hosts {
                 let Some(asset) = asset.filter(|_| app_holds(deps, app, id)) else {
                     return Err(format!("this app holds no asset {id}"));
                 };
-                let path = deps.assets.path(id);
-                let bytes = std::fs::read(&path).map_err(|e| node_words(&e, "open", &path))?;
-                let slice = match params.get("range") {
-                    Some(range) => {
-                        let offset = range.get("offset").and_then(Value::as_u64).unwrap_or(0);
-                        let length = range.get("length").and_then(Value::as_u64).unwrap_or(0);
-                        let start = (offset as usize).min(bytes.len());
-                        let end = start.saturating_add(length as usize).min(bytes.len());
-                        &bytes[start..end]
-                    }
-                    None => &bytes[..],
-                };
-                Ok(json!({ "bytes": STANDARD.encode(slice), "mediaType": asset.media_type }))
+                let bytes = read_range(&deps.assets.path(id), params.get("range"))?;
+                Ok(json!({ "bytes": STANDARD.encode(bytes), "mediaType": asset.media_type }))
             }
             "assets.put" => {
                 let bytes = STANDARD
