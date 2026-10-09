@@ -7,8 +7,7 @@
 //! modules through the daemon (`modules`). Its heap is capped when it is
 //! made, and the array buffers its code makes, which live outside the
 //! heap, have a cap of the same size, its `Cap`: an op writes the bytes the
-//! code keeps into such a buffer. Past the heap cap the isolate ends; past
-//! the buffer cap an allocation fails.
+//! code keeps into such a buffer. Past either cap it ends.
 //! The daemon ends the code it runs at a moment through `interrupt`, which
 //! reaches only code that runs then, never a later run.
 
