@@ -33,7 +33,7 @@ use authority::log::AuthorityLog;
 use authority::principals::{Caller, Refusal};
 use authority::tokens::{Attachments, Hosting, ViewInstance};
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, OriginalUri, Request, State};
+use axum::extract::{DefaultBodyLimit, OriginalUri, Path, Request, State};
 use axum::http::{Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -55,6 +55,12 @@ use store::sessions::SessionStore;
 
 /// Hands one event to the event stream.
 pub type Emit = Arc<dyn Fn(PlatformEvent) + Send + Sync>;
+
+/// The most bytes a request of a view may carry. A view's own requests
+/// check their size themselves, a context or a message by its characters,
+/// a write or an upload by its bytes; the largest, 64 MiB in base64, is
+/// about 86 MiB.
+const BODY_BYTES: usize = 128 * 1024 * 1024;
 
 /// What the routes reach.
 pub struct Views {
@@ -92,6 +98,7 @@ pub fn routes(views: Views, reachable: Router) -> Router {
     let reachable = reachable.merge(app_store::routes().with_state(shared.clone()));
     Router::new()
         .route("/views/instances", post(mint))
+        .route("/views/instances/{instance}", delete(release))
         .route("/views/policy/{app}/{view}", get(framing::policy))
         .route("/views/{app}/{view}", get(framing::document))
         .route("/views/calls", post(calls::call))
@@ -105,9 +112,7 @@ pub fn routes(views: Views, reachable: Router) -> Router {
         .route("/views/messages", post(messages::message))
         .route("/asks/{id}/previews", post(previews::preview))
         .route("/workspace", put(workspace::report))
-        // A view's own requests check their size themselves: a context or a
-        // message by its characters, a write or an upload by its bytes.
-        .layer(DefaultBodyLimit::disable())
+        .layer(DefaultBodyLimit::max(BODY_BYTES))
         .with_state(shared.clone())
         .merge(reachable.clone())
         .nest(
@@ -233,9 +238,9 @@ async fn view_caller(
 /// outside any conversation: a view surface that fills a tab or a modal,
 /// or the view of a result the window got from a settings button, a quick
 /// action or a form's preview, a view surface the app declares or a
-/// `ui://` view its MCP server serves, with the tool input it opens with. The answer is the
-/// instance the window names on the view's behalf, and what framing the
-/// view needs.
+/// `ui://` view its MCP server serves, with the tool input it opens with.
+/// The answer is the instance the window names on the view's behalf, and
+/// what framing the view needs.
 async fn mint(
     State(views): State<Shared>,
     Extension(caller): Extension<Caller>,
@@ -248,46 +253,39 @@ async fn mint(
     ) else {
         return refused(ErrorCode::Invalid, "app and view name the view");
     };
-    let (hosting, framed) = if body.get("session").is_none() && body.get("call").is_none() {
-        if let Some(words) = views.catalogue.runnable(app) {
-            return refused(ErrorCode::Refused, words);
-        }
-        let input = match body.get("input") {
-            None | Some(Value::Null) => json!({}),
-            Some(input) if input.is_object() => input.clone(),
-            Some(_) => {
-                return refused(
-                    ErrorCode::Invalid,
-                    "input is the tool input the view opens with, an object",
-                );
-            }
-        };
-        let framed = match framing::framing(&views, app, view).await {
-            Ok(framed) => framed,
-            Err(no) => return refusal(no),
-        };
-        let hosting = Hosting {
-            app: app.to_string(),
-            host: app.to_string(),
-            session: None,
-            call: None,
-            input: Some(toolkit::js::stringify(&input)),
-        };
-        (hosting, framed)
-    } else {
-        let (Some(session), Some(call)) = (
-            body.get("session").and_then(Value::as_str),
-            body.get("call").and_then(Value::as_str),
-        ) else {
+    let rendered = match (body.get("session"), body.get("call")) {
+        (None, None) => None,
+        (Some(Value::String(session)), Some(Value::String(call))) => Some((session, call)),
+        _ => {
             return refused(
                 ErrorCode::Invalid,
                 "session and call name the tool result the view renders",
             );
-        };
-        let framed = match framing::framing(&views, app, view).await {
-            Ok(framed) => framed,
-            Err(no) => return refusal(no),
-        };
+        }
+    };
+    let input = match rendered {
+        Some(_) => None,
+        None => {
+            if let Some(words) = views.catalogue.runnable(app) {
+                return refused(ErrorCode::Refused, words);
+            }
+            match body.get("input") {
+                None | Some(Value::Null) => Some(json!({})),
+                Some(input) if input.is_object() => Some(input.clone()),
+                Some(_) => {
+                    return refused(
+                        ErrorCode::Invalid,
+                        "input is the tool input the view opens with, an object",
+                    );
+                }
+            }
+        }
+    };
+    let framed = match framing::framing(&views, app, view).await {
+        Ok(framed) => framed,
+        Err(no) => return refusal(no),
+    };
+    let hosting = if let Some((session, call)) = rendered {
         let summary = match views.store.summary(session) {
             Ok(Some(summary)) => summary,
             Ok(None) => return refused(ErrorCode::NotFound, "no such session"),
@@ -307,14 +305,21 @@ async fn mint(
                 "the session holds no result that renders this view",
             );
         }
-        let hosting = Hosting {
+        Hosting {
             app: app.to_string(),
             host: summary.app,
             session: Some(session.to_string()),
             call: Some(call.to_string()),
             input: None,
-        };
-        (hosting, framed)
+        }
+    } else {
+        Hosting {
+            app: app.to_string(),
+            host: app.to_string(),
+            session: None,
+            call: None,
+            input: input.as_ref().map(toolkit::js::stringify),
+        }
     };
     let Some(minted) = views.attachments.mint_view(&caller.attachment.id, hosting) else {
         return refused(ErrorCode::Unauthorized, "the attachment has ended");
@@ -341,4 +346,24 @@ async fn mint(
         }),
     )
         .into_response()
+}
+
+/// `DELETE /views/instances/{instance}`: the window lets go of a view whose
+/// frame is gone. The instance no longer answers, and what the view kept
+/// goes: its context updates and mutes, and its watches of opened files.
+/// Its chips stay with the window.
+async fn release(
+    State(views): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    Path(instance): Path<String>,
+) -> Response {
+    let Some(view) = views
+        .attachments
+        .release_view(&caller.attachment.id, &instance)
+    else {
+        return refused(ErrorCode::NotFound, "this window hosts no such view");
+    };
+    views.contexts.released(&view);
+    views.opened.released(&view.instance);
+    Json(json!({ "released": true })).into_response()
 }

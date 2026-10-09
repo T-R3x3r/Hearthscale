@@ -149,6 +149,8 @@ export interface ViewSource {
   resource(app: string, view: string): Promise<string>;
   /** Registers the hosted view. */
   instance(target: ViewTarget | TabViewTarget): Promise<ViewInstance>;
+  /** Lets go of the hosted view once its frame is gone. */
+  release(instance: string): Promise<void>;
   call(
     instance: string,
     name: string,
@@ -565,11 +567,13 @@ export function ViewFrame({
 
   // The view is registered before its frame loads: its title names the
   // frame, and what it may reach is in the capabilities it starts with.
+  // It is released once the frame is gone.
   useEffect(() => {
     let gone = false;
     setMinted(null);
     setFailure(null);
-    latest.current.source.instance(target).then(
+    const minting = latest.current.source.instance(target);
+    minting.then(
       (answer) => {
         if (gone) return;
         setMinted(answer);
@@ -581,6 +585,9 @@ export function ViewFrame({
     );
     return () => {
       gone = true;
+      void minting
+        .then((answer) => latest.current.source.release(answer.instance))
+        .catch(() => undefined);
     };
   }, [rendered?.session, rendered?.call, target.app, target.view]);
 

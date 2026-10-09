@@ -1,8 +1,9 @@
 //! The context the views push. Each block a view pushes with
 //! `ui/update-model-context` is a chip of the window that hosts it, until
-//! the person removes it or it rides the window's next message; once the
-//! person removed a chip of a view, the view adds none until the person
-//! acts in it.
+//! the person removes it, it rides the window's next message, the window
+//! ends, or the view's app is switched off, updated or removed; a chip
+//! outlives the view's frame. Once the person removed a chip of a view,
+//! the view adds none until the person acts in it.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -117,8 +118,9 @@ fn field<'a>(block: &'a ContentBlock, key: &str) -> Option<&'a str> {
 struct Held {
     /// The chips of each window, in the order the views pushed them.
     chips: HashMap<String, Vec<ContextChip>>,
-    /// The id of each view's last update.
-    updates: HashMap<String, String>,
+    /// The window of each view that pushed, and the id of its last
+    /// update.
+    updates: HashMap<String, (String, String)>,
     /// The views whose chip the person removed: their window, and when.
     muted: HashMap<String, (String, Instant)>,
 }
@@ -174,7 +176,7 @@ impl ViewContexts {
             let update = held
                 .updates
                 .get(&view.instance)
-                .cloned()
+                .map(|(_, update)| update.clone())
                 .unwrap_or_else(short_id);
             return (update, Self::state(&held, &view.attachment, &view.instance));
         }
@@ -182,7 +184,10 @@ impl ViewContexts {
         if let Some(chips) = held.chips.get_mut(&view.attachment) {
             chips.retain(|c| c.instance != view.instance);
         }
-        held.updates.insert(view.instance.clone(), update.clone());
+        held.updates.insert(
+            view.instance.clone(),
+            (view.attachment.clone(), update.clone()),
+        );
         if let Some(structured) = structured {
             let mut fields = Map::new();
             fields.insert("structuredContent".into(), Value::Object(structured));
@@ -208,7 +213,7 @@ impl ViewContexts {
             }
             held.updates
                 .entry(view.instance.clone())
-                .or_insert_with(short_id);
+                .or_insert_with(|| (view.attachment.clone(), short_id()));
             let chips = blocks.into_iter().map(|block| ContextChip {
                 id: short_id(),
                 app: view.app.clone(),
@@ -224,7 +229,9 @@ impl ViewContexts {
         self.tell(&view.attachment, &view.instance);
     }
 
-    /// The chips a window holds, of views it still hosts.
+    /// The chips a window holds: a chip stays until the person removes it,
+    /// a message takes it, the window ends, or its view's app is switched
+    /// off, updated or removed, also after the window released the view.
     pub fn list(&self, attachment: &str) -> Vec<ContextChip> {
         let mut held = self.lock();
         let live: Vec<ContextChip> = held
@@ -232,7 +239,7 @@ impl ViewContexts {
             .get(attachment)
             .into_iter()
             .flatten()
-            .filter(|c| self.attachments.view_of(attachment, &c.instance).is_some())
+            .filter(|c| self.attachments.keeps_chips_of(attachment, &c.instance))
             .cloned()
             .collect();
         held.chips.insert(attachment.to_string(), live.clone());
@@ -246,7 +253,7 @@ impl ViewContexts {
         let Some(gone) = held_now.iter().find(|c| c.id == id).cloned() else {
             return false;
         };
-        {
+        let last = {
             let mut held = self.lock();
             if let Some(chips) = held.chips.get_mut(attachment) {
                 chips.retain(|c| c.id != gone.id);
@@ -255,6 +262,12 @@ impl ViewContexts {
                 gone.instance.clone(),
                 (attachment.to_string(), Instant::now()),
             );
+            !held_now
+                .iter()
+                .any(|c| c.instance == gone.instance && c.id != gone.id)
+        };
+        if last {
+            self.attachments.chips_gone(&gone.instance);
         }
         self.tell(attachment, &gone.instance);
         true
@@ -280,19 +293,34 @@ impl ViewContexts {
         let mut told = HashSet::new();
         for chip in &held {
             if told.insert(chip.instance.clone()) {
+                self.attachments.chips_gone(&chip.instance);
                 self.tell(attachment, &chip.instance);
             }
         }
         Ok(parts)
     }
 
-    /// A window ended: its chips and what its views muted go with it.
+    /// A window released a view: what the view itself kept goes, and its
+    /// chips stay.
+    pub fn released(&self, view: &ViewInstance) {
+        let chips = {
+            let mut held = self.lock();
+            held.updates.remove(&view.instance);
+            held.muted.remove(&view.instance);
+            held.chips
+                .get(&view.attachment)
+                .is_some_and(|chips| chips.iter().any(|c| c.instance == view.instance))
+        };
+        if !chips {
+            self.attachments.chips_gone(&view.instance);
+        }
+    }
+
+    /// A window ended: its chips and what its views kept go with it.
     pub fn ended(&self, attachment: &str) {
         let mut held = self.lock();
-        let gone = held.chips.remove(attachment).unwrap_or_default();
-        for chip in gone {
-            held.updates.remove(&chip.instance);
-        }
+        held.chips.remove(attachment);
+        held.updates.retain(|_, (window, _)| window != attachment);
         held.muted.retain(|_, (window, _)| window != attachment);
     }
 
@@ -306,7 +334,7 @@ impl ViewContexts {
             .flatten()
             .filter(|c| c.instance == instance)
             .collect();
-        let update = held.updates.get(instance)?;
+        let (_, update) = held.updates.get(instance)?;
         if own.is_empty() {
             return None;
         }

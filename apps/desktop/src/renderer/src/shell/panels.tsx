@@ -430,6 +430,7 @@ export function usePanels({
             ? { app: target.app, view: target.view, session: target.session, call: target.call }
             : { app: target.app, view: target.view, input: target.arguments },
         ),
+      release: (instance) => client.views.release(instance),
       call: (instance, name, input, activation) =>
         client.views.call(instance, name, input, activation),
       read: (instance, uri, meta) => client.views.read(instance, uri, meta),
