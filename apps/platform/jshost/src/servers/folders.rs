@@ -78,14 +78,13 @@ impl Folders {
     /// is missing; a `readable` folder that does not exist reaches nothing.
     pub fn new(package: &Path, readable: &[PathBuf], data: &Path) -> Result<Folders, String> {
         std::fs::create_dir_all(data).map_err(|e| format!("{}: {e}", data.display()))?;
-        let real = |path: &Path| {
-            std::fs::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))
-        };
+        let real =
+            |path: &Path| dunce::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()));
         Ok(Folders {
             package: real(package)?,
             readable: readable
                 .iter()
-                .filter_map(|p| std::fs::canonicalize(p).ok())
+                .filter_map(|p| dunce::canonicalize(p).ok())
                 .collect(),
             data: real(data)?,
         })
@@ -164,7 +163,7 @@ fn real_prefix(base: &Path, parts: &[&str]) -> PathBuf {
     for kept in (0..=parts.len()).rev() {
         let mut candidate = base.to_path_buf();
         candidate.extend(&parts[..kept]);
-        if let Ok(mut real) = std::fs::canonicalize(&candidate) {
+        if let Ok(mut real) = dunce::canonicalize(&candidate) {
             real.extend(&parts[kept..]);
             return real;
         }
