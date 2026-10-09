@@ -29,7 +29,7 @@ Visit each of these in every look:
 - **Approvals**: a request docked on the composer, and one floating over a tile.
 - **Settings**: every page, Appearance scrolled to the end, and a search.
 - **Help, the Marketplace and Account**.
-- **Apps' views**: a sidebar with a selected row, a row's menu, a sheet or a dialog inside a view, and a web page in the Browser.
+- **Apps' views**: a sidebar with a selected row, a row's menu, a sheet or a dialog inside a view, and the Browser's address field over a web page. The web page itself keeps its own look.
 
 ## What to look for {#look}
 
@@ -41,7 +41,7 @@ Visit each of these in every look:
 - **Motion.** Open and close tabs and tiles, and drag a tab. Then turn on your computer's reduced-motion setting: every change must become a cut.
 - **The frame's colours.** With your colourway, the window's background and its caption buttons match the page from the first frame.
 
-A sheet that Hearthscale refuses shows its reason on its tile in Appearance; see [What the lint refuses](/docs/developers/themes/classes#lint).
+A sheet that Hearthscale refuses shows its reason on its tile in Appearance; see [What the lint refuses](/docs/developers/themes/classes#lint). Before you publish, run `hearthscale pack` on your folder, which runs the lint the Marketplace's scan runs.
 
 ## Text on every plate {#text}
 

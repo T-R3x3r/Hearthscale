@@ -7,7 +7,7 @@ Tokens change what every part reads. When a part needs a change that no token re
 
 ## The public classes {#classes}
 
-Your checkout lists every public class in `packages/ui/CLASSES.md`, with what it marks and the `data-*` attributes that carry its states. The UI kit ships the same list for app authors. The classes come in families:
+Your checkout lists every public class in `packages/ui/CLASSES.md`, with what it marks and the `data-*` attributes that carry its states. The UI kit, `@hearthscale/app-ui`, ships the same list as `dist/CLASSES.md`. The classes come in families:
 
 | Part of the window | Classes                                                                                                          |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------- |
@@ -63,15 +63,25 @@ The approval cards in a conversation (`hs-ask`) are yours to style too. Keep wha
 
 Hearthscale reads each sheet before it wears it and refuses one that holds any of these:
 
-| Refused                                                                    | Why                                                                                          |
-| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `@import`, or a `url()` to `http:`, `https:` or `//`                       | A theme reads nothing off the network.                                                       |
-| `!important`                                                               | It would outrank the colourway layer above the theme.                                        |
-| A brace that does not balance                                              | A stray `}` would close the layer your sheet is put in, and lift the rest above every layer. |
-| `--bg` or `--capt` in `light.css` or `dark.css` that is not a plain colour | The window's frame reads them before any style sheet applies.                                |
+| Refused                                                                                            | Why                                                                                          |
+| -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `@import`, or a `url()` or a quoted string that starts with `http:`, `https:` or `//`, in any case | A theme reads nothing off the network.                                                       |
+| `!important`, also with spaces or a comment after the `!`                                          | It would outrank the colourway layer above the theme.                                        |
+| A brace that does not balance                                                                      | A stray `}` would close the layer your sheet is put in, and lift the rest above every layer. |
+| `--bg` or `--capt` in `light.css` or `dark.css` that is not a plain colour                         | The window's frame reads them before any style sheet applies.                                |
 
-A folder with a refused sheet stays listed in Appearance, with the file, the line and the reason on its tile, and Hearthscale does not wear it until a save fixes it. The Marketplace's scan runs the same lint on every release.
+The lint reads the whole sheet as text, comments included, so a comment that names `@import` or `!important` is refused too. A brace inside a string or a comment does not count as one. A relative `url()` and a `data:` URL pass, as long as no quoted `http:` address sits inside the `data:` URL.
+
+A folder with a refused sheet stays listed in Appearance, with the file, the line and the reason on its tile, and Hearthscale does not wear it until a save fixes it.
+
+The Marketplace's scan runs the first three checks of this table on every sheet of every release. So does `hearthscale pack`, which needs no running Hearthscale: run it on your folder before you publish, and it prints each problem with its file and line, or writes the release zip beside the folder.
+
+```sh
+hearthscale pack path/to/soft-corners
+```
 
 ## Apps wear the theme {#views}
 
-Every app's view loads the UI kit, with the same tokens and public classes, and Hearthscale passes your `theme.css` and the worn colourway into each view and updates them as they change. A rule on a public class therefore reaches the same part inside an app's view, and a token you set reaches every rule of an app that reads tokens. Rules that an app writes with its own fixed lengths and colours are the app's, and a theme does not reach them.
+Every view that an app packages loads the UI kit, with the same tokens and public classes, and its document is a theme root: `<html class="hs-shell hs-view" data-theme="dark">`. Hearthscale passes your `theme.css`, the worn colourway and the worn font into each such view, in the same layers, and updates them as they change. A rule on a public class therefore reaches the same part inside the view, and a token you set reaches every rule of the app that reads it.
+
+An app's own rules sit outside the layers when they come in a plain style sheet, so they win over yours on the same element, and rules that an app writes with fixed lengths and colours are not yours to reach. A view that an MCP server serves as a `ui://` resource gets no kit: it reads the standard MCP Apps style variables that Hearthscale fills from your tokens, as [Wear the host's look](/docs/developers/views#look) describes. A web page that an app opens keeps its own look.

@@ -3,7 +3,7 @@ title: Tokens
 description: Every token a theme or a colourway may set, with its default and its light value, generated from Hearthscale's own style sheet.
 ---
 
-Every length, colour, shadow, blur and duration in Hearthscale is a token: a CSS custom property set on `.hs-shell`, the root of the window and of every app's view. Hearthscale's own rules read these tokens and never a fixed value, so when your theme sets one, every part that reads it follows, inside the views of apps as well.
+Every length, colour, shadow, blur and duration in Hearthscale is a token: a CSS custom property set on `.hs-shell`, the root of the window and of every view that an app packages. Hearthscale's own rules read these tokens, so when your theme sets one, every part that reads it follows, inside the views of apps as well.
 
 ```css title="theme.css"
 .hs-shell {
@@ -17,7 +17,7 @@ Set tokens first. Select a [class](/docs/developers/themes/classes) only for wha
 
 ## Who may set a token {#who}
 
-- **A theme**, in `theme.css`, may set every token except two kinds. Hearthscale writes some as it runs, such as `--gs` for the person's glass opacity and `--chat-size` for their chat text size. Others are built from `--gs`, such as `--glass` and `--pane`: set their inputs, `--glassrgb` and `--glassa`, instead.
+- **A theme**, in `theme.css`, may set every token except two kinds. Hearthscale writes some as it runs, such as `--gs` for the person's glass opacity and `--chat-size` for their chat text size. Others are built from `--gs`, such as `--glass`, `--pane` and `--tipbg`: set their inputs instead, `--glassrgb` and `--glassa` for `--glass`, `--panergb` for `--pane`, and `--tiprgb` and `--tipa` for `--tipbg`.
 - **A colourway**, in `light.css` and `dark.css`, sets colours only, some of them with their own transparency, and the accent's gradients. How opaque the glass is, the shadows, the grain and the layout of the background belong to the theme, so your theme's glass and depth stay when a person wears another colourway with it. See [Colourways, light and dark](/docs/developers/themes/colourways).
 
 A token you set on `.hs-shell` holds in both schemes. To give a token one value in light mode and another in dark mode, see [Light and dark in a theme](/docs/developers/themes/colourways#schemes).
@@ -28,7 +28,7 @@ A token you set on `.hs-shell` holds in both schemes. To give a token one value 
 
 ## Every token {#all}
 
-This table is written from Hearthscale's own style sheet at each build, and this page shows it as it is written. Your checkout holds the same table in `packages/ui/TOKENS.md`, and every value whole, where the table cuts one short with `…`, in `packages/ui/src/theme.css`. A value that reads `var(--space)` is a count of the spacing unit; see [Density](/docs/developers/themes/shape#density). [Shape, density and motion](/docs/developers/themes/shape) and [Colourways, light and dark](/docs/developers/themes/colourways#names) say what the tokens whose names say little are for.
+This table is written from Hearthscale's own style sheet at each build, and this page shows it as it is written. Your checkout holds the same table in `packages/ui/TOKENS.md`, and every value whole, where the table cuts one short with `…`, in `packages/ui/src/theme.css`. The UI kit, `@hearthscale/app-ui`, ships the table as `dist/TOKENS.md`. A value that reads `var(--space)` is a count of the spacing unit; see [Density](/docs/developers/themes/shape#density). [Shape, density and motion](/docs/developers/themes/shape) and [Colourways, light and dark](/docs/developers/themes/colourways#names) say what the tokens whose names say little are for.
 
 ::include{file="packages/ui/TOKENS.md" section="Every token"}
 
