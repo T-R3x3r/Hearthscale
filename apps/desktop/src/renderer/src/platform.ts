@@ -5,7 +5,7 @@
  * view the window frames calls through the same transport.
  */
 import { connect } from '@hearthscale/client';
-import { relayTransport } from '../../shared/relay.ts';
+import { relayTransport } from './relay.ts';
 
 export const transport = relayTransport(window.hearthscale.platform);
 

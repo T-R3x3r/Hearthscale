@@ -4,8 +4,9 @@
  * the parts live, a double press shares them evenly, and the arrow keys
  * move a focused divider.
  */
-import { useRef, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
-import { clampRatio, type Divider as Laid, type Metrics } from './geometry.js';
+import { useRef, type KeyboardEvent, type PointerEvent } from 'react';
+import { pointerDrag } from '../pointerDrag.js';
+import { boxStyle, clampRatio, type Divider as Laid, type Metrics } from './geometry.js';
 
 /** How far one arrow key press moves a divider, in pixels. */
 const KEY_STEP = 10;
@@ -36,33 +37,28 @@ export function Divider({
   const down = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
-    const el = e.currentTarget;
-    el.setPointerCapture(e.pointerId);
-    onDragging(true);
     const start = row ? e.clientX : e.clientY;
     held.current = ratio;
-    const move = (ev: globalThis.PointerEvent) => {
-      const at = clampRatio(
-        split,
-        box,
-        ratio + ((row ? ev.clientX : ev.clientY) - start) / length,
-        metrics,
-      );
-      held.current = at;
-      onDrag(at);
-    };
-    const end = () => {
-      el.removeEventListener('pointermove', move);
-      el.removeEventListener('pointerup', end);
-      el.removeEventListener('lostpointercapture', end);
-      onDragging(false);
-      const at = held.current;
-      held.current = null;
-      if (at !== null && at !== split.ratio) onResize(at);
-    };
-    el.addEventListener('pointermove', move);
-    el.addEventListener('pointerup', end);
-    el.addEventListener('lostpointercapture', end);
+    pointerDrag(e, {
+      arming: false,
+      onMove: (ev) => {
+        const at = clampRatio(
+          split,
+          box,
+          ratio + ((row ? ev.clientX : ev.clientY) - start) / length,
+          metrics,
+        );
+        held.current = at;
+        onDrag(at);
+      },
+      onEnd: () => {
+        onDragging(false);
+        const at = held.current;
+        held.current = null;
+        if (at !== null && at !== split.ratio) onResize(at);
+      },
+    });
+    onDragging(true);
   };
 
   const key = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -75,12 +71,6 @@ export function Divider({
     onResize(clampRatio(split, box, ratio + (step * KEY_STEP) / length, metrics));
   };
 
-  const style: CSSProperties = {
-    left: rect.x,
-    top: rect.y,
-    width: rect.width,
-    height: rect.height,
-  };
   return (
     <div
       className="hs-divider"
@@ -89,7 +79,7 @@ export function Divider({
       aria-orientation={row ? 'vertical' : 'horizontal'}
       aria-valuenow={Math.round(ratio * 100)}
       tabIndex={0}
-      style={style}
+      style={boxStyle(rect)}
       onPointerDown={down}
       onDoubleClick={() => onResize(clampRatio(split, box, 0.5, metrics))}
       onKeyDown={key}

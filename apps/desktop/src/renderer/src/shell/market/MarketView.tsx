@@ -17,7 +17,7 @@ import {
   type MarketEntry,
   type MarketPackageEntry,
   type MarketThemeEntry,
-  type PlatformEvent,
+  type InstallPhase,
 } from '@hearthscale/contract';
 import {
   Button,
@@ -39,8 +39,6 @@ import { applyAppearance, themePick, useAppearance } from '../../appearance.tsx'
 import { PlatformEvents, usePlatformEvent } from '../../events.ts';
 import { client } from '../../platform.ts';
 import { appPage } from '../settings/corePages.tsx';
-
-type InstallPhase = Extract<PlatformEvent, { type: 'market.install' }>['phase'];
 
 /** The four phases of `market.install`, in the words the page shows. */
 const PHASE_WORDS: Record<Exclude<InstallPhase, 'failed'>, string> = {

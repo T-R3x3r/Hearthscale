@@ -532,20 +532,7 @@ export interface Client {
 
 /** Every byte of a streamed answer. */
 async function readAll(body: ReadableStream<Uint8Array>): Promise<Uint8Array> {
-  const chunks: Uint8Array[] = [];
-  const reader = body.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-  }
-  const out = new Uint8Array(chunks.reduce((n, c) => n + c.byteLength, 0));
-  let at = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, at);
-    at += chunk.byteLength;
-  }
-  return out;
+  return new Uint8Array(await new Response(body).arrayBuffer());
 }
 
 /** A client over one transport. */
@@ -561,6 +548,10 @@ export function connect(
     checkAnswer(answer, path);
     return answer.body as T;
   };
+  /** A call whose answer carries nothing the caller reads. */
+  const act = async (method: string, path: string, body?: unknown): Promise<void> => {
+    await call(method, path, body);
+  };
   const query = (params: Record<string, string | boolean | number | null | undefined>): string => {
     const search = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) {
@@ -572,16 +563,10 @@ export function connect(
   };
   return {
     hello: () => call('GET', '/hello'),
-    detach: async (id) => {
-      await call('DELETE', `/surfaces/${id}`);
-    },
-    answerCommand: async (id, result) => {
-      await call('POST', `/surfaces/commands/${id}`, result);
-    },
+    detach: (id) => act('DELETE', `/surfaces/${id}`),
+    answerCommand: (id, result) => act('POST', `/surfaces/commands/${id}`, result),
     authority: (after = 0) => call('GET', `/authority?after=${after}`),
-    shutdown: async () => {
-      await call('POST', '/shutdown');
-    },
+    shutdown: () => act('POST', '/shutdown'),
     sessions: {
       create: (body) => call('POST', '/sessions', body),
       list: (options = {}) =>
@@ -602,15 +587,9 @@ export function connect(
       post: (id, event) => call('POST', `/sessions/${id}/events`, event),
       leaf: (id, body) => call('POST', `/sessions/${id}/leaf`, body),
       patch: (id, body) => call('PATCH', `/sessions/${id}`, body),
-      stopCell: async (id, cell) => {
-        await call('POST', `/sessions/${id}/cells/${cell}/stop`);
-      },
-      stopProcess: async (id, process) => {
-        await call('POST', `/sessions/${id}/processes/${process}/stop`);
-      },
-      delete: async (id) => {
-        await call('DELETE', `/sessions/${id}`);
-      },
+      stopCell: (id, cell) => act('POST', `/sessions/${id}/cells/${cell}/stop`),
+      stopProcess: (id, process) => act('POST', `/sessions/${id}/processes/${process}/stop`),
+      delete: (id) => act('DELETE', `/sessions/${id}`),
       deleteAll: async (app) =>
         (await call<{ deleted: number }>('DELETE', `/sessions?app=${encodeURIComponent(app)}`))
           .deleted,
@@ -624,50 +603,33 @@ export function connect(
       list: (app) => call('GET', `/projects${query({ app })}`),
       create: (app, name) => call('POST', '/projects', { app, name }),
       patch: (id, body) => call('PATCH', `/projects/${id}`, body),
-      delete: async (id) => {
-        await call('DELETE', `/projects/${id}`);
-      },
+      delete: (id) => act('DELETE', `/projects/${id}`),
     },
     memory: {
       get: () => call('GET', '/memory'),
-      setEnabled: async (enabled) => {
-        await call('PUT', '/memory', { enabled });
-      },
-      setUserWide: async (app, on) => {
-        await call('PUT', '/memory', { userWide: { app, on } });
-      },
+      setEnabled: (enabled) => act('PUT', '/memory', { enabled }),
+      setUserWide: (app, on) => act('PUT', '/memory', { userWide: { app, on } }),
       read: async (app, scope, name) =>
         (await call<{ text: string }>('GET', `/memory/${app}/${scope}/file${query({ name })}`))
           .text,
-      write: async (app, scope, name, text) => {
-        await call('PUT', `/memory/${app}/${scope}/file`, { name, text });
-      },
-      delete: async (app, scope, name) => {
-        await call('DELETE', `/memory/${app}/${scope}/file${query({ name })}`);
-      },
-      undo: async (app, scope, name) => {
-        await call('POST', `/memory/${app}/${scope}/undo`, { name });
-      },
+      write: (app, scope, name, text) => act('PUT', `/memory/${app}/${scope}/file`, { name, text }),
+      delete: (app, scope, name) => act('DELETE', `/memory/${app}/${scope}/file${query({ name })}`),
+      undo: (app, scope, name) => act('POST', `/memory/${app}/${scope}/undo`, { name }),
     },
     skills: {
       list: () => call('GET', '/skills'),
       of: (target) => call('GET', `/skills${query(target)}`),
       get: (owner, name) =>
         call('GET', `/skills/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`),
-      setEnabled: async (owner, name, enabled) => {
-        await call('PATCH', `/skills/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`, {
+      setEnabled: (owner, name, enabled) =>
+        act('PATCH', `/skills/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`, {
           enabled,
-        });
-      },
+        }),
     },
     readers: {
       list: () => call('GET', '/readers'),
-      promote: async (app, extension) => {
-        await call('POST', '/readers/promote', { app, extension });
-      },
-      demote: async (app, extension) => {
-        await call('POST', '/readers/demote', { app, extension });
-      },
+      promote: (app, extension) => act('POST', '/readers/promote', { app, extension }),
+      demote: (app, extension) => act('POST', '/readers/demote', { app, extension }),
     },
     connectors: {
       list: () => call('GET', '/connectors'),
@@ -677,33 +639,22 @@ export function connect(
         call('POST', '/connectors/folder', { path, ...(secrets && { secrets }) }),
       remove: async (id) =>
         (await call<{ unrevoked?: string }>('DELETE', `/connectors/${id}`)).unrevoked ?? null,
-      attach: async (id, app) => {
-        await call('POST', `/connectors/${id}/attach`, { app });
-      },
-      detach: async (id, app) => {
-        await call('POST', `/connectors/${id}/detach`, { app });
-      },
-      setDisabled: async (id, app, disabled) => {
-        await call('PATCH', `/connectors/${id}/attach`, { app, disabled });
-      },
-      setToolOn: async (id, name, on) => {
-        await call('POST', `/connectors/${id}/tools/${encodeURIComponent(name)}`, { on });
-      },
-      reconnect: async (id) => {
-        await call('POST', `/connectors/${id}/reconnect`);
-      },
+      attach: (id, app) => act('POST', `/connectors/${id}/attach`, { app }),
+      detach: (id, app) => act('POST', `/connectors/${id}/detach`, { app }),
+      setDisabled: (id, app, disabled) =>
+        act('PATCH', `/connectors/${id}/attach`, { app, disabled }),
+      setToolOn: (id, name, on) =>
+        act('POST', `/connectors/${id}/tools/${encodeURIComponent(name)}`, { on }),
+      reconnect: (id) => act('POST', `/connectors/${id}/reconnect`),
       review: async (id) =>
         (await call<{ pending: string[] }>('POST', `/connectors/${id}/review`)).pending,
-      disconnect: async (id) => {
-        await call('POST', `/connectors/${id}/disconnect`);
-      },
+      disconnect: (id) => act('POST', `/connectors/${id}/disconnect`),
       logout: async (id) =>
         (await call<{ unrevoked?: string }>('POST', `/connectors/${id}/logout`)).unrevoked ?? null,
       login: (id, redirectUri) =>
         call('POST', `/connectors/${id}/login`, redirectUri ? { redirectUri } : {}),
-      finishLogin: async (loginId, callback) => {
-        await call('POST', `/connectors/login/${loginId}/callback`, callback);
-      },
+      finishLogin: (loginId, callback) =>
+        act('POST', `/connectors/login/${loginId}/callback`, callback),
     },
     capabilities: {
       list: (app) => call('GET', `/capabilities${query({ app })}`),
@@ -715,26 +666,21 @@ export function connect(
     market: {
       list: () => call('GET', '/market'),
       refresh: () => call('POST', '/market/refresh'),
-      install: async (id, recommends, enable) => {
-        await call('POST', `/market/install/${id}`, {
+      install: (id, recommends, enable) =>
+        act('POST', `/market/install/${id}`, {
           ...(recommends && { recommends }),
           ...(enable === false && { enable }),
-        });
-      },
+        }),
     },
     asks: {
       list: () => call('GET', '/asks'),
-      answer: async (id, answer) => {
-        await call('POST', `/asks/${id}`, answer);
-      },
+      answer: (id, answer) => act('POST', `/asks/${id}`, answer),
       preview: (id, request) => call('POST', `/asks/${id}/previews`, request),
     },
     grants: {
       list: () => call('GET', '/grants'),
       add: (body) => call('POST', '/grants', body),
-      revoke: async (grant) => {
-        await call('POST', '/grants/revoke', grant);
-      },
+      revoke: (grant) => act('POST', '/grants/revoke', grant),
     },
     levels: {
       get: () => call('GET', '/levels'),
@@ -752,9 +698,7 @@ export function connect(
       },
       bytes: async (id, signal) =>
         readAll(await transport.stream('GET', `/assets/${id}`, undefined, signal)),
-      describe: async (id, session) => {
-        await call('POST', `/assets/${id}/describe`, { session });
-      },
+      describe: (id, session) => act('POST', `/assets/${id}/describe`, { session }),
     },
     fs: {
       list: (path, app) => call('GET', `/fs/list${query({ path, app })}`),
@@ -785,15 +729,9 @@ export function connect(
         const body = await transport.stream('GET', `/terminals/${id}/stream`, undefined, signal);
         yield* sseFrames<TerminalFrame>(body, signal);
       },
-      write: async (id, data) => {
-        await call('POST', `/terminals/${id}/write`, { data });
-      },
-      resize: async (id, cols, rows) => {
-        await call('POST', `/terminals/${id}/resize`, { cols, rows });
-      },
-      close: async (id) => {
-        await call('DELETE', `/terminals/${id}`);
-      },
+      write: (id, data) => act('POST', `/terminals/${id}/write`, { data }),
+      resize: (id, cols, rows) => act('POST', `/terminals/${id}/resize`, { cols, rows }),
+      close: (id) => act('DELETE', `/terminals/${id}`),
     },
     models: {
       list: () => call('GET', '/models'),
@@ -802,12 +740,8 @@ export function connect(
       shareReports: (on) => call('PUT', '/models/reports/sharing', { on }),
       setRole: (kind, card) => call('PUT', `/models/roles/${kind}`, { card }),
       setAppCard: (app, kind, card) => call('PUT', `/models/apps/${app}/${kind}`, { card }),
-      pull: async (card) => {
-        await call('POST', '/models/pull', { card });
-      },
-      warm: async (target) => {
-        await call('POST', '/models/warm', target);
-      },
+      pull: (card) => act('POST', '/models/pull', { card }),
+      warm: (target) => act('POST', '/models/warm', target),
       complete: async function* (request, signal) {
         const body = await transport.stream('POST', '/models/complete', request, signal);
         yield* sseFrames<CompletionDelta>(body, signal);
@@ -817,9 +751,7 @@ export function connect(
       list: () => call('GET', '/models/providers'),
       create: (body) => call('POST', '/models/providers', body),
       update: (id, patch) => call('PATCH', `/models/providers/${id}`, patch),
-      remove: async (id) => {
-        await call('DELETE', `/models/providers/${id}`);
-      },
+      remove: (id) => act('DELETE', `/models/providers/${id}`),
       check: (id) => call('POST', `/models/providers/${id}/check`),
     },
     jobs: {
@@ -830,12 +762,8 @@ export function connect(
     account: {
       state: () => call('GET', '/account'),
       link: () => call('POST', '/account/link'),
-      cancelLink: async () => {
-        await call('DELETE', '/account/link');
-      },
-      unlink: async () => {
-        await call('POST', '/account/unlink');
-      },
+      cancelLink: () => act('DELETE', '/account/link'),
+      unlink: () => act('POST', '/account/unlink'),
       directory: () => call('GET', '/account/directory'),
     },
     apps: {
@@ -844,12 +772,8 @@ export function connect(
       enable: (id) => call('POST', `/apps/${id}/enable`),
       disable: (id) => call('POST', `/apps/${id}/disable`),
       attach: (id, app, attached) => call('PATCH', `/apps/${id}/attach`, { app, attached }),
-      revoke: async (id) => {
-        await call('POST', `/apps/${id}/revoke`);
-      },
-      remove: async (id) => {
-        await call('DELETE', `/apps/${id}`);
-      },
+      revoke: (id) => act('POST', `/apps/${id}/revoke`),
+      remove: (id) => act('DELETE', `/apps/${id}`),
       leftovers: () => call('GET', '/apps/leftover'),
       removeLeftover: async (id) =>
         (await call<{ unrevoked?: string }>('DELETE', `/apps/leftover/${id}`)).unrevoked ?? null,
@@ -865,9 +789,7 @@ export function connect(
             redirectUri,
           })
         ).authorizationUrl,
-      finishLogin: async (loginId, callback) => {
-        await call('POST', `/apps/login/${loginId}/callback`, callback);
-      },
+      finishLogin: (loginId, callback) => act('POST', `/apps/login/${loginId}/callback`, callback),
       file: async (id, name) => {
         const path = `/apps/${id}/ui/${name.split('/').map(encodeURIComponent).join('/')}`;
         const body = await transport.stream('GET', path, undefined, new AbortController().signal);
@@ -895,17 +817,12 @@ export function connect(
       read: (instance, uri, meta) =>
         call('POST', '/views/resources/read', { instance, uri, ...(meta && { meta }) }),
       write: (instance, write) => call('POST', '/views/resources/write', { instance, ...write }),
-      subscribe: async (instance, uri) => {
-        await call('POST', '/views/resources/subscribe', { instance, uri });
-      },
-      unsubscribe: async (instance, uri) => {
-        await call('POST', '/views/resources/unsubscribe', { instance, uri });
-      },
+      subscribe: (instance, uri) => act('POST', '/views/resources/subscribe', { instance, uri }),
+      unsubscribe: (instance, uri) =>
+        act('POST', '/views/resources/unsubscribe', { instance, uri }),
       context: (instance, update) => call('POST', '/views/context', { instance, ...update }),
       chips: () => call('GET', '/views/context'),
-      removeChip: async (id) => {
-        await call('DELETE', `/views/context/${encodeURIComponent(id)}`);
-      },
+      removeChip: (id) => act('DELETE', `/views/context/${encodeURIComponent(id)}`),
       message: (instance, message) => call('POST', '/views/messages', { instance, ...message }),
       upload: (instance, file) => call('POST', '/views/assets', { instance, ...file }),
     },
@@ -913,31 +830,23 @@ export function connect(
       search: (query) => call('GET', `/mentions?q=${encodeURIComponent(query)}`),
     },
     workspace: {
-      report: async (report) => {
-        await call('PUT', '/workspace', report);
-      },
+      report: (report) => act('PUT', '/workspace', report),
     },
     store: {
       get: async (app, key) =>
         (await call<{ value: unknown }>('GET', `/apps/${app}/store/${encodeURIComponent(key)}`))
           .value,
-      set: async (app, key, value) => {
-        await call('PUT', `/apps/${app}/store/${encodeURIComponent(key)}`, { value });
-      },
-      delete: async (app, key) => {
-        await call('DELETE', `/apps/${app}/store/${encodeURIComponent(key)}`);
-      },
+      set: (app, key, value) =>
+        act('PUT', `/apps/${app}/store/${encodeURIComponent(key)}`, { value }),
+      delete: (app, key) => act('DELETE', `/apps/${app}/store/${encodeURIComponent(key)}`),
     },
     peers: {
       rooms: (app) => call('GET', `/apps/${app}/rooms`),
       open: (app) => call('POST', `/apps/${app}/rooms`, {}),
       join: (app, ticket) => call('POST', `/apps/${app}/rooms`, { ticket }),
-      send: async (app, room, data) => {
-        await call('POST', `/apps/${app}/rooms/${encodeURIComponent(room)}/messages`, { data });
-      },
-      leave: async (app, room) => {
-        await call('DELETE', `/apps/${app}/rooms/${encodeURIComponent(room)}`);
-      },
+      send: (app, room, data) =>
+        act('POST', `/apps/${app}/rooms/${encodeURIComponent(room)}/messages`, { data }),
+      leave: (app, room) => act('DELETE', `/apps/${app}/rooms/${encodeURIComponent(room)}`),
     },
     opens: {
       open: (request) => call('POST', '/opens', request),

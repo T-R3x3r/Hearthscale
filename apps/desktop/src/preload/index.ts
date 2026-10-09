@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
-import { contextBridge, ipcRenderer, webUtils, webFrame } from 'electron';
+import { contextBridge, ipcRenderer, webUtils, webFrame, type IpcRendererEvent } from 'electron';
 import type { Answer, Mount } from '@hearthscale/client';
 import type { ViewDownload } from '@hearthscale/ui';
 import type { DaemonState, StreamFrame, StreamOpened } from '../main/daemon.ts';
@@ -122,6 +122,16 @@ if (overlay) {
   });
 }
 
+/** Calls `fn` with the arguments of every message on a channel. Returns
+ *  the way to stop listening. */
+function subscribe<A extends unknown[]>(channel: string, fn: (...args: A) => void): () => void {
+  const listener = (_event: IpcRendererEvent, ...args: unknown[]) => fn(...(args as A));
+  ipcRenderer.on(channel, listener);
+  return () => {
+    ipcRenderer.off(channel, listener);
+  };
+}
+
 const bridge = {
   /** The platform through the main process, which holds this window's
    *  attachment: one request with a JSON answer, one streamed answer, and
@@ -137,21 +147,11 @@ const bridge = {
     uploadFile: (path: string, session: string): Promise<Answer> =>
       ipcRenderer.invoke('hs:platform:upload-file', path, session),
     streamAbort: (id: string): void => ipcRenderer.send('hs:platform:stream-abort', id),
-    onStream: (fn: (id: string, frame: StreamFrame) => void): (() => void) => {
-      const listener = (_event: unknown, id: string, frame: StreamFrame) => fn(id, frame);
-      ipcRenderer.on('hs:platform:stream', listener);
-      return () => {
-        ipcRenderer.off('hs:platform:stream', listener);
-      };
-    },
+    onStream: (fn: (id: string, frame: StreamFrame) => void): (() => void) =>
+      subscribe('hs:platform:stream', fn),
     daemon: (): Promise<DaemonState> => ipcRenderer.invoke('hs:daemon:state'),
-    onDaemon: (fn: (state: DaemonState) => void): (() => void) => {
-      const listener = (_event: unknown, state: DaemonState) => fn(state);
-      ipcRenderer.on('hs:daemon:changed', listener);
-      return () => {
-        ipcRenderer.off('hs:daemon:changed', listener);
-      };
-    },
+    onDaemon: (fn: (state: DaemonState) => void): (() => void) =>
+      subscribe('hs:daemon:changed', fn),
     restartDaemon: (): Promise<DaemonState> => ipcRenderer.invoke('hs:daemon:restart'),
   },
   /** The OS family, for the grab bar's per-OS layout. */
@@ -220,13 +220,7 @@ const bridge = {
    *  window of the client shows. */
   notify: (notice: Notice): void => ipcRenderer.send('hs:notify', notice),
   /** A session to open, asked by a notification click. */
-  onOpenSession: (fn: (session: string) => void): (() => void) => {
-    const listener = (_event: unknown, session: string) => fn(session);
-    ipcRenderer.on('hs:open-session', listener);
-    return () => {
-      ipcRenderer.off('hs:open-session', listener);
-    };
-  },
+  onOpenSession: (fn: (session: string) => void): (() => void) => subscribe('hs:open-session', fn),
   /** The OS folder picker; null when the person cancelled. */
   pickFolder: (): Promise<string | null> => ipcRenderer.invoke('hs:pick-folder'),
   /** The OS file picker for one file; null when the person cancelled. */
@@ -278,13 +272,8 @@ const bridge = {
    *  every change. Subscribing returns the way to stop listening. */
   server: {
     state: (): Promise<ServerAppState> => ipcRenderer.invoke('hs:server:state'),
-    onState: (fn: (state: ServerAppState) => void): (() => void) => {
-      const listener = (_event: unknown, state: ServerAppState) => fn(state);
-      ipcRenderer.on('hs:server:changed', listener);
-      return () => {
-        ipcRenderer.off('hs:server:changed', listener);
-      };
-    },
+    onState: (fn: (state: ServerAppState) => void): (() => void) =>
+      subscribe('hs:server:changed', fn),
   },
   /** Clears the restart counter and the stop, and starts the engine. */
   serverRetry: (): Promise<void> => ipcRenderer.invoke('hs:server:retry'),
@@ -309,43 +298,21 @@ const bridge = {
   updateAuto: (on: boolean): Promise<UpdateState> => ipcRenderer.invoke('hs:update:auto', on),
   /** Every transition, including the drain's falling count. Returns the
    *  way to stop listening. */
-  onUpdateChanged: (fn: (state: UpdateState) => void): (() => void) => {
-    const listener = (_event: unknown, state: UpdateState) => fn(state);
-    ipcRenderer.on('hs:update:changed', listener);
-    return () => {
-      ipcRenderer.off('hs:update:changed', listener);
-    };
-  },
+  onUpdateChanged: (fn: (state: UpdateState) => void): (() => void) =>
+    subscribe('hs:update:changed', fn),
   /** The quit, once it has begun: first with null, then with the count of
    *  turns still finishing each time it is read. Returns the way to stop
    *  listening. */
-  onQuit: (fn: (running: number | null) => void): (() => void) => {
-    const listener = (_event: unknown, running: number | null) => fn(running);
-    ipcRenderer.on('hs:quit', listener);
-    return () => {
-      ipcRenderer.off('hs:quit', listener);
-    };
-  },
+  onQuit: (fn: (running: number | null) => void): (() => void) => subscribe('hs:quit', fn),
   /** A bound command whose keys were pressed while a guest page had the
    *  focus: an app's web page or a view. Returns the way to stop
    *  listening. */
-  onCommand: (fn: (command: string) => void): (() => void) => {
-    const listener = (_event: unknown, command: string) => fn(command);
-    ipcRenderer.on('hs:command', listener);
-    return () => {
-      ipcRenderer.off('hs:command', listener);
-    };
-  },
+  onCommand: (fn: (command: string) => void): (() => void) => subscribe('hs:command', fn),
   /** A web page of a view's tab asked for a window at an address: a
    *  popup, or a link it opens in a new window. The main process opens
    *  none; the page is named by its contents id. */
-  onWebWindow: (fn: (contents: number, url: string) => void): (() => void) => {
-    const listener = (_event: unknown, contents: number, url: string) => fn(contents, url);
-    ipcRenderer.on('hs:web-window', listener);
-    return () => {
-      ipcRenderer.off('hs:web-window', listener);
-    };
-  },
+  onWebWindow: (fn: (contents: number, url: string) => void): (() => void) =>
+    subscribe('hs:web-window', fn),
   /** Draws an app's web page as a device's screen draws it, at `fit` of
    *  its size, or as its own element again with null. */
   webDevice: (
@@ -405,40 +372,25 @@ const bridge = {
   webPasswordsImport: (app: string): Promise<number | null> =>
     ipcRenderer.invoke('hs:web-passwords-import', app),
   /** Each password a page's sign-in form sent, without the password. */
-  onWebPassword: (fn: (offer: CredentialOffer) => void): (() => void) => {
-    const listener = (_event: unknown, offer: CredentialOffer) => fn(offer);
-    ipcRenderer.on('hs:web-credential', listener);
-    return () => {
-      ipcRenderer.off('hs:web-credential', listener);
-    };
-  },
+  onWebPassword: (fn: (offer: CredentialOffer) => void): (() => void) =>
+    subscribe('hs:web-credential', fn),
   /** Each download of an app's pages as it starts, moves and ends. */
-  onWebDownload: (fn: (note: WebDownloadNote) => void): (() => void) => {
-    const listener = (_event: unknown, note: WebDownloadNote) => fn(note);
-    ipcRenderer.on('hs:web-download', listener);
-    return () => {
-      ipcRenderer.off('hs:web-download', listener);
-    };
-  },
+  onWebDownload: (fn: (note: WebDownloadNote) => void): (() => void) =>
+    subscribe('hs:web-download', fn),
   /** A side button pressed over a guest page: back or forward. Returns
    *  the way to stop listening. */
-  onTabStep: (fn: (step: 'back' | 'forward') => void): (() => void) => {
-    const listener = (_event: unknown, step: 'back' | 'forward') => fn(step);
-    ipcRenderer.on('hs:tab-step', listener);
-    return () => {
-      ipcRenderer.off('hs:tab-step', listener);
-    };
-  },
+  onTabStep: (fn: (step: 'back' | 'forward') => void): (() => void) => subscribe('hs:tab-step', fn),
   /** Which of the system's caption buttons the pointer is on, counting
-   *  from the left of the strip; -1 for none. */
-  onCaptionHover: (fn: (index: number) => void): void => {
-    ipcRenderer.on('hs:caption-hover', (_event, index: number) => fn(index));
-  },
+   *  from the left of the strip; -1 for none. Returns the way to stop
+   *  listening. */
+  onCaptionHover: (fn: (index: number) => void): (() => void) => subscribe('hs:caption-hover', fn),
   /** Whether the window fills the screen, for the restore glyph: the
-   *  standing answer first, then every change. */
-  onMaximized: (fn: (maximized: boolean) => void): void => {
-    ipcRenderer.on('hs:maximized-changed', (_event, maximized: boolean) => fn(maximized));
+   *  standing answer first, then every change. Returns the way to stop
+   *  listening. */
+  onMaximized: (fn: (maximized: boolean) => void): (() => void) => {
+    const stop = subscribe('hs:maximized-changed', fn);
     void ipcRenderer.invoke('hs:maximized').then(fn);
+    return stop;
   },
   /** The appearance preference as the file holds it at boot. */
   appearance,
@@ -480,23 +432,14 @@ const bridge = {
   /** Every change under the themes folder or inside the worn theme: the
    *  main process watches, the renderer re-reads. Returns the way to stop
    *  listening. */
-  onThemesChanged: (fn: () => void): (() => void) => {
-    const listener = () => fn();
-    ipcRenderer.on('hs:themes', listener);
-    return () => {
-      ipcRenderer.off('hs:themes', listener);
-    };
-  },
+  onThemesChanged: (fn: () => void): (() => void) => subscribe('hs:themes', () => fn()),
   /** A `hearthscale://` address the machine handed the client, from a
    *  link elsewhere. Subscribing also asks for one that arrived before
    *  the shell was listening. Returns the way to stop listening. */
   onOpenUrl: (fn: (url: string) => void): (() => void) => {
-    const listener = (_event: unknown, url: string) => fn(url);
-    ipcRenderer.on('hs:open-url', listener);
+    const stop = subscribe('hs:open-url', fn);
     ipcRenderer.send('hs:open-url-ready');
-    return () => {
-      ipcRenderer.off('hs:open-url', listener);
-    };
+    return stop;
   },
   /** The user's themes folder, where a new one is dropped. */
   themesDir,
@@ -531,13 +474,8 @@ const bridge = {
   /** Every change of the appearance file, by this window or another
    *  surface or program: the preference as the file holds it now. Returns
    *  the way to stop listening. */
-  onAppearanceChanged: (fn: (prefs: Appearance) => void): (() => void) => {
-    const listener = () => fn(readAppearance(sharedDir));
-    ipcRenderer.on('hs:appearance-file', listener);
-    return () => {
-      ipcRenderer.off('hs:appearance-file', listener);
-    };
-  },
+  onAppearanceChanged: (fn: (prefs: Appearance) => void): (() => void) =>
+    subscribe('hs:appearance-file', () => fn(readAppearance(sharedDir))),
   /** Writes the machine-shared appearance preference; the caller applies it
    *  in place. A null colourway, icon set or font names the built-in one. */
   setAppearance: (next: Appearance): void => {

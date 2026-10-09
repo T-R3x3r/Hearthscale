@@ -1,4 +1,4 @@
-import type { FontSetData } from './interface.ts';
+import type { FontSetData } from '../../shared/interface.ts';
 
 /** The `@font-face` rules a font set's files need, for the shell's own
  *  document and every page it dresses. */

@@ -88,17 +88,17 @@ export interface ChatProps {
   destination?: string;
   /** `composer` draws the composer alone, at its own height, for a host
    *  that shows the conversation's transcript its own way or not at all. */
-  layout?: 'chat' | 'composer';
+  layout: 'chat' | 'composer';
   /** The draft and the shelf, which the host keeps per conversation. */
   draft: JSONContent | null;
   onDraftChange: (draft: JSONContent) => void;
   /** The composer never takes the keyboard focus by itself: the host
    *  shows the chat where the person does not work now. */
-  quiet?: boolean;
+  quiet: boolean;
   shelf: ShelfItem[];
   onShelfChange: (items: ShelfItem[]) => void;
   /** What the window's views add to the model's context. */
-  context?: ChatContext;
+  context: ChatContext;
   /** What leads the composer's footer: the level control. */
   composerLeading?: ReactNode;
   /** The models the conversation runs on, before the composer's tools. */
@@ -1119,7 +1119,7 @@ export function Chat(props: ChatProps) {
         leading={props.composerLeading}
         models={props.composerModels}
         {...(refusedHere.length > 0 && { refused: refusedHere })}
-        {...(props.context && { context: props.context })}
+        context={props.context}
         send={send}
         interrupt={interrupt}
         viewWork={viewWork}

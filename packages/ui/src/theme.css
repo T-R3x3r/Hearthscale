@@ -320,11 +320,13 @@
     /* Frame: the rail and its square plates; the one edge between the
        window's sides, the rail and the tiles; the lane above a tile at
        the window's top, which is the caption controls' height, and the
-       lane of a tile below; a tab, its hover card's width and how much a
-       hovered tab grows; the hairline between two lanes; the gap between
-       tiles and how far a divider's grab area reaches into each; a
-       tile's least size; the width of the shell's own navigation; and
-       the ladder's backing and the gap between its rungs. */
+       lane of a tile below; a tab, its hover card's width, how far the
+       card fades as it glides to another tab and how much a hovered tab
+       grows; the hairline between two lanes and how much of it shows;
+       the gap between tiles and how far a divider's grab area reaches
+       into each; a tile's least size; the width of the shell's own
+       navigation; and the ladder's backing, the gap between its rungs and
+       how much of a pressed rung's mark shows. */
     --w-rail: calc(var(--space) * 14);
     --icon-ctl-rail: calc(var(--space) * 10);
     --gap-rail: calc(var(--space) * 1.25);
@@ -333,8 +335,10 @@
     --h-lane-low: calc(var(--space) * 9);
     --h-tab: calc(var(--space) * 7.5);
     --tabcard-w: calc(var(--space) * 80);
+    --tabcard-dip: 0.82;
     --tab-grow-hover: 1.35;
     --h-lane-rule: calc(var(--space) * 6);
+    --lane-rule-alpha: 0.22;
     --gap-tile: calc(var(--space) * 1.5);
     --grab-inset: var(--space);
     --w-tile-min: calc(var(--space) * 80);
@@ -342,6 +346,7 @@
     --w-sidebar: calc(var(--space) * 59);
     --pad-ladder: calc(var(--space) * 0.75);
     --gap-ladder: calc(var(--space) * 0.5);
+    --rung-pressed-alpha: 0.55;
     /* The mark's two gradient stops, which a colourway recolours. */
     --mark-hi: #ffd074;
     --mark-lo: #ff9d2e;
@@ -375,6 +380,9 @@
     /* What lies under a request floating over the window or files dragged
        over the chat: the window itself, thinned. */
     --scrim-soft: color-mix(in srgb, var(--win) 55%, transparent);
+    /* The edge of a place a drag would drop into: files over the chat, a
+       tab over a tile. */
+    --drop-border: 2px dashed color-mix(in srgb, var(--mut) 50%, transparent);
     /* What lies under a dialog over the window: a dark veil, and in the
        light scheme the window thinned, as under a request. */
     --scrim-dialog: rgba(0, 0, 0, 0.55);
@@ -385,7 +393,6 @@
     --chip-file: color-mix(in srgb, var(--info) 16%, transparent);
     --chip-folder: color-mix(in srgb, var(--warn) 18%, transparent);
     --chip-skill: color-mix(in srgb, var(--ok) 16%, transparent);
-    --chip-comment: color-mix(in srgb, var(--bad) 14%, transparent);
     --chip-terminal: color-mix(in srgb, var(--mut) 18%, transparent);
     /* Material: the frost each depth of surface stands on, and the grain the
        frame lays over its background. `--grain` carries that grain's opacity. */
