@@ -19,7 +19,7 @@ Server has a local API in the shape of OpenAI's Chat Completions. Any applicatio
 
 The address works only on this computer. To use the models from another computer, see [Other computers](/docs/server/sharing).
 
-A model's id is not the name the Server window shows. `GET /v1/models` lists the id of every model the Server knows, including ones you have not downloaded, so pick the id of a model in your **My models**.
+A model's id is not the name the Server window shows. `GET /v1/models` lists the id of every model in your **My models**.
 
 ## Send a request
 

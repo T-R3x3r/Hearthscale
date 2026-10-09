@@ -639,11 +639,13 @@ pub(crate) fn refuse(e: anyhow::Error) -> Response {
     error(status, e)
 }
 
+/// The ids of the models on this computer that a request may name: every
+/// downloaded model but draft weights.
 async fn v1_models(State(state): State<SharedState>) -> Response {
     let data: Vec<_> = state
         .models()
         .iter()
-        .filter(|model| !crate::library::is_draft(model))
+        .filter(|model| crate::library::present(model) && !crate::library::is_draft(model))
         .map(|m| json!({ "id": m.id, "object": "model", "owned_by": "hearthscale" }))
         .collect();
     Json(json!({ "object": "list", "data": data })).into_response()

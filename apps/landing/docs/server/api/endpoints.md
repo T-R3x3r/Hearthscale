@@ -5,7 +5,7 @@ description: The routes of the local API, and the options for chat, embeddings a
 
 | Method and path                        | Purpose                             |
 | -------------------------------------- | ----------------------------------- |
-| `GET /v1/models`                       | List the model ids.                 |
+| `GET /v1/models`                       | List the downloaded models' ids.    |
 | `POST /v1/chat/completions`            | Chat, streamed or in one answer.    |
 | `POST /v1/embeddings`                  | Vectors from an embedding model.    |
 | `POST /v1/rerank`                      | Score documents against a query.    |
